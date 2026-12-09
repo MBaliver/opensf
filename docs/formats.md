@@ -71,7 +71,7 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
 * 1 bpp (shadows): MSB is the left pixel; 1 = shadow.
 * Palette index 0 is transparent.
 * The anchor is the character's feet for sprites, the top-left for map tiles.
-* Character files reserve the first half of their patterns as empty slots (guess: a second direction set or palette variant).
+* Character `.Njp` files start with empty slots, one per shadow pattern (see `.Caf` below).
 
 ## Animation tables, `.Caf` (confirmed)
 
