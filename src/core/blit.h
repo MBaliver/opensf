@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "caf.h"
+#include "map.h"
 #include "upd.h"
 
 typedef struct {
@@ -37,5 +38,9 @@ int sf_caf_chart_length(const sf_caf_chart *chart);
  * ascending priority. */
 void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                        const sf_upd *shadow, int anim, int dir, int frame, int ax, int ay);
+
+/* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
+ * surface's top-left. */
+void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
 
 #endif

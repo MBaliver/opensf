@@ -88,3 +88,18 @@ void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites
         }
     }
 }
+
+void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
+    if (!map->has_gnd) return;
+    const sf_gnd *g = &map->gnd;
+    int x0 = cam_x / g->chip_w - 1, y0 = cam_y / g->chip_h - 1;
+    int x1 = (cam_x + dst->w) / g->chip_w + 1, y1 = (cam_y + dst->h) / g->chip_h + 1;
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            const sf_gnd_cell *c = sf_gnd_at(g, x, y);
+            if (!c) continue;
+            const sf_upd *u = sf_map_slot(map, c->file);
+            if (!u) continue;
+            sf_draw_pattern(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1);
+        }
+}

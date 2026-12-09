@@ -40,6 +40,11 @@ build/sfview --sheet out.png FILE [FIRST [COUNT]]
 P="$SF/Player/Male/Animation00"
 build/sfanim "$P.Caf" "$P.Njp" "$P.Sdw"
 build/sfanim --strip out.png ANIM "$P.Caf" "$P.Njp" "$P.Sdw"   # all frames x 8 facings
+
+# walk a map: arrows or mouse drag, Shift = fast, J = walkability overlay
+build/sfmap "$SF" 3rd_1-1
+build/sfmap --png out.png "$SF" 3rd_1-1 8 [judge]    # whole map, 1/8 size
+build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 ```
 
 ## Status
@@ -47,7 +52,8 @@ build/sfanim --strip out.png ANIM "$P.Caf" "$P.Njp" "$P.Sdw"   # all frames x 8 
 - [x] RCLIB-L decompression
 - [x] Sprite/tile pattern files (`.Njp`, `.Sdw`): all 484 shipped files parse
 - [x] Animations (`.Caf`): all 170 shipped files parse; `sfanim` plays them
-- [ ] Maps (`.Map`, `.Gnd`, `.Obl`, `.Lst`)
+- [x] Map ground (`.Map`, `.Lst`, `.Gnd`) incl. walkability: all 165 maps load; `sfmap` shows them
+- [ ] Map objects (`.Obl`, `.Anm`)
 - [ ] Scenario scripts, NPCs, dialogue
 - [ ] Combat, AI, items, saves
 - [ ] 3DS front-end

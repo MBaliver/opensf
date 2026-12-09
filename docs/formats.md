@@ -108,7 +108,70 @@ Cell status bits:
 * Frame timing is not in the file; the engine's tick rate is still to find.
 * Facing order of the 8 charts is still to pin down against the original.
 
+## Maps (confirmed for `.Map`, `.Lst`, `.Gnd`)
+
+A map is named by its base name (`3rd_1-1`). All 165 shipped maps load.
+
+### `Map/<name>.Map`
+
+```
+char[16] "MAPED_FILE v000\x1a"
+i32 has[4]    Pattern, Object, Animation, Ground: 1 if that layer exists
+i32           unknown (0x4080 in 3rd_1-1)
+```
+
+Each layer lives in `Map/<Layer>/<name>.<ext>`:
+`Pattern/.Lst`, `Object/.Obl`, `Animation/.Anm`, `Ground/.Gnd`.
+File names inside the data do not match the files' case; look them up
+case-insensitively.
+
+### `Map/Pattern/<name>.Lst`
+
+Plain text, one pattern file name per line (in `Map/Pattern/`). The line
+number is the slot that `.Gnd` and `.Obl` refer to. `?` marks an empty slot.
+
+### `Map/Ground/<name>.Gnd`
+
+```
+char[16] "RPGSCRN_GNDv000\x1a"
+i32 w, h            grid size in chips
+i32 chip_w, chip_h  64x48 (72x48 in a few maps)
+i32 mag_x, mag_y    percent, 160 everywhere
+block cells         w*h*6 bytes: three planes of w*h u16, row-major
+                      plane 0: unknown (mostly 0)
+                      plane 1: .Lst slot (0xFFFF = none)
+                      plane 2: pattern index in that file
+block judge         judge_w*judge_h u16, walkability
+```
+
+A *block* is one flag byte, then the raw bytes (flag 0) or an RCLIB-L
+block decoding to them (flag 1).
+
+Chips form a plain rectangular grid: chip (x, y) is drawn with its pattern's
+top-left at (x*chip_w, y*chip_h). Only walkability is isometric.
+
+**Judge grid.** Map pixel (px, py) maps to judge cell
+
+```
+jx = floor((bx*py + by*px) / (2*bx*by))
+jy = floor((bx*py - by*px) / (2*bx*by))
+```
+
+with bx = 15*mag_x/100, by = 10*mag_y/100 (24 x 16 at mag 160), so each cell
+is a 48x32 px diamond. (15, 10) is not stored in the data; it is the only
+pair that reproduces the judge grid size of all 165 maps. The grid spans the
+transformed corners of the map: `judge_w = jx(W,H) - jx(0,0) + 2`,
+`judge_h = jy(0,H) - jy(W,0) + 2`, with element [0] at
+(jx(0,0) - 1, jy(W,0) - 1).
+
+Judge values seen in 3rd_1-1: 0 on paths (walkable), 1 on grass borders and
+islands (guess: blocked), 3 on lakes (guess: water), and one cell with
+0x8000 (a flag bit).
+
+Known data quirk: 15 chips of `4th_d03` point at slot 1023, which does not
+exist; they are left undrawn.
+
 ## Still to map
 
-`.Map`, `Map/Ground/*.Gnd`,
-`Map/Object/*.Obl`, `*.Lst`, `*.Mct`, `*.Scs`, scenario scripts, `.Ssv` saves.
+`Map/Object/*.Obl`, `Map/Animation/*.Anm`, `*.Mct`, `*.Scs`, scenario scripts,
+`.Ssv` saves.
