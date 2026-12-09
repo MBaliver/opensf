@@ -73,7 +73,42 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
 * The anchor is the character's feet for sprites, the top-left for map tiles.
 * Character files reserve the first half of their patterns as empty slots (guess: a second direction set or palette variant).
 
+## Animation tables, `.Caf` (confirmed)
+
+Signature `CHRAnimation` + three-digit version + NUL (16 bytes). All 170
+shipped files are version 2 and parse to the last byte.
+
+```
+i32 nanims
+anim[nanims]:
+    i16 status            guess: 1 = loops (idle/walk), 0 = plays once
+    chart[9]:             one per facing; the 9th is empty in every file seen
+        i32 nlayers
+        i16 frames        frame count of the chart
+        layer[nlayers]:
+            i32 ncells
+            cell[ncells]: one per frame
+                i16 status    bit flags, see below
+                i16 trans     opacity per mille when bit 16 is set
+                [v<2] i16 / [v>=2] i32 object   pattern index
+                i16 priority  layer order (guess: ascending = drawn later)
+[v>0] i32 extra[2]        unknown (enemy 0: 0, 2)
+```
+
+Cell status bits:
+
+| Bit | Meaning |
+|---|---|
+| 8 | shadow: `object` indexes the `.Sdw` file, not the `.Njp` |
+| 16 | translucent effect layer (slash trails), opacity = `trans` |
+| 64 | marks one frame in attacks (guess: hit or sound cue) |
+
+* Sprite patterns in a `.Njp` are numbered after the shadow patterns: the
+  first N entries of the `.Njp` are empty placeholders, N = shadow count.
+* Frame timing is not in the file; the engine's tick rate is still to find.
+* Facing order of the 8 charts is still to pin down against the original.
+
 ## Still to map
 
-`.Caf` (`CHRAnimation`, read by `RKC_RPGSCRN.dll`), `.Map`, `Map/Ground/*.Gnd`,
+`.Map`, `Map/Ground/*.Gnd`,
 `Map/Object/*.Obl`, `*.Lst`, `*.Mct`, `*.Scs`, scenario scripts, `.Ssv` saves.

@@ -35,13 +35,18 @@ build/sfview "$SF/Player/Male/Animation00.Njp" "$SF/Player/Male/Animation00.Sdw"
 
 # contact sheet PNG of frames FIRST.. (COUNT of them)
 build/sfview --sheet out.png FILE [FIRST [COUNT]]
+
+# play a character: Left/Right animation, Q/E facing, Space pause, +/- speed
+P="$SF/Player/Male/Animation00"
+build/sfanim "$P.Caf" "$P.Njp" "$P.Sdw"
+build/sfanim --strip out.png ANIM "$P.Caf" "$P.Njp" "$P.Sdw"   # all frames x 8 facings
 ```
 
 ## Status
 
 - [x] RCLIB-L decompression
 - [x] Sprite/tile pattern files (`.Njp`, `.Sdw`): all 484 shipped files parse
-- [ ] Animations (`.Caf`)
+- [x] Animations (`.Caf`): all 170 shipped files parse; `sfanim` plays them
 - [ ] Maps (`.Map`, `.Gnd`, `.Obl`, `.Lst`)
 - [ ] Scenario scripts, NPCs, dialogue
 - [ ] Combat, AI, items, saves

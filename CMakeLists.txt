@@ -15,6 +15,7 @@ add_library(sfcore STATIC
   src/core/lz.c
   src/core/upd.c
   src/core/blit.c
+  src/core/caf.c
 )
 target_include_directories(sfcore PUBLIC src/core)
 
@@ -25,4 +26,6 @@ find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
   add_executable(sfview src/platform/sdl3/sfview.c)
   target_link_libraries(sfview sfcore SDL3::SDL3)
+  add_executable(sfanim src/platform/sdl3/sfanim.c)
+  target_link_libraries(sfanim sfcore SDL3::SDL3)
 endif()
