@@ -959,6 +959,17 @@ resumes at full HP and MP).
 The save's six "professions" are the six companions, and the first unknown
 value after their arrays is the number of mines carried.
 
+**Mines (confirmed unless noted).** With mines carried and a 10-tick pause since the last one, the player's mine key lays `OPTION/00001000` at the player's feet (one mine spent). It waits with a -150..150 trigger box and a 300-tick life. When it goes off, it spawns the blast `00001001`, then the debris `00001002`/`00001003` thrown around:
+- The blast covers -600..600.
+- Its attack is `T23[level - 1]` plus the mine power (save stat 79 and options).
+- Its hit is 9999, so it never misses.
+
+OpenSF guesses:
+- The key is Q.
+- A mine goes off when an enemy's box touches the trigger box, or when its life runs out.
+- Damage uses the player's formula against the enemy's physical defense.
+- Only enemies are hurt (not the player, not the companion).
+
 Level-up: table 13 row `level - 1` is the experience needed; on reaching it
 the level rises by one, experience returns to 0 and HP and MP are refilled.
 The growth table `900 + 2 * slot + (male ? 0 : 1)` (slot: novice 0, warrior

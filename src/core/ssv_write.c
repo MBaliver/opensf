@@ -273,8 +273,9 @@ int sf_ssv_new(sf_ssv *s, const char *name) {
     }
     s->nstores = SF_SSV_WRITE_NSTORES;
     for (int i = 0; i < NPROF; i++) s->prof_level[i] = 1;
-    /* The meaning of these two is unknown; the one real save holds 2 and 1. */
-    s->unk_a = 2;
+    /* unk_a: the mines carried (a new character has 5); unk_b: unknown (the
+     * one real save holds 1). */
+    s->unk_a = 5;
     s->unk_b = 1;
     return 0;
 }

@@ -178,6 +178,7 @@ typedef struct {
     int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
     int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
+    int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
     int32_t box[4];
 } missile_t;
 
@@ -410,6 +411,7 @@ typedef struct {
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
+    int mine_cooldown;    /* ticks before another mine can be laid */
     int kill_by_partner;   /* the blow being settled is the companion's */
     partner_t partner;
     const char *gamedir;      /* for effects loaded on first use */
@@ -2626,6 +2628,7 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 static void partner_setup(sf_game *g);
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
 static void game_trap(sf_game *g, const int32_t *a, int n);
+static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
 static void partner_place(sf_game *g, int32_t px, int32_t py);
 static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
@@ -3541,6 +3544,14 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
         enemy_t *e = &g->w->enemies[k];
         if (!e->active || e->state == ST_DEAD) continue;
         int64_t dx = (int64_t)e->x - f->x, dy = (int64_t)e->y - f->y;
+        if (f->mine == 2) { /* a blast: its box, physical defense, never misses */
+            if (dx < f->box[0] || dx > f->box[2] || dy < f->box[1] || dy > f->box[3]) continue;
+            int dmg = !e->has_es ? f->attack
+                    : sf_combat_player_hits_enemy(&g->ct, &g->crng, f->attack, 0, e->es.defense, 0);
+            double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
+            if (game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy)) && kills) (*kills)++;
+            continue;
+        }
         if (dx * dx + dy * dy <= r2) game_spell_on_enemy(g, e, f, kills, au);
     }
     return 0;
@@ -3552,10 +3563,27 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
  * killed. */
 static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     int hurt = 0;
+    if (g->mine_cooldown > 0) g->mine_cooldown--;
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
         b->anim_t += 1.0f;
+        if (b->kind == MS_FX && b->mine == 1) { /* armed: the first enemy over it, or time */
+            int boom = b->life <= 1;
+            for (int k = 0; k < MAX_ENEMIES && !boom; k++) {
+                const enemy_t *e = &g->w->enemies[k];
+                if (!e->active || e->state == ST_DEAD) continue;
+                boom = e->x + e->rect[2] >= b->x - 150 && e->x + e->rect[0] <= b->x + 150 &&
+                       e->y + e->rect[3] >= b->y - 150 && e->y + e->rect[1] <= b->y + 150;
+            }
+            b->life--;
+            if (boom) {
+                int32_t x = b->x, y = b->y, attack = b->attack;
+                b->life = 0;
+                game_mine_blast(g, x, y, attack, au);
+            }
+            continue;
+        }
         if (b->kind == MS_FX) {
             if (b->strike_in > 0) {
                 b->strike_in--;
@@ -3604,6 +3632,47 @@ static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf
         }
     }
     return hurt;
+}
+
+/* ---- mines ---- */
+
+enum { MINE_ARMED_TICKS = 300, MINE_TRIGGER = 150, MINE_BLAST = 600 };
+
+/* The blast: OPTION 1001 over a 1200-wide square, then the debris 1002 and
+ * 1003 thrown around it. */
+static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au) {
+    int asset = get_opt_asset(g->w, g->gamedir, 1001);
+    missile_t *f = world_new_fx(g->w, asset, x, y);
+    if (f) {
+        f->from_player = 1;
+        f->mine = 2;
+        f->attack = attack;
+        f->has_box = 1;
+        f->box[0] = f->box[1] = -MINE_BLAST;
+        f->box[2] = f->box[3] = MINE_BLAST;
+        f->strike_in = 0;
+    }
+    for (int id = 1002; id <= 1003; id++) {
+        int a = get_opt_asset(g->w, g->gamedir, id);
+        uint32_t r = sf_rng_next(&g->crng);
+        if (a >= 0) world_new_fx(g->w, a, x + (int32_t)(r % 201) - 100, y + (int32_t)(r / 201 % 201) - 100);
+    }
+    if (au) audio_play_sfx(au, 0x17, 1.0f);
+}
+
+/* Lays one of the carried mines at the player's feet. Returns 1 if laid. */
+static int game_lay_mine(sf_game *g) {
+    if (g->ps.mines <= 0 || g->mine_cooldown > 0) return 0;
+    int asset = get_opt_asset(g->w, g->gamedir, 1000);
+    missile_t *m = world_new_fx(g->w, asset, g->px, g->py);
+    if (!m) return 0;
+    m->mine = 1;
+    m->from_player = 1;
+    m->life = MINE_ARMED_TICKS;
+    m->attack = sf_pstat_mine_power(g->eff, g->items->has_tbd ? &g->items->tbd : NULL);
+    g->ps.mines--;
+    g->mine_cooldown = 10;
+    return 1;
 }
 
 /* ---- scenario effects and traps ---- */
@@ -4073,6 +4142,7 @@ static int game_save(const sf_game *g, const char *base, const char *out) {
         sv.spells[2][i] = g->ps.spell_exp[i];
     }
     for (int i = 0; i < SF_SSV_NQUICK && i < SF_PSTAT_NQUICK; i++) sv.quick[i] = g->ps.quick[i];
+    sv.unk_a = g->ps.mines;
     if (g->w->has_mct) {
         sv.scenario_id = atoi(g->w->scenario_id);
         sv.spawn_id = g->entry_spawn;
@@ -4740,7 +4810,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -4775,6 +4845,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-mine")) { /* --crop-sim lays a mine under the first enemy */
+            crop_mine = 1;
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-store")) {
@@ -4916,6 +4988,7 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; i < SF_SSV_NQUICK && i < SF_PSTAT_NQUICK; i++) game.ps.quick[i] = save.quick[i];
         game.sex = save.stats[SF_SSV_SEX];
+        game.ps.mines = save.unk_a; /* the mines carried */
         for (int i = 0; i < save.nvars[0] && i < SF_SCR_NQUEST; i++)
             game.globals.quest[i] = save.vars[0][i];
         for (int i = 0; i < save.nvars[1] && i < SF_SCR_NWARP; i++)
@@ -5044,7 +5117,19 @@ int main(int argc, char **argv) {
                 break;
             }
         int swings[MAX_ENEMIES] = {0}, blows[MAX_ENEMIES] = {0}, hurt[MAX_ENEMIES] = {0};
-        int shot_hurt = 0, shots = 0, pkills = 0;
+        int shot_hurt = 0, shots = 0, pkills = 0, mkills = 0;
+        if (crop_mine) {
+            game_player_stats(&game, NULL);
+            game.px = first->x;
+            game.py = first->y;
+            int32_t hp0 = first->hp, carried = game.ps.mines;
+            int laid = game_lay_mine(&game);
+            fprintf(stderr, "mine: carried %d, laid %d, power %d, %s hp %d\n", (int)carried, laid, (int)sf_pstat_mine_power(game.eff, items.has_tbd ? &items.tbd : NULL),
+                    first->name, (int)hp0);
+            for (int t = 0; t < 40; t++) game_missiles_tick(&game, px, py, &mkills, NULL);
+            fprintf(stderr, "mine: %s hp %d after the blast, %d killed, %d mines left\n", first->name,
+                    (int)first->hp, mkills, (int)game.ps.mines);
+        }
         if (game.partner.active) partner_place(&game, px, py);
         for (int t = 0; t < crop_sim && t < 100000; t++) {
             shot_hurt += game_missiles_tick(&game, px, py, NULL, NULL);
@@ -5476,6 +5561,11 @@ int main(int argc, char **argv) {
                                     world.map.gnd.w * world.map.gnd.chip_w,
                                     world.map.gnd.h * world.map.gnd.chip_h);
                     }
+                }
+                if (key == SDLK_Q && !ev.key.repeat) { /* OpenSF's key for laying a mine */
+                    game.px = px;
+                    game.py = py;
+                    if (game_lay_mine(&game)) audio_play_sfx(&au, 0x37, 0.6f);
                 }
                 if (key == SDLK_TAB && !ev.key.repeat) {
                     weapon_layer = weapon_layer >= 18 ? 12 : weapon_layer + 1;

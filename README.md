@@ -47,7 +47,7 @@ build/sfmap --png out.png "$SF" 3rd_1-1 8 [judge]    # whole map, 1/8 size
 build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 
 # simplified gameplay mockup: loads a Scenario/<id>/ (default 00000001) or map name
-# Left-click A* move or WASD, Right-click/Space attack, Shift/R run, Tab weapon,
+# Left-click A* move or WASD, Right-click/Space attack, Shift/R run, Tab weapon, Q mine,
 # V/[VOL] volume menu, M/-/= mute/BGM vol, B/N/P BGM/next/prev scenario, J nav, O objects
 build/sfplay "$SF" [00000001]
 build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
@@ -88,7 +88,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Item database and tables (`Item.Ibn`, `Table.Tbd`): 2,860 items and 138 tables parse; `sfplay` has ground drops, an inventory panel and equipment that changes the player's sprite layers
 - [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
 - [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
-- [ ] Not yet: spells without a mapped look (13 of 22), mines, the companion taking damage, rain and full-screen visuals, the card game, multiplayer
+- [ ] Not yet: buff spells (Transport, Moon, Berserker, shields, Counter Burst, Explosion), the companion taking damage, rain and full-screen visuals, the card game, multiplayer
 - [ ] 3DS front-end
 
 ## Ground rules

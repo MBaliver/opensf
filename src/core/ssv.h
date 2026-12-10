@@ -71,7 +71,7 @@ typedef struct {
     int32_t quick[SF_SSV_NQUICK];        /* spell quick slots, -1 = empty */
     int nprofs;                          /* 6 */
     int32_t *prof_level, *prof_exp;
-    int32_t unk_a, unk_b;
+    int32_t unk_a, unk_b;                /* unk_a: the mines carried; unk_b: unknown */
     int32_t scenario_id, spawn_id;       /* where the game resumes */
     int nstores;                         /* 10 */
     int32_t *store_vals;                 /* the scripts' EXSTRGn */
