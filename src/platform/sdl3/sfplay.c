@@ -370,6 +370,7 @@ typedef struct {
     sf_partner_look look;
     sf_partner_stats st;  /* its table values plus the player's gear */
     int32_t gear[9];      /* what the player's worn gear adds: HP, then the eight combat values */
+    int32_t hp;           /* 0 = knocked out (save stat 77 set) */
     int32_t x, y;
     int dir, anim, hit_done, target;
     float anim_t;
@@ -2652,7 +2653,7 @@ static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_PLAYER_SEX:   return g->sex;
     case SF_SCR_Q_GOLD:         return g->gold;
     case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
-    case SF_SCR_Q_PARTNER_LIFE: return g->partner.active ? g->partner.st.hp_max : 0; /* it takes no damage yet */
+    case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
         const sf_inv *inv = g->inv;
@@ -2890,8 +2891,15 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
             g->inv->sheet_open = 0;
         }
         break;
-    case SF_SCS_OP_HEALLIFE:
+    case SF_SCS_OP_HEALLIFE: /* the healer also brings a knocked-out companion back */
         g->heal_pending = 1;
+        if (g->ps.stats[SF_PS_COMPANION_DOWN] || (g->partner.active && g->partner.hp < g->partner.st.hp_max)) {
+            int was = g->partner.active;
+            g->ps.stats[SF_PS_COMPANION_DOWN] = 0;
+            partner_setup(g);
+            g->partner.hp = g->partner.st.hp_max;
+            if (!was && g->partner.active) partner_place(g, g->px, g->py);
+        }
         break;
     case SF_SCS_OP_ABSOLUTEOBJECTFLAG: { /* character, show, mean, exst: a local override */
         sobj_t *so = nargs >= 4 ? game_sobj(g, args[0]) : NULL;
@@ -3226,8 +3234,22 @@ static int enemy_step(sf_game *g, enemy_t *e, double tx, double ty, int speed) {
 
 /* One 33 ms engine tick of an enemy that follows a Control.aid list.
  * Returns the damage it deals to the player on this tick. */
+static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
+
 static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
+    /* Guess: an enemy goes for whichever of the two is nearer, the player or
+     * the companion. */
+    int on_partner = 0;
+    if (g->partner.active && g->partner.hp > 0) {
+        double ax = (double)px - e->x, ay = (double)py - e->y;
+        double bx = (double)g->partner.x - e->x, by = (double)g->partner.y - e->y;
+        if (bx * bx + by * by < ax * ax + ay * ay) {
+            px = g->partner.x;
+            py = g->partner.y;
+            on_partner = 1;
+        }
+    }
     double dx = (double)px - e->x, dy = (double)py - e->y;
     double far = sqrt(dx * dx + dy * dy);
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
@@ -3259,6 +3281,9 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
                 game_enemy_throw(g, e, px, py); /* the blow is the throw */
+                sf_ai_attack_landed(&e->ai);
+            } else if (gap <= e->es.range[e->slot] && on_partner) {
+                game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
             } else if (gap <= e->es.range[e->slot]) {
                 dmg = game_enemy_hits(g, e, e->slot);
@@ -3852,6 +3877,25 @@ static void partner_stats(sf_game *g) {
     }
 }
 
+/* An enemy's blow on the companion: its hit against the companion's
+ * evasion; (9..11) x attack / 10 - defense, the engine's formula for this
+ * pair with neutral elements. At 0 HP it is knocked out (save stat 77) until
+ * a healer (HEALLIFE) sees to it. Returns the damage. */
+static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0 || !e->has_es) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
+    int dmg = sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], pt->st.defense, 0);
+    pt->hp -= dmg;
+    if (au) audio_play_sfx(au, 0x15, 0.5f);
+    if (pt->hp <= 0) {
+        pt->hp = 0;
+        pt->active = 0;
+        g->ps.stats[SF_PS_COMPANION_DOWN] = 1;
+    }
+    return dmg;
+}
+
 /* (Re)builds the companion from the sheet: kind, level, art. */
 static void partner_setup(sf_game *g) {
     partner_t *pt = &g->partner;
@@ -3870,9 +3914,11 @@ static void partner_setup(sf_game *g) {
         if (load_char(dir, "Animation", &pt->ca) != 0) { pt->active = 0; return; }
     }
     pt->look = look;
+    int fresh = !pt->active || pt->kind != kind;
     pt->kind = kind;
     pt->active = 1;
     partner_stats(g);
+    if (fresh || pt->hp > pt->st.hp_max) pt->hp = pt->st.hp_max;
     pt->target = -1;
 }
 
@@ -4091,7 +4137,10 @@ static int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int d
     if (toggle) { /* casting again switches it off */
         *toggle = *toggle ? 0 : lv;
         game_player_stats(g, NULL);
-        if (spell == SF_SPELL_MOON && g->partner.active) partner_stats(g);
+        if (spell == SF_SPELL_MOON && g->partner.active) {
+            partner_stats(g);
+            if (g->buff_moon) g->partner.hp = g->partner.st.hp_max; /* "restores ... entirely" (guess: HP too) */
+        }
     } else if (spell == SF_SPELL_EXPLOSION) {
         if (!game_explosion(g, sp.power)) return 0;
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
@@ -5303,14 +5352,14 @@ int main(int argc, char **argv) {
         }
         fprintf(stderr, "sim missiles: %d launched, %d damage to the player\n", shots, shot_hurt);
         if (game.partner.active)
-            fprintf(stderr, "sim partner %s (kind %d, level %d, folder %d): %d kills, exp %d, at %d,%d anim %d\n",
+            fprintf(stderr, "sim partner %s (kind %d, level %d, folder %d): %d kills, exp %d, at %d,%d anim %d, hp %d/%d\n",
                     game.partner.look.name ? game.partner.look.name : "?", game.partner.kind,
                     (int)game.ps.stats[SF_PS_COMPANION_LEVEL], (int)game.partner.look.folder, pkills,
                     (int)game.ps.stats[SF_PS_COMPANION_EXP], (int)game.partner.x, (int)game.partner.y,
-                    game.partner.anim);
+                    game.partner.anim, (int)game.partner.hp, (int)game.partner.st.hp_max);
         else
-            fprintf(stderr, "sim partner: none (companion %d, down %d)\n",
-                    (int)game.ps.stats[SF_PS_COMPANION], (int)game.ps.stats[SF_PS_COMPANION_DOWN]);
+            fprintf(stderr, "sim partner: none (companion %d, down %d, %d kills before)\n",
+                    (int)game.ps.stats[SF_PS_COMPANION], (int)game.ps.stats[SF_PS_COMPANION_DOWN], pkills);
         for (int j = 0; j < MAX_MISSILES; j++)
             if (world.missiles[j].kind == MS_SHOT && world.missiles[j].m.active)
                 fprintf(stderr, "sim missile in flight at %d,%d facing %d\n",

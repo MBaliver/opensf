@@ -568,8 +568,7 @@ inside, NPC and enemy state flags start at 1 instead of the record's values,
 and the rain and visual commands are not simulated (effects and traps:
 see "Scenario effects and traps").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
-experience); `GETPARTNERLIFE` reports its maximum HP for both values, since
-OpenSF's companion takes no damage yet.
+experience); `GETPARTNERLIFE` reports its current and maximum HP.
 
 ## Saved games, `Save/NNNN.Ssv` (container confirmed; many fields unnamed)
 
@@ -1123,7 +1122,16 @@ Code: `src/core/partner.c`, the AI in `sfplay`.
   - It attacks the nearest live enemy within 1000 of the player.
   - It bites within 200, using the player's melee formulas with its own values at mid-animation.
   - Otherwise it follows beyond 300.
-- Enemies never target the companion, and it cannot be hurt or knocked out (stat 77 only hides it).
+- **Damage to the companion (confirmed formula).** The engine's damage function has a case for enemy → companion (and companion → enemy): `(rand() % 3 + 9) × attack × m / 100 − defense`. Here `m` is 10, or 10–13 when the attacker's element opposes the defender's, or 7–10 when it is the same.
+- **Damage to the companion (OpenSF guesses):**
+  - An enemy goes for whichever is nearer, the player or the companion.
+  - Its blows use the hit roll against the companion's evasion and neutral elements.
+  - Shots and spells aimed at the companion do not hurt it.
+  - At 0 HP it is knocked out: it disappears and save stat 77 is set.
+  - `HEALLIFE` (the healers) brings it back at full HP.
+  - Moon also refills its HP.
+  - `GETPARTNERLIFE` reports its current and maximum HP.
+  - RKC_RPG_AICONTROL.dll (now decompiled) only stores `Control.aid`; the choice of target lives in the executable.
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
 
 ## Scenario effects and traps
