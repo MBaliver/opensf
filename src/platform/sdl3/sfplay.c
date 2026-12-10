@@ -230,7 +230,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
-    int test_corpse = 0, test_sector = 0;
+    int test_corpse = 0, test_sector = 0, test_walker = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -409,6 +409,8 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
+        } else if (!strcmp(argv[i], "--test-walker")) {
+            test_walker = 1; /* with --crop: the approach/retreat jitter of 0x454310, as numbers */
         } else if (!strcmp(argv[i], "--test-sector")) {
             test_sector = 1; /* with --crop: which octants around an enemy its blow reaches, per facing */
         } else if (!strcmp(argv[i], "--test-dash")) {
@@ -1239,6 +1241,39 @@ title_session:
                 e->name, len, told, len + 119, early);
         fprintf(stderr, "corpse: %s\n", early == 0 && told == len + 119 ? "ok" : "WRONG");
         break;
+    }
+    if (crop_mode && test_walker) {
+        /* A walker at the origin and a target 1000 east, standing still, so that every tick is a
+         * roll (interval 1) or a keep (interval 4): the rolls land inside -60..+60 degrees. */
+        sf_rng r;
+        sf_rng_seed(&r, 12345);
+        int bad = 0, rolls = 0, jittered = 0, ticks = 20000;
+        double amin = 99.0, amax = -99.0;
+        for (int every = 1; every <= 4; every += 3) {
+            sf_walker w;
+            sf_walker_start(&w, 0, 0);
+            int changes = 0;
+            int32_t lx = 0, ly = 0;
+            for (int t = 0; t < ticks; t++) {
+                sf_walker_goal(&w, &r, every, 40, 0, 0, 1000.0, 0.0);
+                if (w.gx != lx || w.gy != ly) changes++;
+                lx = w.gx; ly = w.gy;
+                if (w.gx != 1000 || w.gy != 0) {
+                    double a = atan2((double)w.gy, (double)w.gx) * 180.0 / 3.14159265358979;
+                    if (a < amin) amin = a;
+                    if (a > amax) amax = a;
+                    jittered++;
+                }
+                rolls++;
+            }
+            /* standing still, the goal is never "reached" after the first tick, so rolls happen on
+             * every `every`-th tick only */
+            fprintf(stderr, "walker every %d chance 40%%: goal changed on %d of %d ticks\n", every, changes, ticks);
+            if (every == 4 && (changes > ticks / 4 + 1 || changes < ticks / 4 / 3)) bad++;
+        }
+        fprintf(stderr, "walker: jittered goals %d of %d, angle %.1f..%.1f degrees (limit +-60)\n", jittered, rolls, amin, amax);
+        if (amin < -60.5 || amax > 60.5 || amax < 55.0 || amin > -55.0) bad++;
+        fprintf(stderr, "walker: %s\n", bad ? "WRONG" : "ok");
     }
     for (int i = 0; crop_mode && test_sector && i < MAX_ENEMIES; i++) {
         enemy_t *e = &world.enemies[i];

@@ -1969,6 +1969,16 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
 static int partner_targetable(const sf_game *g);
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
+/* The goal of an approach or retreat: sf_walker_goal (src/core/aid.c), restarted by a new action. */
+static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int fresh, double tx,
+                            double ty, int32_t *gx, int32_t *gy) {
+    if (fresh) sf_walker_start(&e->walker, e->x, e->y);
+    sf_walker_goal(&e->walker, &g->crng, a->param[SF_AIP_JITTER_EVERY], a->param[SF_AIP_JITTER_CHANCE],
+                   e->x, e->y, tx, ty);
+    *gx = e->walker.gx;
+    *gy = e->walker.gy;
+}
+
 /* Who an enemy's melee blow reaches at the strike frame (0x45a2f0): the nearest player within
  * `range` whose octant from the enemy is its facing or one off it (0x453d50), else the companion
  * within `range` in exactly the facing octant (0x453fa0, not an INACTIVE one). The facing was set
@@ -2073,6 +2083,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
         double home = sqrt(hx * hx + hy * hy);
         memset(&e->ai, 0, sizeof e->ai);
+        e->cur_action = 11; /* the walk-home action */
         if (home >= 1800.0) {
             e->x = e->home_x; e->y = e->home_y;
         } else if (home >= 300.0 &&
@@ -2102,6 +2113,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
+    int prev_action = e->cur_action;
+    if (a && fresh) e->cur_action = a->action;
 
     if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
         if (fresh) {
@@ -2131,23 +2144,33 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
     } else if (a && a->action == SF_AI_APPROACH) {
         if (fresh) e->moving = 1;
-        if (e->moving && gap > 0)
-            walking = enemy_step(g, e, px, py, speed);
+        if (e->moving && gap > 0) {
+            int32_t gx, gy;
+            enemy_walk_goal(g, e, a, fresh, px, py, &gx, &gy);
+            walking = enemy_step(g, e, gx, gy, speed);
+        }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
         if (fresh) e->moving = 1;
-        if (e->moving && far > 1.0)
-            walking = enemy_step(g, e, e->x - dx / far * 1000.0, e->y - dy / far * 1000.0, speed);
+        if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
+            int32_t gx, gy;
+            enemy_walk_goal(g, e, a, fresh, px - dx / far * 10001.0, py - dy / far * 10001.0, &gx, &gy);
+            walking = enemy_step(g, e, gx, gy, speed);
+        }
         e->moving = walking;
     } else if (a && a->action == SF_AI_WANDER) {
         int pace = a->param[SF_AIP_WALK] + a->param[SF_AIP_PAUSE];
         int t = e->ai.ticks - 1;
         int phase = pace > 0 ? t % pace : t;
+        if (fresh && prev_action != SF_AI_WANDER) { /* the rect is anchored where the wander begins */
+            e->wander_x = e->x;
+            e->wander_y = e->y;
+        }
         if (phase == 0) {
             const int32_t *r = e->es.roam;
             int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
-            e->goal_x = e->home_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
-            e->goal_y = e->home_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
+            e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
+            e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
             e->has_goal = 1;
         }
         if (e->has_goal && (pace <= 0 || phase < a->param[SF_AIP_WALK])) {
@@ -2158,7 +2181,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 
     float c0 = e->anim_t;
     if (walking) {
-        enemy_anim(e, ST_MOVE, E_ANIM_WALK);
+        /* the walk state draws the run animation when the entry's param 6 is set (0x45b7c0) */
+        enemy_anim(e, ST_MOVE, a && a->param[SF_AIP_RUN] && caf->nanims > E_ANIM_RUN ? E_ANIM_RUN : E_ANIM_WALK);
         if (e->anim_t == 0.0f) c0 = 0.0f;
         e->anim_t += walk / 1000.0f;
     } else {

@@ -49,6 +49,9 @@ enum {
     SF_AIP_SPEED = 3,    /* world units per tick */
     SF_AIP_WALK = 4,     /* wander: ticks walking... */
     SF_AIP_PAUSE = 5,    /* ...then ticks standing */
+    SF_AIP_RUN = 6,      /* non-zero: the walk state draws the run animation (9) (0x45b7c0) */
+    SF_AIP_JITTER_EVERY = 7,  /* approach/retreat: every this many ticks (0 = 1)... */
+    SF_AIP_JITTER_CHANCE = 8, /* ...with this chance in percent, aim a random +-60 degrees off */
 };
 
 typedef struct {
@@ -75,6 +78,21 @@ int sf_aid_parse(sf_aid *a, const uint8_t *data, long len);
 int sf_aid_load(sf_aid *a, const char *path);
 void sf_aid_free(sf_aid *a);
 const sf_aid_list *sf_aid_find(const sf_aid *a, const char *name);
+
+/* The walker's goal step for approach and retreat (modes 4 and 5 of 0x454310). `tick` is its
+ * counter since the walk began (0x454210), `gx, gy` the goal it walks to now. */
+typedef struct {
+    int tick;
+    int32_t gx, gy;
+} sf_walker;
+
+void sf_walker_start(sf_walker *w, int32_t x, int32_t y);
+/* One step from (x, y) towards the target point (tx, ty): every `every` ticks (0 = 1), or once the
+ * last goal is reached, it rolls rand % 100 < chance_percent and on success aims at the target
+ * turned by (rand % 2001 - 1000) * 0.0010472 rad (-60..+60 degrees) about (x, y), keeping the
+ * distance; between rolls it keeps its last goal. Two random numbers on a success, one on a miss. */
+void sf_walker_goal(sf_walker *w, sf_rng *rng, int every, int chance_percent, int32_t x,
+                    int32_t y, double tx, double ty);
 
 /* The state of one thinking enemy. Zeroed = just spawned. */
 typedef struct {

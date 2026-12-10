@@ -77,6 +77,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 5. Wander rectangle is anchored where the wander begins (0x45c3c0)
 
+**DONE** (`enemy_t.wander_x/y`, set when a wander starts and the previous action was not a wander: `0x45c3c0` only re-anchors when `+0x1fc != 1`, so a wander that follows a wander, or a stagger, keeps its anchor).
+
 * Original: on entering action 1 the rect is words 2..5 of the stat block
   **plus the enemy's position at that moment**, a random point in it is picked at
   the start of each walk cycle (`param[4]` walk ticks, then `param[5]` pause).
@@ -91,6 +93,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 6. Approach and retreat jitter (params 7, 8 of `Control.aid`) (0x454310)
 
+**DONE** (`sf_walker_goal` in src/core/aid.c, test `--test-walker`). Detail found on re-reading: the roll also happens whenever the walker has reached its last goal, and the companion retreat mode (2) always returns "arrived" (never relevant: players come first).
+
 * Original: while approaching or retreating, every `param[7]` ticks the walker
   rolls `rand % 100 < param[8]` and then aims at a point rotated by a random
   angle in **-60..+60 degrees** from the straight line to the target; between
@@ -101,6 +105,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * Impact: medium (feel and difficulty: enemies are easier to hit and to kite).
 
 ## 7. Run animation of walking enemies (0x45b7c0)
+
+**DONE** (`E_ANIM_RUN` when the entry's `param[6]` is set; wander, approach and retreat all use it when their entry has it; the walk home keeps anim 1).
 
 * Original: the walk state draws anim 1, **or anim 9 (run) when the current
   `Control.aid` entry's `param[6]` is non-zero**. The frame step uses the walk

@@ -999,7 +999,14 @@ list * nlists
 
 `cond` = use hit points?, minimum %, maximum %, use distance?, minimum,
 maximum (-1 = open). `param` = priority, ticks, weight, speed, walk ticks,
-pause ticks, 3 unknown.
+pause ticks, then (✔ `0x45b7c0`, `0x454310`, 2026-12-10) `param[6]` non-zero = the walk
+state draws the run animation 9 instead of 1, `param[7]` = approach/retreat jitter interval in ticks (0 = 1),
+`param[8]` = its chance in percent. Every `param[7]` ticks (or when the last goal is reached) the walker rolls
+`rand % 100 < param[8]` and aims at the target turned by `(rand % 2001 - 1000) * 0.0010472` rad (-60..+60
+degrees) about itself, keeping the distance; between rolls it keeps its goal. A retreat aims at the point
+10001 away from the target. A wander picks its random point in the stat block's rect plus the position where the
+wander action **began** (the enemy's position then, re-anchored whenever the previous action was not a wander;
+not the spawn point). `--crop X --test-walker` checks the jitter numbers.
 
 Each tick (33 ms) the enemy picks, from the list of its current event, an
 entry whose conditions hold: only the highest priority competes (entries of

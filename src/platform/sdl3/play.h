@@ -92,6 +92,7 @@ enum {
     E_ANIM_HIT  = 2,
     E_ANIM_DIE  = 3,
     E_ANIM_ATK  = 4,
+    E_ANIM_RUN  = 9,
 };
 
 /* World units within which the player can talk to an NPC. */
@@ -146,6 +147,10 @@ typedef struct {
      * from the attacker (unit vector) and the ticks the push still waits. */
     int hit_t, hit_time, hit_push, hit_delay;
     double hit_ux, hit_uy;
+    int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
+                          * another action is anchored where the enemy stands (0x45c3c0) */
+    int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
+    sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
