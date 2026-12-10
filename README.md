@@ -82,10 +82,13 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] The game's STATUS window (`C` or the bar's STATUS) with the character's values
 - [x] The game's trade window: a paged 9x9 grid of icons (wheel or PageUp/PageDown), name and price on hover
 - [x] The warp gate's own window (paged list), the EXP gauge above the bar and the game's arrow cursor
-- [ ] Not simulated yet: storage, partners, spells and arrows, effects and traps
+- [x] Bowgun bolts and enemy missiles; spells for enemies and the player (right click, F1–F9 quick slots, MP)
+- [x] The ten storage tabs; the companion (follows, fights, levels with the player's gear bonuses)
+- [x] Scenario effects and traps (steam/flame jets, shooters)
 - [x] Item database and tables (`Item.Ibn`, `Table.Tbd`): 2,860 items and 138 tables parse; `sfplay` has ground drops, an inventory panel and equipment that changes the player's sprite layers
 - [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
-- [ ] Elemental levels, armor wear, the female character
+- [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
+- [ ] Not yet: spells without a mapped look (13 of 22), mines, the companion taking damage, rain and full-screen visuals, the card game, multiplayer
 - [ ] 3DS front-end
 
 ## Ground rules
