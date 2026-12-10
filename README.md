@@ -72,7 +72,7 @@ build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original sav
 - [x] Combat with the enemies' own stat blocks: hit rolls, damage, experience, level-ups with class growth
 - [x] Warp gate list, script sounds, floor-layer objects
 - [x] Inventory as the game keeps it: 11 equipment slots, 9x4 backpack, 4x2 belt, gold piles; click gear to take it off, wheel or PageUp/PageDown to scroll
-- [x] Saving (`F5`, to `opensf.Ssv` or `--save-out FILE`; never over the original save). Needs a game started with `--save`
+- [x] Saving (`F5`), for loaded and new characters: back to the `opensf*.Ssv` the game was started from, else to a new one, or to `--save-out FILE`; never over the original game's saves. Resume with `--save`
 - [x] Enemy behaviour from `System/Game/Parameter/Control.aid`: waiting, wandering, chasing, retreating, melee attacks and stagger rolls
 - [ ] Not simulated yet: storage, partners, spells and arrows, effects and traps
 - [x] Item database and tables (`Item.Ibn`, `Table.Tbd`): 2,860 items and 138 tables parse; `sfplay` has ground drops, an inventory panel and equipment that changes the player's sprite layers

@@ -14,6 +14,11 @@ enum {
     SF_SSV_WRITE_NSTORES = 10, /* loader misreads a body holding anything else */
 };
 
+/* An empty save with every array the writer needs, for a character that was
+ * not loaded from one: no items, flags clear, the caller fills in the sheet.
+ * Release with sf_ssv_free. Returns 0, or -1 out of memory. */
+int sf_ssv_new(sf_ssv *s, const char *name);
+
 /* Builds the plain (not yet obfuscated) body. Returns 0 and a malloc'd buffer
  * (caller frees), or -1 if the save cannot be represented: negative counts,
  * missing arrays, nspells != 22 or nstores != 10.

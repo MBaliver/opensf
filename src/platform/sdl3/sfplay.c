@@ -2741,7 +2741,8 @@ static int save_list(const sf_game *g, sf_ssv *sv, int l) {
  * place. Returns 0 on success. */
 static int game_save(const sf_game *g, const char *base, const char *out) {
     sf_ssv sv;
-    if (!base || !out || !g->items->has_ibn || sf_ssv_load(&sv, base) != 0) return -1;
+    if (!out || !g->items->has_ibn) return -1;
+    if (base ? sf_ssv_load(&sv, base) != 0 : sf_ssv_new(&sv, "Player") != 0) return -1;
     int bad = save_list(g, &sv, 0) | save_list(g, &sv, 1);
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
         /* a record the bank does not know stays where it is */
@@ -3476,6 +3477,15 @@ int main(int argc, char **argv) {
     float regen_t = 0.0f;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
+    char own_save[1024] = "";  /* where F5 writes without --save-out */
+    char saved_name[1024] = "";
+    float saved_t = 0.0f;      /* the F5 notice stays this long */
+    int saved_ok = 0;
+    if (save_path) {
+        const char *base = strrchr(save_path, '/');
+        base = base ? base + 1 : save_path;
+        if (!strncmp(base, "opensf", 6)) snprintf(own_save, sizeof own_save, "%s", save_path);
+    }
 
     sf_audio au;
     audio_init(&au, cfg.bgm_vol, cfg.sfx_vol);
@@ -3598,10 +3608,24 @@ int main(int argc, char **argv) {
                 if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
                 if (key == SDLK_M && !ev.key.repeat) audio_toggle_mute(&au);
-                if (key == SDLK_F5 && !ev.key.repeat && save_path) {
-                    /* Never over the original save: a file of our own. */
-                    const char *out = save_out ? save_out : "opensf.Ssv";
-                    if (game_save(&game, save_path, out) == 0) {
+                if (key == SDLK_F5 && !ev.key.repeat) {
+                    /* Only ever over our own files: the one this game was
+                     * started from or has already written, else a new name. */
+                    const char *out = save_out ? save_out : own_save;
+                    if (!out[0]) {
+                        for (int n = 1; n < 100; n++) {
+                            if (n == 1) snprintf(own_save, sizeof own_save, "opensf.Ssv");
+                            else snprintf(own_save, sizeof own_save, "opensf-%d.Ssv", n);
+                            FILE *f = fopen(own_save, "rb");
+                            if (!f) break;
+                            fclose(f);
+                            own_save[0] = '\0';
+                        }
+                    }
+                    saved_t = 2.5f;
+                    saved_ok = out[0] && game_save(&game, save_path, out) == 0;
+                    if (saved_ok) {
+                        snprintf(saved_name, sizeof saved_name, "%s", out);
                         fprintf(stderr, "saved to %s\n", out);
                         audio_play_sfx(&au, 0x37, 0.7f);
                     } else {
@@ -4187,6 +4211,17 @@ int main(int argc, char **argv) {
             fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
             draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 14, t1, 0xFFE05050u);
             draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
+        }
+        if (saved_t > 0.0f) {
+            char msg[1100];
+            saved_t -= dt;
+            if (saved_ok)
+                snprintf(msg, sizeof msg, "%s: %s", sf_tr(&i18n, "ui.saved", "GAME SAVED"), saved_name);
+            else
+                snprintf(msg, sizeof msg, "%s", sf_tr(&i18n, "ui.save_failed", "COULD NOT SAVE"));
+            fill_rect(&s, 0, 48, SCREEN_W, 18, 0xFF101810u);
+            draw_text(&s, (SCREEN_W - text_px_width(msg)) / 2, 53, msg,
+                      saved_ok ? 0xFF70E070u : 0xFFE05050u);
         }
         SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
 

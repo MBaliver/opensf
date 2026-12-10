@@ -817,6 +817,11 @@ OpenSF applies the hit, damage, experience, gold and drop rules with the
 elemental level fixed at 0, follows `Control.aid` (below) without spells,
 staggers enemies but not the player, and does not wear armor.
 
+**New characters (guess):** `sf_ssv_new` builds a save from nothing with
+flags clear, profession levels 1, empty stores of value 0 and the two unknown
+words as 2 and 1, as in the one real save seen. OpenSF reads these files back
+unchanged; loading one in the original game has not been tried.
+
 ## Enemy behaviour (`System/Game/Parameter/Control.aid`)
 
 Loader and chooser: `src/core/aid.c`. The layout is **confirmed**: the one

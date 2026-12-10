@@ -247,3 +247,34 @@ int sf_ssv_decode_body(const uint8_t *data, long len, uint8_t **body, long *body
     else free(plain);
     return 0;
 }
+
+int sf_ssv_new(sf_ssv *s, const char *name) {
+    enum { NQUEST = 48, NWARP = 51, NSAVE = 1000, NPROF = 6 };
+    static const int nvars[3] = { NQUEST, NWARP, NSAVE };
+    int ok = 1;
+
+    memset(s, 0, sizeof *s);
+    snprintf(s->name, sizeof s->name, "%s", name);
+    for (int i = 0; i < 3; i++) {
+        s->nvars[i] = nvars[i];
+        ok &= (s->vars[i] = calloc((size_t)nvars[i], sizeof *s->vars[i])) != NULL;
+        ok &= (s->spells[i] = calloc(SF_SSV_WRITE_NSPELLS, sizeof *s->spells[i])) != NULL;
+    }
+    s->nspells = SF_SSV_WRITE_NSPELLS;
+    for (int i = 0; i < SF_SSV_NQUICK; i++) s->quick[i] = -1;
+    s->nprofs = NPROF;
+    ok &= (s->prof_level = calloc(NPROF, sizeof *s->prof_level)) != NULL;
+    ok &= (s->prof_exp = calloc(NPROF, sizeof *s->prof_exp)) != NULL;
+    ok &= (s->store_vals = calloc(SF_SSV_WRITE_NSTORES, sizeof *s->store_vals)) != NULL;
+    ok &= (s->stores = calloc(SF_SSV_WRITE_NSTORES, sizeof *s->stores)) != NULL;
+    if (!ok) {
+        sf_ssv_free(s);
+        return -1;
+    }
+    s->nstores = SF_SSV_WRITE_NSTORES;
+    for (int i = 0; i < NPROF; i++) s->prof_level[i] = 1;
+    /* The meaning of these two is unknown; the one real save holds 2 and 1. */
+    s->unk_a = 2;
+    s->unk_b = 1;
+    return 0;
+}
