@@ -170,6 +170,8 @@ typedef struct {
     int sel;              /* menu item chosen with the keyboard */
     int cancel_item;      /* menu item taken when backing out, -1 = none */
     int line0;            /* first wrapped line on screen */
+    int anchored;         /* a speech balloon over (wx, wy) */
+    int32_t wx, wy;       /* the speaker's world position */
 } sf_dlg;
 
 typedef struct {
@@ -222,6 +224,10 @@ typedef struct {
     sf_upd hud;                       /* System/Game/Pattern/Bar.njp */
     sf_upd icons[ICON_FILES];         /* Item%04d.njp, indexed by sf_item.icon_file */
     int has_hud, has_icons[ICON_FILES];
+    sf_upd compass;                   /* Player/Common/compasses.Njp */
+    int has_compass;
+    sf_upd status;                    /* Status.njp: the item window's art */
+    int has_status;
     char gamedir[1536];
     char_assets models[MAX_ITEM_MODELS];
     int model_state[MAX_ITEM_MODELS]; /* 0=unloaded, 1=ok, -1=err */
@@ -255,6 +261,7 @@ typedef struct {
     sf_shop *shop;       /* the shop window on screen, NULL = none */
     const int32_t *price_w; /* price weights, NULL = not loaded */
     int shop_scroll;
+    const sf_item_bank *bank; /* for the window's art; NULL = the text list */
 } sf_inv;
 
 typedef struct {
@@ -478,11 +485,31 @@ static char latin1_base(unsigned char c, char *accent) {
     }
 }
 
+static const uint8_t LOWER[26][7] = {
+    {0,0,0x0E,0x01,0x0F,0x11,0x0F}, {0x10,0x10,0x1E,0x11,0x11,0x11,0x1E},
+    {0,0,0x0E,0x10,0x10,0x11,0x0E}, {0x01,0x01,0x0F,0x11,0x11,0x11,0x0F},
+    {0,0,0x0E,0x11,0x1F,0x10,0x0E}, {0x06,0x08,0x1E,0x08,0x08,0x08,0x08},
+    {0x0F,0x11,0x11,0x11,0x0F,0x01,0x0E}, {0x10,0x10,0x1E,0x11,0x11,0x11,0x11},
+    {0x04,0,0x0C,0x04,0x04,0x04,0x0E}, {0x02,0,0x06,0x02,0x02,0x12,0x0C},
+    {0x10,0x10,0x12,0x14,0x18,0x14,0x12}, {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E},
+    {0,0,0x1A,0x15,0x15,0x15,0x15}, {0,0,0x1E,0x11,0x11,0x11,0x11},
+    {0,0,0x0E,0x11,0x11,0x11,0x0E}, {0x1E,0x11,0x11,0x11,0x1E,0x10,0x10},
+    {0x0F,0x11,0x11,0x11,0x0F,0x01,0x01}, {0,0,0x16,0x19,0x10,0x10,0x10},
+    {0,0,0x0F,0x10,0x0E,0x01,0x1E}, {0x08,0x08,0x1E,0x08,0x08,0x09,0x06},
+    {0,0,0x11,0x11,0x11,0x13,0x0D}, {0,0,0x11,0x11,0x11,0x0A,0x04},
+    {0,0,0x11,0x11,0x15,0x15,0x0A}, {0,0,0x11,0x0A,0x04,0x0A,0x11},
+    {0x11,0x11,0x11,0x11,0x0F,0x01,0x0E}, {0,0,0x1F,0x02,0x04,0x08,0x1F},
+};
+
 static void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
     char accent;
     const uint8_t *g = glyph5x7(latin1_base(code, &accent));
     uint8_t rows[11] = {0}; /* rows[0..1] above the glyph, [2..8] glyph, [9..10] below */
-    for (int r = 0; r < 7; r++) rows[2 + r] = g[r];
+    int lower = (code >= 'a' && code <= 'z') || (code >= 0xE0 && code != 0xF7);
+    int base = latin1_base(code, &accent) | 32;
+    if (lower && base >= 'a' && base <= 'z') g = LOWER[base - 'a'];
+    int drop = lower && (base == 'g' || base == 'p' || base == 'q' || base == 'y') ? 2 : 0;
+    for (int r = 0; r < 7; r++) rows[2 + drop + r] = g[r];
     switch (accent) {
     case '`':  rows[0] = 0x08; rows[1] = 0x04; break;
     case '\'': rows[0] = 0x02; rows[1] = 0x04; break;
@@ -492,6 +519,11 @@ static void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t
     case 'o':  rows[0] = 0x0E; rows[1] = 0x0A; break;
     case ',':  rows[9] = 0x04; rows[10] = 0x08; break;
     default: break;
+    }
+    /* small letters leave two rows free at the top: bring the mark down */
+    if (lower && accent && accent != ',') {
+        rows[2] = rows[0]; rows[3] = rows[1];
+        rows[0] = rows[1] = 0;
     }
     for (int r = 0; r < 11; r++) {
         /* accent rows sit at y-3, y-2 (one clear row above the caps); the
@@ -730,6 +762,12 @@ static void item_bank_init(sf_item_bank *b, const char *gamedir) {
     char gdir[1600];
     snprintf(gdir, sizeof gdir, "%s/System/Game/Pattern", gamedir);
     b->has_hud = sf_path_ci(path, sizeof path, gdir, "Bar.njp") && sf_upd_load(&b->hud, path) == 0;
+    b->has_status = sf_path_ci(path, sizeof path, gdir, "Status.njp") &&
+                    sf_upd_load(&b->status, path) == 0;
+    char cdir[1600];
+    snprintf(cdir, sizeof cdir, "%s/Player/Common", gamedir);
+    b->has_compass = sf_path_ci(path, sizeof path, cdir, "compasses.Njp") &&
+                     sf_upd_load(&b->compass, path) == 0 && b->compass.npatterns > 0;
     for (int i = 0; i < ICON_FILES; i++) {
         char name[24];
         snprintf(name, sizeof name, "Item%04d.njp", i);
@@ -750,6 +788,8 @@ static void item_bank_free(sf_item_bank *b) {
     if (b->has_tbd) sf_tbd_free(&b->tbd);
     sf_aid_free(&b->aid);
     if (b->has_hud) sf_upd_free(&b->hud);
+    if (b->has_status) sf_upd_free(&b->status);
+    if (b->has_compass) sf_upd_free(&b->compass);
     for (int i = 0; i < ICON_FILES; i++)
         if (b->has_icons[i]) sf_upd_free(&b->icons[i]);
     memset(b, 0, sizeof *b);
@@ -1444,6 +1484,10 @@ static void vol_panel_geom(const sf_ui_rect *pan, int *sld_x, int *sld_w,
     *mute_y = pan->y + 64;
 }
 
+/* The game's own interface art is in use: its bar's MENU and ITEM replace the
+ * text buttons. */
+static int g_game_ui;
+
 static void draw_volume_ui(sf_surface *s, const sf_audio *au, const sf_ui_layout *ui,
                            const sf_i18n *i18n) {
     const char *btn_lbl = sf_tr(i18n, "ui.vol_btn", "[VOL]");
@@ -1451,10 +1495,12 @@ static void draw_volume_ui(sf_surface *s, const sf_audio *au, const sf_ui_layout
     sf_ui_rect btn = sf_ui_resolve(ui, "vol_button", s->w, s->h, bw, 14);
     if (btn.w < bw) btn.w = bw;
 
-    uint32_t btn_bg = au->vol_open ? 0xFF3A4458u : 0xFF1C2028u;
-    fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
-    stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
-    draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, au->muted ? 0xFFE05050u : 0xFFE8EEF8u);
+    if (!g_game_ui) {
+        uint32_t btn_bg = au->vol_open ? 0xFF3A4458u : 0xFF1C2028u;
+        fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
+        stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
+        draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, au->muted ? 0xFFE05050u : 0xFFE8EEF8u);
+    }
 
     if (!au->vol_open) return;
 
@@ -1498,6 +1544,7 @@ static int handle_volume_click(sf_audio *au, const sf_ui_layout *ui, const sf_i1
     int bw = text_px_width(sf_tr(i18n, "ui.vol_btn", "[VOL]")) + 8;
     sf_ui_rect btn = sf_ui_resolve(ui, "vol_button", SCREEN_W, SCREEN_H, bw, 14);
     if (btn.w < bw) btn.w = bw;
+    if (g_game_ui) btn = (sf_ui_rect){ 584, SCREEN_H - HUD_H - 14, 56, 20 }; /* MENU */
     if (pt_in(mx, my, btn.x, btn.y, btn.w, btn.h)) {
         au->vol_open ^= 1;
         au->vol_drag = 0;
@@ -1675,6 +1722,88 @@ static void inv_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta) {
     if (inv->scroll < 0) inv->scroll = 0;
 }
 
+static void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y) {
+    if (index < 0 || index >= u->npatterns) return;
+    sf_draw_pattern(s, u, index, x - u->patterns[index].rect[0], y - u->patterns[index].rect[1], -1);
+}
+
+/* An item's own icon, centred in a box. */
+static void draw_icon(sf_surface *s, const sf_item_bank *b, const sf_item *it,
+                      int x, int y, int w, int h) {
+    int f = it->icon_file;
+    if (f < 0 || f >= ICON_FILES || !b->has_icons[f] || it->icon_pat < 0 ||
+        it->icon_pat >= b->icons[f].npatterns)
+        return;
+    const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
+    hud_pattern(s, &b->icons[f], it->icon_pat, x + (w - r[2]) / 2, y + (h - r[3]) / 2);
+}
+
+/* ---- the game's item window ----
+ * Right half of the screen. The backpack grid is the art's own; which box
+ * takes which piece of equipment was read off the picture (a guess). */
+enum { WIN_X = 320, WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
+
+static const struct { int slot, x, y, w, h; } EQ_BOX[] = {
+    { 0, 160, 20, 32, 120 },  /* weapon */
+    { 3, 160, 160, 32, 92 },  /* shield */
+    { 1, 226, 20, 64, 64 },   /* helmet, body, boots: over the silhouette */
+    { 2, 226, 90, 64, 92 },
+    { 4, 226, 192, 64, 60 },
+    { 5, 80, 145, 32, 32 },   /* accessories: the four small squares */
+    { 6, 120, 145, 32, 32 },
+    { 7, 80, 185, 32, 32 },
+    { 8, 120, 185, 32, 32 },
+};
+enum { NEQ_BOX = (int)(sizeof EQ_BOX / sizeof EQ_BOX[0]) };
+
+static int has_window(const sf_inv *inv) { return inv->bank && inv->bank->has_status; }
+
+/* Index of the bag item covering backpack cell (gx, gy), -1 = none. */
+static int pack_item_at(const sf_inv *inv, int gx, int gy) {
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list == 0 && gx >= c->gx && gx < c->gx + item_w(inv->bag[i]) &&
+            gy >= c->gy && gy < c->gy + item_h(inv->bag[i]))
+            return i;
+    }
+    return -1;
+}
+
+static void draw_window(sf_surface *s, const sf_inv *inv, int mx, int my) {
+    const sf_item_bank *b = inv->bank;
+    const sf_item *hover = NULL;
+    const sf_econ_state *hover_st = NULL;
+    fill_rect(s, WIN_X + 8, 8, WIN_W - 16, WIN_H - 16, 0xFF0C0808u); /* behind its holes */
+    hud_pattern(s, &b->status, 2, WIN_X, 0);
+    hud_pattern(s, &b->status, 3, WIN_X, 0);
+    hud_pattern(s, &b->status, 0, WIN_X + 195, 42); /* the equipment silhouette */
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list != 0) continue;
+        int x = WIN_X + GRID_X + c->gx * CELL, y = GRID_Y + c->gy * CELL;
+        draw_icon(s, b, inv->bag[i], x, y, item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL);
+        if (pt_in(mx, my, x, y, item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL)) {
+            hover = inv->bag[i];
+            hover_st = &inv->bag_st[i];
+        }
+    }
+    for (int i = 0; i < NEQ_BOX; i++) {
+        const sf_item *it = inv->eq[EQ_BOX[i].slot];
+        if (!it) continue;
+        int x = WIN_X + EQ_BOX[i].x, y = EQ_BOX[i].y;
+        draw_icon(s, b, it, x, y, EQ_BOX[i].w, EQ_BOX[i].h);
+        if (pt_in(mx, my, x, y, EQ_BOX[i].w, EQ_BOX[i].h)) {
+            hover = it;
+            hover_st = &inv->eq_st[EQ_BOX[i].slot];
+        }
+    }
+    char line[96];
+    snprintf(line, sizeof line, "G:%d  ATK:%d  DEF:%d", (int)inv->gold, (int)inv->atk, (int)inv->def);
+    draw_text(s, WIN_X + 20, 238, line, 0xFFF0D880u);
+    if (hover)
+        draw_text(s, WIN_X + 20, 6, item_label(hover, hover_st), item_cat_color(hover));
+}
+
 static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui,
                         const sf_i18n *i18n, int mx, int my) {
     const char *btn_lbl = sf_tr(i18n, "ui.inv_btn", "[INV]");
@@ -1682,12 +1811,16 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
     sf_ui_rect btn = sf_ui_resolve(ui, "inv_button", s->w, s->h, bw, 14);
     if (btn.w < bw) btn.w = bw;
 
-    uint32_t btn_bg = inv->open ? 0xFF3A4458u : 0xFF1C2028u;
-    fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
-    stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
-    draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, 0xFFE8EEF8u);
+    if (inv->open && has_window(inv)) draw_window(s, inv, mx, my);
 
-    if (!inv->open) return;
+    if (!g_game_ui) {
+        uint32_t btn_bg = inv->open ? 0xFF3A4458u : 0xFF1C2028u;
+        fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
+        stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
+        draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, 0xFFE8EEF8u);
+    }
+
+    if (!inv->open || has_window(inv)) return; /* else: the plain list */
 
     sf_ui_rect pan = inv_panel(ui);
     fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
@@ -1793,8 +1926,22 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
     int bw = text_px_width(sf_tr(i18n, "ui.inv_btn", "[INV]")) + 8;
     sf_ui_rect btn = sf_ui_resolve(ui, "inv_button", SCREEN_W, SCREEN_H, bw, 14);
     if (btn.w < bw) btn.w = bw;
-    if (pt_in(mx, my, btn.x, btn.y, btn.w, btn.h)) {
+    if (!g_game_ui && pt_in(mx, my, btn.x, btn.y, btn.w, btn.h)) {
         inv->open ^= 1;
+        return 1;
+    }
+    if (inv->open && has_window(inv)) {
+        if (!pt_in(mx, my, WIN_X, 0, WIN_W, WIN_H)) return 0;
+        for (int i = 0; i < NEQ_BOX; i++)
+            if (pt_in(mx, my, WIN_X + EQ_BOX[i].x, EQ_BOX[i].y, EQ_BOX[i].w, EQ_BOX[i].h)) {
+                if (!inv->shop && inv_unequip(inv, EQ_BOX[i].slot)) audio_play_sfx(au, 0x37, 0.7f);
+                return 1;
+            }
+        if (mx >= WIN_X + GRID_X && my >= GRID_Y) {
+            int gx = (mx - WIN_X - GRID_X) / CELL, gy = (my - GRID_Y) / CELL;
+            int n = gx < PACK_W && gy < PACK_H ? pack_item_at(inv, gx, gy) : -1;
+            if (n >= 0) return inv_use(inv, au, php, pmax_hp, n);
+        }
         return 1;
     }
     sf_ui_rect pan = inv_panel(ui);
@@ -1886,8 +2033,99 @@ static int dlg_wrap(const char *txt, int cols, char lines[][DLG_COLS + 1], int m
 
 /* Wraps the message and places the panel. A menu drops its blank lines and
  * grows the panel upwards so that every choice is on screen at once. */
+/* The game's framed window (Status.njp pattern 10, 640x415), NULL = flat box.
+ * A box of any smaller size takes one corner of the art in each quadrant, so
+ * the border stays whole however much text it has to hold. */
+static const sf_upd *g_frame_art;
+enum { FRAME_PAT = 10, FRAME_X = 24, FRAME_Y = 32 };
+
+static void draw_frame(sf_surface *s, const sf_upd *u, int x, int y, int w, int h) {
+    if (x < 0 || y < 0 || x + w > s->w || y + h > s->h || FRAME_PAT >= u->npatterns) return;
+    const int32_t *r = u->patterns[FRAME_PAT].rect;
+    for (int q = 0; q < 4; q++) {
+        int right = q & 1, low = q >> 1;
+        int x0 = x + (right ? w / 2 : 0), y0 = y + (low ? h / 2 : 0);
+        sf_surface part = { s->px + y0 * s->pitch + x0, right ? w - w / 2 : w / 2,
+                            low ? h - h / 2 : h / 2, s->pitch };
+        int ax = (right ? x + w - r[2] : x) - x0, ay = (low ? y + h - r[3] : y) - y0;
+        sf_draw_pattern(&part, u, FRAME_PAT, ax - r[0], ay - r[1], -1);
+    }
+}
+
+/* Camera of the frame being shown, for balloons that follow their speaker. */
+static int g_cam_x, g_cam_y;
+
+enum { BALLOON_COLS = DLG_COLS < 66 ? DLG_COLS : 66, BALLOON_ROWS = 28 };
+
+/* The speaker's feet on screen. */
+static void balloon_anchor(const sf_dlg *d, int *x, int *y) {
+    int sx, sy;
+    sf_obl_world_to_pixel(d->wx, d->wy, &sx, &sy);
+    *x = sx - g_cam_x;
+    *y = sy - g_cam_y;
+}
+
+/* Drops blank lines, as menus do. */
+static int dlg_squeeze(char lines[][DLG_COLS + 1], int n) {
+    int k = 0;
+    for (int i = 0; i < n; i++)
+        if (!line_is_blank(lines[i])) {
+            if (k != i) memcpy(lines[k], lines[i], sizeof lines[k]);
+            k++;
+        }
+    return k;
+}
+
+static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
+                          sf_ui_rect *pan, int *rows) {
+    int n = dlg_wrap(d->text, BALLOON_COLS, lines, DLG_MAX_LINES), widest = 1, x, y;
+    if (d->nitems > 0) n = dlg_squeeze(lines, n);
+    while (n > 0 && line_is_blank(lines[n - 1])) n--;
+    for (int i = 0; i < n; i++) {
+        int len = 0;
+        for (const char *c = lines[i]; *c; c++) len += *c != '~';
+        if (len > widest) widest = len;
+    }
+    *rows = n < 1 ? 1 : n < BALLOON_ROWS ? n : BALLOON_ROWS;
+    pan->w = widest * 6 + 22;
+    pan->h = *rows * DLG_LINE_H + 20;
+    balloon_anchor(d, &x, &y);
+    pan->x = x - pan->w / 2;
+    pan->y = y - 80 - pan->h;
+    if (pan->x > SCREEN_W - pan->w - 4) pan->x = SCREEN_W - pan->w - 4;
+    if (pan->x < 4) pan->x = 4;
+    if (pan->y < 4) pan->y = 4;
+    return n;
+}
+
+/* White, black edged, rounded, with a tail down towards the speaker. */
+static void draw_balloon(sf_surface *s, const sf_dlg *d, const sf_ui_rect *p) {
+    enum { R = 5, TAIL = 13 };
+    const uint32_t black = 0xFF000000u, white = 0xFFFFFFFFu;
+    static const int cut[R] = { 5, 3, 2, 1, 1 };
+    for (int r = 0; r < p->h; r++) {
+        int e = r < p->h - 1 - r ? r : p->h - 1 - r;
+        int in = e < R ? cut[e] : 0;
+        fill_rect(s, p->x + in, p->y + r, p->w - 2 * in, 1, black);
+        if (r > 0 && r < p->h - 1)
+            fill_rect(s, p->x + in + 1, p->y + r, p->w - 2 * in - 2, 1, white);
+    }
+    int x, y;
+    balloon_anchor(d, &x, &y);
+    int bottom = p->y + p->h - 1;
+    int bx = x + 4;
+    if (bx > p->x + p->w - 24) bx = p->x + p->w - 24;
+    if (bx < p->x + 12) bx = p->x + 12;
+    for (int r = 0; r < TAIL; r++) {
+        int w = 14 - r, left = bx - r / 3;
+        fill_rect(s, left, bottom + r, w, 1, black);
+        if (w > 2) fill_rect(s, left + 1, bottom + r, w - 2, 1, white);
+    }
+}
+
 static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_COLS + 1],
                       sf_ui_rect *pan, int *rows) {
+    if (d->anchored) return balloon_layout(d, lines, pan, rows);
     *pan = sf_ui_resolve(ui, "dlg_panel", SCREEN_W, SCREEN_H, 560, 96);
     int n = dlg_wrap(d->text, (pan->w - 16) / 6, lines, DLG_MAX_LINES);
     *rows = (pan->h - 38) / DLG_LINE_H;
@@ -1909,6 +2147,8 @@ static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_
             pan->y = bottom - pan->h;
         }
     }
+    /* Room for the frame around the text. */
+    if (g_frame_art && pan->y + pan->h + FRAME_Y > SCREEN_H) pan->y = SCREEN_H - FRAME_Y - pan->h;
     return n;
 }
 
@@ -1921,9 +2161,16 @@ static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, cons
     if (!d->open) return -1;
     int n = dlg_layout(d, ui, lines, &pan, &rows);
 
-    if (s) {
-        fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
-        stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFFF0D060u);
+    if (s && d->anchored) {
+        draw_balloon(s, d, &pan);
+    } else if (s) {
+        if (g_frame_art) {
+            draw_frame(s, g_frame_art, pan.x - FRAME_X, pan.y - FRAME_Y,
+                       pan.w + 2 * FRAME_X, pan.h + 2 * FRAME_Y);
+        } else {
+            fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
+            stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFFF0D060u);
+        }
         if (d->speaker[0]) {
             char key[96];
             snprintf(key, sizeof key, "npc.%s", d->speaker);
@@ -1934,7 +2181,8 @@ static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, cons
 
     int item = 0;
     for (int r = 0; r < rows && d->line0 + r < n; r++) {
-        int x = pan.x + 8, y = pan.y + 24 + r * DLG_LINE_H, in_item = 0;
+        int x = pan.x + (d->anchored ? 11 : 8), in_item = 0;
+        int y = pan.y + (d->anchored ? 11 : 24) + r * DLG_LINE_H;
         for (const unsigned char *c = (const unsigned char *)lines[d->line0 + r]; *c; c++) {
             if (*c == '~') {
                 if (in_item) item++;
@@ -1946,6 +2194,8 @@ static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, cons
             if (s) {
                 uint32_t col = 0xFFE8EEF6u;
                 if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
+                if (d->anchored)
+                    col = !in_item ? 0xFF000000u : item == hot ? 0xFFC01818u : 0xFF1840A0u;
                 draw_glyph(s, x, y, *c, col);
             }
             x += 6;
@@ -1953,7 +2203,7 @@ static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, cons
         if (in_item) item++;
     }
 
-    if (s && d->nitems == 0) {
+    if (s && d->nitems == 0 && !d->anchored) {
         const char *hint = sf_tr(i18n, "ui.dlg_next", "NEXT");
         draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 12, hint,
                   0xFF98E0A0u);
@@ -2069,6 +2319,8 @@ static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     }
 }
 
+static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y);
+
 static void game_talk(void *user, const sf_scr_talk *t) {
     sf_game *g = user;
     sf_dlg *d = g->dlg;
@@ -2088,6 +2340,7 @@ static void game_talk(void *user, const sf_scr_talk *t) {
     d->cancel_item = t->cancel_item;
     const npc_t *n = game_npc(g, t->speaker);
     if (n) snprintf(d->speaker, sizeof d->speaker, "%s", n->name);
+    d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
     d->open = 1;
     g->talk_serial++;
 }
@@ -2914,17 +3167,17 @@ static int hud_belt_at(const sf_surface *s, int mx, int my) {
     return -1;
 }
 
-static void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y) {
-    if (index < 0 || index >= u->npatterns) return;
-    sf_draw_pattern(s, u, index, x - u->patterns[index].rect[0], y - u->patterns[index].rect[1], -1);
-}
-
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
  * positions were measured on the art, not read from the engine. */
 static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                      int php, int pmax_hp) {
     int ox = (s->w - 640) / 2, oy = s->h - HUD_H;
     hud_pattern(s, &ib->hud, 7, ox, oy - 12);
+    for (int i = 0; i < BELT_W * BELT_H; i++) { /* the art's slots are see-through */
+        int x, y;
+        hud_belt_slot(i, &x, &y);
+        fill_rect(s, ox + x - 1, oy + y - 1, 26, 26, 0xFF0C0808u);
+    }
     hud_pattern(s, &ib->hud, 8, ox, oy);
     /* A shorter surface clips the fill to what is left. */
     sf_surface cut = *s;
@@ -2938,15 +3191,8 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int n = belt_item(inv, i), x, y;
         if (n < 0) continue;
-        const sf_item *it = inv->bag[n];
-        int f = it->icon_file;
-        if (f < 0 || f >= ICON_FILES || !ib->has_icons[f] || it->icon_pat < 0 ||
-            it->icon_pat >= ib->icons[f].npatterns)
-            continue;
-        const int32_t *r = ib->icons[f].patterns[it->icon_pat].rect;
         hud_belt_slot(i, &x, &y);
-        hud_pattern(s, &ib->icons[f], it->icon_pat, ox + x + (24 - r[2]) / 2,
-                    oy + y + (24 - r[3]) / 2);
+        draw_icon(s, ib, inv->bag[n], ox + x, oy + y, 24, 24);
     }
 }
 
@@ -3156,8 +3402,13 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
     int aw = 8 + text_px_width(aname);
     sf_ui_rect ar = sf_ui_resolve(ui, "area_banner", s->w, s->h, aw, 11);
     if (ar.w < aw) ar.w = aw;
-    fill_rect(s, ar.x, ar.y, ar.w, ar.h, 0xB010141Cu);
-    draw_text(s, ar.x + 4, ar.y + 2, aname, 0xFFE4E8F0u);
+    if (g_game_ui) { /* as in the game: bare text beside where the map goes */
+        draw_text(s, 108, 35, aname, 0xFF000000u);
+        draw_text(s, 107, 34, aname, 0xFFFFFFFFu);
+    } else {
+        fill_rect(s, ar.x, ar.y, ar.w, ar.h, 0xB010141Cu);
+        draw_text(s, ar.x + 4, ar.y + 2, aname, 0xFFE4E8F0u);
+    }
 
     /* Hover tooltip for enemy / NPC / named scenario object / ground drop. */
     if (hover_kind != 0) {
@@ -3191,6 +3442,20 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
                          sf_tr(i18n, "ui.gold", "G"));
             y_lift = 24;
         }
+        if (g_game_ui && hover_kind == 1 && raw_name[0]) { /* enemy name tag */
+            char key[96];
+            int sx, sy;
+            snprintf(key, sizeof key, "%s.%s", prefix, raw_name);
+            const char *disp = sf_tr(i18n, key, raw_name);
+            sf_obl_world_to_pixel(hx, hy, &sx, &sy);
+            int tw = text_px_width(disp) + 24, tx = sx - cam_x - tw / 2, ty = sy - cam_y - 82;
+            fill_rect(s, tx, ty, tw, 16, 0xFF000000u);
+            fill_rect(s, tx + 1, ty + 1, tw - 2, 14, 0xFF701018u);
+            fill_rect(s, tx + 6, ty + 5, 6, 6, 0xFFF04040u);
+            fill_rect(s, tx + 5, ty + 6, 8, 4, 0xFFF04040u);
+            draw_text(s, tx + 18, ty + 5, disp, 0xFFFFFFFFu);
+            raw_name = "";
+        }
         if (raw_name[0]) {
             char key[96];
             snprintf(key, sizeof key, "%s.%s", prefix, raw_name);
@@ -3220,10 +3485,16 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
         }
     }
 
-    if (ib->has_hud) draw_hud(s, ib, inv, php, pmax_hp);
+    if (ib->has_hud) {
+        if (ib->has_compass) /* the last frame of its unfolding animation */
+            hud_pattern(s, &ib->compass, ib->compass.npatterns - 1, 2, 2);
+        draw_hud(s, ib, inv, php, pmax_hp);
+    }
     draw_inv_ui(s, inv, ui, i18n, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     draw_volume_ui(s, au, ui, i18n);
+    g_cam_x = cam_x;
+    g_cam_y = cam_y;
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
 }
 
@@ -3335,8 +3606,11 @@ int main(int argc, char **argv) {
 
     sf_item_bank items;
     item_bank_init(&items, gamedir);
+    g_frame_art = items.has_status ? &items.status : NULL;
+    g_game_ui = items.has_hud;
     sf_inv inv;
     inv_init(&inv, &items);
+    inv.bank = &items;
     inv.open = crop_inv;
     sf_world world;
     memset(&world, 0, sizeof world);
@@ -3371,6 +3645,7 @@ int main(int argc, char **argv) {
     if (has_save) {
         /* The save's three variable arrays are the scripts' QUEST, WARP and SAVE. */
         inv_from_save(&inv, &items, &save);
+        inv.bank = &items;
         save_hp_max = (int)save.stats[SF_SSV_HP_MAX];
         game.gold = sf_ssv_gold(&save);
         game.level = save.stats[SF_SSV_LEVEL];
