@@ -2465,14 +2465,14 @@ ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,documented,,"I
 ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,documented,,Same as 0x417ed0 (thunk).
 ShadowFlare.exe,00417ed0,FUN_00417ed0,28,96,5,2,4,util,mask_list_free,documented,,Frees every DIB mask of the list and the array.
 ShadowFlare.exe,00417f30,FUN_00417f30,114,672,1,5,3,save,load_map_masks,documented,src/core/msk.c,"Loads Save/M_%08d_%02d.msk automap masks into 8-bit DIBs, verified by a byte-sum checksum."
-ShadowFlare.exe,004181d0,FUN_004181d0,50,240,2,1,3,,,documented,,
+ShadowFlare.exe,004181d0,FUN_004181d0,50,240,2,1,3,save,explored_mask_write,documented,,Writes the explored-map mask as 1 bpp Save\M_%08d_%02d.msk with an 8-bit checksum in the first byte.
 ShadowFlare.exe,004182c0,FUN_004182c0,8,16,2,0,1,util,array_get_dword,documented,,Returns element i of the dword array at +8 (fixed-size int vector accessor).
 ShadowFlare.exe,004182d0,FUN_004182d0,28,112,1,0,4,ui,dib_new,documented,,Allocates a 12-byte RKC_DIB and stores the pointer into the holder.
 ShadowFlare.exe,00418340,thunk_FUN_00418350,15,16,0,2,-1,ui,dib_holder_free_thunk,documented,,Thunk to dib_holder_free.
 ShadowFlare.exe,00418350,FUN_00418350,15,32,3,1,5,ui,dib_holder_free,documented,,Destroys the RKC_DIB the holder points to.
 ShadowFlare.exe,00418370,FUN_00418370,43,192,1,0,1,ui,dib_clear_rect_8bpp,documented,,Zero-fills a clipped rectangle of an 8-bit DIB (bottom-up rows).
-ShadowFlare.exe,00418430,FUN_00418430,65,288,1,11,2,,,documented,,
-ShadowFlare.exe,00418550,FUN_00418550,36,176,1,7,2,,,documented,,
+ShadowFlare.exe,00418430,FUN_00418430,65,288,1,11,2,net,net_client_dispatch,documented,,"Client packet dispatch, line 1: switch on the info id (4, 5, 0xb, 0xc, 0xe, 0xf, 0x12, 0x13, 0x14..0x1f, 0x21, 0x23, 0x24)."
+ShadowFlare.exe,00418550,FUN_00418550,36,176,1,7,2,net,net_client_dispatch_b,documented,,"Client packet dispatch, line 2: info ids 7, 8, 9, 0xd, 0xf, 0x10, 0x11."
 ShadowFlare.exe,00418600,FUN_00418600,20,64,1,2,2,net,net_client_recv_line2,documented,,"Client line 2 packets: info 10 -> object method, info 0xf -> sync-ready bit."
 ShadowFlare.exe,00418640,FUN_00418640,53,272,1,9,3,net,net_client_on_new_player,documented,,"Client: a player joins; copies the 0x8b8-byte player record, sets slot, login message."
 ShadowFlare.exe,00418750,FUN_00418750,41,224,1,9,3,net,net_client_on_player_leave,documented,,"Client: a player leaves; frees its map, clears its slot sync state, logout message."
@@ -2489,14 +2489,14 @@ ShadowFlare.exe,00418e20,FUN_00418e20,20,128,1,3,3,net,net_client_recv_map_chang
 ShadowFlare.exe,00418ea0,FUN_00418ea0,42,208,3,3,3,net,net_client_recv_sync_ready,documented,,"Client: marks sync bit 0/1/2 and, with all bits and the 0x1fff scenario mask, ends the join wait."
 ShadowFlare.exe,00418f70,FUN_00418f70,16,64,1,2,3,net,net_client_recv_action,documented,,Client: runs a remote player's action record (0x41cbe0).
 ShadowFlare.exe,00418fb0,FUN_00418fb0,35,160,1,5,3,net,net_client_recv_net_flag,documented,,Client: stores a received NET flag or (negative) answers a flag-slot request.
-ShadowFlare.exe,00419050,FUN_00419050,22,96,2,0,5,,,documented,,
+ShadowFlare.exe,00419050,FUN_00419050,22,96,2,0,5,net,net_client_send_info22,documented,,"Client (mode 2): sends info 0x22 (4 ints, 0x10 bytes) to the server."
 ShadowFlare.exe,004190b0,FUN_004190b0,468,2592,2,22,2,net,net_client_recv_world_snapshot,documented,,"Client join: receives the world in 13 parts (player list, objects of types 0..5, items, effects, script flags) and starts the scenario when the 0x1fff mask is full."
 ShadowFlare.exe,00419ad0,FUN_00419ad0,39,160,1,6,3,net,net_client_recv_enemy_hurt,documented,,Client: subtracts a damage from the named enemy (min 1) and moves it to the sent position.
-ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,,,documented,,
+ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,net,net_client_send_info12,documented,,Client: sends info 0x12 (0x20 bytes) to the server when the local player exists.
 ShadowFlare.exe,00419bb0,FUN_00419bb0,75,432,1,9,3,net,net_client_recv_death,documented,,Client: an enemy (type 1 packet) or a player dies; runs the kill bookkeeping 0x4134a0.
 ShadowFlare.exe,00419d60,FUN_00419d60,16,64,2,1,5,net,net_client_send_death,documented,,Client: sends a death record (info 0x13) to the server.
-ShadowFlare.exe,00419da0,FUN_00419da0,33,208,1,6,2,,,documented,,
-ShadowFlare.exe,00419e70,FUN_00419e70,33,192,1,6,2,,,documented,,
+ShadowFlare.exe,00419da0,FUN_00419da0,33,208,1,6,2,net,net_host_dispatch,documented,,"Host packet dispatch, line 1: info ids 0xb, 0xc, 0xe, 0x12, 0x13, 0x22."
+ShadowFlare.exe,00419e70,FUN_00419e70,33,192,1,6,2,net,net_host_dispatch_b,documented,,"Host packet dispatch, line 2: info ids 7, 8, 9, 0xd, 0x10, 0x11."
 ShadowFlare.exe,00419f30,FUN_00419f30,16,48,1,1,2,net,net_server_recv_line2,documented,,Server line 2 packets: info 10 -> 0x41c6b0.
 ShadowFlare.exe,00419f60,FUN_00419f60,178,1264,1,13,2,net,net_server_accept_players,documented,,"Server: gives a free slot to each new connection, receives the join record, replies with the player list."
 ShadowFlare.exe,0041a450,FUN_0041a450,121,720,1,21,2,net,net_server_drop_lost_players,documented,,"Server: for players whose connection is gone, frees their map, announces the logout."
@@ -2509,12 +2509,12 @@ ShadowFlare.exe,0041ac90,FUN_0041ac90,40,224,1,3,3,net,net_server_relay_player_s
 ShadowFlare.exe,0041ad70,FUN_0041ad70,54,352,1,5,3,net,net_server_recv_map_change,documented,,Server: a player changes map; clears/relays it (info 0xe) and sends the snapshot.
 ShadowFlare.exe,0041aed0,FUN_0041aed0,47,240,1,3,3,net,net_server_relay_action,documented,,Server: runs a player action record and relays it (info 0x10).
 ShadowFlare.exe,0041afc0,FUN_0041afc0,590,3712,2,16,3,net,net_server_send_world_snapshot,documented,,Server: sends the 13-part world snapshot (info 0x14..0x23) to one joining player.
-ShadowFlare.exe,0041be40,FUN_0041be40,36,192,2,2,5,,,documented,,
-ShadowFlare.exe,0041bf00,FUN_0041bf00,34,160,1,5,3,,,documented,,
+ShadowFlare.exe,0041be40,FUN_0041be40,36,192,2,2,5,net,net_server_send_info21,documented,,Host: sends info 0x21 (0xc bytes) to the human players 1..3 on a map (all when who < 0).
+ShadowFlare.exe,0041bf00,FUN_0041bf00,34,160,1,5,3,net,net_host_recv_info22,documented,,Host handler of info 0x22: a client sets (kind 0) or clears (kind 6) a script flag of its map.
 ShadowFlare.exe,0041bfa0,FUN_0041bfa0,101,688,1,13,3,net,net_server_recv_enemy_hurt,documented,,"Server: applies a client's hit to an enemy, credits damage per attacker slot, relays (info 0x12)."
-ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,,,documented,,
+ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,net,net_server_send_info12,documented,,Host: sends info 0x12 (0x20 bytes) to every human player 1.. on the packet's map.
 ShadowFlare.exe,0041c300,FUN_0041c300,75,480,1,7,3,net,net_server_recv_death,documented,,Server: applies a death record and relays it (info 0x13).
-ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,,,documented,,
+ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,net,net_server_send_info13,documented,,Host: sends info 0x13 (0x30 bytes) to every human player 1.. on the packet's map.
 ShadowFlare.exe,0041c590,FUN_0041c590,54,288,1,3,3,net,net_server_relay_player_record,documented,,Server: replaces a player's 0x160-byte block and relays it (info 0x11).
 ShadowFlare.exe,0041c6b0,FUN_0041c6b0,53,256,1,7,3,net,net_server_recv_companion_msg,documented,,Server: runs vtable +0x1c of a companion (type 5) and relays it (info 10).
 ShadowFlare.exe,0041c7b0,FUN_0041c7b0,108,496,1,9,1,net,net_pump,documented,,"Per-tick network pump: server accepts, drops, dispatches the 3 packet lines; client dispatches; on a dead link returns to the title."
@@ -2526,46 +2526,46 @@ ShadowFlare.exe,0041d2b0,FUN_0041d2b0,66,320,2,8,-1,boot,game_free_members,docum
 ShadowFlare.exe,0041d3f0,FUN_0041d3f0,182,1168,1,7,1,boot,game_reset,documented,,"Resets every Game field, loads the Game Parameter table, builds the key table and the maps."
 ShadowFlare.exe,0041d880,FUN_0041d880,36,240,2,6,1,boot,game_release,documented,,"Releases tables, network and screen when the game ends."
 ShadowFlare.exe,0041d970,FUN_0041d970,472,2944,1,20,1,boot,game_start_session,documented,,"Starts the session: single player (mode 0), host (1) or client (2); creates player 0 and its map."
-ShadowFlare.exe,0041e4f0,FUN_0041e4f0,655,4064,0,44,0,,,documented,,
+ShadowFlare.exe,0041e4f0,FUN_0041e4f0,655,4064,0,44,0,boot,game_frame_tick,documented,,"Per 33 ms logic tick of the game: session start, net pump, player ticks, world tick, portals, darkness pass, UI draw, screenshot, explored mask (order in r4-effects-tick.md section 3)."
 ShadowFlare.exe,0041f4d0,FUN_0041f4d0,273,2304,1,6,1,ui,debug_draw_collision,documented,,Debug overlay: paints object judgement rectangles and ground-cell flags with UPDIB packets.
 ShadowFlare.exe,0041fdd0,FUN_0041fdd0,10,16,1,0,-1,ui,fall_list_init,documented,,Clears the falling-sprite list (head at +0xc).
 ShadowFlare.exe,0041fde0,thunk_FUN_0041fdf0,16,16,0,2,-1,ui,fall_list_free_thunk,documented,,Thunk to fall_list_free.
 ShadowFlare.exe,0041fdf0,FUN_0041fdf0,16,48,5,1,3,ui,fall_list_free,documented,,Frees the falling-sprite list.
 ShadowFlare.exe,0041fe20,FUN_0041fe20,71,464,1,2,1,ui,title_falling_sprites,documented,,Title/load screen: spawns and moves the falling sprite list (first tick: one per +4 count).
-ShadowFlare.exe,0041fff0,FUN_0041fff0,11,48,1,0,5,,,documented,,
-ShadowFlare.exe,00420020,FUN_00420020,73,384,3,8,3,,,documented,,
+ShadowFlare.exe,0041fff0,FUN_0041fff0,11,48,1,0,5,util,text_color_set,documented,,"Stores three colour bytes at +10, +9, +8."
+ShadowFlare.exe,00420020,FUN_00420020,73,384,3,8,3,world,portal_open,documented,,"Transport: opens a portal record (owner, source map and spot, town entry 400 + owner, four rings, flare timers); 0 if refused."
 ShadowFlare.exe,004201a0,FUN_004201a0,9,16,5,0,3,net,player_slot_clear,documented,,Clears the first field of a 0x6c player sync slot.
-ShadowFlare.exe,004201b0,FUN_004201b0,409,1984,1,9,1,,,documented,,
-ShadowFlare.exe,00420970,FUN_00420970,75,400,1,3,1,,,documented,,
+ShadowFlare.exe,004201b0,FUN_004201b0,409,1984,1,9,1,world,portal_tick,documented,,"Per frame per portal slot: event 0x4f, four ring objects of OPTION 10000020, flare with sound 0x33, owner name hover; rings drop and light up."
+ShadowFlare.exe,00420970,FUN_00420970,75,400,1,3,1,world,portal_enter_check,documented,,"Per portal slot: the local player on the source end warps to the town (entry 100), on the town end back to the spot; the owner closes it."
 ShadowFlare.exe,00420b00,FUN_00420b00,13,48,1,0,3,net,player_slot_pack,documented,,Packs a sync slot into 5 dwords.
 ShadowFlare.exe,00420b30,FUN_00420b30,11,32,1,1,2,net,player_slot_unpack,documented,,Unpacks a 5-dword record into a sync slot when its first dword is 1.
-ShadowFlare.exe,00420b50,FUN_00420b50,36,192,1,1,2,,,documented,,
+ShadowFlare.exe,00420b50,FUN_00420b50,36,192,1,1,2,ui,title_load_assets,documented,,Reads Title.njp and the ten Smoke%02d .Njp/.Caf pairs of the title screen.
 ShadowFlare.exe,00420c10,FUN_00420c10,12,48,0,0,-1,ui,title_set_mode_defaults,documented,,"Title init: clears +0x48 and stores the default link settings (2, 1, 0)."
-ShadowFlare.exe,00420c40,FUN_00420c40,80,432,1,4,1,,,documented,,
-ShadowFlare.exe,00420df0,FUN_00420df0,26,2864,2,0,1,,,documented,,
-ShadowFlare.exe,00421920,FUN_00421920,9,48,1,0,2,,,documented,,
+ShadowFlare.exe,00420c40,FUN_00420c40,80,432,1,4,1,ui,title_init,documented,,"Title init: UPDIB host, 57 key entries, save check, random smoke phases, BGM00.Voc into clip 500."
+ShadowFlare.exe,00420df0,FUN_00420df0,26,2864,2,0,1,ui,title_free,documented,,Releases the title UPDIB pages and smoke char anims.
+ShadowFlare.exe,00421920,FUN_00421920,9,48,1,0,2,ui,select_load_assets,documented,,Reads System/Select/Pattern/Select.njp into UPDIB 4.
 ShadowFlare.exe,00421950,FUN_00421950,29,112,0,1,-1,ui,title_ctor_lists,documented,,Title: clears +0x3c and builds the list helper at +0x38.
 ShadowFlare.exe,004219c0,FUN_004219c0,21,64,3,3,-1,ui,title_free_lists,documented,,Title: frees the lists at +0x3c and +0x38.
 ShadowFlare.exe,00421a00,FUN_00421a00,104,496,1,9,1,ui,title_open,documented,,"Opens the title (arg 0) or the character list (arg 1): clears the screen, sets key table 0x3a, music clip 500."
-ShadowFlare.exe,00421bf0,FUN_00421bf0,18,96,2,0,1,,,documented,,
+ShadowFlare.exe,00421bf0,FUN_00421bf0,18,96,2,0,1,ui,select_free,documented,,"Frees the select screen block, voc clip 500 and UPDIB 4."
 ShadowFlare.exe,00421c50,FUN_00421c50,86,448,0,9,-1,ui,title_tick,documented,,"Title tick: draws, dispatches by menu page (+0x24, +0x28) and handles the fade; state 0x14 leaves for the game."
-ShadowFlare.exe,00421e10,FUN_00421e10,266,2720,1,3,-1,,,documented,,
-ShadowFlare.exe,004228b0,FUN_004228b0,185,1408,1,6,-1,,,documented,,
-ShadowFlare.exe,00422e30,FUN_00422e30,333,2656,1,8,-1,,,documented,,
+ShadowFlare.exe,00421e10,FUN_00421e10,266,2720,1,3,-1,ui,title_draw_save_card,documented,,"Draws one save slot card: No Data, Level, class, sex, Name and stats, thumbnail."
+ShadowFlare.exe,004228b0,FUN_004228b0,185,1408,1,6,-1,ui,title_delete_confirm_tick,documented,,"Delete confirmation for a save slot (YES calls save_list_delete, NO/ESC closes)."
+ShadowFlare.exe,00422e30,FUN_00422e30,333,2656,1,8,-1,ui,title_load_page_tick,documented,,"Title character-list page: slot navigation, delete key, card draw, start game."
 ShadowFlare.exe,00423890,FUN_00423890,11,16,2,0,2,ui,save_entry_init,documented,,"Initialises a save-list entry (clears +0, +4, +0x168)."
 ShadowFlare.exe,004238a0,thunk_FUN_004238b0,21,16,0,2,-1,ui,save_entry_free_thunk,documented,,Thunk to save_entry_free.
 ShadowFlare.exe,004238b0,FUN_004238b0,21,80,6,1,2,ui,save_entry_free,documented,,Frees a save-list entry (path string and DIB).
 ShadowFlare.exe,00423900,FUN_00423900,38,96,2,0,2,ui,save_entry_set_path,documented,,Copies a path string into a new global block.
 ShadowFlare.exe,00423960,thunk_FUN_00423970,25,16,0,3,-1,ui,save_list_free_thunk,documented,,Thunk to save_list_free.
 ShadowFlare.exe,00423970,FUN_00423970,25,64,3,2,3,ui,save_list_free,documented,,Frees the whole linked save list (next at +0x168).
-ShadowFlare.exe,004239b0,FUN_004239b0,71,384,1,10,2,,,documented,,
+ShadowFlare.exe,004239b0,FUN_004239b0,71,384,1,10,2,ui,save_list_scan,documented,,Rebuilds the list of Save/%04d.Ssv (slots 0..5) with headers and Save/%04d.Bmp thumbnails.
 ShadowFlare.exe,00423b30,FUN_00423b30,19,48,5,0,3,ui,save_list_get,documented,,Returns the n-th save entry or null.
-ShadowFlare.exe,00423b60,FUN_00423b60,107,288,1,4,-1,,,documented,,
+ShadowFlare.exe,00423b60,FUN_00423b60,107,288,1,4,-1,ui,save_list_delete,documented,,Deletes a save slot's .Ssv and thumbnail files and unlinks its list node.
 ShadowFlare.exe,00423c80,FUN_00423c80,15,32,2,0,3,ui,save_list_count,documented,,Counts the save entries.
-ShadowFlare.exe,00423ca0,FUN_00423ca0,575,4320,1,14,-1,,,documented,,
-ShadowFlare.exe,00424d80,FUN_00424d80,204,1600,1,5,-1,,,documented,,
+ShadowFlare.exe,00423ca0,FUN_00423ca0,575,4320,1,14,-1,ui,title_page0_tick,documented,,"Title page 0 tick: fade, two hit-box columns, phase counter (1022 = back to title, 2022 = quit), sounds 0x3a/0x37."
+ShadowFlare.exe,00424d80,FUN_00424d80,204,1600,1,5,-1,ui,title_exit_page_tick,documented,,"Title ""10"" page: two boxes (back / exit), UP/DOWN selection, sounds 0x3a and 0x37."
 ShadowFlare.exe,004253c0,FUN_004253c0,130,1136,1,2,-1,ui,title_menu_mode_buttons,documented,,"The three title buttons: hit boxes, keyboard selection, sounds 0x37/0x38/0x3a."
-ShadowFlare.exe,00425830,FUN_00425830,177,1296,1,12,-1,,,documented,,
+ShadowFlare.exe,00425830,FUN_00425830,177,1296,1,12,-1,ui,title_network_page_tick,documented,,"Title ""0xc"" page: address text box, confirm (writes a.b.c.d, enters the game) and cancel boxes."
 ShadowFlare.exe,00425d40,FUN_00425d40,38,192,1,2,-1,ui,title_make_version_text,documented,,Creates the small text object at the title's bottom (colours 0x80/0xff).
 ShadowFlare.exe,00425e00,FUN_00425e00,12,32,1,0,-1,world,scenario_list_init,documented,,"Scenario list: count, array, current = -1, +0xc = 0."
 ShadowFlare.exe,00425e20,thunk_FUN_004261a0,29,16,0,3,-1,world,scenario_list_free_thunk,documented,,Thunk to scenario_list_free.
@@ -2574,7 +2574,7 @@ ShadowFlare.exe,00426000,FUN_00426000,16,80,2,3,3,world,scenario_load_folder,doc
 ShadowFlare.exe,00426050,FUN_00426050,60,272,1,2,3,world,scenario_list_alloc,documented,,Allocates n map slots (0x74 bytes) and gives each a ground block and three object blocks.
 ShadowFlare.exe,00426160,FUN_00426160,21,64,10,1,3,world,scenario_list_find,documented,,Finds the map slot with a given scenario number.
 ShadowFlare.exe,004261a0,FUN_004261a0,29,96,4,2,2,world,scenario_list_free,documented,,Destroys all map slots and the array.
-ShadowFlare.exe,00426200,FUN_00426200,760,4848,6,54,2,,,documented,,
+ShadowFlare.exe,00426200,FUN_00426200,760,4848,6,54,2,world,scenario_list_enter_map,documented,,"Moves a player into a map: loads it, places the player and companion at an entry, autosaves and swaps map blocks on a change."
 ShadowFlare.exe,004274f0,FUN_004274f0,45,176,1,8,1,world,map_tick_world,documented,,"One world tick: server loops every populated map, single player only the local map: objects, effects, script."
 ShadowFlare.exe,004275a0,FUN_004275a0,14,64,1,0,1,audio,map_bgm_tick,documented,,Starts the BGM clip 500 once when a track is set (counter +0x14).
 ShadowFlare.exe,004275e0,FUN_004275e0,38,176,1,2,3,audio,map_select_bgm,documented,,Picks the BGM file System\Game\Music\BGMnn.Voc (nn 0..10) from the scenario's music number into clip 500.
@@ -2583,10 +2583,10 @@ ShadowFlare.exe,004277f0,FUN_004277f0,44,160,2,6,3,world,map_dtor,documented,,"D
 ShadowFlare.exe,00427890,FUN_00427890,9,16,1,1,4,world,map_free_thunk,documented,,"Thunk to map_free (0x427b50, not decompiled)."
 ShadowFlare.exe,004278a0,FUN_004278a0,39,144,1,2,4,world,map_free,documented,,"Frees a map's arrays, object list and effect list and resets it."
 ShadowFlare.exe,00427930,FUN_00427930,22,64,2,0,3,world,map_find_entry,documented,,Finds a 16-byte table entry by its first dword.
-ShadowFlare.exe,00427970,FUN_00427970,40,144,3,4,4,,,documented,,
-ShadowFlare.exe,00427a00,FUN_00427a00,16,64,3,3,4,,,documented,,
+ShadowFlare.exe,00427970,FUN_00427970,40,144,3,4,4,world,map_spawn_world_item,documented,,Adds an item to the map item list and creates a class 30000000 object for it; returns its id.
+ShadowFlare.exe,00427a00,FUN_00427a00,16,64,3,3,4,world,map_remove_world_item,documented,,Removes a world item object by id and its entry from the map item list.
 ShadowFlare.exe,00427a40,FUN_00427a40,14,48,2,2,4,world,map_replace_item_at,documented,,Replaces the item of a ground object and frees the old one.
-ShadowFlare.exe,00427a70,FUN_00427a70,9,16,3,0,2,,,documented,,
+ShadowFlare.exe,00427a70,FUN_00427a70,9,16,3,0,2,world,map_set_scenario_number,documented,,Stores the scenario number at +4 of the map slot.
 ShadowFlare.exe,00427a80,FUN_00427a80,8,16,1,0,3,world,map_get_array_c,documented,,Element i of the array at +0xc.
 ShadowFlare.exe,00427a90,FUN_00427a90,8,16,1,0,3,world,map_get_array_10,documented,,Element i of the array at +0x10.
 ShadowFlare.exe,00427aa0,FUN_00427aa0,8,16,108,0,1,world,map_object_list,documented,,Returns the object list (+0x30).
@@ -2597,10 +2597,10 @@ ShadowFlare.exe,00427ae0,FUN_00427ae0,8,16,2,0,3,world,map_screen_block_a,docume
 ShadowFlare.exe,00427af0,FUN_00427af0,8,16,4,0,3,world,map_screen_block_b,documented,,Returns the screen object block at +0x44.
 ShadowFlare.exe,00427b00,FUN_00427b00,8,16,4,0,3,world,map_script,documented,,Returns the script object (+0x54).
 ShadowFlare.exe,00427b10,FUN_00427b10,8,16,4,0,2,world,map_get_28,documented,,Returns the field +0x28.
-ShadowFlare.exe,00427b20,FUN_00427b20,8,16,52,0,1,,,documented,,
+ShadowFlare.exe,00427b20,FUN_00427b20,8,16,52,0,1,world,map_slot_get_loaded,documented,,Returns the first dword (loaded flag / class) of a map slot or list entry.
 ShadowFlare.exe,00427b30,FUN_00427b30,8,16,2,0,3,world,map_get_6c,documented,,Returns the field +0x6c.
-ShadowFlare.exe,00427b40,FUN_00427b40,8,16,15,0,2,,,documented,,
-ShadowFlare.exe,00427b50,FUN_00427b50,1,6784,1,0,5,world,map_free_impl,documented,,Not decompiled (decompile failed).
+ShadowFlare.exe,00427b40,FUN_00427b40,8,16,15,0,2,world,map_slot_get_bgm,documented,,Returns +0x1c of the map slot (the BGM number).
+ShadowFlare.exe,00427b50,FUN_00427b50,1,6784,1,0,5,world,map_load_mct,documented,,"Loads Scenario.Mct and Scenario.Scs into a map slot and creates its scenery, NPC, enemy and placed-item objects."
 ShadowFlare.exe,004295d0,FUN_004295d0,11,32,1,0,4,world,objnode_init,documented,,"Object-list node: type -1, object null, next null."
 ShadowFlare.exe,004295f0,thunk_FUN_004297e0,62,16,0,2,-1,world,objnode_free_thunk,documented,,Thunk to objnode_free.
 ShadowFlare.exe,00429600,FUN_00429600,102,480,1,6,4,world,objnode_make_object,documented,,"Allocates the object for a node by its class base (0, 1e7, 2e7, 3e7, 4e7, 5e7)."
@@ -2620,22 +2620,22 @@ ShadowFlare.exe,00429dd0,FUN_00429dd0,55,208,17,5,4,world,map_spawn_option,docum
 ShadowFlare.exe,00429ea0,FUN_00429ea0,9,16,1,0,5,world,effect_init_next,documented,,Effect record constructor: next pointer +0x3a8 = 0.
 ShadowFlare.exe,00429eb0,FUN_00429eb0,9,16,1,0,5,world,effect_set_398,documented,,Stores a value in the effect record at +0x398.
 ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,"partly: kind 20012 (game_miss_tick, play_game.c)","Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
-ShadowFlare.exe,0042a300,FUN_0042a300,274,1376,1,10,4,,,documented,,
-ShadowFlare.exe,0042a860,FUN_0042a860,276,1504,1,13,4,,,documented,,
-ShadowFlare.exe,0042ae40,FUN_0042ae40,192,896,1,12,4,,,documented,,
-ShadowFlare.exe,0042b1c0,FUN_0042b1c0,192,896,1,12,4,,,documented,,
-ShadowFlare.exe,0042b540,FUN_0042b540,139,800,1,11,4,,,documented,,
+ShadowFlare.exe,0042a300,FUN_0042a300,274,1376,1,10,4,spells,effect_spawn_enemy_shot,documented,,"Effect kinds 0..7 and 10015 Sonic Blade: creates one option object (box, life, hit sound by kind) from the owner spot and returns 0."
+ShadowFlare.exe,0042a860,FUN_0042a860,276,1504,1,13,4,spells,effect_hell_fire,documented,,"Effect 10004 Hell Fire: flash at tick 3; at the wait shake, two 10000000 flames, sounds 0x1d/0x17 and the +-150 blow."
+ShadowFlare.exe,0042ae40,FUN_0042ae40,192,896,1,12,4,spells,effect_fire_ball,documented,,"Effect 10001 Fire Ball: flash 10000012 at tick 0, missile 10000010 180 ahead at the wait, sound 0x13."
+ShadowFlare.exe,0042b1c0,FUN_0042b1c0,192,896,1,12,4,spells,effect_ice_bolt,documented,,"Effect 10002 Ice Bolt: flash 11000027 at tick 0, missile 10000040 180 ahead at the wait, sound 0x5e."
+ShadowFlare.exe,0042b540,FUN_0042b540,139,800,1,11,4,spells,effect_plasma,documented,,"Effect 10003 Plasma: N (table 205) bolts 10000030..32 every 4 ticks from the wait, 200 further each, stopping at a blocked box."
 ShadowFlare.exe,0042b860,FUN_0042b860,105,384,1,8,4,world,effect_spawn_option,documented,,"Effect kind that fires one option object (table 5 id arg) at the source's position, then ends (returns 0)."
 ShadowFlare.exe,0042b9e0,FUN_0042b9e0,182,864,1,6,4,world,effect_kind_9000,documented,,"Effect kind 9000: waits a random 0..14 ticks, then 11 ticks of a travelling option; at tick 11 the option is ended."
 ShadowFlare.exe,0042bd40,FUN_0042bd40,455,3680,1,14,4,,,implemented,game_lay_mine + sf_mine_window (mine.c),
 ShadowFlare.exe,0042cba0,FUN_0042cba0,118,464,1,7,4,world,effect_fade_hold,documented,,"Effects 21010..21012 (table 0xa7d8d7..): spawns one option, holds 120 ticks and fades it from tick 90."
-ShadowFlare.exe,0042cd70,FUN_0042cd70,275,1552,1,13,4,,,documented,,
-ShadowFlare.exe,0042d380,FUN_0042d380,181,864,1,8,4,,,documented,,
-ShadowFlare.exe,0042d6e0,FUN_0042d6e0,217,1072,1,12,4,,,documented,,
-ShadowFlare.exe,0042db10,FUN_0042db10,318,1840,1,12,4,,,documented,,
-ShadowFlare.exe,0042e240,FUN_0042e240,154,1440,1,11,4,,,documented,,
-ShadowFlare.exe,0042e7e0,FUN_0042e7e0,123,1744,1,11,4,,,documented,,
-ShadowFlare.exe,0042eeb0,FUN_0042eeb0,416,3120,1,14,4,,,documented,,
+ShadowFlare.exe,0042cd70,FUN_0042cd70,275,1552,1,13,4,spells,effect_ice_blast,documented,,"Effect 10005 Ice Blast: own clock from tick 3 (10000051, 10000050, blow at L+4, 10000052 at L+15), ends at L+22."
+ShadowFlare.exe,0042d380,FUN_0042d380,181,864,1,8,4,spells,effect_chill,documented,,"Effects 21015..21018: ice on a body (11000028, one of 11000029..32 for the stagger time, then 11000033), riding its owner."
+ShadowFlare.exe,0042d6e0,FUN_0042d6e0,217,1072,1,12,4,spells,effect_flame_strike,documented,,"Effect 10011 Flame Strike: flash, then N (table 204) homing fire balls 10000010 around the aim at the wait."
+ShadowFlare.exe,0042db10,FUN_0042db10,318,1840,1,12,4,spells,effect_dread_deathscythe,documented,,"Effect 10012 Dread Deathscythe: flash and N scythes, at the wait N blades 10000081 fanned around the aim."
+ShadowFlare.exe,0042e240,FUN_0042e240,154,1440,1,11,4,spells,effect_lightning_storm,documented,,"Effect 10013 Lightning Storm: four rings of N lanes of bolts every 4 ticks, 200 further each ring."
+ShadowFlare.exe,0042e7e0,FUN_0042e7e0,123,1744,1,11,4,spells,effect_earth_spears,documented,,"Effect 10010 Earth Spears: N (table 206) spears 10000060 every 8 ticks, 300 further each, with sound 0x16 and shake."
+ShadowFlare.exe,0042eeb0,FUN_0042eeb0,416,3120,1,14,4,spells,effect_elemental_strike,documented,,"Effect 10021 Elemental Strike: flash, N homing orbs 10000100 at the wait, four blast stages where each orb ended."
 ShadowFlare.exe,0042fae0,FUN_0042fae0,10,16,1,0,5,world,effectlist_init,documented,,Effect list: head and count 0.
 ShadowFlare.exe,0042faf0,thunk_FUN_0042fb00,27,16,0,3,-1,world,effectlist_free_thunk,documented,,Thunk to effectlist_free.
 ShadowFlare.exe,0042fb00,FUN_0042fb00,27,80,5,2,3,world,effectlist_free,documented,,Frees every effect record of the list.
@@ -2645,11 +2645,11 @@ ShadowFlare.exe,0042fbb0,FUN_0042fbb0,61,304,1,2,4,world,effectlist_insert,docum
 ShadowFlare.exe,0042fce0,FUN_0042fce0,37,128,2,3,3,world,effectlist_remove,documented,,Unlinks (and frees unless the caller takes it) the record at an index.
 ShadowFlare.exe,0042fd60,FUN_0042fd60,26,80,1,3,2,world,effectlist_tick,documented,,Ticks every effect record through 0x429ec0 and removes those that return 0.
 ShadowFlare.exe,0042fdb0,FUN_0042fdb0,9,16,1,0,5,world,effectlist_set_map,documented,,Stores the owning map pointer.
-ShadowFlare.exe,0042fdc0,FUN_0042fdc0,71,304,31,1,3,,,documented,,
+ShadowFlare.exe,0042fdc0,FUN_0042fdc0,71,304,31,1,3,spells,effect_create,documented,,"Inserts a 0x3b0-byte effect record at the list head and fills it from 22 arguments (kind, source, speed, aim, box, attack, level, pierce)."
 ShadowFlare.exe,0042fef0,FUN_0042fef0,17,48,3,1,3,world,effectlist_remove_mines_of,documented,,"Removes the landmine effects (kind 1000, source 1) of a player."
 ShadowFlare.exe,0042ff20,FUN_0042ff20,29,112,2,5,4,world,effect_remove_mine,documented,,Removes one landmine effect and clears the child option's +0xec.
 ShadowFlare.exe,0042ff90,FUN_0042ff90,16,64,2,0,3,world,effectlist_find_mine,documented,,Finds a kind/source/id/level-matching effect record.
-ShadowFlare.exe,0042ffd0,FUN_0042ffd0,35,128,1,2,5,,,documented,,
+ShadowFlare.exe,0042ffd0,FUN_0042ffd0,35,128,1,2,5,script,script_runner_ctor,documented,,Script runner constructor: zeroes the first fields and allocates its 16-entry string block.
 ShadowFlare.exe,00430050,FUN_00430050,17,64,1,4,4,script,script_runner_free,documented,,"Frees the runner: flag tables, then the shop-stock array at +0x34."
 ShadowFlare.exe,00430090,FUN_00430090,23,80,2,0,4,script,script_runner_free_flags,read,,"Frees the ELIV, TEMP and NET flag tables and zeroes their counts."
 ShadowFlare.exe,004300e0,FUN_004300e0,208,976,1,5,3,script,script_runner_init,documented,src/core/scr.c sf_scr_init,"Builds the TEMP, NET and enemy-alive tables (sorted by id) and adds SHOW/EXST/MEAN net flags (+1e8/+2e8/+3e8) for every character of kind 0..3."
@@ -2895,7 +2895,7 @@ ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,ai,walker_reset,documented,,Re
 ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,verified,sf_walker_goal (modes 4 and 5),"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
 ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,documented,,Wall-checked step toward the goal with 4-axis wall following.
 ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,documented,,Frees the character list.
-ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,,,documented,,
+ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,ui,character_list_scan,documented,,"Scans Character/OBJECT, PEOPLE, ENEMY, ITEM, PARTNER and Option folders into the character list nodes."
 ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,ui,char_list_append,read,,Appends a node to the character sheet list.
 ShadowFlare.exe,00455ee0,FUN_00455ee0,14,48,22,0,2,ui,char_list_find,read,,Finds a character sheet node by type and number.
 ShadowFlare.exe,00455f10,FUN_00455f10,25,64,3,2,2,ui,char_list_free,read,,Frees the character list.
@@ -2956,7 +2956,7 @@ ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,docume
 ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,read,,Removes a window by id.
 ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,read,,Finds a window by id.
 ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,read,,Updates every window.
-ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,,,documented,,
+ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,ui,window_choice_input,documented,,"Window choice input: hover finds a choice, left click plays clip 0x39 and stores the index, right click stores the cancel value."
 ShadowFlare.exe,00458080,FUN_00458080,57,320,2,4,3,ui,choice_list_input,documented,,"Input of a choice list: up/down, confirm (sound 0x39) and cancel."
 ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,ui,text_box_keys,documented,,Key handling of the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,read,,True when a window with flag 0xc0000000 exists.
@@ -3055,7 +3055,7 @@ ShadowFlare.exe,00465640,FUN_00465640,34,112,17,1,3,items,item_delete,documented
 ShadowFlare.exe,004656b0,FUN_004656b0,25,80,2,1,4,items,item_kind2_ctor,documented,,Item kind 2 record constructor.
 ShadowFlare.exe,00465700,FUN_00465700,12,32,0,2,-1,items,item_kind2_deleting_dtor,read,,Item kind 2 deleting destructor.
 ShadowFlare.exe,00465720,FUN_00465720,10,16,1,1,-1,items,item_kind2_dtor,read,,Item kind 2 destructor.
-ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,,,documented,,
+ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,items,item_kind2_roll_or_import,documented,,"Kind 2 item: rolls its 39 + 8 {min,max,chance} triples (src 0) or imports a saved item clamped to the template."
 ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,items,item_kind2_export,read,,Exports kind 2 bonus triples and extras.
 ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,documented,,Copies a kind 2 item record.
 ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,read,,Returns the field at +0x2c8 (identical code folded across classes).
@@ -3072,7 +3072,7 @@ ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,read,,"Test
 ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,documented,,Size in bytes of an item's saved record by kind.
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
-ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,,,documented,,
+ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,documented,,"Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."
 ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
 ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
 ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
@@ -3094,11 +3094,11 @@ ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,util,get_field_88,documented,,R
 ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,items,item_kind1_ctor,documented,,Item kind 1 record constructor.
 ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dtor,read,,Item kind 1 deleting destructor.
 ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,read,,Item kind 1 destructor.
-ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,,,documented,,
+ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,items,item_kind1_roll_or_import,documented,,Kind 1 item: rolls its 39 + 8 triples (src 0) or imports a saved item clamped to the template.
 ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,read,,Exports kind 1 bonus triples and extras.
 ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,documented,,"Repair cost = (max-cur)*(value/10)/max, min 1."
 ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,documented,,Sets durability to its maximum.
-ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,,,documented,,
+ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,items,item_kind1_copy,documented,,"Copies a kind 1 item from another one (strings, 39 + 8 triples, durability)."
 ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,documented,,Returns a pointer to the field at +0xec+12i (identical code folded across classes).
 ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,documented,,Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
 ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,util,get_field_320,read,,Returns the field at +0x320 (identical code folded across classes).
@@ -3128,7 +3128,7 @@ ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,read,,Co
 ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,documented,,Sum of coins over all stacks.
 ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,documented,,Removes n coins from the stacks.
 ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,documented,,"Adds coins to stacks (max 10000 each), creating stacks in free cells."
-ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,,,documented,,
+ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,items,item_grid_find_free,documented,,"Finds the first free iw x ih rectangle in an inventory grid, row- or column-major."
 ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,documented,,Sets a field on every item of the list.
 ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,items,item_list_all_flagged,read,,True when every item reports the flag (0x427b40).
 ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,items,item_list_repair_all,documented,,Repairs every item of kinds 0 and 1.
@@ -3138,7 +3138,7 @@ ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,items,item_kind0_ctor,documen
 ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,items,item_kind0_deleting_dtor,read,,Item kind 0 deleting destructor.
 ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,items,item_kind0_dtor,read,,Item kind 0 destructor.
 ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,items,item_is_two_handed,documented,,"True for weapon subtype 1 or 3, else the +0x110 flag."
-ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,,,documented,,
+ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,items,item_kind0_roll_or_import,documented,,Kind 0 (weapon) item: rolls its 39 + 8 triples (no second draw when min = max) or imports a saved item.
 ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,items,item_kind0_export,read,,Exports kind 0 bonus triples and extras.
 ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,items,item_lose_durability,documented,,Lowers durability; returns 0 when it reaches 0.
 ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,items,item_kind0_copy,documented,,"Copies a kind 0 item record (bonus triples, durability, flags); formats.md names it the Mct scenery copy."
