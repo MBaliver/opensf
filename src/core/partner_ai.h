@@ -119,6 +119,7 @@ typedef struct {
     int32_t knock_dx;    /* unit knockback vector in thousandths */
     int32_t knock_dy;
 
+    double dash_angle;   /* the dash's heading, atan2(-dy, dx) as 0x414080 (radians, y up) */
     int32_t dash_dx;     /* unit dash vector in thousandths */
     int32_t dash_dy;
     int dash_speed;      /* current dash step per tick */

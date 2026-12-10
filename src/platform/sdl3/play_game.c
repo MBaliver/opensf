@@ -2197,16 +2197,14 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
             double pd = (double)(e->hit_time - e->hit_t) * 120.0 / e->hit_time;
             if (pd > 0.0) {
-                double ex = e->x, ey = e->y, rem = pd;
-                while (rem > 0.0) {
-                    double step = rem > 16.0 ? 16.0 : rem;
-                    if (step_toward(&g->w->nav, &ex, &ey, ex + e->hit_ux * step,
-                                    ey + e->hit_uy * step, step, NULL) < 0)
-                        break;
-                    rem -= step;
-                }
-                e->x = (int32_t)llround(ex);
-                e->y = (int32_t)llround(ey);
+                /* 0x45bb20: the point the push reaches (0x4140a0), then the swept mover with the
+                 * body's box; the other bodies it would meet are not modelled */
+                const int32_t from[2] = { e->x, e->y };
+                const int32_t to[2] = { e->x + (int32_t)(pd * e->hit_ux), e->y + (int32_t)(pd * e->hit_uy) };
+                int32_t out[2];
+                sf_nav_move_swept(&g->w->nav, from, e->rect, to, 1, NULL, 0, 0, out);
+                e->x = out[0];
+                e->y = out[1];
             }
         }
         int hlen = caf_len(caf, e->anim, e->dir);
@@ -3258,10 +3256,19 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             if (b->fx_speed) { /* flies on a line: its start plus heading x speed x ticks (0x45e1e0) */
                 int32_t d = b->fx_speed * b->fx_n++;
                 int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
-                /* Guess: a wall stops it where it stands (the engine slides it along the wall). */
-                if (b->fx_free || sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
+                if (b->fx_free) {
                     b->x = nx;
                     b->y = ny;
+                } else {
+                    /* 0x45e1e0: the swept mover (0x414990, walls only, mode 1) from where it stands to
+                     * the point its line has reached; it stops before a wall and tries again from
+                     * there next tick, so it creeps along the wall as its target runs on. */
+                    static const int32_t box[4] = { -1, -1, 1, 1 };
+                    const int32_t from[2] = { b->x, b->y }, to[2] = { nx, ny };
+                    int32_t out[2];
+                    sf_nav_move_swept(&g->w->nav, from, box, to, 1, NULL, 0, 1, out);
+                    b->x = out[0];
+                    b->y = out[1];
                 }
             }
             if (b->strike_in > 0) {
@@ -5275,6 +5282,83 @@ void game_order_test(sf_game *g) {
     }
     fprintf(stderr, "order: debris first seen after tick %d; %d pieces already ticked by that tick's objects pass (expect 0)\n",
             made, ticked);
+}
+
+/* --test-nav: the engine's free-area test and swept move (0x4145b0, 0x414990) on a made-up grid:
+ * a wall object 800..899 wide and a blocked judge cell, with the numbers the original's rules give.
+ * Returns the number of wrong answers. */
+int game_nav_test(void) {
+    enum { N = 12 };
+    sf_nav nav;
+    memset(&nav, 0, sizeof nav);
+    nav.w = nav.h = N;
+    nav.mag_x = nav.mag_y = 160;
+    nav.attr = calloc(N * N, 1);
+    nav.walls = calloc(2, sizeof *nav.walls);
+    nav.attr[0 * N + 7] = 1;              /* cell (7, 0): x 1120..1279, y 0..159 */
+    nav.attr[3 * N + 9] = 3;              /* cell (9, 3): blocks, but conditional (bit 1) */
+    nav.walls[nav.nwalls++] = (sf_nav_rect){ 800, 0, 899, 1599, 0 };
+    nav.walls[nav.nwalls++] = (sf_nav_rect){ 0, 1200, 400, 1300, 1 }; /* a conditional wall */
+    static const int32_t big[4] = { -80, -80, 79, 79 }, tiny[4] = { -10, -10, 10, 10 };
+    int bad = 0;
+#define CHECK(what, cond) do { int ok_ = (cond); fprintf(stderr, "nav: %-58s %s\n", what, ok_ ? "ok" : "WRONG"); bad += !ok_; } while (0)
+    int32_t out[2];
+    {
+        const int32_t a[2] = { 500, 500 }, b[2] = { 1000, 500 };
+        int cut = sf_nav_move_swept(&nav, a, big, b, 0, NULL, 0, 0, out);
+        CHECK("160-wide box east at a wall stops at x = 720", cut == 1 && out[0] == 720 && out[1] == 500);
+    }
+    {
+        const int32_t a[2] = { 500, 500 }, b[2] = { 1000, 700 };
+        int cut = sf_nav_move_swept(&nav, a, big, b, 0, NULL, 0, 0, out);
+        CHECK("diagonal: the other axis interpolated, (720, 588)", cut == 1 && out[0] == 720 && out[1] == 588);
+    }
+    {
+        const int32_t a[2] = { 850, 500 }, b[2] = { 950, 500 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, NULL, 0, 0, out);
+        CHECK("already inside the wall at the start: it is ignored", cut == 0 && out[0] == 950);
+    }
+    {
+        const int32_t a[2] = { 1000, 80 }, b[2] = { 1400, 80 }, c[2] = { 1000, 80 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, NULL, 0, 0, out);
+        CHECK("a blocked judge cell stops it at x = 1109", cut == 1 && out[0] == 1109);
+        CHECK("the same cell as a free-area test, box on it", !sf_nav_area_free(&nav, (const int32_t[2]){ 1200, 80 }, tiny, 0, NULL, 0, 0));
+        CHECK("... and beside it", sf_nav_area_free(&nav, (const int32_t[2]){ 1100, 80 }, tiny, 0, NULL, 0, 0));
+        (void)c;
+    }
+    CHECK("mode 1: a conditional cell lets a mover through", sf_nav_area_free(&nav, (const int32_t[2]){ 1500, 520 }, tiny, 0, NULL, 0, 1));
+    CHECK("mode 0: the same cell blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ 1500, 520 }, tiny, 0, NULL, 0, 0));
+    CHECK("mode 1: a conditional wall object lets a mover through", sf_nav_area_free(&nav, (const int32_t[2]){ 200, 1250 }, tiny, 0, NULL, 0, 1));
+    CHECK("mode 0: the same wall blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ 200, 1250 }, tiny, 0, NULL, 0, 0));
+    {
+        const sf_nav_rect body = { 300, 480, 340, 520, 0 };
+        const int32_t a[2] = { 100, 500 }, b[2] = { 600, 500 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, &body, 1, 0, out);
+        CHECK("a character in the way stops it at x = 289", cut == 1 && out[0] == 289);
+        cut = sf_nav_move_swept(&nav, a, tiny, b, 1, &body, 1, 0, out);
+        CHECK("walls only: the character is not in the way", cut == 0 && out[0] == 600);
+    }
+    CHECK("outside the grid blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ -500, -500 }, tiny, 0, NULL, 0, 0));
+    /* a debris chunk's flight (0x45e1e0): each tick the line's next point, swept from where it stands:
+     * a wall stops it where it stands, and each tick tries again from there */
+    {
+        int32_t x = 700, y = 300, minx = x;
+        static const int32_t one[4] = { -1, -1, 1, 1 };
+        for (int n = 1; n <= 12; n++) {
+            const int32_t from[2] = { x, y };
+            const int32_t to[2] = { 700 + (int32_t)(60 * n * 0.866), 300 + (int32_t)(60 * n * 0.5) };
+            sf_nav_move_swept(&nav, from, one, to, 1, NULL, 0, 1, out);
+            x = out[0];
+            y = out[1];
+            if (x > minx) minx = x;
+        }
+        CHECK("a chunk meeting a wall stops before it (x 798) and never crosses it", x == 798 && minx == 798);
+    }
+#undef CHECK
+    free(nav.attr);
+    free(nav.walls);
+    fprintf(stderr, "nav: %d wrong\n", bad);
+    return bad;
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]

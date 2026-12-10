@@ -1,5 +1,6 @@
 #include "partner_ai.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -169,9 +170,8 @@ int sf_partner_ai_order_explosion(sf_partner_ai *ai, int32_t tx, int32_t ty, con
     if (ai->state == SF_PT_ST_LEAP || ai->state == SF_PT_ST_DASH ||
         ai->state == SF_PT_ST_EXPLOSION)
         return 0;
-    if (nav && !sf_nav_box_walkable(nav, tx + SF_PT_RECT[0], ty + SF_PT_RECT[1],
-                                    tx + SF_PT_RECT[2], ty + SF_PT_RECT[3]))
-        return 0;
+    const int32_t at[2] = { tx, ty };
+    if (nav && !sf_nav_area_free(nav, at, SF_PT_RECT, 0, NULL, 0, 0)) return 0; /* 0x4145b0, mask 2 */
     ai->order = SF_PT_ORD_EXPLOSION;
     ai->target = -1;
     ai->fetch_idx = -1;
@@ -596,7 +596,9 @@ static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
         ai->dash_frame = 0;
         ai->hitstop = 0;
         ai->facing = sf_world_dir8(ai->order_x - ai->x, ai->order_y - ai->y);
-        unit_vec_1000(ai->order_x - ai->x, ai->order_y - ai->y, &ai->dash_dx, &ai->dash_dy);
+        ai->dash_angle = atan2(-(double)(ai->order_y - ai->y), (double)(ai->order_x - ai->x));
+        ai->dash_dx = (int32_t)(cos(ai->dash_angle) * 1000.0);
+        ai->dash_dy = (int32_t)(-sin(ai->dash_angle) * 1000.0);
         if (in->has_voice && ai->state_ticks == 0) {
             out->sfx_id = 0x5f;
             out->sfx_positional = 1;
@@ -608,9 +610,20 @@ static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
         if (ai->state_ticks < SF_PT_DASH_WINDUP) {
             frame_step = ai->state_ticks / 3 + 1;
         } else {
-            int32_t tx = ai->x + ai->dash_dx * ai->dash_speed / 1000;
-            int32_t ty = ai->y + ai->dash_dy * ai->dash_speed / 1000;
-            step_toward_nav(host->nav, &ai->x, &ai->y, tx, ty, ai->dash_speed, NULL);
+            /* 0x4140a0 then the swept mover 0x414990 with the companion's box: the point is
+             * pos + (int)(step * cos a), pos - (int)(step * sin a); the move stops before the
+             * first wall, solid object (mask 2) or judge cell it was not already inside */
+            int32_t to[2] = { ai->x + (int32_t)((double)ai->dash_speed * cos(ai->dash_angle)),
+                              ai->y - (int32_t)((double)ai->dash_speed * sin(ai->dash_angle)) };
+            int32_t from[2] = { ai->x, ai->y }, res[2];
+            if (host->nav) {
+                sf_nav_move_swept(host->nav, from, SF_PT_RECT, to, 1, NULL, 0, 0, res);
+                ai->x = res[0];
+                ai->y = res[1];
+            } else {
+                ai->x = to[0];
+                ai->y = to[1];
+            }
             ai->dash_speed += SF_PT_DASH_ACCEL;
             frame_step = 5;
 

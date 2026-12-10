@@ -235,7 +235,7 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
-    int audio_test = 0;
+    int audio_test = 0, test_nav = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0;
@@ -426,6 +426,8 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
             test_pt_abil = argv[++i]; /* with --crop: explosion */
+        } else if (!strcmp(argv[i], "--test-nav")) {
+            test_nav = 1; /* the free-area test and the swept move on a made-up grid; no game folder needed */
         } else if (!strcmp(argv[i], "--test-order")) {
             test_order = 1; /* with --crop: the tick's order and the effect list's */
         } else if (!strcmp(argv[i], "--test-shield")) {
@@ -490,6 +492,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: sfplay [--config FILE] [--lang FILE] [--fps N] [--save FILE.Ssv] GAMEDIR [SCENARIO_OR_MAP]\n");
         return 2;
     }
+    if (test_nav) return game_nav_test() ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
@@ -3139,10 +3142,13 @@ title_session:
                 patk_shake ^= 1;
                 if (phurt_push && phurt_delay == 0 && !game.frozen) {
                     double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
-                    double nx = px_f + phurt_ux * d, ny = py_f + phurt_uy * d;
-                    if (d > 0.0 && sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
-                        px_f = nx;
-                        py_f = ny;
+                    if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
+                        const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
+                        const int32_t to[2] = { (int32_t)(px_f + phurt_ux * d), (int32_t)(py_f + phurt_uy * d) };
+                        int32_t out[2];
+                        sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                        px_f = out[0];
+                        py_f = out[1];
                     }
                 }
                 if (++phurt_t >= phurt_time) {
