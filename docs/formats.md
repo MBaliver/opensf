@@ -1231,6 +1231,60 @@ of the shipped game uses any of them, and no key opens the table.
   game animates beside the table are left out. `--crop-card TICKS HITS`
   plays a hand headless.
 
+## Network play (`RKC_NETWORK.dll`; transport confirmed, messages not decoded)
+
+**Transport.**
+- Plain TCP (`socket(AF_INET, SOCK_STREAM)`), port 12648 (0x3168, fixed in the
+  server's constructor).
+- The host runs `RKC_NETWORK_SERVER::Initialize(3, 3, …)` and accepts up to
+  three clients.
+- A client gives up connecting after 120 s.
+
+**Framing.** Both directions use the same frame, all little-endian:
+
+```
+u32 length                      bytes that follow
+then records until the length is used up:
+  u32 id                        the sender's running packet serial
+  u32 size                      payload bytes
+  u32 info                      message type (InfoID)
+  u8  payload[size]
+```
+
+Each connection thread packs every queued packet into one frame, sends it,
+then sleeps 1 ms. The receiver splits a frame back into packets in the same
+order.
+
+**Queueing.** `SetSendPacket(line, size, info, data, disc, replace, front)`:
+- `line` picks the connection.
+- `replace` = 1 first drops queued packets with the same `line` and `disc`, so
+  only the newest state of a thing is sent.
+- `front` = 1 puts the packet at the head of the queue.
+
+**Message types.** The InfoIDs the game sends, with their payload sizes in bytes:
+
+| info | size | info | size | info | size |
+|---|---|---|---|---|---|
+| 0 | 4 | 0x0c | 12 | 0x17 | 224·n |
+| 2 | 2232·n | 0x0d | 1808 | 0x18 | 220·n |
+| 4 | 2232 | 0x0e | 36 | 0x19 | 212·n |
+| 5 | 4 | 0x0f | 4 | 0x1a | 16·n |
+| 6 | 80 | 0x10 | 56 | 0x1b | 20·n |
+| 7 | 32 | 0x11 | 2232 | 0x1c–0x1f | varies |
+| 8 | 28 | 0x12 | 32 | 0x21 | 12 |
+| 9 | varies | 0x13 | 48 | 0x22 | 16 |
+| 10 | 32 | 0x14 | 2232·n | 0x23 | varies |
+| | | 0x15, 0x16 | varies | 0x24 | 24 |
+
+2232 bytes (0x8B8) is the size of a whole character record.
+
+The receivers are `FUN_00418430` (types 4, 5, 11, 12),
+`FUN_00418550`/`FUN_00419e70` (7, 8, 9, 13), `FUN_00419da0` (11, 12, 14, 18)
+and the type 20 handler. The payloads are not decoded yet.
+
+OpenSF has no network play: `sfplay` is single-player throughout, and
+`GETPLAYMODE` answers 0.
+
 ## Still to map
 
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`

@@ -90,7 +90,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
 - [x] Rain and full-screen pictures (the epilogue)
 - [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
-- [ ] Not yet: multiplayer
+- [ ] Not yet: multiplayer (the TCP transport and framing are documented in `docs/formats.md`; the messages are not decoded)
 - [ ] 3DS front-end
 
 ## Ground rules
