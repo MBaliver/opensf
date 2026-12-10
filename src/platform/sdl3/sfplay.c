@@ -72,6 +72,10 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 /* A unit step in the world toward screen direction `dir` (sf_world_dir8's:
  * 0 down, 2 right, 4 up, 6 left). */
 /* Attacking or staggered: the player takes no new orders. */
+/* 1 = draw the blows with the engine's 10-unit side shake (jitters; off by default) */
+#ifndef SF_ATTACK_SHAKE
+#define SF_ATTACK_SHAKE 0
+#endif
 #define P_BUSY(a) ((a) == P_ANIM_ATK || (a) == P_ANIM_HURT)
 
 static void dir8_world(int dir, double *wx, double *wy) {
@@ -2609,9 +2613,12 @@ title_session:
         /* the fall has one chart for every facing (the ninth) */
         int pdraw_dir = panim == P_ANIM_DIE ? 8 : pdir;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
-        /* the Warrior's blows shake the body 10 units either way, a tick each */
-        int shake = (panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
-                                             patk_volley)) || panim == P_ANIM_HURT
+        /* The engine also draws the Warrior's blows (and the Hunter's special shot) 10
+         * units off to either side on alternate ticks (0x4364e0 .. 0x4372b0), a 6 px
+         * vibration at 30 Hz that playtesting reported as jitter in the 3-hit combo.
+         * OpenSF leaves it out (SF_ATTACK_SHAKE); the stagger's own shake stays. */
+        int shake = (SF_ATTACK_SHAKE && panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
+                                                                patk_volley)) || panim == P_ANIM_HURT
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
