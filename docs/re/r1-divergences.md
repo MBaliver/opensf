@@ -1,5 +1,7 @@
 # RE round 1: where OpenSF differs from the original (0x430000..0x44ffff)
 
+> Already fixed on master after this list was written: **1. Consumables** (`fe37d2e`, `sf_drug_apply`) and **9. Base regeneration** (`6227b68`: the invented +1/+1 every 1.5 s is gone; only the original's 0x44f2f0 percent regeneration remains).
+
 Sorted by impact on play. "Checked" means both sides were read; "open" means
 the original is understood but OpenSF's side or the original's remaining
 callee was not fully traced. Most of the player's combat states, the cast

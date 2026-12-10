@@ -1,5 +1,7 @@
 # RE round 2: where OpenSF differs from the original (0x450000..0x467830)
 
+> Partly fixed on master after this list was written: **7. Mine arming** (`31a4c72`: touches count from the child's tick 45, blast one tick later, expiry at 300). Check its age window `[+0x15c, +0x160]` against that.
+
 Sorted by impact on play, highest first. Every entry: the original (address,
 function), what OpenSF does (file:line, worktree of 2026-12-10, master
 64b1a30), the impact. Details of the original are in `r2-enemies-objects.md`.
