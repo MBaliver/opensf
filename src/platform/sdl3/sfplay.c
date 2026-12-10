@@ -2617,6 +2617,8 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
     return n;
 }
 
+static void partner_setup(sf_game *g);
+static void partner_place(sf_game *g, int32_t px, int32_t py);
 static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
     int32_t x = 0, y = 0;
@@ -2624,6 +2626,8 @@ static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_PLAYER_LEVEL: return g->level;
     case SF_SCR_Q_PLAYER_SEX:   return g->sex;
     case SF_SCR_Q_GOLD:         return g->gold;
+    case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
+    case SF_SCR_Q_PARTNER_LIFE: return g->partner.active ? g->partner.st.hp_max : 0; /* it takes no damage yet */
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
         const sf_inv *inv = g->inv;
@@ -2832,6 +2836,13 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
             g->inv->shop = &g->shops[args[0]];
             g->inv->shop_scroll = 0;
             g->inv->open = 1;
+        }
+        break;
+    case SF_SCS_OP_CHANGEPARTNER: /* the new companion picks up its own parked progress */
+        if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
+            sf_pstat_set_companion(&g->ps, args[0]);
+            partner_setup(g);
+            if (g->partner.active) partner_place(g, g->px, g->py);
         }
         break;
     case SF_SCS_OP_STORAGE: /* 0 toggles the item window, else the storage */

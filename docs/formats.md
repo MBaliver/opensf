@@ -565,8 +565,10 @@ tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
 
 OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
 inside, NPC and enemy state flags start at 1 instead of the record's values,
-and the effect, trap, rain, visual, storage and partner commands are not
-simulated.
+and the effect, trap, rain and visual commands are not simulated.
+`CHANGEPARTNER` swaps the companion (each keeps its own level and
+experience); `GETPARTNERLIFE` reports its maximum HP for both values, since
+OpenSF's companion takes no damage yet.
 
 ## Saved games, `Save/NNNN.Ssv` (container confirmed; many fields unnamed)
 

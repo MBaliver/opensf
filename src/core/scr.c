@@ -205,6 +205,13 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
     case SF_SCS_OP_GETTOTALGOLD:
         if (n >= 1) store(vm, &o[0], query(vm, SF_SCR_Q_GOLD, 0, 0));
         return 1;
+    case SF_SCS_OP_GETPARTNERKIND:
+        if (n >= 1) store(vm, &o[0], query(vm, SF_SCR_Q_PARTNER_KIND, 0, 0));
+        return 1;
+    case SF_SCS_OP_GETPARTNERLIFE:
+        if (n >= 1) store(vm, &o[0], query(vm, SF_SCR_Q_PARTNER_LIFE, 0, 0));
+        if (n >= 2) store(vm, &o[1], query(vm, SF_SCR_Q_PARTNER_LIFE, 1, 0));
+        return 1;
     case SF_SCS_OP_GETPLAYERSEX:
         if (n >= 1) store(vm, &o[0], query(vm, SF_SCR_Q_PLAYER_SEX, 0, 0));
         return 1;
