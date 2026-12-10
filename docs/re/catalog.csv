@@ -1236,165 +1236,165 @@ RKC_RPGSCRN.dll,1000ae30,Unwind@1000ae30,11,32,0,1,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae50,Unwind@1000ae50,13,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae70,Unwind@1000ae70,13,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae90,Unwind@1000ae90,11,0,0,1,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10001000,RKC_RPG_AICONTROL,12,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001010,~RKC_RPG_AICONTROL,28,16,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001020,Get,21,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001050,GetNo,28,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001080,GetCount,18,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001090,Insert,62,256,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001190,Delete,41,96,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100011f0,Copy,55,208,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100012c0,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001300,WriteFile,139,640,0,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10001000,RKC_RPG_AICONTROL,12,16,0,0,-1,ai,aicontrol_ctor,documented,,RKC_RPG_AICONTROL constructor: empty list of AI behaviours (head pointer 0).
+RKC_RPG_AICONTROL.dll,10001010,~RKC_RPG_AICONTROL,28,16,0,1,-1,ai,aicontrol_dtor,documented,,Destructor: destroys every AI list node and clears the head.
+RKC_RPG_AICONTROL.dll,10001020,Get,21,48,0,0,-1,ai,aicontrol_get_list,documented,,"AI list by index (singly linked, walks from the head); NULL for a negative or too large index. The exe calls it with the enemy +0x1a4."
+RKC_RPG_AICONTROL.dll,10001050,GetNo,28,48,0,0,-1,ai,aicontrol_get_list_index,documented,,"Position of a list node in the chain, -1 if absent (editor)."
+RKC_RPG_AICONTROL.dll,10001080,GetCount,18,16,0,0,-1,ai,aicontrol_get_count,documented,,Number of AI lists (64 in the shipped Control.aid).
+RKC_RPG_AICONTROL.dll,10001090,Insert,62,256,0,0,-1,ai,aicontrol_insert_list,documented,,Inserts a new (or given) AI list after node index-1; index 0 = new head; NULL if the previous node is missing.
+RKC_RPG_AICONTROL.dll,10001190,Delete,41,96,0,1,-1,ai,aicontrol_delete_list,documented,,Unlinks the list at an index; hands it back through the out pointer or destroys it (editor).
+RKC_RPG_AICONTROL.dll,100011f0,Copy,55,208,0,0,-1,ai,aicontrol_copy,documented,,"Releases this, then deep-copies every list of the source (editor)."
+RKC_RPG_AICONTROL.dll,100012c0,Release,28,64,0,1,-1,ai,aicontrol_release,documented,,Destroys all lists and empties the chain.
+RKC_RPG_AICONTROL.dll,10001300,WriteFile,139,640,0,0,-1,ai,aicontrol_write_file,documented,,"Writes Control.aid: header ""RKC_AIDATA v001""+0x1A, list count, 18, per list name, walk speed, 18 events each with entries (action, 9 params, 6 conditions). Always writes v001 (editor only)."
 RKC_RPG_AICONTROL.dll,10001580,operator=,21,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015a0,operator=,15,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015c0,operator=,16,48,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015f0,operator=,14,16,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001990,Copy,31,64,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100019d0,Release,27,64,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a10,SetActionNo,13,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a20,GetCondition,11,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a30,SetCondition,20,32,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a50,SetEventNo,12,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a60,GetParameter,11,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a70,SetParameter,20,32,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001a90,RKC_RPG_AIEVENT,13,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001aa0,~RKC_RPG_AIEVENT,28,16,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ab0,Get,21,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ae0,GetNo,28,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001b10,GetCount,19,32,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001b30,Insert,61,256,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001c30,Delete,40,112,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ca0,Copy,55,224,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001d80,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001dc0,RKC_RPG_AILIST,35,160,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001e60,~RKC_RPG_AILIST,24,16,0,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001e70,Release,24,80,0,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ec0,GetCount,11,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ed0,Get,14,32,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ef0,Copy,22,80,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001f40,GetEventNoFromAIDataNo,25,64,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001f80,GetAIDataFromAIDataNo,31,96,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001fe0,GetEventNo,12,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10001ff0,SetName,51,96,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002050,GetAIDataCount,22,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002080,GetAIData,18,48,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100020b0,GetActionNo,12,16,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100020c0,FUN_100020c0,9,11,17,1,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,ai,aicontrol_read_file,documented,,"Reads Control.aid: matches the first 12 bytes ""RKC_AIDATA v"", atoi of the next 3 digits is the version (walk speed only when > 0), builds lists by appending; any short read returns 0 with a partial chain. The exe ignores the result."
+RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,ai,aicontrol_get_from_name,documented,,"First list whose name equals the argument (byte compare), NULL if none. Never imported by the exe."
+RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,ai,aidata_ctor,documented,,"AI entry (0x48 bytes) constructor: next 0, action 0, event 0, conditions 0, params priority 100, ticks -1, weight 100, speed 0, walk 60, pause 15, rest 0."
+RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,ai,aidata_dtor,documented,,AI entry destructor: resets the same defaults as the constructor.
+RKC_RPG_AICONTROL.dll,10001990,Copy,31,64,0,0,-1,ai,aidata_copy,documented,,"Copies action, event, 6 condition words and 9 parameter words from another entry (not the link). The exe uses it for its candidate list."
+RKC_RPG_AICONTROL.dll,100019d0,Release,27,64,0,0,-1,ai,aidata_release,documented,,Resets an AI entry to the constructor defaults.
+RKC_RPG_AICONTROL.dll,10001a10,SetActionNo,13,16,0,0,-1,ai,aidata_set_action_no,documented,,Stores the action number (+8). Same address is AILIST::SetWalkPointSpeed.
+RKC_RPG_AICONTROL.dll,10001a20,GetCondition,11,16,0,0,-1,ai,aidata_get_condition,documented,,"Pointer to the 6 condition words (+0xc): use HP?, min %, max %, use distance?, min, max."
+RKC_RPG_AICONTROL.dll,10001a30,SetCondition,20,32,0,0,-1,ai,aidata_set_condition,documented,,Copies 6 condition words in.
+RKC_RPG_AICONTROL.dll,10001a50,SetEventNo,12,16,0,0,-1,ai,aidata_set_event_no,documented,,Stores the event number (+4).
+RKC_RPG_AICONTROL.dll,10001a60,GetParameter,11,16,0,0,-1,ai,aidata_get_parameter,documented,,"Pointer to the 9 parameter words (+0x24): priority, ticks, weight, speed, walk, pause, run flag, jitter interval, jitter chance."
+RKC_RPG_AICONTROL.dll,10001a70,SetParameter,20,32,0,0,-1,ai,aidata_set_parameter,documented,,Copies 9 parameter words in.
+RKC_RPG_AICONTROL.dll,10001a90,RKC_RPG_AIEVENT,13,16,0,0,-1,ai,aievent_ctor,documented,,"Event list constructor: empty entry chain (8-byte object, head at +4)."
+RKC_RPG_AICONTROL.dll,10001aa0,~RKC_RPG_AIEVENT,28,16,0,1,-1,ai,aievent_dtor,documented,,Destroys every entry of the event.
+RKC_RPG_AICONTROL.dll,10001ab0,Get,21,48,0,0,-1,ai,aievent_get,documented,,Entry by index in file order; NULL if negative or too large.
+RKC_RPG_AICONTROL.dll,10001ae0,GetNo,28,48,0,0,-1,ai,aievent_get_index,documented,,"Index of an entry in the event, -1 if absent."
+RKC_RPG_AICONTROL.dll,10001b10,GetCount,19,32,0,0,-1,ai,aievent_get_count,documented,,Number of entries of the event.
+RKC_RPG_AICONTROL.dll,10001b30,Insert,61,256,0,0,-1,ai,aievent_insert,documented,,Inserts a new (or given) entry after index-1; index 0 = head. ReadFile appends with index = count.
+RKC_RPG_AICONTROL.dll,10001c30,Delete,40,112,0,1,-1,ai,aievent_delete,documented,,Unlinks the entry at an index; returns it or destroys it.
+RKC_RPG_AICONTROL.dll,10001ca0,Copy,55,224,0,0,-1,ai,aievent_copy,documented,,"Releases, then deep-copies the entries of another event."
+RKC_RPG_AICONTROL.dll,10001d80,Release,28,64,0,1,-1,ai,aievent_release,documented,,Destroys all entries.
+RKC_RPG_AICONTROL.dll,10001dc0,RKC_RPG_AILIST,35,160,0,1,-1,ai,ailist_ctor,documented,,"AI list constructor: name ""No ActionList Name"", walk speed 10, array of 18 event objects (count word 0x12 before the array)."
+RKC_RPG_AICONTROL.dll,10001e60,~RKC_RPG_AILIST,24,16,0,2,-1,ai,ailist_dtor,documented,,Destroys the 18 events and frees the name.
+RKC_RPG_AICONTROL.dll,10001e70,Release,24,80,0,2,-1,ai,ailist_release,documented,,"Same body as the destructor (events, name, walk speed back to 10)."
+RKC_RPG_AICONTROL.dll,10001ec0,GetCount,11,16,0,0,-1,ai,ailist_get_event_count,documented,,Always 18 (0x12).
+RKC_RPG_AICONTROL.dll,10001ed0,Get,14,32,0,0,-1,ai,ailist_get_event,documented,,Event object by number 0..17 (8-byte stride); NULL outside.
+RKC_RPG_AICONTROL.dll,10001ef0,Copy,22,80,0,0,-1,ai,ailist_copy,documented,,"Copies the 18 events, the name and the walk speed."
+RKC_RPG_AICONTROL.dll,10001f40,GetEventNoFromAIDataNo,25,64,0,0,-1,ai,ailist_get_event_no_from_data_no,documented,,Which event holds the n-th entry when all 18 events are counted in order.
+RKC_RPG_AICONTROL.dll,10001f80,GetAIDataFromAIDataNo,31,96,0,0,-1,ai,ailist_get_data_from_data_no,documented,,The n-th entry counting all events in order (editor flat index).
+RKC_RPG_AICONTROL.dll,10001fe0,GetEventNo,12,16,0,0,-1,ai,aidata_get_event_no,documented,,Event number (+4). Same address is AILIST::GetName (name pointer at +4).
+RKC_RPG_AICONTROL.dll,10001ff0,SetName,51,96,0,0,-1,ai,ailist_set_name,documented,,"Replaces the name: GlobalFree the old one, GlobalAlloc and copy the new string."
+RKC_RPG_AICONTROL.dll,10002050,GetAIDataCount,22,48,0,0,-1,ai,ailist_get_data_count,documented,,Total entries over the 18 events.
+RKC_RPG_AICONTROL.dll,10002080,GetAIData,18,48,0,0,-1,ai,ailist_get_data,documented,,"Entry (event, index). Bug: the bounds check 0..17 is applied to the second argument, not the event."
+RKC_RPG_AICONTROL.dll,100020b0,GetActionNo,12,16,0,0,-1,ai,aidata_get_action_no,documented,,Action number (+8). Same address is AILIST::GetWalkPointSpeed (walk speed at list +8).
+RKC_RPG_AICONTROL.dll,100020c0,FUN_100020c0,9,11,17,1,-1,ai,crt_free,library,,"Thin wrapper of operator delete / free (CRT, not game code)."
 RKC_RPG_AICONTROL.dll,100020cb,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,100020d9,FUN_100020d9,12,52,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000210d,FUN_1000210d,13,7,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002114,FUN_10002114,13,7,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000211b,FUN_1000211b,15,79,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000216a,FUN_1000216a,13,54,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100021a0,FUN_100021a0,24,84,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100021f4,FUN_100021f4,10,37,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002219,FUN_10002219,48,182,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100022cf,FUN_100022cf,22,117,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002344,FUN_10002344,38,124,2,1,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,100020d9,FUN_100020d9,12,52,1,0,-1,crt,eh_unwind_jump_stub,library,,"MSVC runtime, not game code: SEH unwind jump stub (exception chain pop and indirect jump)."
+RKC_RPG_AICONTROL.dll,1000210d,FUN_1000210d,13,7,2,0,-1,crt,eh_unwind_jump_stub_b,library,,"MSVC runtime, not game code: SEH unwind jump stub."
+RKC_RPG_AICONTROL.dll,10002114,FUN_10002114,13,7,1,0,-1,crt,eh_unwind_jump_stub_c,library,,"MSVC runtime, not game code: SEH unwind jump stub."
+RKC_RPG_AICONTROL.dll,1000211b,FUN_1000211b,15,79,2,0,-1,crt,eh_rtl_unwind_wrapper,library,,"MSVC runtime, not game code: RtlUnwind wrapper used by the C++ EH frame handler."
+RKC_RPG_AICONTROL.dll,1000216a,FUN_1000216a,13,54,0,1,-1,crt,eh_frame_handler_entry,library,,"MSVC runtime, not game code: C++ EH frame handler entry (calls the common handler)."
+RKC_RPG_AICONTROL.dll,100021a0,FUN_100021a0,24,84,1,1,-1,crt,eh_call_setting_frame,library,,"MSVC runtime, not game code: C++ EH: calls a funclet with the frame set."
+RKC_RPG_AICONTROL.dll,100021f4,FUN_100021f4,10,37,1,1,-1,crt,eh_nested_handler,library,,"MSVC runtime, not game code: C++ EH: nested handler trampoline."
+RKC_RPG_AICONTROL.dll,10002219,FUN_10002219,48,182,1,2,-1,crt,eh_throw_dispatch,library,,"MSVC runtime, not game code: C++ EH: dispatches a throw to the catch search."
+RKC_RPG_AICONTROL.dll,100022cf,FUN_100022cf,22,117,1,2,-1,crt,eh_nested_frame_handler,library,,"MSVC runtime, not game code: C++ EH: handler for nested frames."
+RKC_RPG_AICONTROL.dll,10002344,FUN_10002344,38,124,2,1,-1,crt,eh_find_try_block,library,,"MSVC runtime, not game code: C++ EH: finds the try block of a state."
 RKC_RPG_AICONTROL.dll,100023c0,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10002402,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,1000246a,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,1000248d,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10002496,FUN_10002496,14,24,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100024ae,FUN_100024ae,52,139,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002539,FUN_10002539,9,23,1,1,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10002496,FUN_10002496,14,24,1,0,-1,crt,eh_save_state,library,,"MSVC runtime, not game code: C++ EH: saves handler state."
+RKC_RPG_AICONTROL.dll,100024ae,FUN_100024ae,52,139,1,1,-1,crt,crt_atoi_core,library,,"MSVC runtime, not game code: CRT atoi: skips spaces, sign and digits."
+RKC_RPG_AICONTROL.dll,10002539,FUN_10002539,9,23,1,1,-1,crt,crt_atoi,library,,"MSVC runtime, not game code: CRT atoi thin wrapper."
 RKC_RPG_AICONTROL.dll,10002550,_strncmp,53,56,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10002588,FUN_10002588,25,106,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100025f2,FUN_100025f2,14,24,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000260a,FUN_1000260a,26,104,2,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002672,FUN_10002672,14,24,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000268a,FUN_1000268a,24,94,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100026e8,FUN_100026e8,54,217,1,12,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10002588,FUN_10002588,25,106,1,1,-1,crt,eh_vector_ctor_iterate,library,,"MSVC runtime, not game code: EH-safe vector constructor loop."
+RKC_RPG_AICONTROL.dll,100025f2,FUN_100025f2,14,24,1,1,-1,crt,eh_vector_ctor_cleanup,library,,"MSVC runtime, not game code: EH cleanup of the vector constructor."
+RKC_RPG_AICONTROL.dll,1000260a,FUN_1000260a,26,104,2,1,-1,crt,eh_vector_dtor_iterate,library,,"MSVC runtime, not game code: EH-safe vector destructor loop (the 18 AI events)."
+RKC_RPG_AICONTROL.dll,10002672,FUN_10002672,14,24,1,1,-1,crt,eh_vector_dtor_cleanup,library,,"MSVC runtime, not game code: EH cleanup of the vector destructor."
+RKC_RPG_AICONTROL.dll,1000268a,FUN_1000268a,24,94,2,0,-1,crt,eh_vector_cleanup_tail,library,,"MSVC runtime, not game code: EH vector cleanup tail."
+RKC_RPG_AICONTROL.dll,100026e8,FUN_100026e8,54,217,1,12,-1,crt,dll_main_crt,library,,"MSVC runtime, not game code: CRT DllMain body: version, heap and TLS set-up, attach/detach."
 RKC_RPG_AICONTROL.dll,100027c1,entry,47,157,0,2,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,1000285e,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10002891,FUN_10002891,21,72,7,4,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10002891,FUN_10002891,21,72,7,4,-1,crt,crt_free_impl,library,,"MSVC runtime, not game code: CRT free implementation (small-block heap)."
 RKC_RPG_AICONTROL.dll,100028d9,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100028eb,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10002917,FUN_10002917,22,78,1,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002965,FUN_10002965,29,155,3,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002a00,FUN_10002a00,92,435,1,9,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002bb3,FUN_10002bb3,35,170,1,4,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002c5d,FUN_10002c5d,29,93,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002cba,FUN_10002cba,32,158,2,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002d58,FUN_10002d58,14,22,0,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002d6e,FUN_10002d6e,30,123,2,5,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002de9,FUN_10002de9,33,205,1,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002eb6,FUN_10002eb6,23,78,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002f04,FUN_10002f04,15,42,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10002f2e,FUN_10002f2e,110,452,1,8,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100030f2,FUN_100030f2,25,103,2,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003159,FUN_10003159,16,39,1,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10002917,FUN_10002917,22,78,1,3,-1,crt,crt_malloc_impl,library,,"MSVC runtime, not game code: CRT malloc implementation."
+RKC_RPG_AICONTROL.dll,10002965,FUN_10002965,29,155,3,3,-1,crt,eh_frame_handler,library,,"MSVC runtime, not game code: C++ EH frame handler (magic 0x19930520)."
+RKC_RPG_AICONTROL.dll,10002a00,FUN_10002a00,92,435,1,9,-1,crt,eh_unwind_to_state,library,,"MSVC runtime, not game code: C++ EH: unwinds objects down to a state."
+RKC_RPG_AICONTROL.dll,10002bb3,FUN_10002bb3,35,170,1,4,-1,crt,eh_run_catch,library,,"MSVC runtime, not game code: C++ EH: runs a catch handler."
+RKC_RPG_AICONTROL.dll,10002c5d,FUN_10002c5d,29,93,1,0,-1,crt,eh_type_match,library,,"MSVC runtime, not game code: C++ EH: type match of a catch clause."
+RKC_RPG_AICONTROL.dll,10002cba,FUN_10002cba,32,158,2,1,-1,crt,eh_destroy_range,library,,"MSVC runtime, not game code: C++ EH: destroys objects of a state range."
+RKC_RPG_AICONTROL.dll,10002d58,FUN_10002d58,14,22,0,1,-1,crt,eh_is_cxx_exception,library,,"MSVC runtime, not game code: C++ EH: tests for the MSVC exception code."
+RKC_RPG_AICONTROL.dll,10002d6e,FUN_10002d6e,30,123,2,5,-1,crt,eh_handle_catch,library,,"MSVC runtime, not game code: C++ EH: catch dispatch."
+RKC_RPG_AICONTROL.dll,10002de9,FUN_10002de9,33,205,1,3,-1,crt,eh_call_catch_funclet,library,,"MSVC runtime, not game code: C++ EH: calls the catch funclet."
+RKC_RPG_AICONTROL.dll,10002eb6,FUN_10002eb6,23,78,1,2,-1,crt,eh_catch_epilogue,library,,"MSVC runtime, not game code: C++ EH: catch epilogue."
+RKC_RPG_AICONTROL.dll,10002f04,FUN_10002f04,15,42,0,0,-1,crt,eh_is_rethrow,library,,"MSVC runtime, not game code: C++ EH: rethrow test."
+RKC_RPG_AICONTROL.dll,10002f2e,FUN_10002f2e,110,452,1,8,-1,crt,eh_copy_exception_object,library,,"MSVC runtime, not game code: C++ EH: copies the thrown object."
+RKC_RPG_AICONTROL.dll,100030f2,FUN_100030f2,25,103,2,1,-1,crt,eh_cleanup_frame,library,,"MSVC runtime, not game code: C++ EH: frame cleanup."
+RKC_RPG_AICONTROL.dll,10003159,FUN_10003159,16,39,1,0,-1,crt,eh_adjust_this,library,,"MSVC runtime, not game code: C++ EH: adjusts a this pointer for a base."
 RKC_RPG_AICONTROL.dll,10003180,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,100031cc,FUN_100031cc,27,84,1,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003220,FUN_10003220,13,30,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000323e,FUN_1000323e,10,19,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003251,FUN_10003251,31,103,7,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100032b8,FUN_100032b8,36,160,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003358,FUN_10003358,27,97,4,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100033b9,FUN_100033b9,24,86,5,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000340f,FUN_1000340f,30,378,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003589,FUN_10003589,9,27,0,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100035a4,FUN_100035a4,13,45,1,1,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,100031cc,FUN_100031cc,27,84,1,3,-1,crt,crt_tls_init,library,,"MSVC runtime, not game code: CRT per-thread data: TlsAlloc and first block."
+RKC_RPG_AICONTROL.dll,10003220,FUN_10003220,13,30,1,1,-1,crt,crt_tls_free,library,,"MSVC runtime, not game code: CRT per-thread data: TlsFree."
+RKC_RPG_AICONTROL.dll,1000323e,FUN_1000323e,10,19,2,0,-1,crt,crt_ptd_init,library,,"MSVC runtime, not game code: CRT per-thread data block initialisation."
+RKC_RPG_AICONTROL.dll,10003251,FUN_10003251,31,103,7,2,-1,crt,crt_getptd,library,,"MSVC runtime, not game code: CRT _getptd: this thread's data block."
+RKC_RPG_AICONTROL.dll,100032b8,FUN_100032b8,36,160,1,1,-1,crt,crt_freeptd,library,,"MSVC runtime, not game code: CRT frees a per-thread data block."
+RKC_RPG_AICONTROL.dll,10003358,FUN_10003358,27,97,4,2,-1,crt,eh_terminate,library,,"MSVC runtime, not game code: C++ EH: terminate."
+RKC_RPG_AICONTROL.dll,100033b9,FUN_100033b9,24,86,5,1,-1,crt,eh_unexpected,library,,"MSVC runtime, not game code: C++ EH: unexpected."
+RKC_RPG_AICONTROL.dll,1000340f,FUN_1000340f,30,378,1,1,-1,crt,crt_isctype,library,,"MSVC runtime, not game code: CRT _isctype."
+RKC_RPG_AICONTROL.dll,10003589,FUN_10003589,9,27,0,0,-1,crt,eh_local_unwind_thunk,library,,"MSVC runtime, not game code: SEH local unwind thunk."
+RKC_RPG_AICONTROL.dll,100035a4,FUN_100035a4,13,45,1,1,-1,crt,crt_do_exit_tables,library,,"MSVC runtime, not game code: CRT runs the exit tables."
 RKC_RPG_AICONTROL.dll,100035d1,__exit,14,17,0,1,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,100035e2,FUN_100035e2,9,15,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100035f1,FUN_100035f1,39,165,2,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003696,FUN_10003696,9,9,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000369f,FUN_1000369f,9,9,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100036a8,FUN_100036a8,13,26,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100036c2,FUN_100036c2,108,444,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000387e,FUN_1000387e,31,84,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100038d2,FUN_100038d2,52,185,1,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000398b,FUN_1000398b,32,153,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003a24,FUN_10003a24,151,436,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003bd8,FUN_10003bd8,91,306,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003d0a,FUN_10003d0a,18,60,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003d46,FUN_10003d46,24,117,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003dbb,FUN_10003dbb,8,6,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003dc1,FUN_10003dc1,15,57,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003dfa,FUN_10003dfa,58,339,3,3,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003f4d,FUN_10003f4d,12,41,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003f76,FUN_10003f76,24,108,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10003fe2,FUN_10003fe2,28,97,6,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004043,FUN_10004043,9,21,7,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004058,FUN_10004058,16,62,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004096,FUN_10004096,18,43,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100040c1,FUN_100040c1,161,811,1,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100043ec,FUN_100043ec,156,777,2,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100046f5,FUN_100046f5,35,177,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100047a6,FUN_100047a6,65,251,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100048a1,FUN_100048a1,16,27,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100048bc,FUN_100048bc,23,100,0,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004920,FUN_10004920,11,28,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,1000493c,FUN_1000493c,11,28,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004958,FUN_10004958,11,24,2,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,100035e2,FUN_100035e2,9,15,1,1,-1,crt,crt_exit_nocleanup,library,,"MSVC runtime, not game code: CRT exit variant."
+RKC_RPG_AICONTROL.dll,100035f1,FUN_100035f1,39,165,2,3,-1,crt,crt_doexit,library,,"MSVC runtime, not game code: CRT doexit."
+RKC_RPG_AICONTROL.dll,10003696,FUN_10003696,9,9,1,1,-1,crt,crt_lock_exit,library,,"MSVC runtime, not game code: CRT lock for exit."
+RKC_RPG_AICONTROL.dll,1000369f,FUN_1000369f,9,9,1,1,-1,crt,crt_unlock_exit,library,,"MSVC runtime, not game code: CRT unlock for exit."
+RKC_RPG_AICONTROL.dll,100036a8,FUN_100036a8,13,26,2,0,-1,crt,crt_call_table,library,,"MSVC runtime, not game code: CRT calls a table of initialisers or terminators."
+RKC_RPG_AICONTROL.dll,100036c2,FUN_100036c2,108,444,1,0,-1,crt,crt_init_ioinfo,library,,"MSVC runtime, not game code: CRT startup: ioinfo and handles."
+RKC_RPG_AICONTROL.dll,1000387e,FUN_1000387e,31,84,1,1,-1,crt,crt_term_ioinfo,library,,"MSVC runtime, not game code: CRT ioinfo clean-up."
+RKC_RPG_AICONTROL.dll,100038d2,FUN_100038d2,52,185,1,3,-1,crt,crt_setargv,library,,"MSVC runtime, not game code: CRT builds argv."
+RKC_RPG_AICONTROL.dll,1000398b,FUN_1000398b,32,153,1,2,-1,crt,crt_setenvp,library,,"MSVC runtime, not game code: CRT builds envp."
+RKC_RPG_AICONTROL.dll,10003a24,FUN_10003a24,151,436,1,0,-1,crt,crt_parse_cmdline,library,,"MSVC runtime, not game code: CRT command line parser."
+RKC_RPG_AICONTROL.dll,10003bd8,FUN_10003bd8,91,306,1,2,-1,crt,crt_get_environment,library,,"MSVC runtime, not game code: CRT reads the environment block."
+RKC_RPG_AICONTROL.dll,10003d0a,FUN_10003d0a,18,60,1,1,-1,crt,crt_heap_init,library,,"MSVC runtime, not game code: CRT heap creation."
+RKC_RPG_AICONTROL.dll,10003d46,FUN_10003d46,24,117,1,0,-1,crt,crt_heap_term,library,,"MSVC runtime, not game code: CRT heap teardown."
+RKC_RPG_AICONTROL.dll,10003dbb,FUN_10003dbb,8,6,1,0,-1,crt,crt_stub_true,library,,"MSVC runtime, not game code: CRT stub returning 1."
+RKC_RPG_AICONTROL.dll,10003dc1,FUN_10003dc1,15,57,1,1,-1,crt,crt_rterr_flush,library,,"MSVC runtime, not game code: CRT run-time error flush."
+RKC_RPG_AICONTROL.dll,10003dfa,FUN_10003dfa,58,339,3,3,-1,crt,crt_rterr_write,library,,"MSVC runtime, not game code: CRT writes a run-time error message."
+RKC_RPG_AICONTROL.dll,10003f4d,FUN_10003f4d,12,41,1,0,-1,crt,crt_init_locks,library,,"MSVC runtime, not game code: CRT initialises the lock table."
+RKC_RPG_AICONTROL.dll,10003f76,FUN_10003f76,24,108,1,1,-1,crt,crt_term_locks,library,,"MSVC runtime, not game code: CRT frees the lock table."
+RKC_RPG_AICONTROL.dll,10003fe2,FUN_10003fe2,28,97,6,2,-1,crt,crt_lock,library,,"MSVC runtime, not game code: CRT lock by index."
+RKC_RPG_AICONTROL.dll,10004043,FUN_10004043,9,21,7,0,-1,crt,crt_unlock,library,,"MSVC runtime, not game code: CRT unlock by index."
+RKC_RPG_AICONTROL.dll,10004058,FUN_10004058,16,62,1,0,-1,crt,crt_heap_region_init,library,,"MSVC runtime, not game code: CRT small-block heap init."
+RKC_RPG_AICONTROL.dll,10004096,FUN_10004096,18,43,1,0,-1,crt,crt_heap_find_region,library,,"MSVC runtime, not game code: CRT small-block heap: region of a pointer."
+RKC_RPG_AICONTROL.dll,100040c1,FUN_100040c1,161,811,1,1,-1,crt,crt_heap_free_block,library,,"MSVC runtime, not game code: CRT small-block heap free."
+RKC_RPG_AICONTROL.dll,100043ec,FUN_100043ec,156,777,2,2,-1,crt,crt_heap_alloc_block,library,,"MSVC runtime, not game code: CRT small-block heap alloc."
+RKC_RPG_AICONTROL.dll,100046f5,FUN_100046f5,35,177,1,0,-1,crt,crt_heap_new_region,library,,"MSVC runtime, not game code: CRT small-block heap: new region."
+RKC_RPG_AICONTROL.dll,100047a6,FUN_100047a6,65,251,1,0,-1,crt,crt_heap_grow,library,,"MSVC runtime, not game code: CRT small-block heap grow."
+RKC_RPG_AICONTROL.dll,100048a1,FUN_100048a1,16,27,2,0,-1,crt,crt_call_new_handler,library,,"MSVC runtime, not game code: CRT new handler call."
+RKC_RPG_AICONTROL.dll,100048bc,FUN_100048bc,23,100,0,2,-1,crt,eh_is_cxx_frame,library,,"MSVC runtime, not game code: C++ EH frame test."
+RKC_RPG_AICONTROL.dll,10004920,FUN_10004920,11,28,2,0,-1,crt,crt_is_good_read_ptr,library,,"MSVC runtime, not game code: CRT IsBadReadPtr wrapper."
+RKC_RPG_AICONTROL.dll,1000493c,FUN_1000493c,11,28,1,0,-1,crt,crt_is_good_write_ptr,library,,"MSVC runtime, not game code: CRT IsBadWritePtr wrapper."
+RKC_RPG_AICONTROL.dll,10004958,FUN_10004958,11,24,2,0,-1,crt,crt_is_good_code_ptr,library,,"MSVC runtime, not game code: CRT IsBadCodePtr wrapper."
 RKC_RPG_AICONTROL.dll,10004970,_strcmp,77,144,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10004a00,FUN_10004a00,305,821,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004d35,FUN_10004d35,42,141,2,4,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004dc2,FUN_10004dc2,11,23,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004dd9,FUN_10004dd9,76,343,2,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004f30,FUN_10004f30,48,16,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10004f40,FUN_10004f40,78,224,1,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,10004a00,FUN_10004a00,305,821,2,0,-1,crt,crt_memmove,library,,"MSVC runtime, not game code: CRT memmove / memcpy."
+RKC_RPG_AICONTROL.dll,10004d35,FUN_10004d35,42,141,2,4,-1,crt,crt_calloc,library,,"MSVC runtime, not game code: CRT calloc."
+RKC_RPG_AICONTROL.dll,10004dc2,FUN_10004dc2,11,23,1,2,-1,crt,crt_fatal_exit,library,,"MSVC runtime, not game code: CRT fatal run-time error exit."
+RKC_RPG_AICONTROL.dll,10004dd9,FUN_10004dd9,76,343,2,1,-1,crt,crt_getstringtype,library,,"MSVC runtime, not game code: CRT GetStringType wrapper."
+RKC_RPG_AICONTROL.dll,10004f30,FUN_10004f30,48,16,2,0,-1,crt,crt_strcpy,library,,"MSVC runtime, not game code: CRT strcpy."
+RKC_RPG_AICONTROL.dll,10004f40,FUN_10004f40,78,224,1,0,-1,crt,crt_strcat,library,,"MSVC runtime, not game code: CRT strcat."
 RKC_RPG_AICONTROL.dll,10005020,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,1000509b,FUN_1000509b,137,429,1,6,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005248,FUN_10005248,30,74,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005292,FUN_10005292,20,51,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100052c5,FUN_100052c5,25,41,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100052ee,FUN_100052ee,102,389,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005473,FUN_10005473,12,29,2,1,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005490,FUN_10005490,305,821,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,100057c5,FUN_100057c5,34,139,1,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,1000509b,FUN_1000509b,137,429,1,6,-1,crt,crt_setmbcp,library,,"MSVC runtime, not game code: CRT sets the multibyte code page."
+RKC_RPG_AICONTROL.dll,10005248,FUN_10005248,30,74,1,0,-1,crt,crt_getcp,library,,"MSVC runtime, not game code: CRT resolves a code page."
+RKC_RPG_AICONTROL.dll,10005292,FUN_10005292,20,51,1,0,-1,crt,crt_cp_to_lcid,library,,"MSVC runtime, not game code: CRT code page to LCID."
+RKC_RPG_AICONTROL.dll,100052c5,FUN_100052c5,25,41,1,0,-1,crt,crt_reset_mbctype,library,,"MSVC runtime, not game code: CRT resets the multibyte type table."
+RKC_RPG_AICONTROL.dll,100052ee,FUN_100052ee,102,389,1,2,-1,crt,crt_setmbctype,library,,"MSVC runtime, not game code: CRT fills the multibyte type table."
+RKC_RPG_AICONTROL.dll,10005473,FUN_10005473,12,29,2,1,-1,crt,crt_init_locale_once,library,,"MSVC runtime, not game code: CRT one-time locale initialisation."
+RKC_RPG_AICONTROL.dll,10005490,FUN_10005490,305,821,1,0,-1,crt,crt_memmove_b,library,,"MSVC runtime, not game code: CRT memmove."
+RKC_RPG_AICONTROL.dll,100057c5,FUN_100057c5,34,139,1,0,-1,crt,crt_message_box,library,,"MSVC runtime, not game code: CRT run-time error message box (user32 MessageBoxA)."
 RKC_RPG_AICONTROL.dll,10005850,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005950,_memset,52,88,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,100059a8,FUN_100059a8,107,386,1,4,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005b2a,FUN_10005b2a,25,70,1,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005b70,FUN_10005b70,19,47,2,0,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005b9f,FUN_10005b9f,113,548,1,2,-1,,,unread,,
-RKC_RPG_AICONTROL.dll,10005dc3,FUN_10005dc3,18,43,1,0,-1,,,unread,,
+RKC_RPG_AICONTROL.dll,100059a8,FUN_100059a8,107,386,1,4,-1,crt,crt_amsg_write,library,,"MSVC runtime, not game code: CRT writes an abort message."
+RKC_RPG_AICONTROL.dll,10005b2a,FUN_10005b2a,25,70,1,0,-1,crt,eh_find_handler_range,library,,"MSVC runtime, not game code: C++ EH helper."
+RKC_RPG_AICONTROL.dll,10005b70,FUN_10005b70,19,47,2,0,-1,crt,crt_chkstk,library,,"MSVC runtime, not game code: CRT stack probe for large frames."
+RKC_RPG_AICONTROL.dll,10005b9f,FUN_10005b9f,113,548,1,2,-1,crt,crt_lcmap_string,library,,"MSVC runtime, not game code: CRT LCMapString wrapper."
+RKC_RPG_AICONTROL.dll,10005dc3,FUN_10005dc3,18,43,1,0,-1,crt,crt_strnlen_like,library,,"MSVC runtime, not game code: CRT bounded length."
 RKC_RPG_AICONTROL.dll,10005dee,RtlUnwind,11,18,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005e00,Unwind@10005e00,11,11,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005e0b,Unwind@10005e0b,11,21,0,1,-1,crt,,library,,
@@ -1407,235 +1407,235 @@ RKC_RPG_AICONTROL.dll,10005e8b,Unwind@10005e8b,11,21,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005ea0,Unwind@10005ea0,11,11,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005eab,Unwind@10005eab,11,21,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005ec0,Unwind@10005ec0,11,0,0,1,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10001000,RKC_RPG_SCRIPT,55,192,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100010c0,~RKC_RPG_SCRIPT,31,96,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10001120,Release,24,96,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10001180,AnalyzeCharacterNo,83,256,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10001280,AnalyzeOperator,35,192,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10001340,AnalyzeCommand,1675,11552,0,2,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10001000,RKC_RPG_SCRIPT,55,192,0,0,-1,script,script_ctor,documented,,"RKC_RPG_SCRIPT constructor: TEMP and NET flag counts and arrays 0, allocates the sentence, status and message blocks (4 bytes each, list heads)."
+RKC_RPG_SCRIPT.dll,100010c0,~RKC_RPG_SCRIPT,31,96,0,1,-1,script,script_dtor,documented,,"Destructor: Release, then destroys the three blocks."
+RKC_RPG_SCRIPT.dll,10001120,Release,24,96,0,0,-1,script,script_release,documented,,"Frees the TEMP and NET flag arrays (GlobalFree), zeroes the counts, releases the three blocks."
+RKC_RPG_SCRIPT.dll,10001180,AnalyzeCharacterNo,83,256,0,1,-1,script,script_analyze_character_no,documented,,"Compiler: ""PLAYER"" -> 0; E<n> -> 14000000+n, I<n> -> 16000000+n, O<n> -> 10000000+n, P<n> -> 12000000+n, R<n> -> 4+n; digits only after the letter, else -1."
+RKC_RPG_SCRIPT.dll,10001280,AnalyzeOperator,35,192,0,0,-1,script,script_analyze_operator,documented,,"Compiler: ""="" 0, ""!"" 1, "">"" 2, ""<"" 3 into an operand (type 0); anything else fails."
+RKC_RPG_SCRIPT.dll,10001340,AnalyzeCommand,1675,11552,0,2,-1,script,script_analyze_command,documented,,"Compiler: matches a command name by prefix (longest names first), fills opcode, operand count and operands through sscanf; unwritten optional operands get fixed defaults (TALK result -1, cancel -1, speaker -1, y -1; TALKPARTNER fixes window 1)."
 RKC_RPG_SCRIPT.dll,10004060,operator=,15,32,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10004080,operator=,17,16,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10004090,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,100040b0,operator=,18,48,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,100040e0,operator=,21,32,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10004100,AnalyzeOPERAND,214,1184,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005de0,GetMessageBlock,12,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005df0,GetName,14,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005e00,GetNetFlag,12,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005e10,GetID,14,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005e20,GetTempFlag,25,64,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005e60,GetCharacterNo,13,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005e70,GetNetFlag,25,64,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005eb0,RKC_RPG_SCRIPT_COMMAND,15,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005ed0,~RKC_RPG_SCRIPT_COMMAND,17,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005ee0,Release,17,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005f10,GetOperand,18,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005f30,RKC_RPG_SCRIPT_MESSAGE,15,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005f50,~RKC_RPG_SCRIPT_MESSAGE,21,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005f60,Release,21,64,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005fa0,~RKC_RPG_SCRIPT_MESSAGEBLOCK,29,16,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005fb0,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10005ff0,GetCount,19,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006010,Insert,65,272,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006120,Delete,44,112,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006190,GetMessageNoFromName,51,112,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006200,GetFromID,23,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006220,RKC_RPG_SCRIPT_SENTENCE,13,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006230,~RKC_RPG_SCRIPT_SENTENCE,28,16,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006240,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006280,Get,26,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100062b0,GetNo,33,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100062e0,Insert,64,272,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100063f0,Delete,43,112,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006460,RKC_RPG_SCRIPT_MESSAGEBLOCK,15,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006470,~RKC_RPG_SCRIPT_SENTENCEBLOCK,29,16,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006480,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100064c0,Get,24,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100064f0,GetNo,31,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006520,GetCount,18,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006540,Insert,66,272,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006650,Delete,45,112,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100066c0,RKC_RPG_SCRIPT_STATUS,15,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100066e0,~RKC_RPG_SCRIPT_STATUS,11,16,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100066f0,~RKC_RPG_SCRIPT_STATUSBLOCK,29,16,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006700,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006740,Get,24,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006770,GetNo,30,48,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100067a0,GetCount,18,32,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100067c0,Insert,64,272,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100068d0,Delete,44,112,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006940,Get,23,48,0,0,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10004100,AnalyzeOPERAND,214,1184,0,1,-1,script,script_analyze_operand,documented,,"Compiler: operand text to (type, value). Order: message name (type 2), declared TEMP name (4), declared NET name (5), then prefixes TEMP, NET, ELIV, MSG, PLAYMODE, EXSTRG, CPOSX, CPOSY, CCHECK, SHOW/EXST/MEAN (NET +1e8/+2e8/+3e8), WARP, SAVE, QUEST, then a character name or a plain number."
+RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,script,script_analyze_operand_netflag,documented,,"Compiler: ""SHOW/EXST/MEAN<c>"" -> NET id c+1e8/2e8/3e8, ""NET<n>"" -> n, else -1 (used by [RECVNETFLAG])."
+RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,script,script_read_sentence,documented,,"Compiler: reads source lines until [END]/end of file/a new header; skips empty and "";"" lines; an IF line becomes command 0 with 4 operands whose 4th is a new sentence read recursively."
+RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,script,script_split_at_char,documented,,Copies the text before the first unquoted (not a Shift-JIS trail byte) separator into a buffer; returns its length or -1.
+RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,script,script_read_text,documented,,"Compiler: reads the text script: [MSGn]/[MSG name] blocks, [INITTEMP] and [INITNET] flag lists (sorted ascending by id afterwards), and every block header ([CHECK], [CHECKNET], [TALKEND], [ONJUDGE], [EXECFUNCTION], [ENTRYSCENARIO], [ENDCARDGAME], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]) with its sentence."
+RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,script,script_read_binary,documented,,"Loads Scenario.Scs: checks ""ScenaScriptV"" (12 bytes, version digits parsed and ignored), then TEMP flags, NET flags, strings (bytes inverted), statuses, sentences. No range checks; a short read returns 0 and leaves a partial script."
+RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,script,script_write_binary,documented,,"Writes the same layout back (compiler output); strings are written with strlen bytes, inverted, without the NUL."
+RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,script,script_get_sentence_block,documented,,Returns the sentence block (+0x10).
+RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,script,script_get_status_block,documented,,Returns the status (trigger) block (+0x14).
+RKC_RPG_SCRIPT.dll,10005de0,GetMessageBlock,12,16,0,0,-1,script,script_get_message_block,documented,,Returns the message (string) block (+0x18).
+RKC_RPG_SCRIPT.dll,10005df0,GetName,14,16,0,0,-1,script,script_message_get_name,documented,,"Field +4: message name (compile only). Same address: COMMAND::GetOperandCount, STATUS::GetStatus (block type), SCRIPT::GetTempFlag() (array)."
+RKC_RPG_SCRIPT.dll,10005e00,GetNetFlag,12,16,0,0,-1,script,script_get_net_flag_array,documented,,Field +0xc of the script: NET flag array. Same address: STATUS::GetSentence (+0xc).
+RKC_RPG_SCRIPT.dll,10005e10,GetID,14,16,0,0,-1,script,script_message_get_id,documented,,"Field +0: message id. Same address: COMMAND::GetOpecode, STATUS::GetNetworkFlag (+0, the ""param""), SCRIPT::GetTempFlagCount."
+RKC_RPG_SCRIPT.dll,10005e20,GetTempFlag,25,64,0,0,-1,script,script_get_temp_flag_init,documented,,Initial value of the TEMP flag with an id (linear scan of 12-byte entries); -1 if absent.
+RKC_RPG_SCRIPT.dll,10005e60,GetCharacterNo,13,16,0,0,-1,script,script_status_get_character_no,documented,,"Field +8: character number the block belongs to. Same address: MESSAGE::GetData (text), SCRIPT::GetNetFlagCount."
+RKC_RPG_SCRIPT.dll,10005e70,GetNetFlag,25,64,0,0,-1,script,script_get_net_flag_init,documented,,Initial value of the NET flag with an id; -1 if absent.
+RKC_RPG_SCRIPT.dll,10005eb0,RKC_RPG_SCRIPT_COMMAND,15,32,0,0,-1,script,script_command_ctor,documented,,"Command constructor: opcode -1, 0 operands, no operand array."
+RKC_RPG_SCRIPT.dll,10005ed0,~RKC_RPG_SCRIPT_COMMAND,17,16,0,0,-1,script,script_command_dtor,documented,,"Frees the operand array, opcode back to -1."
+RKC_RPG_SCRIPT.dll,10005ee0,Release,17,48,0,0,-1,script,script_command_release,documented,,Same as the destructor.
+RKC_RPG_SCRIPT.dll,10005f10,GetOperand,18,32,0,0,-1,script,script_command_get_operand,documented,,"Operand i (8 bytes: type, value) or NULL if out of range."
+RKC_RPG_SCRIPT.dll,10005f30,RKC_RPG_SCRIPT_MESSAGE,15,32,0,0,-1,script,script_message_ctor,documented,,"Message constructor: id -1, name and data null."
+RKC_RPG_SCRIPT.dll,10005f50,~RKC_RPG_SCRIPT_MESSAGE,21,16,0,0,-1,script,script_message_dtor,documented,,Frees data and name.
+RKC_RPG_SCRIPT.dll,10005f60,Release,21,64,0,0,-1,script,script_message_release,documented,,Same as the destructor.
+RKC_RPG_SCRIPT.dll,10005fa0,~RKC_RPG_SCRIPT_MESSAGEBLOCK,29,16,0,1,-1,script,script_messageblock_dtor,documented,,Destroys every message of the block.
+RKC_RPG_SCRIPT.dll,10005fb0,Release,28,64,0,1,-1,script,script_messageblock_release,documented,,Same body: destroys every message.
+RKC_RPG_SCRIPT.dll,10005ff0,GetCount,19,32,0,0,-1,script,script_messageblock_get_count,documented,,Counts the nodes. Same address: SENTENCE::GetCount (commands of a sentence).
+RKC_RPG_SCRIPT.dll,10006010,Insert,65,272,0,0,-1,script,script_messageblock_insert,documented,,Inserts a message at an index (index 0 = head). ReadBinary appends.
+RKC_RPG_SCRIPT.dll,10006120,Delete,44,112,0,1,-1,script,script_messageblock_delete,documented,,Unlinks a message by index.
+RKC_RPG_SCRIPT.dll,10006190,GetMessageNoFromName,51,112,0,0,-1,script,script_messageblock_get_message_no_from_name,documented,,"Id of the first message with this name (compile time), -1 if none."
+RKC_RPG_SCRIPT.dll,10006200,GetFromID,23,32,0,0,-1,script,script_messageblock_get_from_id,documented,,"First message with this id, NULL if none. The exe uses it to fetch the text of MSG operands."
+RKC_RPG_SCRIPT.dll,10006220,RKC_RPG_SCRIPT_SENTENCE,13,16,0,0,-1,script,script_sentence_ctor,documented,,Sentence constructor: empty command chain (next sentence at +4).
+RKC_RPG_SCRIPT.dll,10006230,~RKC_RPG_SCRIPT_SENTENCE,28,16,0,1,-1,script,script_sentence_dtor,documented,,Destroys every command.
+RKC_RPG_SCRIPT.dll,10006240,Release,28,64,0,1,-1,script,script_sentence_release,documented,,Same body: destroys every command.
+RKC_RPG_SCRIPT.dll,10006280,Get,26,48,0,0,-1,script,script_sentence_get,documented,,Command by index (chain walk); NULL if out of range. Same address: MESSAGEBLOCK::Get.
+RKC_RPG_SCRIPT.dll,100062b0,GetNo,33,48,0,0,-1,script,script_sentence_get_no,documented,,"Index of a command in the sentence, -1 if absent."
+RKC_RPG_SCRIPT.dll,100062e0,Insert,64,272,0,0,-1,script,script_sentence_insert,documented,,Inserts a command at an index; ReadBinary appends.
+RKC_RPG_SCRIPT.dll,100063f0,Delete,43,112,0,1,-1,script,script_sentence_delete,documented,,Unlinks a command by index.
+RKC_RPG_SCRIPT.dll,10006460,RKC_RPG_SCRIPT_MESSAGEBLOCK,15,16,0,0,-1,script,script_messageblock_ctor,documented,,Message block constructor: empty chain. Shared by the sentence and status blocks.
+RKC_RPG_SCRIPT.dll,10006470,~RKC_RPG_SCRIPT_SENTENCEBLOCK,29,16,0,1,-1,script,script_sentenceblock_dtor,documented,,Destroys every sentence.
+RKC_RPG_SCRIPT.dll,10006480,Release,28,64,0,1,-1,script,script_sentenceblock_release,documented,,Same body: destroys every sentence.
+RKC_RPG_SCRIPT.dll,100064c0,Get,24,48,0,0,-1,script,script_sentenceblock_get,documented,,Sentence by index (walks from the head); NULL for negative or too large. Sentence indices in IF bodies and status blocks are these.
+RKC_RPG_SCRIPT.dll,100064f0,GetNo,31,48,0,0,-1,script,script_sentenceblock_get_no,documented,,"Index of a sentence, -1 if absent."
+RKC_RPG_SCRIPT.dll,10006520,GetCount,18,32,0,0,-1,script,script_sentenceblock_get_count,documented,,Number of sentences.
+RKC_RPG_SCRIPT.dll,10006540,Insert,66,272,0,0,-1,script,script_sentenceblock_insert,documented,,Inserts a sentence at an index; ReadBinary and ReadSentence append.
+RKC_RPG_SCRIPT.dll,10006650,Delete,45,112,0,1,-1,script,script_sentenceblock_delete,documented,,Unlinks a sentence by index.
+RKC_RPG_SCRIPT.dll,100066c0,RKC_RPG_SCRIPT_STATUS,15,32,0,0,-1,script,script_status_ctor,documented,,"Status (trigger block) constructor: type, character and sentence -1, parameter 0 (0x14-byte node, next at +0x10)."
+RKC_RPG_SCRIPT.dll,100066e0,~RKC_RPG_SCRIPT_STATUS,11,16,0,0,-1,script,script_status_dtor,documented,,Empty destructor.
+RKC_RPG_SCRIPT.dll,100066f0,~RKC_RPG_SCRIPT_STATUSBLOCK,29,16,0,1,-1,script,script_statusblock_dtor,documented,,Destroys every status node.
+RKC_RPG_SCRIPT.dll,10006700,Release,28,64,0,1,-1,script,script_statusblock_release,documented,,Same body: destroys every status node.
+RKC_RPG_SCRIPT.dll,10006740,Get,24,48,0,0,-1,script,script_statusblock_get,documented,,Status node by position in file order; NULL out of range.
+RKC_RPG_SCRIPT.dll,10006770,GetNo,30,48,0,0,-1,script,script_statusblock_get_no,documented,,"Position of a status node, -1 if absent."
+RKC_RPG_SCRIPT.dll,100067a0,GetCount,18,32,0,0,-1,script,script_statusblock_get_count,documented,,Number of status nodes.
+RKC_RPG_SCRIPT.dll,100067c0,Insert,64,272,0,0,-1,script,script_statusblock_insert,documented,,Inserts a status node at a position; ReadBinary appends so file order is kept.
+RKC_RPG_SCRIPT.dll,100068d0,Delete,44,112,0,1,-1,script,script_statusblock_delete,documented,,Unlinks a status node by position.
+RKC_RPG_SCRIPT.dll,10006940,Get,23,48,0,0,-1,script,script_statusblock_find,documented,,"First status node with a given type and character number (file order). This is how the exe selects [CHECK], [TALKEND], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]: only the first match runs."
 RKC_RPG_SCRIPT.dll,10006970,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006976,RK_DeleteTabSpaceString,11,6,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000697c,FUN_1000697c,9,11,24,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000697c,FUN_1000697c,9,11,24,1,-1,crt,crt_free,library,,"MSVC runtime, not game code: operator delete wrapper around free."
 RKC_RPG_SCRIPT.dll,10006987,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10006995,FUN_10006995,12,52,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100069c9,FUN_100069c9,13,7,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100069d0,FUN_100069d0,13,7,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100069d7,FUN_100069d7,15,79,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006a26,FUN_10006a26,13,54,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006a5c,FUN_10006a5c,24,84,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006ab0,FUN_10006ab0,10,37,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006ad5,FUN_10006ad5,48,182,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006b8b,FUN_10006b8b,22,117,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006c00,FUN_10006c00,38,124,2,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10006995,FUN_10006995,12,52,1,0,-1,crt,eh_unwind_jump_stub,library,,"MSVC runtime, not game code: SEH unwind jump stub (exception chain pop and indirect jump)."
+RKC_RPG_SCRIPT.dll,100069c9,FUN_100069c9,13,7,2,0,-1,crt,eh_unwind_jump_stub_b,library,,"MSVC runtime, not game code: SEH unwind jump stub."
+RKC_RPG_SCRIPT.dll,100069d0,FUN_100069d0,13,7,1,0,-1,crt,eh_unwind_jump_stub_c,library,,"MSVC runtime, not game code: SEH unwind jump stub."
+RKC_RPG_SCRIPT.dll,100069d7,FUN_100069d7,15,79,2,0,-1,crt,eh_rtl_unwind_wrapper,library,,"MSVC runtime, not game code: RtlUnwind wrapper used by the C++ EH frame handler."
+RKC_RPG_SCRIPT.dll,10006a26,FUN_10006a26,13,54,0,1,-1,crt,eh_frame_handler_entry,library,,"MSVC runtime, not game code: C++ EH frame handler entry (calls the common handler)."
+RKC_RPG_SCRIPT.dll,10006a5c,FUN_10006a5c,24,84,1,1,-1,crt,eh_call_setting_frame,library,,"MSVC runtime, not game code: C++ EH: calls a funclet with the frame set."
+RKC_RPG_SCRIPT.dll,10006ab0,FUN_10006ab0,10,37,1,1,-1,crt,eh_nested_handler,library,,"MSVC runtime, not game code: C++ EH: nested handler trampoline."
+RKC_RPG_SCRIPT.dll,10006ad5,FUN_10006ad5,48,182,1,2,-1,crt,eh_throw_dispatch,library,,"MSVC runtime, not game code: C++ EH: dispatches a throw to the catch search."
+RKC_RPG_SCRIPT.dll,10006b8b,FUN_10006b8b,22,117,1,2,-1,crt,eh_nested_frame_handler,library,,"MSVC runtime, not game code: C++ EH: handler for nested frames."
+RKC_RPG_SCRIPT.dll,10006c00,FUN_10006c00,38,124,2,1,-1,crt,eh_find_try_block,library,,"MSVC runtime, not game code: C++ EH: finds the try block of a state."
 RKC_RPG_SCRIPT.dll,10006c7c,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006cbe,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006d26,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006d49,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10006d52,FUN_10006d52,14,24,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006d6a,FUN_10006d6a,52,139,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006df5,FUN_10006df5,9,11,4,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006e00,FUN_10006e00,19,64,4,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10006d52,FUN_10006d52,14,24,1,0,-1,crt,eh_save_state,library,,"MSVC runtime, not game code: C++ EH: saves handler state."
+RKC_RPG_SCRIPT.dll,10006d6a,FUN_10006d6a,52,139,1,1,-1,crt,crt_atoi_core,library,,"MSVC runtime, not game code: CRT atoi: skips spaces, sign and digits."
+RKC_RPG_SCRIPT.dll,10006df5,FUN_10006df5,9,11,4,1,-1,crt,crt_atoi,library,,"MSVC runtime, not game code: CRT atoi thin wrapper."
+RKC_RPG_SCRIPT.dll,10006e00,FUN_10006e00,19,64,4,1,-1,crt,crt_sscanf,library,,"MSVC runtime, not game code: CRT sscanf (the script compiler splits operands with it)."
 RKC_RPG_SCRIPT.dll,10006e40,_strncmp,53,64,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10006e80,FUN_10006e80,19,47,6,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006eaf,FUN_10006eaf,44,98,2,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006f11,FUN_10006f11,19,49,1,2,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10006e80,FUN_10006e80,19,47,6,0,-1,crt,crt_chkstk,library,,"MSVC runtime, not game code: CRT stack probe for large frames."
+RKC_RPG_SCRIPT.dll,10006eaf,FUN_10006eaf,44,98,2,3,-1,crt,crt_fgets,library,,"MSVC runtime, not game code: CRT fgets (the text script is read line by line)."
+RKC_RPG_SCRIPT.dll,10006f11,FUN_10006f11,19,49,1,2,-1,crt,crt_fclose,library,,"MSVC runtime, not game code: CRT fclose with the stream lock."
 RKC_RPG_SCRIPT.dll,10006f42,__fclose_lk,30,76,0,3,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10006f8e,FUN_10006f8e,17,49,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006fbf,FUN_10006fbf,9,19,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10006fd2,FUN_10006fd2,54,217,1,12,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10006f8e,FUN_10006f8e,17,49,1,3,-1,crt,crt_fsopen,library,,"MSVC runtime, not game code: CRT _fsopen core."
+RKC_RPG_SCRIPT.dll,10006fbf,FUN_10006fbf,9,19,1,1,-1,crt,crt_fopen,library,,"MSVC runtime, not game code: CRT fopen wrapper."
+RKC_RPG_SCRIPT.dll,10006fd2,FUN_10006fd2,54,217,1,12,-1,crt,dll_main_crt,library,,"MSVC runtime, not game code: CRT DllMain body: version, heap and TLS set-up, attach/detach."
 RKC_RPG_SCRIPT.dll,100070ab,entry,47,157,0,2,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10007148,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000717b,FUN_1000717b,21,72,9,4,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000717b,FUN_1000717b,21,72,9,4,-1,crt,crt_free_impl,library,,"MSVC runtime, not game code: CRT free implementation (small-block heap)."
 RKC_RPG_SCRIPT.dll,100071c3,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,100071d5,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10007201,FUN_10007201,22,78,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000724f,FUN_1000724f,29,155,3,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100072ea,FUN_100072ea,92,435,1,9,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000749d,FUN_1000749d,35,170,1,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007547,FUN_10007547,29,93,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100075a4,FUN_100075a4,32,158,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007642,FUN_10007642,14,22,0,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007658,FUN_10007658,30,123,2,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100076d3,FUN_100076d3,33,205,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100077a0,FUN_100077a0,23,78,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100077ee,FUN_100077ee,15,42,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007818,FUN_10007818,110,452,1,8,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100079dc,FUN_100079dc,25,103,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007a43,FUN_10007a43,16,45,1,0,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10007201,FUN_10007201,22,78,1,3,-1,crt,crt_malloc_impl,library,,"MSVC runtime, not game code: CRT malloc implementation."
+RKC_RPG_SCRIPT.dll,1000724f,FUN_1000724f,29,155,3,3,-1,crt,eh_frame_handler,library,,"MSVC runtime, not game code: C++ EH frame handler (magic 0x19930520)."
+RKC_RPG_SCRIPT.dll,100072ea,FUN_100072ea,92,435,1,9,-1,crt,eh_unwind_to_state,library,,"MSVC runtime, not game code: C++ EH: unwinds objects down to a state."
+RKC_RPG_SCRIPT.dll,1000749d,FUN_1000749d,35,170,1,4,-1,crt,eh_run_catch,library,,"MSVC runtime, not game code: C++ EH: runs a catch handler."
+RKC_RPG_SCRIPT.dll,10007547,FUN_10007547,29,93,1,0,-1,crt,eh_type_match,library,,"MSVC runtime, not game code: C++ EH: type match of a catch clause."
+RKC_RPG_SCRIPT.dll,100075a4,FUN_100075a4,32,158,2,1,-1,crt,eh_destroy_range,library,,"MSVC runtime, not game code: C++ EH: destroys objects of a state range."
+RKC_RPG_SCRIPT.dll,10007642,FUN_10007642,14,22,0,1,-1,crt,eh_is_cxx_exception,library,,"MSVC runtime, not game code: C++ EH: tests for the MSVC exception code."
+RKC_RPG_SCRIPT.dll,10007658,FUN_10007658,30,123,2,5,-1,crt,eh_handle_catch,library,,"MSVC runtime, not game code: C++ EH: catch dispatch."
+RKC_RPG_SCRIPT.dll,100076d3,FUN_100076d3,33,205,1,3,-1,crt,eh_call_catch_funclet,library,,"MSVC runtime, not game code: C++ EH: calls the catch funclet."
+RKC_RPG_SCRIPT.dll,100077a0,FUN_100077a0,23,78,1,2,-1,crt,eh_catch_epilogue,library,,"MSVC runtime, not game code: C++ EH: catch epilogue."
+RKC_RPG_SCRIPT.dll,100077ee,FUN_100077ee,15,42,0,0,-1,crt,eh_is_rethrow,library,,"MSVC runtime, not game code: C++ EH: rethrow test."
+RKC_RPG_SCRIPT.dll,10007818,FUN_10007818,110,452,1,8,-1,crt,eh_copy_exception_object,library,,"MSVC runtime, not game code: C++ EH: copies the thrown object."
+RKC_RPG_SCRIPT.dll,100079dc,FUN_100079dc,25,103,2,1,-1,crt,eh_cleanup_frame,library,,"MSVC runtime, not game code: C++ EH: frame cleanup."
+RKC_RPG_SCRIPT.dll,10007a43,FUN_10007a43,16,45,1,0,-1,crt,eh_adjust_this,library,,"MSVC runtime, not game code: C++ EH: adjusts a this pointer for a base."
 RKC_RPG_SCRIPT.dll,10007a70,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10007abc,FUN_10007abc,27,84,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007b10,FUN_10007b10,13,30,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007b2e,FUN_10007b2e,10,19,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007b41,FUN_10007b41,31,103,9,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007ba8,FUN_10007ba8,36,160,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007c48,FUN_10007c48,27,97,4,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007ca9,FUN_10007ca9,24,86,5,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10007cff,FUN_10007cff,30,129,5,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10007abc,FUN_10007abc,27,84,1,3,-1,crt,crt_tls_init,library,,"MSVC runtime, not game code: CRT per-thread data: TlsAlloc and first block."
+RKC_RPG_SCRIPT.dll,10007b10,FUN_10007b10,13,30,1,1,-1,crt,crt_tls_free,library,,"MSVC runtime, not game code: CRT per-thread data: TlsFree."
+RKC_RPG_SCRIPT.dll,10007b2e,FUN_10007b2e,10,19,2,0,-1,crt,crt_ptd_init,library,,"MSVC runtime, not game code: CRT per-thread data block initialisation."
+RKC_RPG_SCRIPT.dll,10007b41,FUN_10007b41,31,103,9,2,-1,crt,crt_getptd,library,,"MSVC runtime, not game code: CRT _getptd: this thread's data block."
+RKC_RPG_SCRIPT.dll,10007ba8,FUN_10007ba8,36,160,1,1,-1,crt,crt_freeptd,library,,"MSVC runtime, not game code: CRT frees a per-thread data block."
+RKC_RPG_SCRIPT.dll,10007c48,FUN_10007c48,27,97,4,2,-1,crt,eh_terminate,library,,"MSVC runtime, not game code: C++ EH: terminate."
+RKC_RPG_SCRIPT.dll,10007ca9,FUN_10007ca9,24,86,5,1,-1,crt,eh_unexpected,library,,"MSVC runtime, not game code: C++ EH: unexpected."
+RKC_RPG_SCRIPT.dll,10007cff,FUN_10007cff,30,129,5,1,-1,crt,crt_isctype,library,,"MSVC runtime, not game code: CRT _isctype."
 RKC_RPG_SCRIPT.dll,10007d80,__allmul,18,52,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10007db4,FUN_10007db4,681,2597,1,7,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100087d9,FUN_100087d9,19,55,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008810,FUN_10008810,20,26,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000882a,FUN_1000882a,11,23,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008841,FUN_10008841,17,47,1,2,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10007db4,FUN_10007db4,681,2597,1,7,-1,crt,crt_printf_core,library,,"MSVC runtime, not game code: CRT _output (printf formatting core)."
+RKC_RPG_SCRIPT.dll,100087d9,FUN_100087d9,19,55,1,1,-1,crt,crt_isdigit,library,,"MSVC runtime, not game code: CRT isdigit."
+RKC_RPG_SCRIPT.dll,10008810,FUN_10008810,20,26,2,1,-1,crt,crt_getc_inc,library,,"MSVC runtime, not game code: CRT stream char fetch helper."
+RKC_RPG_SCRIPT.dll,1000882a,FUN_1000882a,11,23,1,1,-1,crt,crt_ungetc_helper,library,,"MSVC runtime, not game code: CRT scanf unget helper."
+RKC_RPG_SCRIPT.dll,10008841,FUN_10008841,17,47,1,2,-1,crt,crt_scanf_skip,library,,"MSVC runtime, not game code: CRT scanf input helper."
 RKC_RPG_SCRIPT.dll,10008870,_strlen,42,311,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,100089a7,FUN_100089a7,13,47,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100089d6,FUN_100089d6,13,35,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100089f9,FUN_100089f9,13,47,3,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008a28,FUN_10008a28,13,35,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008a4b,FUN_10008a4b,53,220,2,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008b27,FUN_10008b27,22,93,2,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008b84,FUN_10008b84,41,131,1,3,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,100089a7,FUN_100089a7,13,47,2,1,-1,crt,crt_lock_file,library,,"MSVC runtime, not game code: CRT lock a FILE."
+RKC_RPG_SCRIPT.dll,100089d6,FUN_100089d6,13,35,2,1,-1,crt,crt_lock_stream,library,,"MSVC runtime, not game code: CRT lock a stream by index."
+RKC_RPG_SCRIPT.dll,100089f9,FUN_100089f9,13,47,3,1,-1,crt,crt_unlock_file,library,,"MSVC runtime, not game code: CRT unlock a FILE."
+RKC_RPG_SCRIPT.dll,10008a28,FUN_10008a28,13,35,2,1,-1,crt,crt_unlock_stream,library,,"MSVC runtime, not game code: CRT unlock a stream by index."
+RKC_RPG_SCRIPT.dll,10008a4b,FUN_10008a4b,53,220,2,2,-1,crt,crt_flush_stream,library,,"MSVC runtime, not game code: CRT stream flush."
+RKC_RPG_SCRIPT.dll,10008b27,FUN_10008b27,22,93,2,5,-1,crt,crt_fflush_lock,library,,"MSVC runtime, not game code: CRT fflush with the file lock."
+RKC_RPG_SCRIPT.dll,10008b84,FUN_10008b84,41,131,1,3,-1,crt,crt_flush_core,library,,"MSVC runtime, not game code: CRT flush core."
 RKC_RPG_SCRIPT.dll,10008c07,__freebuf,20,43,0,1,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10008c32,FUN_10008c32,18,46,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008c60,FUN_10008c60,30,101,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008cc5,FUN_10008cc5,47,164,0,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008d69,FUN_10008d69,115,368,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008ed9,FUN_10008ed9,52,200,1,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008fa1,FUN_10008fa1,13,45,1,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10008c32,FUN_10008c32,18,46,1,2,-1,crt,crt_fclose_core,library,,"MSVC runtime, not game code: CRT fclose core."
+RKC_RPG_SCRIPT.dll,10008c60,FUN_10008c60,30,101,2,1,-1,crt,crt_flush_buffer,library,,"MSVC runtime, not game code: CRT writes out a stream buffer."
+RKC_RPG_SCRIPT.dll,10008cc5,FUN_10008cc5,47,164,0,5,-1,crt,crt_flushall_helper,library,,"MSVC runtime, not game code: CRT flush-all helper."
+RKC_RPG_SCRIPT.dll,10008d69,FUN_10008d69,115,368,1,1,-1,crt,crt_fseek_core,library,,"MSVC runtime, not game code: CRT stream positioning helper."
+RKC_RPG_SCRIPT.dll,10008ed9,FUN_10008ed9,52,200,1,4,-1,crt,crt_getstream,library,,"MSVC runtime, not game code: CRT finds a free FILE slot."
+RKC_RPG_SCRIPT.dll,10008fa1,FUN_10008fa1,13,45,1,1,-1,crt,crt_do_exit_tables,library,,"MSVC runtime, not game code: CRT runs the exit tables."
 RKC_RPG_SCRIPT.dll,10008fce,__exit,14,17,0,1,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10008fdf,FUN_10008fdf,9,15,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10008fee,FUN_10008fee,39,165,2,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009093,FUN_10009093,9,9,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000909c,FUN_1000909c,9,9,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100090a5,FUN_100090a5,13,26,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100090bf,FUN_100090bf,108,444,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000927b,FUN_1000927b,31,84,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100092cf,FUN_100092cf,52,185,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009388,FUN_10009388,32,153,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009421,FUN_10009421,151,436,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100095d5,FUN_100095d5,91,306,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009707,FUN_10009707,18,60,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009743,FUN_10009743,24,117,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100097b8,FUN_100097b8,8,6,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100097be,FUN_100097be,15,57,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100097f7,FUN_100097f7,58,339,3,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000994a,FUN_1000994a,12,41,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009973,FUN_10009973,24,108,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,100099df,FUN_100099df,28,97,15,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009a40,FUN_10009a40,9,21,16,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009a55,FUN_10009a55,16,62,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009a93,FUN_10009a93,18,43,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009abe,FUN_10009abe,161,811,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,10009de9,FUN_10009de9,156,777,2,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a0f2,FUN_1000a0f2,35,177,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a1a3,FUN_1000a1a3,65,251,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a29e,FUN_1000a29e,16,27,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a2b9,FUN_1000a2b9,23,100,0,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a31d,FUN_1000a31d,11,28,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a339,FUN_1000a339,11,28,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a355,FUN_1000a355,11,27,2,0,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,10008fdf,FUN_10008fdf,9,15,1,1,-1,crt,crt_exit_nocleanup,library,,"MSVC runtime, not game code: CRT exit variant."
+RKC_RPG_SCRIPT.dll,10008fee,FUN_10008fee,39,165,2,3,-1,crt,crt_doexit,library,,"MSVC runtime, not game code: CRT doexit."
+RKC_RPG_SCRIPT.dll,10009093,FUN_10009093,9,9,1,1,-1,crt,crt_lock_exit,library,,"MSVC runtime, not game code: CRT lock for exit."
+RKC_RPG_SCRIPT.dll,1000909c,FUN_1000909c,9,9,1,1,-1,crt,crt_unlock_exit,library,,"MSVC runtime, not game code: CRT unlock for exit."
+RKC_RPG_SCRIPT.dll,100090a5,FUN_100090a5,13,26,2,0,-1,crt,crt_call_table,library,,"MSVC runtime, not game code: CRT calls a table of initialisers or terminators."
+RKC_RPG_SCRIPT.dll,100090bf,FUN_100090bf,108,444,1,0,-1,crt,crt_init_ioinfo,library,,"MSVC runtime, not game code: CRT startup: ioinfo and handles."
+RKC_RPG_SCRIPT.dll,1000927b,FUN_1000927b,31,84,1,1,-1,crt,crt_term_ioinfo,library,,"MSVC runtime, not game code: CRT ioinfo clean-up."
+RKC_RPG_SCRIPT.dll,100092cf,FUN_100092cf,52,185,1,3,-1,crt,crt_setargv,library,,"MSVC runtime, not game code: CRT builds argv."
+RKC_RPG_SCRIPT.dll,10009388,FUN_10009388,32,153,1,2,-1,crt,crt_setenvp,library,,"MSVC runtime, not game code: CRT builds envp."
+RKC_RPG_SCRIPT.dll,10009421,FUN_10009421,151,436,1,0,-1,crt,crt_parse_cmdline,library,,"MSVC runtime, not game code: CRT command line parser."
+RKC_RPG_SCRIPT.dll,100095d5,FUN_100095d5,91,306,1,2,-1,crt,crt_get_environment,library,,"MSVC runtime, not game code: CRT reads the environment block."
+RKC_RPG_SCRIPT.dll,10009707,FUN_10009707,18,60,1,1,-1,crt,crt_heap_init,library,,"MSVC runtime, not game code: CRT heap creation."
+RKC_RPG_SCRIPT.dll,10009743,FUN_10009743,24,117,1,0,-1,crt,crt_heap_term,library,,"MSVC runtime, not game code: CRT heap teardown."
+RKC_RPG_SCRIPT.dll,100097b8,FUN_100097b8,8,6,1,0,-1,crt,crt_stub_true,library,,"MSVC runtime, not game code: CRT stub returning 1."
+RKC_RPG_SCRIPT.dll,100097be,FUN_100097be,15,57,1,1,-1,crt,crt_rterr_flush,library,,"MSVC runtime, not game code: CRT run-time error flush."
+RKC_RPG_SCRIPT.dll,100097f7,FUN_100097f7,58,339,3,3,-1,crt,crt_rterr_write,library,,"MSVC runtime, not game code: CRT writes a run-time error message."
+RKC_RPG_SCRIPT.dll,1000994a,FUN_1000994a,12,41,1,0,-1,crt,crt_init_locks,library,,"MSVC runtime, not game code: CRT initialises the lock table."
+RKC_RPG_SCRIPT.dll,10009973,FUN_10009973,24,108,1,1,-1,crt,crt_term_locks,library,,"MSVC runtime, not game code: CRT frees the lock table."
+RKC_RPG_SCRIPT.dll,100099df,FUN_100099df,28,97,15,2,-1,crt,crt_lock,library,,"MSVC runtime, not game code: CRT lock by index."
+RKC_RPG_SCRIPT.dll,10009a40,FUN_10009a40,9,21,16,0,-1,crt,crt_unlock,library,,"MSVC runtime, not game code: CRT unlock by index."
+RKC_RPG_SCRIPT.dll,10009a55,FUN_10009a55,16,62,1,0,-1,crt,crt_heap_region_init,library,,"MSVC runtime, not game code: CRT small-block heap init."
+RKC_RPG_SCRIPT.dll,10009a93,FUN_10009a93,18,43,1,0,-1,crt,crt_heap_find_region,library,,"MSVC runtime, not game code: CRT small-block heap: region of a pointer."
+RKC_RPG_SCRIPT.dll,10009abe,FUN_10009abe,161,811,1,1,-1,crt,crt_heap_free_block,library,,"MSVC runtime, not game code: CRT small-block heap free."
+RKC_RPG_SCRIPT.dll,10009de9,FUN_10009de9,156,777,2,2,-1,crt,crt_heap_alloc_block,library,,"MSVC runtime, not game code: CRT small-block heap alloc."
+RKC_RPG_SCRIPT.dll,1000a0f2,FUN_1000a0f2,35,177,1,0,-1,crt,crt_heap_new_region,library,,"MSVC runtime, not game code: CRT small-block heap: new region."
+RKC_RPG_SCRIPT.dll,1000a1a3,FUN_1000a1a3,65,251,1,0,-1,crt,crt_heap_grow,library,,"MSVC runtime, not game code: CRT small-block heap grow."
+RKC_RPG_SCRIPT.dll,1000a29e,FUN_1000a29e,16,27,2,0,-1,crt,crt_call_new_handler,library,,"MSVC runtime, not game code: CRT new handler call."
+RKC_RPG_SCRIPT.dll,1000a2b9,FUN_1000a2b9,23,100,0,2,-1,crt,eh_is_cxx_frame,library,,"MSVC runtime, not game code: C++ EH frame test."
+RKC_RPG_SCRIPT.dll,1000a31d,FUN_1000a31d,11,28,2,0,-1,crt,crt_is_good_read_ptr,library,,"MSVC runtime, not game code: CRT IsBadReadPtr wrapper."
+RKC_RPG_SCRIPT.dll,1000a339,FUN_1000a339,11,28,1,0,-1,crt,crt_is_good_write_ptr,library,,"MSVC runtime, not game code: CRT IsBadWritePtr wrapper."
+RKC_RPG_SCRIPT.dll,1000a355,FUN_1000a355,11,27,2,0,-1,crt,crt_is_good_code_ptr,library,,"MSVC runtime, not game code: CRT IsBadCodePtr wrapper."
 RKC_RPG_SCRIPT.dll,1000a370,_strcmp,77,329,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000a4b9,FUN_1000a4b9,9,39,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a4e0,FUN_1000a4e0,305,821,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a815,FUN_1000a815,42,141,2,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a8a2,FUN_1000a8a2,11,23,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000a8b9,FUN_1000a8b9,76,329,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000aa02,FUN_1000aa02,24,93,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000aa5f,FUN_1000aa5f,50,209,1,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000a4b9,FUN_1000a4b9,9,39,0,0,-1,crt,eh_local_unwind_thunk,library,,"MSVC runtime, not game code: SEH local unwind thunk."
+RKC_RPG_SCRIPT.dll,1000a4e0,FUN_1000a4e0,305,821,2,0,-1,crt,crt_memmove,library,,"MSVC runtime, not game code: CRT memmove / memcpy."
+RKC_RPG_SCRIPT.dll,1000a815,FUN_1000a815,42,141,2,4,-1,crt,crt_calloc,library,,"MSVC runtime, not game code: CRT calloc."
+RKC_RPG_SCRIPT.dll,1000a8a2,FUN_1000a8a2,11,23,1,2,-1,crt,crt_fatal_exit,library,,"MSVC runtime, not game code: CRT fatal run-time error exit."
+RKC_RPG_SCRIPT.dll,1000a8b9,FUN_1000a8b9,76,329,2,1,-1,crt,crt_getstringtype,library,,"MSVC runtime, not game code: CRT GetStringType wrapper."
+RKC_RPG_SCRIPT.dll,1000aa02,FUN_1000aa02,24,93,1,3,-1,crt,crt_inc_lock_count,library,,"MSVC runtime, not game code: CRT interlocked counter."
+RKC_RPG_SCRIPT.dll,1000aa5f,FUN_1000aa5f,50,209,1,1,-1,crt,crt_mbstrlen_like,library,,"MSVC runtime, not game code: CRT multibyte string helper."
 RKC_RPG_SCRIPT.dll,1000ab30,_memset,52,88,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000ab88,FUN_1000ab88,14,40,2,1,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000ab88,FUN_1000ab88,14,40,2,1,-1,crt,crt_isspace,library,,"MSVC runtime, not game code: CRT isspace."
 RKC_RPG_SCRIPT.dll,1000abb0,__allshl,22,31,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000abcf,FUN_1000abcf,36,239,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000acbe,FUN_1000acbe,22,101,1,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000ad23,FUN_1000ad23,127,473,2,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000aefc,FUN_1000aefc,26,68,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000af40,FUN_1000af40,37,115,5,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000afb3,FUN_1000afb3,11,9,15,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000afbc,FUN_1000afbc,11,9,12,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000afc5,FUN_1000afc5,64,291,1,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b0e8,FUN_1000b0e8,37,124,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b164,FUN_1000b164,39,127,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b1e3,FUN_1000b1e3,18,66,4,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b225,FUN_1000b225,22,95,5,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b284,FUN_1000b284,11,34,5,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b2a6,FUN_1000b2a6,43,147,1,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b339,FUN_1000b339,22,101,1,5,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b39e,FUN_1000b39e,96,395,2,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b529,FUN_1000b529,167,727,1,10,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b800,FUN_1000b800,48,16,2,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b810,FUN_1000b810,78,224,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000b8f0,FUN_1000b8f0,137,429,1,6,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000ba9d,FUN_1000ba9d,30,74,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000bae7,FUN_1000bae7,20,51,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000bb1a,FUN_1000bb1a,25,41,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000bb43,FUN_1000bb43,102,389,1,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000bcc8,FUN_1000bcc8,12,40,2,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000bcf0,FUN_1000bcf0,305,821,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c025,FUN_1000c025,34,139,1,0,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000abcf,FUN_1000abcf,36,239,1,1,-1,crt,crt_flsbuf,library,,"MSVC runtime, not game code: CRT _flsbuf."
+RKC_RPG_SCRIPT.dll,1000acbe,FUN_1000acbe,22,101,1,5,-1,crt,crt_write_lock,library,,"MSVC runtime, not game code: CRT _write with lock."
+RKC_RPG_SCRIPT.dll,1000ad23,FUN_1000ad23,127,473,2,4,-1,crt,crt_write_core,library,,"MSVC runtime, not game code: CRT _write core."
+RKC_RPG_SCRIPT.dll,1000aefc,FUN_1000aefc,26,68,2,0,-1,crt,crt_getbuf,library,,"MSVC runtime, not game code: CRT allocates a stream buffer."
+RKC_RPG_SCRIPT.dll,1000af40,FUN_1000af40,37,115,5,2,-1,crt,crt_set_errno,library,,"MSVC runtime, not game code: CRT sets errno and doserrno."
+RKC_RPG_SCRIPT.dll,1000afb3,FUN_1000afb3,11,9,15,1,-1,crt,crt_errno_ptr,library,,"MSVC runtime, not game code: CRT &errno."
+RKC_RPG_SCRIPT.dll,1000afbc,FUN_1000afbc,11,9,12,1,-1,crt,crt_doserrno_ptr,library,,"MSVC runtime, not game code: CRT &_doserrno."
+RKC_RPG_SCRIPT.dll,1000afc5,FUN_1000afc5,64,291,1,3,-1,crt,crt_dosmaperr,library,,"MSVC runtime, not game code: CRT maps Win32 errors to errno."
+RKC_RPG_SCRIPT.dll,1000b0e8,FUN_1000b0e8,37,124,1,2,-1,crt,crt_get_osfhandle_checked,library,,"MSVC runtime, not game code: CRT handle table check."
+RKC_RPG_SCRIPT.dll,1000b164,FUN_1000b164,39,127,1,2,-1,crt,crt_set_osfhandle,library,,"MSVC runtime, not game code: CRT handle table set."
+RKC_RPG_SCRIPT.dll,1000b1e3,FUN_1000b1e3,18,66,4,2,-1,crt,crt_get_osfhandle,library,,"MSVC runtime, not game code: CRT handle table get."
+RKC_RPG_SCRIPT.dll,1000b225,FUN_1000b225,22,95,5,2,-1,crt,crt_lock_fh,library,,"MSVC runtime, not game code: CRT lock a file handle."
+RKC_RPG_SCRIPT.dll,1000b284,FUN_1000b284,11,34,5,0,-1,crt,crt_unlock_fh,library,,"MSVC runtime, not game code: CRT unlock a file handle."
+RKC_RPG_SCRIPT.dll,1000b2a6,FUN_1000b2a6,43,147,1,5,-1,crt,crt_alloc_osfhnd,library,,"MSVC runtime, not game code: CRT allocates a handle table slot."
+RKC_RPG_SCRIPT.dll,1000b339,FUN_1000b339,22,101,1,5,-1,crt,crt_lseek_lock,library,,"MSVC runtime, not game code: CRT _lseek with lock."
+RKC_RPG_SCRIPT.dll,1000b39e,FUN_1000b39e,96,395,2,4,-1,crt,crt_lseek_core,library,,"MSVC runtime, not game code: CRT _lseek core."
+RKC_RPG_SCRIPT.dll,1000b529,FUN_1000b529,167,727,1,10,-1,crt,crt_read_core,library,,"MSVC runtime, not game code: CRT _read core."
+RKC_RPG_SCRIPT.dll,1000b800,FUN_1000b800,48,16,2,0,-1,crt,crt_strcpy,library,,"MSVC runtime, not game code: CRT strcpy."
+RKC_RPG_SCRIPT.dll,1000b810,FUN_1000b810,78,224,1,0,-1,crt,crt_strcat,library,,"MSVC runtime, not game code: CRT strcat."
+RKC_RPG_SCRIPT.dll,1000b8f0,FUN_1000b8f0,137,429,1,6,-1,crt,crt_setmbcp,library,,"MSVC runtime, not game code: CRT sets the multibyte code page."
+RKC_RPG_SCRIPT.dll,1000ba9d,FUN_1000ba9d,30,74,1,0,-1,crt,crt_getcp,library,,"MSVC runtime, not game code: CRT resolves a code page."
+RKC_RPG_SCRIPT.dll,1000bae7,FUN_1000bae7,20,51,1,0,-1,crt,crt_cp_to_lcid,library,,"MSVC runtime, not game code: CRT code page to LCID."
+RKC_RPG_SCRIPT.dll,1000bb1a,FUN_1000bb1a,25,41,1,0,-1,crt,crt_reset_mbctype,library,,"MSVC runtime, not game code: CRT resets the multibyte type table."
+RKC_RPG_SCRIPT.dll,1000bb43,FUN_1000bb43,102,389,1,2,-1,crt,crt_setmbctype,library,,"MSVC runtime, not game code: CRT fills the multibyte type table."
+RKC_RPG_SCRIPT.dll,1000bcc8,FUN_1000bcc8,12,40,2,1,-1,crt,crt_init_locale_once,library,,"MSVC runtime, not game code: CRT one-time locale initialisation."
+RKC_RPG_SCRIPT.dll,1000bcf0,FUN_1000bcf0,305,821,1,0,-1,crt,crt_memmove_b,library,,"MSVC runtime, not game code: CRT memmove."
+RKC_RPG_SCRIPT.dll,1000c025,FUN_1000c025,34,139,1,0,-1,crt,crt_message_box,library,,"MSVC runtime, not game code: CRT run-time error message box (user32 MessageBoxA)."
 RKC_RPG_SCRIPT.dll,1000c0b0,_strncpy,112,254,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000c1ae,FUN_1000c1ae,107,386,1,4,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c330,FUN_1000c330,25,61,1,0,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000c1ae,FUN_1000c1ae,107,386,1,4,-1,crt,crt_amsg_write,library,,"MSVC runtime, not game code: CRT writes an abort message."
+RKC_RPG_SCRIPT.dll,1000c330,FUN_1000c330,25,61,1,0,-1,crt,eh_find_handler_range,library,,"MSVC runtime, not game code: C++ EH helper."
 RKC_RPG_SCRIPT.dll,1000c36d,__fptrap,14,9,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,1000c376,FUN_1000c376,34,115,4,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c3e9,FUN_1000c3e9,69,293,1,7,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c50e,FUN_1000c50e,113,548,2,2,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c732,FUN_1000c732,18,46,1,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c760,FUN_1000c760,59,64,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c7a0,FUN_1000c7a0,58,58,0,0,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c7da,FUN_1000c7da,25,102,1,1,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c840,FUN_1000c840,84,208,0,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000c910,FUN_1000c910,104,501,0,3,-1,,,unread,,
-RKC_RPG_SCRIPT.dll,1000cb05,FUN_1000cb05,52,407,2,2,-1,,,unread,,
+RKC_RPG_SCRIPT.dll,1000c376,FUN_1000c376,34,115,4,3,-1,crt,crt_lseek_posix,library,,"MSVC runtime, not game code: CRT file position helper."
+RKC_RPG_SCRIPT.dll,1000c3e9,FUN_1000c3e9,69,293,1,7,-1,crt,crt_read_text,library,,"MSVC runtime, not game code: CRT text-mode read helper."
+RKC_RPG_SCRIPT.dll,1000c50e,FUN_1000c50e,113,548,2,2,-1,crt,crt_lcmap_string,library,,"MSVC runtime, not game code: CRT LCMapString wrapper."
+RKC_RPG_SCRIPT.dll,1000c732,FUN_1000c732,18,46,1,0,-1,crt,crt_strnlen_like,library,,"MSVC runtime, not game code: CRT bounded length."
+RKC_RPG_SCRIPT.dll,1000c760,FUN_1000c760,59,64,0,0,-1,crt,crt_ldexp_helper,library,,"MSVC runtime, not game code: CRT floating point helper."
+RKC_RPG_SCRIPT.dll,1000c7a0,FUN_1000c7a0,58,58,0,0,-1,crt,crt_fp_helper,library,,"MSVC runtime, not game code: CRT floating point helper."
+RKC_RPG_SCRIPT.dll,1000c7da,FUN_1000c7da,25,102,1,1,-1,crt,crt_setmode_core,library,,"MSVC runtime, not game code: CRT _setmode helper."
+RKC_RPG_SCRIPT.dll,1000c840,FUN_1000c840,84,208,0,3,-1,crt,crt_fp_exception_helper,library,,"MSVC runtime, not game code: CRT floating point exception helper."
+RKC_RPG_SCRIPT.dll,1000c910,FUN_1000c910,104,501,0,3,-1,crt,crt_fp_helper_b,library,,"MSVC runtime, not game code: CRT floating point helper."
+RKC_RPG_SCRIPT.dll,1000cb05,FUN_1000cb05,52,407,2,2,-1,crt,crt_ftol_like,library,,"MSVC runtime, not game code: CRT float to integer helper."
 RKC_RPG_SCRIPT.dll,1000cc9c,RtlUnwind,11,20,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000ccb0,Unwind@1000ccb0,11,11,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000ccbb,Unwind@1000ccbb,11,11,0,1,-1,crt,,library,,
