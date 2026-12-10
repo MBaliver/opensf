@@ -52,7 +52,8 @@ build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 # B mine, S status, I items, N map (arrows scroll, Enter recentres), SPACE companion
 # Active/Inactive.
 # OpenSF extras: arrows move, F12 save, F10 mute, -/= BGM volume, V/[VOL] volume menu,
-# F11 next BGM, PgUp/PgDn previous/next scenario, Home weapon layer, J nav, O objects
+# F11 next BGM, PgUp/PgDn previous/next scenario, Home weapon layer, J nav, O objects,
+# mouse wheel previous/next spell. All of these can be rebound in ESC > Key Bindings.
 build/sfplay "$SF" [00000001]
 build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
 build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original save
@@ -83,6 +84,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] The game's item window (9x4 backpack, item icons, equipment over the silhouette) and speech balloons over the speaker, as in the original, that grow with the text
 - [x] Original-style HUD touches: area name, enemy name tag, and the compass from `Player/Common/compasses.Njp`
 - [x] ESC menu in the original's style (also opened by the bar's MENU): window or fullscreen, 4:3 / 16:10 / 16:9 / 21:9, window size, volumes, save and exit; remembered in `opensf-video.cfg`
+- [x] Key Bindings page in the ESC menu: every hotkey, two inputs each (keys, wheel, horizontal wheel, mouse buttons 3-5, with Ctrl/Shift/Alt), clash warning, defaults; kept in `opensf-keys.cfg`
 - [x] The game's STATUS window (`C` or the bar's STATUS) with the character's values
 - [x] The game's trade window: a paged 9x9 grid of icons (wheel or PageUp/PageDown), name and price on hover
 - [x] The warp gate's own window (paged list), the EXP gauge above the bar and the game's arrow cursor

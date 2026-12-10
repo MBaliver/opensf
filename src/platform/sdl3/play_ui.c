@@ -3675,19 +3675,20 @@ int win_click(sf_game *g, int mx, int my, int left) {
     return 1;
 }
 
-/* A key with one of the two open: they take them all. */
-void win_key(sf_game *g, SDL_Keycode key) {
+/* A key with one of the two open: they take them all. help/missions: the
+ * key is bound to that action (play_keys.c; H and Q by default). */
+void win_key(sf_game *g, SDL_Keycode key, int help, int missions) {
     if (key == SDLK_LSHIFT || key == SDLK_RSHIFT || key == SDLK_LCTRL || key == SDLK_RCTRL ||
         key == SDLK_LALT || key == SDLK_RALT || key == SDLK_LGUI || key == SDLK_RGUI)
         return;
     if (g_win.help) {
-        if (key == SDLK_ESCAPE || key == SDLK_H) g_win.help = 0;
-        else if (key == SDLK_Q) missions_open(g);
+        if (key == SDLK_ESCAPE || help) g_win.help = 0;
+        else if (missions) missions_open(g);
         else g_win.help_page = (g_win.help_page + 1) % HELP_PAGES;
         return;
     }
-    if (key == SDLK_H) help_open(g);
-    else if (key == SDLK_Q) g_win.missions = 0;
+    if (help) help_open(g);
+    else if (missions) g_win.missions = 0;
     else if (g_win.mis_sel >= 0) g_win.mis_sel = -1;
     else if (key == SDLK_ESCAPE) g_win.missions = 0;
     else if (key == SDLK_LEFT || key == SDLK_PAGEUP) g_win.mis_page = 0;
@@ -3870,6 +3871,7 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_sfx", "EFF.VOLUME" },
         { "ui.m_bgm", "BGM VOLUME" },
         { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
+        { "ui.m_keys", "Key Bindings" },
         { "ui.m_resume", "Return to Game" },
         { "ui.m_save", "Save" }, { "ui.m_save_exit", "Save and Exit" },
         { "ui.m_exit", "Exit without Saving" },

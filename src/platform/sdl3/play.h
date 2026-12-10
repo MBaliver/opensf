@@ -571,7 +571,7 @@ enum {
     MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
     MR_RANGE, MR_PRIO,
     MR_SFX, MR_BGM,
-    MR_MISSIONS, MR_MAP, MR_HELP, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
     MENU_W = 360, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
 };
 
@@ -820,7 +820,7 @@ void dye_cancel(sf_game *g);
 const int16_t *equip_dye(int i);
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer);
 int win_click(sf_game *g, int mx, int my, int left);
-void win_key(sf_game *g, SDL_Keycode key);
+void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
 void staff_start(const char *gamedir);
 void win_tick(void);
 void draw_staff(sf_surface *s, int bar_h);
