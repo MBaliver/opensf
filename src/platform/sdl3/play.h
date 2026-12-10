@@ -641,10 +641,13 @@ typedef struct {
  * a double left click equips, uses, moves or buys an item (the original only
  * has the right click). end_credits, off by default: the campaign's last
  * epilogue saves, rolls the credits and returns to the title (the original
- * shows the epilogue and goes back to the game). */
+ * shows the epilogue and goes back to the game). usable_hint, on by default: a
+ * usable scenery object (a chest, a lever) under the cursor is brightened and
+ * tagged "Use" when it has no name of its own (the original shows only the
+ * pick box). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits;
+    int steady_attack, dbl_click, end_credits, usable_hint;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -672,7 +675,7 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_BACK, OR_ROWS };
+enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */

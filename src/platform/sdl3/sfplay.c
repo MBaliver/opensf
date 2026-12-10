@@ -26,7 +26,7 @@
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
- *     --crop-orig       with a crop: Steady Attack OFF
+ *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -274,6 +274,7 @@ int main(int argc, char **argv) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.steady_attack = 0;
+            g_opt.usable_hint = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -355,6 +356,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-lever") && i + 2 < argc) {
             crop_lever = atoi(argv[++i]);
             crop_lever_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-obj") && i + 1 < argc) {
+            crop_obj = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
@@ -1566,6 +1569,29 @@ title_session:
                     world_enemy_slot(&world, hid), (int)game.level);
         }
     }
+    if (crop_mode && crop_obj >= 0) { /* stand by scenery object ID, cursor on it */
+        const sobj_t *ob = NULL;
+        for (int i = 0; i < MAX_SOBJS; i++)
+            if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_obj) ob = &world.sobjs[i];
+        if (!ob) {
+            fprintf(stderr, "obj: no object %d\n", crop_obj);
+        } else {
+            int jx, jy;
+            sf_nav_world_to_cell(&world.nav, ob->x + 400, ob->y + 200, &jx, &jy);
+            if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+            game.px = px; game.py = py; px_f = px; py_f = py;
+            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            int ex, ey;
+            sf_obl_world_to_pixel(ob->x, ob->y, &ex, &ey);
+            crop_mx = ex - sf_cam_ix(&cam);
+            crop_my = ey - sf_cam_iy(&cam) - 20;
+            int hk, hi;
+            find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &hk, &hi);
+            fprintf(stderr, "obj %d: usable %d mean %d shown %d name '%s'; cursor %d,%d picks kind %d idx %d\n", crop_obj,
+                    ob->usable, ob->mean, ob->shown, ob->name, crop_mx, crop_my, hk, hi);
+        }
+    }
     if (crop_foe) {
         int ex, ey;
         sf_obl_world_to_pixel(crop_foe->x, crop_foe->y, &ex, &ey);
@@ -1903,6 +1929,7 @@ title_session:
                     if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
+                    if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

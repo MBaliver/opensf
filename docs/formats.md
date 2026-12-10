@@ -1697,7 +1697,8 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   Range Size") and keeps them in the second line of `opensf-video.cfg`:
   objects, shadow, darkness, range, the five ranks, save image, range box,
   then OpenSF's own switches: per-sound volume, a retired number (written 0,
-  ignored when read), steady attack, double click, end credits
+  ignored when read), steady attack, double click, end credits, highlight
+  usable objects
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is never written.
 - OpenSF's own switches, which the original does not have, live on the ESC
@@ -2519,6 +2520,16 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
 - **Enemies**: the box fill itself acts as the HP gauge — left `hp / max_hp`
   portion in `(128, 32, 32)` and remainder in `(0, 0, 0)` (both `alpha = 500`),
   with the enemy name in `(224, 224, 224)`.
+
+**Chests and other usable objects (2026-12-10, `0x40ee70` and `0x416bb0`; confirmed).** The original gives
+them no tag and no outline. The tag's text is the scenery's own name (`+0x30`, the `Scenario.Mct` name), and
+the shipped chests, troughs, levers and doors have an empty one (only the Warehouses are named), so nothing is
+drawn for them; the only sign is the Check Targets square around the cursor, which turns from opacity 100 to
+300 (white for a kind-0 object) while something is under it. OpenSF shows both of those, and adds, on the
+"OpenSF Options" page, **Highlight Usable Objects** (on by default, 17th number of the second line of
+`opensf-video.cfg`): the usable object under the cursor is drawn 18 % brighter and an unnamed one gets the
+blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
+for the original's look) stands by scenery object ID with the cursor on it.
 
 ## Parity pass: combat, companion and HUD (confirmed)
 
