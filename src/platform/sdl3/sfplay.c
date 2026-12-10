@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -107,6 +107,9 @@ int main(int argc, char **argv) {
             save_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-ops") && i + 1 < argc) {
             crop_ops = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-portal") && i + 1 < argc) {
+            /* Transport: 1 = open it and draw the field end, 2 = walk in and come back */
+            crop_portal = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
             crop_pose = atoi(argv[++i]);
             crop_pose_frame = atoi(argv[++i]);
@@ -605,6 +608,56 @@ int main(int argc, char **argv) {
     }
     /* Headless check of casting: spell N (-1 = the first usable one) at the
      * nearest enemy, 500 away, until MP runs out or it dies. */
+    if (crop_mode && crop_portal) {
+        game_player_stats(&game, NULL);
+        game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
+        game.ps.spell_flags[SF_SPELL_TRANSPORT] = 3;
+        if (game.ps.spell_level[SF_SPELL_TRANSPORT] < 1) game.ps.spell_level[SF_SPELL_TRANSPORT] = 1;
+        game.px = px;
+        game.py = py;
+        int hp = 50, ok = game_player_cast(&game, SF_SPELL_TRANSPORT, px + 1000, py, 0, &hp, 50);
+        fprintf(stderr, "portal: cast ok=%d at %d,%d (player %d,%d, town %d)\n", ok,
+                (int)game.tportal.x, (int)game.tportal.y, (int)px, (int)py, (int)game.tportal.town);
+        if (crop_portal == 2)
+            for (int t = 0; t < 120; t++) { /* the flare comes within 90 ticks */
+                game_missiles_tick(&game, px, py, NULL, NULL);
+                game_portal_tick(&game, NULL);
+            }
+        if (ok && crop_portal == 1) { /* the picture: the player beside the flare */
+            for (int k = 0; k < 200; k++) { /* until a flare starts, then a few of its frames */
+                int before = game.tportal.wait[0];
+                game_portal_tick(&game, NULL);
+                if (game.tportal.wait[0] > before) break;
+            }
+            for (int t = 0; t < 10; t++) game_missiles_tick(&game, px, py, NULL, NULL);
+        }
+        if (ok && crop_portal == 2) { /* stand in it */
+            game.px = game.tportal.x;
+            game.py = game.tportal.y;
+            game_portal_tick(&game, NULL);
+            fprintf(stderr, "portal: in -> warp %d to %d entry %d\n", game.warp_pending,
+                    (int)game.warp_scen, (int)game.warp_spawn);
+            char to[16];
+            int nb = 0;
+            snprintf(to, sizeof to, "%08d", (int)game.warp_scen);
+            if (game.warp_pending && game_load_world(&game, gamedir, to, game.warp_spawn, &px, &py, &pdir, &nb) == 0) {
+                fprintf(stderr, "portal: arrived at %s %d,%d\n", to, (int)px, (int)py);
+                game_portal_tick(&game, NULL); /* still standing on the town end: no bounce */
+                fprintf(stderr, "portal: on arrival warp=%d\n", game.warp_pending);
+                game.px = px + 400; /* step off, then back on */
+                game_portal_tick(&game, NULL);
+                game.px = px;
+                game_portal_tick(&game, NULL);
+                fprintf(stderr, "portal: back -> warp %d to %d spot %d,%d open=%d\n", game.warp_pending,
+                        (int)game.warp_scen, (int)game.warp_x, (int)game.warp_y, game.tportal.active);
+                game.warp_pending = 0;
+                for (int t = 0; t < 120; t++) {
+                    game_missiles_tick(&game, px + 400, py, NULL, NULL);
+                    game.px = px + 400;
+                }
+            }
+        }
+    }
     if (crop_mode && crop_cast >= -1) {
         game_player_stats(&game, NULL);
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
@@ -1949,13 +2002,23 @@ int main(int argc, char **argv) {
         if (game.warp_pending) {
             char to_id[16], ddir[1536], dmct[2048];
             int32_t to_spawn = game.warp_spawn;
+            int to_spot = game.warp_at;
             game.warp_pending = 0;
+            game.warp_at = 0;
             snprintf(to_id, sizeof to_id, "%08d", (int)(game.warp_scen < 0 ? 0 : game.warp_scen));
             snprintf(ddir, sizeof ddir, "%s/Scenario/%s", gamedir, to_id);
             int nbgm = au.bgm_index;
             if (game.warp_scen >= 0 && game.warp_scen <= 99999999 &&
                 sf_path_ci(dmct, sizeof dmct, ddir, "Scenario.Mct") &&
                 game_load_world(&game, gamedir, to_id, to_spawn, &px, &py, &pdir, &nbgm) == 0) {
+                if (to_spot) { /* a spot, not an entry: Transport's way back */
+                    int jx, jy;
+                    sf_nav_world_to_cell(&world.nav, game.warp_x, game.warp_y, &jx, &jy);
+                    if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                        sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+                    game.px = px;
+                    game.py = py;
+                }
                 px_f = (double)px; py_f = (double)py;
                 for (int k = 0; k < NUM_SCENARIOS; k++)
                     if (ci_eq(to_id, SCENARIO_LIST[k])) scen_idx = k;
@@ -1998,6 +2061,7 @@ int main(int argc, char **argv) {
                          : SF_FLINCH_NORMAL;
         for (int t = 0; t < ai_ticks; t++) {
             game_power_tick(&game, &au);
+            game_portal_tick(&game, &au);
             inv.tick++;
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);

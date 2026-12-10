@@ -3049,6 +3049,108 @@ static int game_explosion(sf_game *g, int32_t power) {
 /* The player's cast lands: MP spent, the spell spawned (or the heal
  * applied to *hp, up to max_hp), the spell's own experience counted.
  * Returns 1 if it went off. */
+/* ---- Transport's portal (0x43a260 opens, 0x4201b0 draws, 0x420970 enters) ---- */
+
+enum { PORTAL_ENTRY = 100, PORTAL_OPT = 10000020, PORTAL_REACH = 500, PORTAL_HALF = 50,
+       PORTAL_CLEAR = 80 };
+
+static int32_t game_scen_no(const sf_game *g) {
+    return (int32_t)strtol(g->w->scenario_id, NULL, 10);
+}
+
+static int game_spawn_pos(const sf_game *g, int32_t id, int32_t *x, int32_t *y) {
+    if (!g->w->has_mct) return 0;
+    for (int i = 0; i < g->w->mct.nspawns; i++)
+        if (g->w->mct.spawns[i].id == id) {
+            *x = g->w->mct.spawns[i].x;
+            *y = g->w->mct.spawns[i].y;
+            return 1;
+        }
+    return 0;
+}
+
+static int portal_room(const sf_game *g, int32_t x, int32_t y) {
+    for (int k = 0; k < 4; k++)
+        if (!sf_nav_world_walkable(&g->w->nav, x + (k & 1 ? PORTAL_CLEAR - 1 : -PORTAL_CLEAR),
+                                   y + (k & 2 ? PORTAL_CLEAR - 1 : -PORTAL_CLEAR)))
+            return 0;
+    return 1;
+}
+
+/* Opens the portal 500 units from the player on the axis nearer the aim
+ * (-y, +y, -x, +x), or on another one if that spot is blocked. Not in a
+ * town (a map whose town is itself). */
+static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
+    if (!g->w->has_mct) return 0;
+    int32_t here = game_scen_no(g), town = g->w->mct.parent_id;
+    if (town == here) return 0;
+    static const int32_t OFF[4][2] = {
+        { 0, -PORTAL_REACH }, { 0, PORTAL_REACH }, { -PORTAL_REACH, 0 }, { PORTAL_REACH, 0 },
+    };
+    int64_t dx = (int64_t)tx - g->px, dy = (int64_t)ty - g->py;
+    int want = llabs(dy) < llabs(dx) ? (dx >= 0) + 2 : (dy >= 0);
+    for (int k = -1; k < 4; k++) {
+        int d = k < 0 ? want : k;
+        if (k == want) continue;
+        int32_t x = g->px + OFF[d][0], y = g->py + OFF[d][1];
+        if (!portal_room(g, x, y)) continue;
+        tportal_t *p = &g->tportal;
+        memset(p, 0, sizeof *p);
+        p->active = 1;
+        p->scen = here;
+        p->x = x;
+        p->y = y;
+        p->town = town;
+        p->wait[0] = (int)(sf_rng_next(&g->crng) % 90) + 1;
+        p->wait[1] = (int)(sf_rng_next(&g->crng) % 90) + 1;
+        if (au) audio_play_sfx(au, 0x4f, 0.8f);
+        return 1;
+    }
+    return 0;
+}
+
+void game_portal_tick(sf_game *g, sf_audio *au) {
+    tportal_t *p = &g->tportal;
+    if (!p->active || !g->w->has_mct || g->warp_pending) return;
+    int32_t here = game_scen_no(g), x, y;
+    int side = here == p->scen ? 0 : here == p->town ? 1 : -1;
+    if (side < 0) return;
+    if (side == 0) {
+        x = p->x;
+        y = p->y;
+    } else if (!game_spawn_pos(g, PORTAL_ENTRY * 4, &x, &y)) {
+        return;
+    }
+    if (p->wait[side] > 0) {
+        p->wait[side]--;
+    } else { /* the flare: OPTION 10000020's shared chart, then 30..89 ticks of rest */
+        int asset = get_opt_asset(g->w, g->gamedir, PORTAL_OPT);
+        int len = asset >= 0 ? caf_len(&g->w->opt_cache[asset].caf, 0, 8) : 1;
+        if (asset >= 0) world_new_fx(g->w, asset, x, y);
+        if (au) audio_play_sfx(au, 0x33, 0.6f);
+        p->wait[side] = len + (int)(sf_rng_next(&g->crng) % 60) + 30;
+    }
+    int in = g->px + PLAYER_RECT[2] >= x - PORTAL_HALF && g->px + PLAYER_RECT[0] <= x + PORTAL_HALF &&
+             g->py + PLAYER_RECT[3] >= y - PORTAL_HALF && g->py + PLAYER_RECT[1] <= y + PORTAL_HALF;
+    if (in && !p->inside[side]) {
+        g->warp_pending = 1;
+        if (side == 0) { /* to the town's portal */
+            g->warp_scen = p->town;
+            g->warp_spawn = PORTAL_ENTRY;
+            g->warp_at = 0;
+            p->inside[1] = 1;
+        } else { /* back to the field spot; the owner's walk back closes it */
+            g->warp_scen = p->scen;
+            g->warp_spawn = -1;
+            g->warp_at = 1;
+            g->warp_x = p->x;
+            g->warp_y = p->y;
+            p->active = 0;
+        }
+    }
+    p->inside[side] = in;
+}
+
 int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
                             int *hp, int max_hp) {
     int lv = 1, cost = game_spell_cost(g, spell, &lv);
@@ -3071,6 +3173,8 @@ int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
         }
     } else if (spell == SF_SPELL_EXPLOSION) {
         if (!game_explosion(g, sp.power)) return 0;
+    } else if (spell == SF_SPELL_TRANSPORT) {
+        if (!game_portal_open(g, tx, ty, g->au)) return 0;
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];

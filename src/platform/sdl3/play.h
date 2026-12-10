@@ -416,6 +416,16 @@ typedef struct {
     int dash_ticks;       /* remaining ticks for PT_ORD_DASH */
 } partner_t;
 
+/* Transport's portal (0x420020): one end in the field where it was cast,
+ * the other on the town's entry 100 (point 400 + player). */
+typedef struct {
+    int active;
+    int32_t scen, x, y;  /* the field end */
+    int32_t town;        /* the field's town (Scenario.Mct parent_id) */
+    int inside[2];       /* standing on the field / town end since arriving */
+    int wait[2];         /* ticks before each end's flare plays again */
+} tportal_t;
+
 /* What the scenario scripts see and change. */
 
 /* One streak of SETTINGRAIN, in screen pixels. */
@@ -514,6 +524,9 @@ typedef struct {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    tportal_t tportal;
+    int warp_at;              /* the pending warp lands on (warp_x, warp_y), not an entry */
+    int32_t warp_x, warp_y;
     int32_t hit_fx, hit_fy;   /* where the last blow on the player came from */
 } sf_game;
 
@@ -609,6 +622,8 @@ void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
  * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
 float game_swing_rate(const sf_game *g);
 float game_cast_rate(const sf_game *g, int spell);
+/* Transport's portal: walk-in checks and the flares, once a tick. */
+void game_portal_tick(sf_game *g, sf_audio *au);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
 const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);

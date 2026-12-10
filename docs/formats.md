@@ -1062,8 +1062,26 @@ enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
 their animation, everything within 150–400 units (per spell); missiles fly
 1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
 1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
-Transport (passive per its help text: it lets warp gates carry the player to nearby towns; OpenSF's gates work without it); Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
+Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
 the special effects (freezing, stun) are not applied.
+
+### Transport's portal (confirmed unless noted)
+
+- Cast (state 0x16, 0x43a260, anim 11 then 12): not in a town (a map whose
+  `Scenario.Mct` parent_id is itself). The portal goes 500 units from the
+  player along the axis nearer the aim (order -y, +y, -x, +x; the others
+  tried if that spot's -80..79 box is blocked). One per player
+  (0x48d768 + player × 0x6c); a new cast replaces it.
+- Ends: the field spot, and the town's entry 100 (point 400 + player).
+  Each end draws OPTION 10000020: its Pattern.njp's four patterns appear at
+  ticks 0, 7, 14, 21 (height 300) and its shared chart plays as a flare
+  every 30..89 ticks (sound 0x33); sound 0x4f when it opens (0x4201b0).
+- Entering (0x420970): the player's box against the end's -50..50 box.
+  Field end → warp to the town, entry 100. Town end → warp back to the
+  field spot (spawn -1, an exact position); the owner's return closes it.
+  A flag per end keeps the arrival from bouncing until the player steps off.
+- OpenSF: all of that except the four standing patterns and the owner's
+  name over the portal on hover; the flare is an effect.
 
 ### Cast and swing pace (confirmed)
 

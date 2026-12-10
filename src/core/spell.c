@@ -48,6 +48,7 @@ static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
     [SF_SPELL_PLASMA] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 150 },
     [SF_SPELL_HELL_FIRE] = { SF_SPELL_STRIKE, 10000002, -1, 10000000, 0, 250 },
     [SF_SPELL_ICE_BLAST] = { SF_SPELL_BURST, -1, -1, 10000050, 0, 400 },
+    [SF_SPELL_TRANSPORT] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 }, /* opens the portal, game_portal_open */
     [SF_SPELL_HEAL] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
     [SF_SPELL_IDENTIFY] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
     /* Kept on until cast again or MP runs out (Moon, Berserker, the shields,
