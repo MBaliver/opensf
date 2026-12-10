@@ -114,6 +114,14 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   --test-partner-hit melee|bolt|spell:N|trap [N]` confere sem janela. Faltam
   o efeito de erro (`20012`), a pedra de Medusa (quadro 0 e cinza) e o stagger
   durante o dash
+- ✔ Ouro no armazém: o clique direito num monte de ouro (mochila, depósito ou
+  aba do armazém, mão vazia) abre a caixa de quantidade do original
+  (`0x441ab0`; texto de 48 x 20 no cursor − 24, fonte 1, até 5 caracteres,
+  Enter responde, Esc fecha). Valor menor que o monte separa essa quantidade
+  para a mão, igual leva o monte todo, maior não faz nada; toca o som `0x55`.
+  O ouro guardado continua sendo montes (ícone e dica), sem contador nem
+  botão de depósito, como no original. `--crop-ops "y16,z300,j0"` confere sem
+  janela (`y` clique, `z` teclar o valor, `j0` Enter, `j1` Esc)
 - ✔ Áudio (`RKC_DSOUND.dll`): o original não atenua pela distância nem usa
   pan (todo efeito toca centrado no volume de efeitos); um som do mundo só
   toca a até 3000 unidades do jogador (ou se for global); cada clipe tem

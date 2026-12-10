@@ -394,6 +394,9 @@ typedef struct {
     sf_econ_state held_st;
     sf_shop *held_shop;       /* lifted off this shop's shelf and not paid for yet */
     int store_wh;             /* the storage window shows the warehouse, not the tabs */
+    /* The amount box a right click on a gold pile opens (0x441ab0): where it
+     * sits, the typed text, the caret, and the pile (bag entry and its list). */
+    struct { int open, x, y, len, cur, idx, list; char text[8]; } gprompt;
     int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
     uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
     int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
@@ -893,6 +896,10 @@ void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
 int item_move_sfx(const sf_item *it, int mode);
 void shop_return_held(sf_inv *inv);
 int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);
+/* The gold amount box: open it on bag entry i, feed it text and keys, draw it. */
+int gold_prompt_open(sf_inv *inv, int i, int mx, int my);
+void gold_prompt_text(sf_inv *inv, const char *txt);
+void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key);
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);

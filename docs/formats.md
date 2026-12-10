@@ -1263,13 +1263,59 @@ The drain is computed every third tick. Each step adds `max MP × row 0 / 100` t
 engine's click handler: ten tabs 24 px wide from x 24, y 41–64; CLOSE at
 272–295 × 40–55; the grid of 32 px cells from (16, 72), 9 × 10. A tab can be
 picked only when its `EXSTRGn` is set; clicking outside the window closes it.
-Clicking a gold pile in it asks for an amount (not done in OpenSF).
+A left click lifts or puts down an item like the backpack's (gold piles merge
+up to 10000; the handler is 0x447ca0). A **right click on a gold pile** with
+the hand empty opens the amount box (below); on any other item it sends it to
+the backpack (0x44ab60). Gold is never a number here: the stored gold is the
+piles in the list, shown as icons, with the pile's tooltip (`Amount of Gold`).
+There is no deposit or withdraw button and no stored-gold counter; the
+player's gold stays the backpack's piles alone.
+
+### The gold amount box (confirmed unless noted)
+
+One routine (0x441ab0) opens it for the three lists a pile can sit in: the
+backpack (right click in the item window, 0x44a6f0), the warehouse (0x44a9f0)
+and the open storage tab (0x44ab60). It only opens with the hand empty; it
+remembers the pile and which list it came from.
+
+- Box: the engine's text box (0x456550, drawn by 0x456bb0, keys 0x4581c0) at
+  the cursor - 24 px both ways, 48 wide and font height + 8 = 20 high, font
+  1 (6 x 12). Black fill at opacity 800 (no frame, no shadow); the text at
+  box + 4 in (224, 224, 128); a 6 x 12 caret cell of (128, 128, 128) at
+  opacity 500 at box + 4 + 6 x caret. It starts holding the pile's amount
+  (`%d`), the caret after the last digit.
+- Input: any character from 0x20 while the text is shorter than
+  `(48 - 8) / 6 - 1 = 5` (so up to 99999; a full pile, "10000", has to lose a
+  digit before it takes another), Backspace, Delete, Left, Right, Home, End.
+  Enter with text answers; Esc closes it with no answer. While it is open the
+  clicks of the game are skipped (0x4429b0 returns before any of them).
+- Answer (0x4429b0): the text must be all digits (an empty text does not even
+  answer) and its value above 0. A value **below the pile** makes a new gold
+  item (category 4, id 0) with that amount, in the hand, and takes it off
+  the pile; a value **equal** to the pile takes the whole pile out of its list
+  into the hand; a value **above** it does nothing. Sound `0x55` plays when
+  the hand took gold. The hand's gold is then placed like any held item
+  (backpack, warehouse or storage cell; cells that hold gold merge). The
+  box closes in every case.
+- Not known / guessed in OpenSF: whether the caret blinks (OpenSF uses the
+  character-select name box's 15-tick blink); whether the box closes when
+  the window under it does or the game state changes (OpenSF checks the pile
+  is still there when Enter comes, and Esc cancels); the `0x403` / `0x405`
+  messages it posts on opening and closing (they look like the IME's).
+- OpenSF: `src/platform/sdl3/play_ui.c` (`gold_prompt_*`), the loop in
+  `sfplay.c` routes keys and text to it. Headless: `--crop-ops` takes
+  `y<n>` (right click gold pile n), `z<amount>` (type it), `j0` / `j1` (Enter,
+  Esc), e.g. `--crop-store --crop-ops "k16,y16,z300"` draws the box over the
+  storage window.
 
 **OpenSF (guesses):** tab icons 22 (usable), 23 (selected), 25 (locked);
-CLOSE is 27, 28 under the cursor. A click on a stored item moves it to the
-first backpack spot it fits; a click on a backpack item, while the storage
-is open, to the first free spot of the open tab. Stored gold is kept in the
-save but not shown. `CHECKITEM` and `DELETEITEM` ignore stored items.
+CLOSE is 27, 28 under the cursor. A right click on a stored item that is not
+gold moves it to the first backpack spot it fits (the engine's 0x44a240 does
+this, or uses it; its rules are not read). Stored gold is kept in the
+save and shown as piles with their tooltip. `CHECKITEM` and `DELETEITEM`
+ignore stored items. Double-left-click on a held pile in the storage window
+deposits it into the backpack gold (an OpenSF addition; the engine has no
+such click).
 
 ## The companion (`Character/PARTNER`, tables 60 and 800+)
 
@@ -2327,7 +2373,8 @@ shipped character `.Caf` files use at most 7 layers).
   up to 10000 each). The player's gold is the sum of the piles in the
   backpack list alone (0x466d70 over +0x514; spending takes from those
   piles, 0x466da0); piles left in the warehouse are kept but not counted.
-  There is no separate gold counter or deposit dialog.
+  There is no separate gold counter; the only dialog is the amount box that
+  splits a pile into the hand (see "The gold amount box").
 
 ### OpenSF Additions / Inferred Choices
 
