@@ -565,7 +565,8 @@ tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
 
 OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
 inside, NPC and enemy state flags start at 1 instead of the record's values,
-and the effect, trap, rain and visual commands are not simulated.
+and the rain and visual commands are not simulated (effects and traps:
+see "Scenario effects and traps").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
 experience); `GETPARTNERLIFE` reports its maximum HP for both values, since
 OpenSF's companion takes no damage yet.
@@ -1074,6 +1075,45 @@ Code: `src/core/partner.c`, the AI in `sfplay`.
   - Otherwise it follows beyond 300.
 - Enemies never target the companion, and it cannot be hurt or knocked out (stat 77 only hides it).
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
+
+## Scenario effects and traps
+
+Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the scripts and missiles for N ticks, with the player standing in the first jet.
+
+**Confirmed (executor and data):**
+- `CREATEEFFECT id x y h dir a b` and `CREATEEFFECTCHAR id c` play an effect.
+- Effect ids map to `OPTION` folders through a switch in the engine:
+
+  | id | folder | id | folder | id | folder |
+  |---|---|---|---|---|---|
+  | 20000 | 10000011 | 20001 | 10000001 | 20005 | 11000003 |
+  | 20006 | 11000004 | 20007 | 11000005 | 20008 | 11000006 |
+  | 20009 | 11000007 | 20010 | 11000008 | 20011 | 11000010 |
+  | 20014 | 11000013 | 20015 | 11000014 | 20016 | 11000015 |
+  | 20017 | 11000016 | 20018 | 10000020 | 21000 | 11000000 |
+
+  20002–20004, 20012, 20013 and 10000+ have handlers of their own.
+- `CREATEOPTIONANGLE` (14 operands) queues an `OPTION` object:
+  - 0, 1: x, y.
+  - 2: shot kind.
+  - 3: angle in degrees. The spawn point is moved by op 7 along it.
+  - 5: placed in the attack block.
+  - 6: speed (350 for every shooter, the bowgun's constant).
+  - 8: facing (−1 → 8).
+  - 4 and 9–13: other fields of the block.
+  - The attack's effect id is 21000 + rand%4 (kind ≠ 0) or 21007 + rand%3.
+- Kind 2, used by 363 of 372 commands, is a jet that stays on its spot:
+  - Its box is a 120-wide, 360-long strip toward facing 1 (+x), 3 (−y), 5 (−x) or 7 (+y).
+  - It lives for the frame count of its chart (`OPTION/00000002`, 40).
+  - The engine sets 5 and 30 in two fields of its block.
+- Kinds 0 and 3 (fire ball, bolt) are shooters: scripts fire them from a counter (every `T` ticks, `n` times, turning 45° a step).
+- Op 5 resolves to 1–3 for jets (rising with dungeon depth) and to 10–40 for shooters.
+
+**Guesses in OpenSF:**
+- Op 5 is used as the attack. It never misses (the block's hit field is 9999), and the damage is the enemy formula against the player's physical defense. As a result, jets deal about 1 damage.
+- A jet strikes once, the first tick between its 5th and 30th that the player overlaps the strip.
+- Effects play their chart once at x, y. The height operand is ignored.
+- Kinds other than 2 fly in a straight line up to 1800, stopped by walls or the player. Nothing but the player is hurt.
 
 ## Still to map
 

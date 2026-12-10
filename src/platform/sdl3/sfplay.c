@@ -174,6 +174,11 @@ typedef struct {
     int32_t half;        /* box half side (shots) or reach (effects) */
     int strike_in;       /* MS_FX: ticks before it hurts, -1 = never */
     int impact_asset;    /* MS_SHOT: effect played where it lands, -1 = none */
+    int trap;            /* a scenario trap's: `attack` against the defense, never misses */
+    int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
+    int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
+    int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
+    int32_t box[4];
 } missile_t;
 
 typedef struct {
@@ -2618,6 +2623,8 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 }
 
 static void partner_setup(sf_game *g);
+static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
+static void game_trap(sf_game *g, const int32_t *a, int n);
 static void partner_place(sf_game *g, int32_t px, int32_t py);
 static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
@@ -2837,6 +2844,17 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
             g->inv->shop_scroll = 0;
             g->inv->open = 1;
         }
+        break;
+    case SF_SCS_OP_CREATEEFFECT: /* effect x y height dir a b */
+        if (nargs >= 5) game_effect(g, args[0], args[1], args[2], args[4]);
+        break;
+    case SF_SCS_OP_CREATEEFFECTCHAR: { /* effect character */
+        int32_t x = 0, y = 0;
+        if (nargs >= 2 && game_char_pos(g, args[1], &x, &y)) game_effect(g, args[0], x, y, -1);
+        break;
+    }
+    case SF_SCS_OP_CREATEOPTIONANGLE:
+        game_trap(g, args, nargs);
         break;
     case SF_SCS_OP_CHANGEPARTNER: /* the new companion picks up its own parked progress */
         if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
@@ -3381,6 +3399,7 @@ static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
     f->x = x;
     f->y = y;
     f->asset = asset;
+    f->chart = 8;
     f->life = asset >= 0 && asset < w->n_opt_cache ? caf_len(&w->opt_cache[asset].caf, 0, 8) : 8;
     f->strike_in = -1;
     f->spell = -1;
@@ -3449,6 +3468,11 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
 
 /* What an enemy's missile or spell does to the player. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
+        int32_t ps[4];
+        game_player_stats(g, ps);
+        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+    }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
     if (!e->has_es) return 0;
@@ -3468,6 +3492,10 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
 static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py, int *kills,
                           sf_audio *au) {
     int64_t r2 = (int64_t)f->half * f->half;
+    if (!f->from_player && f->has_box)
+        return px + PLAYER_RECT[2] >= f->x + f->box[0] && px + PLAYER_RECT[0] <= f->x + f->box[2] &&
+               py + PLAYER_RECT[3] >= f->y + f->box[1] && py + PLAYER_RECT[1] <= f->y + f->box[3]
+                   ? game_shot_on_player(g, f) : 0;
     if (!f->from_player) {
         int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
         return dx * dx + dy * dy <= r2 ? game_shot_on_player(g, f) : 0;
@@ -3492,8 +3520,14 @@ static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf
         if (!missile_live(b)) continue;
         b->anim_t += 1.0f;
         if (b->kind == MS_FX) {
-            if (b->strike_in >= 0 && b->strike_in-- == 0)
-                hurt += game_fx_strike(g, b, px, py, kills, au);
+            if (b->strike_in > 0) {
+                b->strike_in--;
+            } else if (b->strike_in == 0) { /* once, or the first tick it touches */
+                int d = game_fx_strike(g, b, px, py, kills, au);
+                hurt += d;
+                if (d > 0 || b->strike_for-- <= 0) b->strike_in = -1;
+                if (d > 0 && au) audio_play_sfx(au, 0x15, 0.7f);
+            }
             b->life--;
             continue;
         }
@@ -3533,6 +3567,81 @@ static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf
         }
     }
     return hurt;
+}
+
+/* ---- scenario effects and traps ---- */
+
+/* The OPTION folder an effect id (20000+) plays, as the engine's switch
+ * maps them; 0 for ids it handles some other way. */
+static int32_t effect_folder(int32_t id) {
+    static const int32_t map[][2] = {
+        { 20000, 10000011 }, { 20001, 10000001 }, { 20005, 11000003 }, { 20006, 11000004 },
+        { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
+        { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
+        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 },
+    };
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (map[i][0] == id) return map[i][1];
+    return 0;
+}
+
+/* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
+static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    int32_t folder = effect_folder(id);
+    int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
+    if (asset < 0) return;
+    missile_t *f = world_new_fx(g->w, asset, x, y);
+    if (!f) return;
+    const sf_caf *caf = &g->w->opt_cache[asset].caf;
+    if (dir >= 0 && dir < 8 && caf->nanims > 0 && caf->anims[0].charts[dir].frames > 0) {
+        f->chart = dir;
+        f->life = caf_len(caf, 0, dir);
+    }
+}
+
+/* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is
+ * a jet standing on its spot, hurting a 360-long strip toward `dir` (1, 3,
+ * 5, 7) for as long as its chart plays; the other kinds fly from `offset`
+ * along `angle` (degrees, counter-clockwise from east, y down) at `speed`. */
+static void game_trap(sf_game *g, const int32_t *a, int n) {
+    if (n < 9) return;
+    int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
+    int asset = get_opt_asset(g->w, g->gamedir, kind);
+    if (asset < 0) return;
+    if (kind == 2) {
+        static const int32_t strip[8][4] = {
+            { 0 }, { 0, -60, 360, 60 }, { 0 }, { -60, -360, 60, 0 },
+            { 0 }, { -360, -60, 0, 60 }, { 0 }, { -60, 0, 60, 360 },
+        };
+        if (dir < 0 || dir > 7 || !(dir & 1)) return;
+        missile_t *f = world_new_fx(g->w, asset, x, y);
+        if (!f) return;
+        f->chart = dir;
+        f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
+        f->trap = 1;
+        f->attack = attack;
+        f->has_box = 1;
+        memcpy(f->box, strip[dir], sizeof f->box);
+        f->strike_in = 5;   /* guess: the engine's 5 and 30 */
+        f->strike_for = 25;
+        return;
+    }
+    double rad = a[3] * 3.14159265358979 / 180.0, c = cos(rad), s = -sin(rad);
+    int32_t sx = x + (int32_t)lround(c * off), sy = y + (int32_t)lround(s * off);
+    missile_t *b = world_new_missile(g->w);
+    if (!b) return;
+    if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
+                          sf_world_dir8((int32_t)lround(c * 1000), (int32_t)lround(s * 1000)),
+                          speed > 0 ? speed : 250, SF_MISSILE_RANGE) != 0)
+        return;
+    b->kind = MS_SHOT;
+    b->trap = 1;
+    b->shooter = -1;
+    b->asset = asset;
+    b->spell = -1;
+    b->attack = attack;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
 }
 
 /* ---- the companion ---- */
@@ -4217,8 +4326,8 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
         const char_assets *ca = &w->opt_cache[b->asset];
         if (ca->caf.nanims < 1) continue;
         /* Bolts have a chart per facing; stones and balls one shared chart. */
-        int mdir = b->kind == MS_SHOT ? b->m.dir : 0;
-        int dir = b->kind == MS_SHOT && ca->caf.anims[0].charts[mdir].frames > 0 ? mdir : 8;
+        int mdir = b->kind == MS_SHOT ? b->m.dir : b->chart;
+        int dir = ca->caf.anims[0].charts[mdir].frames > 0 ? mdir : 8;
         int len = caf_len(&ca->caf, 0, dir);
         actors[nactors++] = (sf_actor){
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
@@ -4589,7 +4698,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
+    int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -4638,6 +4747,8 @@ int main(int argc, char **argv) {
             crop_shop = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-ticks") && i + 1 < argc) {
             crop_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-trap") && i + 1 < argc) {
+            crop_trap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--config") && i + 1 < argc) {
             cfg_path = argv[++i];
         } else if (!strcmp(argv[i], "--lang") && i + 1 < argc) {
@@ -4835,6 +4946,34 @@ int main(int argc, char **argv) {
             break;
         }
         for (int n = 0; n < crop_ticks && n < 100000 && !dlg.open; n++) game_script_tick(&game);
+        if (crop_trap > 0) { /* scripts and missiles; the player steps into the first jet */
+            int jets = 0, shots = 0, hurt = 0, hits = 0, effects = 0, placed = 0;
+            for (int n = 0; n < crop_trap && n < 100000; n++) {
+                int before[MAX_MISSILES];
+                for (int j = 0; j < MAX_MISSILES; j++) before[j] = missile_live(&world.missiles[j]);
+                game_script_tick(&game);
+                for (int j = 0; j < MAX_MISSILES; j++) {
+                    const missile_t *b = &world.missiles[j];
+                    if (before[j] || !missile_live(b)) continue;
+                    if (b->trap && b->kind == MS_FX) {
+                        jets++;
+                        if (!placed) { /* the middle of its strip */
+                            placed = 1;
+                            game.px = px = b->x + (b->box[0] + b->box[2]) / 2;
+                            game.py = py = b->y + (b->box[1] + b->box[3]) / 2;
+                            fprintf(stderr, "trap: player put at %d,%d in a jet facing %d, life %d\n",
+                                    (int)px, (int)py, b->chart, b->life);
+                        }
+                    } else if (b->trap) shots++;
+                    else effects++;
+                }
+                int d = game_missiles_tick(&game, px, py, NULL, NULL);
+                hurt += d;
+                hits += d > 0;
+            }
+            fprintf(stderr, "trap: %d jets, %d shots, %d effects in %d ticks; %d hits, %d damage\n",
+                    jets, shots, effects, crop_trap, hits, hurt);
+        }
         game_sync_objects(&game);
         for (int i = 0; crop_use >= 0 && i < MAX_SOBJS; i++)
             if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_use) {
