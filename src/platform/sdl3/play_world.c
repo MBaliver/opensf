@@ -622,6 +622,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
     }
 
     nw.arrow_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_ARROW);
+    nw.bolt_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_BOLT);
+    nw.stone_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_STONE);
     world_free(w);
     *w = nw;
     return 0;
@@ -842,6 +844,8 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         g->entry_spawn = spawn_id;
         g->px = *px;
         g->py = *py;
+        g->shake_t = -1;
+        g->shake_x = g->shake_y = 0;
         partner_setup(g);
         if (g->partner.active) partner_place(g, g->px, g->py);
     }

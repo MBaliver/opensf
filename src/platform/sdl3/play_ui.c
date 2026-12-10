@@ -2981,14 +2981,17 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int mdir = b->kind == MS_SHOT ? b->m.dir : b->chart;
         int dir = ca->caf.anims[manim].charts[mdir].frames > 0 ? mdir : 8;
         int len = caf_len(&ca->caf, manim, dir);
+        int raw = (int)b->anim_t;
+        int frame = len > 0 ? ((ca->caf.anims[manim].status & 1) ? raw % len
+                               : raw < len ? raw : len - 1) : 0;
         actors[nactors++] = (sf_actor){
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
             .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
             .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = manim, .dir = dir, .frame = len > 0 ? ((int)b->anim_t) % len : 0,
-            .layer_mask = 0, .is_player = 0,
+            .anim = manim, .dir = dir, .frame = frame,
+            .layer_mask = b->layer_mask, .height = b->height, .is_player = 0,
         };
     }
 

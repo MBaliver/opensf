@@ -2288,9 +2288,20 @@ static missile_t *world_new_missile(sf_world *w) {
     for (int i = 0; i < MAX_MISSILES; i++)
         if (!missile_live(&w->missiles[i])) {
             memset(&w->missiles[i], 0, sizeof w->missiles[i]);
+            w->missiles[i].cadence_pm = 1000;
             return &w->missiles[i];
         }
     return NULL;
+}
+
+static void game_shake(sf_game *g, int axis, int dur, int amp, int32_t x, int32_t y) {
+    int64_t dx = (int64_t)x - g->px, dy = (int64_t)y - g->py;
+    if (dx * dx + dy * dy > 3000LL * 3000LL) return;
+    g->shake_t = 0;
+    g->shake_dur = dur;
+    g->shake_amp = amp;
+    g->shake_axis = axis;
+    g->shake_map = g->w->has_mct ? (int32_t)strtol(g->w->scenario_id, NULL, 10) : 0;
 }
 
 /* Both hit effects of a spell's missile on a body (follow as in missile_t). */
@@ -2338,36 +2349,46 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
 /* Launches one player bowgun bolt from (sx, sy) along angle `ang` (y down).
  * `w` gives its sparks, the weapon's hit effect and piercing (Item.Ibn tail
  * [13], [21], [25]); `home` = enemies[home - 1] it turns toward, 0 = none. */
-static void spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir,
-                              const sf_item *w, int home) {
-    missile_t *b = g->w->arrow_asset >= 0 ? world_new_missile(g->w) : NULL;
-    if (!b) return;
+static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir,
+                                    const sf_item *w, int home) {
+    int kind = w ? w->bolt_kind : 1;
+    int asset = kind == 0 ? g->w->stone_asset : g->w->bolt_asset;
+    uint32_t mask = kind == 1 ? 0x3u : kind == 2 ? 0x7u : kind == 3 ? 0xBu : 0u;
+    if (asset < 0) {
+        asset = g->w->arrow_asset;
+        mask = 0;
+    }
+    missile_t *b = asset >= 0 ? world_new_missile(g->w) : NULL;
+    if (!b) return NULL;
+    int32_t speed = (w && w->bolt_range > 0) ? w->bolt_range : SF_MISSILE_PLAYER_SPEED;
     int32_t tx = sx + (int32_t)llround(cos(ang) * 1000.0);
     int32_t ty = sy + (int32_t)llround(sin(ang) * 1000.0);
-    if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, SF_MISSILE_PLAYER_SPEED,
-                          SF_MISSILE_RANGE) != 0)
-        return;
+    if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_BOLT_RANGE) != 0)
+        return NULL;
     b->kind = MS_SHOT;
     b->from_player = 1;
     b->shooter = -1;
     b->slot = 0;
-    b->asset = g->w->arrow_asset;
+    b->asset = asset;
+    b->layer_mask = mask;
+    b->height = SF_MISSILE_BOLT_HEIGHT;
     b->anim_t = 0.0f;
     b->spell = -1;
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
     /* Sparks: kind 0 the melee ones (21000..21003), 1..3 21007..21009 (0x437fe0). */
-    int kind = w ? w->bolt_kind : 0;
     uint32_t r = (uint32_t)sf_rng_next(&g->crng);
     b->hit_fx = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
     b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
     b->pierce = w && w->bolt_pierce == 1;
     if (home > 0) {
         b->home = home;
+        b->home_deg = w ? w->bolt_arg : 0;
         b->ang = -ang; /* game_shot_home's headings are (cos, -sin) */
         b->home_x0 = sx;
         b->home_y0 = sy;
     }
+    return b;
 }
 
 /* The bowgun's bolt(s): at the enemy aimed at, else straight ahead,
@@ -2380,7 +2401,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     static const double SPREAD3[3] = { 0.0, -15.0, 15.0 };
     static const double SPREAD5[5] = { 0.0, -10.0, 10.0, -20.0, 20.0 };
     static const double SPREAD7[7] = { 0.0, -8.0, 8.0, -16.0, 16.0, -24.0, 24.0 };
-    if (g->w->arrow_asset < 0) return;
+    if (g->w->bolt_asset < 0 && g->w->stone_asset < 0 && g->w->arrow_asset < 0) return;
 
     double dx = DIR_STEP[dir & 7][0], dy = DIR_STEP[dir & 7][1];
     if (aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
@@ -2392,8 +2413,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     double base_ang = atan2(dy, dx);
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     int pat = w ? w->bolt_pattern : 0;
-    /* Even patterns above 0 home in on the enemy aimed at (no weapon in the
-     * data uses one; the turn rate is the option shots', a guess). */
+    /* Even patterns above 0 set a homing target with turn rate bolt_arg (deg/tick). */
     int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
                g->w->enemies[aim].state != ST_DEAD ? aim + 1 : 0;
 
@@ -2412,8 +2432,12 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     if (pat == 3 || pat == 4) { angs = SPREAD3; n = 3; }
     else if (pat == 5 || pat == 6) { angs = SPREAD5; n = 5; }
     else if (pat == 7 || pat == 8) { angs = SPREAD7; n = 7; }
-    for (int i = 0; i < n; i++)
-        spawn_player_bolt(g, g->px, g->py, base_ang + angs[i] * DEG, dir, w, home);
+    for (int i = 0; i < n; i++) {
+        double a = base_ang + angs[i] * DEG;
+        int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
+        int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
+        spawn_player_bolt(g, sx, sy, a, dir, w, home);
+    }
 }
 
 /* The Hunter's special shot (0x438a90): in Increased-Power Mode a hunter's
@@ -2426,17 +2450,24 @@ int game_volley_roll(sf_game *g) {
 }
 
 /* Returns the bolts loosed; none when no enemy is near (then the shot is the
- * ordinary one). The engine's bolts (missile 9000) are given their target;
- * OpenSF's fly straight at where it stood. */
+ * ordinary one). The engine's volley bolts (missile 9000) draw height 400. */
 int game_fire_volley(sf_game *g, int dir) {
     int n = 0;
-    if (g->w->arrow_asset < 0) return 0;
+    if (g->w->arrow_asset < 0 && g->w->bolt_asset < 0) return 0;
     for (int i = 0; i < MAX_ENEMIES && n < 100; i++) {
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
         if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
-        spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir, g->inv->eq[SF_EQUIP_WEAPON], 0);
+        missile_t *b = spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir,
+                                         g->inv->eq[SF_EQUIP_WEAPON], 0);
+        if (b) {
+            if (g->w->arrow_asset >= 0) {
+                b->asset = g->w->arrow_asset;
+                b->layer_mask = 0;
+            }
+            b->height = SF_MISSILE_VOLLEY_HEIGHT;
+        }
         n++;
     }
     return n;
@@ -2578,6 +2609,7 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
  * to 20 degrees a tick, while the target is not yet behind it on both axes
  * (seen from where it started); then it flies straight on for good. */
 static void game_shot_home(sf_game *g, missile_t *b) {
+    if (b->home_deg <= 0) return;
     const enemy_t *t = b->home - 1 < MAX_ENEMIES ? &g->w->enemies[b->home - 1] : NULL;
     int32_t cx = sf_missile_x(&b->m), cy = sf_missile_y(&b->m);
     if (!t || !t->active || t->state == ST_DEAD ||
@@ -2585,7 +2617,8 @@ static void game_shot_home(sf_game *g, missile_t *b) {
         b->home = 0;
         return;
     }
-    const double tau = 6.283184, rate = 20.0 * 0.01745328888888889;
+    const double tau = 6.283184;
+    const double rate = (double)b->home_deg * 0.01745328888888889;
     double want = atan2(-(double)(t->y - cy), (double)(t->x - cx));
     double d = fmod(want - b->ang, tau);
     if (d < 0.0) d += tau;
@@ -2677,11 +2710,21 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             if (moon && !g->buff_moon && g->partner.active) partner_stats(g);
         }
     }
+    g->shake_x = g->shake_y = 0;
+    if (g->shake_t >= 0 && g->shake_t < g->shake_dur &&
+        (!g->w->has_mct || g->shake_map == (int32_t)strtol(g->w->scenario_id, NULL, 10))) {
+        int v = (g->shake_t & 1) ? g->shake_amp : 0;
+        if (g->shake_axis == 0) g->shake_y = v;
+        else g->shake_x = v;
+        if (++g->shake_t >= g->shake_dur) g->shake_t = -1;
+    } else {
+        g->shake_t = -1;
+    }
     game_runs_tick(g);
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
-        b->anim_t += 1.0f;
+        b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* armed: the first enemy over it, or time */
             int boom = b->life <= 1;
             for (int k = 0; k < MAX_ENEMIES && !boom; k++) {
@@ -2727,7 +2770,9 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
         if (b->home) game_shot_home(g, b);
         if (!sf_missile_step(&b->m)) continue;
         int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
-        int landed = !sf_nav_world_walkable(&g->w->nav, x, y), on_body = 0;
+        int landed = !sf_nav_proj_box_walkable(&g->w->nav, x - b->half, y - b->half,
+                                               x + b->half, y + b->half);
+        int on_body = 0;
         const int32_t box[4] = { -b->half, -b->half, b->half, b->half };
         if (!landed && b->opt) {
             landed = on_body = game_opt_shot_hits(g, b, x, y, px, py, kills, au, &hurt);
@@ -2848,6 +2893,7 @@ static int32_t effect_folder(int32_t id) {
 
 /* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    if (id == 21031) game_shake(g, 0, 8, 6, x, y);
     int32_t folder = effect_folder(id);
     int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
     if (asset < 0) return;
@@ -3375,6 +3421,18 @@ static missile_t *opt_shot(sf_game *g, const spellrun_t *c, int32_t folder, int3
     b->half = half;
     b->opt = 1;
     b->pierce = sf_spell_pierce(g->items->has_tbd ? &g->items->tbd : NULL, c->spell, c->level);
+    b->home_deg = 20;
+    if (c->from_player) {
+        if (c->spell == SF_SPELL_FIRE_BALL || c->spell == SF_SPELL_ICE_BOLT ||
+            c->spell == SF_SPELL_FLAME_STRIKE || c->spell == SF_SPELL_DREAD_DEATHSCYTHE ||
+            c->spell == SF_SPELL_MEDUSA || c->spell == SF_SPELL_SONIC_BLADE ||
+            c->spell == SF_SPELL_MUD_JAVELIN)
+            b->height = SF_MISSILE_SPELL_HEIGHT;
+    } else if (c->spell == SF_SPELL_FIRE_BALL || c->spell == SF_SPELL_ICE_BOLT ||
+               c->spell == SF_SPELL_FLAME_STRIKE || c->spell == SF_SPELL_MEDUSA ||
+               c->spell == SF_SPELL_MUD_JAVELIN || c->spell == SF_SPELL_ELEMENTAL_STRIKE) {
+        b->height = SF_MISSILE_ENEMY_HEIGHT;
+    }
     b->ang = ang;
     b->home_x0 = sx;
     b->home_y0 = sy;
@@ -3477,7 +3535,10 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
         opt_fx(g, 10000031, x, y, 8, 0);
         opt_fx(g, 10000032, x, y, 8, 0);
     }
-    if (stage == 4) run_sfx(g, 0x16, x, y); /* and the screen shakes (not done) */
+    if (stage == 4) {
+        run_sfx(g, 0x16, x, y);
+        game_shake(g, 0, 8, 6, x, y);
+    }
     run_sfx(g, 0x13, x, y);
 }
 
@@ -3533,7 +3594,8 @@ static void run_missile(sf_game *g, spellrun_t *r, int32_t speed) {
     if (!mud || r->age < r->delay || run_orb_flies(g, r, 0)) return;
     missile_t *f = opt_fx(g, look->impact, r->orb_x[0], r->orb_y[0], 8, 0);
     opt_arm(r, f, -240, -240, 239, 239, 5, 20);
-    run_sfx(g, 0x16, r->orb_x[0], r->orb_y[0]); /* and the screen shakes (not done) */
+    run_sfx(g, 0x16, r->orb_x[0], r->orb_y[0]);
+    game_shake(g, 0, 8, 6, r->orb_x[0], r->orb_y[0]);
     r->active = 0;
 }
 
@@ -3578,16 +3640,19 @@ static void run_step(sf_game *g, spellrun_t *r) {
     case SF_SPELL_PLASMA: /* a bolt every 4 ticks, 200 further each time */
     case SF_SPELL_EARTH_SPEARS: { /* a spear every 8 ticks, 300 further */
         int plasma = r->spell == SF_SPELL_PLASMA, every = plasma ? 4 : 8;
+        int half = plasma ? 100 : 150;
         if (since >= 0 && since % every == 0) {
             int32_t x, y;
             ahead(r->ox, r->oy, r->aim, (plasma ? 200.0 : 300.0) * r->k + 250.0, &x, &y);
-            if (!sf_nav_world_walkable(&w->nav, x, y)) r->stop[0] = 1; /* a wall ends the line */
+            if (!sf_nav_box_walkable(&w->nav, x - half, y - half, x + half, y + half))
+                r->stop[0] = 1; /* a wall ends the line */
             if (!r->stop[0] && plasma) {
                 run_bolt(g, r, x, y);
                 run_sfx(g, 0x15, x, y);
             } else if (!r->stop[0]) {
                 opt_arm(r, opt_fx(g, sf_spell_look_of(r->spell)->missile, x, y, 8, 0), -150, -150, 150, 150, 0, 0);
-                run_sfx(g, 0x16, x, y); /* and the screen shakes (not done) */
+                run_sfx(g, 0x16, x, y);
+                game_shake(g, 0, 8, 6, x, y);
             }
             r->k++;
         }
@@ -3599,7 +3664,8 @@ static void run_step(sf_game *g, spellrun_t *r) {
             for (int j = 0; j < r->n; j++) {
                 int32_t x, y;
                 ahead(r->ox, r->oy, r->aim + (double)j * tau / r->n, 200.0 * r->k + 350.0, &x, &y);
-                if (!sf_nav_world_walkable(&w->nav, x, y)) r->stop[j] = 1; /* this lane meets a wall */
+                if (!sf_nav_box_walkable(&w->nav, x - 100, y - 100, x + 100, y + 100))
+                    r->stop[j] = 1; /* this lane meets a wall */
                 if (!r->stop[j]) run_bolt(g, r, x, y);
             }
             run_sfx(g, 0x15, r->ox, r->oy);
@@ -3614,10 +3680,13 @@ static void run_step(sf_game *g, spellrun_t *r) {
             int32_t fire = sf_spell_look_of(r->spell)->missile;
             int a = get_opt_asset(w, g->gamedir, fire);
             int len = a >= 0 ? caf_len(&w->opt_cache[a].caf, 1, 8) : 0;
-            opt_fx_anim(g, fire, r->x, r->y, 1, 8, len);
-            opt_fx_anim(g, fire, r->x, r->y, 0, 8, len);
+            missile_t *f1 = opt_fx_anim(g, fire, r->x, r->y, 1, 8, len);
+            missile_t *f0 = opt_fx_anim(g, fire, r->x, r->y, 0, 8, len);
+            if (f1) f1->height = SF_MISSILE_SPELL_HEIGHT;
+            if (f0) f0->height = SF_MISSILE_SPELL_HEIGHT;
         }
         opt_burst(g, r, r->x, r->y);
+        game_shake(g, 0, 8, 6, r->x, r->y);
         run_sfx(g, 0x1d, r->x, r->y);
         run_sfx(g, 0x17, r->x, r->y);
         r->active = 0;
@@ -3630,9 +3699,18 @@ static void run_step(sf_game *g, spellrun_t *r) {
             opt_fx(g, look->flash, r->ox, r->oy, 8, 0);
         }
         int len = r->end_len;
-        if (r->age == len) opt_fx(g, look->missile, r->ox, r->oy, 8, 0);
-        if (r->age == len + 4) opt_burst(g, r, r->ox, r->oy); /* and the screen shakes (not done) */
-        if (r->age == len + 15) opt_fx(g, look->impact, r->ox, r->oy, 8, 0);
+        if (r->age == len) {
+            missile_t *f = opt_fx(g, look->missile, r->ox, r->oy, 8, 0);
+            if (f) f->height = SF_MISSILE_SPELL_HEIGHT;
+        }
+        if (r->age == len + 4) {
+            opt_burst(g, r, r->ox, r->oy);
+            game_shake(g, 0, 8, 6, r->ox, r->oy);
+        }
+        if (r->age == len + 15) {
+            missile_t *f = opt_fx(g, look->impact, r->ox, r->oy, 8, 0);
+            if (f) f->height = SF_MISSILE_SPELL_HEIGHT;
+        }
         if (r->age >= len + 4 && r->age <= len + 22 && (r->age - len - 4) % 3 == 2) run_sfx(g, 0x16, r->ox, r->oy);
         if (r->age + 1 >= len + 22) r->active = 0;
         break;
@@ -3673,7 +3751,10 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 ahead(r->x, r->y, ang, 180.0, &sx, &sy);
                 missile_t *b = opt_shot(g, r, ES_ORB, sx, sy, ang, speed, life, 80);
                 run_orb_mark(g, r, i, b, sx, sy);
-                if (b) b->home = r->target;
+                if (b) {
+                    b->home = r->target;
+                    b->cadence_pm = (speed * 1000) / 30;
+                }
             }
             run_sfx(g, 0x13, r->x, r->y);
         }
@@ -3975,13 +4056,32 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     p->inside[side] = in;
 }
 
-int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
-                     int *hp, int max_hp) {
-    int lv = 1, cost = game_spell_cost(g, spell, &lv);
-    if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+int game_can_cast(const sf_game *g, int spell, int hp, int max_hp) {
+    if (!game_spell_ok(g, spell)) return 0;
     if (g->power_ticks && (spell == SF_SPELL_MOON || spell == SF_SPELL_BERSERKER ||
                            spell == SF_SPELL_ENERGY_SHIELD))
         return 0; /* refused in Increased-Power Mode (0x441c00) */
+    if (spell == SF_SPELL_HEAL && hp >= max_hp) return 0;
+    if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
+    if (spell == SF_SPELL_TRANSPORT &&
+        (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
+        return 0;
+    return 1;
+}
+
+int game_cast_spend_mp(sf_game *g, int spell) {
+    int cost = game_spell_cost(g, spell, NULL);
+    if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    g->eff[SF_PS_MP] -= cost;
+    if (g->items->has_tbd) sf_pstat_spell_use(&g->ps, &g->items->tbd, spell);
+    return 1;
+}
+
+int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
+                          int *hp, int max_hp) {
+    if (!game_spell_ok(g, spell)) return 0;
+    int lv = 1;
+    game_spell_cost(g, spell, &lv);
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_spell_params sp;
     sf_spell_params_get(tbd, spell, lv, &sp);
@@ -4009,17 +4109,30 @@ int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int
         sf_econ_item wh[MAX_BAG];
         int nwh = game_econ_list(g, WH_LIST, wk, wh);
         sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
-    } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of the maximum, up to it (0x43ca60) */
+    } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;
         if (add > 0) *hp += add;
+        missile_t *f = opt_fx(g, 11000060, g->px, g->py, 8, 0);
+        if (f) {
+            f->follow = 1;
+            f->height = SF_MISSILE_SPELL_HEIGHT;
+        }
+        run_sfx(g, 0x11, g->px, g->py);
     } else if (game_cast(g, 1, -1, 0, spell, lv, wait, sp.power + g->eff[SF_PS_M_ATTACK],
                          sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir) != 0) {
         return 0;
     }
-    g->eff[SF_PS_MP] -= cost;
-    if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell);
     return 1;
+}
+
+int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
+                     int *hp, int max_hp) {
+    if (!game_can_cast(g, spell, *hp, max_hp)) return 0;
+    int cost = game_spell_cost(g, spell, NULL);
+    if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    if (!game_player_cast_blow(g, spell, tx, ty, dir, wait, hp, max_hp)) return 0;
+    return game_cast_spend_mp(g, spell);
 }
 
 /* An enemy's spell slot fires at the player. */

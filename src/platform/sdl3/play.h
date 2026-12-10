@@ -182,11 +182,15 @@ typedef struct {
     int pierce;          /* each body once and fly on (table 21), else end on the first touch */
     uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
-    int home;            /* MS_SHOT: enemies[home - 1] it turns toward, 20 degrees a tick; 0 = none */
+    int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
+    int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
     double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
+    int height;          /* draw height in world units (+0x54 / int 9) */
+    uint32_t layer_mask; /* non-zero: bit k enables layer k (bolts 1..3) */
+    int cadence_pm;      /* frame rate per mille per tick (+0x70; 0/1000 = 1 frame/tick) */
     int level;           /* a spell's cast level (its stagger, tables 70..78) */
 } missile_t;
 
@@ -437,7 +441,9 @@ typedef struct {
     int n_opt_cache;
     missile_t missiles[MAX_MISSILES];
     spellrun_t runs[MAX_RUNS];
-    int arrow_asset;     /* opt_cache entry of the player's bowgun bolt, -1 = none */
+    int arrow_asset;     /* opt_cache entry of the Hunter volley arrow (00000003), -1 = none */
+    int bolt_asset;      /* opt_cache entry of the layered bowgun bolt (00000000), -1 = none */
+    int stone_asset;     /* opt_cache entry of the sling stone (00000001), -1 = none */
 
     enemy_t enemies[MAX_ENEMIES];
     npc_t npcs[MAX_NPCS];
@@ -600,6 +606,10 @@ typedef struct {
     int warp_at;              /* the pending warp lands on (warp_x, warp_y), not an entry */
     int32_t warp_x, warp_y;
     int32_t hit_fx, hit_fy;   /* where the last blow on the player came from */
+    /* Spell / earth-blast camera shake (0x412690 / 0x412720). */
+    int shake_t, shake_dur, shake_amp, shake_axis;
+    int32_t shake_map;
+    int shake_x, shake_y;
 } sf_game;
 
 
@@ -807,9 +817,12 @@ int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
-/* The player's cast of `spell` at (tx, ty): pays its MP and makes its spell
- * object, which acts after `wait` ticks (game_cast_wait), or does what a
- * spell on the player does. Returns 1 if cast. */
+/* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */
+int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
+int game_cast_spend_mp(sf_game *g, int spell);
+int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
+                          int *hp, int max_hp);
+/* Combined check + blow + MP spend for headless / immediate casts. Returns 1 if cast. */
 int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
                      int *hp, int max_hp);
 /* The player's cast of `spell` facing `dir`: the chart it plays (11 or 13,

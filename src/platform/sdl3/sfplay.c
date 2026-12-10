@@ -1890,11 +1890,7 @@ int main(int argc, char **argv) {
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
                            panim != P_ANIM_CAST && sel_spell >= 0) {
-                    if (game.power_ticks > 0 &&
-                        (sel_spell == SF_SPELL_MOON || sel_spell == SF_SPELL_BERSERKER ||
-                         sel_spell == SF_SPELL_ENERGY_SHIELD)) {
-                        /* Moon, Berserker and Energy Shield cannot be cast in Power Mode (0x441c00) */
-                    } else {
+                    if (game_can_cast(&game, sel_spell, php, pmax_hp)) {
                         /* The selected spell, at the enemy under the cursor or the ground. */
                         int cost = game_spell_cost(&game, sel_spell, NULL);
                         find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
@@ -1906,7 +1902,7 @@ int main(int argc, char **argv) {
                         }
                         if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
                             audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
-                        } else {
+                        } else if (game_cast_spend_mp(&game, sel_spell)) {
                             if (cast_tx != px || cast_ty != py)
                                 pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
                             panim = P_ANIM_CAST;
@@ -1916,15 +1912,15 @@ int main(int argc, char **argv) {
                             pcast_spell = sel_spell;
                             pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
                             pcast_hold = game_cast_hold(&game, sel_spell);
-                            /* The spell object is made on the cast's first tick and
-                             * waits for the blow frame (0x43c490); Sonic Blade (a
-                             * swing) and the spells on the player act at the blow. */
+                            /* MP is spent on click; the spell object waits for the blow
+                             * frame (0x43c490), while Sonic Blade and self spells act at blow. */
                             if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
                                 sel_spell != SF_SPELL_SONIC_BLADE) {
                                 game.px = px;
                                 game.py = py;
-                                game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir,
-                                                 game_cast_wait(&game, &pl.caf, sel_spell, pdir), &php, pmax_hp);
+                                game_player_cast_blow(&game, sel_spell, cast_tx, cast_ty, pdir,
+                                                      game_cast_wait(&game, &pl.caf, sel_spell, pdir),
+                                                      &php, pmax_hp);
                                 patk_hit = 1;
                             }
                         }
@@ -2193,7 +2189,8 @@ int main(int argc, char **argv) {
             panim_t += 30.0f * dt * game_cast_rate(&game, pcast_spell);
             if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
-                if (game_player_cast(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp))
+                if (game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp) &&
+                    pcast_spell != SF_SPELL_HEAL)
                     audio_play_sfx(&au, 0x16, 0.6f);
             }
             /* the state ends once its frame reaches the chart's last + the hold */
@@ -2573,8 +2570,8 @@ int main(int argc, char **argv) {
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;
         sf_cam_follow(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw, map_ph, dt);
-        cam_x = sf_cam_ix(&cam);
-        cam_y = sf_cam_iy(&cam);
+        cam_x = sf_cam_ix(&cam) + game.shake_x;
+        cam_y = sf_cam_iy(&cam) + game.shake_y;
 
         audio_update_bgm(&au);
 
