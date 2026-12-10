@@ -869,8 +869,9 @@ than 1800 away).
 
 **Guesses and gaps in OpenSF:** actions 9 and 10 are named from what the data
 does with them; the blow lands in the middle of the animation (the engine
-reads flags from its cells); the three last params and action 8 are unknown;
-spell actions are skipped.
+reads the moment from the animation: the first cell whose status has bit
+0x40, bits 0x400/0x800/0x1000 fire three side effects); the three last
+params and action 8 are unknown.
 
 ## Missiles (`Character/OPTION`)
 
@@ -971,6 +972,57 @@ evasion 80).
 New game: scenario 0, spawn 0; a Leather Cloth worn; four each of
 consumables 0 and 10000000 in the backpack and again in the belt; 5 mines;
 `WARP0`, `EXSTRG0` and `EXSTRG1` set.
+
+## Spells (confirmed unless noted)
+
+Implemented in `src/core/spell.c`. 22 spells; their numbers are rows of
+`Table.Tbd` tables with one column per spell level (1..30), read at the
+cast level (own level + bonus):
+
+| table | read as | used by |
+|---|---|---|
+| 17 | power | players: added to the magic attack |
+| 18 | hit rate | added to the caster's magic hit (players) or the slot's `m_hit` (enemies) |
+| 16 | MP cost (guess from the values: Transport 10 falling to 1, Explosion 100) | players |
+| 35 | handed to the missile (91..111) | unknown |
+| 21 | 0/1, switches on at higher levels | unknown |
+| 19 | one value per spell (0..7) | unknown |
+| 70–78 | three values per level each | unknown |
+
+The name and help text of spell *n* are the lines of table 600 + *n*:
+0 Transport, 1 Fire Ball, 2 Ice Bolt, 3 Plasma, 4 Hell Fire, 5 Ice Blast,
+6 Heal, 7 Moon, 8 Berserker, 9 Energy Shield, 10 Earth Spears, 11 Flame
+Strike, 12 Dread Deathscythe, 13 Lightning Storm, 14 Medusa, 15 Sonic Blade,
+16 Mud Javelin, 17 Identify, 18 Magic Shield, 19 Counter Burst,
+20 Explosion, 21 Elemental Strike.
+
+A cast plays the caster's chart 13 (players) or `7 + spell_anim[slot]`
+(enemies) and, at the moment the animation marks, creates object
+`10000 + spell` whose handler spawns `Character/OPTION` graphics:
+
+| spell | spawned (OPTION ids) | in OpenSF |
+|---|---|---|
+| 1 Fire Ball, 11 Flame Strike | flash 10000012 on the caster, then missile 10000010 (box -50..50) 180 ahead of the caster; 20000 (= 10000011) where it lands | shot |
+| 2 Ice Bolt | flash 11000027, missile 10000040 (box -50..50) | shot |
+| 3 Plasma, 13 Lightning Storm | 10000030, 10000031, 10000032 | strike on the target |
+| 4 Hell Fire | 10000002, 10000000 | strike on the target |
+| 5 Ice Blast | 10000051, 10000050, 10000052 | burst around the caster |
+| 10 Earth Spears | 10000060 | strike on the target |
+| 12 Dread Deathscythe | 11000027, 10000080, 10000081 | not cast |
+| 21 Elemental Strike | 11000210, 10000100, … | not cast |
+
+Enemies launch Fire Ball and Ice Bolt at 250 per tick, the player at 200.
+Damage: an enemy's spell uses the slot's `m_attack` against the player's
+magic defense, with `T18 + m_hit` against the magic evasion, through the
+same formulas as melee; the player's uses `T17 + magic attack` against the
+enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
+
+**Guesses in OpenSF:** strikes and bursts hurt once, a third of the way into
+their animation, everything within 150–400 units (per spell); missiles fly
+1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
+1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
+Transport and every spell not in the table above; the elemental levels and
+the special effects (freezing, stun) are not applied.
 
 ## Still to map
 

@@ -1,0 +1,42 @@
+#include "spell.h"
+
+#include <string.h>
+
+int sf_spell_params_get(const sf_tbd *tbd, int spell, int level, sf_spell_params *out) {
+    memset(out, 0, sizeof *out);
+    if (spell < 0 || spell >= SF_SPELL_COUNT) return -1;
+    if (level < 1) level = 1;
+    if (level > SF_SPELL_LEVELS) level = SF_SPELL_LEVELS;
+    if (!tbd) return 0;
+    out->power = sf_tbd_get_int(sf_tbd_find(tbd, 17), spell, level - 1, 0);
+    out->hit = sf_tbd_get_int(sf_tbd_find(tbd, 18), spell, level - 1, 0);
+    out->mp = sf_tbd_get_int(sf_tbd_find(tbd, 16), spell, level - 1, 0);
+    return 0;
+}
+
+const char *sf_spell_name(const sf_tbd *tbd, int spell) {
+    if (!tbd || spell < 0 || spell >= SF_SPELL_COUNT) return NULL;
+    return sf_tbd_get_str(sf_tbd_find(tbd, 600 + spell), 0, 0);
+}
+
+/* From the engine's spell handlers: the OPTION folders each one spawns
+ * (flash, missile, impact), the 250 the enemies launch Fire Ball and Ice
+ * Bolt with and the -50..50 box of those two missiles. The strike and burst
+ * radii are guesses. */
+static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
+    [SF_SPELL_FIRE_BALL] = { SF_SPELL_SHOT, 10000012, 10000010, 10000011, 250, 50 },
+    [SF_SPELL_ICE_BOLT] = { SF_SPELL_SHOT, 11000027, 10000040, -1, 250, 50 },
+    [SF_SPELL_PLASMA] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 150 },
+    [SF_SPELL_HELL_FIRE] = { SF_SPELL_STRIKE, 10000002, -1, 10000000, 0, 250 },
+    [SF_SPELL_ICE_BLAST] = { SF_SPELL_BURST, -1, -1, 10000050, 0, 400 },
+    [SF_SPELL_HEAL] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
+    [SF_SPELL_EARTH_SPEARS] = { SF_SPELL_STRIKE, -1, -1, 10000060, 0, 200 },
+    [SF_SPELL_FLAME_STRIKE] = { SF_SPELL_SHOT, 10000012, 10000010, 10000011, 250, 50 },
+    [SF_SPELL_LIGHTNING_STORM] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 300 },
+};
+
+const sf_spell_look *sf_spell_look_of(int spell) {
+    static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1, 0, 0 };
+    if (spell < 0 || spell >= SF_SPELL_COUNT || LOOKS[spell].shape == SF_SPELL_NONE) return &none;
+    return &LOOKS[spell];
+}

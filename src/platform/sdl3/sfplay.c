@@ -47,6 +47,7 @@
 #include "map.h"
 #include "mct.h"
 #include "missile.h"
+#include "spell.h"
 #include "aid.h"
 #include "nav.h"
 #include "obl.h"
@@ -82,7 +83,7 @@ enum {
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
     MAX_MISSILES = 64,
-    MAX_OPT_CACHE = 8,
+    MAX_OPT_CACHE = 40,
     DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
     DLG_MAX_LINES = 64,
     DLG_LINE_H = 11,     /* 7 px glyph + room for diacritics above and a cedilla below */
@@ -93,6 +94,7 @@ enum {
     P_ANIM_WALK = 1,
     P_ANIM_RUN  = 2,
     P_ANIM_ATK  = 5,
+    P_ANIM_CAST = 13,
 };
 
 enum {
@@ -147,16 +149,28 @@ typedef struct {
     int slot;            /* melee slot of the attack playing */
     int moving;          /* its retreat or approach walk goes on */
     int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
+    int casting;         /* the attack playing is a spell slot's */
     char name[64];
 } enemy_t;
 
-/* Something in flight. */
+enum { MS_SHOT, MS_FX };
+
+/* Something in flight (MS_SHOT), or a spell effect playing on one spot
+ * (MS_FX), which may hurt what stands within `half` of it once. */
 typedef struct {
-    sf_missile m;
-    int from_player;     /* else thrown by enemies[shooter] */
+    int kind;
+    sf_missile m;        /* MS_SHOT: its flight */
+    int32_t x, y;        /* MS_FX: where it plays */
+    int from_player;     /* else thrown or cast by enemies[shooter] */
     int shooter, slot;
-    int asset;           /* opt_cache entry */
+    int asset;           /* opt_cache entry, -1 = nothing to draw */
     float anim_t;
+    int life;            /* MS_FX: ticks left */
+    int spell;           /* -1 = a bolt or a stone */
+    int32_t attack, hit; /* a spell's power and hit rate, fixed at the cast */
+    int32_t half;        /* box half side (shots) or reach (effects) */
+    int strike_in;       /* MS_FX: ticks before it hurts, -1 = never */
+    int impact_asset;    /* MS_SHOT: effect played where it lands, -1 = none */
 } missile_t;
 
 typedef struct {
@@ -369,6 +383,8 @@ typedef struct {
     int level_up;             /* just levelled: the main loop refills HP */
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
+    int kill_by_spell;        /* the kill being counted was a spell's */
+    const char *gamedir;      /* for effects loaded on first use */
 } sf_game;
 
 /* ---- Tiny 5x7 bitmap font for HUD and Volume Menu ---- */
@@ -2874,7 +2890,6 @@ static int game_hit_enemy(sf_game *g, enemy_t *e) {
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
     int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], 0, e->es.defense, 0);
-    e->dealt += dmg < e->hp ? dmg : e->hp;
     /* The weapon wears: 3 hits in 10 cost a point of durability. */
     if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
         sf_rng_next(&g->crng) % 100 < 30)
@@ -2894,6 +2909,7 @@ static int game_enemy_hits(sf_game *g, const enemy_t *e, int slot) {
 /* ---- enemy behaviour ---- */
 
 static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py);
+static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 
 static void enemy_anim(enemy_t *e, actor_state state, int anim) {
     if (e->state != state || e->anim != anim) {
@@ -2935,13 +2951,16 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
 
     if (e->state == ST_ATK) {
         int len = caf_len(caf, e->anim, e->dir), dmg = 0;
-        int sp = e->es.attack_speed[e->slot];
+        int sp = e->casting ? e->es.spell_speed[e->slot] : e->es.attack_speed[e->slot];
         e->anim_t += (float)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0f;
         /* The engine reads the blow's moment from the animation cells, which
          * are not decoded yet: the middle of the swing stands in for it. */
         if (!e->hit_done && e->anim_t >= len / 2.0f) {
             e->hit_done = 1;
-            if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
+            if (e->casting) {
+                game_enemy_cast(g, e, px, py);
+                sf_ai_attack_landed(&e->ai);
+            } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
                 game_enemy_throw(g, e, px, py); /* the blow is the throw */
                 sf_ai_attack_landed(&e->ai);
@@ -2978,8 +2997,12 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
 
     unsigned allowed = 1u << SF_AI_WAIT | 1u << SF_AI_WANDER |
                        1u << SF_AI_RETREAT | 1u << SF_AI_APPROACH;
-    for (int i = 0; i < SF_ENEMY_NATTACKS; i++) /* spells are not implemented */
+    for (int i = 0; i < SF_ENEMY_NATTACKS; i++) {
         if (e->es.attack[i] > 0) allowed |= 1u << (SF_AI_MELEE0 + i);
+        if (e->es.spell_id[i] >= 0 && sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_NONE &&
+            sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_SELF)
+            allowed |= 1u << (SF_AI_SPELL0 + i);
+    }
 
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
@@ -2988,8 +3011,22 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
 
-    if (a && a->action >= SF_AI_MELEE0 && a->action < SF_AI_MELEE0 + SF_ENEMY_NATTACKS) {
+    if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
         if (fresh) {
+            e->slot = a->action - SF_AI_SPELL0;
+            e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            int anim = 7 + e->es.spell_anim[e->slot];
+            if (anim < 0 || anim >= caf->nanims || caf_len(caf, anim, e->dir) <= 1) anim = E_ANIM_ATK;
+            e->state = ST_ATK;
+            e->casting = 1;
+            e->anim = anim;
+            e->anim_t = 0.0f;
+            e->hit_done = 0;
+            return 0;
+        }
+    } else if (a && a->action >= SF_AI_MELEE0 && a->action < SF_AI_MELEE0 + SF_ENEMY_NATTACKS) {
+        if (fresh) {
+            e->casting = 0;
             e->slot = a->action - SF_AI_MELEE0;
             e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
             int anim = E_ANIM_ATK + e->es.attack_anim[e->slot];
@@ -3051,7 +3088,8 @@ static void game_enemy_killed(sf_game *g, const enemy_t *e) {
      * growth by class, maybe a spell, HP and MP refilled. */
     sf_pstat_levelup lu;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
-    sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0, 0);
+    sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
+                        g->kill_by_spell);
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
         lu.leveled)
         g->level_up = 1;
@@ -3087,8 +3125,8 @@ static void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
 /* The player's blow or bolt lands on an enemy (dx, dy from the player, d
  * long): damage, stagger and push, then death and spoils. Returns 1 if it
  * died. */
-static int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
-    int dmg = game_hit_enemy(g, e);
+static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
+    if (e->has_es) e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
     /* Scenario enemies flinch and are pushed only when the stagger roll says
      * so; the stray bats always do. */
@@ -3124,15 +3162,43 @@ static int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     return 0;
 }
 
+static int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
+    return game_strike_dmg(g, e, game_hit_enemy(g, e), dx, dy, d);
+}
+
 static int game_has_bowgun(const sf_game *g) {
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     return w && w->subtype == 5 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0;
 }
 
+static int missile_live(const missile_t *b) {
+    return b->kind == MS_FX ? b->life > 0 : b->m.active;
+}
+
 static missile_t *world_new_missile(sf_world *w) {
     for (int i = 0; i < MAX_MISSILES; i++)
-        if (!w->missiles[i].m.active) return &w->missiles[i];
+        if (!missile_live(&w->missiles[i])) {
+            memset(&w->missiles[i], 0, sizeof w->missiles[i]);
+            return &w->missiles[i];
+        }
     return NULL;
+}
+
+/* A spell effect on one spot; it hurts once after `strike_in` ticks if
+ * strike_in >= 0. Returns it, or NULL. */
+static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
+    missile_t *f = world_new_missile(w);
+    if (!f) return NULL;
+    f->kind = MS_FX;
+    f->x = x;
+    f->y = y;
+    f->asset = asset;
+    f->life = asset >= 0 && asset < w->n_opt_cache ? caf_len(&w->opt_cache[asset].caf, 0, 8) : 8;
+    f->strike_in = -1;
+    f->spell = -1;
+    f->shooter = -1;
+    f->impact_asset = -1;
+    return f;
 }
 
 /* The bowgun's bolt: at the enemy aimed at, else straight ahead. */
@@ -3148,11 +3214,15 @@ static void game_fire_bolt(sf_game *g, int aim, int dir) {
     if (sf_missile_launch(&b->m, g->px, g->py, tx, ty, dir, SF_MISSILE_PLAYER_SPEED,
                           SF_MISSILE_RANGE) != 0)
         return;
+    b->kind = MS_SHOT;
     b->from_player = 1;
     b->shooter = -1;
     b->slot = 0;
     b->asset = g->w->arrow_asset;
     b->anim_t = 0.0f;
+    b->spell = -1;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
 }
 
 /* An enemy's missile slot lets fly at the player. */
@@ -3162,54 +3232,229 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
     int32_t range = e->es.range[e->slot] > 0 ? e->es.range[e->slot] : SF_MISSILE_RANGE;
     if (sf_missile_launch(&b->m, e->x, e->y, px, py, e->dir, speed, range + 200) != 0) return;
+    b->kind = MS_SHOT;
     b->from_player = 0;
     b->shooter = (int)(e - g->w->enemies);
     b->slot = e->slot;
     b->asset = e->missile_asset;
     b->anim_t = 0.0f;
+    b->spell = -1;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
 }
 
-/* One 33 ms tick of everything in flight. Bolts stop at walls and at the
- * first enemy they touch; thrown things at the player. Returns the damage
- * dealt to the player; *kills counts the enemies bolts killed. */
+/* A spell of the player's lands on an enemy: magic hit against its magic
+ * evasion, power + magic attack against its magic defense. */
+static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
+    double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+    int dmg = 0;
+    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
+    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
+        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, 0, e->es.m_defense, 0);
+    g->kill_by_spell = 1;
+    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+    g->kill_by_spell = 0;
+    if (died && kills) (*kills)++;
+    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.75f);
+    return died;
+}
+
+/* What an enemy's missile or spell does to the player. */
+static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
+    const enemy_t *e = &g->w->enemies[b->shooter];
+    if (!e->has_es) return 0;
+    int32_t ps[4];
+    game_player_stats(g, ps);
+    if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
+        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
+        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, g->eff[SF_PS_M_DEFENSE], 0);
+    }
+    /* Projectiles are dodged with the magical evasion. */
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
+    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], 0);
+}
+
+/* An effect's one strike: every enemy (player's spell) or the player
+ * (enemy's) within its reach. Returns the damage to the player. */
+static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py, int *kills,
+                          sf_audio *au) {
+    int64_t r2 = (int64_t)f->half * f->half;
+    if (!f->from_player) {
+        int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
+        return dx * dx + dy * dy <= r2 ? game_shot_on_player(g, f) : 0;
+    }
+    for (int k = 0; k < MAX_ENEMIES; k++) {
+        enemy_t *e = &g->w->enemies[k];
+        if (!e->active || e->state == ST_DEAD) continue;
+        int64_t dx = (int64_t)e->x - f->x, dy = (int64_t)e->y - f->y;
+        if (dx * dx + dy * dy <= r2) game_spell_on_enemy(g, e, f, kills, au);
+    }
+    return 0;
+}
+
+/* One 33 ms tick of everything in flight or playing. Bolts and spell
+ * missiles stop at walls and at the first body they touch; effects strike
+ * once. Returns the damage dealt to the player; *kills counts the enemies
+ * killed. */
 static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     int hurt = 0;
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
-        if (!b->m.active) continue;
+        if (!missile_live(b)) continue;
         b->anim_t += 1.0f;
+        if (b->kind == MS_FX) {
+            if (b->strike_in >= 0 && b->strike_in-- == 0)
+                hurt += game_fx_strike(g, b, px, py, kills, au);
+            b->life--;
+            continue;
+        }
         if (!sf_missile_step(&b->m)) continue;
         int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
-        if (!sf_nav_world_walkable(&g->w->nav, x, y)) { b->m.active = 0; continue; }
-        if (b->from_player) {
-            for (int k = 0; k < MAX_ENEMIES; k++) {
+        int landed = !sf_nav_world_walkable(&g->w->nav, x, y);
+        const int32_t box[4] = { -b->half, -b->half, b->half, b->half };
+        if (!landed && b->from_player) {
+            for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
                 enemy_t *e = &g->w->enemies[k];
-                if (!e->active || e->state == ST_DEAD || !sf_missile_touches(&b->m, e->x, e->y, e->rect))
+                if (!e->active || e->state == ST_DEAD) continue;
+                /* Both boxes: the missile's own and the body's. */
+                int32_t r[4] = { e->rect[0] + box[0], e->rect[1] + box[1],
+                                 e->rect[2] + box[2], e->rect[3] + box[3] };
+                if (x < e->x + r[0] || x > e->x + r[2] || y < e->y + r[1] || y > e->y + r[3])
                     continue;
-                double dx = (double)e->x - px, dy = (double)e->y - py;
-                if (game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy))) {
-                    if (kills) (*kills)++;
-                    if (au) audio_play_sfx(au, 0x17, 0.8f);
-                } else if (au) {
-                    audio_play_sfx(au, 0x13, 0.75f);
+                landed = 1;
+                if (b->spell >= 0) {
+                    game_spell_on_enemy(g, e, b, kills, au);
+                } else {
+                    double dx = (double)e->x - px, dy = (double)e->y - py;
+                    int died = game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy));
+                    if (died && kills) (*kills)++;
+                    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f);
                 }
-                b->m.active = 0;
-                break;
             }
-        } else if (sf_missile_touches(&b->m, px, py, PLAYER_RECT)) {
+        } else if (!landed && x + b->half >= px + PLAYER_RECT[0] && x - b->half <= px + PLAYER_RECT[2] &&
+                   y + b->half >= py + PLAYER_RECT[1] && y - b->half <= py + PLAYER_RECT[3]) {
+            landed = 1;
+            int dmg = game_shot_on_player(g, b);
+            hurt += dmg;
+            if (dmg && au) audio_play_sfx(au, 0x15, 0.7f);
+        }
+        if (landed) {
             b->m.active = 0;
-            if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) continue;
-            const enemy_t *e = &g->w->enemies[b->shooter];
-            int32_t ps[4];
-            game_player_stats(g, ps);
-            /* Projectiles are dodged with the magical evasion. */
-            if (!e->has_es || !sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION]))
-                continue;
-            hurt += sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], 0);
-            if (au) audio_play_sfx(au, 0x15, 0.7f);
+            if (b->impact_asset >= 0) world_new_fx(g->w, b->impact_asset, x, y);
         }
     }
     return hurt;
+}
+
+/* ---- casting ---- */
+
+/* Starts `spell` from (x, y) at (tx, ty). attack and hit are the cast's
+ * own power and hit rate. Returns 0 if something was spawned. */
+static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spell,
+                     int32_t attack, int32_t hit, int32_t x, int32_t y, int32_t tx, int32_t ty,
+                     int dir, const char *gamedir) {
+    const sf_spell_look *look = sf_spell_look_of(spell);
+    sf_world *w = g->w;
+    int flash = look->flash >= 0 ? get_opt_asset(w, gamedir, look->flash) : -1;
+    int impact = look->impact >= 0 ? get_opt_asset(w, gamedir, look->impact) : -1;
+    if (flash >= 0) world_new_fx(w, flash, x, y);
+    missile_t *b = NULL;
+    switch (look->shape) {
+    case SF_SPELL_SHOT: {
+        int mis = get_opt_asset(w, gamedir, look->missile);
+        b = world_new_missile(w);
+        if (!b) return -1;
+        /* The engine starts the missile 180 ahead of the caster. */
+        int64_t dx = (int64_t)tx - x, dy = (int64_t)ty - y;
+        uint32_t len = sf_isqrt64((uint64_t)(dx * dx + dy * dy));
+        int32_t sx = x, sy = y;
+        if (len > 180) { sx = x + (int32_t)(dx * 180 / len); sy = y + (int32_t)(dy * 180 / len); }
+        int32_t speed = from_player ? 200 : look->speed;
+        if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_RANGE) != 0) return -1;
+        b->kind = MS_SHOT;
+        b->asset = mis;
+        b->impact_asset = impact;
+        break;
+    }
+    case SF_SPELL_STRIKE:
+    case SF_SPELL_BURST: {
+        int32_t fx = look->shape == SF_SPELL_BURST ? x : tx;
+        int32_t fy = look->shape == SF_SPELL_BURST ? y : ty;
+        b = world_new_fx(w, impact, fx, fy);
+        if (!b) return -1;
+        b->strike_in = b->life / 3; /* guess: the blow lands a third of the way in */
+        break;
+    }
+    default:
+        return -1;
+    }
+    b->from_player = from_player;
+    b->shooter = shooter;
+    b->slot = slot;
+    b->spell = spell;
+    b->attack = attack;
+    b->hit = hit;
+    if (look->half > 0) b->half = look->half;
+    return 0;
+}
+
+/* A learned spell OpenSF knows how to cast. */
+static int game_spell_ok(const sf_game *g, int spell) {
+    return spell >= 0 && spell < SF_PSTAT_NSPELLS && g->ps.spell_flags[spell] != 0 &&
+           sf_spell_look_of(spell)->shape != SF_SPELL_NONE;
+}
+
+/* The spell a right click casts at first: the first usable quick slot,
+ * else the first usable spell learned. -1 if none. */
+static int game_first_spell(const sf_game *g) {
+    for (int i = 0; i < SF_PSTAT_NQUICK; i++)
+        if (game_spell_ok(g, g->ps.quick[i])) return g->ps.quick[i];
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++)
+        if (game_spell_ok(g, i)) return i;
+    return -1;
+}
+
+/* MP the spell costs now; -1 if it cannot be cast at all. */
+static int game_spell_cost(const sf_game *g, int spell, int *level) {
+    if (!game_spell_ok(g, spell)) return -1;
+    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[spell], 0);
+    sf_spell_params sp;
+    sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, lv, &sp);
+    if (level) *level = lv;
+    return sp.mp > 0 ? sp.mp : 1;
+}
+
+/* The player's cast lands: MP spent, the spell spawned (or the heal
+ * applied to *hp, up to max_hp), the spell's own experience counted.
+ * Returns 1 if it went off. */
+static int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
+                            int *hp, int max_hp) {
+    int lv = 1, cost = game_spell_cost(g, spell, &lv);
+    if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    sf_spell_params sp;
+    sf_spell_params_get(tbd, spell, lv, &sp);
+    const sf_spell_look *look = sf_spell_look_of(spell);
+    if (look->shape == SF_SPELL_SELF) { /* Heal (guess: the power is a percentage) */
+        *hp += max_hp * (sp.power > 0 ? sp.power : 10) / 100 + 1;
+        if (*hp > max_hp) *hp = max_hp;
+    } else if (game_cast(g, 1, -1, 0, spell, sp.power + g->eff[SF_PS_M_ATTACK],
+                         sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir, g->gamedir) != 0) {
+        return 0;
+    }
+    g->eff[SF_PS_MP] -= cost;
+    if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell);
+    return 1;
+}
+
+/* An enemy's spell slot fires at the player. */
+static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    int spell = e->es.spell_id[e->slot];
+    sf_spell_params sp;
+    sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, e->es.spell_level[e->slot], &sp);
+    game_cast(g, 0, (int)(e - g->w->enemies), e->slot, spell, e->es.m_attack[e->slot],
+              sp.hit + e->es.m_hit[e->slot], e->x, e->y, px, py, e->dir, g->gamedir);
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
@@ -3509,7 +3754,15 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     cut.w = ox + 81 + (pmax_hp > 0 && php > 0 ? 206 * php / pmax_hp : 0);
     if (cut.w > s->w) cut.w = s->w;
     hud_pattern(&cut, &ib->hud, 0, ox + 81, oy + 13);
-    hud_pattern(s, &ib->hud, 3, ox + 106, oy + 40); /* no spells yet: MP stays full */
+    cut = *s;
+    if (inv->eff && inv->eff[SF_PS_MP_MAX] > 0 && ib->hud.npatterns > 3) {
+        const int32_t *r = ib->hud.patterns[3].rect;
+        int32_t mp = inv->eff[SF_PS_MP] < 0 ? 0 : inv->eff[SF_PS_MP];
+        if (mp > inv->eff[SF_PS_MP_MAX]) mp = inv->eff[SF_PS_MP_MAX];
+        cut.w = ox + 106 + (int)((int64_t)(r[2] - r[0]) * mp / inv->eff[SF_PS_MP_MAX]);
+        if (cut.w > s->w) cut.w = s->w;
+    }
+    hud_pattern(&cut, &ib->hud, 3, ox + 106, oy + 40);
     hud_pattern(s, &ib->hud, 15, ox + 515, oy - 19); /* EXP, over the MENU tab */
     cut = *s;
     cut.w = ox + 530 + 109 * (inv->exp_pm < 0 ? 0 : inv->exp_pm > 1000 ? 1000 : inv->exp_pm) / 1000;
@@ -3630,14 +3883,16 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
-        if (!b->m.active || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
+        if (!missile_live(b) || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
         const char_assets *ca = &w->opt_cache[b->asset];
         if (ca->caf.nanims < 1) continue;
         /* Bolts have a chart per facing; stones and balls one shared chart. */
-        int dir = ca->caf.anims[0].charts[b->m.dir].frames > 0 ? b->m.dir : 8;
+        int mdir = b->kind == MS_SHOT ? b->m.dir : 0;
+        int dir = b->kind == MS_SHOT && ca->caf.anims[0].charts[mdir].frames > 0 ? mdir : 8;
         int len = caf_len(&ca->caf, 0, dir);
         actors[nactors++] = (sf_actor){
-            .x = sf_missile_x(&b->m), .y = sf_missile_y(&b->m),
+            .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
+            .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
             .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
@@ -4004,7 +4259,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
     int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
-    int crop_bolt = 0;
+    int crop_bolt = 0, arg_spawn = -1, crop_cast = -2;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -4038,6 +4293,10 @@ int main(int argc, char **argv) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-cast") && i + 1 < argc) {
+            crop_cast = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--spawn") && i + 1 < argc) {
+            arg_spawn = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-bolt") && i + 1 < argc) {
             crop_bolt = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sim") && i + 1 < argc) {
@@ -4087,6 +4346,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!target) target = "00000001";
+    if (arg_spawn >= 0) start_spawn = arg_spawn;
 
     sf_cfg cfg;
     sf_cfg_defaults(&cfg);
@@ -4131,6 +4391,7 @@ int main(int argc, char **argv) {
     game.dlg = &dlg;
     game.i18n = &i18n;
     game.rng = &rng;
+    game.gamedir = gamedir;
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
     /* Without a save: a new male character, as the engine creates one. */
@@ -4276,11 +4537,11 @@ int main(int argc, char **argv) {
                 blows[j] += was && !hit && e->hit_done;
             }
             for (int j = 0; j < MAX_MISSILES; j++)
-                shots += world.missiles[j].m.active && world.missiles[j].anim_t == 0.0f;
+                shots += missile_live(&world.missiles[j]) && world.missiles[j].anim_t == 0.0f;
         }
         fprintf(stderr, "sim missiles: %d launched, %d damage to the player\n", shots, shot_hurt);
         for (int j = 0; j < MAX_MISSILES; j++)
-            if (world.missiles[j].m.active)
+            if (world.missiles[j].kind == MS_SHOT && world.missiles[j].m.active)
                 fprintf(stderr, "sim missile in flight at %d,%d facing %d\n",
                         (int)sf_missile_x(&world.missiles[j].m), (int)sf_missile_y(&world.missiles[j].m),
                         world.missiles[j].m.dir);
@@ -4320,6 +4581,47 @@ int main(int argc, char **argv) {
         game.px = px;
         game.py = py;
     }
+    /* Headless check of casting: spell N (-1 = the first usable one) at the
+     * nearest enemy, 500 away, until MP runs out or it dies. */
+    if (crop_mode && crop_cast >= -1) {
+        game_player_stats(&game, NULL);
+        game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
+        int spell = crop_cast >= 0 ? crop_cast : game_first_spell(&game);
+        int best = -1;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const enemy_t *e = &world.enemies[i];
+            if (e->active && e->state != ST_DEAD &&
+                (best < 0 || llabs((long long)e->x - px) + llabs((long long)e->y - py) <
+                             llabs((long long)world.enemies[best].x - px) +
+                             llabs((long long)world.enemies[best].y - py)))
+                best = i;
+        }
+        fprintf(stderr, "cast: spell %d (%s) ok=%d cost=%d mp=%d/%d\n", spell,
+                sf_spell_name(items.has_tbd ? &items.tbd : NULL, spell) ? sf_spell_name(&items.tbd, spell) : "?",
+                game_spell_ok(&game, spell), game_spell_cost(&game, spell, NULL),
+                (int)game.eff[SF_PS_MP], (int)game.eff[SF_PS_MP_MAX]);
+        for (int i = 0; i < SF_PSTAT_NSPELLS; i++)
+            if (game.ps.spell_flags[i])
+                fprintf(stderr, "  knows %d %s lv %d\n", i, sf_spell_name(&items.tbd, i) ? sf_spell_name(&items.tbd, i) : "?",
+                        (int)game.ps.spell_level[i]);
+        if (best >= 0) {
+            enemy_t *e = &world.enemies[best];
+            game.px = e->x - 500;
+            game.py = e->y;
+            int hp0 = e->hp, casts = 0, k = 0, hp = 50;
+            while (e->state != ST_DEAD && casts < 40 &&
+                   game_player_cast(&game, spell, e->x, e->y, 2, &hp, 100)) {
+                casts++;
+                for (int t = 0; t < 60; t++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
+                if (e->state == ST_HIT) e->state = ST_IDLE;
+            }
+            fprintf(stderr, "cast %s: hp %d -> %d after %d casts, mp left %d, %d killed, magic kills %d\n",
+                    e->name, hp0, e->hp, casts, (int)game.eff[SF_PS_MP], k,
+                    (int)game.ps.stats[SF_PS_KILLS_MAGIC]);
+        }
+        game.px = px;
+        game.py = py;
+    }
     static sf_audio au_off; /* no device: inventory ops run silent */
     for (int i = 0, n = 0; crop_mode && i < MAX_ENEMIES && n < crop_fight; i++) {
         /* Headless check of the combat rules: trade blows until it drops. */
@@ -4327,7 +4629,9 @@ int main(int argc, char **argv) {
         if (!e->active || e->state == ST_DEAD) continue;
         int swings = 0, taken = 0;
         while (e->hp > 0 && swings < 10000) {
-            e->hp -= game_hit_enemy(&game, e);
+            int dmg = game_hit_enemy(&game, e);
+            e->dealt += dmg < e->hp ? dmg : e->hp;
+            e->hp -= dmg;
             taken += game_enemy_hits(&game, e, 0);
             swings++;
         }
@@ -4371,6 +4675,10 @@ int main(int argc, char **argv) {
     (void)save_hp_max;
     game_player_stats(&game, NULL);
     if (game.eff[SF_PS_HP_MAX] > 0) php = pmax_hp = game.eff[SF_PS_HP_MAX];
+    game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* a load resumes at full MP */
+    int sel_spell = game_first_spell(&game); /* what a right click casts */
+    int32_t cast_tx = 0, cast_ty = 0;
+    float spell_note_t = 0.0f;               /* the selected spell's name shows this long */
     inv.eff = game.eff;
     if (!inv.hero[0]) snprintf(inv.hero, sizeof inv.hero, "Player");
     inv.sheet_open = crop_sheet;
@@ -4554,6 +4862,14 @@ int main(int argc, char **argv) {
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
                 if (key == SDLK_M && !ev.key.repeat) audio_toggle_mute(&au);
                 if (key == SDLK_F5 && !ev.key.repeat) want_save = 1;
+                /* F1..F4, F6..F9: the eight spell quick slots. */
+                static const SDL_Keycode QUICK_KEYS[SF_PSTAT_NQUICK] = {
+                    SDLK_F1, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F6, SDLK_F7, SDLK_F8, SDLK_F9 };
+                for (int q = 0; q < SF_PSTAT_NQUICK && !ev.key.repeat; q++)
+                    if (key == QUICK_KEYS[q] && game_spell_ok(&game, game.ps.quick[q])) {
+                        sel_spell = game.ps.quick[q];
+                        spell_note_t = 2.0f;
+                    }
                 if (key == SDLK_MINUS) audio_set_bgm_vol(&au, au.bgm_vol - 0.05f);
                 if (key == SDLK_EQUALS) audio_set_bgm_vol(&au, au.bgm_vol + 0.05f);
 
@@ -4739,6 +5055,27 @@ int main(int argc, char **argv) {
                             repath_cd = 0.1f;
                         }
                     }
+                } else if (ev.button.button == SDL_BUTTON_RIGHT && panim != P_ANIM_ATK &&
+                           panim != P_ANIM_CAST && sel_spell >= 0) {
+                    /* The selected spell, at the enemy under the cursor or the ground. */
+                    int cost = game_spell_cost(&game, sel_spell, NULL);
+                    find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
+                    cast_tx = gx;
+                    cast_ty = gy;
+                    if (hover_kind == 1 && hover_idx >= 0) {
+                        cast_tx = world.enemies[hover_idx].x;
+                        cast_ty = world.enemies[hover_idx].y;
+                    }
+                    if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
+                        audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
+                    } else {
+                        if (cast_tx != px || cast_ty != py)
+                            pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
+                        panim = P_ANIM_CAST;
+                        panim_t = 0.0f;
+                        patk_hit = 0;
+                        path_n = path_i = 0;
+                    }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && panim != P_ANIM_ATK) {
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                     panim = P_ANIM_ATK;
@@ -4879,7 +5216,20 @@ int main(int argc, char **argv) {
                     (ks[SDL_SCANCODE_UP]    || ks[SDL_SCANCODE_W]);
         }
 
-        if (panim == P_ANIM_ATK) {
+        if (panim == P_ANIM_CAST) {
+            int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
+            panim_t += 24.0f * dt;
+            /* Guess: the spell leaves at the middle (the engine reads a cell flag). */
+            if (!patk_hit && panim_t >= cast_len / 2.0f) {
+                patk_hit = 1;
+                if (game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir, &php, pmax_hp))
+                    audio_play_sfx(&au, 0x16, 0.6f);
+            }
+            if ((int)panim_t >= cast_len) {
+                panim = P_ANIM_IDLE;
+                panim_t = 0.0f;
+            }
+        } else if (panim == P_ANIM_ATK) {
             int atk_len = caf_len(&pl.caf, P_ANIM_ATK, pdir);
             panim_t += 24.0f * dt;
             if (!patk_hit && panim_t >= 5.0f) {
@@ -5005,6 +5355,7 @@ int main(int argc, char **argv) {
         if (game.level_up) { /* a new level refills HP */
             game.level_up = 0;
             php = pmax_hp;
+            game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
             audio_play_sfx(&au, 0x38, 0.8f);
         }
         if (game.heal_pending) {
@@ -5039,6 +5390,7 @@ int main(int argc, char **argv) {
         if (regen_t >= 1.5f && !dead) {
             regen_t = 0.0f;
             if (php < pmax_hp) php++;
+            if (game.eff[SF_PS_MP] < game.eff[SF_PS_MP_MAX]) game.eff[SF_PS_MP]++;
         }
 
         for (int i = 0; i < MAX_NPCS; i++)
@@ -5195,6 +5547,14 @@ int main(int argc, char **argv) {
             fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
             draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 14, t1, 0xFFE05050u);
             draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
+        }
+        if (spell_note_t > 0.0f && sel_spell >= 0) {
+            spell_note_t -= dt;
+            const char *nm = sf_spell_name(items.has_tbd ? &items.tbd : NULL, sel_spell);
+            char msg[160];
+            snprintf(msg, sizeof msg, "%s", nm ? nm : "?");
+            fill_rect(&s, 0, 30, SCREEN_W, 16, 0xFF101018u);
+            draw_text(&s, (SCREEN_W - text_px_width(msg)) / 2, 34, msg, 0xFF90B0F0u);
         }
         if (saved_t > 0.0f) {
             char msg[1100];

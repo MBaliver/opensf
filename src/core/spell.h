@@ -1,0 +1,70 @@
+/* Spells: their per-level numbers in Table.Tbd and how each one is shown.
+ *
+ * Table.Tbd holds one row per spell (22) and one column per spell level
+ * (30) in several tables; the engine reads them with the spell's cast level:
+ *   table 17  power: added to the caster's magic attack (players only)
+ *   table 18  hit rate: added to the caster's magic hit
+ *   table 16  MP cost
+ *   table 35  a value handed to the missile (91..111; meaning unknown)
+ *   table 21  a 0/1 switch that turns on at higher levels (unknown)
+ *   table 19  one value per spell, column 0 (unknown; 0..7)
+ * The names are the first line of tables 600 + spell.
+ *
+ * The look (what Character/OPTION graphics a cast spawns, how fast its
+ * missile flies) comes from the engine's code, see docs/formats.md. */
+#ifndef SF_SPELL_H
+#define SF_SPELL_H
+
+#include <stdint.h>
+
+#include "tbd.h"
+
+enum {
+    SF_SPELL_COUNT = 22,
+    SF_SPELL_LEVELS = 30,
+
+    SF_SPELL_FIRE_BALL = 1,
+    SF_SPELL_ICE_BOLT = 2,
+    SF_SPELL_PLASMA = 3,
+    SF_SPELL_HELL_FIRE = 4,
+    SF_SPELL_ICE_BLAST = 5,
+    SF_SPELL_HEAL = 6,
+    SF_SPELL_EARTH_SPEARS = 10,
+    SF_SPELL_FLAME_STRIKE = 11,
+    SF_SPELL_LIGHTNING_STORM = 13,
+};
+
+typedef struct {
+    int32_t power;  /* table 17 */
+    int32_t hit;    /* table 18 */
+    int32_t mp;     /* table 16 */
+} sf_spell_params;
+
+/* Numbers of `spell` at cast level `level` (1..30, clamped). Missing tables
+ * or rows give zeros. Returns 0, or -1 for a spell out of range. */
+int sf_spell_params_get(const sf_tbd *tbd, int spell, int level, sf_spell_params *out);
+
+/* English name (table 600 + spell, line 0), or NULL. */
+const char *sf_spell_name(const sf_tbd *tbd, int spell);
+
+typedef enum {
+    SF_SPELL_NONE,   /* not implemented: cannot be cast */
+    SF_SPELL_SHOT,   /* a missile flies from the caster to the target */
+    SF_SPELL_STRIKE, /* lands on the target's spot after a short delay */
+    SF_SPELL_BURST,  /* around the caster */
+    SF_SPELL_SELF,   /* on the caster (heal) */
+} sf_spell_shape;
+
+typedef struct {
+    sf_spell_shape shape;
+    int32_t flash;    /* Character/OPTION id played on the caster, -1 = none */
+    int32_t missile;  /* OPTION id of the missile (SHOT), -1 = none */
+    int32_t impact;   /* OPTION id played where it lands, -1 = none */
+    int32_t speed;    /* missile units per tick: the enemies' cast (players: 200) */
+    int32_t half;     /* half side of the missile box, or the strike's radius */
+} sf_spell_look;
+
+/* How a spell looks; shape SF_SPELL_NONE for those OpenSF does not cast. */
+const sf_spell_look *sf_spell_look_of(int spell);
+
+#endif
