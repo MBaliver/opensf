@@ -816,6 +816,8 @@ int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
 /* The miss text (effect 20012) over a body at (x, y). */
 void game_miss_fx(sf_game *g, int32_t x, int32_t y);
+/* --test-shield: the player's hurt routine against each damage kind with the shields on. */
+void game_shield_test(sf_game *g);
 /* Animation frames per 30 Hz tick: a swing at the attack speed step (the top
  * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
 float game_swing_rate(const sf_game *g);

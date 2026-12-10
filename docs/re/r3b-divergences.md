@@ -20,7 +20,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   20012; docs/formats.md:1439 still says "not drawn yet".
 * Impact: high on screen (every miss, both ways), none on the numbers.
 
-## 2. Energy Shield and Magic Shield apply to the wrong hits, and an absorbed hit skips the rest of the hurt routine (0x443cb0)
+## 2. DONE 2026-12-10: Energy Shield and Magic Shield apply to the wrong hits, and an absorbed hit skips the rest of the hurt routine (0x443cb0)
+
+**Done** (docs/formats.md, "Energy Shield, Magic Shield and Counter Burst"). Corrections to the entry: `0x44f6f0(0x12, 0)` is the spell-use counter (spell exp), not a cancel, so a Magic Shield is never cancelled by a big hit; and the "all five buffs off at MP 0" is **right** (the player's own tick does it, `0x443xxx` and the end of the tick function): only `game_buff_mp` calling it from the hurt routine was wrong, now each shield is switched off alone there. Also fixed: the Energy Shield's defense percentage and the x 1.2 timer apply to arrows and traps too (kind != 3).
 
 * Original [7]: the damage kind decides. Kind 3 (a spell) goes through the Magic Shield
   (`D = (100 - T17) * D / 100`, min 1, spell cancelled if D > 19). Every other kind

@@ -1870,6 +1870,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
                               const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
+static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
 static void game_runs_tick(sf_game *g);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
@@ -1915,16 +1916,28 @@ int game_cast_hold(const sf_game *g, int spell) {
     return hold > 0 ? hold : 1;
 }
 
-/* MP spent by a shield at work; everything kept on drops at 0. */
-static void game_buff_mp(sf_game *g, int32_t cost) {
+/* MP spent by a shield at work (0x443cb0): the shield that ran dry goes off, and only it. */
+static void game_shield_cost(sf_game *g, int32_t cost, int *buff) {
     g->eff[SF_PS_MP] -= cost;
-    if (g->eff[SF_PS_MP] <= 0) {
+    if (g->eff[SF_PS_MP] < 1) {
         g->eff[SF_PS_MP] = 0;
-        g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+        *buff = 0;
     }
 }
 
-/* The player's physical defense against a blow: Energy Shield scales it by
+/* Nothing stays on without MP: at MP 0 the player's own tick switches off Berserker, Moon and
+ * the Energy Shield, and (0x443xxx) the Magic Shield and Counter Burst. */
+static void game_buffs_dry(sf_game *g) {
+    g->eff[SF_PS_MP] = 0;
+    g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+}
+
+/* A clip played at the player. */
+static void game_player_sfx(sf_game *g, int clip) {
+    if (g->au) audio_play_sfx_at(g->au, clip, 0.7f, g->px, g->py, g->px, g->py, 0);
+}
+
+/* The player's physical defense against any non-spell hit (blow, arrow, trap jet): Energy Shield scales it by
  * its T17 percentage (the engine's own rule). */
 static int32_t game_blow_def(const sf_game *g, int32_t def) {
     if (g->power_ticks) def = def * 12 / 10; /* Increased-Power Mode */
@@ -1955,40 +1968,30 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
     if (mark == SF_MARK_CHILL) game_chill(g, 1, g->px, g->py, st.time);
 }
 
+/* The player is hurt (0x443cb0), in the engine's order: the Magic Shield (damage kind 3 only),
+ * the Energy Shield (every other kind: blows, arrows, trap jets; the whole hit comes off MP and
+ * none off HP), the wear rolls, Counter Burst and the equipment reflect (only if HP is still
+ * above 0 afterwards), then the stagger roll with the damage as it was before the Energy
+ * Shield. `melee`: the attack's word 0x26, an enemy's blow, the only one Counter Burst answers.
+ * Returns the HP the hit takes. */
 static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
                               const sf_stagger_attack *a, int elem_level) {
     if (dmg <= 0) return dmg;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
-    if (melee && e && e->has_es && e->state != ST_DEAD) { /* Counter Burst & SF_OPT_REFLECT */
-        int32_t r_chance = 0, r_pct = 0;
-        sf_pstat_reflect(g->eq, &r_chance, &r_pct);
-        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
-        if (ref_pct != 0 || g->buff_counter) {
-            if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
-            int back = (int)((int64_t)dmg * ref_pct / 100);
-            if (e->es.rank == 100) back /= 2;
-            if (back < 1) back = 1;
-            double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-            sf_stagger_attack ref;
-            sf_stagger_attack_plain(&ref);
-            ref.chance = 0;
-            ref.time = 0;
-            game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
-            if (g->buff_counter) {
-                if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
-                game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)));
-            }
-        }
-    }
-    if (melee && g->buff_eshield && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
-        game_buff_mp(g, dmg);
-        return 0;
-    }
-    if (!melee && g->buff_mshield) { /* Magic Shield */
+    int magic = g->hit_magic; /* the attack's kind (word 1) is 3 */
+    if (magic && g->buff_mshield) { /* Magic Shield: spells only */
         dmg = dmg * (100 - spell_tbl(g, 17, 18, g->buff_mshield)) / 100;
         if (dmg < 1) dmg = 1;
         else if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_MAGIC_SHIELD);
-        game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 18, g->buff_mshield)));
+        game_fx_at(g, 21029, g->px, g->py);
+        game_player_sfx(g, 0x3c);
+        game_shield_cost(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 18, g->buff_mshield)), &g->buff_mshield);
+    }
+    int hp_dmg = dmg;
+    if (g->buff_eshield && !magic && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
+        g->eff[SF_PS_MP] -= dmg;
+        if (g->eff[SF_PS_MP] < 0) g->eff[SF_PS_MP] = 0;
+        hp_dmg = 0;
     }
     static const struct { int slot, chance; } WEAR[] = {
         { SF_EQUIP_HEAD, 20 }, { SF_EQUIP_BODY, 30 }, { SF_EQUIP_SHIELD, 30 }, { SF_EQUIP_FEET, 20 },
@@ -2006,8 +2009,44 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
     }
+    /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
+     * save item counts: the engine has used it by then). The HP of other blows of this tick
+     * is not subtracted yet (guess). */
+    int alive = !g->php || *g->php - hp_dmg > 0 || game_find_special(g, SF_REVIVE_ITEM_ID) >= 0;
+    if (alive && melee) {
+        int32_t r_chance = 0, r_pct = 0;
+        sf_pstat_reflect(g->eq, &r_chance, &r_pct);
+        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
+        if (ref_pct != 0 || g->buff_counter) {
+            if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
+            if (e && e->has_es) { /* the attacker is an enemy */
+                if (e->state != ST_DEAD) { /* ... with HP: the reflected blow */
+                    int back = (int)((int64_t)dmg * ref_pct / 100);
+                    if (e->es.rank == 100) back /= 2;
+                    if (back < 1) back = 1;
+                    double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+                    sf_stagger_attack ref;
+                    sf_stagger_attack_plain(&ref);
+                    ref.chance = 0;
+                    ref.time = 0;
+                    game_weapon_fx_id(g, e, 20015 + (int32_t)(sf_rng_next(&g->crng) % 3u)); /* word 0x22 */
+                    game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
+                }
+                game_player_sfx(g, 0x3c);
+                if (!g->buff_counter) { /* the equipment's: a spray toward the attacker */
+                    game_effect(g, 20014, g->px, g->py,
+                                sf_world_dir8((int32_t)(e->x - g->px), (int32_t)(e->y - g->py)));
+                } else {
+                    if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
+                    game_fx_at(g, 21030, g->px, g->py);
+                    game_shield_cost(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)),
+                                     &g->buff_counter);
+                }
+            }
+        }
+    }
     game_player_flinch(g, dmg, a, elem_level);
-    return dmg;
+    return hp_dmg;
 }
 
 /* An enemy strikes the player. Returns the damage, 0 on a miss. */
@@ -2504,6 +2543,10 @@ static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon
     if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
 }
 
+static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id) {
+    game_weapon_fx(g, e, id, -1);
+}
+
 /* A blow whose attack has word 0x48 set (the player's weapon blows and bolts, the companion's blow
  * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
  * (0x5213 + rand % 2), on the body (0x459690). */
@@ -2892,7 +2935,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.time = b->trap_time;
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
-                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, game_blow_def(g, ps[1]), 0);
         return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
@@ -2929,7 +2972,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.hold = e->es.hold[b->slot] != 0;
     }
     int elv = game_elem_vs(g, e, 1);
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], elv),
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
                               0, NULL, &a, elv);
 }
 
@@ -3084,7 +3127,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     if (g->mine_cooldown > 0) g->mine_cooldown--;
     if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
                                   g->buff_counter))
-        game_buff_mp(g, 0); /* nothing stays on without MP */
+        game_buffs_dry(g); /* nothing stays on without MP */
     /* Equipment % HP/MP regen, special items 98000003/98000004 (+5% each),
      * and Moon/Berserker MP drain: every 3rd tick with fractional accumulators. */
     if (++g->drain_tick % 3 == 0) {
@@ -3104,7 +3147,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                                                mp_pct, &g->mp_drain_acc, 0);
         if (g->eff[SF_PS_MP] <= 0 &&
             (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield || g->buff_counter)) {
-            game_buff_mp(g, 0);
+            game_buffs_dry(g);
             if (moon && !g->buff_moon && g->partner.active) partner_stats(g);
         }
     }
@@ -3365,7 +3408,7 @@ static int32_t effect_folder(int32_t id) {
         { 20000, 10000011 }, { 20001, 10000001 }, { 20005, 11000003 }, { 20006, 11000004 },
         { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
         { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
-        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 }, { 21001, 11000001 },
+        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 }, { 21001, 11000001 }, { 21029, 11000241 }, { 21030, 11000251 }, /* Magic Shield, Counter Burst flashes */
         { 21002, 11000002 }, { 21003, 11000009 }, { 21013, 11000026 }, { 21019, 11000050 },
         { 21021, 11000080 }, { 21022, 11000081 }, /* Dread Deathscythe's blade on a body */
         { 21023, 11000090 }, { 21024, 11000200 }, { 21025, 11000100 },
@@ -5203,3 +5246,66 @@ void game_script_stop(sf_game *g) {
     g->w->nlabels = 0;
 }
 
+
+/* Test hook (--test-shield): the player's hurt routine against each damage kind with the shields
+ * on, one line a case (0x443cb0): which of HP, MP, the buffs, the equipment and the attacker
+ * moved. The first live enemy with stats is the attacker. */
+void game_shield_test(sf_game *g) {
+    enemy_t *e = NULL;
+    for (int i = 0; i < MAX_ENEMIES && !e; i++)
+        if (g->w->enemies[i].active && g->w->enemies[i].has_es && g->w->enemies[i].state != ST_DEAD)
+            e = &g->w->enemies[i];
+    if (!e) {
+        fprintf(stderr, "shield-test: no enemy with stats\n");
+        return;
+    }
+    static const struct { const char *name; int e, m, c, magic, melee, mp, hp, dmg; } cases[] = {
+        { "energy shield, blow",           1, 0, 0, 0, 1, 100, 100, 30 },
+        { "energy shield, arrow or trap",  1, 0, 0, 0, 0, 100, 100, 30 },
+        { "energy shield, MP short",       1, 0, 0, 0, 1,  10, 100, 30 },
+        { "energy shield, spell",          1, 0, 0, 1, 0, 100, 100, 30 },
+        { "magic shield, spell",           0, 1, 0, 1, 0, 100, 100, 50 },
+        { "magic shield, arrow",           0, 1, 0, 0, 0, 100, 100, 50 },
+        { "magic shield, MP short",        0, 1, 0, 1, 0,   1, 100, 50 },
+        { "counter burst, HP high",        0, 0, 1, 0, 1, 100, 100, 50 },
+        { "counter burst, fatal blow",     0, 0, 1, 0, 1, 100,   5, 50 },
+        { "all three, MP short",           1, 1, 1, 1, 1,   1, 100, 50 },
+    };
+    int hp = 100;
+    int *old_hp = g->php;
+    g->php = &hp;
+    int32_t hmax = g->eff[SF_PS_HP_MAX], mmax = g->eff[SF_PS_MP_MAX];
+    for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        hp = cases[k].hp;
+        g->eff[SF_PS_HP_MAX] = 100;
+        g->eff[SF_PS_MP_MAX] = 200;
+        g->eff[SF_PS_MP] = cases[k].mp;
+        g->buff_eshield = cases[k].e;
+        g->buff_mshield = cases[k].m;
+        g->buff_counter = cases[k].c;
+        g->hit_magic = cases[k].magic;
+        g->hurt_new = 0;
+        int ehp = e->hp;
+        actor_state saved = e->state;
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        a.chance = 100;
+        a.time = 10;
+        int dur0 = 0, dur1 = 0;
+        for (int s = 0; s < SF_EQUIP_ACCESSORY; s++) dur0 += g->inv->eq[s] ? g->inv->eq_st[s].durability : 0;
+        int took = game_player_struck(g, cases[k].dmg, cases[k].melee, cases[k].melee ? e : NULL, &a, 0);
+        for (int s = 0; s < SF_EQUIP_ACCESSORY; s++) dur1 += g->inv->eq[s] ? g->inv->eq_st[s].durability : 0;
+        fprintf(stderr, "shield-test %-30s hit %2d -> HP loss %2d, MP %3d -> %3d, buffs e%d m%d c%d, "
+                "stagger %d, wear %d, attacker HP %d -> %d\n",
+                cases[k].name, cases[k].dmg, took, cases[k].mp, (int)g->eff[SF_PS_MP], g->buff_eshield,
+                g->buff_mshield, g->buff_counter, g->hurt_new, dur0 - dur1, ehp, e->hp);
+        e->hp = ehp;
+        e->state = saved;
+        g->hurt_new = 0;
+    }
+    g->php = old_hp;
+    g->eff[SF_PS_HP_MAX] = hmax;
+    g->eff[SF_PS_MP_MAX] = mmax;
+    g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+    g->hit_magic = 0;
+}
