@@ -2030,7 +2030,7 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
+        if (!e->active || e->state == ST_DEAD || e->hole) continue; /* a hole is picked through its scenery */
         int px, py;
         sf_obl_world_to_pixel(e->x, e->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
@@ -2052,14 +2052,20 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
     }
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
-        if (!so->active || !so->shown || (!so->name[0] && !so->usable)) continue;
+        /* A piece of scenery with Mct +0xec stands in for that enemy: the pick is on the
+         * scenery (a mean one), the click goes to the enemy (0x448aa0). */
+        int stand_in = so->link >= 0 && so->mean ? world_enemy_slot(w, so->link) : -1;
+        if (!so->active || !so->shown || (!so->name[0] && !so->usable && stand_in < 0)) continue;
         int px, py;
         sf_obl_world_to_pixel(so->x, so->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
         if (mx < sx - 32 - gr || mx > sx + 32 + gr || my < sy - 56 - gr || my > sy + 14 + gr)
             continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 20)) * (my - (sy - 20));
-        hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
+        if (stand_in >= 0)
+            hover_try(g_opt.prio[PK_OBJ], d2, 1, stand_in, &best_rank, &best_d2, out_kind, out_idx);
+        else
+            hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
     }
 }
 
@@ -2938,7 +2944,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
-        if (!e->active) continue;
+        if (!e->active || e->hole) continue; /* a bodiless enemy has nothing to draw */
         const char_assets *ca = &w->enemy_cache[e->asset_idx];
         int len = caf_len(&ca->caf, e->anim, e->dir);
         int fr = (int)e->anim_t;

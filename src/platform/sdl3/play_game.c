@@ -1122,6 +1122,13 @@ static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t
         if (!w->enemies[i].active) slot = i;
     if (slot < 0) return; /* OpenSF keeps MAX_ENEMIES at once */
     const sf_mct_char *src = &w->mct.enemies[mi];
+    if (sf_mct_char_bodiless(src)) {
+        world_place_hole(w, slot, mi);
+        w->enemies[slot].x = w->enemies[slot].home_x = x;
+        w->enemies[slot].y = w->enemies[slot].home_y = y;
+        if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0;
+        return;
+    }
     int ai = get_enemy_asset(w, g->gamedir, src->char_id);
     if (ai < 0) return;
     enemy_t *e = &w->enemies[slot];
@@ -1573,6 +1580,7 @@ void game_sync_objects(sf_game *g) {
             mean = so->f_mean;
             so->solid = so->f_exst;
         }
+        so->mean = mean;
         so->usable = mean && sf_scr_has_block(&g->vm, SF_SCS_ST_CHECK, ch);
         if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])
             sf_nav_block_rect(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
@@ -2183,7 +2191,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     /* Scenario enemies flinch only when the stagger roll says so; the stray
      * bats always do. */
     sf_stagger st = { 0, 0, 0, 0 };
-    if (!frozen) {
+    if (!frozen && !e->hole) { /* a bodiless enemy has no stagger to play */
         if (e->brain)
             st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, a, elem_level)
                          : (sf_stagger){ 0, 0, 0, 0 };
@@ -2235,6 +2243,29 @@ static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon
     int follow = 2 + (int)(e - g->w->enemies);
     if (spark > 0) game_body_fx(g, spark, -1, follow, e->x, e->y);
     if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
+}
+
+/* The slot of the live enemy whose Scenario.Mct id is `id`, -1 if none (dead, or not placed). */
+int world_enemy_slot(const sf_world *w, int32_t id) {
+    if (!w->has_mct) return -1;
+    int mi = sf_mct_enemy_find(&w->mct, id);
+    for (int i = 0; mi >= 0 && i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &w->enemies[i];
+        if (e->active && e->state != ST_DEAD && e->has_es && e->mct_idx == mi) return i;
+    }
+    return -1;
+}
+
+/* How far a point is from an enemy for a blow: from its feet, but a bodiless enemy is as
+ * big as its body box, so the distance is to the box's edge (guess: the engine tests the
+ * blow's box against the enemy's own judgement box). */
+double enemy_blow_dist(const enemy_t *e, double px, double py) {
+    double dx = (double)e->x - px, dy = (double)e->y - py;
+    if (!e->hole) return sqrt(dx * dx + dy * dy);
+    double x0 = (double)e->x + e->rect[0], x1 = (double)e->x + e->rect[2];
+    double y0 = (double)e->y + e->rect[1], y1 = (double)e->y + e->rect[3];
+    double cx = px < x0 ? x0 : px > x1 ? x1 : px, cy = py < y0 ? y0 : py > y1 ? y1 : py;
+    return sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
 }
 
 /* A melee blow: sparks 21000..21003 (0x435e60). */

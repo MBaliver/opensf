@@ -24,8 +24,10 @@ typedef struct {
     int32_t hidden;      /* raw[10]: 1 = floor layer (decals, plates), drawn under everything else */
     int32_t light;       /* raw[6]: light sprite punched into the darkness overlay, -1 = none */
     int32_t height;      /* tail[0] */
-    int32_t partner_use; /* tail[1]: the partner is sent to operate it (guess at the purpose) */
-    int32_t linked_enemy;/* tail[2]: clicking it targets enemy 14000000 + this, -1 = none */
+    int32_t partner_use; /* tail[1] = the engine's +0xe8: 1 = TAB + click sends the companion to
+                          * operate it (a lever; not a breakable, see docs/formats.md) */
+    int32_t linked_enemy;/* tail[2] = the engine's +0xec: clicking or striking it means enemy
+                          * 14000000 + this (a bodiless "Enemy Hole" stands behind it), -1 = none */
     int32_t blend;       /* tail[3]: extra screen-object status bits */
     int32_t opacity;     /* tail[4]: initial SETCHARTRANS value, 0..1000 */
     int32_t raw[11];     /* the eleven ints after the rect, as stored */
@@ -77,6 +79,16 @@ typedef struct {
     sf_mct_spawn *spawns;
     int32_t tail[3];
 } sf_mct;
+
+/* Enemies placed with no character model (char_id < 0, the "Enemy Hole"): bodiless
+ * enemies that are hit through their body box and never drawn or moved. */
+int sf_mct_char_bodiless(const sf_mct_char *c);
+/* Index in m->enemies of the enemy with Scenario.Mct id `id` (the number after 14000000
+ * in scripts), -1 if there is none. */
+int sf_mct_enemy_find(const sf_mct *m, int32_t id);
+/* The enemy a scenery object stands in for (its +0xec), as an index in m->enemies:
+ * -1 if the object is not linked or the enemy is not placed. */
+int sf_mct_obj_enemy(const sf_mct *m, const sf_mct_obj *o);
 
 /* Parses a Scenario.Mct buffer. Returns bytes consumed, or -1 on error. */
 int sf_mct_parse(sf_mct *m, const uint8_t *data, long len);

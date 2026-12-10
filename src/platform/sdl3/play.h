@@ -128,6 +128,8 @@ typedef struct {
     int asset_idx;
     int mct_idx;         /* index in Scenario.Mct's enemy list, -1 = not from the scenario */
     int has_es;          /* es holds its real stat block */
+    int hole;            /* bodiless (Mct char -1, the "Enemy Hole"): no sprite, never moves; hit through
+                          * its body box, and by clicks on the scenery that stands in for it */
     sf_enemy_stats es;
     int32_t dealt;       /* damage the player has dealt to it */
     const sf_aid_list *brain; /* Control.aid behaviour, NULL = the built-in fallback */
@@ -271,6 +273,9 @@ typedef struct {
     int32_t mct_id;      /* scripts target 10000000 + mct_id */
     int shown;           /* the object's SHOW flag */
     int usable;          /* clicking it runs a [CHECK] block */
+    int mean;            /* the object's MEAN flag: the mouse can pick it */
+    int32_t link;        /* Mct +0xec: it stands in for enemy 14000000 + link (-1 = none) */
+    int partner_use;     /* Mct +0xe8: TAB + click sends the companion to operate it */
     int solid;           /* the object's EXST flag: blocks walkability */
     int32_t trans;       /* SETCHARTRANS opacity, 0..1000 */
     int floor;           /* floor-layer object: drawn under everything else */
@@ -732,6 +737,10 @@ void audio_free(sf_audio *au);
 int load_char(const char *dir, const char *base, char_assets *out);
 void free_char(char_assets *a);
 int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
+/* Places the bodiless enemy `mi` (Mct index) in enemies[slot]. */
+int world_enemy_slot(const sf_world *w, int32_t id);
+double enemy_blow_dist(const enemy_t *e, double px, double py);
+void world_place_hole(sf_world *w, int slot, int mi);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 /* Plays effect id (20000+, the engine's numbering) once at (x, y). */
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
