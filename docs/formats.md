@@ -1200,6 +1200,37 @@ and past the last one (or for id 0) closes it. A marker bobs at
 (590 + 0/8/16, 440) while input is taken; the game draws it from a pattern
 set not identified yet, OpenSF draws a plain arrow.
 
+## The card game (`System/Game/Pattern/Card.Njp`; confirmed unless noted)
+
+`STARTCARDGAME` opens a blackjack table against the house (a second call
+while it is open only closes it), `GETCARDGAMERESULT v` stores the last
+outcome (0 draw, 1 the player won, 2 the house won; it is not reset when a
+new game starts) and `[ENDCARDGAME]` runs when the table closes. No script
+of the shipped game uses any of them, and no key opens the table.
+
+- **Deck:** 52 cards, none dealt twice. A card is suit·65536 + rank (ace 1
+  … king 13). A 53rd card (a joker that counts like an ace) exists in the
+  code, but every call leaves it out.
+- **Value:** faces count 10. Each ace counts 11 while the remaining aces still
+  fit as 1s; over 21 is a bust.
+- **Timing:** one step every 15 ticks. The deal goes house, player, house
+  face down, player (ticks 15/30/45/60). HIT adds a card and a bust ends the
+  game. STAND reveals the house, which draws until it reaches 17 or more.
+  Clicks count only on the player's turn and between card flights.
+- **Outcome:** shown for 200 ticks. The higher total wins (a bust counts
+  −1). On equal 21s, a two-card 21 beats a longer one.
+- **Card.Njp patterns:** 0–51 faces (suit·13 + rank − 1), 53 back, 54 shadow,
+  57 BLACKJACK, 58 BUST, 59/60 HIT/STAY, 61 WINNER, 62 LOSER, 66 the draw
+  label, 64 label backing, 65 the table (576×336, at 32,40).
+- **Layout (640×480):** house cards at (182 + 80i, 70), the player's at
+  (158 + 80i, 210). From the fifth card on, the hand spreads over 240 px.
+  The deck is 7 backs from x 562 to 502 at y 60. The buttons are at
+  (230, 338) and (336, 338), 98×32.
+- **OpenSF differences:** the world is held while the table is open (guess).
+  The deal, win and lose sounds (0x2C/0x40/0x41) and the two characters the
+  game animates beside the table are left out. `--crop-card TICKS HITS`
+  plays a hand headless.
+
 ## Still to map
 
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`

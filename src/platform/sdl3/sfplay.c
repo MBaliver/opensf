@@ -49,6 +49,7 @@
 #include "missile.h"
 #include "spell.h"
 #include "partner.h"
+#include "card.h"
 #include "aid.h"
 #include "nav.h"
 #include "obl.h"
@@ -439,6 +440,13 @@ typedef struct {
     int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
     float vis_acc;
     sf_upd vis_upd;
+    /* STARTCARDGAME: blackjack against the house, holding the world too.
+     * The fields follow the engine's: a 15-tick step per card. */
+    int card_on, card_t, card_dealt, card_fly, card_pending, card_house_done, card_stood;
+    int card_end, card_result, card_click, card_loaded;
+    float card_acc;
+    sf_card_table card;
+    sf_upd card_upd;
     const char *gamedir;      /* for effects loaded on first use */
 } sf_game;
 
@@ -2670,6 +2678,7 @@ static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_PLAYER_SEX:   return g->sex;
     case SF_SCR_Q_GOLD:         return g->gold;
     case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
+    case SF_SCR_Q_CARD_RESULT: return g->card_result;
     case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
@@ -2988,6 +2997,14 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
         g->vis_page = 0;
         g->vis_click = 0;
         g->vis_acc = 0.0f;
+        break;
+    case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */
+        if (g->card_on) { g->card_on = 0; break; }
+        memset(&g->card, 0, sizeof g->card);
+        g->card_on = 1;
+        g->card_t = g->card_dealt = g->card_fly = g->card_pending = 0;
+        g->card_house_done = g->card_stood = g->card_end = g->card_click = 0;
+        g->card_acc = 0.0f;
         break;
     case SF_SCS_OP_C_SETANGLETO: { /* character, character to face */
         int32_t x, y;
@@ -4297,6 +4314,153 @@ static void draw_visual(sf_surface *s, const sf_game *g) {
     }
 }
 
+/* Card.Njp places (640x480 screen): the house's row at y 70, the player's at
+ * y 210 shifted 24 px left; HIT and STAND under the table. */
+enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
+
+static void card_deal(sf_game *g, sf_card_hand *h, int down) {
+    *g->rng = *g->rng * 1664525u + 1013904223u;
+    sf_card_deal(&g->card, h, *g->rng >> 8, down);
+}
+
+/* One 33 ms tick of the table: the deal (house, player, house face down,
+ * player), the player's hits, then the house draws to 17; 200 ticks show the
+ * outcome before [ENDCARDGAME] runs. */
+static void game_card_tick(sf_game *g) {
+    if (!g->card_on) return;
+    int click = g->card_click;
+    g->card_click = 0;
+    if (g->card_end > 0) {
+        if (g->card_end == 200) g->card_result = sf_card_result(&g->card);
+        if (--g->card_end == 0) {
+            g->card_on = 0;
+            if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENDCARDGAME, -1);
+        }
+        return;
+    }
+    if (!g->card_dealt) {
+        int t = ++g->card_t;
+        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); }
+        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); }
+        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); }
+        if (t == 60) {
+            g->card_fly = 0;
+            card_deal(g, &g->card.player, 0);
+            g->card_dealt = 1;
+            g->card_t = 0;
+        }
+        return;
+    }
+    if (click && g->card_fly == 0 && g->card_t % 15 == 0) {
+        if (click == 1) {
+            g->card_pending = 1;
+            g->card_t++;
+        } else {
+            g->card_fly = 1;
+            g->card_stood = 1;
+            if (g->card_house_done) g->card_end = 200;
+            g->card_t = 1;
+            sf_card_reveal(&g->card.house);
+        }
+        return;
+    }
+    if (g->card_t % 15) g->card_t++;
+    if (g->card_t % 15 == 0 && g->card_fly == 1) { /* the house's turn */
+        sf_card_reveal(&g->card.house);
+        if (!g->card_pending) {
+            if (!g->card_house_done) {
+                int v = sf_card_value(&g->card.house);
+                if (v > 16) g->card_house_done = 1;
+                if (v == -1) {
+                    g->card_house_done = 1;
+                    g->card_end = 200;
+                } else if (g->card_house_done) {
+                    g->card_end = 200;
+                } else {
+                    g->card_pending = 1;
+                    g->card_t++;
+                }
+            }
+        } else if (!g->card_house_done) {
+            card_deal(g, &g->card.house, 0);
+            g->card_pending = 0;
+            g->card_t++;
+        }
+    }
+    if (g->card_t % 15 == 0 && g->card_fly == 0 && g->card_pending) { /* a hit */
+        card_deal(g, &g->card.player, 0);
+        g->card_t++;
+        if (sf_card_value(&g->card.player) == -1) {
+            g->card_stood = 1;
+            g->card_house_done = 1;
+            g->card_end = 200;
+            sf_card_reveal(&g->card.house);
+        }
+        g->card_pending = 0;
+    }
+}
+
+static void card_pat(sf_surface *s, const sf_upd *u, int idx, int x, int y, int alpha) {
+    if (idx < 0 || idx >= u->npatterns) return;
+    sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                          -1, alpha);
+}
+
+static void draw_card_game(sf_surface *s, sf_game *g) {
+    if (!g->card_on) return;
+    if (!g->card_loaded) {
+        char dir[1600], path[1800];
+        snprintf(dir, sizeof dir, "%s/System/Game/Pattern", g->gamedir ? g->gamedir : ".");
+        g->card_loaded = sf_path_ci(path, sizeof path, dir, "Card.Njp") &&
+                         sf_upd_load(&g->card_upd, path) == 0 ? 1 : -1;
+    }
+    if (g->card_loaded < 0) return;
+    const sf_upd *u = &g->card_upd;
+    int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
+    for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
+    card_pat(s, u, 55, ox + 80, oy + 120, 1000);
+    card_pat(s, u, 56, ox + 80, oy + 120, 500);
+    for (int row = 0; row < 2; row++) { /* 0 the house, 1 the player */
+        const sf_card_hand *h = row ? &g->card.player : &g->card.house;
+        int x0 = ox + 182 - 24 * row, y = oy + 70 + 140 * row;
+        for (int i = 0; i < h->n; i++) {
+            int x = h->n < 5 ? x0 + 80 * i
+                  : i == h->n - 1 ? x0 + 240 : x0 + i * (240 / (h->n - 1));
+            card_pat(s, u, 54, x - 3, y + 3, 500);
+            card_pat(s, u, sf_card_pattern(h->c[i]), x, y, 1000);
+        }
+    }
+    if (!g->card_stood) {
+        card_pat(s, u, 63, ox + CARD_HIT_X - 3, oy + CARD_BTN_Y + 3, 500);
+        card_pat(s, u, 59, ox + CARD_HIT_X, oy + CARD_BTN_Y, 1000);
+        card_pat(s, u, 63, ox + CARD_STAND_X - 3, oy + CARD_BTN_Y + 3, 500);
+        card_pat(s, u, 60, ox + CARD_STAND_X, oy + CARD_BTN_Y, 1000);
+    }
+    int k = g->card_t % 15; /* the next card on its way from the deck */
+    if (k && (!g->card_dealt || g->card_pending)) {
+        const sf_card_hand *h = g->card_fly ? &g->card.house : &g->card.player;
+        int tx = h->n + 1 < 5 ? (h->n + 1) * 80 + 78 + 24 * g->card_fly : 398 + 24 * g->card_fly;
+        int ty = g->card_fly ? 70 : 210;
+        int x = 492 + (tx - 492) * k / 15, y = 60 + (ty - 60) * k / 15;
+        card_pat(s, u, 54, ox + x - 3, oy + y + 3, 500);
+        card_pat(s, u, 53, ox + x, oy + y, 1000);
+    }
+    if (g->card_end == 0) return;
+    for (int row = 0; row < 2; row++) { /* BLACKJACK / BUST */
+        const sf_card_hand *h = row ? &g->card.player : &g->card.house;
+        int v = sf_card_value(h), p = v == -1 ? 58 : h->n == 2 && v == 21 ? 57 : -1;
+        if (p >= 0) card_pat(s, u, p, ox + (row ? 196 : 220), oy + (row ? 242 : 102), 1000);
+    }
+    if (g->card_end == 200) return; /* the outcome is settled on the next tick */
+    int ph = g->card_result == 1 ? 62 : g->card_result == 2 ? 61 : 66; /* house's label */
+    int pp = g->card_result == 1 ? 61 : g->card_result == 2 ? 62 : 66;
+    card_pat(s, u, 64, ox + 36, oy + 143, 500);
+    card_pat(s, u, ph, ox + 39, oy + 140, 1000);
+    card_pat(s, u, 64, ox + 483, oy + 203, 500);
+    card_pat(s, u, pp, ox + 486, oy + 200, 1000);
+}
+
 static void game_script_tick(sf_game *g) {
     game_rain_tick(g);
     if (!g->has_vm) return;
@@ -5141,7 +5305,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -5194,6 +5358,9 @@ int main(int argc, char **argv) {
             crop_shop = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-ticks") && i + 1 < argc) {
             crop_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
+            crop_card = atoi(argv[++i]);
+            crop_card_hits = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-visual") && i + 2 < argc) {
             crop_vis = atoi(argv[++i]);
             crop_vis_ticks = atoi(argv[++i]);
@@ -5404,6 +5571,25 @@ int main(int argc, char **argv) {
         if (crop_ticks > 0)
             fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
                     game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
+        if (crop_card > 0) { /* N ticks of blackjack: HIT the given times, then STAND */
+            game_command(&game, SF_SCS_OP_STARTCARDGAME, NULL, 0);
+            int hits = 0;
+            for (int n = 0; n < crop_card && game.card_on; n++) {
+                if (game.card_dealt && !game.card_stood && !game.card_pending && game.card_t % 15 == 0)
+                    game.card_click = hits++ < crop_card_hits ? 1 : 2;
+                game_card_tick(&game);
+            }
+            for (int r = 0; r < 2; r++) {
+                const sf_card_hand *h = r ? &game.card.player : &game.card.house;
+                fprintf(stderr, "card: %s", r ? "player" : "house ");
+                for (int i = 0; i < h->n; i++)
+                    fprintf(stderr, " %d/%d%s", h->c[i] >> 16 & 15, h->c[i] & 0xffff,
+                            h->c[i] & SF_CARD_DOWN ? "v" : "");
+                fprintf(stderr, " = %d\n", sf_card_value(h));
+            }
+            fprintf(stderr, "card: %s, result %d, end %d\n", game.card_on ? "on" : "closed",
+                    game.card_result, game.card_end);
+        }
         if (crop_vis >= 0) { /* a click on every tick once input counts */
             int32_t a = crop_vis;
             game_command(&game, SF_SCS_OP_STARTVISUAL, &a, 1);
@@ -5728,6 +5914,7 @@ int main(int argc, char **argv) {
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1, &game.partner);
         draw_rain(&s, &game);
+        draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (crop_menu) {
             int val = 0;
@@ -5805,6 +5992,18 @@ int main(int argc, char **argv) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat))
                     game.vis_click = 1;
+                continue;
+            }
+            if (game.card_on) { /* HIT and STAND, the table's only controls */
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    int cx = (int)lx - (SCREEN_W - 640) / 2, cy = (int)ly - (SCREEN_H - 480) / 2;
+                    if (cy > CARD_BTN_Y && cy < CARD_BTN_Y + CARD_BTN_H) {
+                        if (cx > CARD_HIT_X && cx < CARD_HIT_X + CARD_BTN_W) game.card_click = 1;
+                        if (cx > CARD_STAND_X && cx < CARD_STAND_X + CARD_BTN_W) game.card_click = 2;
+                    }
+                }
                 continue;
             }
             if (menu_open) {
@@ -6187,11 +6386,12 @@ int main(int argc, char **argv) {
 
         /* Stand-in for the game's death sequence, which is not studied yet:
          * back to this scenario's entrance with full HP. */
-        if (game.vis_len >= 0) { /* STARTVISUAL: the world waits too */
+        if (game.vis_len >= 0 || game.card_on) { /* pictures and cards: the world waits */
             game.vis_acc += dt;
             for (int n = 0; game.vis_acc >= 0.033f && n < 4; n++) {
                 game.vis_acc -= 0.033f;
-                game_visual_tick(&game);
+                if (game.vis_len >= 0) game_visual_tick(&game);
+                else game_card_tick(&game);
             }
             dt = 0.0f;
             lmb_down = 0;
@@ -6571,6 +6771,7 @@ int main(int argc, char **argv) {
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
         draw_rain(&s, &game);
+        draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (dead) {
             const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");

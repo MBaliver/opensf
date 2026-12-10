@@ -89,7 +89,8 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
 - [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
 - [x] Rain and full-screen pictures (the epilogue)
-- [ ] Not yet: the card game, multiplayer
+- [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
+- [ ] Not yet: multiplayer
 - [ ] 3DS front-end
 
 ## Ground rules

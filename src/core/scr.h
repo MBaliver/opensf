@@ -46,6 +46,7 @@ typedef enum {
     SF_SCR_Q_PLAYER_DIST,   /* a = character: 0 inside its zone, else the distance; -1 unknown */
     SF_SCR_Q_PARTNER_KIND,  /* row of table 60 */
     SF_SCR_Q_PARTNER_LIFE,  /* a = 0 current, 1 maximum */
+    SF_SCR_Q_CARD_RESULT,   /* last card game: 0 draw, 1 won, 2 lost */
 } sf_scr_query;
 
 /* A TALK command: the host shows the text and later calls sf_scr_talk_end. */
