@@ -102,7 +102,7 @@ Cell status bits:
 |---|---|
 | 8 | shadow: `object` indexes the `.Sdw` file, not the `.Njp` |
 | 16 | translucent effect layer (slash trails), opacity = `trans` |
-| 64 | marks one frame in attacks (guess: hit or sound cue) |
+| 64 | the blow (confirmed): an attack or cast lands when the frame just played, or one skipped since the last check, has this bit on a **layer-0** cell; several marks mean several blows (enemy 00000004's attack 5 strikes on frames 3, 11 and 21). Player attack 5: frame 7; cast 13: frame 9. |
 
 * Sprite patterns in a `.Njp` are numbered after the shadow patterns: the
   first N entries of the `.Njp` are empty placeholders, N = shadow count.
@@ -888,10 +888,9 @@ with a living player within 5000; otherwise it walks home (teleports if more
 than 1800 away).
 
 **Guesses and gaps in OpenSF:** actions 9 and 10 are named from what the data
-does with them; the blow lands in the middle of the animation (the engine
-reads the moment from the animation: the first cell whose status has bit
-0x40, bits 0x400/0x800/0x1000 fire three side effects); the three last
-params and action 8 are unknown.
+does with them; bits 0x400/0x800/0x1000 of a cell fire three side effects
+not reproduced yet; the three last params and action 8 are unknown. The
+blow's moment follows the cell bit 0x40 (see `.Caf`).
 
 ## Missiles (`Character/OPTION`)
 

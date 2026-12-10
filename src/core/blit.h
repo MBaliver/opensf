@@ -32,7 +32,7 @@ void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax,
 enum {
     SF_CELL_SHADOW = 8,   /* object indexes the shadow file */
     SF_CELL_BLEND = 16,   /* drawn translucent, `trans` = opacity per mille */
-    SF_CELL_EVENT = 64,   /* marks a frame (guess: hit / sound cue) */
+    SF_CELL_EVENT = 64,   /* layer 0: the blow lands on this frame */
 };
 
 /* Number of frames of one chart (its longest layer). */

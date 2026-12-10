@@ -1365,6 +1365,23 @@ static int caf_len(const sf_caf *caf, int anim, int dir) {
     return n > 0 ? n : 1;
 }
 
+/* The engine lands a blow when the frame just played, or one it skipped
+ * since the last check, has a layer-0 cell with status 0x40 (SF_CELL_EVENT);
+ * a swing may hold several. Charts without one fall back to `fallback`. */
+static int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback) {
+    int from = t0 <= 0.0f ? -1 : (int)t0, to = (int)t1, any = 0, hit = 0;
+    if (caf && anim >= 0 && anim < caf->nanims && dir >= 0 && dir < SF_CAF_CHARTS &&
+        caf->anims[anim].charts[dir].nlayers > 0) {
+        const sf_caf_layer *l = &caf->anims[anim].charts[dir].layers[0];
+        for (int i = 0; i < l->ncells; i++) {
+            if (!(l->cells[i].status & SF_CELL_EVENT)) continue;
+            any = 1;
+            if (i > from && i <= to) hit = 1;
+        }
+    }
+    return any ? hit : t0 < fallback && t1 >= fallback;
+}
+
 static void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng) {
     memset(e, 0, sizeof *e);
     e->mct_idx = -1;
@@ -3321,10 +3338,9 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
     if (e->state == ST_ATK) {
         int len = caf_len(caf, e->anim, e->dir), dmg = 0;
         int sp = e->casting ? e->es.spell_speed[e->slot] : e->es.attack_speed[e->slot];
+        float t0 = e->anim_t;
         e->anim_t += (float)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0f;
-        /* The engine reads the blow's moment from the animation cells, which
-         * are not decoded yet: the middle of the swing stands in for it. */
-        if (!e->hit_done && e->anim_t >= len / 2.0f) {
+        if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
             if (e->casting) {
                 game_enemy_cast(g, e, px, py);
@@ -4006,8 +4022,9 @@ static void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audi
 
     if (pt->anim == PT_ANIM_ATK) {
         int len = caf_len(&pt->ca.caf, PT_ANIM_ATK, pt->dir);
+        float t0 = pt->anim_t;
         pt->anim_t += 1.0f;
-        if (!pt->hit_done && pt->anim_t >= len / 2.0f) {
+        if (caf_blow(&pt->ca.caf, PT_ANIM_ATK, pt->dir, t0, pt->anim_t, len / 2.0f)) {
             pt->hit_done = 1;
             double dx = tg ? (double)tg->x - pt->x : 0, dy = tg ? (double)tg->y - pt->y : 0;
             if (tg && dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH * 2) {
@@ -6446,9 +6463,9 @@ int main(int argc, char **argv) {
 
         if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
+            float t0 = panim_t;
             panim_t += 24.0f * dt;
-            /* Guess: the spell leaves at the middle (the engine reads a cell flag). */
-            if (!patk_hit && panim_t >= cast_len / 2.0f) {
+            if (!patk_hit && caf_blow(&pl.caf, P_ANIM_CAST, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
                 if (game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir, &php, pmax_hp))
                     audio_play_sfx(&au, 0x16, 0.6f);
@@ -6459,8 +6476,9 @@ int main(int argc, char **argv) {
             }
         } else if (panim == P_ANIM_ATK) {
             int atk_len = caf_len(&pl.caf, P_ANIM_ATK, pdir);
+            float t0 = panim_t;
             panim_t += 24.0f * dt;
-            if (!patk_hit && panim_t >= 5.0f) {
+            if (caf_blow(&pl.caf, P_ANIM_ATK, pdir, t0, panim_t, 5.0f)) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
                 if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
