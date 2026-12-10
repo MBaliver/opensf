@@ -416,17 +416,17 @@ spreads the 176 words over the item object; its accessors give the meaning:
 | 13 | **hit effect**: effect id (20000+) put on a body the weapon hits, -1 = none. It is the attack's word 0x4a for melee blows and bolts alike, and plays on blows that land (a miss never reaches the body). Shipped values: 20005, 21013, 22000 (OPTION 12000000) |
 | 14–16 | slash trail tint |
 | 17, 18–20 | layer on the player's animation, its tint |
-| 21 | **bolt kind** 0..3, -1 = not a bowgun: picks the bolt object (1, 0, 4, 5) and its hit sparks (kind 0: 21000 + rand % 4, the melee ones; 1–3: 21007 + rand % 3) |
+| 21 | **bolt kind** 0..3, -1 = not a bowgun: picks the bolt object/layers (`0` → `00000001` sling stone on chart 8; `1..3` → `00000000` on facing chart with layers `0+1`, `0+1+2` flame, `0+1+3` ice) and its hit sparks (kind 0: 21000 + rand % 4, the melee ones; 1–3: 21007 + rand % 3) |
 | 22 | **bolt pattern** 0..8 (below) |
-| 23 | 60..120 on bowguns, 100 elsewhere; handed to every bolt (object word 8). Unmapped |
-| 24 | handed to the fanned bolts as a double (object words 0xe/0xf); 0 everywhere. Unmapped |
+| 23 | **bolt speed**: 60..120 on bowguns, 100 elsewhere; handed to every bolt as speed in world units per 33 ms tick (`+0x48` / `0x42a300`, whereas `350` is the draw height) |
+| 24 | **homing turn rate**: handed as `(double)tail[24]` deg/tick (`+0x0c` / `0x42a300`); 0 everywhere in shipped `Item.Ibn` |
 | 25 | **pierce**: 1 = handed to every bolt (object word 0xe9); the bolt strikes each body once and flies on |
 | 26 | two-handed |
 | 27–34 | the 8 fixed elemental values |
 | 35–151, 152–175 | the 39 attribute and 8 elemental `{min, max, chance}` triples |
 
-Patterns (0x437fe0): 0 one bolt; 1 two bolts side by side; 3, 5, 7 a fan of
-that many; 2, 4, 6, 8 the same as 0, 3, 5, 7 with the homing flag set and
+Patterns (0x437fe0): 0 one bolt; 1 two bolts side by side (offset ±8° at radius 200); 3, 5, 7 a fan of
+that many (spawned 200 units ahead along each ray); 2, 4, 6, 8 the same as 0, 3, 5, 7 with the homing flag set and
 the target handed over. No shipped weapon uses an even pattern above 0. The
 tooltip (0x409a60) prints "Orbit Efficiency" between Durability and Weight
 when tail[21] >= 0 and there is a pattern name or pierce: names indexed by
@@ -437,11 +437,12 @@ One record (misc-looking weapon 80000098, subtype -1) holds values that do
 not fit this layout; nothing reads it as a bowgun's.
 
 OpenSF (`sf_item`: `hit_fx`, `bolt_kind`, `bolt_pattern`, `bolt_range`,
-`bolt_arg`, `bolt_pierce`) plays the hit sparks and the weapon's effect on
-blows and bolts that land, lets piercing bolts fly through, turns homing
-bolts with the option shots' rule (20° a tick: a guess for bolts) and shows
-the tooltip line (with a space before "Pierce"). Not done: the four bolt
-objects (OpenSF draws one arrow for all) and tail[23]/[24].
+`bolt_arg`, `bolt_pierce`) spawns `00000001` (kind 0) or `00000000` with
+per-kind layer masks (kinds 1–3) at draw height 350 and unlimited flight range
+until hit or wall, uses `tail[23]` as speed (60..120), uses `tail[24]` as the
+homing turn rate in deg/tick (`0` in shipped data), plays the hit sparks and
+the weapon's effect on blows and bolts that land, lets piercing bolts fly
+through, and shows the tooltip line (with a space before "Pierce").
 
 ## Parameter tables, `Table.Tbd` (confirmed)
 
@@ -1019,23 +1020,21 @@ motion. Effects 20000 and up name other `OPTION` folders
 
 | id | what (seen in the sprites) |
 |---|---|
-| 0 | blue fire ball, a chart per facing |
-| 1 | small stone, chart 8, 40 frames: what goblins with `missile_id` 1 throw |
-| 3 | bowgun bolt, one frame, a chart per facing |
+| 0 | `00000000`: layered bolt (`Animation.Caf` layers 0 shadow, 1 bolt, 2 flame, 3 ice) on facing chart `0..7` |
+| 1 | small stone, chart 8, 40 frames: what goblins with `missile_id` 1 throw and `bolt_kind == 0` slings fire |
+| 3 | Hunter volley bolt (`0x438a90`), one frame, a chart per facing, draw height 400 |
 
-The player's bowgun (weapon subtype 5) launches its shots at 350 (a constant
-in the launch call), with the launch angle pointing at the target.
+The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
+`tail[23]` (60..120) as speed in world units per 33 ms tick, and `life = -1`
+(unlimited range until hit or wall), spawning 200 units ahead along the ray
+(`0x437fe0` / `0x42a300`).
 
-**Guesses.** The 350 and the enemy's `missile_arg[0]` (250) are read as units
-per 33 ms tick. A shot flies `SF_MISSILE_RANGE` = 1800 units (an enemy's own
-shot: its slot's range + 200), stops at unwalkable ground and at the first
-body it touches. An enemy's missile is dodged with the player's **magical**
-evasion and hurts like that slot's melee blow. `missile_arg[1]` and `[2]`
-(50 / 60, 200) are not used. The engine also hands the shooter's
-bowgun shot to a second object at `this + 0x4f4` that has a kind (shot ids 1,
-0, 4, 5), a spread (1, 2, 3, 5 or 7 bolts, fanned or around all 8 facings)
-and a count spent per shot; what that object is (a skill, a charge, an
-enchantment) is unknown, and OpenSF always fires one plain bolt.
+**Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
+act in units per 33 ms tick. Enemy thrown missiles still use `SF_MISSILE_RANGE`
+= 1800 units (slot range + 200) and stop on the projectile wall grid (`judge & 1`
+excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
+missile is dodged with the player's **magical** evasion and hurts like that
+slot's melee blow. `missile_arg[1]` and `[2]` (50 / 60, 200) are not used.
 
 ## The character sheet (confirmed against the engine and one save)
 
@@ -1173,11 +1172,12 @@ missing, at the cast chart's blow frame, and plays effect 21020 on the
 player. MP is taken when the click starts the cast (0x441c00: the cost
 `T16` through the equipment's MP cut, refused if short).
 
-**Guesses and differences in OpenSF:** MP comes back 1 point every 1.5 s
-(guess); F1–F4 and F6–F9 pick the quick slot a right click casts (guess);
-the spells on the player (Heal, Transport, Identify, the ones that stay on,
-Explosion) take their MP at the blow frame, not at the click, and Heal's
-effect 21020 is not played; the elemental levels are not applied.
+**Confirmed & remaining guesses in OpenSF:** MP is spent when the right click
+starts the cast (`0x441c00`) for all spells, pre-checked for Heal (`hp < max_hp`),
+Transport (`parent_id != here`), and Explosion (`partner.active`); Heal plays
+effect 21020 (`11000060`) at height 200 and sound `0x11` on the blow frame
+(`0x43ca60`). Still guessed/omitted: MP comes back 1 point every 1.5 s (when
+no equip % regen applies); F1–F4 and F6–F9 pick the quick slot a right click casts.
 
 ### Transport's portal (confirmed unless noted)
 
@@ -1209,7 +1209,8 @@ effect 21020 is not played; the elemental levels are not applied.
   field spot (spawn -1, an exact position); the owner's return closes it.
   A flag per end keeps the arrival from bouncing until the player steps off.
 - OpenSF: all of that, for its one player; the flare is an effect.
-  Not studied: whether a save keeps the portal.
+  Confirmed: `ShadowFlare0005` (`0x44b580`) does **not** serialize the Transport
+  portal (`0x48d768`) in `.Ssv` saves, so `.Ssv` stays unchanged (`0` diffs).
 
 ### Cast and swing pace (confirmed)
 
@@ -2807,16 +2808,28 @@ caster's spot and plays 10000051 there; L = that chart's length. Tick L:
 caster's box, every body, hit sound 20) and the screen shake; tick L + 15:
 10000052; sound 0x16 on ticks L + 6, L + 9, … L + 21; ends at L + 22.
 
-**In OpenSF** (`game_cast_own`, `run_step`, `game_opt_shot_hits` in
-play_game.c): all of the above for both casters. The player's spell object
-is made when the cast begins and waits for the blow frame (Sonic Blade, a
-swing, and the spells on the player still act at the blow). Not done: the
-screen shake, the frame pace +0x70 (charts loop), the elements of the
-blasts, the kind-0/1/5 targets, the drawing height (int 9), the wall box
-(the centre of a strike's or missile's spot is tested); spells with no
-hit sound of their own play OpenSF's usual 0x13 when they land. The
-players' homing balls and orbs seek the enemy nearest the click (within
-200).
+**In OpenSF** (`game_cast_own`, `run_step`, `game_opt_shot_hits`, `game_shake` in
+`play_game.c`, `sf_nav_proj_box_walkable` in `nav.c`, `blit.c`): all of the
+above for both casters, including:
+- Camera screen shake (`0x412690`/`0x412720`: axis 0, dur 8, amp 6 within 3000
+  world units) on Mud Javelin impact, Earth Spears strikes, Hell Fire burst,
+  Ice Blast tick `L + 4`, Elemental Strike stage 4, and effect `21031`.
+- Per-object frame cadence (`+0x70`, including Elemental Strike orb
+  `(speed * 1000) / 30`) and non-looping `.Caf` animation clamping when
+  `!(anim.status & 1)`.
+- Draw heights (`int 9` / `+0x54`): `350` for player bolts, `400` for Hunter
+  volley, `200` for player spell missiles, Hell Fire flames, Ice Blast
+  `10000050`/`10000052`, and Heal `21020`, `250` for enemy spell missiles
+  (`1, 2, 11, 14, 16, 21`), `0` for ground strikes/flashes (shadows stay on the
+  ground).
+- Full-box wall tests: `sf_nav_proj_box_walkable` over `(-half..half)` for
+  flying projectiles (skipping `judge & 2` and `SF_OBJ_PASSABLE`), and
+  `sf_nav_box_walkable` over `-100..100` (Plasma / Lightning Storm) and
+  `-150..150` (Earth Spears).
+Not done: the elements of Elemental Strike's blasts, and the kind-0/1/5
+sub-targets; spells with no hit sound of their own play OpenSF's usual 0x13
+when they land. The players' homing balls and orbs seek the enemy nearest the
+click (within 200).
 
 ### Spell marks (confirmed)
 

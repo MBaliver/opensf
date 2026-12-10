@@ -98,7 +98,7 @@ typedef struct {
     const int16_t (*layer_tint)[3]; /* the same per layer, NULL = none */
     int nlayer_tint;
     int add;               /* static pattern only: added to the screen (status bit 16) */
-    int height;            /* static pattern only: drawn height * 10 / 100 px higher */
+    int height;            /* drawn height * 10 / 100 px higher (sprites only; shadows stay on ground) */
     int grey;              /* animated only: drawn petrified (SF_DRAW_GREY) */
 } sf_actor;
 

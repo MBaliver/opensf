@@ -17,21 +17,20 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | IA dos inimigos (`Control.aid`) | ✔ |
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
-| Combate | ◐ faltam detalhes de magias e virotes (fase 3) |
+| Combate | ✔ paridade de combate, magias e virotes (falta conferir em janela) |
 | Companheiro | ✔ IA fiel ao original (`0x45f410..0x462980`) |
 | Interface | ◐ falta conferir tudo numa janela |
-| Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; falta o portal do Transport (não estudado) |
+| Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; confirmado que não grava o portal do Transport |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
 | Título, criar personagem, lista de saves, epílogo | ☐ |
 | Multijogador | ☐ |
 
 ## Próximos passos, em ordem
 
-1. O resto da fase 3 (restos de magias, virotes e portal no save)
-2. Fase 4
-3. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
+1. Fase 4 (título, lista de saves, criar personagem, saída e epílogo)
+2. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
-4. Fases 5 e 6, depois os extras
+3. Fases 5 e 6, depois os extras
 
 ## Fase 1 — Interface e teclas
 
@@ -77,21 +76,21 @@ múltiplos virotes da bowgun, stagger e empurrão do jogador, queda e morte,
 ritmo de golpe e conjuração, Transport completo, gelo e pedra das magias,
 efeito de impacto no corpo, regeneração e itens especiais, Identify no armazém.
 
-- ◐ Magias: todas as que lançam algo seguem o seu objeto no original, para
+- ✔ Magias: todas as que lançam algo seguem o seu objeto no original, para
   o jogador e os inimigos: velocidade da tabela 35 (o 200/250 era a altura
   do desenho), mísseis sem alcance máximo (até parede ou corpo), caixas,
   sons, perfuração (tabela 21), teleguiadas (`Flame Strike`,
   `Elemental Strike`), linhas e anéis que param na parede (`Plasma`,
   `Earth Spears`, `Lightning Storm`, tabelas 204–206), golpes em volta do
-  conjurador (`Hell Fire`, `Ice Blast`) e a explosão do `Mud Javelin`. O
-  objeto do jogador nasce no início da conjuração e espera o quadro do
-  golpe (as foices do `Dread Deathscythe` ficam de pé na preparação); um
-  stagger não o cancela. Conjuração no gráfico 11 ou 13 conforme a magia,
-  depois 12 ou 14 parado; ritmo da conjuração com a tabela própria (0,6 …
-  1,9) e passo 9 no Modo de Força. `Heal` cura `T17`% conferido. Faltam: o
-  tremor de tela, o ritmo de quadros `+0x70`, a altura do desenho, o MP das
-  magias sobre o jogador no clique (hoje no golpe) e o efeito 21020 do
-  `Heal`
+  conjurador (`Hell Fire`, `Ice Blast`), explosão do `Mud Javelin`, tremor de
+  tela, ritmo de quadros `+0x70`, altura do desenho (`int 9`), teste de
+  parede só pela caixa passável, MP no clique também para magias no jogador
+  e efeito `21020` do `Heal`. O objeto do jogador nasce no início da
+  conjuração e espera o quadro do golpe (as foices do `Dread Deathscythe`
+  ficam de pé na preparação); um stagger não o cancela. Conjuração no gráfico
+  11 ou 13 conforme a magia, depois 12 ou 14 parado; ritmo da conjuração com
+  a tabela própria (0,6 … 1,9) e passo 9 no Modo de Força. `Heal` cura
+  `T17`% conferido
 - ✔ Stagger: resistências do personagem (`0x450d90`: chance, tempo e
   imunidade ao empurrão), bônus por elemento da tabela 26, tabelas 70–78 das
   magias e atraso/bloqueio do empurrão no jogador
@@ -128,10 +127,12 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   virotes que acertam, deixa o virote perfurante seguir, guia os
   teleguiados e mostra a linha "Orbit Efficiency" no tooltip
   (`sfplay --crop-weapon ID --crop-bolt N` testa sem janela)
-- ☐ Virotes: os quatro objetos de virote (o OpenSF desenha uma flecha só),
-  `tail[23]` (60..120) e `tail[24]` (sempre 0) da arma; a curva dos
-  teleguiados é chute (nenhuma arma do jogo usa)
-- ☐ Guardar o portal do Transport no save? (não estudado)
+- ✔ Virotes: os quatro tipos visuais (`0` pedra `OPTION/00000001`, `1..3`
+  flecha/fogo/gelo `OPTION/00000000` com `layer_mask` `0x3`/`0x7`/`0xB`),
+  `tail[23]` (velocidade 60..120) e `tail[24]` (taxa de curva teleguiada, 0
+  nos dados originais)
+- ✔ Portal do Transport no `.Ssv`: confirmado no executável (`FUN_0044b580`)
+  que o formato `ShadowFlare0005` não grava o portal ativo no save
 - ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
   queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, as
   magias (só "vistas" em `--crop-spell`), e ouvir o áudio (alcance dos sons,

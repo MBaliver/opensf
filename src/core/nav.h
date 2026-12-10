@@ -12,6 +12,8 @@ typedef struct {
     int mag_x, mag_y;   /* world units per judge cell (160 x 160) */
     uint8_t *blocked;      /* w*h: 0 = walkable, 1 = blocked (static + dynamic objects) */
     uint8_t *base_blocked; /* w*h: static map + .Obl blockers before dynamic objects */
+    uint8_t *proj_blocked;      /* w*h: projectile wall grid (excludes judge&2 and SF_OBJ_PASSABLE) */
+    uint8_t *proj_base_blocked; /* w*h: static projectile grid before dynamic objects */
 } sf_nav;
 
 typedef struct {
@@ -32,6 +34,10 @@ void sf_nav_cell_center(const sf_nav *nav, int jx, int jy, int32_t *wx, int32_t 
 /* Returns 1 if judge cell (jx, jy) is in-bounds and walkable, 0 otherwise. */
 int sf_nav_cell_walkable(const sf_nav *nav, int jx, int jy);
 int sf_nav_world_walkable(const sf_nav *nav, int32_t wx, int32_t wy);
+/* Returns 1 if every cell overlapped by world box [x0..x1, y0..y1] is clear. */
+int sf_nav_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
+/* Same box test using the flying-projectile grid (skips low/passable obstacles). */
+int sf_nav_proj_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
 
 /* Finds nearest walkable cell to (jx, jy) within `max_radius` cells.
  * Returns 1 if found (writing *out_jx, *out_jy), 0 otherwise. */

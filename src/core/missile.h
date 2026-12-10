@@ -15,9 +15,16 @@
 
 enum {
     SF_MISSILE_HALF = 30,       /* the engine's box around a missile: -30..30 */
-    SF_MISSILE_PLAYER_SPEED = 350, /* units per tick of the player's bowgun shot */
-    SF_MISSILE_RANGE = 1800,    /* guess: how far a shot flies before it falls */
-    SF_MISSILE_OPT_ARROW = 3,   /* Character/Option/00000003: bolt, one chart per facing */
+    SF_MISSILE_PLAYER_SPEED = 100, /* fallback speed if Item.Ibn bolt speed (60..120) is 0 */
+    SF_MISSILE_RANGE = 1800,    /* click-cast reach / enemy default range when unspecified */
+    SF_MISSILE_BOLT_RANGE = (1 << 24), /* bolts fly until hit or wall (life = -1) */
+    SF_MISSILE_OPT_STONE = 1,   /* Character/Option/00000001: sling stone (bolt_kind 0) */
+    SF_MISSILE_OPT_BOLT = 0,    /* Character/Option/00000000: layered arrow/flame/ice bolts (1..3) */
+    SF_MISSILE_OPT_ARROW = 3,   /* Character/Option/00000003: Hunter volley arrow */
+    SF_MISSILE_BOLT_HEIGHT = 350,
+    SF_MISSILE_VOLLEY_HEIGHT = 400,
+    SF_MISSILE_SPELL_HEIGHT = 200,
+    SF_MISSILE_ENEMY_HEIGHT = 250,
 };
 
 typedef struct {
