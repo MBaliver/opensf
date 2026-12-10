@@ -34,6 +34,7 @@ enum {
     SF_PT_DASH_SPEED0 = 30,      /* initial dash step per tick (0x1e) */
     SF_PT_DASH_ACCEL = 8,        /* added to dash step each tick during charge */
     SF_PT_DASH_HALF = 152,       /* dash hit-box half-size (80 * 19 / 10) */
+    SF_PT_EXPLOSION_HALF = 320,  /* the Explosion's blast box, -320..320 (0x461c40) */
     SF_PT_DASH_HITSTOP = 5,      /* pause ticks after landing a dash hit */
     SF_PT_BARK_TICKS = 180,      /* idle ticks before playing idle bark anim (0xb4) */
     SF_PT_BARK_END = 210,        /* idle ticks when bark resets (0xd2) */
@@ -146,6 +147,8 @@ typedef struct {
     int melee_hit;           /* 1 on normal attack blow frame */
     int leap_aoe;            /* 1 on Leap AoE strike frame */
     int32_t leap_half;       /* half-size of Leap AoE box */
+    int explosion;           /* 1 on the Explosion's blast frame (anim 7 cell with status 0x40) */
+    int32_t explosion_half;  /* half-size of the blast box */
     int dash_hit;            /* 1 on Dash hit-check tick */
     int32_t dash_half;       /* half-size of Dash hit box */
     int pickup_drop;         /* >= 0 if Fetch reached this drop index, else -1 */
@@ -167,6 +170,9 @@ int sf_partner_ai_is_free(const sf_partner_ai *ai);
 /* Order entry points (enforce original state/cooldown/distance rules). */
 int sf_partner_ai_order_leap(sf_partner_ai *ai, int enemy_idx, int32_t tx, int32_t ty,
                              const sf_nav *nav);
+/* The Explosion order (0x44xxxx cast frame): refused during the cooldown or in
+ * state 7, 9 or 10, or when the companion's box does not fit on the target. */
+int sf_partner_ai_order_explosion(sf_partner_ai *ai, int32_t tx, int32_t ty, const sf_nav *nav);
 int sf_partner_ai_order_fetch(sf_partner_ai *ai, int drop_idx, int32_t dx, int32_t dy);
 int sf_partner_ai_order_dash(sf_partner_ai *ai, int32_t px, int32_t py, int32_t tx, int32_t ty);
 void sf_partner_ai_set_passive(sf_partner_ai *ai, int passive);

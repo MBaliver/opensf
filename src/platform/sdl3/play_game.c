@@ -824,6 +824,8 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 }
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
+static void game_blast_fx(sf_game *g, int32_t x, int32_t y);
+static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au);
 static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
 static void game_mine_tails_tick(sf_game *g);
@@ -3462,7 +3464,10 @@ static int32_t effect_folder(int32_t id) {
 
 /* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
-    if (id == 21031) game_shake(g, 0, 8, 6, x, y);
+    if (id == 21031) {
+        game_blast_fx(g, x, y);
+        return;
+    }
     int32_t folder = effect_folder(id);
     int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
     if (asset < 0) return;
@@ -4099,6 +4104,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
         }
     }
+    if (out.explosion) game_explosion_blast(g, out.explosion_half, kills, au);
     if (out.dash_hit) {
         int hit_any = 0;
         for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -4641,44 +4647,66 @@ int game_spell_cost(const sf_game *g, int spell, int *level) {
     return (int)sf_pstat_mp_cost(g->eq, sp.mp > 0 ? sp.mp : 1);
 }
 
-/* Explosion: the companion leaps on the enemy nearest the player (within
- * 1000) and kicks everything within 300 of it. Damage (guess): its attack
- * doubled plus the spell's power, through the player's formula. */
-static int game_explosion(sf_game *g, int32_t power) {
+/* The effect 21031 (0x5227, handled inline by 0x429ec0): the fire 10000000 twice (animations 1
+ * and 0, height 200), the screen shake, clips 0x1d and 0x17. */
+static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
+    const int32_t fire = 10000000;
+    int a = get_opt_asset(g->w, g->gamedir, fire);
+    int len = a >= 0 ? caf_len(&g->w->opt_cache[a].caf, 1, 8) : 0;
+    missile_t *f1 = opt_fx_anim(g, fire, x, y, 1, 8, len);
+    missile_t *f0 = opt_fx_anim(g, fire, x, y, 0, 8, len);
+    if (f1) f1->height = SF_MISSILE_SPELL_HEIGHT;
+    if (f0) f0->height = SF_MISSILE_SPELL_HEIGHT;
+    game_shake(g, 0, 8, 6, x, y);
+    run_sfx(g, 0x1d, x, y);
+    run_sfx(g, 0x17, x, y);
+}
+
+/* The Explosion's cast frame (the cell with status 0x40 of the player's cast): the companion is
+ * ordered to jump to the click's ground point and blast there (order 6, 0x44xxxx). Refused, with
+ * the cast still played and its MP spent, during the order cooldown, in state 7, 9 or 10, or
+ * when its box does not fit on the point. */
+static int game_explosion(sf_game *g, int32_t tx, int32_t ty) {
     partner_t *pt = &g->partner;
-    if (!pt->active) return 0;
-    enemy_t *best = NULL;
-    double bd = 1000.0 * 1000.0;
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
-        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = e; }
-    }
-    if (!best) return 0;
-    int32_t tx = best->x, ty = best->y;
-    pt->x = tx - 100;
-    pt->y = ty;
-    pt->dir = sf_world_dir8(100, 0);
-    pt->anim = PT_ANIM_ATK;
-    pt->anim_t = 0.0f;
-    pt->hit_done = 1;
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
-        double dx = (double)e->x - tx, dy = (double)e->y - ty;
-        if (dx * dx + dy * dy > 300.0 * 300.0) continue;
-        int dmg = !e->has_es ? pt->st.attack * 2
-                : sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack * 2 + power, 0, e->es.defense, 0);
-        sf_stagger_attack a;
-        sf_stagger_attack_plain(&a);
-        a.chance = 100;
-        a.time = 10;
-        g->kill_by_partner = 1;
-        game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
-        g->kill_by_partner = 0;
-    }
+    if (!pt->active || pt->hp <= 0) return 0;
+    if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) partner_sync_fields(pt);
     return 1;
+}
+
+/* The blast of state 10 (0x461c40, at the anim-7 cell with status 0x40): effect 21031 on the
+ * companion, then every enemy in the 640 x 640 box that the companion's hit roll (its own hit
+ * against the enemy's evasion) reaches is hurt by a magical record of the owner's: power 1 (so
+ * 1 damage after the magic defense, whatever the table says: T17[20] is 0 and the record's
+ * word 4 is the literal 1), the element of table 19 row 20, the stagger of tables 70.. row 20 at
+ * the level of the *Elemental Strike* slot (0x451e60(owner, 0x15) beside the table row 0x14:
+ * the original's quirk, kept), and the hit effect 21000 + rand % 4. */
+static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    int32_t cx = pt->ai.x, cy = pt->ai.y;
+    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[SF_SPELL_ELEMENTAL_STRIKE],
+                                       g->power_ticks > 0);
+    game_blast_fx(g, cx, cy);
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u);
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        if (!partner_box_hits(g, e, cx, cy, half)) continue;
+        if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) continue;
+        sf_stagger_attack a;
+        int spell_elem = sf_combat_spell_stagger(tbd, SF_SPELL_EXPLOSION, lv,
+                                                 e->has_es ? e->es.element : 0, &a);
+        int dmg = e->has_es ? sf_combat_spell_hits_enemy(&g->crng, 1, spell_elem, e->es.element,
+                                                         e->es.m_defense)
+                            : 1;
+        double dx = (double)e->x - cx, dy = (double)e->y - cy;
+        game_body_fx(g, fx, -1, 0, e->x, e->y);
+        g->kill_by_partner = 1;
+        int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
+        g->kill_by_partner = 0;
+        if (died && kills) (*kills)++;
+    }
+    (void)au;
 }
 
 /* The player's cast lands: MP spent, the spell spawned (or the heal
@@ -4852,7 +4880,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
             if (g->buff_moon) g->partner.hp = g->partner.st.hp_max; /* "restores ... entirely" (guess: HP too) */
         }
     } else if (spell == SF_SPELL_EXPLOSION) {
-        if (!game_explosion(g, sp.power)) return 0;
+        if (!game_explosion(g, tx, ty)) return 0;
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
@@ -5003,6 +5031,64 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
             g->w->missiles[i].m.active = 0;
         }
     }
+}
+
+/* --test-partner explosion: casts the Explosion at a point 700 east of the player with three
+ * enemies set around it (inside the box, at its edge, outside), then ticks the companion and
+ * reports its states, where it lands, and each enemy's HP. */
+void game_partner_ability_test(sf_game *g, const char *what) {
+    partner_t *pt = &g->partner;
+    if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
+    if (!pt->active) partner_setup(g);
+    if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
+    if (strcmp(what, "explosion")) { fprintf(stderr, "--test-partner: explosion\n"); return; }
+    int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
+    int cx, cy;
+    sf_nav_world_to_cell(&g->w->nav, tx, ty, &cx, &cy);
+    if (sf_nav_nearest_walkable(&g->w->nav, cx, cy, 12, &cx, &cy)) sf_nav_cell_center(&g->w->nav, cx, cy, &tx, &ty);
+    partner_place(g, px, py);
+    pt->hp = pt->st.hp_max;
+    static const int32_t off[3][2] = { { 100, 0 }, { 380, 0 }, { 1000, 0 } };
+    int idx[3] = { -1, -1, -1 }, n = 0;
+    for (int i = 0; i < MAX_ENEMIES && n < 3; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        e->x = tx + off[n][0];
+        e->y = ty + off[n][1];
+        e->state = ST_IDLE;
+        if (e->hp < 1000) e->hp = 1000;
+        idx[n++] = i;
+    }
+    g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
+    if (g->ps.spell_level[SF_SPELL_EXPLOSION] < 1) g->ps.spell_level[SF_SPELL_EXPLOSION] = 1;
+    int hp = 100, cast = game_player_cast_blow(g, SF_SPELL_EXPLOSION, tx, ty, 2, 0, &hp, 100);
+    fprintf(stderr, "partner-test explosion: target %d,%d cast=%d order %d (6 = explosion), companion at %d,%d\n", tx, ty,
+            cast, pt->ai.order, (int)pt->ai.x, (int)pt->ai.y);
+    int last = -1, hp0[3] = { 0, 0, 0 };
+    for (int j = 0; j < n; j++) hp0[j] = g->w->enemies[idx[j]].hp;
+    int k = 0, hits = 0, ticks = getenv("PTTICKS") ? atoi(getenv("PTTICKS")) : 200; /* PTTICKS: stop early, for a picture */
+    for (int t = 0; t < ticks; t++) {
+        int before[3] = { 0, 0, 0 };
+        for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
+        partner_tick(g, px, py, &k, NULL);
+        game_missiles_tick(g, px, py, &k, NULL);
+        if (pt->ai.state != last) {
+            last = pt->ai.state;
+            fprintf(stderr, "  tick %3d: state %d at %d,%d\n", t, last, (int)pt->ai.x, (int)pt->ai.y);
+        }
+        for (int j = 0; j < n; j++) {
+            enemy_t *e = &g->w->enemies[idx[j]];
+            if (e->hp != before[j]) {
+                fprintf(stderr, "  tick %3d: enemy %d (at %+d,%+d from the target) hp %d -> %d\n", t, j, (int)(e->x - tx),
+                        (int)(e->y - ty), before[j], e->hp);
+                hits++;
+            }
+            if (e->state == ST_HIT) e->state = ST_IDLE;
+        }
+    }
+    for (int j = 0; j < n; j++)
+        fprintf(stderr, "partner-test explosion: enemy %d hp %d -> %d\n", j, hp0[j], g->w->enemies[idx[j]].hp);
+    fprintf(stderr, "partner-test explosion: %d hits\n", hits);
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]

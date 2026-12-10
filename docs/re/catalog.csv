@@ -3034,7 +3034,7 @@ ShadowFlare.exe,00461390,FUN_00461390,95,384,1,5,-1,partner,companion_state_walk
 ShadowFlare.exe,00461510,FUN_00461510,103,448,1,5,-1,partner,companion_state_run,documented,,"Run: anim 2 through the walker (follow >= 600, fetch, combat)."
 ShadowFlare.exe,004616d0,FUN_004616d0,136,704,1,5,-1,partner,companion_state_hurt,documented,,"Hurt: anim 3 over the stagger time, push 120*(t-n)/t."
 ShadowFlare.exe,00461990,FUN_00461990,171,688,1,10,-1,partner,companion_state_knocked_out,documented,,"KO: anim 4, effect 21010, respawn counter 900/600, fade."
-ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,documented,,"Explosion state (box +154, numbers in formats.md)."
+ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,implemented,"src/core/partner_ai.c:exec_leap, sf_partner_ai_order_explosion; play_game.c:game_explosion, game_explosion_blast, game_blast_fx","Explosion state: windup anim 6, jump to the order point, blast at the anim-7 cell with status 0x40: effect 21031, 640x640 box, magical record of power 1 (1 damage), stagger tables 70.. at the Elemental Strike slot level."
 ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_follow,documented,,"Follow order: auto-engage within 1200, teleport at 4000, wait 5, walk 160..599, run 600+."
 ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,documented,,"Fetch order: run to a world item, then request pick-up for the owner."
 ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,documented,,"Combat order: break off past 1499, attack within 150, else run at the enemy."

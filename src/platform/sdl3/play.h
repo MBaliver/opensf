@@ -952,6 +952,7 @@ int game_spell_cost(const sf_game *g, int spell, int *level);
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
 /* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */
 void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au);
+void game_partner_ability_test(sf_game *g, const char *what); /* --test-partner explosion */
 /* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */
 int game_spell_aims_at_enemy(int spell);
 int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift);

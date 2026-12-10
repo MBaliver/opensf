@@ -164,6 +164,22 @@ int sf_partner_ai_order_leap(sf_partner_ai *ai, int enemy_idx, int32_t tx, int32
     return 1;
 }
 
+int sf_partner_ai_order_explosion(sf_partner_ai *ai, int32_t tx, int32_t ty, const sf_nav *nav) {
+    if (ai->order_cd > 0) return 0;
+    if (ai->state == SF_PT_ST_LEAP || ai->state == SF_PT_ST_DASH ||
+        ai->state == SF_PT_ST_EXPLOSION)
+        return 0;
+    if (nav && !sf_nav_box_walkable(nav, tx + SF_PT_RECT[0], ty + SF_PT_RECT[1],
+                                    tx + SF_PT_RECT[2], ty + SF_PT_RECT[3]))
+        return 0;
+    ai->order = SF_PT_ORD_EXPLOSION;
+    ai->target = -1;
+    ai->fetch_idx = -1;
+    ai->order_x = tx;
+    ai->order_y = ty;
+    return 1;
+}
+
 int sf_partner_ai_order_fetch(sf_partner_ai *ai, int drop_idx, int32_t dx, int32_t dy) {
     if (drop_idx < 0) return 0;
     if (ai->state == SF_PT_ST_DIE) return 0;
@@ -534,6 +550,9 @@ static void exec_leap(sf_partner_ai *ai, const sf_pt_host *host,
                 int32_t box = in->leap_aoe > 0 ? in->leap_aoe : 600;
                 out->leap_aoe = 1;
                 out->leap_half = box / 2;
+            } else {
+                out->explosion = 1;
+                out->explosion_half = SF_PT_EXPLOSION_HALF;
             }
             out->sfx_id = 0x2e;
             out->sfx_positional = 1;

@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
-    const char *test_pt_hit = NULL;
+    const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -423,6 +423,8 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
+            test_pt_abil = argv[++i]; /* with --crop: explosion */
         } else if (!strcmp(argv[i], "--test-shield")) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
         } else if (!strcmp(argv[i], "--test-click")) {
@@ -1425,6 +1427,12 @@ title_session:
     }
     if (crop_mode && test_shield) game_shield_test(&game);
     if (crop_mode && test_click) game_click_rules_test(&game);
+    if (crop_mode && test_pt_abil) {
+        game_player_stats(&game, NULL);
+        game.px = px;
+        game.py = py;
+        game_partner_ability_test(&game, test_pt_abil);
+    }
     if (crop_mode && test_pt_hit) {
         game_player_stats(&game, NULL);
         game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
