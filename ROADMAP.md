@@ -111,7 +111,17 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   sobrevive a salvar e carregar. Reescrever um save sem mudanças dá o mesmo
   corpo byte a byte (`sfinfo` confere; `sfplay --crop-ops w0,r0` troca o
   conjunto e o RUN/WALK para testar)
-- ☐ `Item.Ibn`: fim dos registros das armas (órbita/perfuração da besta)
+- ✔ `Item.Ibn`: o fim dos registros das armas tem nome. `tail[13]` é o
+  efeito da arma no corpo atingido (golpe ou virote); `tail[21..25]` são os
+  virotes da besta: tipo (objeto e faíscas), padrão (0 um, 1 dois lado a
+  lado, 3/5/7 leque; os pares acima de 0 teleguiados), dois parâmetros e
+  perfuração. O OpenSF toca as faíscas e o efeito da arma nos golpes e
+  virotes que acertam, deixa o virote perfurante seguir, guia os
+  teleguiados e mostra a linha "Orbit Efficiency" no tooltip
+  (`sfplay --crop-weapon ID --crop-bolt N` testa sem janela)
+- ☐ Virotes: os quatro objetos de virote (o OpenSF desenha uma flecha só),
+  `tail[23]` (60..120) e `tail[24]` (sempre 0) da arma; a curva dos
+  teleguiados é chute (nenhuma arma do jogo usa)
 - ☐ Guardar o portal do Transport no save? (não estudado)
 - ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
   queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, e

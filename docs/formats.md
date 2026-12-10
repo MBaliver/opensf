@@ -399,6 +399,45 @@ Decoded stream (`uncomp_size` bytes):
 Fields not named above inside `common[25]` and the remaining tail bytes are unmapped
 (guesses include elemental modifiers, stat requirements, and prefix/suffix IDs).
 
+**The whole weapon tail (confirmed against the loader, 0x462f80's weapon
+branch, and the accessors that read the item object back).** The loader
+spreads the 176 words over the item object; its accessors give the meaning:
+
+| tail i32 | Meaning |
+|---|---|
+| 0 | durability |
+| 1–10 | base block: attack, hit, defense, evasion, the magical four, attack speed, walk speed |
+| 11, 12 | level, required level |
+| 13 | **hit effect**: effect id (20000+) put on a body the weapon hits, -1 = none. It is the attack's word 0x4a for melee blows and bolts alike, and plays on blows that land (a miss never reaches the body). Shipped values: 20005, 21013, 22000 (OPTION 12000000) |
+| 14–16 | slash trail tint |
+| 17, 18–20 | layer on the player's animation, its tint |
+| 21 | **bolt kind** 0..3, -1 = not a bowgun: picks the bolt object (1, 0, 4, 5) and its hit sparks (kind 0: 21000 + rand % 4, the melee ones; 1–3: 21007 + rand % 3) |
+| 22 | **bolt pattern** 0..8 (below) |
+| 23 | 60..120 on bowguns, 100 elsewhere; handed to every bolt (object word 8). Unmapped |
+| 24 | handed to the fanned bolts as a double (object words 0xe/0xf); 0 everywhere. Unmapped |
+| 25 | **pierce**: 1 = handed to every bolt (object word 0xe9); the bolt strikes each body once and flies on |
+| 26 | two-handed |
+| 27–34 | the 8 fixed elemental values |
+| 35–151, 152–175 | the 39 attribute and 8 elemental `{min, max, chance}` triples |
+
+Patterns (0x437fe0): 0 one bolt; 1 two bolts side by side; 3, 5, 7 a fan of
+that many; 2, 4, 6, 8 the same as 0, 3, 5, 7 with the homing flag set and
+the target handed over. No shipped weapon uses an even pattern above 0. The
+tooltip (0x409a60) prints "Orbit Efficiency" between Durability and Weight
+when tail[21] >= 0 and there is a pattern name or pierce: names indexed by
+the pattern are 2WAY, 2WAY+homing, 3WAY, 3WAY+homing, 5WAY, 5WAY+homing,
+7WAY, 7WAY+homing ("homing" in Japanese), so pattern 2 is labelled "2WAY
+homing" though it fires one bolt; "Pierce" is appended with no space.
+One record (misc-looking weapon 80000098, subtype -1) holds values that do
+not fit this layout; nothing reads it as a bowgun's.
+
+OpenSF (`sf_item`: `hit_fx`, `bolt_kind`, `bolt_pattern`, `bolt_range`,
+`bolt_arg`, `bolt_pierce`) plays the hit sparks and the weapon's effect on
+blows and bolts that land, lets piercing bolts fly through, turns homing
+bolts with the option shots' rule (20° a tick: a guess for bolts) and shows
+the tooltip line (with a space before "Pierce"). Not done: the four bolt
+objects (OpenSF draws one arrow for all) and tail[23]/[24].
+
 ## Parameter tables, `Table.Tbd` (confirmed)
 
 Signature `TABLE DATA V000\x1a` (16 bytes) at `System/Game/Parameter/Table.Tbd`.
@@ -2249,7 +2288,7 @@ shipped character `.Caf` files use at most 7 layers).
 ### OpenSF Additions / Inferred Choices
 
 - **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
-- **Weapon `Orbit Efficiency` line:** Omitted in OpenSF tooltips because `sf_item` in `ibn.h` does not currently parse weapon orbit/pierce fields from `Item.Ibn`.
+- **Weapon `Orbit Efficiency` line:** shown like the original's (see the weapon tail table in the `Item.Ibn` section), with a space between the pattern and "Pierce" and English/Portuguese names for the homing patterns.
 
 ## Inventory text layout & world hover tags (confirmed)
 
@@ -2294,6 +2333,7 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
   - `3`, `4`: 3 bolts (`0°, ±15°`)
   - `5`, `6`: 5 bolts (`0°, ±10°, ±20°`)
   - `7`, `8`: 7 bolts (`0°, ±8°, ±16°, ±24°`)
+  - even patterns above 0 home in on the target; tail[25] makes every bolt pierce
 - **Spell MP cost reduction (`SF_OPT_MP_COST`, opt 19, `FUN_0044f610`)**: Summed across worn slots `0..8` (skipping shield when weapon is two-handed) and subtracted from spell cast cost as well as Magic Shield and Counter Burst per-hit MP drain, clamped to a minimum of `1`.
 - **Melee reflection (`SF_OPT_REFLECT_CHANCE` = opt 20, `SF_OPT_REFLECT_VALUE` = opt 21, `FUN_0044f7a0`)**: Across worn slots `0..8` (skipping shield if two-handed), items with `opt[20] != 0` sum `opt[20]` (chance %) and `opt[21]` (reflected damage %). On melee hits while alive, if `rand() % 100 < chance`, `opt[21]` adds to Counter Burst's `T17[19]` percentage (bosses with `rank == 100` take half; minimum 1).
 - **Shield Spell Exp (`FUN_00443cb0`)**: Magic Shield (spell `18`) grants 1 Spell Exp (`FUN_0044f6f0`) when reduced incoming damage is `> 19`; Counter Burst (spell `19`) likewise grants 1 Spell Exp on melee hits with `damage > 19`.

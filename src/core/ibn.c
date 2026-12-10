@@ -136,6 +136,7 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             it->equip_tint2[2] = common[21];
             it->trail_tint[0] = it->trail_tint[1] = it->trail_tint[2] = 1000;
             it->align_pole = -1;
+            it->hit_fx = it->bolt_kind = -1;
             it->equip_tint[0] = it->equip_tint[1] = it->equip_tint[2] = 1000;
 
             const uint8_t *tail = sf_rd_take(&r, TAIL_BYTES[sec]);
@@ -176,8 +177,12 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
                 it->trail_tint[0] = ex[14];
                 it->trail_tint[1] = ex[15];
                 it->trail_tint[2] = ex[16];
+                it->hit_fx = ex[13];
+                it->bolt_kind = ex[21];
                 it->bolt_pattern = ex[22];
                 it->bolt_range = ex[23];
+                it->bolt_arg = ex[24];
+                it->bolt_pierce = ex[25];
                 it->two_handed = ex[26];
             } else if (sec == SF_ITEM_ARMOR) {
                 it->durability = ex[0];

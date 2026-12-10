@@ -184,6 +184,10 @@ static int info_ibn(const char *path, const uint8_t *data, long len, int verbose
                i, it->cat, it->subtype, it->id, it->level, it->attack, it->defense,
                it->effect_value, it->price, it->equip_layer,
                it->name ? it->name : "", it->base_name ? it->base_name : "");
+        if (it->cat == SF_ITEM_WEAPON)
+            printf("    hit_fx=%d bolt kind=%d pattern=%d range=%d arg=%d pierce=%d two_handed=%d\n",
+                   it->hit_fx, it->bolt_kind, it->bolt_pattern, it->bolt_range, it->bolt_arg,
+                   it->bolt_pierce, it->two_handed);
     }
     sf_ibn_free(&ibn);
     return trailing ? -1 : 0;

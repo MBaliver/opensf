@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
-    int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
+    int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
@@ -331,6 +331,8 @@ int main(int argc, char **argv) {
             crop_input = argv[++i];
         } else if (!strcmp(argv[i], "--crop-bowgun")) {
             crop_bowgun = 1;
+        } else if (!strcmp(argv[i], "--crop-weapon") && i + 1 < argc) {
+            crop_weapon = atoi(argv[++i]); /* wear the weapon of that Item.Ibn id */
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
             crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
@@ -558,9 +560,10 @@ int main(int argc, char **argv) {
         if (crop_ticks > 0)
             fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
                     game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
-        for (int i = 0; crop_bowgun && items.has_ibn && i < items.ibn.count; i++) {
+        for (int i = 0; (crop_bowgun || crop_weapon >= 0) && items.has_ibn && i < items.ibn.count; i++) {
             const sf_item *it = &items.ibn.items[i];
-            if (it->cat != SF_ITEM_WEAPON || it->subtype != 5) continue;
+            if (it->cat != SF_ITEM_WEAPON || (crop_weapon >= 0 ? it->id != crop_weapon : it->subtype != 5))
+                continue;
             memset(&inv.eq_st[SF_EQUIP_WEAPON], 0, sizeof inv.eq_st[SF_EQUIP_WEAPON]);
             inv.eq_st[SF_EQUIP_WEAPON].durability = 100;
             inv.eq_st[SF_EQUIP_WEAPON].identified = 1;
@@ -760,8 +763,10 @@ int main(int argc, char **argv) {
             for (int t = 0; t < 30; t++, ticks++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
             if (e->state == ST_HIT) e->state = ST_IDLE;
         }
-        fprintf(stderr, "bolt %s: hp %d -> %d after %d ticks, %d killed\n",
-                e->name, hp0, e->hp, ticks, k);
+        int fx = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) fx += world.missiles[m].kind == MS_FX;
+        fprintf(stderr, "bolt %s: hp %d -> %d after %d ticks, %d killed, %d effects\n",
+                e->name, hp0, e->hp, ticks, k, fx);
         game.px = px;
         game.py = py;
     }

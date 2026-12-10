@@ -2121,8 +2121,22 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
     return 0;
 }
 
+/* The two effects a blow that lands leaves on the body (the attack's words
+ * 0x22 and 0x4a): the hit sparks, and the weapon's own (Item.Ibn tail[13]). */
+static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon_fx) {
+    int follow = 2 + (int)(e - g->w->enemies);
+    if (spark > 0) game_body_fx(g, spark, -1, follow, e->x, e->y);
+    if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
+}
+
+/* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
-    return game_strike_dmg(g, e, game_hit_enemy(g, e), dx, dy, d);
+    int dmg = game_hit_enemy(g, e);
+    if (dmg > 0) {
+        const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+        game_weapon_fx(g, e, 21000 + (int32_t)(sf_rng_next(&g->crng) % 4), w ? w->hit_fx : -1);
+    }
+    return game_strike_dmg(g, e, dmg, dx, dy, d);
 }
 
 int game_has_bowgun(const sf_game *g) {
@@ -2216,8 +2230,11 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
     if (g->au) audio_play_sfx_at(g->au, 0x77, 0.7f, g->px, g->py, x, y, 0);
 }
 
-/* Launches one player bowgun bolt from (sx, sy) along angle `ang`. */
-static void spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir) {
+/* Launches one player bowgun bolt from (sx, sy) along angle `ang` (y down).
+ * `w` gives its sparks, the weapon's hit effect and piercing (Item.Ibn tail
+ * [13], [21], [25]); `home` = enemies[home - 1] it turns toward, 0 = none. */
+static void spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir,
+                              const sf_item *w, int home) {
     missile_t *b = g->w->arrow_asset >= 0 ? world_new_missile(g->w) : NULL;
     if (!b) return;
     int32_t tx = sx + (int32_t)llround(cos(ang) * 1000.0);
@@ -2234,6 +2251,18 @@ static void spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, in
     b->spell = -1;
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
+    /* Sparks: kind 0 the melee ones (21000..21003), 1..3 21007..21009 (0x437fe0). */
+    int kind = w ? w->bolt_kind : 0;
+    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    b->hit_fx = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
+    b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
+    b->pierce = w && w->bolt_pierce == 1;
+    if (home > 0) {
+        b->home = home;
+        b->ang = -ang; /* game_shot_home's headings are (cos, -sin) */
+        b->home_x0 = sx;
+        b->home_y0 = sy;
+    }
 }
 
 /* The bowgun's bolt(s): at the enemy aimed at, else straight ahead,
@@ -2258,6 +2287,10 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     double base_ang = atan2(dy, dx);
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     int pat = w ? w->bolt_pattern : 0;
+    /* Even patterns above 0 home in on the enemy aimed at (no weapon in the
+     * data uses one; the turn rate is the option shots', a guess). */
+    int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
+               g->w->enemies[aim].state != ST_DEAD ? aim + 1 : 0;
 
     if (pat == 1) { /* 2 parallel bolts offset +/- 8 degrees at radius 200 */
         static const double OFF2[2] = { -8.0, 8.0 };
@@ -2265,7 +2298,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
             double a = base_ang + OFF2[i] * DEG;
             int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
             int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
-            spawn_player_bolt(g, sx, sy, base_ang, dir);
+            spawn_player_bolt(g, sx, sy, base_ang, dir, w, 0);
         }
         return;
     }
@@ -2275,7 +2308,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     else if (pat == 5 || pat == 6) { angs = SPREAD5; n = 5; }
     else if (pat == 7 || pat == 8) { angs = SPREAD7; n = 7; }
     for (int i = 0; i < n; i++)
-        spawn_player_bolt(g, g->px, g->py, base_ang + angs[i] * DEG, dir);
+        spawn_player_bolt(g, g->px, g->py, base_ang + angs[i] * DEG, dir, w, home);
 }
 
 /* The Hunter's special shot (0x438a90): in Increased-Power Mode a hunter's
@@ -2298,7 +2331,7 @@ int game_fire_volley(sf_game *g, int dir) {
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
         if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
-        spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir);
+        spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir, g->inv->eq[SF_EQUIP_WEAPON], 0);
         n++;
     }
     return n;
@@ -2578,6 +2611,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
                 enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
+                if (b->pierce && b->spell < 0 && (b->struck >> k & 1u)) continue;
                 /* Both boxes: the missile's own and the body's. */
                 int32_t r[4] = { e->rect[0] + box[0], e->rect[1] + box[1],
                                  e->rect[2] + box[2], e->rect[3] + box[3] };
@@ -2587,8 +2621,15 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 if (b->spell >= 0) {
                     game_spell_on_enemy(g, e, b, kills, au);
                 } else {
+                    /* A piercing bolt strikes each body once and flies on. */
+                    if (b->pierce) {
+                        b->struck |= 1u << k;
+                        landed = on_body = 0;
+                    }
                     double dx = (double)e->x - px, dy = (double)e->y - py;
-                    int died = game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy));
+                    int dmg = game_hit_enemy(g, e);
+                    if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
+                    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
                                               g->px, g->py, e->x, e->y, 0);
@@ -2667,6 +2708,8 @@ static int32_t effect_folder(int32_t id) {
         { 21002, 11000002 }, { 21003, 11000009 }, { 21013, 11000026 }, { 21019, 11000050 },
         { 21021, 11000080 }, { 21022, 11000081 }, /* Dread Deathscythe's blade on a body */
         { 21023, 11000090 }, { 21024, 11000200 }, { 21025, 11000100 },
+        { 21007, 11000020 }, { 21008, 11000021 }, { 21009, 11000022 }, /* bolt sparks */
+        { 22000, 12000000 }, /* a weapon's hit effect (Item.Ibn tail[13]) */
         { 21010, 11000023 }, /* the player falls */
         { 21020, 11000060 }, /* revived by the special item */
     };
