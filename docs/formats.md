@@ -1062,8 +1062,8 @@ enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
 their animation, everything within 150–400 units (per spell); missiles fly
 1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
 1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
-Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
-the special effects (freezing, stun) are not applied.
+Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels
+are not applied. The ice and stone marks are (see "Spell marks").
 
 ### Transport's portal (confirmed unless noted)
 
@@ -2424,7 +2424,32 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   wait is over.
 - The attack's word 3 picks a mark for the stagger: 1 = sound 0x77 and
   one of effects 21015..21018 on the body for the stagger's time
-  (+0x15f0 = 1), 2 = frozen (+0x15f0 = 2). An enemy's melee blow builds
-  its attack with word 3 = 0 (0x45a9xx), so only spells and missiles carry
-  one; which ones is not yet traced (the struct is copied whole from the
-  caster's spell context).
+  (+0x15f0 = 1), 2 = petrified (+0x15f0 = 2). An enemy's melee blow builds
+  its attack with word 3 = 0 (0x45a9xx). See "Spell marks" below.
+
+### Spell marks (confirmed)
+
+- The cast fills the spell object's attack (players: the state functions
+  0x439730..0x43f2e0, struct at their `local_13c`; enemies: 0x45ac90,
+  `local_134`), which the object's handler copies whole (`+0x19`, 0x4d
+  ints) into every hit. Word 3 is the same for both casters: **1** for Ice
+  Bolt (2), Ice Blast (5) and Dread Deathscythe (12), **2** for Medusa (14),
+  0 for every other spell. Word 0x22 is the hit effect played on the body
+  (Fire Ball and Flame Strike 20000, Hell Fire 20001, Plasma and Lightning
+  Storm 20005, the ice spells 21013, Medusa 21019, Sonic Blade 21024, Earth
+  Spears 21000 + rand % 4).
+- A mark only takes when the hit starts a stagger (player 0x443cb0: state
+  4 begun; enemy 0x459690: +0x254 = 1, time +0x27c ≠ 0). Mark 1 creates
+  effect 21015 + rand % 4 with the stagger's time and plays sound 0x77;
+  mark 2 sets +0x15f0 (player) or +0x344 (enemy) to 2.
+- Effects 21015..21018 (0x42d380, an object riding the body): OPTION
+  11000028 once, 11000029 + k for the given time, then 11000033.
+- Petrified (mark 2): the stagger holds frame 0 and the body is drawn
+  with status 0x4000, which `RKC_RPGSCRN_OBJECT::SetPacket` turns into the
+  packet's 0x2000: each colour of the palette becomes its brightest
+  channel (grey; 0x10 inverts it instead). The push and shake go on. While
+  in a petrified stagger a new hit still takes HP but does not restart
+  the stagger (both 0x443cb0 and 0x459690 skip it when state 4/10 and
+  mark 2).
+- OpenSF: all of that except the hit effects of word 0x22, and the
+  enemies' push, which is still one 45-unit shove at the hit.

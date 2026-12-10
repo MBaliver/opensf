@@ -98,4 +98,13 @@ typedef struct {
 /* How a spell looks; shape SF_SPELL_NONE for those OpenSF does not cast. */
 const sf_spell_look *sf_spell_look_of(int spell);
 
+/* What a spell's hit leaves on a body it staggers: the attack's word 3, set
+ * by the cast (players 0x439730.., enemies 0x45ac90). */
+enum {
+    SF_MARK_NONE = 0,
+    SF_MARK_CHILL = 1,  /* ice: effect 21015..21018 on the body and sound 0x77 for the stagger */
+    SF_MARK_FREEZE = 2, /* petrified: frame 0, drawn grey, the stagger cannot restart */
+};
+int sf_spell_mark(int spell);
+
 #endif

@@ -73,6 +73,16 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
                               int ax, int ay, uint32_t layer_mask, int shadow_pass,
                               const int16_t tint[3], const int16_t (*layer_tint)[3],
                               int nlayer_tint);
+/* Same, with drawing flags. */
+enum {
+    SF_DRAW_GREY = 1, /* every colour turned to its brightest channel: the engine's
+                         status 0x4000 (transfer 0x2000), a petrified body */
+};
+void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                          const sf_upd *shadow, int anim, int dir, int frame,
+                          int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                          const int16_t tint[3], const int16_t (*layer_tint)[3],
+                          int nlayer_tint, int flags);
 
 typedef struct {
     int32_t x, y;          /* world position */
@@ -89,6 +99,7 @@ typedef struct {
     int nlayer_tint;
     int add;               /* static pattern only: added to the screen (status bit 16) */
     int height;            /* static pattern only: drawn height * 10 / 100 px higher */
+    int grey;              /* animated only: drawn petrified (SF_DRAW_GREY) */
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the

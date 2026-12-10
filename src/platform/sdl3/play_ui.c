@@ -2883,6 +2883,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         .anim = panim, .dir = pdir, .frame = pframe,
         .layer_mask = pmask,
         .is_player = 1,
+        .grey = w->player_grey,
         .layer_tint = ptint,
         .nlayer_tint = PLAYER_NLAYERS,
     };
@@ -2931,6 +2932,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
             .layer_tint = mc ? mc->layer_tint : NULL,
             .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
+            .grey = e->state == ST_HIT && e->mark == SF_MARK_FREEZE,
         };
     }
 

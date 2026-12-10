@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
     int crop_compass = 8;
-    int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0;
+    int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -151,6 +151,12 @@ int main(int argc, char **argv) {
             crop_mx = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-my") && i + 1 < argc) {
             crop_my = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-mark") && i + 1 < argc) {
+            crop_mode = 1; crop_sure = 1; crop_mark = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-stone")) { /* the player drawn petrified */
+            crop_stone = 1;
+        } else if (!strcmp(argv[i], "--crop-sure")) { /* every hit staggers (table 25 at 100%) */
+            crop_sure = 1;
         } else if (!strcmp(argv[i], "--crop-hold")) {
             crop_hold = 1;
         } else if (!strcmp(argv[i], "--crop-dbl")) {
@@ -662,6 +668,42 @@ int main(int argc, char **argv) {
             }
         }
     }
+    if (crop_mode && crop_sure)
+        for (int r = 0; r < SF_STAGGER_ROWS; r++) {
+            game.ct.stagger[r][0] = 100;
+            if (game.ct.stagger[r][1] < 30) game.ct.stagger[r][1] = 30;
+        }
+    /* The nearest enemy brought beside the player and hit with spell N until
+     * it staggers, a few ticks into its mark (ice or stone). */
+    if (crop_mode && crop_mark >= 0 && crop_mark < SF_PSTAT_NSPELLS) {
+        game_player_stats(&game, NULL);
+        game.ps.spell_flags[crop_mark] = 3;
+        if (game.ps.spell_level[crop_mark] < 1) game.ps.spell_level[crop_mark] = 1;
+        int best = -1;
+        for (int i = 0; i < MAX_ENEMIES; i++)
+            if (world.enemies[i].active && world.enemies[i].state != ST_DEAD && world.enemies[i].brain) {
+                best = i;
+                break;
+            }
+        if (best >= 0) {
+            enemy_t *e = &world.enemies[best];
+            e->x = px + 350;
+            e->y = py + 50;
+            e->state = ST_IDLE;
+            game.px = px;
+            game.py = py;
+            int k = 0, hp = 50, tries = 0;
+            for (; tries < 20 && e->state != ST_HIT && e->state != ST_DEAD; tries++) {
+                game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
+                game_player_cast(&game, crop_mark, e->x, e->y, 1, &hp, 100);
+                for (int t = 0; t < 40 && e->state != ST_HIT; t++)
+                    game_missiles_tick(&game, game.px, game.py, &k, NULL);
+            }
+            for (int t = 0; t < 6; t++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
+            fprintf(stderr, "mark: %s after %d casts: state hit=%d mark=%d\n", e->name, tries,
+                    e->state == ST_HIT, e->mark);
+        }
+    }
     if (crop_mode && crop_cast >= -1) {
         game_player_stats(&game, NULL);
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
@@ -692,14 +734,33 @@ int main(int argc, char **argv) {
             enemy_t *e = &world.enemies[best];
             game.px = e->x - 500;
             game.py = e->y;
-            int hp0 = e->hp, casts = 0, k = 0, hp = 50;
+            int hp0 = e->hp, casts = 0, k = 0, hp = 50, marks[3] = { 0, 0, 0 }, fx = 0, rehit = 0;
             while (e->state != ST_DEAD && casts < 40 &&
                    !(casts > 0 && sf_spell_look_of(spell)->shape == SF_SPELL_SELF) && /* toggles: once */
                    game_player_cast(&game, spell, e->x, e->y, 2, &hp, 100)) {
                 casts++;
-                for (int t = 0; t < 60; t++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
+                int iced = 0;
+                for (int t = 0; t < 60; t++) {
+                    game_missiles_tick(&game, game.px, game.py, &k, NULL);
+                    for (int m = 0; m < MAX_MISSILES && !iced; m++) /* the ice rides the body */
+                        iced = world.missiles[m].kind == MS_FX && world.missiles[m].life > 0 &&
+                               world.missiles[m].follow == 2 + best;
+                }
+                fx += iced;
+                if (e->state == ST_HIT && e->mark >= 0 && e->mark < 3) marks[e->mark]++;
+                if (e->state == ST_HIT && e->mark == SF_MARK_FREEZE && !rehit++) {
+                    /* petrified: a second hit must not restart it */
+                    float left = e->state_timer;
+                    game.hit_mark = SF_MARK_NONE;
+                    game_strike(&game, e, 500.0, 0.0, 500.0);
+                    fprintf(stderr, "cast: petrified, hit again: still %d, timer %.0f -> %.0f\n",
+                            e->state == ST_HIT && e->mark == SF_MARK_FREEZE, left, e->state_timer);
+                }
                 if (e->state == ST_HIT) e->state = ST_IDLE;
+                e->mark = SF_MARK_NONE;
             }
+            fprintf(stderr, "cast: staggers none %d, chilled %d, petrified %d; ice on the body %d\n",
+                    marks[0], marks[1], marks[2], fx);
             fprintf(stderr, "cast %s: hp %d -> %d after %d casts, mp left %d, %d killed, magic kills %d\n",
                     e->name, hp0, e->hp, casts, (int)game.eff[SF_PS_MP], k,
                     (int)game.ps.stats[SF_PS_KILLS_MAGIC]);
@@ -950,6 +1011,7 @@ int main(int argc, char **argv) {
         int chk = 0, chi = -1;
         if (!crop_inv && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
+        world.player_grey = crop_stone;
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
                      crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
@@ -1755,9 +1817,11 @@ int main(int argc, char **argv) {
         if (game.power_ticks)
             pw_walk = (float)sf_pstat_step_permille(0, SF_POWER_STEP) /
                       (float)sf_pstat_step_permille(0, game.walk_step);
+        if (panim != P_ANIM_HURT || dead) game.frozen = 0;
         if (game.hurt_new) { /* a blow staggered the player (engine state 4) */
             game.hurt_new = 0;
             if (!dead) {
+                game.frozen = game.hurt_mark == SF_MARK_FREEZE;
                 panim = P_ANIM_HURT;
                 panim_t = 0.0f;
                 phurt_t = 0;
@@ -1789,12 +1853,14 @@ int main(int argc, char **argv) {
                     py_f = ny;
                 }
                 if (++phurt_t >= phurt_time - 1) {
+                    game.frozen = 0;
                     panim = P_ANIM_IDLE;
                     panim_t = 0.0f;
                 }
             }
-            if (panim == P_ANIM_HURT) /* the chart stretched over the time */
-                panim_t = (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
+            if (panim == P_ANIM_HURT) /* the chart stretched over the time; petrified, frame 0 */
+                panim_t = game.hurt_mark == SF_MARK_FREEZE ? 0.0f
+                        : (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
         } else if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
             float t0 = panim_t;
@@ -2195,6 +2261,7 @@ int main(int argc, char **argv) {
         inv.exp_pm = game_exp_pm(&game);
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         g_compass.menu = menu_open;
+        world.player_grey = game.frozen && panim == P_ANIM_HURT;
         render_frame(&s, &world, &items, &pl, &inv, px + shake, py - shake, pdraw_dir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,

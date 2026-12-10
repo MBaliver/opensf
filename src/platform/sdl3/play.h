@@ -133,6 +133,7 @@ typedef struct {
     int moving;          /* its retreat or approach walk goes on */
     int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
     int casting;         /* the attack playing is a spell slot's */
+    int mark;            /* SF_MARK_* of the spell that staggered it (ST_HIT) */
     char name[64];
 } enemy_t;
 
@@ -160,6 +161,8 @@ typedef struct {
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
     int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
     int32_t box[4];
+    int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k] */
+    int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
 } missile_t;
 
 typedef struct {
@@ -390,6 +393,7 @@ typedef struct {
     int portal_shown;    /* Transport's portal has an end on this map, at (portal_x, portal_y) */
     int32_t portal_x, portal_y;
     int portal_age;      /* its tportal_t age when this end was last set */
+    int player_grey;     /* the player is drawn petrified */
 } sf_world;
 
 enum {
@@ -478,6 +482,9 @@ typedef struct {
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
+    int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
+    int hurt_mark;            /* SF_MARK_* of the player's stagger playing */
+    int frozen;               /* the player's stagger is a petrified one: no new stagger */
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int power_charge, power_ticks, power_flash;

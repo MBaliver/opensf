@@ -71,6 +71,19 @@ static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
     [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_STRIKE, -1, -1, 10000100, 0, 300 },
 };
 
+int sf_spell_mark(int spell) {
+    switch (spell) {
+    case SF_SPELL_ICE_BOLT:
+    case SF_SPELL_ICE_BLAST:
+    case SF_SPELL_DREAD_DEATHSCYTHE:
+        return SF_MARK_CHILL;
+    case SF_SPELL_MEDUSA:
+        return SF_MARK_FREEZE;
+    default:
+        return SF_MARK_NONE;
+    }
+}
+
 const sf_spell_look *sf_spell_look_of(int spell) {
     static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1, 0, 0 };
     if (spell < 0 || spell >= SF_SPELL_COUNT || LOOKS[spell].shape == SF_SPELL_NONE) return &none;

@@ -83,14 +83,15 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   subtipo da arma (bowgun no chart 10); ataque especial do Hunter no Modo de
   Força feito (33%: um virote em cada inimigo a até 2000 unidades)
 - ◐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`) feito (tabela 25,
-  sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente); a marca
-  (palavra 3 do ataque: 1 = efeito 21015+ e som 0x77, 2 = congelado) só vem de magias —
-  entra com o freeze/stun do item de magias; faltam veneno/sangramento
-  (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
+  sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente) e as
+  marcas das magias feitas (gelo: Ice Bolt/Ice Blast/Dread Deathscythe; pedra:
+  Medusa, quadro 0 em cinza, sem reiniciar o stagger); faltam as resistências
+  (`0x450d90`), o bônus da tabela 26, o efeito de impacto (palavra 0x22), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)
-- ◐ Magias: `Transport` feito (portal até a cidade e volta, as 4 peças e o nome do dono), multi-acerto de `Dread Deathscythe`/
-  `Sonic Blade`/`Elemental Strike`, freeze/stun em projéteis; velocidade de
+- ◐ Magias: `Transport` feito (portal até a cidade e volta, as 4 peças e o nome do dono), gelo e pedra
+  das magias feitos (jogador e inimigos); falta multi-acerto de `Dread Deathscythe`/
+  `Sonic Blade`/`Elemental Strike`; velocidade de
   conjuração e de golpe feitas (tabela 4 → passo, tabela 20 por magia)
 - ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)
   e KO temporizado (`900`/`600` ticks) feitos; falta a IA fiel ao

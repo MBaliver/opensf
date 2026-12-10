@@ -1684,6 +1684,7 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
  * of the hits, body and shield (unless the weapon takes both hands) on
  * 30 %, one point each. Returns dmg. */
 static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d);
+static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
     return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
@@ -1721,12 +1722,17 @@ static int32_t game_blow_def(const sf_game *g, int32_t def) {
  * e), else an OPTION object's (missile, spell, trap). */
 /* Rolls the player's stagger for a hit that took HP. */
 static void game_player_flinch(sf_game *g, int dmg) {
+    int mark = g->hit_mark;
+    g->hit_mark = 0;
+    if (g->frozen) return; /* a petrified stagger runs its course (0x443cb0) */
     int hp_max = g->eff[SF_PS_HP_MAX] > 0 ? g->eff[SF_PS_HP_MAX] : 1;
     sf_stagger st = sf_combat_stagger_player(&g->ct, &g->crng, hp_max, dmg, g->hurt_mode,
                                              g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
     g->hurt_time = st.time;
+    g->hurt_mark = mark;
+    if (mark == SF_MARK_CHILL) game_chill(g, 1, g->px, g->py, st.time);
 }
 
 static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
@@ -1868,10 +1874,11 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                                             e->es.walk_anim_speed < 10
                                                 ? e->es.walk_anim_speed : 4]);
 
-    if (e->state == ST_HIT) { /* flinching */
-        e->anim_t += 0.7f;
+    if (e->state == ST_HIT) { /* flinching; petrified, it holds the first frame */
+        e->anim_t = e->mark == SF_MARK_FREEZE ? 0.0f : e->anim_t + 0.7f;
         e->state_timer -= 1.0f;
         if (e->state_timer <= 0.0f) {
+            e->mark = SF_MARK_NONE;
             enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
             sf_ai_stagger_end(&e->ai);
         }
@@ -2061,6 +2068,10 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * long): damage, stagger and push, then death and spoils. Returns 1 if it
  * died. */
 static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
+    int mark = g->hit_mark;
+    g->hit_mark = 0;
+    /* A petrified enemy takes the damage but its stagger runs on (0x459690). */
+    int frozen = e->state == ST_HIT && e->mark == SF_MARK_FREEZE;
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
@@ -2071,6 +2082,7 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
         st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0,
                                                  g->kill_by_partner ? 0 : game_elem_vs(g, e, 0), 0)
                      : (sf_stagger){ 0, 0, 0 };
+    if (frozen) st = (sf_stagger){ 0, 0, 0 };
     if (st.knockback && d > 1.0) {
         int32_t kx = e->x + (int32_t)(dx / d * 45.0);
         int32_t ky = e->y + (int32_t)(dy / d * 45.0);
@@ -2091,9 +2103,13 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
         e->anim = E_ANIM_HIT;
         e->anim_t = 0.0f;
         e->hit_done = 0;
+        e->mark = SF_MARK_NONE;
         if (e->brain) {
             e->state_timer = (float)st.time;
             sf_ai_stagger_begin(&e->ai);
+            if (st.time > 0) e->mark = mark;
+            if (st.time > 0 && mark == SF_MARK_CHILL)
+                game_chill(g, 2 + (int)(e - g->w->enemies), e->x, e->y, st.time);
         }
     }
     return 0;
@@ -2168,6 +2184,24 @@ static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
     f->shooter = -1;
     f->impact_asset = -1;
     return f;
+}
+
+/* The ice on a body a chilling spell staggered (effects 21015..21018,
+ * 0x42d380): OPTION 11000028 once, one of 11000029..11000032 for the
+ * stagger's time, then 11000033; all of them on the body. Sound 0x77. */
+static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
+    int a = get_opt_asset(g->w, g->gamedir, 11000028);
+    missile_t *f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
+    if (f) f->follow = follow;
+    a = get_opt_asset(g->w, g->gamedir, 11000029 + (int32_t)(sf_rng_next(&g->crng) % 4));
+    f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
+    if (f) {
+        int end = get_opt_asset(g->w, g->gamedir, 11000033);
+        f->follow = follow;
+        f->life = time > 0 ? time : 1;
+        f->end_asset = end + 1;
+    }
+    if (g->au) audio_play_sfx(g->au, 0x77, 0.7f);
 }
 
 /* Launches one player bowgun bolt from (sx, sy) along angle `ang`. */
@@ -2285,6 +2319,7 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
         dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
     g->kill_by_spell = 1;
+    g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_spell = 0;
     if (died && kills) (*kills)++;
@@ -2292,8 +2327,18 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     return died;
 }
 
-/* What an enemy's missile or spell does to the player. */
+static int game_shot_roll(sf_game *g, const missile_t *b);
+
+/* What an enemy's missile or spell does to the player; a spell's hit
+ * carries its mark into the stagger. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : SF_MARK_NONE;
+    int dmg = game_shot_roll(g, b);
+    g->hit_mark = SF_MARK_NONE;
+    return dmg;
+}
+
+static int game_shot_roll(sf_game *g, const missile_t *b) {
     g->hit_fx = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
     g->hit_fy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
     g->hit_magic = b->spell >= 0;
@@ -2404,6 +2449,16 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             continue;
         }
         if (b->kind == MS_FX) {
+            if (b->follow == 1) {
+                b->x = px;
+                b->y = py;
+            } else if (b->follow >= 2 && b->follow - 2 < MAX_ENEMIES) {
+                const enemy_t *t = &g->w->enemies[b->follow - 2];
+                if (t->active && t->state != ST_DEAD) {
+                    b->x = t->x;
+                    b->y = t->y;
+                }
+            }
             if (b->strike_in > 0) {
                 b->strike_in--;
             } else if (b->strike_in == 0) { /* once, or the first tick it touches */
@@ -2412,7 +2467,10 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 if (d > 0 || b->strike_for-- <= 0) b->strike_in = -1;
                 if (d > 0 && au) audio_play_sfx(au, 0x15, 0.7f);
             }
-            b->life--;
+            if (--b->life <= 0 && b->end_asset > 0) {
+                missile_t *e = world_new_fx(g->w, b->end_asset - 1, b->x, b->y);
+                if (e) e->follow = b->follow;
+            }
             continue;
         }
         if (!sf_missile_step(&b->m)) continue;

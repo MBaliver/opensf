@@ -37,8 +37,11 @@ static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
     return out;
 }
 
+enum { MODE_ADD = 1, MODE_GREY = 2 };
+
 static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
-                              int palette, int alpha, const int16_t tint[3], int add) {
+                              int palette, int alpha, const int16_t tint[3], int mode) {
+    int add = mode & MODE_ADD;
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
@@ -69,6 +72,10 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
                         g = apply_tint(g, tint[1]);
                         b = apply_tint(b, tint[2]);
                     }
+                    if (mode & MODE_GREY) { /* the engine's 0x2000: every channel the brightest */
+                        int m = r > g ? r : g;
+                        r = g = b = m > b ? m : b;
+                    }
                     uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
                     row[dx] = add ? add_px(row[dx], src, alpha) : mix(row[dx], src, alpha);
                 }
@@ -84,7 +91,7 @@ void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax,
 
 void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                          int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 1);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_ADD);
 }
 
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
@@ -123,6 +130,16 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
                               int ax, int ay, uint32_t layer_mask, int shadow_pass,
                               const int16_t tint[3], const int16_t (*layer_tint)[3],
                               int nlayer_tint) {
+    sf_draw_caf_frame_fx(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, layer_mask,
+                         shadow_pass, tint, layer_tint, nlayer_tint, 0);
+}
+
+void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                          const sf_upd *shadow, int anim, int dir, int frame,
+                          int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                          const int16_t tint[3], const int16_t (*layer_tint)[3],
+                          int nlayer_tint, int flags) {
+    int grey = flags & SF_DRAW_GREY ? MODE_GREY : 0;
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
 
@@ -167,10 +184,8 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
                 mixed[k] = (int16_t)((int32_t)layer_tint[spr[i]][k] * (tint ? tint[k] : 1000) / 1000);
             t = mixed;
         }
-        if (c->status & SF_CELL_ADD)
-            sf_draw_pattern_add(dst, sprites, c->object, ax, ay, -1, c->trans, t);
-        else
-            sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, c->trans, t);
+        draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans, t,
+                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey);
     }
 }
 
@@ -462,10 +477,11 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 int px, py;
                 sf_obl_world_to_pixel(a->x, a->y, &px, &py);
                 if (a->caf) {
-                    sf_draw_caf_frame_layers(dst, a->caf, a->sprites, a->shadow,
-                                             a->anim, a->dir, a->frame,
-                                             px - cam_x, py - cam_y, a->layer_mask, 0, a->tint,
-                                             a->layer_tint, a->nlayer_tint);
+                    sf_draw_caf_frame_fx(dst, a->caf, a->sprites, a->shadow,
+                                         a->anim, a->dir, a->frame,
+                                         px - cam_x, py - cam_y, a->layer_mask, 0, a->tint,
+                                         a->layer_tint, a->nlayer_tint,
+                                         a->grey ? SF_DRAW_GREY : 0);
                 } else if (a->add) {
                     sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
                                         py - sf_obl_height_offset((int16_t)a->height) - cam_y,
