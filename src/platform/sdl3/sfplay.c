@@ -262,6 +262,9 @@ typedef struct {
     const int32_t *price_w; /* price weights, NULL = not loaded */
     int shop_scroll;
     const sf_item_bank *bank; /* for the window's art; NULL = the text list */
+    int sheet_open;           /* the STATUS window, left half */
+    const int32_t *eff;       /* its values: the character's effective block */
+    char hero[32];
 } sf_inv;
 
 typedef struct {
@@ -3196,6 +3199,46 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     }
 }
 
+/* ---- the game's STATUS window ----
+ * Status.njp pattern 5 carries the labels; the values go at the right end of
+ * each box (positions measured on the art). Affinities are not worked out yet. */
+static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
+    char t[16];
+    snprintf(t, sizeof t, "%d", (int)v);
+    draw_text(s, right - text_px_width(t), y, t, 0xFFFFFFFFu);
+}
+
+static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
+    const sf_item_bank *b = inv->bank;
+    const int32_t *v = inv->eff;
+    char t[48];
+    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
+    hud_pattern(s, &b->status, 5, 0, 0);
+    draw_text(s, 94, 45, inv->hero, 0xFFFFFFFFu);
+    sheet_value(s, 300, 45, v[SF_PS_LEVEL]);
+    const sf_tbd_table *need = b->has_tbd ? sf_tbd_find(&b->tbd, 13) : NULL;
+    int lv = v[SF_PS_LEVEL];
+    if (need && lv > 0 && lv <= need->rows)
+        snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_EXP], (int)sf_tbd_get_int(need, lv - 1, 0, 0));
+    else
+        snprintf(t, sizeof t, "%d", (int)v[SF_PS_EXP]);
+    draw_text(s, 300 - text_px_width(t), 69, t, 0xFFFFFFFFu);
+    snprintf(t, sizeof t, "%d/%d", php, pmax_hp);
+    draw_text(s, 124 - text_px_width(t), 93, t, 0xFFFFFFFFu);
+    sheet_value(s, 92, 118, v[SF_PS_STRENGTH]);
+    sheet_value(s, 196, 118, v[SF_PS_ATTACK]);
+    sheet_value(s, 300, 118, v[SF_PS_DEFENSE]);
+    sheet_value(s, 147, 142, v[SF_PS_HIT]);
+    sheet_value(s, 300, 142, v[SF_PS_EVASION]);
+    sheet_value(s, 147, 166, v[SF_PS_WALK_SPEED]);
+    sheet_value(s, 300, 166, v[SF_PS_ATTACK_SPEED]);
+    sheet_value(s, 124, 197, v[SF_PS_MP_MAX]);
+    sheet_value(s, 147, 222, v[SF_PS_M_ATTACK]);
+    sheet_value(s, 300, 222, v[SF_PS_M_DEFENSE]);
+    sheet_value(s, 147, 246, v[SF_PS_M_HIT]);
+    sheet_value(s, 300, 246, v[SF_PS_M_EVASION]);
+}
+
 static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -3489,6 +3532,8 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
         if (ib->has_compass) /* the last frame of its unfolding animation */
             hud_pattern(s, &ib->compass, ib->compass.npatterns - 1, 2, 2);
         draw_hud(s, ib, inv, php, pmax_hp);
+        if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
+            draw_sheet(s, inv, php, pmax_hp);
     }
     draw_inv_ui(s, inv, ui, i18n, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
@@ -3510,7 +3555,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
     int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
-    int crop_sim = 0;
+    int crop_sim = 0, crop_sheet = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -3535,6 +3580,8 @@ int main(int argc, char **argv) {
             crop_ops = argv[++i];
         } else if (!strcmp(argv[i], "--crop-fight") && i + 1 < argc) {
             crop_fight = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
+            crop_mode = 1; crop_sheet = crop_inv = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-sim") && i + 1 < argc) {
             crop_sim = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-shop") && i + 1 < argc) {
@@ -3645,6 +3692,7 @@ int main(int argc, char **argv) {
     if (has_save) {
         /* The save's three variable arrays are the scripts' QUEST, WARP and SAVE. */
         inv_from_save(&inv, &items, &save);
+        snprintf(inv.hero, sizeof inv.hero, "%.31s", save.name);
         inv.bank = &items;
         save_hp_max = (int)save.stats[SF_SSV_HP_MAX];
         game.gold = sf_ssv_gold(&save);
@@ -3826,6 +3874,9 @@ int main(int argc, char **argv) {
     (void)save_hp_max;
     game_player_stats(&game, NULL);
     if (game.eff[SF_PS_HP_MAX] > 0) php = pmax_hp = game.eff[SF_PS_HP_MAX];
+    inv.eff = game.eff;
+    if (!inv.hero[0]) snprintf(inv.hero, sizeof inv.hero, "Player");
+    inv.sheet_open = crop_sheet;
     int patk_hit = 0;
     uint32_t weapon_layer = 12;
     float regen_t = 0.0f;
@@ -3939,6 +3990,7 @@ int main(int argc, char **argv) {
                     if (au.vol_open) { au.vol_open = 0; au.vol_drag = 0; continue; }
                     if (inv.shop) { inv.shop = NULL; inv.open = 0; continue; }
                     if (inv.open) { inv.open = 0; continue; }
+                    if (inv.sheet_open) { inv.sheet_open = 0; continue; }
                     goto done;
                 }
                 if (dlg.open) {
@@ -3960,6 +4012,7 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
+                if (key == SDLK_C && !ev.key.repeat) inv.sheet_open ^= 1;
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
                 if (key == SDLK_M && !ev.key.repeat) audio_toggle_mute(&au);
                 if (key == SDLK_F5 && !ev.key.repeat) {
@@ -4067,6 +4120,7 @@ int main(int argc, char **argv) {
                     (handle_volume_click(&au, &cfg.ui, &i18n, mx, my) ||
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
                     continue;
+                if (inv.sheet_open && mx < 320 && my < 416) continue;
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
                     sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
                     int slot = hud_belt_at(&screen, mx, my);
@@ -4074,6 +4128,8 @@ int main(int argc, char **argv) {
                     if (n >= 0) inv_use(&inv, &au, &php, pmax_hp, n);
                     else if (pt_in(mx, my, 590, SCREEN_H - HUD_H + 16, 46, 22))
                         inv.open ^= 1; /* the bar's ITEM */
+                    else if (pt_in(mx, my, 530, SCREEN_H - HUD_H + 2, 56, 18))
+                        inv.sheet_open ^= 1; /* the bar's STATUS */
                     continue;
                 }
                 int32_t gx, gy;
