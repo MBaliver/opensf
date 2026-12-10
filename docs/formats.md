@@ -635,6 +635,9 @@ item:
 * The profession experience counts from the start of the current level: the
   engine subtracts the level's requirement (`Table.Tbd` table `0x12`) on level-up.
   A profession's level is capped at `character level / 3 + 2`.
+* The ten "stores" after the variables are the **storage** tabs: list *n*
+  is tab *n*, `EXSTRGn` non-zero makes it usable (a new game sets 0 and 1).
+  Each tab is a 9 × 10 grid; its items carry their cell like the backpack's.
 * The writer skips null list entries without adjusting `count`. No such gap
   exists in the test save; the parser assumes there is none.
 
@@ -1023,6 +1026,22 @@ their animation, everything within 150–400 units (per spell); missiles fly
 1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
 Transport and every spell not in the table above; the elemental levels and
 the special effects (freezing, stun) are not applied.
+
+## The storage window (confirmed unless noted)
+
+`STORAGE 0` toggles the item window, `STORAGE n` (n ≠ 0) the storage window
+(left half; it closes the other left-half windows). Its art is `Status.njp`
+14 (top, with the grid's first rows) and 15 (drawn 200 lower). From the
+engine's click handler: ten tabs 24 px wide from x 24, y 41–64; CLOSE at
+272–295 × 40–55; the grid of 32 px cells from (16, 72), 9 × 10. A tab can be
+picked only when its `EXSTRGn` is set; clicking outside the window closes it.
+Clicking a gold pile in it asks for an amount (not done in OpenSF).
+
+**OpenSF (guesses):** tab icons 22 (usable), 23 (selected), 25 (locked);
+CLOSE is 27, 28 under the cursor. A click on a stored item moves it to the
+first backpack spot it fits; a click on a backpack item, while the storage
+is open, to the first free spot of the open tab. Stored gold is kept in the
+save but not shown. `CHECKITEM` and `DELETEITEM` ignore stored items.
 
 ## Still to map
 

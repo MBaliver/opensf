@@ -78,7 +78,9 @@ enum {
     MAX_DROPS = 32,
     PACK_W = 9, PACK_H = 4,          /* the backpack grid */
     BELT_W = 4, BELT_H = 2,          /* the quick-use belt */
-    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H,
+    NSTORES = 10, STORE_W = 9, STORE_H = 10, /* the storage: ten tabs of 9 x 10 */
+    STORE_LIST0 = 10,                /* sf_cell.list of storage tab 0 */
+    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + NSTORES * STORE_W * STORE_H,
     MAX_ITEM_MODELS = 12,
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
@@ -274,7 +276,7 @@ typedef struct {
 
 /* Where a carried item sits, as a save stores it. */
 typedef struct {
-    int list;                /* 0 = backpack, 1 = belt */
+    int list;                /* 0 = backpack, 1 = belt, STORE_LIST0 + n = storage tab n */
     int gx, gy;
 } sf_cell;
 
@@ -298,6 +300,9 @@ typedef struct {
     const int32_t *eff;       /* its values: the character's effective block */
     char hero[32];
     int exp_pm;               /* experience towards the next level, per mille */
+    int store_open;           /* the storage window, left half */
+    int store_tab;
+    const int32_t *store_ok;  /* EXSTRGn: tab n is usable when non-zero */
 } sf_inv;
 
 typedef struct {
@@ -969,20 +974,46 @@ static int gold_piles(int32_t gold) {
     return gold <= 0 ? 0 : (int)((gold - 1) / SF_ECON_GOLD_PILE) + 1;
 }
 
-static void inv_occupancy(const sf_inv *inv, int list, uint8_t used[PACK_H][PACK_W]) {
-    memset(used, 0, PACK_H * PACK_W);
+/* Size of a list's grid. */
+static void grid_dims(int list, int *w, int *h) {
+    if (list >= STORE_LIST0) { *w = STORE_W; *h = STORE_H; }
+    else if (list == 1) { *w = BELT_W; *h = BELT_H; }
+    else { *w = PACK_W; *h = PACK_H; }
+}
+
+/* used[] is sized for the largest grid; only the list's own cells are set. */
+static void inv_occupancy(const sf_inv *inv, int list, uint8_t used[STORE_H][PACK_W]) {
+    int gw, gh;
+    grid_dims(list, &gw, &gh);
+    memset(used, 0, STORE_H * PACK_W);
     for (int i = 0; i < inv->bag_count; i++) {
         if (inv->bag_at[i].list != list) continue;
         for (int y = inv->bag_at[i].gy; y < inv->bag_at[i].gy + item_h(inv->bag[i]); y++)
             for (int x = inv->bag_at[i].gx; x < inv->bag_at[i].gx + item_w(inv->bag[i]); x++)
-                if (x >= 0 && x < PACK_W && y >= 0 && y < PACK_H) used[y][x] = 1;
+                if (x >= 0 && x < gw && y >= 0 && y < gh) used[y][x] = 1;
     }
+}
+
+/* First free w x h spot in a list's grid. Returns 1 and the spot. */
+static int grid_find(const sf_inv *inv, int list, int w, int h, int *gx, int *gy) {
+    uint8_t used[STORE_H][PACK_W];
+    int gw, gh;
+    grid_dims(list, &gw, &gh);
+    inv_occupancy(inv, list, used);
+    for (int y = 0; y + h <= gh; y++)
+        for (int x = 0; x + w <= gw; x++) {
+            int hit = 0;
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++) hit |= used[y + j][x + i];
+            if (!hit) { *gx = x; *gy = y; return 1; }
+        }
+    return 0;
 }
 
 /* First free w x h spot in the backpack that still leaves `keep` free cells
  * for the gold. Returns 1 and the spot. */
 static int pack_find(const sf_inv *inv, int w, int h, int keep, int *gx, int *gy) {
-    uint8_t used[PACK_H][PACK_W];
+    uint8_t used[STORE_H][PACK_W];
     inv_occupancy(inv, 0, used);
     int nfree = 0;
     for (int y = 0; y < PACK_H; y++)
@@ -1000,7 +1031,7 @@ static int pack_find(const sf_inv *inv, int w, int h, int keep, int *gx, int *gy
 
 /* Whether the backpack has cells for this much gold. */
 static int pack_holds_gold(const sf_inv *inv, int32_t gold) {
-    uint8_t used[PACK_H][PACK_W];
+    uint8_t used[STORE_H][PACK_W];
     inv_occupancy(inv, 0, used);
     int nfree = 0;
     for (int y = 0; y < PACK_H; y++)
@@ -1137,6 +1168,17 @@ static void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) 
             sf_econ_state st;
             sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
             inv_put(inv, it, &st, (sf_cell){ l, e->gx, e->gy });
+        }
+    /* The storage tabs; their gold stays in the save untouched. */
+    for (int t = 0; t < sv->nstores && t < NSTORES && sv->stores; t++)
+        for (int i = 0; i < sv->stores[t].count; i++) {
+            const sf_ssv_item *e = &sv->stores[t].items[i];
+            const sf_item *it = is_gold(e) ? NULL : save_item(b, e);
+            if (!it) continue;
+            sf_econ_kind k = item_kind(it);
+            sf_econ_state st;
+            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy });
         }
 }
 
@@ -2111,6 +2153,99 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
     return 1;
 }
 
+/* ---- The storage window (Status.njp 14 and 15, left half) ----
+ * Geometry from the engine's click handler: ten tabs 24 wide from x 24 at
+ * y 41..64, CLOSE at 272..295 x 40..55, the 9 x 10 grid of 32 px cells
+ * from (16, 72). Which icon marks a tab's state is a guess. */
+enum { STORE_GX = 16, STORE_GY = 72, STORE_TAB_X = 24, STORE_TAB_Y = 41, STORE_TAB_W = 24 };
+
+static int store_tab_ok(const sf_inv *inv, int t) {
+    return t >= 0 && t < NSTORES && (t == 0 || (inv->store_ok && inv->store_ok[t] != 0));
+}
+
+/* Index of the bag entry covering cell (gx, gy) of a list, -1 = none. */
+static int list_item_at(const sf_inv *inv, int list, int gx, int gy) {
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list == list && gx >= c->gx && gx < c->gx + item_w(inv->bag[i]) &&
+            gy >= c->gy && gy < c->gy + item_h(inv->bag[i]))
+            return i;
+    }
+    return -1;
+}
+
+static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
+    const sf_item_bank *b = inv->bank;
+    if (!inv->store_open || !b || !b->has_status) return;
+    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
+    hud_pattern(s, &b->status, 14, 0, 0);
+    hud_pattern(s, &b->status, 15, 0, 200);
+    for (int t = 0; t < NSTORES; t++)
+        hud_pattern(s, &b->status, !store_tab_ok(inv, t) ? 25 : t == inv->store_tab ? 23 : 22,
+                    STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
+    hud_pattern(s, &b->status, pt_in(mx, my, 272, 40, 24, 16) ? 28 : 27, 272, 40);
+    int list = STORE_LIST0 + inv->store_tab, hover = -1;
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list != list) continue;
+        int x = STORE_GX + c->gx * CELL, y = STORE_GY + c->gy * CELL;
+        int w = item_w(inv->bag[i]) * CELL, h = item_h(inv->bag[i]) * CELL;
+        draw_icon(s, b, inv->bag[i], x, y, w, h);
+        if (pt_in(mx, my, x, y, w, h)) hover = i;
+    }
+    if (hover >= 0) {
+        const char *nm = item_label(inv->bag[hover], &inv->bag_st[hover]);
+        fill_rect(s, mx + 10, my - 4, text_px_width(nm) + 6, 12, 0xE0101010u);
+        draw_text(s, mx + 13, my - 1, nm, 0xFFE0D0A0u);
+    }
+}
+
+/* A click while the storage is open. Returns 1 if the click was the
+ * storage's (on its window, or a backpack item put away). */
+static int handle_store_click(sf_inv *inv, sf_audio *au, int mx, int my) {
+    if (!inv->store_open) return 0;
+    if (pt_in(mx, my, 0, 0, 320, 412)) {
+        for (int t = 0; t < NSTORES; t++)
+            if (pt_in(mx, my, STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y, STORE_TAB_W, 24) &&
+                store_tab_ok(inv, t)) {
+                inv->store_tab = t;
+                audio_play_sfx(au, 0x3a, 0.6f);
+                return 1;
+            }
+        if (pt_in(mx, my, 272, 40, 24, 16)) {
+            inv->store_open = 0;
+            audio_play_sfx(au, 0x3a, 0.6f);
+            return 1;
+        }
+        if (pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
+            /* Take it out: to the first backpack spot it fits. */
+            int n = list_item_at(inv, STORE_LIST0 + inv->store_tab, (mx - STORE_GX) / CELL,
+                                 (my - STORE_GY) / CELL);
+            int gx, gy;
+            if (n >= 0 && pack_find(inv, item_w(inv->bag[n]), item_h(inv->bag[n]),
+                                    gold_piles(inv->gold), &gx, &gy)) {
+                inv->bag_at[n] = (sf_cell){ 0, gx, gy };
+                audio_play_sfx(au, 0x37, 0.7f);
+            }
+        }
+        return 1;
+    }
+    /* Put a backpack item away in the open tab. */
+    if (inv->open && has_window(inv) && mx >= WIN_X + GRID_X && my >= GRID_Y) {
+        int px = (mx - WIN_X - GRID_X) / CELL, py = (my - GRID_Y) / CELL;
+        int n = px < PACK_W && py < PACK_H ? pack_item_at(inv, px, py) : -1;
+        int gx, gy;
+        if (n < 0) return 0;
+        if (grid_find(inv, STORE_LIST0 + inv->store_tab, item_w(inv->bag[n]), item_h(inv->bag[n]),
+                      &gx, &gy)) {
+            inv->bag_at[n] = (sf_cell){ STORE_LIST0 + inv->store_tab, gx, gy };
+            audio_play_sfx(au, 0x37, 0.7f);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 /* ---- Scenario scripts: dialogue box and host callbacks ---- */
 
 /* Script text is CP932 with hard line breaks; only its ASCII part has glyphs. */
@@ -2478,7 +2613,9 @@ static int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
             if (inv->eq[i] && (int32_t)inv->eq[i]->cat == a && inv->eq[i]->id == b) return 1;
         for (int i = 0; i < inv->bag_count; i++)
-            if ((int32_t)inv->bag[i]->cat == a && inv->bag[i]->id == b) return 1;
+            if (inv->bag_at[i].list < STORE_LIST0 && (int32_t)inv->bag[i]->cat == a &&
+                inv->bag[i]->id == b)
+                return 1;
         return 0;
     }
     case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
@@ -2680,6 +2817,15 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
             g->inv->open = 1;
         }
         break;
+    case SF_SCS_OP_STORAGE: /* 0 toggles the item window, else the storage */
+        if (nargs >= 1 && args[0] == 0) {
+            g->inv->open ^= 1;
+        } else if (nargs >= 1) {
+            g->inv->store_open ^= 1;
+            g->inv->open = g->inv->store_open;
+            g->inv->sheet_open = 0;
+        }
+        break;
     case SF_SCS_OP_HEALLIFE:
         g->heal_pending = 1;
         break;
@@ -2731,7 +2877,8 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
         break;
     case SF_SCS_OP_DELETEITEM:
         for (int i = 0; nargs >= 2 && i < g->inv->bag_count; i++)
-            if ((int32_t)g->inv->bag[i]->cat == args[0] && g->inv->bag[i]->id == args[1]) {
+            if (g->inv->bag_at[i].list < STORE_LIST0 && (int32_t)g->inv->bag[i]->cat == args[0] &&
+                g->inv->bag[i]->id == args[1]) {
                 inv_remove(g->inv, i);
                 break;
             }
@@ -3527,19 +3674,20 @@ static int save_gold_record(sf_ssv_item *e, int32_t amount, int gx, int gy) {
     return 0;
 }
 
-/* Rebuilds backpack (0) or belt (1) from the game. Records the item bank does
- * not know are carried over from the base save. Returns 0 on success. */
+/* Rebuilds backpack (0), belt (1) or a storage tab (STORE_LIST0 + n) from
+ * the game. Records the item bank does not know are carried over from the
+ * base save, and so is the gold of a storage tab. Returns 0 on success. */
 static int save_list(const sf_game *g, sf_ssv *sv, int l) {
     const sf_inv *inv = g->inv;
-    sf_ssv_list *list = &sv->lists[l];
+    sf_ssv_list *list = l >= STORE_LIST0 ? &sv->stores[l - STORE_LIST0] : &sv->lists[l];
     int cap = list->count + inv->bag_count + PACK_W * PACK_H, n = 0, rc = 0;
     sf_ssv_item *items = calloc((size_t)cap, sizeof *items);
     if (!items) return -1;
-    uint8_t used[PACK_H][PACK_W];
+    uint8_t used[STORE_H][PACK_W];
     inv_occupancy(inv, l, used);
     for (int i = 0; i < list->count; i++) {
         sf_ssv_item *e = &list->items[i];
-        if (is_gold(e) || save_item(g->items, e)) continue;
+        if ((is_gold(e) && l < STORE_LIST0) || (!is_gold(e) && save_item(g->items, e))) continue;
         items[n++] = *e;
         e->data = NULL;
         if (e->gx >= 0 && e->gx < PACK_W && e->gy >= 0 && e->gy < PACK_H) used[e->gy][e->gx] = 1;
@@ -3584,6 +3732,8 @@ static int game_save(const sf_game *g, const char *base, const char *out) {
     if (!out || !g->items->has_ibn) return -1;
     if (base ? sf_ssv_load(&sv, base) != 0 : sf_ssv_new(&sv, "Player") != 0) return -1;
     int bad = save_list(g, &sv, 0) | save_list(g, &sv, 1);
+    for (int t = 0; t < sv.nstores && t < NSTORES && sv.stores; t++)
+        bad |= save_list(g, &sv, STORE_LIST0 + t);
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
         /* a record the bank does not know stays where it is */
         if (!g->inv->eq[i] && sv.has_equip[i] && !save_item(g->items, &sv.equip[i])) continue;
@@ -4136,6 +4286,7 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
             draw_sheet(s, inv, php, pmax_hp);
     }
     draw_inv_ui(s, inv, ui, i18n, mx, my);
+    draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     draw_volume_ui(s, au, ui, i18n);
     g_cam_x = cam_x;
@@ -4259,7 +4410,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
     int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
-    int crop_bolt = 0, arg_spawn = -1, crop_cast = -2;
+    int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -4293,6 +4444,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-store")) {
+            crop_store = 1;
         } else if (!strcmp(argv[i], "--crop-cast") && i + 1 < argc) {
             crop_cast = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--spawn") && i + 1 < argc) {
@@ -4653,6 +4806,11 @@ int main(int argc, char **argv) {
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
+        else if (*c == 'k' && n >= 0 && n < inv.bag_count && inv.bag_at[n].list == 0) {
+            int gx, gy; /* k<n>: bag entry n into storage tab 0 */
+            ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
+            if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+        }
         inv.shop = NULL;
         game_player_stats(&game, NULL);
         fprintf(stderr, "op %c%d: %s  gold %d bag %d atk %d def %d\n", *c, n, ok ? "ok" : "refused",
@@ -4665,6 +4823,12 @@ int main(int argc, char **argv) {
     if (crop_mode && crop_shop >= 0 && crop_shop < MAX_SHOPS) {
         inv.shop = &game.shops[crop_shop];
         inv.open = 1;
+    }
+    if (crop_mode && crop_store) {
+        inv.store_open = inv.open = 1;
+        int stored = 0;
+        for (int i = 0; i < inv.bag_count; i++) stored += inv.bag_at[i].list >= STORE_LIST0;
+        fprintf(stderr, "storage: %d items\n", stored);
     }
     double px_f = (double)px, py_f = (double)py;
 
@@ -4680,6 +4844,7 @@ int main(int argc, char **argv) {
     int32_t cast_tx = 0, cast_ty = 0;
     float spell_note_t = 0.0f;               /* the selected spell's name shows this long */
     inv.eff = game.eff;
+    inv.store_ok = game.globals.exstrg;
     if (!inv.hero[0]) snprintf(inv.hero, sizeof inv.hero, "Player");
     inv.sheet_open = crop_sheet;
     int patk_hit = 0;
@@ -4834,6 +4999,7 @@ int main(int argc, char **argv) {
                     if (dlg.open) { dlg_back_out(&game); continue; }
                     if (au.vol_open) { au.vol_open = 0; au.vol_drag = 0; continue; }
                     if (inv.shop) { inv.shop = NULL; inv.open = 0; continue; }
+                    if (inv.store_open) { inv.store_open = 0; continue; }
                     if (inv.open) { inv.open = 0; continue; }
                     if (inv.sheet_open) { inv.sheet_open = 0; continue; }
                     menu_open = 1;
@@ -4959,6 +5125,9 @@ int main(int argc, char **argv) {
                     menu_open = 1; /* the bar's MENU */
                     continue;
                 }
+                if (ev.button.button == SDL_BUTTON_LEFT && handle_store_click(&inv, &au, mx, my))
+                    continue;
+                if (inv.store_open && mx < 320 && my < 412) continue;
                 if (ev.button.button == SDL_BUTTON_LEFT &&
                     (handle_volume_click(&au, &cfg.ui, &i18n, mx, my) ||
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
