@@ -30,7 +30,9 @@
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES), endgame (the finale) or esc (the ESC window holds
- *                       a toggle until it closes)
+ *                       a toggle until it closes); warp (a door to the other test map, whose map
+ *                       change rewrites the session's own save) or same (a door to the same map,
+ *                       which does not)
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
@@ -449,8 +451,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
             i++;
             test_flow = !strcmp(argv[i], "title") ? 1 : !strcmp(argv[i], "exit") ? 2
-                      : !strcmp(argv[i], "endgame") ? 3 : !strcmp(argv[i], "esc") ? 4 : 0;
-            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit, endgame or esc\n"); return 2; }
+                      : !strcmp(argv[i], "endgame") ? 3 : !strcmp(argv[i], "esc") ? 4
+                      : !strcmp(argv[i], "warp") ? 5 : !strcmp(argv[i], "same") ? 6 : 0;
+            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit, endgame, esc, warp or same\n"); return 2; }
         } else if (!strcmp(argv[i], "--title")) {
             use_title = 1;
         } else if (!strcmp(argv[i], "--crop-title") && i + 1 < argc) {
@@ -1808,6 +1811,9 @@ title_session:
     }
 
     game.au = &au;
+    game.save_base = save_path;
+    game.save_out = save_out;
+    game.own_save = own_save;
     au.vol_open = crop_vol;
 
     sf_camera cam;
@@ -2518,8 +2524,10 @@ title_session:
                     int next = (scen_idx + (hit[KA_SCEN_NEXT] ? 1 : NUM_SCENARIOS - 1)) %
                                NUM_SCENARIOS;
                     int nbgm = au.bgm_index;
-                    if (game_load_world(&game, gamedir, SCENARIO_LIST[next], 0,
-                                        &px, &py, &pdir, &nbgm) == 0) {
+                    game.skip_autosave = 1; /* a debug jump, not a map change of the game's */
+                    int jump = game_load_world(&game, gamedir, SCENARIO_LIST[next], 0, &px, &py, &pdir, &nbgm);
+                    game.skip_autosave = 0;
+                    if (jump == 0) {
                         px_f = (double)px; py_f = (double)py;
                         scen_idx = next;
                         path_n = path_i = 0;
@@ -2876,7 +2884,12 @@ title_session:
             }
         }
         if (test_flow && test_flow != 4 && ++test_flow_frames == 30) { /* --test-flow: the YES click */
-            if (test_flow == 3) {
+            if (test_flow >= 5) { /* a door to the other test map, or to this one */
+                int here = atoi(world.scenario_id);
+                game.warp_scen = test_flow == 6 ? here : here == 1 ? 0 : 1;
+                game.warp_spawn = 0;
+                game.warp_pending = 1;
+            } else if (test_flow == 3) {
                 game_trigger_endgame(&game, 0);
             } else {
                 menu_open = 1;

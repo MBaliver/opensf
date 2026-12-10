@@ -651,6 +651,11 @@ typedef struct sf_game {
     sf_upd map_pic, map_icon;
     int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
     int map_persist;          /* the interactive game: masks are written back */
+    /* Where a map change saves (0x426200 -> 0x44b580): the session's own file, which the main
+     * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
+     * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
+    const char *save_base, *save_out, *own_save;
+    int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
     float map_acc;
     int32_t map_last_x, map_last_y;
     const char *gamedir;      /* for effects loaded on first use */
@@ -851,6 +856,7 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
 int game_save(const sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
+int game_autosave(const sf_game *g);
 void game_map_reveal(sf_game *g, int32_t px, int32_t py);
 void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py);
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,

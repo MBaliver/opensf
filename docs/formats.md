@@ -689,6 +689,18 @@ u8[body_len] body       plain[i] = SBOX[stored[i]] ^ key
 
 `SBOX` is the same 256-byte table `Item.Ibn` uses (`src/core/sbox.c`).
 
+**When the engine writes it (confirmed, round 4, `0x426200`).** Besides the ESC menu's "Save and ..." rows, the
+local player's move to **another map** (portal, Transport, warp gate, scenario door, respawn) writes the explored
+mask of the map being left (`0x4181d0`) and then calls the save writer `0x44b580` for the local player, before the
+new map is read: the `.Ssv` of the running character is rewritten at every map change, and the scenario it holds
+is the map being left (the player's `+0x458` is not updated yet). A move that stays on the same map (the "same
+map" branch, which only places the player) writes nothing. OpenSF (`game_load_world` -> `game_autosave`,
+play_world.c) does the same, over the session's own file only: `--save-out`, OpenSF's own `opensf*.Ssv`, or the
+slot picked on the Title Screen (the same targets as F5); a save given with `--save` is never overwritten and
+then nothing is written. No `.Bmp` photo is made (the original's map-change save has none; the photo is the
+confirmation's). The first load of a game and the debug scenario-cycle key do not save.
+Hook: `--test-flow warp|same` (a door one second into the game).
+
 Header (0x160 bytes; the body starts with an identical copy):
 
 ```

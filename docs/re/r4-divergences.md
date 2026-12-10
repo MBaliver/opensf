@@ -26,7 +26,7 @@ and strike windows (details at the end).
   original but drop into the black in OpenSF; the area around Elemental Strike's blasts is lit.
   No effect on the numbers.
 
-## 2. A map change saves the game in the original (`0x426200` -> `0x44b580`, `0x4181d0`) [5]
+## 2. DONE (map change saves over the session's own file) A map change saves the game in the original (`0x426200` -> `0x44b580`, `0x4181d0`) [5]
 
 * Original: when the local player enters another map, `0x426200` first writes the explored mask
   of the map being left (`0x4181d0`, `Save\M_%08d_%02d.msk`) and, once the old map had been
