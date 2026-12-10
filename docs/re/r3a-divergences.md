@@ -33,7 +33,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   `10 + (rand() & 3)` when the spell's element is the **opposite** of the enemy's (`e ^ 1`), `7 + (rand() & 3)`
   when it is the **same**, else 10. The player's elemental levels (the T7 table) are **not consulted** for spells.
 * OpenSF: `game_spell_on_enemy` (`play_game.c:2798-2804`) calls `sf_combat_player_hits_enemy`
-  (`src/core/combat.c:272-278`): `attack * (rand() % 3 + 9) * T7[affinity(enemy.element ^ 1) + 10] / 100 - m_defense`.
+  (`src/core/combat.c:219-225`): `attack * (rand() % 3 + 9) * T7[affinity(enemy.element ^ 1) + 10] / 100 - m_defense`.
   formats.md states the same rule for "blows (and spells)".
 * Impact: high for casters. Different multiplier range (the spell's own element against the enemy's: 0.7..1.3 in
   random steps, versus the player's alignment level through T7), different RNG order (the original draws `rand() & 3` before
@@ -72,6 +72,14 @@ enemy-on-companion, fixed damage excepted) **matches**.
   armour or an accessory whose word is non-zero.
 * OpenSF: `play_ui.c:880-917` (`OPT_LBL`) lists options up to 30 (`Companion HP`, index 30) only; no companion lines 31..38, no high damage / counter line.
 * Impact: low (text), but it hides the very options entry 1 depends on.
+
+## 5b. The STATUS window has ten tooltips, OpenSF draws one (0x405750)
+
+* Original: besides the bowgun "Revision of Attack" note it shows a tooltip over each of the eight elemental-level rows (`Effect of Fire / Attack %+d%%`, `Water / Defense`, `Earth / Hit Rate`,
+  `Thunder / Evasion Rate`, `Holy / Magical Attack`, `Dark / Magical Defense`, `Gel / Magical Hit Rate`, `Metal / Magical Evasion Rate`, with an extra `Maximum HP / Speed of Attack /
+  Maximum MP / Speed of Chant +10%` line at level 10) and one over the level / experience box (`Next Level` and `T13[level - 1]`, not at level 100).
+* OpenSF: `draw_sheet_tooltip` (`play_ui.c:2412-2431`) only draws the bowgun note; its comment and formats.md call it "the STATUS window's one tooltip". No element or Next Level tooltip.
+* Impact: low (information a player reads off the window; the element effect tooltip is the only place the game tells what an elemental level does).
 
 ## 6. The bottom bar is a static copy of the art (0x4039f0, 0x403950)
 

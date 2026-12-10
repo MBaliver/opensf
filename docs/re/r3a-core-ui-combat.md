@@ -320,6 +320,19 @@ this tick, `+0x2c` right pressed (guess), `+0x158`, `+0x17c`, `+0x198` more butt
   0xd; the local player pattern 0xd 0 / 1; the map frame pattern `0x47` (sheet 4), a caption pattern `0x76` whose tint pulses
   (counter `+0xa994` 0..59: `(counter * 5 + 0x15e) * 2` rising for 30 ticks then `(0x82 - counter) * 10`); and the area name
   `+0xa804` in a dark box at (0x44, 0x2e).
+* **STATUS window tooltips** (`0x405750`, partly re-read in r3a; the rest of the function is in formats.md). Besides the bowgun note (formats.md) the window has **nine more
+  hover tooltips**, all drawn in the engine text box (black 600 permille, red / white / green text by sign):
+  1. **Element rows**: eight rows (x 0x9d..0x130, row `k` at y `0x10a + 0x10 k .. 0x119 + 0x10 k`) show the player's level in element `k` (Fire, Water, Earth, Thunder, Holy, Dark,
+     Gel, Metal) as `"Effect of Fire\n    Attack               %+d%%\n"`, `Water / Defense`, `Earth / Hit Rate`, `Thunder / Evasion Rate`, `Holy / Magical Attack`, `Dark /
+     Magical Defense`, `Gel / Magical Hit Rate`, `Metal / Magical Evasion Rate` (strings `0x47d758 .. 0x47d5ec`; the value is the row's level, so the percent equals the level). Colour (three bytes, channel order not known): `(0x80, 0xc0, 0xe0)` for a positive level, `(0xe0, 0xe0, 0xe0)` for 0, `(0, 0, 0xe0)` for a negative one (red in OpenSF's reading of the bar). **When the level is exactly 10** a second
+     line is appended and the pair rule applies: rows 0/1 (Fire, Water) `"Maximum HP      +10%"`, rows 2/3 `"Speed of Attack +10%"`, rows 4/5 `"Maximum MP      +10%"`, rows 6/7
+     `"Speed of Chant  +10%"` (only if the partner pole's level is 10 as well for the checks the code makes: row 0 needs `param_13 == 10`, row 1 `param_12`, ... i.e. **both poles of
+     the pair at 10**; guess of what this means: the level-10 bonus of an element pair).
+  2. **Next Level**: mouse in x 0xab..0x138, y 0x3b..0x55 and level != 100: the box `"Next Level"` followed by the number `T13[level - 1]` (exp needed for the next level) in the same text
+     style, drawn with `0x405590` at x `0x9f + 6 * len`, y 0x4f.
+  3. The status pattern 0x39 (the alignment marker on the compass) at `(0x50 + align_x * 0x30 / 20000, 0x14a - align_y * 0x30 / 20000)` with a pulsing tint `(+0xa0a4 % 0x32) * 1000 / 0x19`
+     rising then falling; the class change button patterns 0x3c / 0x3d / 0x3e / 0x40 (by class offered: 9 -> 0x3c + (sex != 1 ? 2 : 0), 5 -> 0x3d, 6 -> 0x40) drawn when the offered class differs from the current
+     one or the "class changed" fade `+0xa7e8` is running (it counts down once per draw).
 * **Mission list** (`0x40cea0`) and **Help** (`0x40e710`), **name tag** (`0x40ee70`), **dye window** (`0x40f9e0`, `0x40f900`,
   `0x410360`), **STATUS** (`0x405750`), **item texts** (`0x408a80`), item stats tooltip (`0x409a60`): described in
   formats.md; not re-read in r3a. `0x410360` (dye cancel, confirmed): puts the saved colour words back into the worn weapon
