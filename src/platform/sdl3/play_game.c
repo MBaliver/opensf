@@ -1008,13 +1008,17 @@ void game_talk(void *user, const sf_scr_talk *t) {
     g->talk_serial++;
 }
 
+/* The engine's C runtime generator, seeded on first use. */
+static void game_loot_seed(sf_game *g) {
+    if (g->loot_seeded) return;
+    *g->rng = *g->rng * 1664525u + 1013904223u;
+    sf_loot_seed(&g->loot_rng, *g->rng);
+    g->loot_seeded = 1;
+}
+
 static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
     if (!g->items->has_ibn || !g->items->has_tbd) return 0;
-    if (!g->loot_seeded) {
-        *g->rng = *g->rng * 1664525u + 1013904223u;
-        sf_loot_seed(&g->loot_rng, *g->rng);
-        g->loot_seeded = 1;
-    }
+    game_loot_seed(g);
     memset(ctx, 0, sizeof *ctx);
     ctx->tbd = &g->items->tbd;
     ctx->ibn = &g->items->ibn;
@@ -1403,16 +1407,30 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             g->warp_spawn = args[1];
         }
         break;
-    case SF_SCS_OP_CREATEITEM: { /* category, id, x, y, then the gold range */
+    case SF_SCS_OP_CREATEITEM: { /* category, id, x, y, then the gold range (0x430f80 op 10) */
         if (nargs < 6 || !g->items->has_ibn) break;
         if (args[0] < SF_ITEM_WEAPON || args[0] > SF_ITEM_MISC) break;
         const sf_item *it = sf_ibn_find(&g->items->ibn, (sf_item_cat)args[0], args[1]);
-        int slot = world_spawn_drop(g->w, g->items, it, args[2], args[3]);
-        if (slot >= 0 && args[0] == SF_ITEM_MISC && args[1] == 0) {
+        if (args[0] == SF_ITEM_MISC && args[1] == 0) {
+            /* gold: lo + rand() % (hi - lo + 1), in piles of at most 10000; pile k
+             * lies at angle k * 0.3141592 and radius 200 from the point (the first
+             * one too), y upward on screen */
+            game_loot_seed(g);
             int32_t lo = args[4], hi = args[5];
-            *g->rng = *g->rng * 1664525u + 1013904223u;
-            g->w->drops[slot].amount =
-                hi > lo ? lo + (int32_t)((*g->rng >> 8) % (uint32_t)(hi - lo + 1)) : lo;
+            int32_t span = hi - lo + 1;
+            int32_t amount = lo + (span > 0 ? (int32_t)(sf_loot_rand(&g->loot_rng) % span) : 0);
+            double angle = 0.0;
+            for (int piles = (amount + 9999) / 10000; piles > 0; piles--) {
+                int32_t x = args[2] + (int32_t)(cos(angle) * SF_LOOT_DROP_RING_RADIUS);
+                int32_t y = args[3] - (int32_t)(sin(angle) * SF_LOOT_DROP_RING_RADIUS);
+                int slot = world_spawn_drop(g->w, g->items, it, x, y);
+                if (slot < 0) continue;
+                g->w->drops[slot].amount = amount < 10001 ? amount : 10000;
+                amount -= 10000;
+                angle += 0.3141592;
+            }
+        } else {
+            world_spawn_drop(g->w, g->items, it, args[2], args[3]);
         }
         break;
     }

@@ -926,6 +926,11 @@ title_session:
                 fprintf(stderr, "--crop-cmd: no command %s\n", name);
             }
         }
+        for (int i = 0; crop_cmd && i < MAX_DROPS; i++) { /* what CREATEITEM and the drop tables put down */
+            const drop_t *d = &world.drops[i];
+            if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0)
+                fprintf(stderr, "drop %d: gold %d at (%d, %d)\n", i, (int)d->amount, (int)d->x, (int)d->y);
+        }
         game_sync_objects(&game);
         for (int i = 0; crop_use >= 0 && i < MAX_SOBJS; i++)
             if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_use) {

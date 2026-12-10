@@ -79,7 +79,7 @@ colours instead of using opacity.
 Impact: floating labels sit lower, have no box and may show `%d` values that
 the original shows literally. Visible wherever a script prints a label.
 
-## 5. CREATEITEM of gold (0x430f80 op 10) - LOW-MEDIUM, checked
+## 5. CREATEITEM of gold (0x430f80 op 10) - LOW-MEDIUM, checked - DONE (`game_command`; `--crop-cmd CREATEITEM,4,0,x,y,lo,hi` lists the piles). Detail added: the angle step is the double 0.3141592, not pi / 10
 
 Original: amount `lo + rand() % (hi - lo + 1)` is split into piles of
 at most 10000; pile k is placed at angle `k * pi / 10` and radius 200 from

@@ -540,7 +540,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 2 | `TALK msg result window cancel speaker y` (`TALKPARTNER`: window 1) | ✔ see below |
 | 3 | `TALKPARTNERSTATUS a b` | |
 | 4–9 | `IDENTIFY`, `TRADE a`, `INITTRADE a b`, `HEALLIFE`, `HEALMENTAL`, `REPAIR a` | |
-| 10 | `CREATEITEM cat id x y lo hi` | ✔ drops an item; category 4 id 0 is gold, amount random in `lo..hi` |
+| 10 | `CREATEITEM cat id x y lo hi` | ✔ drops an item; category 4 id 0 is gold, amount `lo + rand() % (hi - lo + 1)` (the C runtime `rand`) split into piles of at most 10000: pile k at angle `k * 0.3141592` and radius 200 from (x, y), y up on screen, the first too (confirmed, `0x430f80` op 10) |
 | 11–15 | `ADD`, `SUB`, `MUL`, `DIV`, `REM dst src` | ✔ `dst = dst op src` |
 | 16 | `PLAYSOUND a b x y` | |
 | 17 | `CHANGESCENARIO scenario spawn` | ✔ |
