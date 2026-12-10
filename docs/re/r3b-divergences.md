@@ -5,7 +5,9 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master 4d32f10),
 the impact. Details of the original are in `r3b-world-effects.md` (section
 numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
-## 1. Misses show no "MISS" text (0x429ec0 kind 20012, created by 0x417a60)
+## 1. DONE 2026-12-10: Misses show no "MISS" text (0x429ec0 kind 20012, created by 0x417a60)
+
+**Done** (see docs/formats.md, "The miss text"). Correction to the entry: the miss option object is a *pattern* (animation -1), the "height" 400 is both the start height and the floor it bounces off (the compare is strict `<`), and there are twelve call sites, not nine (the nine count the player-side ones).
 
 * Original: every failed hit roll (the player's blow, bolt or spell on an enemy,
   the companion's blow, an enemy's blow or missile on the player) calls

@@ -2457,7 +2457,7 @@ ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,doc
 ShadowFlare.exe,00417410,FUN_00417410,31,160,20,0,3,spells,spell_table_value,documented,src/core/spell.c,"Reads a spell table value for k = 0..4 (tables 17, 18, 16, 35, 21), k >= 5 from table 19."
 ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,spells,spell_stagger_row,documented,src/core/combat.c:sf_combat_spell_stagger,"Reads nine tables 70..78 at columns (level*3-3, -2, -1) into the chance/time/hold arrays."
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,items,roll_drop_table,documented,src/core/loot.c (drop roll),"Rolls item table 30 row for a corpse/chest: count, chance, candidate pick through the item bank and spawn."
-ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,documented,,"Spawns effect 0x4e2c (20012, the miss text) on a player (class 1) and an enemy (class 6)."
+ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,verified,game_miss_fx (play_game.c); --crop-miss,"Spawns effect 0x4e2c (20012, the miss text) on a player (class 1) and an enemy (class 6)."
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,ui,world_to_screen_offset,documented,,"Screen position of a world point relative to the player, centred at (0x140, 0xf0) and shifted by the view mode."
 ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,documented,src/platform/sdl3/play_endgame.c,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,combat,attack_record_defaults,documented,,"Sets +0x8c/+0x12c = 8, +0x130 = 0, +0x124 = -1 in an attack record."
@@ -2619,7 +2619,7 @@ ShadowFlare.exe,00429d30,FUN_00429d30,44,160,2,2,3,world,objlist_remove_type,doc
 ShadowFlare.exe,00429dd0,FUN_00429dd0,55,208,17,5,4,world,map_spawn_option,documented,,"Creates an option object (class 5e7) from an effect record with the next free id, copies attack record, position."
 ShadowFlare.exe,00429ea0,FUN_00429ea0,9,16,1,0,5,world,effect_init_next,documented,,Effect record constructor: next pointer +0x3a8 = 0.
 ShadowFlare.exe,00429eb0,FUN_00429eb0,9,16,1,0,5,world,effect_set_398,documented,,Stores a value in the effect record at +0x398.
-ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,,"Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
+ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,"partly: kind 20012 (game_miss_tick, play_game.c)","Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
 ShadowFlare.exe,0042a300,FUN_0042a300,274,1376,1,10,4,,,documented,,
 ShadowFlare.exe,0042a860,FUN_0042a860,276,1504,1,13,4,,,documented,,
 ShadowFlare.exe,0042ae40,FUN_0042ae40,192,896,1,12,4,,,documented,,

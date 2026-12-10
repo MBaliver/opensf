@@ -3271,6 +3271,17 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         };
     }
 
+    /* The miss text (effect 20012): pattern 0 of OPTION 11000011, raised by its height. */
+    for (int i = 0; ib && ib->has_miss_pat && i < MAX_MISSILES; i++) {
+        const missile_t *b = &w->missiles[i];
+        if (b->kind != MS_FX || !b->miss || b->life <= 0) continue;
+        actors[nactors++] = (sf_actor){
+            .x = b->x, .y = b->y, .rect = { 0, 0, 1, 1 },
+            .sprites = &ib->miss_pat, .frame = 0,
+            .height = b->height, .alpha = b->miss_shown,
+        };
+    }
+
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
         if (!d->active || !d->item || d->model_idx < 0 || !ib) continue;

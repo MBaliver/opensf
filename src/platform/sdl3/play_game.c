@@ -1839,6 +1839,7 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
     }
 }
 
+
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
 int game_hit_enemy(sf_game *g, enemy_t *e) {
     int32_t ps[4];
@@ -1848,7 +1849,10 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
         if (ps[0] < 1) ps[0] = 1;
     }
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
-    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) {
+        game_miss_fx(g, e->x, e->y);
+        return 0;
+    }
     int strong = g->blow_chart == 8 || g->blow_chart == 18;
     int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
     /* The weapon wears: 3 hits in 10 cost a point of durability. */
@@ -2012,7 +2016,10 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     g->enemy_landed = 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) {
+        game_miss_fx(g, g->px, g->py);
+        return 0;
+    }
     g->enemy_landed = 1;
     g->hit_fx = e->x;
     g->hit_fy = e->y;
@@ -2629,6 +2636,42 @@ static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
     return f;
 }
 
+/* The miss text (effect 20012, queued by 0x417a60 at every failed hit roll): a pattern of
+ * OPTION 11000011 at height 400 over the target's spot, 35 ticks of life. Its effect
+ * moves it from the tick after: +speed / 10 a tick starting at 500, speed -100 a
+ * tick; each time it falls back under 400 it is set to 400 and the speed restarts at
+ * 300, 200, then none (three small bounces); then the opacity falls 100 a tick from
+ * 1000 and the text goes when it reaches 0. */
+void game_miss_fx(sf_game *g, int32_t x, int32_t y) {
+    if (!g->items || !g->items->has_miss_pat) return;
+    missile_t *f = world_new_fx(g->w, -1, x, y);
+    if (!f) return;
+    f->miss = 1;
+    f->life = 35;
+    f->height = 400;
+    f->miss_speed = 500;
+    f->miss_alpha = 1000;
+    f->miss_shown = 1000;
+}
+
+static void game_miss_tick(missile_t *b) {
+    b->life--;
+    if (b->miss_age++ == 0) return; /* the tick the effect spawns the text */
+    b->height += b->miss_speed / 10;
+    if (b->height < 400) {
+        b->height = 400;
+        if (b->miss_phase == 0) b->miss_speed = 300;
+        if (b->miss_phase == 1) b->miss_speed = 200;
+        if (b->miss_phase != 3) b->miss_phase++;
+    }
+    b->miss_speed -= 100;
+    if (b->miss_phase == 3) {
+        b->miss_shown = b->miss_alpha < 0 ? 0 : b->miss_alpha; /* the opacity the next draw shows */
+        b->miss_alpha -= 100;
+        if (b->miss_alpha == 0) b->life = 0;
+    }
+}
+
 /* The ice on a body a chilling spell staggered (effects 21015..21018,
  * 0x42d380): OPTION 11000028 once, one of 11000029..11000032 for the
  * stagger's time, then 11000033; all of them on the body. Sound 0x77. */
@@ -2801,6 +2844,8 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
         dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
+    else
+        game_miss_fx(g, e->x, e->y);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
@@ -2837,7 +2882,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     if (b->trap) { /* physical defense; the engine's hit rate of 9999 is 98 % after the evasion */
         int32_t ps[4];
         game_player_stats(g, ps);
-        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) return 0;
+        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) {
+            game_miss_fx(g, g->px, g->py);
+            return 0;
+        }
         sf_stagger_attack a;
         sf_stagger_attack_plain(&a);
         a.chance = b->trap_chance;
@@ -2853,7 +2901,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
-        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
+        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) {
+            game_miss_fx(g, g->px, g->py);
+            return 0;
+        }
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
         sf_stagger_attack a;
         int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
@@ -2866,7 +2917,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     }
     /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
      * magic): it is dodged with the physical evasion. */
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) {
+        game_miss_fx(g, g->px, g->py);
+        return 0;
+    }
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -3069,6 +3123,10 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
+        if (b->miss) {
+            game_miss_tick(b);
+            continue;
+        }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
@@ -3584,7 +3642,10 @@ int partner_blow_target(const sf_game *g) {
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
                                  int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
-    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) {
+        game_miss_fx(g, e->x, e->y);
+        return;
+    }
     int dmg = !e->has_es ? pt->st.attack
             : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
@@ -3664,7 +3725,10 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
     int spark = 21000 + (int)(sf_rng_next(&g->crng) % 4);
     if (partner_untouchable(g)) return 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) {
+        game_miss_fx(g, pt->x, pt->y);
+        return 0;
+    }
     int dmg = sf_partner_calc_damage(&g->crng, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
@@ -3719,7 +3783,10 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         a.time = e->es.stagger_time[b->slot];
         a.hold = e->es.hold[b->slot] != 0;
     }
-    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
+        game_miss_fx(g, pt->x, pt->y);
+        return 0;
+    }
     int dmg = sf_partner_calc_damage(&g->crng, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
                                      pt->st.element);
     if (b->spell >= 0 && !b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y);

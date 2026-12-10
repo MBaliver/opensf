@@ -218,6 +218,9 @@ typedef struct {
     uint32_t layer_mask; /* non-zero: bit k enables layer k (bolts 1..3) */
     int cadence_pm;      /* frame rate per mille per tick (+0x70; 0/1000 = 1 frame/tick) */
     int level;           /* a spell's cast level (its stagger, tables 70..78) */
+    /* The miss text (effect 20012, 0x429ec0): `miss` = 1, drawn as pattern 0 of
+     * OPTION 11000011 at `height`, which the effect moves tick by tick. */
+    int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
 } missile_t;
 
 /* A spell object (10000 + spell, 0x429ec0's handlers) at work after the
@@ -365,6 +368,8 @@ typedef struct {
     int has_balloon;
     sf_upd mine_pat;                  /* Character/OPTION/00001000/Pattern.Njp: the landmine (0 waiting, 1 armed) */
     int has_mine_pat;
+    sf_upd miss_pat;                  /* Character/OPTION/11000011/Pattern.Njp: the miss text (effect 20012) */
+    int has_miss_pat;
     sf_upd portal_pat;                /* Character/OPTION/10000020/Pattern.njp: Transport's four pieces */
     int has_portal_pat;
     sf_upd dark;                      /* Dark.njp: the darkness and its lights */
@@ -809,6 +814,8 @@ void world_place_hole(sf_world *w, int slot, int mi);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 /* Plays effect id (20000+, the engine's numbering) once at (x, y). */
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
+/* The miss text (effect 20012) over a body at (x, y). */
+void game_miss_fx(sf_game *g, int32_t x, int32_t y);
 /* Animation frames per 30 Hz tick: a swing at the attack speed step (the top
  * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
 float game_swing_rate(const sf_game *g);
