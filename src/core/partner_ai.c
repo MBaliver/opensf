@@ -616,7 +616,9 @@ static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
 
             if ((ai->state_ticks & 3) == 0) {
                 out->dash_hit = 1;
-                out->dash_half = SF_PT_DASH_HALF;
+                for (int i = 0; i < 4; i++) out->dash_box[i] = SF_PT_RECT[i] * 19 / 10;
+                out->dash_dx = ai->dash_dx;
+                out->dash_dy = ai->dash_dy;
             }
         }
     }

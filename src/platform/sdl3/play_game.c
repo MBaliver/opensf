@@ -3744,12 +3744,41 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     if (died && kills) (*kills)++;
 }
 
-static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int32_t cy, int32_t half) {
-    (void)g;
-    int32_t bx0 = cx - half, by0 = cy - half, bx1 = cx + half, by1 = cy + half;
+/* The dash's blow on one enemy (0x460a00): the companion's hit roll (no miss text: the dash never
+ * calls 0x417a60), its blow damage, one effect 21000 + rand % 4, and a record of its own: stagger
+ * chance 100, time 10, push delay 3, no extra spark. The attacker point is 100 units behind the
+ * enemy along the dash, so the push goes the way the companion runs. Returns 1 if it landed. */
+static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t dir_y, int *kills) {
+    partner_t *pt = &g->partner;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
+    int dmg = !e->has_es ? pt->st.attack
+            : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
+                                     e->es.defense, e->es.element);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    a.chance = 100;
+    a.time = 10;
+    a.push_delay = 3;
+    double dx = dir_x * 0.1, dy = dir_y * 0.1; /* 100 units along the dash, from thousandths */
+    game_body_fx(g, 21000 + (int)(sf_rng_next(&g->crng) % 4), -1, 0, e->x, e->y);
+    g->kill_by_partner = 1;
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, 100.0, &a, 0);
+    g->kill_by_partner = 0;
+    if (died && kills) (*kills)++;
+    return 1;
+}
+
+static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
+    int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
     int32_t ex1 = e->x + e->rect[2], ey1 = e->y + e->rect[3];
     return !(bx1 < ex0 || ex1 < bx0 || by1 < ey0 || ey1 < by0);
+}
+
+static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int32_t cy, int32_t half) {
+    (void)g;
+    const int32_t r[4] = { -half, -half, half, half };
+    return partner_rect_hits(e, cx, cy, r);
 }
 
 /* What can still be hit: out, alive and not INACTIVE (the engine's mask
@@ -4106,16 +4135,37 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     }
     if (out.explosion) game_explosion_blast(g, out.explosion_half, kills, au);
     if (out.dash_hit) {
+        /* Everything the box meets (0x460a00): a scenery object with +0xe8 = 1 and no link runs its
+         * [CHECK] (the owner is the local player); one with a link stands in for its enemy; an
+         * enemy with HP and a passing hit roll is struck. One strike per enemy; the first one
+         * stops the dash for 5 ticks and plays clip 6 once. */
+        const int32_t *bx = out.dash_box;
         int hit_any = 0;
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->state == ST_DEAD) continue;
-            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 1);
-                hit_any = 1;
+        unsigned char struck[MAX_ENEMIES] = { 0 };
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &g->w->sobjs[i];
+            if (!so->active) continue;
+            if (pt->ai.x + bx[2] < so->x + so->rect[0] || pt->ai.x + bx[0] > so->x + so->rect[2] ||
+                pt->ai.y + bx[3] < so->y + so->rect[1] || pt->ai.y + bx[1] > so->y + so->rect[3])
+                continue;
+            if (so->link >= 0) {
+                int slot = world_enemy_slot(g->w, so->link);
+                if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
+            } else if (so->partner_use && so->usable) {
+                int r = game_check_obj(g, i);
+                if (getenv("PTCHECK")) fprintf(stderr, "dash: [CHECK] of scenery %d (id %d) ran: %d\n", i, (int)so->mct_id, r);
             }
         }
-        if (hit_any) sf_partner_ai_dash_hitstop(&pt->ai);
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+            if (!struck[i] && !partner_rect_hits(e, pt->ai.x, pt->ai.y, bx)) continue;
+            if (partner_dash_strike(g, e, out.dash_dx, out.dash_dy, kills)) hit_any = 1;
+        }
+        if (hit_any) {
+            sf_partner_ai_dash_hitstop(&pt->ai);
+            if (au) audio_play_sfx_at(au, 6, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
+        }
     }
     if (pt->ai.state == SF_PT_ST_DASH)
         pt->dash_ticks = SF_PT_DASH_TICKS - pt->ai.state_ticks;
@@ -5033,7 +5083,7 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
     }
 }
 
-/* --test-partner explosion: casts the Explosion at a point 700 east of the player with three
+/* --test-partner explosion|dash: casts the Explosion at a point 700 east of the player with three
  * enemies set around it (inside the box, at its edge, outside), then ticks the companion and
  * reports its states, where it lands, and each enemy's HP. */
 void game_partner_ability_test(sf_game *g, const char *what) {
@@ -5041,7 +5091,8 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
     if (!pt->active) partner_setup(g);
     if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
-    if (strcmp(what, "explosion")) { fprintf(stderr, "--test-partner: explosion\n"); return; }
+    int dash = !strcmp(what, "dash");
+    if (strcmp(what, "explosion") && !dash) { fprintf(stderr, "--test-partner: explosion or dash\n"); return; }
     int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
     int cx, cy;
     sf_nav_world_to_cell(&g->w->nav, tx, ty, &cx, &cy);
@@ -5059,10 +5110,43 @@ void game_partner_ability_test(sf_game *g, const char *what) {
         if (e->hp < 1000) e->hp = 1000;
         idx[n++] = i;
     }
-    g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
-    if (g->ps.spell_level[SF_SPELL_EXPLOSION] < 1) g->ps.spell_level[SF_SPELL_EXPLOSION] = 1;
-    int hp = 100, cast = game_player_cast_blow(g, SF_SPELL_EXPLOSION, tx, ty, 2, 0, &hp, 100);
-    fprintf(stderr, "partner-test explosion: target %d,%d cast=%d order %d (6 = explosion), companion at %d,%d\n", tx, ty,
+    int cast = 0;
+    if (dash) {
+        int npu = 0;
+        for (int i = 0; i < MAX_SOBJS; i++)
+            if (g->w->sobjs[i].active && g->w->sobjs[i].partner_use) npu++;
+        fprintf(stderr, "partner-test dash: %d scenery objects the companion can operate\n", npu); /* the enemies stand on the dash's line: 400, 560 east of the companion, and 300 aside */
+        static const int32_t doff[3][2] = { { 400, 0 }, { 560, 120 }, { 700, 400 } };
+        for (int j = 0; j < n; j++) {
+            g->w->enemies[idx[j]].x = px + doff[j][0];
+            g->w->enemies[idx[j]].y = py + doff[j][1];
+        }
+        tx = px + 1200;
+        ty = py;
+        if (getenv("PTCHECK")) { /* the companion on the first operable scenery object, looking at it */
+            for (int i = 0; i < MAX_SOBJS; i++) {
+                const sobj_t *so = &g->w->sobjs[i];
+                if (!so->active || !so->partner_use) continue;
+                pt->ai.x = so->x - 100;
+                pt->ai.y = so->y;
+                px = pt->ai.x - 50;
+                py = pt->ai.y;
+                g->px = px;
+                g->py = py;
+                tx = so->x + 400;
+                ty = so->y;
+                break;
+            }
+        }
+        cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
+        partner_sync_fields(pt);
+    } else {
+        g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
+        if (g->ps.spell_level[SF_SPELL_EXPLOSION] < 1) g->ps.spell_level[SF_SPELL_EXPLOSION] = 1;
+        int hp = 100;
+        cast = game_player_cast_blow(g, SF_SPELL_EXPLOSION, tx, ty, 2, 0, &hp, 100);
+    }
+    fprintf(stderr, "partner-test %s: target %d,%d cast=%d order %d (5 dash, 6 explosion), companion at %d,%d\n", what, tx, ty,
             cast, pt->ai.order, (int)pt->ai.x, (int)pt->ai.y);
     int last = -1, hp0[3] = { 0, 0, 0 };
     for (int j = 0; j < n; j++) hp0[j] = g->w->enemies[idx[j]].hp;
@@ -5087,8 +5171,8 @@ void game_partner_ability_test(sf_game *g, const char *what) {
         }
     }
     for (int j = 0; j < n; j++)
-        fprintf(stderr, "partner-test explosion: enemy %d hp %d -> %d\n", j, hp0[j], g->w->enemies[idx[j]].hp);
-    fprintf(stderr, "partner-test explosion: %d hits\n", hits);
+        fprintf(stderr, "partner-test %s: enemy %d hp %d -> %d\n", what, j, hp0[j], g->w->enemies[idx[j]].hp);
+    fprintf(stderr, "partner-test %s: %d hits\n", what, hits);
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]

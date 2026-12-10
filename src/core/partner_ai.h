@@ -33,7 +33,6 @@ enum {
     SF_PT_DASH_WINDUP = 10,      /* ticks 0..9 run-in-place windup */
     SF_PT_DASH_SPEED0 = 30,      /* initial dash step per tick (0x1e) */
     SF_PT_DASH_ACCEL = 8,        /* added to dash step each tick during charge */
-    SF_PT_DASH_HALF = 152,       /* dash hit-box half-size (80 * 19 / 10) */
     SF_PT_EXPLOSION_HALF = 320,  /* the Explosion's blast box, -320..320 (0x461c40) */
     SF_PT_DASH_HITSTOP = 5,      /* pause ticks after landing a dash hit */
     SF_PT_BARK_TICKS = 180,      /* idle ticks before playing idle bark anim (0xb4) */
@@ -150,7 +149,8 @@ typedef struct {
     int explosion;           /* 1 on the Explosion's blast frame (anim 7 cell with status 0x40) */
     int32_t explosion_half;  /* half-size of the blast box */
     int dash_hit;            /* 1 on Dash hit-check tick */
-    int32_t dash_half;       /* half-size of Dash hit box */
+    int32_t dash_box[4];     /* the Dash's hit box: the companion's own box x 19 / 10 (0x460a00) */
+    int32_t dash_dx, dash_dy; /* the dash direction, a unit vector in thousandths */
     int pickup_drop;         /* >= 0 if Fetch reached this drop index, else -1 */
     int sfx_id;              /* >= 0 if a sound effect should play, else -1 */
     int sfx_positional;      /* 1 = positional at partner, 0 = non-positional */
