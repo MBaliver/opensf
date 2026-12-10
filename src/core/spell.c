@@ -38,42 +38,62 @@ int32_t sf_spell_exp_needed(const sf_tbd *tbd, int spell, int level) {
     return sf_tbd_get_int(sf_tbd_find(tbd, 27), spell, level - 1, 0);
 }
 
-/* From the engine's spell handlers: the OPTION folders each one spawns
- * (flash, missile, impact), the 250 the enemies launch Fire Ball and Ice
- * Bolt with and the -50..50 box of those two missiles. The strike and burst
- * radii are guesses. */
+/* The folders each spell object's handler spawns (0x42ae40 Fire Ball,
+ * 0x42b1c0 Ice Bolt, 0x42b540 Plasma, 0x42a860 Hell Fire, 0x42cd70 Ice
+ * Blast, 0x42e7e0 Earth Spears, 0x42d6e0 Flame Strike, 0x42db10 Dread
+ * Deathscythe, 0x42e240 Lightning Storm, the inline cases 10014 Medusa and
+ * 10016 Mud Javelin, 0x42a300 Sonic Blade, 0x42eeb0 Elemental Strike). How
+ * each one moves and strikes is in play_game.c's run_step. */
 static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
-    [SF_SPELL_FIRE_BALL] = { SF_SPELL_SHOT, 10000012, 10000010, 10000011, 250, 50 },
-    [SF_SPELL_ICE_BOLT] = { SF_SPELL_SHOT, 11000027, 10000040, -1, 250, 50 },
-    [SF_SPELL_PLASMA] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 150 },
-    [SF_SPELL_HELL_FIRE] = { SF_SPELL_STRIKE, 10000002, -1, 10000000, 0, 250 },
-    [SF_SPELL_ICE_BLAST] = { SF_SPELL_BURST, -1, -1, 10000050, 0, 400 },
-    [SF_SPELL_TRANSPORT] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 }, /* opens the portal, game_portal_open */
-    [SF_SPELL_HEAL] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_IDENTIFY] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
+    [SF_SPELL_FIRE_BALL] = { SF_SPELL_SHOT, 10000012, 10000010, -1 },
+    [SF_SPELL_ICE_BOLT] = { SF_SPELL_SHOT, 11000027, 10000040, -1 },
+    [SF_SPELL_PLASMA] = { SF_SPELL_STRIKE, -1, 10000030, -1 },
+    [SF_SPELL_HELL_FIRE] = { SF_SPELL_BURST, 10000002, 10000000, -1 },
+    [SF_SPELL_ICE_BLAST] = { SF_SPELL_BURST, 10000051, 10000050, 10000052 },
+    [SF_SPELL_TRANSPORT] = { SF_SPELL_SELF, -1, -1, -1 }, /* opens the portal, game_portal_open */
+    [SF_SPELL_HEAL] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_IDENTIFY] = { SF_SPELL_SELF, -1, -1, -1 },
     /* Kept on until cast again or MP runs out (Moon, Berserker, the shields,
      * Counter Burst), and the companion's Explosion: no graphic of their own here. */
-    [SF_SPELL_MOON] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_BERSERKER] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_ENERGY_SHIELD] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_MAGIC_SHIELD] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_COUNTER_BURST] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_EXPLOSION] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
-    [SF_SPELL_EARTH_SPEARS] = { SF_SPELL_STRIKE, -1, -1, 10000060, 0, 200 },
-    [SF_SPELL_FLAME_STRIKE] = { SF_SPELL_SHOT, 10000012, 10000010, 10000011, 250, 50 },
-    [SF_SPELL_LIGHTNING_STORM] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 300 },
-    /* The folders below are the ones each handler spawns (confirmed); how
-     * they move and how far they reach is approximated with the shapes above. */
-    [SF_SPELL_MEDUSA] = { SF_SPELL_STRIKE, -1, -1, 10000070, 0, 200 },
-    [SF_SPELL_MUD_JAVELIN] = { SF_SPELL_SHOT, -1, 10000110, 10000111, 250, 50 },
-    /* Their own handlers (0x42db10, 0x42a300, 0x42eeb0), as the engine has
-     * them: speeds from table 35, the box half sides here. Dread Deathscythe
-     * also stands scythes 10000080; Elemental Strike blasts where each orb
-     * ends. Sonic Blade's flash is the player's cast (effect 21025). */
-    [SF_SPELL_DREAD_DEATHSCYTHE] = { SF_SPELL_SHOT, 11000027, 10000081, -1, 0, 50 },
-    [SF_SPELL_SONIC_BLADE] = { SF_SPELL_SHOT, 11000100, 10000090, -1, 0, 80 },
-    [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_SHOT, 11000210, 10000100, -1, 0, 80 },
+    [SF_SPELL_MOON] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_BERSERKER] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_ENERGY_SHIELD] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_MAGIC_SHIELD] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_COUNTER_BURST] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_EXPLOSION] = { SF_SPELL_SELF, -1, -1, -1 },
+    [SF_SPELL_EARTH_SPEARS] = { SF_SPELL_STRIKE, -1, 10000060, -1 },
+    [SF_SPELL_FLAME_STRIKE] = { SF_SPELL_SHOT, 10000012, 10000010, -1 },
+    [SF_SPELL_LIGHTNING_STORM] = { SF_SPELL_STRIKE, -1, 10000030, -1 },
+    [SF_SPELL_MEDUSA] = { SF_SPELL_SHOT, -1, 10000070, -1 },
+    [SF_SPELL_MUD_JAVELIN] = { SF_SPELL_SHOT, -1, 10000110, 10000111 },
+    /* Dread Deathscythe also stands scythes 10000080; Elemental Strike blasts
+     * where each orb ends. Sonic Blade's flash is the player's cast (effect 21025). */
+    [SF_SPELL_DREAD_DEATHSCYTHE] = { SF_SPELL_SHOT, 11000027, 10000081, -1 },
+    [SF_SPELL_SONIC_BLADE] = { SF_SPELL_SHOT, 11000100, 10000090, -1 },
+    [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_SHOT, 11000210, 10000100, -1 },
 };
+
+int sf_spell_cast_chart(int spell) {
+    switch (spell) {
+    case SF_SPELL_FIRE_BALL:
+    case SF_SPELL_ICE_BOLT:
+    case SF_SPELL_HELL_FIRE:
+    case SF_SPELL_FLAME_STRIKE:
+    case SF_SPELL_DREAD_DEATHSCYTHE:
+    case SF_SPELL_MEDUSA:
+    case SF_SPELL_SONIC_BLADE:
+    case SF_SPELL_MUD_JAVELIN:
+    case SF_SPELL_ELEMENTAL_STRIKE:
+        return 13;
+    default:
+        return 11;
+    }
+}
+
+int sf_spell_enemy_wait(int spell) {
+    return spell == SF_SPELL_HELL_FIRE || spell == SF_SPELL_ICE_BLAST || spell == SF_SPELL_DREAD_DEATHSCYTHE ? 10
+                                                                                                            : 0;
+}
 
 int sf_spell_mark(int spell) {
     switch (spell) {
@@ -118,7 +138,7 @@ int32_t sf_spell_hit_effect(int spell, int by_player, uint32_t r) {
 }
 
 const sf_spell_look *sf_spell_look_of(int spell) {
-    static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1, 0, 0 };
+    static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1 };
     if (spell < 0 || spell >= SF_SPELL_COUNT || LOOKS[spell].shape == SF_SPELL_NONE) return &none;
     return &LOOKS[spell];
 }

@@ -65,7 +65,7 @@ enum {
     MAX_PORTALS = 32,
     MAX_MISSILES = 128,
     MAX_OPT_CACHE = 64,
-    MAX_RUNS = 8,        /* spells still at work after the cast (Dread Deathscythe, Elemental Strike) */
+    MAX_RUNS = 16,       /* spell objects at work */
     MAX_ORBS = 8,
     DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
     DLG_MAX_LINES = 64,
@@ -179,22 +179,28 @@ typedef struct {
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward, 20 degrees a tick; 0 = none */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
     double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
-    int run, orb;        /* an Elemental Strike orb: runs[run - 1], its orb'th */
+    int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
+    int anim;            /* MS_FX: animation drawn (the object's +0x58) */
 } missile_t;
 
-/* A spell object that goes on after the cast (0x42db10 Dread Deathscythe,
- * 0x42eeb0 Elemental Strike): its own clock, then what it spawns. */
+/* A spell object (10000 + spell, 0x429ec0's handlers) at work after the
+ * cast: its own clock, then what it spawns. */
 typedef struct {
     int active;
     int spell;
-    int age;             /* ticks since the cast */
-    int delay;           /* ticks until its main part (the spell object's +0x44) */
+    int age;             /* ticks since the cast (int 0x18) */
+    int delay;           /* ticks it waits before acting (int 0x11) */
     int from_player, shooter, slot, level;
     int32_t attack, hit, hit_fx;
-    int32_t x, y;        /* the caster's spot at the cast (it follows a caster still there) */
+    int32_t x, y;        /* the caster's spot (it follows a caster still there) */
+    int32_t ox, oy;      /* the object's own spot (ints 0x12/0x13): the caster's at the cast */
+    int32_t rect[4];     /* the caster's body box (ints 0x14..0x17) */
     double aim;          /* radians, (cos, -sin) */
     int target;          /* enemies[target - 1] the orbs seek; 0 = none */
-    int n;               /* blades or orbs */
+    int n;               /* blades, bolts, spears, orbs or lanes (tables 204..207) */
+    int k;               /* bolts, spears or rings made so far (int 0xae) */
+    int stop[MAX_ORBS];  /* a lane met a wall: nothing more along it (ints 0xa6..) */
+    int end_len;         /* Ice Blast: the length of its first part's chart */
     int orb_slot[MAX_ORBS];   /* missiles[] of each orb */
     int32_t orb_x[MAX_ORBS], orb_y[MAX_ORBS]; /* where each orb is, or ended */
     int stage[MAX_ORBS];      /* 0 flying, 1..4 the next blast at its end, 5 done */
@@ -773,8 +779,18 @@ int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
-int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
-                            int *hp, int max_hp);
+/* The player's cast of `spell` at (tx, ty): pays its MP and makes its spell
+ * object, which acts after `wait` ticks (game_cast_wait), or does what a
+ * spell on the player does. Returns 1 if cast. */
+int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
+                     int *hp, int max_hp);
+/* The player's cast of `spell` facing `dir`: the chart it plays (11 or 13,
+ * then 12 or 14 held), the frame its blow marks, and the ticks the spell
+ * object waits for it (frame / pace, as 0x43c490 counts them). */
+int game_cast_chart(const sf_caf *caf, int spell, int dir);
+int game_cast_wait(const sf_game *g, const sf_caf *caf, int spell, int dir);
+/* Frames chart 14 (or 12) is held after the cast chart: 10 / pace. */
+int game_cast_hold(const sf_game *g, int spell);
 void draw_rain(sf_surface *s, const sf_game *g);
 void game_visual_tick(sf_game *g);
 void draw_visual(sf_surface *s, const sf_game *g);
