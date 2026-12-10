@@ -2427,6 +2427,35 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   (+0x15f0 = 1), 2 = petrified (+0x15f0 = 2). An enemy's melee blow builds
   its attack with word 3 = 0 (0x45a9xx). See "Spell marks" below.
 
+### Spell objects and their hits (research in progress)
+
+- Object 10000 + spell is dispatched by kind in 0x429ec0: 10012 → 0x42db10
+  (Dread Deathscythe), 10015 → 0x42a300(obj, 10000090) (Sonic Blade),
+  10021 → 0x42eeb0 (Elemental Strike); kinds 0..7 → 0x42a300(obj, kind).
+- Option objects are class 50000000 (0x45e120, vtable 0x476e10: init
+  0x45e1a0, tick 0x45e1e0). The init copies the creation struct (0x7e
+  ints) whole to object + 0xd0, so struct field X is at object + 0xd0 + X.
+- Creation struct (from 0x42a300 and 0x42db10; confirmed by use, meaning
+  noted where known): +0x00 owner kind (0 a spot, 1 player, else enemy),
+  +0x04 owner id, +0x1c life in ticks (-1 = its chart), +0x20..+0x2c hit
+  box, +0x34 chart, +0x38 angle (double), +0x4c/+0x50 position, +0xa4 the
+  attack (0x4d ints; word 0x22/0x23 hit effect and chart, 0x4a/0x4b a
+  second effect), +0x1dc a speed-like value (Sonic Blade 155, Deathscythe
+  blades 20). Unknown yet: +0x44, +0x8c/+0x90 (the standing jet, kind 2,
+  has 5 and 30: a guess, re-hit every 5 ticks up to 30), +0x94, +0x98,
+  +0x1d8, +0x1e8 — the pierce / re-hit rules are among them, read by the
+  tick 0x45e1e0 (not yet traced).
+- Dread Deathscythe (0x42db10): N = table 204 [0][level - 1] (2..8), fan
+  S = N × 0.8π / T204[0][29] (8), angle_i = aim − S/2 + (1 − N%2)·S/(2N)
+  + i·S/(N − 1) (checked in the disassembly: lopsided for even N). First N
+  scythes 10000080 150 ahead along each angle for the spell's time
+  (object +0x44), then N blades 10000081 from 180 ahead, life 90, box
+  −50..50, hit effects 21021 and 21022 on the blade's facing chart, the
+  cast sound 0x5e. Tables 205/206 hold the same counts (likely Sonic Blade
+  and Elemental Strike), 207 holds 1/3/5.
+- Sonic Blade's object (0x42a300 with 10015): box −80..79, life 7, chart
+  from the angle, +0x1dc 155.
+
 ### Spell marks (confirmed)
 
 - The cast fills the spell object's attack (players: the state functions
