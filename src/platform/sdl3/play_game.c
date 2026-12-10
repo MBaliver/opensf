@@ -793,6 +793,20 @@ static npc_t *game_npc(sf_game *g, int32_t ch) {
     return NULL;
 }
 
+/* The items of one list (0 = backpack, WH_LIST = warehouse) as the service
+ * commands want them. Returns the count. */
+static int game_econ_list(sf_game *g, int list, sf_econ_kind *kinds, sf_econ_item *out) {
+    sf_inv *inv = g->inv;
+    int n = 0;
+    for (int i = 0; i < inv->bag_count; i++) {
+        if (inv->bag_at[i].list != list) continue;
+        kinds[n] = item_kind(inv->bag[i]);
+        out[n] = (sf_econ_item){ &kinds[n], &inv->bag_st[i] };
+        n++;
+    }
+    return n;
+}
+
 /* The player's gear as the service commands want it: the eleven slots in
  * save order and the backpack (not the belt). Returns the backpack count. */
 static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf_econ_item *bag) {
@@ -803,14 +817,7 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
         kinds[i] = item_kind(inv->eq[i]);
         eq[i] = (sf_econ_item){ &kinds[i], &inv->eq_st[i] };
     }
-    int n = 0;
-    for (int i = 0; i < inv->bag_count; i++) {
-        if (inv->bag_at[i].list != 0) continue;
-        kinds[SF_ECON_NEQUIP + n] = item_kind(inv->bag[i]);
-        bag[n] = (sf_econ_item){ &kinds[SF_ECON_NEQUIP + n], &inv->bag_st[i] };
-        n++;
-    }
-    return n;
+    return game_econ_list(g, 0, kinds + SF_ECON_NEQUIP, bag);
 }
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
@@ -850,7 +857,12 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
         int nbag = game_econ_items(g, kinds, eq, bag);
-        if (q == SF_SCR_Q_UNIDENTIFIED) return sf_econ_cmd_has_unidentified(eq, bag, nbag, NULL, 0);
+        if (q == SF_SCR_Q_UNIDENTIFIED) { /* the warehouse counts too (0x51c) */
+            sf_econ_kind wk[MAX_BAG];
+            sf_econ_item wh[MAX_BAG];
+            int nwh = game_econ_list(g, WH_LIST, wk, wh);
+            return sf_econ_cmd_has_unidentified(eq, bag, nbag, wh, nwh);
+        }
         return sf_econ_cmd_repair_price(a, eq, bag, nbag, g->inv->price_w);
     }
     case SF_SCR_Q_PLAYER_LIFE: /* without a main loop (headless) the player is at full health */
@@ -1284,8 +1296,14 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
         int nbag = game_econ_items(g, kinds, eq, bag);
-        if (opcode == SF_SCS_OP_IDENTIFY) sf_econ_cmd_identify(eq, bag, nbag, NULL, 0);
-        else if (nargs >= 1) sf_econ_cmd_repair(args[0], eq, bag, nbag);
+        if (opcode == SF_SCS_OP_IDENTIFY) { /* worn, backpack and warehouse */
+            sf_econ_kind wk[MAX_BAG];
+            sf_econ_item wh[MAX_BAG];
+            int nwh = game_econ_list(g, WH_LIST, wk, wh);
+            sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
+        } else if (nargs >= 1) {
+            sf_econ_cmd_repair(args[0], eq, bag, nbag);
+        }
         break;
     }
     case SF_SCS_OP_INITTRADE: /* shop, row of the stock table */
@@ -3044,7 +3062,10 @@ int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
         int nbag = game_econ_items(g, kinds, eq, bag);
-        sf_econ_cmd_identify(eq, bag, nbag, NULL, 0);
+        sf_econ_kind wk[MAX_BAG];
+        sf_econ_item wh[MAX_BAG];
+        int nwh = game_econ_list(g, WH_LIST, wk, wh);
+        sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
     } else if (look->shape == SF_SPELL_SELF) { /* Heal (guess: the power is a percentage) */
         *hp += max_hp * (sp.power > 0 ? sp.power : 10) / 100 + 1;
         if (*hp > max_hp) *hp = max_hp;

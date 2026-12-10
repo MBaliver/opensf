@@ -764,8 +764,8 @@ positive; sold items are destroyed.
 | `TRADE shop` | opens the trade window on the stock `INITTRADE` generated |
 | `GETREPAIRPRICE slot dst` | 0 weapon + alternate weapon, 1 helmet, 2 body armor, 3 shield + alternate shield, 4 boots; anything else (the scripts use -1): every weapon and armor in the backpack |
 | `REPAIR slot` | same slots, durability = max; only -1 repairs the backpack. The script charges with `PAYGOLD` |
-| `IDENTIFY` | sets the flag on the nine worn items, the backpack and one more list (guess: the storage), not the belt nor the alternate set |
-| `CHECKUNOPINIONITEM dst` | 1 when any of those items is unidentified |
+| `IDENTIFY` | sets the flag on the nine worn items, the backpack (+0x514) and the warehouse (+0x51c, the save's `lists[2]`), not the belt (+0x518), the ten storage tabs (+0x520) nor the alternate set — confirmed (op 4) |
+| `CHECKUNOPINIONITEM dst` | 1 when any of those items is unidentified — confirmed (op 0x37, same lists) |
 | `HEALLIFE`, `HEALMENTAL` | current HP / MP = maximum |
 
 Not known: what each of the 39 attributes and 8 elements is, the tag word,
@@ -2067,6 +2067,12 @@ shipped character `.Caf` files use at most 7 layers).
 - **Hover Tooltip:**
   - Appears after cursor rests still over an item (`tip_rest > 2` ticks, `tip_rest > 1` in shops) as a 60%-alpha black box with 4 px padding, 50%-alpha 1 px white outer frame, `#E0E0E0` text with `(1, 1)` black shadow, and `#E00000` overdraw for negative stats, durability `<= max / 10`, and `req_level > level`.
   - Lists item name, non-zero base stats (`Attack`..`Walking Speed`), `Durability`, `Weight`, `Required Level`, identified rolled options (`SF_OPT_*`, with `attr[16]` omitted), two 4-element affinity lines (`Fire..Metal`), and `Price` (shop / gold) or `Sale Price` (owned items with `key_slot == -1`).
+
+- **Gold in the warehouse:** gold is only ever piles (`SF_ITEM_MISC` id 0,
+  up to 10000 each). The player's gold is the sum of the piles in the
+  backpack list alone (0x466d70 over +0x514; spending takes from those
+  piles, 0x466da0); piles left in the warehouse are kept but not counted.
+  There is no separate gold counter or deposit dialog.
 
 ### OpenSF Additions / Inferred Choices
 

@@ -144,7 +144,7 @@ void sf_econ_cmd_repair(int32_t operand, const sf_econ_item *equip,
                         const sf_econ_item *bag, int nbag);
 
 /* IDENTIFY: marks the nine worn items (not the alternate weapon set), the
- * backpack and the storage list identified. Returns how many changed. */
+ * backpack and the warehouse (lists[2]) identified. Returns how many changed. */
 int sf_econ_cmd_identify(const sf_econ_item *equip, const sf_econ_item *bag, int nbag,
                          const sf_econ_item *storage, int nstorage);
 

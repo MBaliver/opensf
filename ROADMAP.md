@@ -15,7 +15,7 @@ executável original; o que foi só visto em tela gerada está marcado como tal.
 | Combate corpo a corpo, projéteis, magias, minas, armadilhas | ◐ faltam combos/stagger/efeitos de estado (fase 3); bowgun, reflexão e `SF_OPT_MP_COST` feitos |
 | IA dos inimigos (`Control.aid`) | ✔ |
 | Companheiro: segue, luta, sobe de nível, leva dano, `TALKPARTNERSTATUS` | ◐ a IA é nossa, não a do original; ordens `TAB`, KO temporizado e modo INACTIVE já seguem o original |
-| Itens: mochila, cinto, equipamento, desgaste, loja, armazém (`lists[2]`), mouse/tooltip | ◐ falta ouro no armazém (fase 3) |
+| Itens: mochila, cinto, equipamento, desgaste, loja, armazém (`lists[2]`), mouse/tooltip | ✔ |
 | Interface: barra, itens, STATUS, loja, warp gate, mapa, missões, ajuda, opções, bússola | ◐ ver fase 1 |
 | Scripts: 76 de 76 comandos | ◐ ver fase 2 |
 | Salvar e carregar no formato original (`.Ssv`) | ◐ faltam `unk_b`, `tail[5]` e persistência dos slots 9..10 (armas I/II) |
@@ -95,9 +95,9 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
 - ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)
   e KO temporizado (`900`/`600` ticks) feitos; falta a IA fiel ao
   `RKC_RPG_AICONTROL` / `0x0045f670`
-- ◐ Itens e economia: `% HP/MP regen` e itens especiais `98000000/3/4` feitos;
-  faltam depósito/saque de ouro no armazém e a varredura do armazém em `IDENTIFY` /
-  `CHECKUNOPINIONITEM`
+- ☑ Itens e economia: `% HP/MP regen` e itens especiais `98000000/3/4`; ouro no
+  armazém são pilhas (não há contador à parte; só as da mochila contam);
+  `IDENTIFY` / `CHECKUNOPINIONITEM` / magia Identify varrem também o armazém
 - ☑ Morte (`0x00435b60`): metade do ouro, item do mouse e voz por sexo; queda no
   chart 4 (direção 8), efeito 21010 e 120 ticks de espera antes do clique
 - ☐ Áudio (`RKC_DSOUND.dll`): atenuação por distância, pan estéreo e polifonia
