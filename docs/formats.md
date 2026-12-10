@@ -2355,6 +2355,15 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   time - 1 it returns to idle. Frozen (+0x15f0 == 2) holds frame 0 instead.
 - OpenSF: all of the above except the resists, element bonus and
   freeze; a missile's push comes from a point behind it along its flight.
+- The fall (state 5, 0x435b60): on its first tick the voice 0xe - sex,
+  half the gold, effect 21010 (OPTION 11000023) on the body; then anim 4
+  on the ninth chart (every facing shares it), a frame a tick, holding the
+  last one. From then a counter runs; past 119 ticks (4 s) a held left
+  button (+0x2d0 bit 0) asks to come back. The special item's revive
+  plays effect 21020 (OPTION 11000060) and sound 0x11.
+- OpenSF: the fall, the 120-tick wait and both effects; the click or
+  Enter/Space reloads the scenario at its entry, as before. The hint to
+  click shows once the wait is over.
 - The attack's word 3 picks a mark for the stagger: 1 = sound 0x77 and
   one of effects 21015..21018 on the body for the stagger's time
   (+0x15f0 = 1), 2 = frozen (+0x15f0 = 2). An enemy's melee blow builds

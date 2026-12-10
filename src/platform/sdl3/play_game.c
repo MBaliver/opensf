@@ -1775,6 +1775,7 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
         *php = pmax_hp;
         g->eff[SF_PS_HP] = pmax_hp;
         g->eff[SF_PS_MP] = g->eff[SF_PS_MP_MAX];
+        game_fx_at(g, 21020, g->px, g->py);
         if (au) audio_play_sfx(au, 0x11, 0.8f);
         return 0;
     }
@@ -2472,6 +2473,8 @@ static int32_t effect_folder(int32_t id) {
         { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
         { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
         { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 },
+        { 21010, 11000023 }, /* the player falls */
+        { 21020, 11000060 }, /* revived by the special item */
     };
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
         if (map[i][0] == id) return map[i][1];
@@ -2490,6 +2493,10 @@ static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
         f->chart = dir;
         f->life = caf_len(caf, 0, dir);
     }
+}
+
+void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
+    game_effect(g, id, x, y, -1);
 }
 
 /* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is

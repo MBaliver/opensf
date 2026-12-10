@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -107,6 +107,9 @@ int main(int argc, char **argv) {
             save_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-ops") && i + 1 < argc) {
             crop_ops = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
+            crop_pose = atoi(argv[++i]);
+            crop_pose_frame = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-fight") && i + 1 < argc) {
             crop_fight = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
@@ -788,6 +791,11 @@ int main(int argc, char **argv) {
     float regen_t = 0.0f;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
+    /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
+     * for DEATH_WAIT ticks before a click brings the player back. */
+    enum { DEATH_WAIT = 120 };
+    int pdie_t = -1, pdie_wait = 0;
+    float pdie_acc = 0.0f;
     int menu_open = 0, video_dirty = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and then quit */
     int quit_after_shot = 0, quit_wait = 0; /* leaving once the save's picture is written */
@@ -885,7 +893,9 @@ int main(int argc, char **argv) {
         int chk = 0, chi = -1;
         if (!crop_inv && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
-        render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php, pmax_hp,
+        render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
+                     crop_pose >= 0 ? crop_pose : panim,
+                     crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, chk, chi, crop_mx, crop_my, &game.partner);
         if (crop_map) { /* the automap after revealing around the player */
@@ -1061,9 +1071,10 @@ int main(int argc, char **argv) {
             }
             if (dead) {
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) goto done;
-                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-                    (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
-                     (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE)))
+                if (pdie_wait >= DEATH_WAIT &&
+                    (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
+                      (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE))))
                     respawn = 1;
                 continue;
             }
@@ -1600,6 +1611,9 @@ int main(int argc, char **argv) {
             memcpy(here, world.scenario_id, sizeof here);
             respawn = 0;
             dead = 0;
+            pdie_t = -1;
+            panim = P_ANIM_IDLE;
+            panim_t = 0.0f;
             php = pmax_hp;
             if (game_load_world(&game, gamedir, here, 0, &px, &py, &pdir, &nbgm) == 0) {
                 px_f = (double)px; py_f = (double)py;
@@ -1616,7 +1630,21 @@ int main(int argc, char **argv) {
             lmb_down = 0;
             path_n = path_i = 0;
             talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
-            panim = P_ANIM_IDLE;
+            int dlen = caf_len(&pl.caf, P_ANIM_DIE, 8);
+            if (pdie_t < 0) { /* just fell: effect 21010 at the body */
+                pdie_t = 0;
+                pdie_wait = 0;
+                pdie_acc = 0.0f;
+                game_fx_at(&game, 21010, px, py);
+            }
+            pdie_acc += dt;
+            while (pdie_acc >= 1.0f / 30.0f) {
+                pdie_acc -= 1.0f / 30.0f;
+                if (pdie_t < dlen - 1) pdie_t++;
+                else if (pdie_wait < DEATH_WAIT) pdie_wait++;
+            }
+            panim = P_ANIM_DIE;
+            panim_t = (float)pdie_t;
         }
 
         if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
@@ -1696,7 +1724,9 @@ int main(int argc, char **argv) {
                 patk_chart = P_ANIM_ATK;
             }
         }
-        if (panim == P_ANIM_HURT) {
+        if (dead) {
+            /* the fall plays above */
+        } else if (panim == P_ANIM_HURT) {
             /* 30 ticks a second: the body shakes 10 units either way and is
              * pushed (time - t) * 120 / time units a tick, away from the blow. */
             phurt_acc += dt;
@@ -1897,8 +1927,9 @@ int main(int argc, char **argv) {
         }
 
         int pchart = panim == P_ANIM_ATK ? patk_chart : panim;
-        if (pchart == P_ANIM_HURT && caf_len(&pl.caf, P_ANIM_HURT, pdir) <= 0) pchart = P_ANIM_IDLE;
-        int plen = caf_len(&pl.caf, pchart, pdir);
+        /* the fall has one chart for every facing (the ninth) */
+        int pdraw_dir = panim == P_ANIM_DIE ? 8 : pdir;
+        int plen = caf_len(&pl.caf, pchart, pdraw_dir);
         /* the Warrior's blows shake the body 10 units either way, a tick each */
         int shake = (panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
                                              patk_volley)) || panim == P_ANIM_HURT
@@ -2104,7 +2135,7 @@ int main(int argc, char **argv) {
         inv.exp_pm = game_exp_pm(&game);
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         g_compass.menu = menu_open;
-        render_frame(&s, &world, &items, &pl, &inv, px + shake, py - shake, pdir, pchart, pframe,
+        render_frame(&s, &world, &items, &pl, &inv, px + shake, py - shake, pdraw_dir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
@@ -2121,7 +2152,8 @@ int main(int argc, char **argv) {
             const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
             fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
             draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 14, t1, 0xFFE05050u);
-            draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
+            if (pdie_wait >= DEATH_WAIT)
+                draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
         }
         if (saved_t > 0.0f) {
             char msg[1100];

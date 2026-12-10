@@ -98,8 +98,8 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
 - ◐ Itens e economia: `% HP/MP regen` e itens especiais `98000000/3/4` feitos;
   faltam depósito/saque de ouro no armazém e a varredura do armazém em `IDENTIFY` /
   `CHECKUNOPINIONITEM`
-- ◐ Morte (`0x00435b60`): metade do ouro, item do mouse e voz por sexo feitos;
-  falta a espera antes do respawn
+- ☑ Morte (`0x00435b60`): metade do ouro, item do mouse e voz por sexo; queda no
+  chart 4 (direção 8), efeito 21010 e 120 ticks de espera antes do clique
 - ☐ Áudio (`RKC_DSOUND.dll`): atenuação por distância, pan estéreo e polifonia
   por clipe (`Voice00.Voc`), suporte a `BGM07..10` se presentes
 - ☐ Decifrar os campos restantes do `.Ssv` (`unk_b`, `tail[5]`) e do fim dos

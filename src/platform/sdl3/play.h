@@ -75,6 +75,7 @@ enum {
     P_ANIM_WALK = 1,
     P_ANIM_RUN  = 2,
     P_ANIM_HURT = 3,  /* stagger */
+    P_ANIM_DIE  = 4,
     P_ANIM_ATK  = 5,
     P_ANIM_CAST = 13,
 };
@@ -602,6 +603,8 @@ int load_char(const char *dir, const char *base, char_assets *out);
 void free_char(char_assets *a);
 int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
+/* Plays effect id (20000+, the engine's numbering) once at (x, y). */
+void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
 const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);
