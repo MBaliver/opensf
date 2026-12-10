@@ -464,9 +464,11 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
     int spawned = 0;
     *out_pdir = 0;
     if (nw.has_mct && nw.mct.nspawns > 0) {
+        /* Each entry has four points, one per player: the engine looks up
+         * id = entry * 4 + player (0x426200). We are player 0. */
         int pick = 0;
         for (int i = 0; i < nw.mct.nspawns; i++) {
-            if (nw.mct.spawns[i].id == spawn_id) { pick = i; break; }
+            if (nw.mct.spawns[i].id == spawn_id * 4) { pick = i; break; }
         }
         int jx, jy;
         sf_nav_world_to_cell(&nw.nav, nw.mct.spawns[pick].x, nw.mct.spawns[pick].y, &jx, &jy);

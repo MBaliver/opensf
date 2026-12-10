@@ -264,8 +264,8 @@ files parse to the last byte.
 char[16]  "MCED DATA v0000\x1a"
 char[260] aid_path             parameter .aid path
 char[260] map_path             e.g. "Map\f00_02.map"
-i32       parent_id
-i32       unknown
+i32       parent_id            the town this map belongs to (Transport, respawn)
+i32       revive_entry         entry a fallen player comes back at, in parent_id (0 in all 36)
 i32       bgm_id               BGM track index (0..6)
 char[256] area_name            display name, e.g. "Near the Remote Town"
 
@@ -305,7 +305,7 @@ enemy[nenemies]: char_header + u8[320]
 i32 n_extra                    0 in all 36 shipped files
 i32 nspawns
 spawn[nspawns]:
-    i32 id, x, y, dir          player entry/spawn points
+    i32 id, x, y, dir          player entry/spawn points: id = entry * 4 + player
 i32 tail[3]
 ```
 
@@ -2281,6 +2281,12 @@ Every one loads and draws in OpenSF (`--crop`, ASan clean, 2026-12-10).
 - OpenSF: PageUp / PageDown step through the folders found at start-up.
 
 ### The warp graph (every `CHANGESCENARIO` of the shipped scripts)
+
+Every spawn id `CHANGESCENARIO` (and a save, and a warp gate) names is an
+*entry*: the loader (0x426200) takes the point whose id is `entry * 4 +
+player`, so each entry has four points, one per player — every map's count
+is a multiple of four, and towns add 400..403 for Transport's portal
+(entry 100). OpenSF is player 0 and used the raw id until 2026-12-10.
 
 `CHANGESCENARIO scenario spawn` takes the scenario as a decimal number (the
 folder is `%08d`) and a spawn id of the target's `Scenario.Mct`. Of the 112
