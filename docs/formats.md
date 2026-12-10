@@ -1284,6 +1284,43 @@ and the type 20 handler. The payloads are not decoded yet.
 OpenSF has no network play: `sfplay` is single-player throughout, and
 `GETPLAYMODE` answers 0.
 
+## `SFlare.Cfg` (the original settings; confirmed unless noted)
+
+64 bytes, 16 little-endian i32, read by `src/core/sfcfg.c` with the engine's
+checks.
+
+| # | field | values |
+|---|---|---|
+| 0 | windowed | non-zero = window |
+| 1 | shadows drawn translucent | 0/1 |
+| 2 | objects in front of the player fade to 50 % | 0/1 |
+| 3 | options checkbox, no other use found | 0/1 |
+| 4 | bottom-bar layout: shifts its hot spots by 20 px (meaning guessed) | 0/1 |
+| 5 | click scheme (1: L-click attacks, SHIFT+L-click casts; 0: R-click casts) | read, then forced to 1 |
+| 6 | options checkbox tied to the exit-and-save prompt (guess) | 0/1 |
+| 7 | Click Range: 0 MAX., 1 LARGE, 2 NORMAL, 3 SMALL, 4 MINI | default 2 |
+| 8 | options checkbox, no other use found | 0/1 |
+| 9–13 | Click Priority: a permutation of 0 ENEMY, 1 OBJ., 2 ITEM, 3 PEOPLE, 4 COMPANION | |
+| 14, 15 | effect and music volume, DirectSound attenuation in 1/100 dB | −10000 … 0 |
+
+**Validation.**
+- A flag outside 0/1 reads as 1.
+- A click range outside 0–4 reads as 2.
+- The volumes are clamped.
+- A priority that is not a permutation rejects the whole file.
+
+## `Save/M<id><nn>.msk` (explored-map masks; format confirmed)
+
+A Windows BMP, 1 bit per pixel, at 1/10 of the map's pixel size (1920×1440
+for a 19200×14400 area). There is one file per map id and layer `nn`.
+- **Pixels:** palette index 1 is still hidden, 0 is explored.
+- **Checksum:** the first byte of the pixel data is the sum of all the other
+  pixel bytes, as a byte; a sum of 0 is stored as 1. A file whose size or
+  checksum does not match is ignored, and the map starts fully hidden.
+
+What `<id>` counts (map or scenario number) and the reveal rule are not
+mapped yet; OpenSF has no automap.
+
 ## Still to map
 
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`

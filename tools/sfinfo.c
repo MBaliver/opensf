@@ -1,6 +1,7 @@
 /* sfinfo: print what a ShadowFlare data file holds.
  * Usage: sfinfo [-v] file...   (-v lists every frame / animation / object / audio / scenario / item / table / script)
- * Understands .Njp, .Sdw, .Caf, .Obl, .Voc, .Mct, .Scs, .Ibn, .Tbd, .Ssv, and .aid files. */
+ * Understands .Njp, .Sdw, .Caf, .Obl, .Voc, .Mct, .Scs, .Ibn, .Tbd, .Ssv, .aid,
+ * .Gnd, .Map (the whole map is loaded), .Lst and SFlare.Cfg files. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,9 @@
 #include "aid.h"
 #include "caf.h"
 #include "fs.h"
+#include "gnd.h"
+#include "map.h"
+#include "sfcfg.h"
 #include "ibn.h"
 #include "mct.h"
 #include "obl.h"
@@ -336,6 +340,67 @@ static int info_ssv(const char *path, const uint8_t *data, long len, int verbose
     return trailing ? -1 : 0;
 }
 
+static int ends_with(const char *s, const char *tail) {
+    size_t n = strlen(s), m = strlen(tail);
+    if (n < m) return 0;
+    for (size_t i = 0; i < m; i++) {
+        char a = s[n - m + i], b = tail[i];
+        if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static int info_gnd(const char *path, const uint8_t *data, long len) {
+    sf_gnd g;
+    if (sf_gnd_parse(&g, data, len) < 0) return -1;
+    printf("ok   %s gnd %dx%d chips of %dx%d\n", path, g.w, g.h, g.chip_w, g.chip_h);
+    sf_gnd_free(&g);
+    return 0;
+}
+
+/* Map/<name>.Map: loads the whole map (patterns, objects, ground) the way
+ * the game does, from the folder above Map/. */
+static int info_map(const char *path) {
+    char root[4096], name[256];
+    const char *slash = strrchr(path, '/');
+    if (!slash || (size_t)(slash - path) >= sizeof root) return -1;
+    memcpy(root, path, (size_t)(slash - path));
+    root[slash - path] = 0; /* .../Map */
+    char *up = strrchr(root, '/');
+    if (up) *up = 0; else strcpy(root, ".");
+    snprintf(name, sizeof name, "%s", slash + 1);
+    char *dot = strrchr(name, '.');
+    if (dot) *dot = 0;
+    sf_map m;
+    if (sf_map_load(&m, root, name) || !m.has_gnd) return -1;
+    int missing = 0;
+    for (int i = 0; i < m.nslots; i++)
+        if (m.slot_names[i] && !m.slots[i]) missing++;
+    printf("ok   %s map %d pattern slots (%d missing), %d objects\n", path, m.nslots, missing,
+           m.has_obl ? m.obl.count : 0);
+    sf_map_free(&m);
+    return 0;
+}
+
+static int info_lst(const char *path, const uint8_t *data, long len) {
+    int lines = 0;
+    for (long i = 0; i < len; i++) lines += data[i] == '\n';
+    if (len > 0 && data[len - 1] != '\n') lines++;
+    printf("ok   %s lst %d pattern slots\n", path, lines);
+    return 0;
+}
+
+static int info_sfcfg(const char *path, const uint8_t *data, long len) {
+    sf_sfcfg c;
+    if (sf_sfcfg_parse(&c, data, len)) return -1;
+    printf("ok   %s settings windowed=%d shadows=%d fade=%d range=%d priority=%d%d%d%d%d "
+           "sfx=%d bgm=%d\n", path, c.windowed, c.shadow_trans, c.fade_occluders, c.click_range,
+           c.click_priority[0], c.click_priority[1], c.click_priority[2], c.click_priority[3],
+           c.click_priority[4], c.sfx_volume, c.bgm_volume);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     int verbose = 0, bad = 0;
     for (int i = 1; i < argc; i++) {
@@ -343,8 +408,14 @@ int main(int argc, char **argv) {
         long len;
         uint8_t *data = sf_read_file(argv[i], &len);
         int rc = -1;
-        if (data && len >= 16) {
-            if (!memcmp(data, "CHRAnimation", 12)) rc = info_caf(argv[i], data, len, verbose);
+        if (data && ends_with(argv[i], "sflare.cfg")) {
+            rc = info_sfcfg(argv[i], data, len);
+        } else if (data && ends_with(argv[i], ".lst")) {
+            rc = info_lst(argv[i], data, len);
+        } else if (data && len >= 16) {
+            if (!memcmp(data, "RPGSCRN_GNDv", 12)) rc = info_gnd(argv[i], data, len);
+            else if (!memcmp(data, "MAPED_FILE v", 12)) rc = info_map(argv[i]);
+            else if (!memcmp(data, "CHRAnimation", 12)) rc = info_caf(argv[i], data, len, verbose);
             else if (!memcmp(data, "RPGSCRN_OBJv", 12)) rc = info_obl(argv[i], data, len, verbose);
             else if (!memcmp(data, "VoiceData  V", 12)) rc = info_voc(argv[i], data, len, verbose);
             else if (!memcmp(data, "MCED DATA v", 11)) rc = info_mct(argv[i], data, len, verbose);
