@@ -474,11 +474,13 @@ int sf_pstat_align_shift(int32_t stats[SF_PSTAT_NSTATS], int pole, int32_t step)
 }
 
 int sf_pstat_step_permille(int attack, int step) {
-    /* The engine's two tables of doubles: 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6,
-     * 6/5, 5/4, 4/3 for walking and 0.6 .. 1.5 for swings. */
+    /* The engine's tables of doubles: 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5,
+     * 5/4, 4/3 for walking, 0.6 .. 1.5 for swings and, in every cast state
+     * (0x439730..), 0.6, 0.7, 0.8, 1, 1.15 .. 1.9 for casts. */
     static const int WALK[10] = { 667, 750, 800, 833, 857, 1000, 1167, 1200, 1250, 1333 };
+    static const int CAST[10] = { 600, 700, 800, 1000, 1150, 1300, 1450, 1600, 1750, 1900 };
     step = step < 0 ? 0 : step > 9 ? 9 : step;
-    return attack ? 600 + 100 * step : WALK[step];
+    return attack == 2 ? CAST[step] : attack ? 600 + 100 * step : WALK[step];
 }
 
 int sf_pstat_power_ready(int32_t charge, int has_stone) {

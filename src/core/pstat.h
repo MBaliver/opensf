@@ -266,7 +266,8 @@ int sf_pstat_attack_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item
 int sf_pstat_cast_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item equip[SF_PSTAT_NEQUIP],
                        const sf_tbd *tbd);
 /* How fast a speed step plays, per mille of the plain rate: the walk and run
- * animations and strides (attack = 0) or the swing (attack = 1). */
+ * animations and strides (attack = 0), the swing (attack = 1) or a cast
+ * (attack = 2, before the spell's own table 20 pace). */
 int sf_pstat_step_permille(int attack, int step);
 
 /* Increased-Power Mode: each kill charges it; at SF_POWER_NEED kills (or

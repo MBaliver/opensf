@@ -27,9 +27,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 ## Próximos passos, em ordem
 
-1. O resto da fase 3 (a começar pela velocidade de `Fire Ball`: é a tabela
-   35, não 200/250, e talvez o mesmo em `Ice Bolt` e `Mud Javelin`; ver
-   "Spell objects and their hits" em `docs/formats.md`)
+1. O resto da fase 3 (a começar pelas resistências do stagger, `0x450d90`)
 2. Fase 4
 3. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
@@ -79,15 +77,21 @@ múltiplos virotes da bowgun, stagger e empurrão do jogador, queda e morte,
 ritmo de golpe e conjuração, Transport completo, gelo e pedra das magias,
 efeito de impacto no corpo, regeneração e itens especiais, Identify no armazém.
 
-- ◐ Magias: `Dread Deathscythe` (leque de N lâminas, tabela 204),
-  `Sonic Blade` (atinge todos na caixa; perfura a partir do nível 15, tabela
-  21) e `Elemental Strike` (N orbes teleguiados, tabela 207, e as quatro
-  explosões onde cada um acaba) seguem o original, para o jogador e os
-  inimigos; regras do tick `0x45e1e0` documentadas. Faltam: as foices do
-  jogador durante a preparação (o OpenSF lança no golpe), o tremor de tela,
-  o ritmo de quadros `+0x70`, e levar a velocidade da tabela 35 a `Fire
-  Ball` (hoje 200/250, que é a altura do desenho; conferir `Ice Bolt` e
-  `Mud Javelin`)
+- ◐ Magias: todas as que lançam algo seguem o seu objeto no original, para
+  o jogador e os inimigos: velocidade da tabela 35 (o 200/250 era a altura
+  do desenho), mísseis sem alcance máximo (até parede ou corpo), caixas,
+  sons, perfuração (tabela 21), teleguiadas (`Flame Strike`,
+  `Elemental Strike`), linhas e anéis que param na parede (`Plasma`,
+  `Earth Spears`, `Lightning Storm`, tabelas 204–206), golpes em volta do
+  conjurador (`Hell Fire`, `Ice Blast`) e a explosão do `Mud Javelin`. O
+  objeto do jogador nasce no início da conjuração e espera o quadro do
+  golpe (as foices do `Dread Deathscythe` ficam de pé na preparação); um
+  stagger não o cancela. Conjuração no gráfico 11 ou 13 conforme a magia,
+  depois 12 ou 14 parado; ritmo da conjuração com a tabela própria (0,6 …
+  1,9) e passo 9 no Modo de Força. `Heal` cura `T17`% conferido. Faltam: o
+  tremor de tela, o ritmo de quadros `+0x70`, a altura do desenho, o MP das
+  magias sobre o jogador no clique (hoje no golpe) e o efeito 21020 do
+  `Heal`
 - ☐ Stagger: resistências do personagem (`0x450d90`: chance, tempo e
   imunidade ao empurrão) e o bônus por elemento da tabela 26
 - ☐ Inimigos: empurrão do stagger tick a tick como o original (`(tempo − t) ×
@@ -107,8 +111,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   do `Item.Ibn` (órbita/perfuração das armas)
 - ☐ Guardar o portal do Transport no save? (não estudado)
 - ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
-  queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, e
-  ouvir o áudio (alcance dos sons, cópias por clipe, música recomeçando)
+  queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, as
+  magias (só "vistas" em `--crop-spell`), e ouvir o áudio (alcance dos sons,
+  cópias por clipe, música recomeçando)
 
 ## Fase 4 — Começo e fim do jogo
 

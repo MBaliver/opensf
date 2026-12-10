@@ -2954,16 +2954,17 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const char_assets *ca = &w->opt_cache[b->asset];
         if (ca->caf.nanims < 1) continue;
         /* Bolts have a chart per facing; stones and balls one shared chart. */
+        int manim = b->kind == MS_FX && b->anim > 0 && b->anim < ca->caf.nanims ? b->anim : 0;
         int mdir = b->kind == MS_SHOT ? b->m.dir : b->chart;
-        int dir = ca->caf.anims[0].charts[mdir].frames > 0 ? mdir : 8;
-        int len = caf_len(&ca->caf, 0, dir);
+        int dir = ca->caf.anims[manim].charts[mdir].frames > 0 ? mdir : 8;
+        int len = caf_len(&ca->caf, manim, dir);
         actors[nactors++] = (sf_actor){
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
             .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
             .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = 0, .dir = dir, .frame = len > 0 ? ((int)b->anim_t) % len : 0,
+            .anim = manim, .dir = dir, .frame = len > 0 ? ((int)b->anim_t) % len : 0,
             .layer_mask = 0, .is_player = 0,
         };
     }

@@ -10,8 +10,8 @@
  *   table 19  one value per spell, column 0 (unknown; 0..7)
  * The names are the first line of tables 600 + spell.
  *
- * The look (what Character/OPTION graphics a cast spawns, how fast its
- * missile flies) comes from the engine's code, see docs/formats.md. */
+ * The look (what Character/OPTION graphics a cast spawns) comes from the
+ * engine's code, see docs/formats.md. */
 #ifndef SF_SPELL_H
 #define SF_SPELL_H
 
@@ -80,23 +80,35 @@ int32_t sf_spell_exp_needed(const sf_tbd *tbd, int spell, int level);
 
 typedef enum {
     SF_SPELL_NONE,   /* not implemented: cannot be cast */
-    SF_SPELL_SHOT,   /* a missile flies from the caster to the target */
-    SF_SPELL_STRIKE, /* lands on the target's spot after a short delay */
-    SF_SPELL_BURST,  /* around the caster */
-    SF_SPELL_SELF,   /* on the caster (heal) */
+    SF_SPELL_SHOT,   /* its object launches missiles */
+    SF_SPELL_STRIKE, /* its object strikes spots along the aim, away from the caster */
+    SF_SPELL_BURST,  /* its object strikes around the caster */
+    SF_SPELL_SELF,   /* on the caster (heal, the spells that stay on) */
 } sf_spell_shape;
 
+/* The Character/OPTION folders a spell object (10000 + spell) spawns:
+ * a flash on the caster when it is made, its missile or main strike, and
+ * what plays where a missile ends (-1 = none). From the handlers
+ * 0x42ae40.. (docs/formats.md, "Spell objects and their hits"). */
 typedef struct {
     sf_spell_shape shape;
-    int32_t flash;    /* Character/OPTION id played on the caster, -1 = none */
-    int32_t missile;  /* OPTION id of the missile (SHOT), -1 = none */
-    int32_t impact;   /* OPTION id played where it lands, -1 = none */
-    int32_t speed;    /* missile units per tick: the enemies' cast (players: 200); 0 = table 35 */
-    int32_t half;     /* half side of the missile box, or the strike's radius */
+    int32_t flash;
+    int32_t missile;
+    int32_t impact;
 } sf_spell_look;
 
 /* How a spell looks; shape SF_SPELL_NONE for those OpenSF does not cast. */
 const sf_spell_look *sf_spell_look_of(int spell);
+
+/* The player's cast chart: 13 (then 14 held) for the spells that throw
+ * something at the aim, 11 (then 12) for the others (states 0x16 + spell,
+ * 0x439730..0x440530). Sonic Blade is a weapon swing in the engine; 13 here. */
+int sf_spell_cast_chart(int spell);
+
+/* Ticks an enemy's spell object waits before it acts (0x45ac90): 10 for
+ * Hell Fire, Ice Blast and Dread Deathscythe, 0 for the others. Ice Blast's
+ * handler ignores its wait. */
+int sf_spell_enemy_wait(int spell);
 
 /* What a spell's hit leaves on a body it staggers: the attack's word 3, set
  * by the cast (players 0x439730.., enemies 0x45ac90). */

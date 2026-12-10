@@ -211,6 +211,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
+    int crop_ring = 600; /* --crop-spell's arc radius */
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -288,6 +289,8 @@ int main(int argc, char **argv) {
             if (c2) crop_spell_ticks = atoi(c2 + 1);
         } else if (!strcmp(argv[i], "--crop-row")) { /* --crop-spell's enemies in a row, not a fan */
             crop_row = 1;
+        } else if (!strcmp(argv[i], "--crop-ring") && i + 1 < argc) { /* --crop-spell's arc radius */
+            crop_ring = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-foe")) { /* --crop-spell cast by the middle enemy instead */
             crop_by_foe = 1;
         } else if (!strcmp(argv[i], "--crop-stone")) { /* the player drawn petrified */
@@ -774,7 +777,7 @@ int main(int argc, char **argv) {
         if (game.ps.spell_level[SF_SPELL_TRANSPORT] < 1) game.ps.spell_level[SF_SPELL_TRANSPORT] = 1;
         game.px = px;
         game.py = py;
-        int hp = 50, ok = game_player_cast(&game, SF_SPELL_TRANSPORT, px + 1000, py, 0, &hp, 50);
+        int hp = 50, ok = game_player_cast(&game, SF_SPELL_TRANSPORT, px + 1000, py, 0, 0, &hp, 50);
         fprintf(stderr, "portal: cast ok=%d at %d,%d (player %d,%d, town %d)\n", ok,
                 (int)game.tportal.x, (int)game.tportal.y, (int)px, (int)py, (int)game.tportal.town);
         if (crop_portal == 2)
@@ -848,7 +851,7 @@ int main(int argc, char **argv) {
             int k = 0, hp = 50, tries = 0;
             for (; tries < 20 && e->state != ST_HIT && e->state != ST_DEAD; tries++) {
                 game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
-                game_player_cast(&game, crop_mark, e->x, e->y, 1, &hp, 100);
+                game_player_cast(&game, crop_mark, e->x, e->y, 1, 0, &hp, 100);
                 for (int t = 0; t < 40 && e->state != ST_HIT; t++)
                     game_missiles_tick(&game, game.px, game.py, &k, NULL);
             }
@@ -858,7 +861,8 @@ int main(int argc, char **argv) {
         }
     }
     /* Spell N at a level, cast once east at up to five enemies brought in
-     * front of the player (on an arc 600 away, or in a row with --crop-row),
+     * front of the player (on an arc 600 away or --crop-ring R, or in a row
+     * with --crop-row),
      * then `ticks` ticks: who it struck and how often, for the picture. */
     if (crop_mode && crop_spell >= 0 && crop_spell < SF_PSTAT_NSPELLS) {
         game_player_stats(&game, NULL);
@@ -876,8 +880,8 @@ int main(int argc, char **argv) {
                 continue;
             }
             double a = (n - 2) * 0.35;
-            e->x = crop_row ? px + 350 + 160 * n : px + (int32_t)(cos(a) * 600.0);
-            e->y = crop_row ? py : py - (int32_t)(sin(a) * 600.0);
+            e->x = crop_row ? px + 350 + 160 * n : px + (int32_t)(cos(a) * crop_ring);
+            e->y = crop_row ? py : py - (int32_t)(sin(a) * crop_ring);
             e->state = ST_IDLE;
             idx[n++] = i;
         }
@@ -890,7 +894,12 @@ int main(int argc, char **argv) {
             game_enemy_cast_test(&game, idx[2], crop_spell, crop_spell_lv);
             ok = 1;
         } else {
-            ok = game_player_cast(&game, crop_spell, px + 600, py, 1, &hp, 100);
+            int chart = game_cast_chart(&pl.caf, crop_spell, 1);
+            fprintf(stderr, "cast chart %d (%d frames, then chart %d: %d), wait %d ticks, hold %d frames\n", chart,
+                    caf_len(&pl.caf, chart, 1), chart + 1, caf_len(&pl.caf, chart + 1, 1),
+                    game_cast_wait(&game, &pl.caf, crop_spell, 1), game_cast_hold(&game, crop_spell));
+            ok = game_player_cast(&game, crop_spell, px + crop_ring, py, 1, game_cast_wait(&game, &pl.caf, crop_spell, 1),
+                                  &hp, 100);
         }
         for (int t = 0; t < crop_spell_ticks; t++) {
             int before[5];
@@ -956,7 +965,7 @@ int main(int argc, char **argv) {
             int hp0 = e->hp, casts = 0, k = 0, hp = 50, marks[3] = { 0, 0, 0 }, fx = 0, rehit = 0;
             while (e->state != ST_DEAD && casts < 40 &&
                    !(casts > 0 && sf_spell_look_of(spell)->shape == SF_SPELL_SELF) && /* toggles: once */
-                   game_player_cast(&game, spell, e->x, e->y, 2, &hp, 100)) {
+                   game_player_cast(&game, spell, e->x, e->y, 2, 0, &hp, 100)) {
                 casts++;
                 int iced = 0;
                 for (int t = 0; t < 60; t++) {
@@ -1119,6 +1128,9 @@ int main(int argc, char **argv) {
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
     int patk_volley = 0; /* this shot is the Hunter's special */
+    /* the cast playing: its spell (picked when it began), its chart (11 or
+     * 13, then 12 or 14 held for pcast_hold frames) */
+    int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
     float patk_tick = 0.0f;
     int phurt_t = 0, phurt_time = 0; /* the stagger's tick and length */
     float phurt_acc = 0.0f;
@@ -1888,6 +1900,20 @@ int main(int argc, char **argv) {
                         panim_t = 0.0f;
                         patk_hit = 0;
                         path_n = path_i = 0;
+                        pcast_spell = sel_spell;
+                        pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
+                        pcast_hold = game_cast_hold(&game, sel_spell);
+                        /* The spell object is made on the cast's first tick and
+                         * waits for the blow frame (0x43c490); Sonic Blade (a
+                         * swing) and the spells on the player act at the blow. */
+                        if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
+                            sel_spell != SF_SPELL_SONIC_BLADE) {
+                            game.px = px;
+                            game.py = py;
+                            game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir,
+                                             game_cast_wait(&game, &pl.caf, sel_spell, pdir), &php, pmax_hp);
+                            patk_hit = 1;
+                        }
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim)) {
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
@@ -2140,15 +2166,16 @@ int main(int argc, char **argv) {
                 panim_t = game.hurt_mark == SF_MARK_FREEZE ? 0.0f
                         : (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
         } else if (panim == P_ANIM_CAST) {
-            int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
+            int cast_len = caf_len(&pl.caf, pcast_chart, pdir);
             float t0 = panim_t;
-            panim_t += 30.0f * dt * game_cast_rate(&game, sel_spell);
-            if (!patk_hit && caf_blow(&pl.caf, P_ANIM_CAST, pdir, t0, panim_t, cast_len / 2.0f)) {
+            panim_t += 30.0f * dt * game_cast_rate(&game, pcast_spell);
+            if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
-                if (game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir, &php, pmax_hp))
+                if (game_player_cast(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp))
                     audio_play_sfx(&au, 0x16, 0.6f);
             }
-            if ((int)panim_t >= cast_len) {
+            /* the state ends once its frame reaches the chart's last + the hold */
+            if ((int)panim_t >= cast_len - 1 + pcast_hold) {
                 panim = P_ANIM_IDLE;
                 panim_t = 0.0f;
             }
@@ -2319,7 +2346,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        int pchart = panim == P_ANIM_ATK ? patk_chart : panim;
+        int pchart = panim == P_ANIM_ATK ? patk_chart : panim == P_ANIM_CAST ? pcast_chart : panim;
         /* the fall has one chart for every facing (the ninth) */
         int pdraw_dir = panim == P_ANIM_DIE ? 8 : pdir;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
@@ -2328,6 +2355,12 @@ int main(int argc, char **argv) {
                                              patk_volley)) || panim == P_ANIM_HURT
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
+        if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
+            int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0
+                           ? pcast_chart + 1 : pcast_chart;
+            pframe = next == pcast_chart ? plen - 1 : 0;
+            pchart = next;
+        }
 
         /* Scripts: zones the player walked into, then any scenario change they
          * (or a talk) asked for. Destinations the game does not ship are ignored. */
