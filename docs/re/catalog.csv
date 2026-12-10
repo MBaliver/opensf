@@ -2575,7 +2575,7 @@ ShadowFlare.exe,00426050,FUN_00426050,60,272,1,2,3,world,scenario_list_alloc,doc
 ShadowFlare.exe,00426160,FUN_00426160,21,64,10,1,3,world,scenario_list_find,documented,,Finds the map slot with a given scenario number.
 ShadowFlare.exe,004261a0,FUN_004261a0,29,96,4,2,2,world,scenario_list_free,documented,,Destroys all map slots and the array.
 ShadowFlare.exe,00426200,FUN_00426200,760,4848,6,54,2,,,documented,,
-ShadowFlare.exe,004274f0,FUN_004274f0,45,176,1,8,1,world,map_tick_world,documented,,"One world tick: server loops every populated map, single player only the local map: objects, effects, script."
+ShadowFlare.exe,004274f0,FUN_004274f0,45,176,1,8,1,world,map_tick_world,implemented,"src/platform/sdl3/sfplay.c main loop (the tick); play_game.c:game_tick_begin, game_tick_objects, game_tick_effects, game_update_scripts","One world tick: server loops every populated map, single player only the local map: objects, effects, script."
 ShadowFlare.exe,004275a0,FUN_004275a0,14,64,1,0,1,audio,map_bgm_tick,documented,,Starts the BGM clip 500 once when a track is set (counter +0x14).
 ShadowFlare.exe,004275e0,FUN_004275e0,38,176,1,2,3,audio,map_select_bgm,documented,,Picks the BGM file System\Game\Music\BGMnn.Voc (nn 0..10) from the scenario's music number into clip 500.
 ShadowFlare.exe,00427690,FUN_00427690,91,352,1,5,4,world,map_ctor,documented,,"Constructor of a map slot (0x74 bytes): lists and script objects, next object id +0x14 = 40000000."
@@ -2614,7 +2614,7 @@ ShadowFlare.exe,00429ab0,FUN_00429ab0,25,112,2,1,3,world,objlist_detach_screen,d
 ShadowFlare.exe,00429b20,FUN_00429b20,58,192,1,2,4,world,objlist_remove_by_id,documented,,Removes the node whose object number is given.
 ShadowFlare.exe,00429be0,FUN_00429be0,58,176,3,2,3,world,objlist_remove_node,documented,,Removes a given node.
 ShadowFlare.exe,00429c90,FUN_00429c90,25,80,3,2,4,world,objlist_clear,documented,,Deletes every node and the index array.
-ShadowFlare.exe,00429ce0,FUN_00429ce0,21,80,1,3,2,world,objlist_tick,documented,,Calls every object's tick (vtable +8); removes option objects whose dead flag +0xc4 is 1.
+ShadowFlare.exe,00429ce0,FUN_00429ce0,21,80,1,3,2,world,objlist_tick,implemented,"src/platform/sdl3/sfplay.c (enemies, companion) + play_game.c:game_tick_objects","Calls every object's tick (vtable +8) in id order: player, scenery, NPCs, enemies, companion, items, option objects; removes option objects whose dead flag +0xc4 is 1. Objects made during the pass are ticked in it when their id is larger."
 ShadowFlare.exe,00429d30,FUN_00429d30,44,160,2,2,3,world,objlist_remove_type,documented,,"Removes all nodes of one type, rebuilds the index."
 ShadowFlare.exe,00429dd0,FUN_00429dd0,55,208,17,5,4,world,map_spawn_option,documented,,"Creates an option object (class 5e7) from an effect record with the next free id, copies attack record, position."
 ShadowFlare.exe,00429ea0,FUN_00429ea0,9,16,1,0,5,world,effect_init_next,documented,,Effect record constructor: next pointer +0x3a8 = 0.
@@ -2641,9 +2641,9 @@ ShadowFlare.exe,0042faf0,thunk_FUN_0042fb00,27,16,0,3,-1,world,effectlist_free_t
 ShadowFlare.exe,0042fb00,FUN_0042fb00,27,80,5,2,3,world,effectlist_free,documented,,Frees every effect record of the list.
 ShadowFlare.exe,0042fb50,FUN_0042fb50,18,48,2,0,4,world,effectlist_get,documented,,n-th record of the list or null.
 ShadowFlare.exe,0042fb80,FUN_0042fb80,25,48,2,0,3,world,effectlist_index_of,documented,,Index of a record or -1.
-ShadowFlare.exe,0042fbb0,FUN_0042fbb0,61,304,1,2,4,world,effectlist_insert,documented,,"Inserts a (new, 0x3b0 byte) record at an index and numbers it with the running counter."
+ShadowFlare.exe,0042fbb0,FUN_0042fbb0,61,304,1,2,4,world,effectlist_insert,implemented,"src/platform/sdl3/play_game.c:eff_serial (runs, mine tails, miss texts)","Inserts a (new, 0x3b0 byte) record at an index (0: the head) and numbers it with the running counter."
 ShadowFlare.exe,0042fce0,FUN_0042fce0,37,128,2,3,3,world,effectlist_remove,documented,,Unlinks (and frees unless the caller takes it) the record at an index.
-ShadowFlare.exe,0042fd60,FUN_0042fd60,26,80,1,3,2,world,effectlist_tick,documented,,Ticks every effect record through 0x429ec0 and removes those that return 0.
+ShadowFlare.exe,0042fd60,FUN_0042fd60,26,80,1,3,2,world,effectlist_tick,implemented,src/platform/sdl3/play_game.c:game_tick_effects,"Ticks every effect record from the head (newest first) through 0x429ec0, remembering the next record first so one made meanwhile waits for the next tick, and removes those that return 0."
 ShadowFlare.exe,0042fdb0,FUN_0042fdb0,9,16,1,0,5,world,effectlist_set_map,documented,,Stores the owning map pointer.
 ShadowFlare.exe,0042fdc0,FUN_0042fdc0,71,304,31,1,3,,,documented,,
 ShadowFlare.exe,0042fef0,FUN_0042fef0,17,48,3,1,3,world,effectlist_remove_mines_of,documented,,"Removes the landmine effects (kind 1000, source 1) of a player."

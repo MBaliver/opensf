@@ -828,7 +828,6 @@ static void game_blast_fx(sf_game *g, int32_t x, int32_t y);
 static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au);
 static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
-static void game_mine_tails_tick(sf_game *g);
 static sobj_t *game_sobj(sf_game *g, int32_t ch);
 /* Where CHECKITEMEXIST and DELETEITEM look (0x430f80 ops 58, 59), in the engine's
  * order: the four special lists, the backpack, then the nine worn slots (weapon,
@@ -1873,7 +1872,6 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
 static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
-static void game_runs_tick(sf_game *g);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
     return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
@@ -2699,6 +2697,7 @@ void game_miss_fx(sf_game *g, int32_t x, int32_t y) {
     missile_t *f = world_new_fx(g->w, -1, x, y);
     if (!f) return;
     f->miss = 1;
+    f->eff_serial = ++g->w->effect_serial;
     f->life = 35;
     f->height = 400;
     f->miss_speed = 500;
@@ -3164,8 +3163,12 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
  * missiles stop at walls and at the first body they touch; effects strike
  * once. Returns the damage dealt to the player; *kills counts the enemies
  * killed. */
-int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
-    int hurt = 0;
+static void game_mine_tail_one(sf_game *g, minerun_t *r);
+static void run_step(sf_game *g, spellrun_t *r);
+
+/* The player's own upkeep of a tick: the mine timer, the buffs without MP, the regeneration and
+ * drain every third tick, the camera shake. */
+void game_tick_begin(sf_game *g) {
     if (g->mine_cooldown > 0) g->mine_cooldown--;
     if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
                                   g->buff_counter))
@@ -3203,15 +3206,17 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     } else {
         g->shake_t = -1;
     }
-    game_runs_tick(g);
-    game_mine_tails_tick(g);
+}
+
+/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order of
+ * its slot. Returns the damage dealt to the player. The effects (the spell objects, the mines'
+ * tails, the miss texts) come after, in game_tick_effects. */
+int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    int hurt = 0;
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
-        if (b->miss) {
-            game_miss_tick(b);
-            continue;
-        }
+        if (b->miss) continue; /* an effect: ticked with the others */
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
@@ -3355,6 +3360,50 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     return hurt;
 }
 
+/* The effects' part of a tick (0x42fd60): the effect list, newest first (every new effect is put
+ * at the head, 0x42fbb0), so the spell objects, the blasted mines and the miss texts run in
+ * the opposite order to their making. One made during this pass starts at the next tick. */
+void (*g_effect_trace)(uint32_t serial); /* test hook: told each effect the pass visits */
+void game_tick_effects(sf_game *g) {
+    enum { MAXE = MAX_RUNS + MAX_MINE_RUNS + MAX_MISSILES };
+    struct eff_ent { uint32_t serial; int kind, idx; } e[MAXE];
+    int n = 0;
+    sf_world *w = g->w;
+    for (int i = 0; i < MAX_RUNS; i++)
+        if (w->runs[i].active) { e[n].serial = w->runs[i].eff_serial; e[n].kind = 0; e[n++].idx = i; }
+    for (int i = 0; i < MAX_MINE_RUNS; i++)
+        if (w->mruns[i].active) { e[n].serial = w->mruns[i].eff_serial; e[n].kind = 1; e[n++].idx = i; }
+    for (int i = 0; i < MAX_MISSILES; i++)
+        if (missile_live(&w->missiles[i]) && w->missiles[i].miss) {
+            e[n].serial = w->missiles[i].eff_serial;
+            e[n].kind = 2;
+            e[n++].idx = i;
+        }
+    for (int i = 1; i < n; i++) { /* insertion sort, newest (largest serial) first */
+        struct eff_ent k = e[i];
+        int j = i - 1;
+        while (j >= 0 && e[j].serial < k.serial) { e[j + 1] = e[j]; j--; }
+        e[j + 1] = k;
+    }
+    for (int i = 0; i < n; i++) {
+        if (g_effect_trace) g_effect_trace(e[i].serial);
+        if (e[i].kind == 0) {
+            if (w->runs[e[i].idx].active) run_step(g, &w->runs[e[i].idx]);
+        } else if (e[i].kind == 1) {
+            game_mine_tail_one(g, &w->mruns[e[i].idx]);
+        } else if (missile_live(&w->missiles[e[i].idx])) {
+            game_miss_tick(&w->missiles[e[i].idx]);
+        }
+    }
+}
+
+int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    game_tick_begin(g);
+    int hurt = game_tick_objects(g, px, py, kills, au);
+    game_tick_effects(g);
+    return hurt;
+}
+
 /* ---- mines ---- */
 
 static int mine_rnd(void *ctx) { return sf_rng_next((sf_rng *)ctx); }
@@ -3381,6 +3430,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         if (r->active) continue;
         memset(r, 0, sizeof *r);
         r->active = 1;
+        r->eff_serial = ++g->w->effect_serial;
         sf_mine_tail_init(&r->tail, x, y);
         for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) r->slot[k] = -1;
         break;
@@ -3391,37 +3441,34 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
     }
 }
 
-/* One tick of every blasted mine's tail: debris on the ground and the four
- * chunks thrown into the air, whose heights it steers while they live. */
-static void game_mine_tails_tick(sf_game *g) {
-    for (int i = 0; i < MAX_MINE_RUNS; i++) {
-        minerun_t *r = &g->w->mruns[i];
-        if (!r->active) continue;
-        sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
-        int n = 0;
-        if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
-        for (int k = 0; k < n; k++) {
-            int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
-            missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
-            if (!f) continue;
-            if (sp[k].life > 0) f->life = sp[k].life;
-            if (sp[k].speed) {
-                f->fx_speed = sp[k].speed;
-                f->fx_ang = sp[k].heading;
-                f->fx_x0 = sp[k].x;
-                f->fx_y0 = sp[k].y;
-            }
-            if (sp[k].chunk >= 0) {
-                r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
-                r->serial[sp[k].chunk] = f->serial;
-            }
+/* One tick of a blasted mine's tail: debris on the ground and the four chunks thrown into the
+ * air, whose heights it steers while they live. */
+static void game_mine_tail_one(sf_game *g, minerun_t *r) {
+    if (!r->active) return;
+    sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
+    int n = 0;
+    if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
+    for (int k = 0; k < n; k++) {
+        int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
+        missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
+        if (!f) continue;
+        if (sp[k].life > 0) f->life = sp[k].life;
+        if (sp[k].speed) {
+            f->fx_speed = sp[k].speed;
+            f->fx_ang = sp[k].heading;
+            f->fx_x0 = sp[k].x;
+            f->fx_y0 = sp[k].y;
         }
-        for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
-            if (r->slot[k] < 0) continue;
-            missile_t *f = &g->w->missiles[r->slot[k]];
-            if (!missile_live(f) || f->serial != r->serial[k]) continue;
-            f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
+        if (sp[k].chunk >= 0) {
+            r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
+            r->serial[sp[k].chunk] = f->serial;
         }
+    }
+    for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
+        if (r->slot[k] < 0) continue;
+        missile_t *f = &g->w->missiles[r->slot[k]];
+        if (!missile_live(f) || f->serial != r->serial[k]) continue;
+        f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
     }
 }
 
@@ -4578,10 +4625,6 @@ static void run_step(sf_game *g, spellrun_t *r) {
     r->age++;
 }
 
-static void game_runs_tick(sf_game *g) {
-    for (int i = 0; i < MAX_RUNS; i++)
-        if (g->w->runs[i].active) run_step(g, &g->w->runs[i]);
-}
 
 /* The spell object of a cast c: Sonic Blade's blade at once (the swing's
  * blow), every other one a run that waits c->delay ticks. Returns 0 if
@@ -4611,6 +4654,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
     if (!r) return -1;
     *r = *c;
     r->active = 1;
+    r->eff_serial = ++w->effect_serial;
     r->n = sf_spell_count(tbd, c->spell, c->level);
     if (r->n > MAX_ORBS) r->n = MAX_ORBS;
     r->ox = c->x; /* the object's own spot (ints 0x12/0x13): the caster's at the cast */
@@ -5177,6 +5221,60 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     for (int j = 0; j < n; j++)
         fprintf(stderr, "partner-test %s: enemy %d hp %d -> %d\n", what, j, hp0[j], g->w->enemies[idx[j]].hp);
     fprintf(stderr, "partner-test %s: %d hits\n", what, hits);
+}
+
+/* --test-order (with --crop): the tick's parts (0x4274f0) and the effect list's order. Effects of
+ * every kind are made oldest to newest (miss texts, a blasted mine's tail, a spell object); the
+ * effects pass must visit them newest first, whatever the kind. A mine is blasted: the debris its
+ * tail spawns in the effects pass must not be ticked by the objects pass of the same tick. */
+static uint32_t g_trace[32];
+static int g_ntrace;
+static void order_trace(uint32_t serial) {
+    if (g_ntrace < 32) g_trace[g_ntrace++] = serial;
+}
+
+void game_order_test(sf_game *g) {
+    int32_t x = g->px, y = g->py;
+    int kk = 0;
+    game_miss_fx(g, x, y);                       /* oldest */
+    game_mine_blast(g, x + 300, y, 1, NULL);     /* a mine tail */
+    game_miss_fx(g, x + 100, y);                 /* a miss text between */
+    spellrun_t *r = &g->w->runs[0];              /* a spell object, newest */
+    memset(r, 0, sizeof *r);
+    r->active = 1;
+    r->spell = SF_SPELL_FIRE_BALL;
+    r->age = -1000; /* waits: does nothing visible */
+    r->delay = 100000;
+    r->eff_serial = ++g->w->effect_serial;
+    g_ntrace = 0;
+    g_effect_trace = order_trace;
+    game_tick_effects(g);
+    g_effect_trace = NULL;
+    int ok = g_ntrace == 4;
+    fprintf(stderr, "order: effects visited (serials, expect newest first):");
+    for (int i = 0; i < g_ntrace; i++) {
+        fprintf(stderr, " %u", (unsigned)g_trace[i]);
+        if (i > 0 && g_trace[i] >= g_trace[i - 1]) ok = 0;
+    }
+    fprintf(stderr, "\norder: %d effects, newest first: %s\n", g_ntrace, ok ? "yes" : "NO");
+    r->active = 0;
+    for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].life = 0;
+    for (int i = 0; i < MAX_MINE_RUNS; i++) g->w->mruns[i].active = 0;
+    game_mine_blast(g, x, y, 1, NULL);
+    int made = 0, ticked = 0;
+    for (int t = 0; t < 60 && !made; t++) {
+        game_tick_objects(g, x, y, &kk, NULL);
+        game_tick_effects(g);
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            const missile_t *b = &g->w->missiles[i];
+            if (missile_live(b) && b->kind == MS_FX && !b->mine && !b->miss) {
+                made = t + 1;
+                if (b->anim_t > 0.0f) ticked++;
+            }
+        }
+    }
+    fprintf(stderr, "order: debris first seen after tick %d; %d pieces already ticked by that tick's objects pass (expect 0)\n",
+            made, ticked);
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]

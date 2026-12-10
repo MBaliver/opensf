@@ -139,7 +139,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 ## 11. Not compared (read, OpenSF not traced)
 
-* World tick order [4]: objects, then effects, then the script (0x4274f0). OpenSF's order inside a tick was not traced.
+* DONE 2026-12-10: World tick order [4] (objects, effects, script) and the effect list's order [6] (newest first) were traced and fixed: see docs/formats.md, "The tick's order". They differed: OpenSF ticked the spell objects and mine tails before the missiles and the enemies and companion after them (an enemy's missile first moved a tick late), the script at the start of the frame, and the effects oldest first.
 * The map slot's next id `+0x14` = 40000000 and the sorted object list [5] have no counterpart; OpenSF keeps arrays.
   The effect list [6] ticks newest first (inserted at the head, 0x42fbb0(0, 0)); OpenSF's order of simultaneous effects was not traced.
 * New character [14] (5 mines, companion inactive, 4 + 4 potions in both lists, Leather Cloth): src/core/newchar.c and

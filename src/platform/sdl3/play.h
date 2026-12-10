@@ -221,6 +221,7 @@ typedef struct {
     /* The miss text (effect 20012, 0x429ec0): `miss` = 1, drawn as pattern 0 of
      * OPTION 11000011 at `height`, which the effect moves tick by tick. */
     int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
+    uint32_t eff_serial; /* the miss text is an effect: where it stands in the effect list (newest ticks first) */
     int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
 } missile_t;
@@ -229,6 +230,7 @@ typedef struct {
  * cast: its own clock, then what it spawns. */
 typedef struct {
     int active;
+    uint32_t eff_serial; /* its place in the effect list: newest ticks first (0x42fbb0 inserts at the head) */
     int spell;
     int age;             /* ticks since the cast (int 0x18) */
     int delay;           /* ticks it waits before acting (int 0x11) */
@@ -252,6 +254,7 @@ typedef struct {
 /* A blasted mine keeps its clock and throws debris (src/core/mine.c). */
 typedef struct {
     int active;
+    uint32_t eff_serial; /* its place in the effect list */
     sf_mine_tail tail;
     int slot[2 * SF_MINE_CHUNKS];       /* missiles[] of each chunk and of its companion */
     uint32_t serial[2 * SF_MINE_CHUNKS];
@@ -499,6 +502,7 @@ typedef struct {
     spellrun_t runs[MAX_RUNS];
     minerun_t mruns[MAX_MINE_RUNS];
     uint32_t missile_serial;
+    uint32_t effect_serial; /* counts the effects made, for the list's newest-first order */
     int arrow_asset;     /* opt_cache entry of the Hunter volley arrow (00000003), -1 = none */
     int bolt_asset;      /* opt_cache entry of the layered bowgun bolt (00000000), -1 = none */
     int stone_asset;     /* opt_cache entry of the sling stone (00000001), -1 = none */
@@ -936,6 +940,14 @@ int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
 void game_fire_bolt(sf_game *g, int aim, int dir);
 int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
+/* The same tick in the engine's three parts (0x4274f0): the player's own upkeep, then the objects
+ * (options, missiles; the enemies and the companion are ticked by the caller before them), then
+ * the effects, newest first. game_missiles_tick is the three at once. */
+void game_tick_begin(sf_game *g);
+int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
+void game_tick_effects(sf_game *g);
+extern void (*g_effect_trace)(uint32_t serial);
+void game_order_test(sf_game *g); /* --test-order */
 int game_lay_mine(sf_game *g);
 void partner_setup(sf_game *g);
 void partner_place(sf_game *g, int32_t px, int32_t py);

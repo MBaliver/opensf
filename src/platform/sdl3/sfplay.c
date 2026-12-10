@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
-    int crop_lvup = -1, crop_lvup_levels = 1;
+    int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -426,6 +426,8 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
             test_pt_abil = argv[++i]; /* with --crop: explosion */
+        } else if (!strcmp(argv[i], "--test-order")) {
+            test_order = 1; /* with --crop: the tick's order and the effect list's */
         } else if (!strcmp(argv[i], "--test-shield")) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
         } else if (!strcmp(argv[i], "--test-click")) {
@@ -1433,6 +1435,11 @@ title_session:
     }
     if (crop_mode && test_shield) game_shield_test(&game);
     if (crop_mode && test_click) game_click_rules_test(&game);
+    if (crop_mode && test_order) {
+        game.px = px;
+        game.py = py;
+        game_order_test(&game);
+    }
     if (crop_mode && crop_lvup >= 0) {
         game_player_stats(&game, NULL);
         const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
@@ -3375,7 +3382,6 @@ title_session:
          * (or a talk) asked for. Destinations the game does not ship are ignored. */
         game.px = px;
         game.py = py;
-        game_update_scripts(&game, dt);
         game_player_stats(&game, NULL); /* gear may have changed */
         if (game.eff[SF_PS_HP_MAX] > 0) pmax_hp = game.eff[SF_PS_HP_MAX];
         if (php > pmax_hp) php = pmax_hp;
@@ -3465,8 +3471,25 @@ title_session:
                 game.py = py;
                 game_lay_mine(&game);
             }
-            int hurt = game_missiles_tick(&game, px, py, &kills, &au);
+            /* One engine tick (0x4274f0): the objects in the order of their numbers (the player's
+             * own upkeep, the enemies, the companion, then the options and missiles), then the
+             * effect list newest first, then the script (below, once the frame's ticks are done). */
+            game_tick_begin(&game);
+            for (int i = 0; i < MAX_ENEMIES; i++) {
+                enemy_t *e = &world.enemies[i];
+                if (!e->active || e->hole) continue;
+                const char_assets *ca = &world.enemy_cache[e->asset_idx];
+                if (e->brain && e->state != ST_DEAD) {
+                    int eh = enemy_tick(&game, e, &ca->caf, px, py, &au);
+                    if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
+                } else if (e->state == ST_DEAD && e->has_es) {
+                    /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
+                    if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
+                }
+            }
             partner_tick(&game, px, py, &kills, &au);
+            int hurt = game_tick_objects(&game, px, py, &kills, &au);
+            game_tick_effects(&game);
             game_lvmsg_tick(&game);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
         }
@@ -3479,21 +3502,13 @@ title_session:
                 continue;
             }
             const char_assets *ca = &world.enemy_cache[e->asset_idx];
-            if (e->brain && e->state != ST_DEAD) {
-                for (int t = 0; t < ai_ticks; t++) {
-                    int hurt = enemy_tick(&game, e, &ca->caf, px, py, &au);
-                    if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
-                }
-                continue;
-            }
+            if (e->brain && e->state != ST_DEAD) continue; /* ticked with the objects above */
             if (e->cooldown > 0.0f) e->cooldown -= dt;
             double dx = px_f - e->x, dy = py_f - e->y;
             double dist = sqrt(dx * dx + dy * dy);
 
             if (e->state == ST_DEAD && e->has_es) {
-                /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
-                for (int t = 0; t < ai_ticks && e->active; t++)
-                    if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
+                /* the corpse is ticked with the objects above */
             } else if (e->state == ST_DEAD) {
                 e->anim_t += 20.0f * dt;
                 e->state_timer -= dt;
@@ -3575,6 +3590,12 @@ title_session:
                 }
             }
         }
+
+        /* The script's tick comes last in the engine's (0x4274f0: objects, effects, script): what it
+         * sets (a warp, a level, a talk) is taken up at the start of the next frame. */
+        game.px = px;
+        game.py = py;
+        game_update_scripts(&game, dt);
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;
