@@ -2428,19 +2428,19 @@ ShadowFlare.exe,00412950,FUN_00412950,39,240,4,4,6,,,documented,,
 ShadowFlare.exe,00412a40,FUN_00412a40,187,992,2,1,-1,,,documented,,
 ShadowFlare.exe,00412e20,FUN_00412e20,54,400,1,3,5,,,unread,,
 ShadowFlare.exe,00412fb0,FUN_00412fb0,298,1264,2,2,5,,,documented,,
-ShadowFlare.exe,004134a0,FUN_004134a0,88,592,3,10,4,,,unread,,
+ShadowFlare.exe,004134a0,FUN_004134a0,88,592,3,10,4,,,documented,,
 ShadowFlare.exe,004136f0,FUN_004136f0,95,320,4,0,4,,,documented,,
-ShadowFlare.exe,00413830,FUN_00413830,46,128,4,0,4,,,unread,,
-ShadowFlare.exe,004138b0,FUN_004138b0,214,1360,3,6,4,,,unread,,
+ShadowFlare.exe,00413830,FUN_00413830,46,128,4,0,4,,,documented,,
+ShadowFlare.exe,004138b0,FUN_004138b0,214,1360,3,6,4,,,documented,,
 ShadowFlare.exe,00413e00,FUN_00413e00,19,64,12,0,5,,,documented,,
 ShadowFlare.exe,00413e40,FUN_00413e40,28,128,4,0,3,,,unread,,
-ShadowFlare.exe,00413ec0,FUN_00413ec0,65,272,19,1,4,,,unread,,
+ShadowFlare.exe,00413ec0,FUN_00413ec0,65,272,19,1,4,,,documented,,
 ShadowFlare.exe,00413fd0,FUN_00413fd0,27,176,3,0,3,,,unread,,
 ShadowFlare.exe,00414080,FUN_00414080,11,32,23,0,4,,,documented,,
 ShadowFlare.exe,004140a0,FUN_004140a0,16,80,26,0,2,,,documented,,
 ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,,,unread,,
 ShadowFlare.exe,004141f0,FUN_004141f0,21,160,1,1,7,,,unread,,
-ShadowFlare.exe,00414290,FUN_00414290,20,128,1,1,7,,,unread,,
+ShadowFlare.exe,00414290,FUN_00414290,20,128,1,1,7,,,documented,,
 ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,,,unread,,
 ShadowFlare.exe,00414350,FUN_00414350,15,112,1,0,3,,,documented,,
 ShadowFlare.exe,004143c0,FUN_004143c0,97,496,14,1,2,,,documented,,
@@ -2449,7 +2449,7 @@ ShadowFlare.exe,00414990,FUN_00414990,1332,7232,10,7,5,,,documented,,
 ShadowFlare.exe,004165d0,FUN_004165d0,238,1504,1,9,2,,,unread,,
 ShadowFlare.exe,00416bb0,FUN_00416bb0,159,1024,1,8,1,,,documented,,
 ShadowFlare.exe,00416fb0,FUN_00416fb0,57,192,7,0,1,,,documented,,
-ShadowFlare.exe,00417070,FUN_00417070,31,128,11,4,2,,,unread,,
+ShadowFlare.exe,00417070,FUN_00417070,31,128,11,4,2,,,documented,,
 ShadowFlare.exe,004170f0,FUN_004170f0,31,144,10,2,1,,,documented,,
 ShadowFlare.exe,00417180,FUN_00417180,54,224,17,0,4,,,documented,,
 ShadowFlare.exe,00417260,FUN_00417260,29,160,24,3,2,,,documented,,
@@ -2457,7 +2457,7 @@ ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,,,unread,,
 ShadowFlare.exe,00417410,FUN_00417410,31,160,20,0,3,,,documented,,
 ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,,,documented,,
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,,,documented,,
-ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,,,unread,,
+ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,,,documented,,
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,,,documented,,
 ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,,,documented,,
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,,,documented,,
@@ -2492,7 +2492,7 @@ ShadowFlare.exe,00418fb0,FUN_00418fb0,35,160,1,5,3,,,unread,,
 ShadowFlare.exe,00419050,FUN_00419050,22,96,2,0,5,,,documented,,
 ShadowFlare.exe,004190b0,FUN_004190b0,468,2592,2,22,2,,,unread,,
 ShadowFlare.exe,00419ad0,FUN_00419ad0,39,160,1,6,3,,,unread,,
-ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,,,unread,,
+ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,,,documented,,
 ShadowFlare.exe,00419bb0,FUN_00419bb0,75,432,1,9,3,,,unread,,
 ShadowFlare.exe,00419d60,FUN_00419d60,16,64,2,1,5,,,unread,,
 ShadowFlare.exe,00419da0,FUN_00419da0,33,208,1,6,2,,,documented,,
@@ -2512,9 +2512,9 @@ ShadowFlare.exe,0041afc0,FUN_0041afc0,590,3712,2,16,3,,,unread,,
 ShadowFlare.exe,0041be40,FUN_0041be40,36,192,2,2,5,,,documented,,
 ShadowFlare.exe,0041bf00,FUN_0041bf00,34,160,1,5,3,,,documented,,
 ShadowFlare.exe,0041bfa0,FUN_0041bfa0,101,688,1,13,3,,,unread,,
-ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,,,unread,,
+ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,,,documented,,
 ShadowFlare.exe,0041c300,FUN_0041c300,75,480,1,7,3,,,unread,,
-ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,,,unread,,
+ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,,,documented,,
 ShadowFlare.exe,0041c590,FUN_0041c590,54,288,1,3,3,,,unread,,
 ShadowFlare.exe,0041c6b0,FUN_0041c6b0,53,256,1,7,3,,,unread,,
 ShadowFlare.exe,0041c7b0,FUN_0041c7b0,108,496,1,9,1,,,unread,,
@@ -2656,7 +2656,7 @@ ShadowFlare.exe,004300e0,FUN_004300e0,208,976,1,5,3,script,script_runner_init,do
 ShadowFlare.exe,004304b0,FUN_004304b0,35,144,4,2,2,script,script_run_entry_blocks,documented,src/platform/sdl3/play_game.c (scenario load runs [ENTRYSCENARIO]),Runs every status block of type 7 [ENTRYSCENARIO] in file order.
 ShadowFlare.exe,00430540,FUN_00430540,35,144,1,2,3,script,script_run_end_card_blocks,documented,,Runs every status block of type 8 [ENDCARDGAME] in file order.
 ShadowFlare.exe,004305d0,FUN_004305d0,82,384,1,7,2,script,script_tick,documented,src/core/scr.c sf_scr_run,"Per tick for the local runner: all [EXECFUNCTION] blocks, then [ONJUDGE c] for each zone the local player overlaps."
-ShadowFlare.exe,00430750,FUN_00430750,14,32,2,1,6,script,script_set_alive_flag,read,,Sets the value of an enemy-alive entry (ELIV) by character id.
+ShadowFlare.exe,00430750,FUN_00430750,14,32,2,1,6,script,script_set_alive_flag,documented,,Sets the value of an enemy-alive entry (ELIV) by character id.
 ShadowFlare.exe,00430770,FUN_00430770,32,96,6,0,5,script,script_find_alive_flag,documented,,"Binary search of the enemy-alive table (12-byte entries: id, value, spare)."
 ShadowFlare.exe,004307d0,FUN_004307d0,32,96,2,0,6,script,script_find_temp_flag,documented,,Binary search of the TEMP table.
 ShadowFlare.exe,00430830,FUN_00430830,32,96,4,0,2,script,script_find_net_flag,documented,,Binary search of the NET table.
@@ -2823,342 +2823,342 @@ ShadowFlare.exe,0044fba0,FUN_0044fba0,47,256,1,1,4,items,affinity_from_alignment
 ShadowFlare.exe,0044fca0,FUN_0044fca0,29,112,25,2,3,items,affinity_total,documented,src/core/pstat.c sf_pstat_affinity,"Alignment term plus worn items and charms, clamped to -10..10."
 ShadowFlare.exe,0044fd10,FUN_0044fd10,56,288,1,1,5,items,alignment_move_toward,documented,src/core/pstat.c sf_pstat_align_shift,"Moves the alignment point toward a pole by a distance, snapping on arrival."
 ShadowFlare.exe,0044fe30,FUN_0044fe30,126,592,2,10,3,items,affinity_from_items,documented,src/core/pstat.c sf_pstat_affinity,Sums the 8 elemental values of the worn items and of the charms in the backpack.
-ShadowFlare.exe,00450080,FUN_00450080,27,320,28,3,3,,,documented,,
-ShadowFlare.exe,004501c0,FUN_004501c0,102,528,2,8,3,,,unread,,
-ShadowFlare.exe,004503d0,FUN_004503d0,60,304,1,6,4,,,unread,,
-ShadowFlare.exe,00450500,FUN_00450500,33,208,2,5,3,,,documented,,
-ShadowFlare.exe,004505d0,FUN_004505d0,24,96,4,4,3,,,unread,,
-ShadowFlare.exe,00450630,FUN_00450630,25,96,5,1,4,,,documented,,
-ShadowFlare.exe,00450690,FUN_00450690,9,32,1,0,5,,,documented,,
-ShadowFlare.exe,004506b0,FUN_004506b0,42,240,1,7,3,,,documented,,
-ShadowFlare.exe,004507a0,FUN_004507a0,432,1216,1,10,6,,,documented,,
-ShadowFlare.exe,00450c60,FUN_00450c60,30,112,9,1,5,,,documented,,
-ShadowFlare.exe,00450cd0,FUN_00450cd0,30,112,21,1,5,,,documented,,
-ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,,,documented,,
-ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,,,documented,,
-ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,,,documented,,
+ShadowFlare.exe,00450080,FUN_00450080,27,320,28,3,3,combat,player_rebuild_stats,documented,,"Rebuilds the player's stat block, clamps HP/MP, recomputes speed grades, rebuilds the companion."
+ShadowFlare.exe,004501c0,FUN_004501c0,102,528,2,8,3,partner,companion_create,documented,,"Creates the companion object 16000000+player: table 60 character, box -80..79, HP from the owner, born knocked out if the respawn wait runs."
+ShadowFlare.exe,004503d0,FUN_004503d0,60,304,1,6,4,partner,companion_rebuild_stats,documented,,Rebuilds an existing companion's stats from tables 800+ and copies the 37-word stat block.
+ShadowFlare.exe,00450500,FUN_00450500,33,208,2,5,3,partner,companion_switch,documented,,"Switches the owner's companion: saves level/exp, loads the new one at full HP."
+ShadowFlare.exe,004505d0,FUN_004505d0,24,96,4,4,3,partner,companion_store_hp,documented,,Copies the companion's HP into the owner's saved HP field.
+ShadowFlare.exe,00450630,FUN_00450630,25,96,5,1,4,combat,player_stance_state_by_weapon,documented,,Maps the wielded weapon subtype to the player's idle stance state number.
+ShadowFlare.exe,00450690,FUN_00450690,9,32,1,0,5,combat,player_set_field_584,documented,,Stores a value in the player's +0x584 field.
+ShadowFlare.exe,004506b0,FUN_004506b0,42,240,1,7,3,partner,companion_talk_balloon_tick,documented,,Ticks and then deletes the companion's talk balloon above its head.
+ShadowFlare.exe,004507a0,FUN_004507a0,432,1216,1,10,6,partner,companion_status_sheet,documented,,"Builds the TALKPARTNERSTATUS sheet text for the companion (name, level, elements); layout not read line by line."
+ShadowFlare.exe,00450c60,FUN_00450c60,30,112,9,1,5,combat,attack_speed_grade,documented,,"Attack speed grade 0..9 from the attack speed stat (table 4), 0 when overweight."
+ShadowFlare.exe,00450cd0,FUN_00450cd0,30,112,21,1,5,combat,spell_speed_grade,documented,,"Spell speed grade 0..9 from the spell speed stat (table 4), 0 when overweight."
+ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,documented,,"Move speed grade 0..9 = (stat+32)/32, 0 when overweight."
+ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,combat,equipment_resist_sum,documented,,Sums stagger-related item fields (+0xe/+0xf/+0x10) over worn gear and belt slots.
+ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,items,count_slots_equal,documented,,Counts entries equal to a value in the player's byte slot array.
 ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,,,unread,,
-ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,,,documented,,
-ShadowFlare.exe,00451a00,FUN_00451a00,17,64,4,1,2,,,documented,,
-ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,,,documented,,
-ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,,,documented,,
-ShadowFlare.exe,00451d60,FUN_00451d60,59,256,1,3,5,,,documented,,
-ShadowFlare.exe,00451e60,FUN_00451e60,27,80,26,0,3,,,documented,,
-ShadowFlare.exe,00451eb0,FUN_00451eb0,17,80,1,4,3,,,documented,,
-ShadowFlare.exe,00451f00,FUN_00451f00,53,352,2,7,4,,,unread,,
-ShadowFlare.exe,00452060,FUN_00452060,44,256,2,1,2,,,unread,,
-ShadowFlare.exe,00452160,FUN_00452160,62,336,2,2,2,,,unread,,
-ShadowFlare.exe,004522b0,FUN_004522b0,85,368,1,2,4,,,unread,,
-ShadowFlare.exe,00452420,FUN_00452420,125,640,8,13,4,,,documented,,
-ShadowFlare.exe,004526a0,FUN_004526a0,100,624,2,10,3,,,documented,,
-ShadowFlare.exe,00452910,FUN_00452910,61,384,22,4,3,,,documented,,
-ShadowFlare.exe,00452a90,FUN_00452a90,53,304,5,3,5,,,documented,,
-ShadowFlare.exe,00452bc0,FUN_00452bc0,94,480,34,3,4,,,documented,,
-ShadowFlare.exe,00452da0,FUN_00452da0,25,96,2,1,4,,,unread,,
-ShadowFlare.exe,00452e00,FUN_00452e00,54,304,1,1,4,,,unread,,
-ShadowFlare.exe,00452f30,FUN_00452f30,71,400,1,2,4,,,unread,,
-ShadowFlare.exe,004530c0,FUN_004530c0,63,352,1,6,5,,,documented,,
-ShadowFlare.exe,00453220,FUN_00453220,25,96,1,4,3,,,documented,,
-ShadowFlare.exe,00453280,FUN_00453280,15,32,1,0,5,,,unread,,
-ShadowFlare.exe,004532a0,thunk_FUN_00453300,13,16,0,1,-1,,,unread,,
-ShadowFlare.exe,004532b0,FUN_004532b0,36,80,2,1,4,,,unread,,
-ShadowFlare.exe,00453300,FUN_00453300,13,48,4,0,4,,,unread,,
-ShadowFlare.exe,00453330,FUN_00453330,9,16,1,0,4,,,unread,,
-ShadowFlare.exe,00453340,FUN_00453340,9,16,1,0,4,,,unread,,
-ShadowFlare.exe,00453350,FUN_00453350,13,48,1,0,5,,,unread,,
-ShadowFlare.exe,00453380,thunk_FUN_004534b0,14,16,0,2,-1,,,unread,,
-ShadowFlare.exe,00453390,FUN_00453390,39,144,1,3,4,,,unread,,
-ShadowFlare.exe,00453420,FUN_00453420,27,80,3,3,4,,,unread,,
-ShadowFlare.exe,00453470,FUN_00453470,15,32,4,0,4,,,unread,,
-ShadowFlare.exe,00453490,FUN_00453490,15,32,3,0,4,,,unread,,
-ShadowFlare.exe,004534b0,FUN_004534b0,14,32,4,1,3,,,unread,,
-ShadowFlare.exe,004534d0,FUN_004534d0,33,96,1,3,3,,,unread,,
-ShadowFlare.exe,00453530,FUN_00453530,89,464,1,7,3,,,unread,,
-ShadowFlare.exe,00453700,FUN_00453700,50,272,7,9,3,,,unread,,
-ShadowFlare.exe,00453810,FUN_00453810,68,336,1,4,3,,,unread,,
-ShadowFlare.exe,00453960,FUN_00453960,25,80,6,0,6,,,unread,,
-ShadowFlare.exe,004539b0,FUN_004539b0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,004539d0,FUN_004539d0,10,16,13,1,-1,,,unread,,
-ShadowFlare.exe,004539e0,FUN_004539e0,28,96,2,0,4,,,unread,,
-ShadowFlare.exe,00453a40,FUN_00453a40,12,48,7,1,4,,,documented,,
-ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,,,unread,,
-ShadowFlare.exe,00453aa0,FUN_00453aa0,95,448,4,4,3,,,unread,,
-ShadowFlare.exe,00453c60,FUN_00453c60,12,64,10,2,-1,,,documented,,
-ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,,,unread,,
-ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,,,unread,,
-ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,,,documented,,
-ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,,,documented,,
-ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,,,unread,,
-ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,,,documented,,
-ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,,,unread,,
-ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,,,unread,,
-ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,,,unread,,
-ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,,,documented,,
-ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,,,unread,,
-ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,,,unread,,
-ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,,,unread,,
-ShadowFlare.exe,00455ee0,FUN_00455ee0,14,48,22,0,2,,,unread,,
-ShadowFlare.exe,00455f10,FUN_00455f10,25,64,3,2,2,,,unread,,
-ShadowFlare.exe,00455f50,FUN_00455f50,19,48,1,0,4,,,unread,,
-ShadowFlare.exe,00455f80,thunk_FUN_00455f90,21,16,0,1,-1,,,unread,,
-ShadowFlare.exe,00455f90,FUN_00455f90,21,80,3,0,3,,,unread,,
-ShadowFlare.exe,00455fe0,FUN_00455fe0,54,160,1,1,3,,,unread,,
-ShadowFlare.exe,00456080,FUN_00456080,36,256,2,1,3,,,unread,,
-ShadowFlare.exe,00456180,FUN_00456180,24,144,1,0,3,,,unread,,
-ShadowFlare.exe,00456210,FUN_00456210,8,16,99,0,1,,,documented,,
-ShadowFlare.exe,00456220,FUN_00456220,9,16,1,0,3,,,unread,,
-ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,,,unread,,
-ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,,,unread,,
-ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,,,unread,,
-ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,,,unread,,
-ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,,,unread,,
-ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,,,unread,,
+ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,items,weapon_set_swap,documented,,Swaps weapon set I/II (weapon and shield) unless locked.
+ShadowFlare.exe,00451a00,FUN_00451a00,17,64,4,1,2,items,special_use_unlocked,documented,,"True at level > 49, or level >= 30 with special item flag 0x5d75c81."
+ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,documented,,Draws and shrinks the pick-up popup frame toward the HUD; clears it at the end.
+ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,ui,pickup_frame_hit,documented,,Hit test of a click on the pick-up popup frame.
+ShadowFlare.exe,00451d60,FUN_00451d60,59,256,1,3,5,items,death_drop_random_item,documented,,On death throws one random worn/held item 200 units away.
+ShadowFlare.exe,00451e60,FUN_00451e60,27,80,26,0,3,combat,skill_level_effective,documented,,"Skill level = base + 2 (flag) clamped 1..20, plus bonus, clamped 1..30."
+ShadowFlare.exe,00451eb0,FUN_00451eb0,17,80,1,4,3,net,player_sync_dispatch,documented,,Sends the player state as server or client.
+ShadowFlare.exe,00451f00,FUN_00451f00,53,352,2,7,4,net,player_state_recv,documented,,"Applies a remote player packet: levels, position, facing."
+ShadowFlare.exe,00452060,FUN_00452060,44,256,2,1,2,net,player_state_send_client,documented,,Client: sends the player state packet (every 90 ticks when idle).
+ShadowFlare.exe,00452160,FUN_00452160,62,336,2,2,2,net,player_state_send_server,documented,,Server: sends the player state packet to the other players.
+ShadowFlare.exe,004522b0,FUN_004522b0,85,368,1,2,4,net,chat_send,documented,,Sends a chat text packet to the other machines.
+ShadowFlare.exe,00452420,FUN_00452420,125,640,8,13,4,net,item_add_send,documented,,Adds an item to the map and sends it to the other machines.
+ShadowFlare.exe,004526a0,FUN_004526a0,100,624,2,10,3,net,item_pickup_request,documented,,Picks an item up locally or asks the server to.
+ShadowFlare.exe,00452910,FUN_00452910,61,384,22,4,3,net,player_stats_send,documented,,Sends the 0x710-byte stat block of the player.
+ShadowFlare.exe,00452a90,FUN_00452a90,53,304,5,3,5,net,player_spells_send,documented,,Sends the 0x8b8-byte spell block of the player.
+ShadowFlare.exe,00452bc0,FUN_00452bc0,94,480,34,3,4,net,player_move_send,documented,,"Sends position, facing and effects of the player (0x38-byte packet)."
+ShadowFlare.exe,00452da0,FUN_00452da0,25,96,2,1,4,net,player_hp_recv,documented,,Receives a remote player's HP/MP packet.
+ShadowFlare.exe,00452e00,FUN_00452e00,54,304,1,1,4,net,player_pos_send_client,documented,,Client: sends position/anim when it changed or every 30 ticks.
+ShadowFlare.exe,00452f30,FUN_00452f30,71,400,1,2,4,net,player_pos_send_server,documented,,"Server: same, to every other player."
+ShadowFlare.exe,004530c0,FUN_004530c0,63,352,1,6,5,ui,talk_balloon_start,documented,,Starts a talk balloon for a player (closes an open one first).
+ShadowFlare.exe,00453220,FUN_00453220,25,96,1,4,3,ui,talk_balloon_report,documented,,Reports the open talk balloon's tick to the scenario.
+ShadowFlare.exe,00453280,FUN_00453280,15,32,1,0,5,ui,msglog_line_init,documented,,Initialises one message-log line.
+ShadowFlare.exe,004532a0,thunk_FUN_00453300,13,16,0,1,-1,ui,msglog_line_free_thunk,read,,Frees a message-log line's text.
+ShadowFlare.exe,004532b0,FUN_004532b0,36,80,2,1,4,ui,msglog_line_set_text,read,,Copies text into a message-log line.
+ShadowFlare.exe,00453300,FUN_00453300,13,48,4,0,4,ui,msglog_line_free_text,read,,Frees a message-log line's text.
+ShadowFlare.exe,00453330,FUN_00453330,9,16,1,0,4,ui,msglog_line_age,read,,Increments a message-log line's age.
+ShadowFlare.exe,00453340,FUN_00453340,9,16,1,0,4,ui,msglog_line_set_color,read,,Sets the colour of a message-log line.
+ShadowFlare.exe,00453350,FUN_00453350,13,48,1,0,5,ui,msglog_init,read,,"Initialises the message log (capacity, period)."
+ShadowFlare.exe,00453380,thunk_FUN_004534b0,14,16,0,2,-1,ui,msglog_clear_thunk,read,,Deletes all message-log lines.
+ShadowFlare.exe,00453390,FUN_00453390,39,144,1,3,4,ui,msglog_insert,read,,Inserts a new line at an index.
+ShadowFlare.exe,00453420,FUN_00453420,27,80,3,3,4,ui,msglog_remove,read,,Removes a line by index.
+ShadowFlare.exe,00453470,FUN_00453470,15,32,4,0,4,ui,msglog_get,read,,Returns a line by index.
+ShadowFlare.exe,00453490,FUN_00453490,15,32,3,0,4,ui,msglog_count,read,,Counts the lines.
+ShadowFlare.exe,004534b0,FUN_004534b0,14,32,4,1,3,ui,msglog_clear,read,,Deletes all lines.
+ShadowFlare.exe,004534d0,FUN_004534d0,33,96,1,3,3,ui,msglog_expire,documented,,Ages the lines and deletes the expired.
+ShadowFlare.exe,00453530,FUN_00453530,89,464,1,7,3,ui,msglog_draw_world,documented,,"Draws the log lines at the player's feet, fading by age."
+ShadowFlare.exe,00453700,FUN_00453700,50,272,7,9,3,ui,msglog_add_and_file,documented,,Adds a line and appends it to the dated log file.
+ShadowFlare.exe,00453810,FUN_00453810,68,336,1,4,3,ui,msglog_draw_hud,documented,,"Draws the log lines at the top left (x 5, 14 px per line)."
+ShadowFlare.exe,00453960,FUN_00453960,25,80,6,0,6,world,object_ctor,documented,,Base object constructor.
+ShadowFlare.exe,004539b0,FUN_004539b0,12,32,0,2,-1,world,object_deleting_dtor,read,,Base object deleting destructor.
+ShadowFlare.exe,004539d0,FUN_004539d0,10,16,13,1,-1,world,object_dtor,read,,Base object destructor.
+ShadowFlare.exe,004539e0,FUN_004539e0,28,96,2,0,4,world,object_free_tints,read,,Frees the per-cell tint buffers.
+ShadowFlare.exe,00453a40,FUN_00453a40,12,48,7,1,4,world,object_gap_to_player,documented,,Edge-to-edge box gap between an object and a player (the range test everywhere).
+ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,world,object_gap_to_object,documented,,Edge-to-edge box gap between two objects.
+ShadowFlare.exe,00453aa0,FUN_00453aa0,95,448,4,4,3,world,object_init,documented,,"Base object init: class by id range, creates the screen object and the per-cell tint buffers."
+ShadowFlare.exe,00453c60,FUN_00453c60,12,64,10,2,-1,world,object_play_sound,documented,,Plays a sound clip at the object's position.
+ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,world,object_nearest_player,documented,,Nearest living player within a gap.
+ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,documented,,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
+ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_class,documented,,"Nearest object of a class (enemy/companion) with HP, SHOW/MEAN and INACTIVE filters."
+ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,documented,,"Same, but the target must be in the exact facing octant with bit 31 set."
+ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,documented,,Replaces the object's name string.
+ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,documented,,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
+ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,documented,,"Initialises the goal controller (mode, speed, range, rect, jitter)."
+ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,ai,walker_reset,documented,,Resets the walker's mode field and position.
+ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,documented,,"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
+ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,documented,,Wall-checked step toward the goal with 4-axis wall following.
+ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,documented,,Frees the character list.
+ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,,,documented,,
+ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,ui,char_list_append,read,,Appends a node to the character sheet list.
+ShadowFlare.exe,00455ee0,FUN_00455ee0,14,48,22,0,2,ui,char_list_find,read,,Finds a character sheet node by type and number.
+ShadowFlare.exe,00455f10,FUN_00455f10,25,64,3,2,2,ui,char_list_free,read,,Frees the character list.
+ShadowFlare.exe,00455f50,FUN_00455f50,19,48,1,0,4,ui,char_node_init,read,,Initialises a character list node.
+ShadowFlare.exe,00455f80,thunk_FUN_00455f90,21,16,0,1,-1,ui,char_node_free_thunk,read,,Frees a character list node.
+ShadowFlare.exe,00455f90,FUN_00455f90,21,80,3,0,3,ui,char_node_free,read,,Frees a character list node.
+ShadowFlare.exe,00455fe0,FUN_00455fe0,54,160,1,1,3,ui,char_node_load_caf,read,,Loads <folder>/Animation.Caf for a node when the file exists.
+ShadowFlare.exe,00456080,FUN_00456080,36,256,2,1,3,ui,char_node_load,read,,Loads a character's Animation.Caf or its patterns.
+ShadowFlare.exe,00456180,FUN_00456180,24,144,1,0,3,ui,char_node_unload,read,,"Unloads a character's patterns (types 3,4,5 are kept)."
+ShadowFlare.exe,00456210,FUN_00456210,8,16,99,0,1,util,get_field_c,documented,,Returns the field at +0xc (identical code folded across classes).
+ShadowFlare.exe,00456220,FUN_00456220,9,16,1,0,3,util,set_field_8,read,,Sets the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,read,,Returns the field at +0x4 (identical code folded across classes).
+ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,ui,cellblock_init,read,,Initialises a block of 0x1c-byte cells.
+ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,ui,cellblock_free_thunk,read,,Frees a cell block.
+ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,ui,cellblock_free,read,,Frees a cell block.
+ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,ui,cellblock_alloc,read,,Allocates n cells.
+ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,ui,cellblock_setup,documented,,Sets a type and allocates cells.
 ShadowFlare.exe,004562f0,FUN_004562f0,66,288,2,0,1,,,unread,,
-ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,,,unread,,
-ShadowFlare.exe,00456440,FUN_00456440,8,16,11,0,2,,,unread,,
-ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,,,unread,,
-ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,,,unread,,
-ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,,,unread,,
-ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,,,unread,,
-ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,,,documented,,
-ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,,,documented,,
-ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,,,unread,,
-ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,,,unread,,
-ShadowFlare.exe,00457630,FUN_00457630,21,48,2,1,-1,,,unread,,
-ShadowFlare.exe,00457660,FUN_00457660,15,48,1,2,-1,,,unread,,
-ShadowFlare.exe,00457690,FUN_00457690,12,32,7,0,2,,,unread,,
-ShadowFlare.exe,004576b0,FUN_004576b0,12,32,6,0,1,,,unread,,
-ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,,,unread,,
-ShadowFlare.exe,004576e0,thunk_FUN_00457880,16,16,0,4,-1,,,unread,,
-ShadowFlare.exe,004576f0,FUN_004576f0,41,176,1,5,4,,,unread,,
-ShadowFlare.exe,004577a0,FUN_004577a0,29,112,2,5,4,,,unread,,
-ShadowFlare.exe,00457810,FUN_00457810,17,64,5,2,3,,,unread,,
-ShadowFlare.exe,00457850,FUN_00457850,17,48,2,2,3,,,unread,,
-ShadowFlare.exe,00457880,FUN_00457880,16,64,5,3,3,,,unread,,
+ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,ui,cellblock_get,read,,Returns a cell by index (bounds-checked).
+ShadowFlare.exe,00456440,FUN_00456440,8,16,11,0,2,util,ptr_field_10,documented,,Returns a pointer to the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,read,,Returns a pointer to the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,read,,Text balloon/window constructor.
+ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,read,,Text balloon/window destructor.
+ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,read,,Resets a window's fields and choice list.
+ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,,Creates the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,ui,text_box_draw,documented,,Draws the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,ui,window_post_caret,read,,Posts the caret position to the window.
+ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,ui,balloon_anchor,read,,Anchors a balloon above a point.
+ShadowFlare.exe,00457630,FUN_00457630,21,48,2,1,-1,ui,window_text_len,read,,Adds a line and returns its length.
+ShadowFlare.exe,00457660,FUN_00457660,15,48,1,2,-1,ui,window_set_text,read,,Sets the text of the first line.
+ShadowFlare.exe,00457690,FUN_00457690,12,32,7,0,2,ui,rect_get,read,,Copies out a window's rectangle.
+ShadowFlare.exe,004576b0,FUN_004576b0,12,32,6,0,1,ui,rect_set,read,,Sets a window's rectangle.
+ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,util,set_field_0,read,,Sets the field at +0x0 (identical code folded across classes).
+ShadowFlare.exe,004576e0,thunk_FUN_00457880,16,16,0,4,-1,ui,strlist_clear_thunk,read,,Clears a string list.
+ShadowFlare.exe,004576f0,FUN_004576f0,41,176,1,5,4,ui,strlist_insert,read,,Inserts a string node.
+ShadowFlare.exe,004577a0,FUN_004577a0,29,112,2,5,4,ui,strlist_remove,read,,Removes a string node.
+ShadowFlare.exe,00457810,FUN_00457810,17,64,5,2,3,ui,strlist_get,read,,Returns a string node by index.
+ShadowFlare.exe,00457850,FUN_00457850,17,48,2,2,3,ui,strlist_count,read,,Counts string nodes.
+ShadowFlare.exe,00457880,FUN_00457880,16,64,5,3,3,ui,strlist_clear,read,,Clears a string list.
 ShadowFlare.exe,004578c0,FUN_004578c0,58,176,2,4,-1,,,unread,,
-ShadowFlare.exe,00457970,FUN_00457970,11,16,1,0,5,,,unread,,
-ShadowFlare.exe,00457980,thunk_FUN_004579f0,15,16,0,3,-1,,,unread,,
-ShadowFlare.exe,00457990,FUN_00457990,38,96,4,3,4,,,unread,,
-ShadowFlare.exe,004579f0,FUN_004579f0,15,64,3,2,5,,,unread,,
-ShadowFlare.exe,00457a30,FUN_00457a30,9,16,1,0,5,,,unread,,
-ShadowFlare.exe,00457a40,FUN_00457a40,16,32,1,0,-1,,,unread,,
-ShadowFlare.exe,00457a60,thunk_FUN_00457a70,25,16,0,3,-1,,,unread,,
-ShadowFlare.exe,00457a70,FUN_00457a70,25,64,5,2,2,,,unread,,
-ShadowFlare.exe,00457ab0,FUN_00457ab0,37,144,1,3,4,,,unread,,
-ShadowFlare.exe,00457b40,FUN_00457b40,15,32,1,0,5,,,unread,,
-ShadowFlare.exe,00457b60,FUN_00457b60,14,48,1,0,3,,,unread,,
-ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,,,unread,,
-ShadowFlare.exe,00457bb0,FUN_00457bb0,32,192,1,0,4,,,unread,,
-ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,,,unread,,
-ShadowFlare.exe,00457ce0,FUN_00457ce0,16,48,1,3,-1,,,unread,,
-ShadowFlare.exe,00457d10,FUN_00457d10,30,160,3,5,2,,,unread,,
-ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,,,unread,,
-ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,,,unread,,
-ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,,,unread,,
-ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,,,unread,,
+ShadowFlare.exe,00457970,FUN_00457970,11,16,1,0,5,ui,strnode_init,read,,Initialises a string node.
+ShadowFlare.exe,00457980,thunk_FUN_004579f0,15,16,0,3,-1,ui,strnode_free_thunk,read,,Frees a string node's text.
+ShadowFlare.exe,00457990,FUN_00457990,38,96,4,3,4,ui,strnode_set,read,,Copies text into a string node.
+ShadowFlare.exe,004579f0,FUN_004579f0,15,64,3,2,5,ui,strnode_free,read,,Frees a string node's text.
+ShadowFlare.exe,00457a30,FUN_00457a30,9,16,1,0,5,util,set_field_10,read,,Sets the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,00457a40,FUN_00457a40,16,32,1,0,-1,ui,choice_init,read,,Initialises a choice entry with default colours.
+ShadowFlare.exe,00457a60,thunk_FUN_00457a70,25,16,0,3,-1,ui,choice_list_free_thunk,read,,Frees a choice list.
+ShadowFlare.exe,00457a70,FUN_00457a70,25,64,5,2,2,ui,choice_list_free,read,,Frees a choice list.
+ShadowFlare.exe,00457ab0,FUN_00457ab0,37,144,1,3,4,ui,choice_list_add,read,,Appends a choice node.
+ShadowFlare.exe,00457b40,FUN_00457b40,15,32,1,0,5,ui,choice_list_get,read,,Returns a choice node by index.
+ShadowFlare.exe,00457b60,FUN_00457b60,14,48,1,0,3,ui,choice_list_find,read,,Finds a choice node by position.
+ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,ui,choice_list_count,read,,Counts choice nodes.
+ShadowFlare.exe,00457bb0,FUN_00457bb0,32,192,1,0,4,ui,choice_hit_test,documented,,Hit test of a click on a choice list entry.
+ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,ui,winlist_ctor,read,,Window list constructor.
+ShadowFlare.exe,00457ce0,FUN_00457ce0,16,48,1,3,-1,ui,winlist_dtor,read,,Window list destructor.
+ShadowFlare.exe,00457d10,FUN_00457d10,30,160,3,5,2,ui,winlist_clear,read,,Deletes every window.
+ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,read,,Appends a new window and returns it.
+ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,read,,Removes a window by id.
+ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,read,,Finds a window by id.
+ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,read,,Updates every window.
 ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,,,documented,,
 ShadowFlare.exe,00458080,FUN_00458080,57,320,2,4,3,,,unread,,
-ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,,,documented,,
-ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,,,unread,,
-ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,,,unread,,
-ShadowFlare.exe,00458850,FUN_00458850,11,48,1,2,4,,,unread,,
-ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,,,documented,,
-ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,,,unread,,
-ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,,,unread,,
-ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,,,unread,,
-ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,,,unread,,
-ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,,,unread,,
-ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,,,unread,,
-ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,,,unread,,
-ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,,,unread,,
-ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,,,unread,,
-ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,,,documented,,
-ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,,,unread,,
-ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,,,unread,,
-ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,,,unread,,
-ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,,,documented,,
-ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,,,unread,,
-ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,,,documented,,
-ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,,,documented,,
-ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,,,documented,,
-ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,,,unread,,
-ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,,,unread,,
-ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,,,documented,,
-ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,,,documented,,
-ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,,,unread,,
-ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,,,unread,,
-ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,,,unread,,
-ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,,,unread,,
-ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,,,unread,,
-ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,,,unread,,
-ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,,,unread,,
-ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,,,unread,,
-ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,,,unread,,
-ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,,,unread,,
-ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,,,unread,,
-ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,,,unread,,
-ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,,,unread,,
-ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,,,unread,,
-ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,,,unread,,
-ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,,,unread,,
-ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,,,documented,,
-ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,,,unread,,
-ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,,,documented,,
-ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,,,unread,,
-ShadowFlare.exe,0045dcd0,FUN_0045dcd0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,0045dcf0,FUN_0045dcf0,10,224,1,1,-1,,,unread,,
-ShadowFlare.exe,0045ddd0,FUN_0045ddd0,140,688,0,5,-1,,,unread,,
-ShadowFlare.exe,0045e080,FUN_0045e080,31,128,0,1,-1,,,unread,,
-ShadowFlare.exe,0045e100,FUN_0045e100,10,32,1,0,3,,,unread,,
-ShadowFlare.exe,0045e120,FUN_0045e120,23,80,1,1,5,,,documented,,
-ShadowFlare.exe,0045e170,FUN_0045e170,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,0045e190,FUN_0045e190,10,80,1,1,-1,,,documented,,
-ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,,,documented,,
-ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,,,documented,,
-ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,,,unread,,
-ShadowFlare.exe,0045f4f0,FUN_0045f4f0,20,96,2,0,3,,,unread,,
-ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,,,unread,,
-ShadowFlare.exe,0045f670,FUN_0045f670,118,752,0,12,-1,,,documented,,
-ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,,,documented,,
-ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,,,unread,,
-ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,,,unread,,
-ShadowFlare.exe,00460420,FUN_00460420,280,1504,1,15,-1,,,documented,,
-ShadowFlare.exe,00460a00,FUN_00460a00,301,1712,1,18,-1,,,documented,,
-ShadowFlare.exe,004610b0,FUN_004610b0,92,384,1,3,-1,,,unread,,
-ShadowFlare.exe,00461230,FUN_00461230,86,352,1,4,-1,,,unread,,
-ShadowFlare.exe,00461390,FUN_00461390,95,384,1,5,-1,,,unread,,
-ShadowFlare.exe,00461510,FUN_00461510,103,448,1,5,-1,,,unread,,
-ShadowFlare.exe,004616d0,FUN_004616d0,136,704,1,5,-1,,,unread,,
-ShadowFlare.exe,00461990,FUN_00461990,171,688,1,10,-1,,,unread,,
-ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,,,documented,,
-ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,,,documented,,
-ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,,,documented,,
-ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,,,unread,,
-ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,,,unread,,
-ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,,,documented,,
-ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,,,documented,,
-ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,,,documented,,
-ShadowFlare.exe,00462a30,FUN_00462a30,13,32,1,0,-1,,,unread,,
-ShadowFlare.exe,00462a50,thunk_FUN_00462a60,56,16,0,2,-1,,,unread,,
-ShadowFlare.exe,00462a60,FUN_00462a60,56,256,3,1,2,,,unread,,
-ShadowFlare.exe,00462b60,FUN_00462b60,66,208,5,0,4,,,unread,,
-ShadowFlare.exe,00462c30,FUN_00462c30,90,256,1,1,6,,,unread,,
-ShadowFlare.exe,00462d30,FUN_00462d30,113,592,14,16,3,,,documented,,
-ShadowFlare.exe,00462f80,FUN_00462f80,1659,9248,1,7,3,,,documented,,
-ShadowFlare.exe,004653a0,FUN_004653a0,79,352,2,2,6,,,unread,,
-ShadowFlare.exe,00465500,FUN_00465500,75,320,2,2,6,,,documented,,
-ShadowFlare.exe,00465640,FUN_00465640,34,112,17,1,3,,,documented,,
-ShadowFlare.exe,004656b0,FUN_004656b0,25,80,2,1,4,,,unread,,
-ShadowFlare.exe,00465700,FUN_00465700,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00465720,FUN_00465720,10,16,1,1,-1,,,unread,,
-ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,,,unread,,
-ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,,,unread,,
-ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,,,unread,,
-ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,,,unread,,
-ShadowFlare.exe,004659a0,FUN_004659a0,8,32,11,0,3,,,documented,,
-ShadowFlare.exe,004659c0,FUN_004659c0,8,32,4,0,3,,,documented,,
-ShadowFlare.exe,004659e0,FUN_004659e0,42,144,5,0,5,,,unread,,
-ShadowFlare.exe,00465a70,FUN_00465a70,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00465a90,FUN_00465a90,10,16,6,1,-1,,,unread,,
-ShadowFlare.exe,00465aa0,FUN_00465aa0,16,48,2,0,6,,,unread,,
-ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,,,unread,,
+ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,ui,text_box_keys,documented,,Key handling of the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,read,,True when a window with flag 0xc0000000 exists.
+ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,util,set_field_8,read,,Sets the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00458850,FUN_00458850,11,48,1,2,4,util,set_field_c,read,,Sets the field at +0xc (identical code folded across classes).
+ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,util,set_field_24,documented,,Sets the field at +0x24 (identical code folded across classes).
+ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,read,,Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
+ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,ui,talk_object_deleting_dtor,read,,Deleting destructor of the 0x476d70 screen object.
+ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,read,,Destructor of the 0x476d70 screen object.
+ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,read,,Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
+ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,documented,,"Enemy constructor: state 7, event -1, random phase 0..119."
+ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,read,,Enemy deleting destructor.
+ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
+ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
+ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
+ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,documented,,"Nearest living player at any distance, else the nearest companion."
+ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,documented,,"Nearest player in a gap window, else the nearest companion."
+ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
+ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
+ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
+ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,documented,,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
+ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,documented,,"Script RESSURECT: full HP, idle state, new position."
+ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,documented,,"Client apply of an enemy state packet (position, dead state)."
+ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,documented,,Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
+ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,documented,,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
+ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
+ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documented,,Idle state: anim 0 and cell sounds.
+ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,documented,,"Walk state: walker move, anim 1 or 9, facing from slide."
+ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,documented,,State 9: does nothing.
+ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,documented,,"Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
+ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,documented,,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
+ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
+ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,documented,,Action 1: wander in a rect anchored at the current position; events 12/1.
+ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,documented,,Actions 2..4: request melee state for slot.
+ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,ai,ai_action_spell,documented,,Actions 5..7: request spell state for slot.
+ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,documented,,Action 8: only resets the timer.
+ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,documented,,Action 9: walker mode 5/2 with jitter; events 14/9.
+ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,documented,,Action 10: walker mode 4/1 with jitter; events 15/10.
+ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,documented,,Action 11: walks to the home point; event 0 after 90 ticks.
+ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,documented,,"Chooses a Control.aid entry for an event by conditions, priority and weight."
+ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
+ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,read,,Applies a revive packet to an enemy.
+ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,world_item_ctor,documented,,World (dropped) item object constructor.
+ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,read,,World item deleting destructor.
+ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,read,,World item destructor.
+ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,world,world_item_flags,documented,,Sets targetable bit and screen status from SHOW/MEAN.
+ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,world_item_init,documented,,Initialises a world item from a record.
+ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,world_item_state_idle,documented,,World item idle animation state.
+ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,world_item_state_pickup,documented,,World item pick-up animation state.
+ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,world_item_state_anim,documented,,World item looping animation state n.
+ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,world,effect_obj_ctor,documented,,Screen effect object constructor.
+ShadowFlare.exe,0045dcd0,FUN_0045dcd0,12,32,0,2,-1,world,effect_obj_deleting_dtor,read,,Screen effect deleting destructor.
+ShadowFlare.exe,0045dcf0,FUN_0045dcf0,10,224,1,1,-1,world,effect_obj_dtor,documented,,Screen effect destructor.
+ShadowFlare.exe,0045ddd0,FUN_0045ddd0,140,688,0,5,-1,world,effect_obj_tick,documented,,Per-tick of the screen effect object (balloon/animation attached to an object).
+ShadowFlare.exe,0045e080,FUN_0045e080,31,128,0,1,-1,world,scenery_flags_update,documented,,Sets bit 31 and status of a scenery object from SHOW/MEAN or its own switch.
+ShadowFlare.exe,0045e100,FUN_0045e100,10,32,1,0,3,world,option_init_pos,documented,,Sets an object's position from a record.
+ShadowFlare.exe,0045e120,FUN_0045e120,23,80,1,1,5,world,option_ctor,documented,,Option object constructor (touched-id list cleared).
+ShadowFlare.exe,0045e170,FUN_0045e170,12,32,0,2,-1,world,option_deleting_dtor,documented,,Option object deleting destructor.
+ShadowFlare.exe,0045e190,FUN_0045e190,10,80,1,1,-1,world,option_dtor,documented,,Option object destructor.
+ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,,"Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
+ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,documented,,Companion constructor.
+ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,read,,Companion deleting destructor.
+ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,read,,Companion destructor.
+ShadowFlare.exe,0045f4f0,FUN_0045f4f0,20,96,2,0,3,partner,companion_init,documented,,"Companion field reset (state 2, order 0)."
+ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,partner,companion_hp_bar,documented,,Draws the companion's HP bar above it.
+ShadowFlare.exe,0045f670,FUN_0045f670,118,752,0,12,-1,partner,companion_tick,documented,,"Companion per-tick driver: regen, KO/respawn, orders, state function."
+ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_dispatch,documented,,Runs the companion state function (1..10).
+ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,partner,companion_flags_update,documented,,Sets the companion's targetable bit and copies the cell tints.
+ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,partner,companion_state_attack,documented,,"Companion blow: anim 5, clip 0x5f, strike on cell 0x40 in the facing octant, clip 0x2c."
+ShadowFlare.exe,00460420,FUN_00460420,280,1504,1,15,-1,partner,companion_state_leap,documented,,"Leap: windup anim 6, teleport, anim 7 strike in a +-half box, levers and enemies."
+ShadowFlare.exe,00460a00,FUN_00460a00,301,1712,1,18,-1,partner,companion_state_dash,documented,,"Dash state (numbers in formats.md: 29 ticks, charge 30+8*(t-10))."
+ShadowFlare.exe,004610b0,FUN_004610b0,92,384,1,3,-1,partner,companion_state_respawn,documented,,"Respawn state: anim 7 chart 8 at the owner, then idle."
+ShadowFlare.exe,00461230,FUN_00461230,86,352,1,4,-1,partner,companion_state_idle,documented,,"Idle: anim 0, bark clip 0x58 at 180 ticks if flags[1]."
+ShadowFlare.exe,00461390,FUN_00461390,95,384,1,5,-1,partner,companion_state_walk,documented,,Walk: anim 1 through the walker toward the owner.
+ShadowFlare.exe,00461510,FUN_00461510,103,448,1,5,-1,partner,companion_state_run,documented,,"Run: anim 2 through the walker (follow >= 600, fetch, combat)."
+ShadowFlare.exe,004616d0,FUN_004616d0,136,704,1,5,-1,partner,companion_state_hurt,documented,,"Hurt: anim 3 over the stagger time, push 120*(t-n)/t."
+ShadowFlare.exe,00461990,FUN_00461990,171,688,1,10,-1,partner,companion_state_knocked_out,documented,,"KO: anim 4, effect 21010, respawn counter 900/600, fade."
+ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,documented,,"Explosion state (box +154, numbers in formats.md)."
+ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_follow,documented,,"Follow order: auto-engage within 1200, teleport at 4000, wait 5, walk 160..599, run 600+."
+ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,documented,,"Fetch order: run to a world item, then request pick-up for the owner."
+ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,documented,,"Combat order: break off past 1499, attack within 150, else run at the enemy."
+ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,partner,companion_order_leap,documented,,"Leap order: next state 7, cooldown 45."
+ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,partner,companion_order_dash,documented,,"Dash order: next state 9, cooldown 45."
+ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,partner,companion_order_explosion,documented,,"Explosion order: next state 10, cooldown 45."
+ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,net,companion_pos_send,documented,,Client sends the companion's position and facing.
+ShadowFlare.exe,00462a30,FUN_00462a30,13,32,1,0,-1,items,item_factory_init,documented,,Zeroes the five item list heads.
+ShadowFlare.exe,00462a50,thunk_FUN_00462a60,56,16,0,2,-1,items,item_factory_free_thunk,read,,Frees the item factory lists.
+ShadowFlare.exe,00462a60,FUN_00462a60,56,256,3,1,2,items,item_factory_free,documented,,Frees the five item lists.
+ShadowFlare.exe,00462b60,FUN_00462b60,66,208,5,0,4,items,item_factory_find,documented,,Finds an item template by kind and number.
+ShadowFlare.exe,00462c30,FUN_00462c30,90,256,1,1,6,items,item_factory_index,documented,,Index of an item in its kind's list.
+ShadowFlare.exe,00462d30,FUN_00462d30,113,592,14,16,3,items,item_create,documented,,Creates an item instance of kind 0..4 by cloning its template.
+ShadowFlare.exe,00462f80,FUN_00462f80,1659,9248,1,7,3,items,item_db_load,documented,,"Loads SFItemDataV0000, the Item.Ibn records (documented in formats.md; body not re-read this round)."
+ShadowFlare.exe,004653a0,FUN_004653a0,79,352,2,2,6,items,item_template_search_first,documented,,"Template search by kind, class flags, level window and value floor."
+ShadowFlare.exe,00465500,FUN_00465500,75,320,2,2,6,items,item_template_search,documented,,"Template search by kind, class flags and level window."
+ShadowFlare.exe,00465640,FUN_00465640,34,112,17,1,3,items,item_delete,documented,,Deletes an item through its kind's virtual destructor.
+ShadowFlare.exe,004656b0,FUN_004656b0,25,80,2,1,4,items,item_kind2_ctor,documented,,Item kind 2 record constructor.
+ShadowFlare.exe,00465700,FUN_00465700,12,32,0,2,-1,items,item_kind2_deleting_dtor,read,,Item kind 2 deleting destructor.
+ShadowFlare.exe,00465720,FUN_00465720,10,16,1,1,-1,items,item_kind2_dtor,read,,Item kind 2 destructor.
+ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,,,documented,,
+ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,items,item_kind2_export,read,,Exports kind 2 bonus triples and extras.
+ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,documented,,Copies a kind 2 item record.
+ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,read,,Returns the field at +0x2c8 (identical code folded across classes).
+ShadowFlare.exe,004659a0,FUN_004659a0,8,32,11,0,3,util,ptr_field_94_p_12i,documented,,Returns a pointer to the field at +0x94+12i (identical code folded across classes).
+ShadowFlare.exe,004659c0,FUN_004659c0,8,32,4,0,3,util,ptr_field_268_p_12i,documented,,Returns a pointer to the field at +0x268+12i (identical code folded across classes).
+ShadowFlare.exe,004659e0,FUN_004659e0,42,144,5,0,5,items,item_base_ctor,read,,Item base class constructor.
+ShadowFlare.exe,00465a70,FUN_00465a70,12,32,0,2,-1,items,item_base_deleting_dtor,read,,Item base deleting destructor.
+ShadowFlare.exe,00465a90,FUN_00465a90,10,16,6,1,-1,items,item_base_dtor,read,,Item base destructor.
+ShadowFlare.exe,00465aa0,FUN_00465aa0,16,48,2,0,6,items,item_base_free_strings,read,,Frees the item name strings.
+ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,items,item_base_copy,documented,,Copies the item base fields and strings.
 ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,,,unread,,
-ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,,,unread,,
-ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,,,unread,,
-ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,,,unread,,
-ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,,,unread,,
+ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,documented,,Draws an inventory icon; blinks a warning under 10 % durability.
+ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,read,,"Tests kind, subtype and number against filters (-1 = any)."
+ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,read,,Size in bytes of an item's saved record by kind.
+ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,read,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,,,unread,,
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,,,documented,,
-ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,,,documented,,
-ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,,,documented,,
-ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,,,unread,,
-ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,,,unread,,
-ShadowFlare.exe,004663c0,FUN_004663c0,9,16,8,0,3,,,documented,,
-ShadowFlare.exe,004663d0,FUN_004663d0,8,16,2,0,7,,,unread,,
-ShadowFlare.exe,004663e0,FUN_004663e0,10,32,20,0,3,,,documented,,
-ShadowFlare.exe,00466400,FUN_00466400,8,16,0,0,-1,,,unread,,
-ShadowFlare.exe,00466410,FUN_00466410,8,16,18,0,2,,,unread,,
-ShadowFlare.exe,00466420,FUN_00466420,8,16,36,0,2,,,unread,,
-ShadowFlare.exe,00466430,FUN_00466430,8,16,4,0,4,,,unread,,
-ShadowFlare.exe,00466440,FUN_00466440,9,16,8,0,4,,,documented,,
-ShadowFlare.exe,00466450,FUN_00466450,8,16,1,0,4,,,unread,,
-ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,,,unread,,
-ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,,,unread,,
-ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,,,documented,,
-ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,,,documented,,
-ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,,,unread,,
-ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,,,unread,,
-ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,,,unread,,
-ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,,,unread,,
-ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,,,unread,,
-ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,,,unread,,
-ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,,,unread,,
-ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,,,unread,,
-ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,,,documented,,
-ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,,,documented,,
-ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,,,unread,,
-ShadowFlare.exe,00466950,FUN_00466950,9,16,2,0,3,,,unread,,
-ShadowFlare.exe,00466960,FUN_00466960,11,32,2,1,4,,,unread,,
-ShadowFlare.exe,00466980,FUN_00466980,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,004669a0,FUN_004669a0,10,16,1,1,-1,,,unread,,
-ShadowFlare.exe,004669b0,FUN_004669b0,21,64,1,1,4,,,unread,,
-ShadowFlare.exe,004669f0,FUN_004669f0,8,16,3,0,5,,,documented,,
-ShadowFlare.exe,00466a00,FUN_00466a00,10,32,2,1,4,,,unread,,
-ShadowFlare.exe,00466a20,FUN_00466a20,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,00466a40,FUN_00466a40,10,16,1,1,-1,,,unread,,
-ShadowFlare.exe,00466a50,FUN_00466a50,9,32,1,1,4,,,unread,,
-ShadowFlare.exe,00466a70,FUN_00466a70,11,32,2,0,4,,,unread,,
-ShadowFlare.exe,00466a90,FUN_00466a90,11,32,2,0,4,,,unread,,
-ShadowFlare.exe,00466ab0,thunk_FUN_00466ac0,20,16,0,2,-1,,,unread,,
-ShadowFlare.exe,00466ac0,FUN_00466ac0,20,64,18,1,3,,,unread,,
-ShadowFlare.exe,00466b00,FUN_00466b00,23,96,17,0,3,,,documented,,
-ShadowFlare.exe,00466b60,FUN_00466b60,26,96,6,0,6,,,documented,,
-ShadowFlare.exe,00466bc0,FUN_00466bc0,10,32,13,0,3,,,documented,,
-ShadowFlare.exe,00466be0,FUN_00466be0,30,96,8,0,4,,,documented,,
-ShadowFlare.exe,00466c40,FUN_00466c40,31,112,9,1,4,,,documented,,
-ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,,,unread,,
-ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,,,unread,,
-ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,,,unread,,
-ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,,,unread,,
-ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,,,documented,,
-ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,,,documented,,
-ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,,,unread,,
+ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,documented,,"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
+ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
+ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,util,ptr_field_48,read,,Returns a pointer to the field at +0x48 (identical code folded across classes).
+ShadowFlare.exe,004663c0,FUN_004663c0,9,16,8,0,3,util,set_field_1c,documented,,Sets the field at +0x1c (identical code folded across classes).
+ShadowFlare.exe,004663d0,FUN_004663d0,8,16,2,0,7,util,get_field_78,documented,,Returns the field at +0x78 (identical code folded across classes).
+ShadowFlare.exe,004663e0,FUN_004663e0,10,32,20,0,3,util,set_field_48_4c,documented,,"Sets the field at +0x48,4c (identical code folded across classes)."
+ShadowFlare.exe,00466400,FUN_00466400,8,16,0,0,-1,util,get_field_50,read,,Returns the field at +0x50 (identical code folded across classes).
+ShadowFlare.exe,00466410,FUN_00466410,8,16,18,0,2,util,get_field_58,read,,Returns the field at +0x58 (identical code folded across classes).
+ShadowFlare.exe,00466420,FUN_00466420,8,16,36,0,2,util,get_field_5c,read,,Returns the field at +0x5c (identical code folded across classes).
+ShadowFlare.exe,00466430,FUN_00466430,8,16,4,0,4,util,get_field_60,read,,Returns the field at +0x60 (identical code folded across classes).
+ShadowFlare.exe,00466440,FUN_00466440,9,16,8,0,4,util,set_field_40,documented,,Sets the field at +0x40 (identical code folded across classes).
+ShadowFlare.exe,00466450,FUN_00466450,8,16,1,0,4,util,get_field_68,read,,Returns the field at +0x68 (identical code folded across classes).
+ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,util,get_field_70,read,,Returns the field at +0x70 (identical code folded across classes).
+ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,util,get_field_74,read,,Returns the field at +0x74 (identical code folded across classes).
+ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,util,get_field_7c,documented,,Returns the field at +0x7c (identical code folded across classes).
+ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,util,ptr_field_80,documented,,Returns a pointer to the field at +0x80 (identical code folded across classes).
+ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,util,get_field_88,documented,,Returns the field at +0x88 (identical code folded across classes).
+ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,items,item_kind1_ctor,documented,,Item kind 1 record constructor.
+ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dtor,read,,Item kind 1 deleting destructor.
+ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,read,,Item kind 1 destructor.
+ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,,,documented,,
+ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,read,,Exports kind 1 bonus triples and extras.
+ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,documented,,"Repair cost = (max-cur)*(value/10)/max, min 1."
+ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,documented,,Sets durability to its maximum.
+ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,,,documented,,
+ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,documented,,Returns a pointer to the field at +0xec+12i (identical code folded across classes).
+ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,documented,,Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
+ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,util,get_field_320,read,,Returns the field at +0x320 (identical code folded across classes).
+ShadowFlare.exe,00466950,FUN_00466950,9,16,2,0,3,util,set_field_320,read,,Sets the field at +0x320 (identical code folded across classes).
+ShadowFlare.exe,00466960,FUN_00466960,11,32,2,1,4,items,item_kind3_ctor,documented,,Item kind 3 record constructor.
+ShadowFlare.exe,00466980,FUN_00466980,12,32,0,2,-1,items,item_kind3_deleting_dtor,read,,Item kind 3 deleting destructor.
+ShadowFlare.exe,004669a0,FUN_004669a0,10,16,1,1,-1,items,item_kind3_dtor,read,,Item kind 3 destructor.
+ShadowFlare.exe,004669b0,FUN_004669b0,21,64,1,1,4,items,item_kind3_copy,documented,,Copies a kind 3 item record.
+ShadowFlare.exe,004669f0,FUN_004669f0,8,16,3,0,5,util,ptr_field_94,documented,,Returns a pointer to the field at +0x94 (identical code folded across classes).
+ShadowFlare.exe,00466a00,FUN_00466a00,10,32,2,1,4,items,item_kind4_ctor,documented,,Item kind 4 record constructor.
+ShadowFlare.exe,00466a20,FUN_00466a20,12,32,0,2,-1,items,item_kind4_deleting_dtor,read,,Item kind 4 deleting destructor.
+ShadowFlare.exe,00466a40,FUN_00466a40,10,16,1,1,-1,items,item_kind4_dtor,read,,Item kind 4 destructor.
+ShadowFlare.exe,00466a50,FUN_00466a50,9,32,1,1,4,items,item_kind4_copy,documented,,Copies a coin stack base record.
+ShadowFlare.exe,00466a70,FUN_00466a70,11,32,2,0,4,items,item_kind4_set_count,documented,,Sets a coin stack count from a record.
+ShadowFlare.exe,00466a90,FUN_00466a90,11,32,2,0,4,items,item_kind4_get_count,read,,Reads a coin stack count.
+ShadowFlare.exe,00466ab0,thunk_FUN_00466ac0,20,16,0,2,-1,items,item_list_free_thunk,read,,Frees an item list.
+ShadowFlare.exe,00466ac0,FUN_00466ac0,20,64,18,1,3,items,item_list_free,read,,Frees an item list.
+ShadowFlare.exe,00466b00,FUN_00466b00,23,96,17,0,3,items,grid_cell_free_test,documented,,Tests whether a grid footprint is free.
+ShadowFlare.exe,00466b60,FUN_00466b60,26,96,6,0,6,items,grid_cell_occupant,documented,,Finds the item occupying a grid cell.
+ShadowFlare.exe,00466bc0,FUN_00466bc0,10,32,13,0,3,items,item_list_push,documented,,Pushes an item onto a list.
+ShadowFlare.exe,00466be0,FUN_00466be0,30,96,8,0,4,items,item_list_unlink,documented,,Unlinks an item from a list.
+ShadowFlare.exe,00466c40,FUN_00466c40,31,112,9,1,4,items,item_list_remove,documented,,Unlinks and deletes an item.
+ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,items,item_list_get,read,,Returns an item by list index.
+ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,items,coin_stack_fullest,read,,Fullest non-full coin stack.
+ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,items,coin_stack_emptiest,read,,Emptiest coin stack.
+ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,read,,Counts the list's items.
+ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,documented,,Sum of coins over all stacks.
+ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,documented,,Removes n coins from the stacks.
+ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,documented,,"Adds coins to stacks (max 10000 each), creating stacks in free cells."
 ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,,,documented,,
-ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,,,documented,,
-ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,,,unread,,
-ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,,,unread,,
-ShadowFlare.exe,00467180,FUN_00467180,28,64,1,1,5,,,documented,,
-ShadowFlare.exe,004671c0,FUN_004671c0,14,48,11,0,3,,,documented,,
-ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,,,unread,,
-ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,,,unread,,
-ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,,,unread,,
-ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,,,documented,,
-ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,,,unread,,
-ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,,,unread,,
-ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,,,documented,,
-ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,,,documented,,
-ShadowFlare.exe,00467710,FUN_00467710,8,16,4,0,3,,,documented,,
-ShadowFlare.exe,00467720,FUN_00467720,8,16,14,0,3,,,documented,,
-ShadowFlare.exe,00467730,FUN_00467730,8,16,2,0,3,,,unread,,
-ShadowFlare.exe,00467740,FUN_00467740,8,16,11,0,3,,,documented,,
-ShadowFlare.exe,00467750,FUN_00467750,8,16,2,0,4,,,unread,,
-ShadowFlare.exe,00467760,FUN_00467760,8,32,4,0,3,,,documented,,
-ShadowFlare.exe,00467780,FUN_00467780,8,16,2,0,5,,,documented,,
-ShadowFlare.exe,00467790,FUN_00467790,8,16,8,0,5,,,documented,,
-ShadowFlare.exe,004677a0,FUN_004677a0,8,16,2,0,4,,,documented,,
-ShadowFlare.exe,004677b0,FUN_004677b0,8,16,1,0,4,,,unread,,
-ShadowFlare.exe,004677c0,FUN_004677c0,8,16,2,0,5,,,unread,,
-ShadowFlare.exe,004677d0,FUN_004677d0,8,16,2,0,5,,,unread,,
-ShadowFlare.exe,004677e0,FUN_004677e0,8,16,1,0,6,,,unread,,
-ShadowFlare.exe,004677f0,FUN_004677f0,8,16,1,0,6,,,unread,,
-ShadowFlare.exe,00467800,FUN_00467800,8,16,3,0,3,,,documented,,
-ShadowFlare.exe,00467810,FUN_00467810,9,16,2,0,3,,,unread,,
-ShadowFlare.exe,00467820,FUN_00467820,8,16,2,0,5,,,unread,,
+ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,documented,,Sets a field on every item of the list.
+ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,items,item_list_all_flagged,read,,True when every item reports the flag (0x427b40).
+ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,items,item_list_repair_all,documented,,Repairs every item of kinds 0 and 1.
+ShadowFlare.exe,00467180,FUN_00467180,28,64,1,1,5,items,item_list_repair_cost,documented,,Sums the repair cost of kinds 0 and 1.
+ShadowFlare.exe,004671c0,FUN_004671c0,14,48,11,0,3,items,item_list_find,documented,,Finds an item by kind and number.
+ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,items,item_kind0_ctor,documented,,Item kind 0 record constructor.
+ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,items,item_kind0_deleting_dtor,read,,Item kind 0 deleting destructor.
+ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,items,item_kind0_dtor,read,,Item kind 0 destructor.
+ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,items,item_is_two_handed,documented,,"True for weapon subtype 1 or 3, else the +0x110 flag."
+ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,,,documented,,
+ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,items,item_kind0_export,read,,Exports kind 0 bonus triples and extras.
+ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,items,item_lose_durability,documented,,Lowers durability; returns 0 when it reaches 0.
+ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,items,item_kind0_copy,documented,,"Copies a kind 0 item record (bonus triples, durability, flags); formats.md names it the Mct scenery copy."
+ShadowFlare.exe,00467710,FUN_00467710,8,16,4,0,3,util,get_field_b8,documented,,Returns the field at +0xb8 (identical code folded across classes).
+ShadowFlare.exe,00467720,FUN_00467720,8,16,14,0,3,util,get_field_bc,documented,,Returns the field at +0xbc (identical code folded across classes).
+ShadowFlare.exe,00467730,FUN_00467730,8,16,2,0,3,util,get_field_c4,read,,Returns the field at +0xc4 (identical code folded across classes).
+ShadowFlare.exe,00467740,FUN_00467740,8,16,11,0,3,util,ptr_field_114_p_12i,documented,,Returns a pointer to the field at +0x114+12i (identical code folded across classes).
+ShadowFlare.exe,00467750,FUN_00467750,8,16,2,0,4,util,get_field_c8_p_4i,read,,Returns the field at +0xc8+4i (identical code folded across classes).
+ShadowFlare.exe,00467760,FUN_00467760,8,32,4,0,3,util,ptr_field_2e8_p_12i,documented,,Returns a pointer to the field at +0x2e8+12i (identical code folded across classes).
+ShadowFlare.exe,00467780,FUN_00467780,8,16,2,0,5,util,get_field_e8,documented,,Returns the field at +0xe8 (identical code folded across classes).
+ShadowFlare.exe,00467790,FUN_00467790,8,16,8,0,5,util,get_field_ec,documented,,Returns the field at +0xec (identical code folded across classes).
+ShadowFlare.exe,004677a0,FUN_004677a0,8,16,2,0,4,util,ptr_field_90,documented,,Returns a pointer to the field at +0x90 (identical code folded across classes).
+ShadowFlare.exe,004677b0,FUN_004677b0,8,16,1,0,4,util,ptr_field_f0,read,,Returns a pointer to the field at +0xf0 (identical code folded across classes).
+ShadowFlare.exe,004677c0,FUN_004677c0,8,16,2,0,5,util,get_field_fc,read,,Returns the field at +0xfc (identical code folded across classes).
+ShadowFlare.exe,004677d0,FUN_004677d0,8,16,2,0,5,util,get_field_100,read,,Returns the field at +0x100 (identical code folded across classes).
+ShadowFlare.exe,004677e0,FUN_004677e0,8,16,1,0,6,util,get_field_104,read,,Returns the field at +0x104 (identical code folded across classes).
+ShadowFlare.exe,004677f0,FUN_004677f0,8,16,1,0,6,util,get_field_108,read,,Returns the field at +0x108 (identical code folded across classes).
+ShadowFlare.exe,00467800,FUN_00467800,8,16,3,0,3,util,get_field_348,documented,,Returns the field at +0x348 (identical code folded across classes).
+ShadowFlare.exe,00467810,FUN_00467810,9,16,2,0,3,util,set_field_348,read,,Sets the field at +0x348 (identical code folded across classes).
+ShadowFlare.exe,00467820,FUN_00467820,8,16,2,0,5,util,get_field_10c,documented,,Returns the field at +0x10c (identical code folded across classes).
 ShadowFlare.exe,00467830,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 ShadowFlare.exe,00467836,RK_CheckFileExist,11,6,0,0,-1,crt,,library,,
 ShadowFlare.exe,0046783c,RK_ReleaseFilesExist,11,6,0,0,-1,crt,,library,,

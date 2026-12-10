@@ -1,0 +1,202 @@
+# RE round 2: where OpenSF differs from the original (0x450000..0x467830)
+
+Sorted by impact on play, highest first. Every entry: the original (address,
+function), what OpenSF does (file:line, worktree of 2026-12-10, master
+64b1a30), the impact. Details of the original are in `r2-enemies-objects.md`.
+"Not checked" is stated where OpenSF's behaviour was not traced.
+
+## 1. `[ENEMYDEAD]` and ELIV fire at the hit, not after the corpse (0x459690 / 0x45bec0)
+
+* Original: the killing hit starts the death state (11). The corpse plays the
+  death animation (anim 3), then fades over 120 ticks; **the scenario is told of
+  the death only when the counter reaches `anim length + 119`** (`0x430750(id,
+  0)` then `0x4309a0(-1, id)`), about 4 seconds after the animation ends. The
+  loot and gold are rolled on the first tick of the state, the experience at the
+  hit (`0x4134a0`), the death cry at counter 1, effect 21010 on the body on the
+  first tick.
+* OpenSF: `game_strike_dmg_ex` (src/platform/sdl3/play_game.c:2234-2245) calls
+  `game_enemy_killed` and `game_enemy_state(g, e, 1)` in the same tick as the
+  hit; `game_enemy_state` (play_game.c:2205-2213) sets the dead flag and runs
+  `[ENEMYDEAD]` at once. formats.md says "after the death animation plus 120
+  ticks"; the code does not wait.
+* Impact: high for scripted fights (bosses, Enemy Holes, spawners): doors open,
+  sounds and `RESSURECT` loops start seconds early; `ELIV` reads 0 early so the
+  goblin spawner may react while the corpse is still falling. Not checked: how
+  `sfplay` draws the corpse (fade 120 ticks) and effect 21010.
+
+## 2. The enemy blow needs the target in front of it (0x45a2f0, 0x453d50, 0x453fa0)
+
+* Original: at the strike frame the enemy searches the player with `0x453d50`:
+  nearest player within `range[slot]` whose octant from the enemy is its facing
+  or facing +-1 (mod 8); and the companion with `0x453fa0`: **exactly** the
+  facing octant. The facing was set when the attack began (toward the nearest
+  target within `[0, range]`) and **does not follow the target during the
+  animation**. No hit if nobody is in the sector. (Answers the open question:
+  the facing is required.)
+* OpenSF: `enemy_tick` (play_game.c:2036-2053): `gap <= range[slot]` only;
+  `e->dir` is set once at the start of the attack (play_game.c:2146, 2157-2158)
+  but never tested at the blow.
+* Impact: high. A player who steps out of the 3-octant sector (about 135
+  degrees) during the wind-up takes no damage; an attack on a target that
+  moved behind it misses completely. OpenSF is much more generous.
+
+## 3. Enemies prefer players over the companion (0x4593f0, 0x459500)
+
+* Original: every "who is my target" search (chooser distance conditions, the
+  retreat/approach target, the spell target, the facing at the start of a
+  melee blow) takes the nearest living **player** at any distance; the companion
+  is considered only when no player qualifies, and the INACTIVE (passive)
+  companion is skipped. The companion is otherwise hit only incidentally: by the
+  blow search when it stands in the exact facing octant and no player does, by
+  area shots, spells and traps (`0x45e1e0`).
+* OpenSF: `enemy_tick` (play_game.c:1974-1983) swaps the target to the
+  companion whenever it is nearer than the player, and then the enemy approaches
+  and attacks the companion.
+* Impact: high on balance. In the original the dog does not draw aggro by
+  standing nearer; OpenSF's companion tanks the enemies it stands next to and
+  dies more often (900-tick KO).
+
+## 4. Fixed-damage attacks (word 0x25 = 1) (0x412a40 via 0x459690)
+
+* Original: an attack record whose word `0x25` is 1 deals its word 4 (attack
+  power) as damage, with no rand, no defense, no elemental factor.
+* OpenSF: not modelled (also noted in formats.md); all hits go through the
+  normal roll.
+* Impact: medium; depends on which records set the word (not found in this
+  range; likely some scripted traps and special spells).
+
+## 5. Wander rectangle is anchored where the wander begins (0x45c3c0)
+
+* Original: on entering action 1 the rect is words 2..5 of the stat block
+  **plus the enemy's position at that moment**, a random point in it is picked at
+  the start of each walk cycle (`param[4]` walk ticks, then `param[5]` pause).
+  Because the rect re-anchors on every new wander action, an enemy drifts away
+  from its spawn point in a random walk; only the "player far away: walk home"
+  rule (and action 11) brings it back.
+* OpenSF: `enemy_tick` (play_game.c:2128-2146) picks `home + rect` every cycle,
+  so wandering enemies stay inside a fixed box around the spawn.
+* Impact: medium. Different patrol behaviour; enemies in the original wander
+  farther and meet the player at odd places. Guess: the drift is bounded in
+  practice by `Control.aid` lists that alternate wander with "approach".
+
+## 6. Approach and retreat jitter (params 7, 8 of `Control.aid`) (0x454310)
+
+* Original: while approaching or retreating, every `param[7]` ticks the walker
+  rolls `rand % 100 < param[8]` and then aims at a point rotated by a random
+  angle in **-60..+60 degrees** from the straight line to the target; between
+  rolls it keeps its last goal. This makes enemies zigzag and circle.
+* OpenSF: approach and retreat walk straight at/away from the target
+  (play_game.c:2118-2127); `SF_AIP_*` (src/core/aid.h:46-51) names only params
+  0..5.
+* Impact: medium (feel and difficulty: enemies are easier to hit and to kite).
+
+## 7. Run animation of walking enemies (0x45b7c0)
+
+* Original: the walk state draws anim 1, **or anim 9 (run) when the current
+  `Control.aid` entry's `param[6]` is non-zero**. The frame step uses the walk
+  speed index, the facing comes from the walker's slide direction.
+* OpenSF: always `E_ANIM_WALK` (play_game.c:2162-2166, play.h:88-92).
+* Impact: low to medium; visual only, affects enemies whose list uses param 6.
+
+## 8. The landmine's arming window and trigger (0x45e1e0; creator 0x42bd40 is outside this round)
+
+* Original: the option object tests touches only while its age is in
+  `[+0x15c, +0x160]` (`+0x160 == -1` = open end). The mine is an ordinary
+  option object with target flags (enemies), "one shot" `+0x2b8`, and a judgement
+  box set by its creator; it is never "triggered" by anything but the object
+  tick's box test against enemies with HP > 0 and `+0x34c == 0`. The static
+  pattern is drawn from `+0x128 < 0` with pattern index `+0x144`; no code in the
+  tick switches the pattern at the arming age. What kind of object `0x3e9` the
+  blast is, and whether the end of life itself explodes, belongs to the creator
+  (open: read `0x42bd40` to settle).
+* OpenSF: `src/platform/sdl3/play_game.c:2837-2860`: the first enemy box inside
+  +-150 triggers it **at any age** (only the beep waits for age 40), and it also
+  blasts when its life runs out (`life <= 1`).
+* Impact: medium. A mine laid under an enemy detonates at once in OpenSF; in the
+  original it should be inert until the window opens (guess: age 40, from the
+  documented arming tick). The explosion on timeout is unconfirmed.
+
+## 9. The companion's blow: facing octant, sound, reach (0x45fff0)
+
+* Original: on cell 0x40 the target is `0x453fa0(2, +0xf4 = 159, 1)`: the
+  nearest enemy within gap 159 **in exactly the companion's facing octant** and
+  with bit 31 set; a miss plays the miss effect `0x417a60`; a hit plays clip
+  **0x2c**; cell 0x400 plays clip 0x5f.
+* OpenSF: `src/platform/sdl3/play_game.c:3560-3582` hits `pt->ai.target` if the
+  gap is within `SF_PT_ATK_REACH`, else the nearest enemy in reach; no facing
+  test. `partner_strike_enemy` (play_game.c:3224-3237) plays `0x17` or `0x13`
+  at the target, not `0x2c`; and no miss effect.
+* Impact: low-medium. The companion in OpenSF can hit enemies it is not looking
+  at; sounds differ. (The facing is set by the combat order, so most blows land
+  anyway.)
+
+## 10. Companion auto-engage filter (0x453e50 + 0x4541c0)
+
+* Original: the nearest enemy within 1200 with HP > 0 that passes the SHOW /
+  MEAN test: it is skipped only when both screen-object entries
+  (`100000000 + id` and `300000000 + id`) exist and hold 0. (The helper returns
+  -1 for a missing entry and callers test `!= 0`.)
+* OpenSF: `pt_host_find_nearest_enemy` (play_game.c:3192-3208): any active
+  non-dead enemy. The SHOW/MEAN state the scripts set (SETINACTIVE-like
+  hiding) is not consulted.
+* Impact: low: the companion may attack scripted/hidden enemies (e.g. Enemy
+  Hole pieces before they show). Everything else of the test (1200 both
+  ways, 1500 break-off, 5-tick wait) matches `src/core/partner_ai.c:242-292`.
+
+## 11. Gold drop position and loot position (0x45a030, 0x45a000)
+
+* Original: gold appears at `(x + box_right, y + box_bottom + 100)` of the
+  enemy; the table loot at the corpse position (`0x417550`); gold amount
+  `(rand % (max - min + 1) + min) * (100 + gold bonus) / 100`, min 1, and
+  only if `rand % 100 < chance`.
+* OpenSF: gold at `(x + 60, y + 60)` (play_game.c:2194-2197); amount rule as
+  `sf_combat_gold_drop` (not re-checked against the formula here).
+* Impact: low (placement of the coin).
+
+## 12. Enemy ice/stone mark side effects and extra effects (0x459690)
+
+* Original: on a staggering hit the attack's words add: five blood effects
+  20013 around the body (word 0x27), 20 % extra spark 21011/21012 (word 0x48),
+  second effect (word 0x4a), the weapon's on-hit effect (word 0x49); ice
+  effects 21015..21018 for the stagger time and sound 0x77.
+* OpenSF: partial (`game_weapon_fx`, `game_chill`, play_game.c:2281...); the
+  blood burst (20013 x5, sound 0x3d) and the 20 % spark were not found.
+* Impact: low (visual). Not checked line by line.
+
+## 13. Enemy spawn phase, event 11/12/14/15 chain (0x458de0, 0x45c350..0x45c780)
+
+* Original: waits and walks raise events 11, 12, 14, 15 each tick while their
+  timer is below `param[1]`; action 8 does nothing; the walk-home action (11)
+  walks at `list.walk_speed` for 90 ticks then raises event 0. A new enemy
+  starts with `+0x298 = rand % 120` (guess: spreads some idle effect).
+* OpenSF: `sf_ai_think` (src/core/aid.c) already mirrors the event chain
+  (docs); the `+0x298` phase has no counterpart and its use is unknown.
+* Impact: negligible.
+
+## Open questions settled
+
+* **Enemy must face the target:** yes, 8-way, +-1 octant for players, exact for
+  the companion (item 2).
+* **Attack word 0x25 = 1:** fixed damage = attack power (item 4).
+* **Mine arming:** an age window on the object tick (item 8); the pattern/palette
+  change is not in the tick.
+* **Companion run animation 2:** the original really draws anim 2 for state 4
+  (run) in the follow/return case: it runs at gap >= 600 (walk, anim 1, for
+  160..599). The streak is part of sheet 2 (`r2-enemies-objects.md`, "Which
+  animation sheet").
+* **Companion auto-engage 0x4541c0:** see item 10; the test is "SHOW (index 0)
+  or MEAN (index 1) entry missing or non-zero".
+
+## Open questions left
+
+* `0x467590` is described in formats.md as the copy of the Mct scenery entry
+  (`+0xe8`, `+0xec`); the function body copies an item-record layout (39 triples
+  at `+0x114`, 8 at `+0x2e8`). Either the Mct scenery entry shares that
+  layout, or formats.md named the wrong function; the callers
+  (`0x462d30 case 0`) are the item factory, which suggests the latter.
+  `0x467780/0x467790` (the getters of `+0xe8/+0xec`) are called from the click
+  and name-tag code per formats.md, so those getters at least are on the
+  scenery's class; settle by reading `0x462d30`'s callers.
+* The dash and explosion bodies (`0x460a00`, `0x461c40`) were not re-derived.
+* `0x45e1e0` flag bit 3 (people) and the object ids `+0x2cc` are described but
+  their producers (scenario people shots) were not traced.
