@@ -107,4 +107,9 @@ enum {
 };
 int sf_spell_mark(int spell);
 
+/* The effect (20000+ id) a spell's hit plays on the body it touches, the
+ * attack's word 0x22; 0 = none. Earth Spears, and for players Mud Javelin
+ * and Elemental Strike, pick one of 21000..21003 per cast: `r` picks it. */
+int32_t sf_spell_hit_effect(int spell, int by_player, uint32_t r);
+
 #endif

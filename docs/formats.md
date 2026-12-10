@@ -2436,8 +2436,15 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   Bolt (2), Ice Blast (5) and Dread Deathscythe (12), **2** for Medusa (14),
   0 for every other spell. Word 0x22 is the hit effect played on the body
   (Fire Ball and Flame Strike 20000, Hell Fire 20001, Plasma and Lightning
-  Storm 20005, the ice spells 21013, Medusa 21019, Sonic Blade 21024, Earth
-  Spears 21000 + rand % 4).
+  Storm 20005, the ice spells 21013, Medusa 21019, Sonic Blade 21024 (the
+  players' cast only), Earth Spears 21000 + rand % 4; Mud Javelin and
+  Elemental Strike 21000 + rand % 4 for players, 20000 and 21000 for
+  enemies; rolled once per cast). Word 0x23 is its chart (8 by default,
+  0x417e70). The hit handlers (0x443cb0, 0x459690) create it on the body
+  after the damage and stagger without checking whether the hit did any
+  damage. Its OPTION folders: 21001 → 11000001, 21002 → 11000002, 21003 →
+  11000009, 21013 → 11000026, 21019 → 11000050, 21024 → 11000200 (switch at
+  0x42a000; 21015..21018 are the ice, below).
 - A mark only takes when the hit starts a stagger (player 0x443cb0: state
   4 begun; enemy 0x459690: +0x254 = 1, time +0x27c ≠ 0). Mark 1 creates
   effect 21015 + rand % 4 with the stagger's time and plays sound 0x77;
@@ -2451,5 +2458,6 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   in a petrified stagger a new hit still takes HP but does not restart
   the stagger (both 0x443cb0 and 0x459690 skip it when state 4/10 and
   mark 2).
-- OpenSF: all of that except the hit effects of word 0x22, and the
-  enemies' push, which is still one 45-unit shove at the hit.
+- OpenSF: all of that, the enemies' push aside (still one 45-unit shove
+  at the hit). A shot whose landing art is its hit effect's (Fire Ball's
+  10000011 = 20000) plays it once on a body.

@@ -86,11 +86,11 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente) e as
   marcas das magias feitas (gelo: Ice Bolt/Ice Blast/Dread Deathscythe; pedra:
   Medusa, quadro 0 em cinza, sem reiniciar o stagger); faltam as resistências
-  (`0x450d90`), o bônus da tabela 26, o efeito de impacto (palavra 0x22), bloqueio de
+  (`0x450d90`), o bônus da tabela 26, bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)
-- ◐ Magias: `Transport` feito (portal até a cidade e volta, as 4 peças e o nome do dono), gelo e pedra
-  das magias feitos (jogador e inimigos); falta multi-acerto de `Dread Deathscythe`/
+- ◐ Magias: `Transport` feito (portal até a cidade e volta, as 4 peças e o nome do dono), gelo, pedra e
+  efeito de impacto no corpo (palavra 0x22) das magias feitos (jogador e inimigos); falta multi-acerto de `Dread Deathscythe`/
   `Sonic Blade`/`Elemental Strike`; velocidade de
   conjuração e de golpe feitas (tabela 4 → passo, tabela 20 por magia)
 - ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)

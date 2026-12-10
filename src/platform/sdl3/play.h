@@ -163,6 +163,7 @@ typedef struct {
     int32_t box[4];
     int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k] */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
+    int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
 } missile_t;
 
 typedef struct {

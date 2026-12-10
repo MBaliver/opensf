@@ -1685,6 +1685,8 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
  * 30 %, one point each. Returns dmg. */
 static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
+static void game_body_fx(sf_game *g, int32_t id, int follow, int32_t x, int32_t y);
+static int32_t effect_folder(int32_t id);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
     return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
@@ -2314,6 +2316,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
  * evasion, power + magic attack against its magic defense. */
 static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
     double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+    if (b->hit_fx) game_body_fx(g, b->hit_fx, 2 + (int)(e - g->w->enemies), e->x, e->y);
     int dmg = 0;
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
@@ -2332,6 +2335,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b);
 /* What an enemy's missile or spell does to the player; a spell's hit
  * carries its mark into the stagger. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    if (b->spell >= 0 && b->hit_fx) game_body_fx(g, b->hit_fx, 1, g->px, g->py);
     g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : SF_MARK_NONE;
     int dmg = game_shot_roll(g, b);
     g->hit_mark = SF_MARK_NONE;
@@ -2475,7 +2479,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
         }
         if (!sf_missile_step(&b->m)) continue;
         int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
-        int landed = !sf_nav_world_walkable(&g->w->nav, x, y);
+        int landed = !sf_nav_world_walkable(&g->w->nav, x, y), on_body = 0;
         const int32_t box[4] = { -b->half, -b->half, b->half, b->half };
         if (!landed && b->from_player) {
             for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
@@ -2486,7 +2490,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                                  e->rect[2] + box[2], e->rect[3] + box[3] };
                 if (x < e->x + r[0] || x > e->x + r[2] || y < e->y + r[1] || y > e->y + r[3])
                     continue;
-                landed = 1;
+                landed = on_body = 1;
                 if (b->spell >= 0) {
                     game_spell_on_enemy(g, e, b, kills, au);
                 } else {
@@ -2498,14 +2502,18 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             }
         } else if (!landed && x + b->half >= px + PLAYER_RECT[0] && x - b->half <= px + PLAYER_RECT[2] &&
                    y + b->half >= py + PLAYER_RECT[1] && y - b->half <= py + PLAYER_RECT[3]) {
-            landed = 1;
+            landed = on_body = 1;
             int dmg = game_shot_on_player(g, b);
             hurt += dmg;
             if (dmg && au) audio_play_sfx(au, 0x15, 0.7f);
         }
         if (landed) {
             b->m.active = 0;
-            if (b->impact_asset >= 0) world_new_fx(g->w, b->impact_asset, x, y);
+            /* On a body the hit effect plays instead when it is the same art
+             * (Fire Ball's 10000011 is effect 20000). */
+            int32_t hf = on_body && b->hit_fx ? effect_folder(b->hit_fx) : 0;
+            if (b->impact_asset >= 0 && !(hf && get_opt_asset(g->w, g->gamedir, hf) == b->impact_asset))
+                world_new_fx(g->w, b->impact_asset, x, y);
         }
     }
     return hurt;
@@ -2561,7 +2569,9 @@ static int32_t effect_folder(int32_t id) {
         { 20000, 10000011 }, { 20001, 10000001 }, { 20005, 11000003 }, { 20006, 11000004 },
         { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
         { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
-        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 },
+        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 }, { 21001, 11000001 },
+        { 21002, 11000002 }, { 21003, 11000009 }, { 21013, 11000026 }, { 21019, 11000050 },
+        { 21024, 11000200 },
         { 21010, 11000023 }, /* the player falls */
         { 21020, 11000060 }, /* revived by the special item */
     };
@@ -2586,6 +2596,15 @@ static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
 
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
     game_effect(g, id, x, y, -1);
+}
+
+/* An effect riding a body (follow as in missile_t): a spell's hit effect,
+ * the attack's word 0x22 on its word 0x23 chart (8, the shared one). */
+static void game_body_fx(sf_game *g, int32_t id, int follow, int32_t x, int32_t y) {
+    int32_t folder = effect_folder(id);
+    int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
+    missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, x, y) : NULL;
+    if (f) f->follow = follow;
 }
 
 /* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is
@@ -3038,6 +3057,7 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
     b->spell = spell;
     b->attack = attack;
     b->hit = hit;
+    b->hit_fx = sf_spell_hit_effect(spell, from_player, (uint32_t)sf_rng_next(&g->crng));
     if (look->half > 0) b->half = look->half;
     return 0;
 }

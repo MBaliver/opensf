@@ -84,6 +84,35 @@ int sf_spell_mark(int spell) {
     }
 }
 
+int32_t sf_spell_hit_effect(int spell, int by_player, uint32_t r) {
+    switch (spell) {
+    case SF_SPELL_FIRE_BALL:
+    case SF_SPELL_FLAME_STRIKE:
+        return 20000;
+    case SF_SPELL_HELL_FIRE:
+        return 20001;
+    case SF_SPELL_PLASMA:
+    case SF_SPELL_LIGHTNING_STORM:
+        return 20005;
+    case SF_SPELL_ICE_BOLT:
+    case SF_SPELL_ICE_BLAST:
+    case SF_SPELL_DREAD_DEATHSCYTHE:
+        return 21013;
+    case SF_SPELL_MEDUSA:
+        return 21019;
+    case SF_SPELL_SONIC_BLADE: /* the enemies' cast has none */
+        return by_player ? 21024 : 0;
+    case SF_SPELL_EARTH_SPEARS:
+        return 21000 + (int32_t)(r % 4);
+    case SF_SPELL_MUD_JAVELIN:
+        return by_player ? 21000 + (int32_t)(r % 4) : 20000;
+    case SF_SPELL_ELEMENTAL_STRIKE:
+        return by_player ? 21000 + (int32_t)(r % 4) : 21000;
+    default:
+        return 0;
+    }
+}
+
 const sf_spell_look *sf_spell_look_of(int spell) {
     static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1, 0, 0 };
     if (spell < 0 || spell >= SF_SPELL_COUNT || LOOKS[spell].shape == SF_SPELL_NONE) return &none;
