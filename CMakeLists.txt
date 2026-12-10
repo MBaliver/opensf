@@ -45,6 +45,15 @@ add_library(sfcore STATIC
 )
 target_include_directories(sfcore PUBLIC src/core)
 
+if(NINTENDO_3DS)
+  # devkitPro: cmake -B build3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake
+  add_executable(sf3ds src/platform/3ds/main.c)
+  target_link_libraries(sf3ds sfcore)
+  ctr_generate_smdh(sf3ds.smdh NAME "OpenSF" DESCRIPTION "ShadowFlare map viewer" AUTHOR "OpenSF")
+  ctr_create_3dsx(sf3ds SMDH sf3ds.smdh)
+  return()
+endif()
+
 add_executable(sfinfo tools/sfinfo.c)
 target_link_libraries(sfinfo sfcore)
 

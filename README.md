@@ -91,9 +91,24 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Rain and full-screen pictures (the epilogue)
 - [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
 - [ ] Not yet: multiplayer (the TCP transport and framing are documented in `docs/formats.md`; the messages are not decoded)
-- [ ] 3DS front-end
+- [ ] 3DS front-end: stage 1 done, `sf3ds` (a map viewer on the real core); the game itself is next
 
 ## Ground rules
 
 OpenSF is written from an understanding of the file formats and of the
 original engine's behaviour. Decompiler output is studied, never pasted.
+
+## 3DS (first stage)
+
+With devkitPro installed (devkitARM + libctru):
+
+```
+cmake -B build3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build3ds        # build3ds/sf3ds.3dsx
+```
+
+Copy the game folder to `sdmc:/3ds/opensf/ShadowFlare` (only `Map/` is
+read so far) and start `sf3ds.3dsx` from the Homebrew Launcher. It shows the
+maps on the top screen. Circle pad or D-pad pans (hold B to go faster), L/R
+changes the map, Y toggles objects and START quits.
+
