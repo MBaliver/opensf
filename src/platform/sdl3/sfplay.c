@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1, test_pt_trials = 0;
+    int test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -398,6 +398,9 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-dash")) {
+            test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -1752,7 +1755,64 @@ title_session:
             else SDL_StopTextInput(win);
         }
         SDL_Event ev;
+        if (test_dash) { /* --test-dash: put the player by an enemy, then press TAB and right click on it */
+            static int tdf = 0, tde = -1;
+            static float tdt0 = 0;
+            tdf++;
+            if (tdf == 2) {
+                for (int i = 0; i < MAX_ENEMIES && tde < 0; i++)
+                    if (world.enemies[i].active && world.enemies[i].state != ST_DEAD && !world.enemies[i].hole)
+                        tde = i;
+                if (tde < 0) { fprintf(stderr, "test-dash: no enemy\n"); return 3; }
+                const enemy_t *e = &world.enemies[tde];
+                int jx, jy;
+                sf_nav_world_to_cell(&world.nav, e->x - 500, e->y, &jx, &jy);
+                if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                    sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+                px_f = px; py_f = py; game.px = px; game.py = py;
+                partner_place(&game, px, py);
+                if (test_dash_off > 0) { game.partner.ai.x -= test_dash_off; game.partner.ai.y -= test_dash_off; }
+                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+                fprintf(stderr, "test-dash: player %d,%d enemy %d at %d,%d dog %d,%d state %d active %d passive %d\n", px, py,
+                        tde, (int)e->x, (int)e->y, (int)game.partner.ai.x, (int)game.partner.ai.y,
+                        game.partner.ai.state, game.partner.active, game.partner.passive);
+            }
+            if (tdf >= 12 && tde >= 0) {
+                const enemy_t *e = &world.enemies[tde];
+                int sx, sy;
+                sf_obl_world_to_pixel(e->x, e->y, &sx, &sy);
+                float lx = (float)(sx - cam_x), ly = (float)(sy - cam_y - 24), wx, wy;
+                SDL_RenderCoordinatesToWindow(ren, lx, ly, &wx, &wy);
+                if (tdf == 12) {
+                    SDL_Event k = { .type = SDL_EVENT_KEY_DOWN };
+                    k.key.scancode = SDL_SCANCODE_TAB; k.key.key = SDLK_TAB; k.key.down = true;
+                    SDL_PushEvent(&k);
+                    SDL_Event m = { .type = SDL_EVENT_MOUSE_MOTION };
+                    m.motion.x = wx; m.motion.y = wy;
+                    SDL_PushEvent(&m);
+                }
+                if (tdf == 14) {
+                    SDL_Event b = { .type = SDL_EVENT_MOUSE_BUTTON_DOWN };
+                    b.button.button = SDL_BUTTON_RIGHT; b.button.down = true; b.button.x = wx; b.button.y = wy;
+                    SDL_PushEvent(&b);
+                    fprintf(stderr, "test-dash: right click at screen %d,%d (enemy %d), gap to dog %d\n", (int)lx, (int)ly,
+                            tde, (int)sf_ai_gap(game.partner.ai.x, game.partner.ai.y, SF_PT_RECT, px, py, SF_PT_RECT));
+                }
+                if (tdf >= 12 && game.partner.ai.state != 0) {
+                    static int last = -1, lasto = -1;
+                    if (game.partner.ai.state != last || game.partner.ai.order != lasto) {
+                        last = game.partner.ai.state;
+                        lasto = game.partner.ai.order;
+                        fprintf(stderr, "test-dash: t=%.2f frame %d dog state %d order %d at %d,%d\n", (double)(elapsed - tdt0), tdf, last,
+                                game.partner.ai.order, (int)game.partner.ai.x, (int)game.partner.ai.y);
+                    }
+                }
+                if (tdf == 14) tdt0 = elapsed;
+                if (tdt0 > 0 && elapsed > tdt0 + 3.0f) goto done;
+            }
+        }
         while (SDL_PollEvent(&ev)) {
+            keys_note_event(&ev);
             if (ev.type == SDL_EVENT_QUIT) goto done;
             if (menu_open && g_kui.open) { /* the Key Bindings page takes every input */
                 float wx_m, wy_m, lx, ly;
@@ -2211,12 +2271,10 @@ title_session:
                                 partner_order_move(&game, gx, gy);
                             }
                         } else if (ev.button.button == SDL_BUTTON_RIGHT) {
-                            int32_t tx = gx, ty = gy;
-                            if (hover_kind == 1 && hover_idx >= 0) {
-                                tx = world.enemies[hover_idx].x;
-                                ty = world.enemies[hover_idx].y;
-                            }
-                            partner_order_dash(&game, tx, ty);
+                            /* 0x4490b0: only an enemy under the cursor (kind 2) makes the order; the
+                             * dash runs at where that enemy stands. The ground gives nothing. */
+                            if (hover_kind == 1 && hover_idx >= 0)
+                                partner_order_dash(&game, world.enemies[hover_idx].x, world.enemies[hover_idx].y);
                         }
                     }
                     continue;

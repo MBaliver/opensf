@@ -327,6 +327,16 @@ int keys_event_hits(const SDL_Event *ev, uint8_t hit[KA_COUNT]) {
     return keys_hits(&in, hit);
 }
 
+/* Keys the event stream says are down, besides the keyboard state: lets a test push
+ * KEY_DOWN / KEY_UP events (the offscreen driver has no keyboard) and follows real ones. */
+static bool g_ev_down[SDL_SCANCODE_COUNT];
+
+void keys_note_event(const SDL_Event *ev) {
+    if (ev->type != SDL_EVENT_KEY_DOWN && ev->type != SDL_EVENT_KEY_UP) return;
+    if (ev->key.scancode > 0 && ev->key.scancode < SDL_SCANCODE_COUNT)
+        g_ev_down[ev->key.scancode] = ev->type == SDL_EVENT_KEY_DOWN;
+}
+
 int keys_held(int a) {
     keys_ready();
     if (a < 0 || a >= KA_COUNT) return 0;
@@ -336,7 +346,7 @@ int keys_held(int a) {
         const key_input *in = &g_keys[a][s];
         if (in->kind == KIN_KEY) {
             SDL_Scancode sc = SDL_GetScancodeFromKey(in->key, NULL);
-            if (sc != SDL_SCANCODE_UNKNOWN && ks && ks[sc]) return 1;
+            if (sc != SDL_SCANCODE_UNKNOWN && ((ks && ks[sc]) || g_ev_down[sc])) return 1;
         }
         if ((in->kind == KIN_MOUSE_MIDDLE && (mb & SDL_BUTTON_MMASK)) ||
             (in->kind == KIN_MOUSE_X1 && (mb & SDL_BUTTON_X1MASK)) ||

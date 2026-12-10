@@ -1382,9 +1382,12 @@ Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R
   - COMPANION (kind 5): if player is within reach (`300`) and companion is in `state 2` (idle, no order, no target), opens its `TALKPARTNERSTATUS` sheet (`0x4507a0`).
   - PEOPLE (kind 1): nothing.
   - Scenery with `+0xec` is picked as the enemy behind it, so it is an ENEMY order (leap at the hole). Scenery with `+0xec = -1` and `+0xe8 = 1` (a lever): order `3` (Leap) to the object's position, and the landing operates it (`0x448b50`; "Destructible scenery and levers").
-- TAB + R-click:
-  - Order `5` (Dash, `state 9`) toward clicked world target if player-to-partner gap `< 160` and `order_cd == 0`: runs `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
+- TAB + R-click (`0x448aa0` walks the objects under the cursor and calls `0x4490b0` for each; confirmed 2026-12-10):
+  - Only an **enemy** (kind 2) under the cursor gives an order; a click on the ground or on anything else does nothing (OpenSF used to dash at the ground point until 2026-12-10). The target is the enemy's position at the click.
+  - Order `5` (Dash, `state 9`) toward the enemy if the box gap between the companion and the player (`0x453a40`, the same gap the follow logic uses) is `< 160` and the companion is not already in state 9 (`order_cd` is checked by the order handler `0x4627b0`, which then sets the 45-tick cooldown). The follow logic parks the companion at gap `<= 159` when it has caught up, so the dash works from rest and not while it trails (gap 160..599) or fights far away. Companion INACTIVE does not block it. Anim: the dash draws **anim 2**, the same sheet as the run (state 4), with a frame step of 1,2,3 then 5 per tick (the run: 1 per tick). The order runs once the state is not busy (an attack in progress finishes first); the dash lasts `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
 - Orders `3`, `5`, and `6` cannot be issued while `order_cd > 0` (`45` ticks) or while already executing `state 7`, `9`, or `10`.
+
+**Which sheet the companion draws when (2026-12-10, from `0x45f960` and the state functions; confirmed).** State 3 (walk) draws anim 1, plain; state 4 (run), state 9 (dash) and the fetch/combat approach run draw **anim 2**, whose every frame carries a white speed-streak around the dog (it is in the sprite art, not an effect OpenSF adds). The follow logic (`0x4622b0`) walks at gap 160..599 and runs from 600, so the streak on a returning dog is what the original shows too; a user report of "the dash effect while only running" is that sheet. No streak or blur is drawn separately by OpenSF.
 
 ## Destructible scenery and levers (`+0xec`, `+0xe8`) — confirmed unless noted
 
