@@ -73,7 +73,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * OpenSF: `play_ui.c:880-917` (`OPT_LBL`) lists options up to 30 (`Companion HP`, index 30) only; no companion lines 31..38, no high damage / counter line.
 * Impact: low (text), but it hides the very options entry 1 depends on.
 
-## 5b. The STATUS window has ten tooltips, OpenSF draws one (0x405750)
+## 5b. The STATUS window has ten tooltips, OpenSF draws one (0x405750) — DONE (2026-12-10, `draw_sheet_tooltip`; formats.md corrected)
 
 * Original: besides the bowgun "Revision of Attack" note it shows a tooltip over each of the eight elemental-level rows (`Effect of Fire / Attack %+d%%`, `Water / Defense`, `Earth / Hit Rate`,
   `Thunder / Evasion Rate`, `Holy / Magical Attack`, `Dark / Magical Defense`, `Gel / Magical Hit Rate`, `Metal / Magical Evasion Rate`, with an extra `Maximum HP / Speed of Attack /

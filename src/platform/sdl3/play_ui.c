@@ -2425,21 +2425,20 @@ static int hud_has_active_quest(const sf_game *g) {
     return 0;
 }
 
-/* The STATUS window's one tooltip (0x405750): with a bowgun in hand and a
- * class other than Hunter, the mouse over the Attack box (x 102..201,
- * y 110..129) shows the cut the bowgun takes, in the engine's text box
- * (black at 600/1000, a white frame at 500, red text, below the cursor and
- * centred on it, kept on the screen). */
-static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
-    if (mx < 102 || mx > 201 || my < 110 || my > 129) return;
-    const sf_item *w = inv->eq[SF_EQUIP_WEAPON];
-    if (!w || w->subtype != 5 || inv->eq_st[SF_EQUIP_WEAPON].durability <= 0) return;
-    int pct = sf_pstat_bowgun_pct(inv->eff);
-    if (pct >= 100) return;
-    char line[96];
-    snprintf(line, sizeof line, sf_tr(i18n, "ui.tt_bowgun_cut", "Revision of Attack (Not for Hunters):-%d%%"),
-             100 - pct);
-    int bw = text_px_width(line) + 8, bh = 15;
+/* The engine's text box (0x456550): black at 600/1000 with a white frame at 500, centred on the
+ * cursor and 8 px below it, kept on the 640x480 screen. Lines are (label, value) pairs; a line
+ * without a value is one text. */
+static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48], const char (*val)[16],
+                           int n, uint32_t col) {
+    enum { LINE_H = 12 };
+    int lw = 0, vw = 0, w1 = 0;
+    for (int i = 0; i < n; i++) {
+        int a = text_px_width(lbl[i]), b = val[i][0] ? text_px_width(val[i]) : 0;
+        if (b) { if (a > lw) lw = a; if (b > vw) vw = b; } else if (a > w1) w1 = a;
+    }
+    int w = lw + (vw ? 10 + vw : 0);
+    if (w1 > w) w = w1;
+    int bw = w + 8, bh = n * LINE_H + 3;
     int bx = mx - bw / 2, by = my + 8;
     if (bx < 1) bx = 1;
     if (by < 1) by = 1;
@@ -2450,7 +2449,81 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
     blend_rect_alpha(s, bx - 1, by + bh, bw + 2, 1, 0xFFFFFFFFu, 500);
     blend_rect_alpha(s, bx - 1, by, 1, bh, 0xFFFFFFFFu, 500);
     blend_rect_alpha(s, bx + bw, by, 1, bh, 0xFFFFFFFFu, 500);
-    draw_shadow_text(s, bx + 4, by + 4, line, 0xFFE00000u);
+    for (int i = 0; i < n; i++) {
+        int ty = by + 4 + i * LINE_H;
+        draw_shadow_text(s, bx + 4, ty, lbl[i], col);
+        if (val[i][0]) draw_shadow_text(s, bx + bw - 4 - text_px_width(val[i]), ty, val[i], col);
+    }
+}
+
+/* The STATUS window's tooltips (0x405750): the bowgun's cut over the Attack box (x 102..201,
+ * y 110..129, a bowgun in hand and a class other than Hunter), "Effect of <element>" over each of the
+ * eight elemental rows (x 157..304, y 266 + 16 k, 15 px high), and "Next Level" under the experience
+ * box (x 171..312, y 59..85, below level 100). */
+static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    char lbl[4][48], val[4][16];
+    memset(lbl, 0, sizeof lbl);
+    memset(val, 0, sizeof val);
+    if (mx >= 102 && mx <= 201 && my >= 110 && my <= 129) {
+        const sf_item *w = inv->eq[SF_EQUIP_WEAPON];
+        if (!w || w->subtype != 5 || inv->eq_st[SF_EQUIP_WEAPON].durability <= 0) return;
+        int pct = sf_pstat_bowgun_pct(inv->eff);
+        if (pct >= 100) return;
+        snprintf(lbl[0], sizeof lbl[0], sf_tr(i18n, "ui.tt_bowgun_cut", "Revision of Attack (Not for Hunters):-%d%%"),
+                 100 - pct);
+        sheet_text_box(s, mx, my, (const char (*)[48])lbl, (const char (*)[16])val, 1, 0xFFE00000u);
+        return;
+    }
+    if (inv->aff && mx >= 157 && mx <= 304 && my >= 266 && my < 266 + 16 * 8) {
+        int k = (my - 266) / 16;
+        if (my - 266 - 16 * k > 14) return; /* the code's rows are 15 px high with a 1 px gap */
+        static const struct { const char *key, *def; } EL[8] = {
+            { "ui.tt_elem_fire", "Fire" }, { "ui.tt_elem_water", "Water" }, { "ui.tt_elem_earth", "Earth" },
+            { "ui.tt_elem_thunder", "Thunder" }, { "ui.tt_elem_holy", "Holy" }, { "ui.tt_elem_dark", "Dark" },
+            { "ui.tt_elem_gel", "Gel" }, { "ui.tt_elem_metal", "Metal" },
+        };
+        static const struct { const char *key, *def; } EFF[8] = {
+            { "ui.tt_atk", "Attack" }, { "ui.tt_def", "Defense" }, { "ui.tt_hit", "Hit Rate" },
+            { "ui.tt_eva", "Evasion Rate" }, { "ui.tt_matk", "Magical Attack" }, { "ui.tt_mdef", "Magical Defense" },
+            { "ui.tt_mhit", "Magical Hit Rate" }, { "ui.tt_meva", "Magical Evasion Rate" },
+        };
+        static const struct { const char *key, *def; } PAIR[4] = {
+            { "ui.tt_hp", "Maximum HP" }, { "ui.tt_aspd", "Speed of Attack" },
+            { "ui.tt_mp", "Maximum MP" }, { "ui.tt_chant_spd", "Speed of Chant" },
+        };
+        int lv = inv->aff[k], n = 2;
+        snprintf(lbl[0], sizeof lbl[0], sf_tr(i18n, "ui.tt_effect_of", "Effect of %s"),
+                 sf_tr(i18n, EL[k].key, EL[k].def));
+        snprintf(lbl[1], sizeof lbl[1], "    %s", sf_tr(i18n, EFF[k].key, EFF[k].def));
+        snprintf(val[1], sizeof val[1], "%+d%%", lv);
+        if (lv == 10 && inv->aff[k ^ 1] == 10) { /* both poles of the pair at 10 */
+            snprintf(lbl[2], sizeof lbl[2], "%s", sf_tr(i18n, PAIR[k / 2].key, PAIR[k / 2].def));
+            snprintf(val[2], sizeof val[2], "+10%%");
+            n = 3;
+        }
+        sheet_text_box(s, mx, my, (const char (*)[48])lbl, (const char (*)[16])val, n,
+                       lv > 0 ? 0xFFE0C080u : lv == 0 ? 0xFFE0E0E0u : 0xFFE00000u);
+        return;
+    }
+    if (inv->ps && inv->ps->stats[SF_PS_LEVEL] != 100 && mx >= 171 && mx <= 312 && my >= 59 && my <= 84) {
+        const sf_item_bank *b = inv->bank;
+        const sf_tbd_table *need = b && b->has_tbd ? sf_tbd_find(&b->tbd, 13) : NULL;
+        int lvl = inv->ps->stats[SF_PS_LEVEL];
+        if (!need || lvl < 1 || lvl > need->rows) return;
+        /* A strip under the box at (160, 81), 24 characters of 6 px: the words, a shadow 2 px
+         * right and 1 down, and the exp the next level asks for at its right end. */
+        char num[16];
+        snprintf(num, sizeof num, "%d", (int)sf_tbd_get_int(need, lvl - 1, 0, 0));
+        const char *name = sf_tr(i18n, "ui.tt_next_level", "Next Level");
+        blend_rect_alpha(s, 160, 81, 144, 13, 0xFF000000u, 600);
+        blend_rect_alpha(s, 159, 80, 146, 1, 0xFFFFFFFFu, 500);
+        blend_rect_alpha(s, 159, 94, 146, 1, 0xFFFFFFFFu, 500);
+        blend_rect_alpha(s, 159, 80, 1, 15, 0xFFFFFFFFu, 500);
+        blend_rect_alpha(s, 304, 80, 1, 15, 0xFFFFFFFFu, 500);
+        draw_text(s, 165, 82, name, 0xFF000000u);
+        draw_text(s, 163, 81, name, 0xFFE0E0E0u);
+        draw_text(s, 301 - text_px_width(num), 83, num, 0xFFE0E0E0u);
+    }
 }
 
 static void sheet_value(sf_surface *s, int right, int y, int32_t v) {

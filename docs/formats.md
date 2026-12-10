@@ -2425,12 +2425,15 @@ Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
   (ESC, another window) cancels.
 - OpenSF: right click does nothing; ESC is Cancel.
 
-## The STATUS window's tooltip — confirmed
+## The STATUS window's tooltips — confirmed (ten of them, `0x405750`)
 
 Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
 0x456550 (the text box), string at 0x47d5b8.
 
-- The window has one tooltip. With a bowgun (item type 5) in hand and a class
+- **The window has ten tooltips** (the older text here said one; corrected 2026-12-10): the bowgun note below, one over each of the eight elemental-level rows and one for the experience box.
+  - *Element rows*: cursor x 157..304 (`0x9d..0x130`), y `0x10a + 0x10 k .. 0x118 + 0x10 k` (k = 0..7, the row order of the art: Fire, Water, Earth, Thunder, Holy, Dark, Gel, Metal). The engine text box (below) shows `Effect of <Element>` and a second line `<stat> %+d%%` with the row's elemental level as the percent: Fire / Attack, Water / Defense, Earth / Hit Rate, Thunder / Evasion Rate, Holy / Magical Attack, Dark / Magical Defense, Gel / Magical Hit Rate, Metal / Magical Evasion Rate. When the level is 10 **and its pole's partner (`k ^ 1`) is 10 too** a third line follows: rows 0/1 `Maximum HP +10%`, 2/3 `Speed of Attack +10%`, 4/5 `Maximum MP +10%`, 6/7 `Speed of Chant +10%`. Text colour (bytes in the order the bowgun note uses, red = `0xE00000`): level > 0 `(0xE0, 0xC0, 0x80)`, = 0 `(0xE0, 0xE0, 0xE0)`, < 0 red. (The channel order of the first is the one guess: the bowgun's red fixes byte 2 as red.)
+  - *Next Level*: cursor x 171..312 (`0xab..0x138`), y 59..84, level below 100: a strip of 24 characters x 13 px at (160, 81) with `Next Level` (a black shadow at +2, +1 and white text at (163, 81)) and `T13[level - 1]` ending at its right edge (the number is drawn by `0x405590` at x `0x9f + 6 * 24`). The fill and the frame of the strip are OpenSF's reading (black 600, white 500, as the other boxes); the call that draws them is not decoded.
+  - With a bowgun (item type 5) in hand and a class
   other than Hunter, Attack is drawn at `pct` percent, `pct = skill * 50 / 30
   + 40` capped at 90 (skill = the engine's value 5 of the player), in the
   "lower" colour; when `pct` is not 100 and the cursor is inside x 102..201,
@@ -2441,8 +2444,8 @@ Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
   600; placed at (mouse x − width / 2, mouse y + 8), kept inside 640x480, and
   framed by four white lines at opacity 500 one pixel outside it.
 - No other part of the window reacts to the mouse (the class change button
-  excepted).
-- OpenSF: `--crop-bowgun` wields the bank's first bowgun for a test render.
+  excepted, and the ten tooltips above).
+- OpenSF draws all ten (`draw_sheet_tooltip`); `--crop-sheet OUT --crop-mx X --crop-my Y` hovers a spot, `--crop-bowgun` wields the bank's first bowgun for a test render. The text box's line height (12 px, 3 px of padding) is OpenSF's: only the single-line size (15 px) is confirmed.
 
 ## Screen shots: PrintScreen and Pause — confirmed
 
