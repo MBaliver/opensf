@@ -22,7 +22,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   11018 twice. Fix: in `sf_scr_run` stop after the first match for types 0, 1, 2, 4, 6 (types
   3, 5, 7, 8 iterate all blocks in file order).
 
-## 2. CCHECKc always reads 0 (operand type 9; exe 0x4346b0 case 9) [3.4]
+## 2. DONE: CCHECKc always read 0 (operand type 9; exe 0x4346b0 case 9) [3.4]
 
 * Original: 1 when the runner is the local player's scenario, the character exists, the local
   player's `+0x3f8` sub-state `+8` is 1, the topmost hovered object of the screen's display list
@@ -30,7 +30,13 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * OpenSF: `eval` queries `SF_SCR_Q_CHAR_CHECK` (src/core/scr.c:46) but `game_query`
   (src/platform/sdl3/play_game.c:863-948) has no case for it, so the `default` returns 0
   (play_game.c:944). `docs/formats.md:529` still says "(not studied)".
-* Impact: high where used. 27 operands in 11 scenarios (`00000004`, `00010000`, `00010001`,
+* DONE: `game_query` answers `SF_SCR_Q_CHAR_CHECK` from `game_set_pointer` (play_game.c; called each frame next to
+  `find_hover` in sfplay.c): left button held, topmost mean object under the cursor is `c`, gap to the player's 160 x 160
+  box at most 159. All 27 operands traced with `--crop-ops H<id>`: each is one hold-to-use lever (formats.md "Hold-to-use
+  levers"). **Entry corrected**: the `+0x3f8` `+8` field is the held left button, not "the item window is up"
+  (r1-player-items.md and dll-ai-script.md fixed). Not matched exactly: the picture hit test and click-range box of the
+  original's pick list (a guess, noted in formats.md).
+* Impact (before the fix): high where used. 27 operands in 11 scenarios (`00000004`, `00010000`, `00010001`,
   `00010003`, `01020000`, `01020001`, `01030000`, `01030001`, `01040000`, `01040001`,
   `01050000`), all on `10041000..10041003`, all read by an `[EXECFUNCTION]` every tick; every
   branch that needs the value 1 is unreachable. What exactly each branch does was not traced

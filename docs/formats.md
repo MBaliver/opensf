@@ -534,7 +534,7 @@ Operand types:
 | 5 | `NETn` | networked variable; `SHOWc`, `EXSTc`, `MEANc` are `NET(c + 1, 2, 3 x 100000000)` |
 | 6, 7 | `CPOSXc`, `CPOSYc` | world position of character `c` |
 | 8 | `PLAYMODE` | 0 single player |
-| 9 | `CCHECKc` | (not studied) |
+| 9 | `CCHECKc` | 1 while the left mouse button is held on object `c` within the player's reach (159), else 0 (confirmed, `0x4346b0` case 9; see "Hold-to-use levers") |
 | 10 | `WARPn` | persistent, the save's second variable array |
 | 11 | `SAVEn` | persistent, the save's third variable array |
 | 12 | `QUESTn` | persistent, the save's first variable array; 0 new, 1 taken, 2 done |
@@ -635,6 +635,24 @@ is drawn behind at `opacity / 2`, then the text in black at `(+1, +1)` and in
 `(r, g, b)` at `(0, 0)`, both at `opacity`. `MESSAGEBOXVALUE` prints the number
 with `%d`, centred on `6 * digits` pixels (`>> 1`), at `y - 12` in colour with a
 black copy at `(+1, +1)` from that, opacity 1000, no box.
+
+Hold-to-use levers (confirmed in the executor, `0x4346b0` case 9; the picking
+details are a guess): `CCHECKc` is 1 when the local player's mouse object has
+its `+8` (button held) at 1, the topmost object of the pick list under the
+cursor is `c` (it needs MEAN set) and the gap between its box and the player's
+160 x 160 box (`0x4143c0`) is at most the reach `+0x3f4` = 159. The 27 uses in
+11 scenarios (`00000004`, `00010000`, `00010001`, `00010003`, `01020000`,
+`01020001`, `01030000`, `01030001`, `01040000`, `01040001`, `01050000`) are all
+the same mechanism on the lever objects `10041000..10041003`: an
+`[EXECFUNCTION]` copies the value into a TEMP, and while it is 1 counts a TEMP
+down from 90 (`MESSAGEBOXVALUE` shows the seconds-like counter above the
+lever, `SETUNLOCKSW 1` draws the lock-picking pose, a clip plays every 30
+ticks); at 0 it plays a clip and `ROUTIN 41000..41003` toggles the lever's
+state flag, which swaps the two scenery objects `42000 + n` / `43000 + n`
+(a gate or bars). Letting go resets the counter. OpenSF reads the pointer
+each frame (`game_set_pointer`): the pick is the screen box of `find_hover`
+(without the click-range option or the picture hit test), the lowest on screen
+wins. `sfplay --crop-ops H<id>` runs the 90-tick hold headless.
 
 Timing (confirmed in `RKC_DBFCONTROL.dll`): the logic thread runs one tick
 every 33 ms (about 30.3 a second) with no catch-up. Each tick runs the

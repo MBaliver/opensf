@@ -77,10 +77,13 @@ Operand = (type, value). Types 0/1/2: the value itself. 3 ELIVn: the alive
 entry of enemy `n + 14000000` (0 when not found). 4 TEMP: the TEMP entry (0 when
 missing). 5 NET: the NET entry. 6 / 7: x / y of character `value` (0 when it
 does not exist). 8: the network role. 9 CCHECKc: 1 when the local player is in
-this scenario, the item window of its `+0x3f8` state is up (`+8 == 1`), the
+this scenario, the left button of its `+0x3f8` mouse object is held (`+8 == 1`; an
+earlier reading took it for "the item window is up", but `+8` is the held button, see r3a-structs), the
 character is among the objects the screen has under the cursor
 (topmost first) and the character is within the player's reach (`+0x3f4`);
-else 0. 10: WARP array; 11: SAVE array; 12: QUEST array (three persistent
+else 0 (a hold-to-use lever: formats.md "Hold-to-use levers"). Every other case that finds nothing
+(ELIV, TEMP, NET of a missing id, CPOSX/Y of a character that does not exist, an unknown type)
+returns **-1**, not 0 (`0x4348d2`: `or eax, -1`; an earlier reading said 0). 10: WARP array; 11: SAVE array; 12: QUEST array (three persistent
 arrays); 13: EXSTRG at player `+0x55c + 4n` (-1 without a player).
 Writes: types 3, 4, 5, 10, 11, 13 (QUEST has no store: `SETQUESTFLAG` writes it).
 A NET write in network mode 1 is also broadcast (0x41be40). A missing entry

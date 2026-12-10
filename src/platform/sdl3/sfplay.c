@@ -1609,7 +1609,7 @@ title_session:
      * g<id> hands over special item id (SETITEMDIRECT), d<id> takes that
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
-     * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
+     * H<object id> CCHECKn on that object (far, beside, released, then 200 held ticks), w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
      * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, T<attack> a trap jet on the player (negative: fixed damage), P<cat*1e8+id> prints its value and sale prices, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
@@ -1743,6 +1743,34 @@ title_session:
             gold_prompt_key(&inv, &au_off, n ? SDLK_ESCAPE : SDLK_RETURN);
             ok = inv.held != NULL;
             fprintf(stderr, "hand: %s %d\n", inv.held ? "gold" : "empty", inv.held ? (int)inv.held_st.amount : 0);
+        }
+        else if (*c == 'H') { /* H<Mct object id>: CCHECKn (0x4346b0 case 9) with the button held on it: from where the
+                               * player stands, then beside it, then released; then 200 held script ticks (a lever countdown) */
+            int32_t ch = 10000000 + n;
+            const sobj_t *so = NULL;
+            for (int i = 0; i < MAX_SOBJS && !so; i++)
+                if (world.sobjs[i].active && world.sobjs[i].mct_id == n) so = &world.sobjs[i];
+            if (so) {
+                int32_t far_v, near_v, up_v, other_v;
+                game.ptr_held = 1; game.ptr_obj = n;
+                far_v = game_query(&game, SF_SCR_Q_CHAR_CHECK, ch, 0);
+                game.px = so->x; game.py = so->y;
+                near_v = game_query(&game, SF_SCR_Q_CHAR_CHECK, ch, 0);
+                other_v = game_query(&game, SF_SCR_Q_CHAR_CHECK, ch + 1, 0);
+                game.ptr_held = 0;
+                up_v = game_query(&game, SF_SCR_Q_CHAR_CHECK, ch, 0);
+                fprintf(stderr, "ccheck %d: far %d, beside %d, other object %d, button up %d\n", n, far_v, near_v, other_v, up_v);
+                ok = !far_v && near_v && !other_v && !up_v;
+                game.ptr_held = 1;
+                for (int t = 0; t < 200; t++) {
+                    game_script_tick(&game);
+                    game_sync_objects(&game);
+                    if (t % 40 == 39)
+                        fprintf(stderr, "held %3d ticks: unlock switch %d, SHOW %d: %d, SHOW %d: %d\n", t + 1, game.unlock_sw,
+                                n + 1000, (int)sf_scr_net_flag(&game.vm, sf_scr_show_flag(10000000 + n + 1000), -1), n + 2000,
+                                (int)sf_scr_net_flag(&game.vm, sf_scr_show_flag(10000000 + n + 2000), -1));
+                }
+            }
         }
         else if (*c == 'g') {
             int32_t a[2] = { n >= 30000000 && n < 31000000 ? SF_ITEM_CONSUMABLE : SF_ITEM_MISC, n };
@@ -3660,6 +3688,8 @@ title_session:
             hover_kind = 0;
             hover_idx = -1;
         }
+        game_set_pointer(&game, cam_x, cam_y, (int)cur_mx, (int)cur_my,
+                         (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0, cur_on_ui);
 
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         game.gold = inv.gold = inv_gold_total(&inv);

@@ -940,6 +940,15 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         }
         return -1;
     }
+    case SF_SCR_Q_CHAR_CHECK: { /* CCHECKn (0x4346b0 case 9): button held on object n, within reach */
+        if (!g->ptr_held || g->ptr_obj < 0 || a != 10000000 + g->ptr_obj) return 0;
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &g->w->sobjs[i];
+            if (!so->active || so->mct_id != g->ptr_obj) continue;
+            return sf_ai_gap(so->x, so->y, so->rect, g->px, g->py, PLAYER_RECT) <= PLAYER_REACH;
+        }
+        return 0;
+    }
     default: return 0; /* single player, player number 0 */
     }
 }
@@ -5776,6 +5785,29 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     card_pat(s, u, ph, ox + 39, oy + 140, 1000);
     card_pat(s, u, 64, ox + 483, oy + 203, 500);
     card_pat(s, u, pp, ox + 486, oy + 200, 1000);
+}
+
+/* The topmost object the cursor is on among the scenery with MEAN set: the screen box the
+ * picking uses (find_hover), the lowest on screen wins as the one drawn last. The engine
+ * keeps this list for the mouse every tick (0x40ede0) and CCHECKn reads its top (guess:
+ * the picture hit test and the click range are not applied). */
+void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui) {
+    g->ptr_held = held && !on_ui;
+    g->ptr_obj = -1;
+    if (on_ui || !g->has_vm) return;
+    int best_sy = -1000000;
+    for (int i = 0; i < MAX_SOBJS; i++) {
+        const sobj_t *so = &g->w->sobjs[i];
+        if (!so->active || !so->shown || !so->mean) continue;
+        int px, py;
+        sf_obl_world_to_pixel(so->x, so->y, &px, &py);
+        int sx = px - cam_x, sy = py - cam_y;
+        if (mx < sx - 32 || mx > sx + 32 || my < sy - 56 || my > sy + 14) continue;
+        if (sy > best_sy) {
+            best_sy = sy;
+            g->ptr_obj = so->mct_id;
+        }
+    }
 }
 
 void game_script_tick(sf_game *g) {

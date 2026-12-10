@@ -98,6 +98,8 @@ enum {
 /* World units within which the player can talk to an NPC. */
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
+/* The player's reach (+0x3f4): the gap to an object a click or CCHECKn still counts. */
+enum { PLAYER_REACH = 159 };
 
 static const double TALK_RANGE = 300.0;
 static const double TALK_RANGE_BLOCKED = 520.0;
@@ -619,6 +621,8 @@ typedef struct sf_game {
     int power_charge, power_ticks, power_flash;
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
+    int ptr_held;             /* the left button is down (the mouse object's +8, read by CCHECKn) */
+    int32_t ptr_obj;          /* Mct id of the topmost mean scenery object under the cursor, -1 none */
     /* Spells that stay on (their cast level; 0 = off), all paid for with MP
      * and all dropped when MP reaches 0. */
     int buff_moon, buff_berserk, buff_eshield, buff_mshield, buff_counter;
@@ -1000,6 +1004,9 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
+/* Tells CCHECKn where the pointer is: `held` = left button down, (mx, my) the cursor on
+ * the 640 x 480 view at camera (cam_x, cam_y), `on_ui` = it is over a window or the bar. */
+void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui);
 void game_update_scripts(sf_game *g, float dt);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);
