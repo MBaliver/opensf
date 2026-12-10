@@ -2574,7 +2574,9 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   units off to either side on alternate ticks (a shake). The third blow
   faces where the first one did.
 - OpenSF: the weapon's chart for every class (it used chart 5 for all), and
-  the Warrior's chain, steps and shake. The unarmed (7) and subtype 4 (0x13)
+  the Warrior's chain and steps. The blows' side shake is left out
+  (`SF_ATTACK_SHAKE` in `sfplay.c`): drawn at 30 Hz it is a 6 px vibration that
+  a playtest reported as jitter in the 3-hit combo. The stagger's shake stays. The unarmed (7) and subtype 4 (0x13)
   blows are not studied and keep chart 5. Not yet checked in a real window.
 
 ## The player's stagger (0x443cb0, state 4 = 0x435870) — confirmed unless noted
