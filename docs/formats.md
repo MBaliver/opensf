@@ -1167,7 +1167,8 @@ The growth table `900 + 2 * slot + (male ? 0 : 1)` (slot: novice 0, warrior
 column 0 of tables 900 / 901 is the level-1 character. At level 5 the class
 becomes warrior; from then on the kill counters choose the offered class
 (magic >= 20 % wizard; subtype 5 >= 30 % hunter; subtypes 0 + 1 + 3 >= 50 %
-warrior). A new character plus four level-ups reproduces the sample save's
+warrior). **Kill counters (`0x4134a0`, confirmed):** only the player's own kills count (`kills`, and the total); a spell kill, or a kill with a staff or rod (kinds 8, 9), adds to the magic counter; any other kill adds to the counter of the wielded weapon's subtype, and an **unarmed kill adds to no subtype counter** (OpenSF counted it as subtype 0 until 2026-12-10). The companion gains 1 experience per kill only while its HP is above 0.
+A new character plus four level-ups reproduces the sample save's
 header exactly (68 of 68 comparable values), spells and quick slots included.
 
 Spells: points per list = sum over classes of `T(100 + list)[slot] * levels

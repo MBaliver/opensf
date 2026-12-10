@@ -2349,10 +2349,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     sf_pstat_levelup lu;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     if (!g->kill_by_partner)
-        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
+        /* 0x4134a0: an unarmed kill touches the total only, no weapon-subtype counter (-1) */
+        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : -1,
                             g->kill_by_spell);
-    /* Any kill with the companion alive trains it. */
-    if (tbd && g->partner.active && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
+    /* The killer here is always this player or his companion (kills by the player's own mines and
+     * spells count as his); the companion trains only while it is alive (its HP above 0). */
+    if (tbd && g->partner.active && g->partner.hp > 0 && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
         lu.leveled) {
         g->level_up = 1;

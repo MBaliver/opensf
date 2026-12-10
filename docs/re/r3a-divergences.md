@@ -103,14 +103,14 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * Impact: low for play (the extra rows are OpenSF's own), but the original rows (positions, the dB mapping, applying on close) are not reproduced; the volume
   curve differs (dB steps vs a linear gain; check `sf_sfcfg_gain`).
 
-## 8. Kills with no weapon count as weapon subtype 0 (0x4134a0)
+## 8. Kills with no weapon count as weapon subtype 0 (0x4134a0) — DONE (2026-12-10)
 
 * Original: for a weapon kill the subtype counter is only touched when a weapon is equipped (`Pl+0x4f4 != 0`); kinds 8 and 9 (staff, rod) count as magic kills; an
   unarmed kill adds to the total (`+0xc0`) only.
 * OpenSF: `play_game.c:2353-2355` passes `weapon ? subtype : 0` to `sf_pstat_count_kill` (the function documents "-1 when unarmed"), so unarmed kills add to counter 0 (sword).
 * Impact: low (the class offer percentages at every level-up from 5: `pct[0] + pct[1] + pct[3] >= 50` for the Warrior offer is inflated by fist kills).
 
-## 9. Companion training does not check who killed or whether the companion lives (0x4134a0)
+## 9. Companion training does not check who killed or whether the companion lives (0x4134a0) — DONE (2026-12-10: the HP test; every kill OpenSF resolves is the player's or his companion's)
 
 * Original: the companion gets +1 exp only when `killer_id % 10 == player index` **and** the companion object is alive (`+0xfc > 0`); if its level is already at the cap
   its exp is reset to 0. Other kills do not touch it.
