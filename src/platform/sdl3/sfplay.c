@@ -30,6 +30,7 @@
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
+ *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
@@ -228,7 +229,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
+    int test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -419,6 +420,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
+        } else if (!strcmp(argv[i], "--test-levelup")) {
+            test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
             test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
@@ -2775,6 +2778,16 @@ title_session:
         inv.running = running;
         inv.run_mode = run_toggle;
 
+        if (test_levelup && ++test_flow_frames == 30) {
+            sf_pstat_levelup lu;
+            const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
+            if (ltbd && sf_pstat_level_up(&game.ps, ltbd, &lu) && lu.leveled) {
+                game.level_up = 1;
+                if (lu.class_changed) game.level_up_class = 1;
+                fprintf(stderr, "test-levelup: level %d class_changed %d\n", lu.new_level, lu.class_changed);
+            }
+            test_levelup = 0;
+        }
         if (test_flow && ++test_flow_frames == 30) { /* --test-flow: the YES click */
             if (test_flow == 3) {
                 game_trigger_endgame(&game, 0);
@@ -3248,7 +3261,12 @@ title_session:
             game.level_up = 0;
             php = pmax_hp;
             game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
-            audio_play_sfx(&au, 0x38, 0.8f);
+            /* 0x412fb0: the forced switch to Warrior at level 5 plays clip 0x40 first, every
+             * level-up ends with clip 0x3f */
+            if (game.level_up_class) { au.why = "class change"; audio_play_sfx(&au, 0x40, 1.0f); }
+            game.level_up_class = 0;
+            au.why = "level up";
+            audio_play_sfx(&au, 0x3f, 1.0f);
         }
         if (game.heal_pending) {
             game.heal_pending = 0;

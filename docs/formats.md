@@ -1121,6 +1121,8 @@ touched by the loader and keeps its saved value; the in-play level-up (`0x412fb0
 equal at column 0 and zero after, so an unmodified save loads unchanged; a hand-edited save
 or a mod's tables show the difference.
 
+**Level-up sounds (confirmed, `0x412fb0`, fixed 2026-12-10):** every level-up ends with clip `0x3f` played at the player; the forced switch to Warrior at level 5 plays clip `0x40` first. (OpenSF played the menu's click `0x38` and nothing for the switch.) `sfplay --test-levelup` with `OPENSF_SFX_LOG=1` lists them.
+
 | `stats[]` | Meaning |
 |---|---|
 | 0 | sex: 1 male, 0 female (picks `Player/Male` or `Player/Female`, the growth tables 900 + 2·slot + (female), and the class names: the engine's status text calls the female wizard "Witch"; classes 5 Hunter, 6 Warrior, 9 Wizard/Witch, 16 Mercenary) |

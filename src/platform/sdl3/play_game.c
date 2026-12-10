@@ -1301,6 +1301,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (gain < INT32_MIN) gain = INT32_MIN;
         if (sf_pstat_add_exp(&g->ps, tbd, (int32_t)gain, &lu) && lu.leveled) {
             g->level_up = 1;
+            if (lu.class_changed) g->level_up_class = 1;
             game_player_stats(g, NULL);
         }
         g->level = g->ps.stats[SF_PS_LEVEL];
@@ -2353,8 +2354,10 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     /* Any kill with the companion alive trains it. */
     if (tbd && g->partner.active && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
-        lu.leveled)
+        lu.leveled) {
         g->level_up = 1;
+        if (lu.class_changed) g->level_up_class = 1;
+    }
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */

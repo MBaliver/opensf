@@ -56,7 +56,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   target is in the facing sector" rule (`sf_blow_sector`) accepts / rejects different positions. Not checked: whether any caller deliberately
   passes screen deltas (then only the world-space callers need the new function).
 
-## 4. The level-up and class-change sounds are wrong (0x412fb0)
+## 4. The level-up and class-change sounds are wrong (0x412fb0) — DONE (2026-12-10)
 
 * Original: a level-up plays **clip 0x3f** at the player (`0x4456d0(P, 0, 0x3f, 0)`, at the end of the level-up). The forced switch
   to Warrior at level 5 plays **clip 0x40** first (`0x4456d0(P, 0, 0x40, 0)`).

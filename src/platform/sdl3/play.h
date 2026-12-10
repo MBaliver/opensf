@@ -592,6 +592,7 @@ typedef struct sf_game {
     int32_t aff[SF_PSTAT_NAFFINITY]; /* affinities, which are also the elemental levels by element */
     int32_t exp, kills;
     int level_up;             /* just levelled: the main loop refills HP */
+    int level_up_class;       /* ... and the level-5 switch to Warrior happened (sound 0x40 before 0x3f) */
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
