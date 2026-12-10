@@ -5,7 +5,7 @@
  *   sfmap --crop OUT.png GAMEDIR NAME X Y W H [judge]   1:1 region
  *
  * NAME is the map's base name, e.g. 3rd_1-1. Keys: arrows (Shift = fast),
- * J toggles the walkability overlay, Esc quits. */
+ * O toggles objects, J toggles the walkability overlay, Esc quits. */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
@@ -28,6 +28,7 @@ static int overview(const char *out, const sf_map *m, int n, int judge) {
         for (long i = 0; i < (long)W * n; i++) strip[i] = 0xFF000000;
         sf_surface st = { strip, W, n, W };
         sf_draw_ground(&st, m, 0, oy * n);
+        sf_draw_objects(&st, m, 0, oy * n);
         if (judge) draw_judge(&st, m, 0, oy * n);
         uint32_t *row = (uint32_t *)((uint8_t *)s->pixels + (long)oy * s->pitch);
         for (int ox = 0; ox < ow; ox++) {
@@ -80,9 +81,11 @@ int main(int argc, char **argv) {
         int w = atoi(argv[7]), h = atoi(argv[8]);
         SDL_Surface *s = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ARGB8888);
         SDL_FillSurfaceRect(s, NULL, 0xFF000000);
+        int cx = atoi(argv[5]), cy = atoi(argv[6]);
         sf_surface dst = { s->pixels, w, h, s->pitch / 4 };
-        sf_draw_ground(&dst, &m, atoi(argv[5]), atoi(argv[6]));
-        if (argc > 9) draw_judge(&dst, &m, atoi(argv[5]), atoi(argv[6]));
+        sf_draw_ground(&dst, &m, cx, cy);
+        sf_draw_objects(&dst, &m, cx, cy);
+        if (argc > 9) draw_judge(&dst, &m, cx, cy);
         int ok = SDL_SavePNG(s, argv[2]);
         SDL_DestroySurface(s);
         sf_map_free(&m);
@@ -105,12 +108,13 @@ int main(int argc, char **argv) {
     uint32_t *fb = malloc(sizeof(uint32_t) * W * H);
 
     const sf_gnd *g = &m.gnd;
-    int cam_x = (g->w * g->chip_w - W) / 2, cam_y = (g->h * g->chip_h - H) / 2, judge = 0, drag = 0;
+    int cam_x = (g->w * g->chip_w - W) / 2, cam_y = (g->h * g->chip_h - H) / 2, objs = 1, judge = 0, drag = 0;
     for (;;) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) goto done;
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_O) objs ^= 1;
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_J) judge ^= 1;
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) drag = 1;
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) drag = 0;
@@ -132,10 +136,12 @@ int main(int argc, char **argv) {
         for (int i = 0; i < W * H; i++) fb[i] = 0xFF000000;
         sf_surface s = { fb, W, H, W };
         sf_draw_ground(&s, &m, cam_x, cam_y);
+        if (objs) sf_draw_objects(&s, &m, cam_x, cam_y);
         if (judge) draw_judge(&s, &m, cam_x, cam_y);
         SDL_UpdateTexture(tex, NULL, fb, W * 4);
         char title[160];
-        snprintf(title, sizeof title, "sfmap  %s  camera %d,%d%s", argv[2], cam_x, cam_y, judge ? "  [judge]" : "");
+        snprintf(title, sizeof title, "sfmap  %s  camera %d,%d%s%s", argv[2], cam_x, cam_y,
+                 objs ? "" : "  [no-obj]", judge ? "  [judge]" : "");
         SDL_SetWindowTitle(win, title);
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);

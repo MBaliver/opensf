@@ -1,0 +1,32 @@
+# OpenSF UI translation (pt-BR)
+# UTF-8. Accented Latin-1 letters are drawn with their diacritics.
+# You can also add area.<scenario_id> or area.<Original Name> overrides here,
+# npc.<Original Name> for NPC names, and dlg.<scenario_id>.<string_id> for
+# dialogue lines (write \n for a line break), e.g.
+#   dlg.00000000.1000010 = Sei que você vai conseguir.
+ui.vol_btn = [VOL]
+ui.volume = VOLUME
+ui.bgm = MÚSICA
+ui.sfx = EFEITOS
+ui.mute = MUDO
+ui.on = SIM
+ui.off = NÃO
+ui.walk = ANDAR
+ui.run = CORRER
+ui.inv_btn = [INV]
+ui.inventory = INVENTÁRIO
+ui.weapon = ARMA
+ui.shield = ESCUDO
+ui.armor = ARMADURA
+ui.helmet = ELMO
+ui.boots = BOTAS
+ui.accessory = ACESS.
+ui.atk = ATQ
+ui.def = DEF
+ui.hp = HP
+ui.dlg_next = PRÓXIMO
+ui.gold = OURO
+ui.shop = LOJA
+ui.gate = PORTAL
+ui.gate_close = (ficar aqui)
+ui.shop_hint = CLIQUE: COMPRAR - BOLSA: VENDER

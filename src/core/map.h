@@ -8,6 +8,7 @@
 #define SF_MAP_H
 
 #include "gnd.h"
+#include "obl.h"
 #include "upd.h"
 
 typedef struct {
@@ -17,6 +18,8 @@ typedef struct {
     sf_upd **slots;    /* loaded pattern files, NULL if empty or missing */
     sf_gnd gnd;
     int has_gnd;
+    sf_obl obl;
+    int has_obl;
 } sf_map;
 
 /* root = the game folder (the one holding Map/). name = e.g. "3rd_1-1". */

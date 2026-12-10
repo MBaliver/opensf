@@ -1,0 +1,119 @@
+/* Scenario script interpreter: runs the trigger blocks of a Scenario.Scs.
+ *
+ * The interpreter owns the script variables and control flow. Everything
+ * that touches the game world goes through sf_scr_host, so the core stays
+ * free of platform and gameplay code. */
+#ifndef SF_SCR_H
+#define SF_SCR_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "scs.h"
+
+enum {
+    SF_SCR_NQUEST = 64,
+    SF_SCR_NWARP = 64,
+    SF_SCR_NSAVE = 1000,
+    SF_SCR_NEXSTRG = 10,
+    SF_SCR_NMSGARG = 20,
+};
+
+/* Variables that outlive a scenario; a save file stores exactly these. */
+typedef struct {
+    int32_t quest[SF_SCR_NQUEST];      /* QUESTn: 0 = not started, 1 = taken, 2 = done */
+    int32_t quest_done[SF_SCR_NQUEST]; /* set the first time a quest is flagged done */
+    int32_t warp[SF_SCR_NWARP];        /* WARPn */
+    int32_t save[SF_SCR_NSAVE];        /* SAVEn */
+    int32_t exstrg[SF_SCR_NEXSTRG];    /* EXSTRGn */
+} sf_scr_globals;
+
+/* Values the host reports through sf_scr_host.query. */
+typedef enum {
+    SF_SCR_Q_PLAYER_LEVEL,
+    SF_SCR_Q_PLAYER_SEX,
+    SF_SCR_Q_GOLD,
+    SF_SCR_Q_ENTRY_POINT,   /* spawn id the scenario was entered at */
+    SF_SCR_Q_PLAY_MODE,     /* 0 = single player */
+    SF_SCR_Q_MY_PLAYER_NO,
+    SF_SCR_Q_ITEM_EXISTS,   /* a = Item.Ibn category, b = id */
+    SF_SCR_Q_CHAR_X,        /* a = character number */
+    SF_SCR_Q_CHAR_Y,
+    SF_SCR_Q_CHAR_CHECK,    /* CCHECKn */
+    SF_SCR_Q_ENEMY_ALIVE,   /* a = enemy n (character 14000000 + n): 1 alive, 0 dead, -1 no such enemy */
+    SF_SCR_Q_REPAIR_PRICE,  /* a = GETREPAIRPRICE's slot operand */
+    SF_SCR_Q_UNIDENTIFIED,  /* 1 if the player carries an unidentified item */
+    SF_SCR_Q_PLAYER_DIST,   /* a = character: 0 inside its zone, else the distance; -1 unknown */
+} sf_scr_query;
+
+/* A TALK command: the host shows the text and later calls sf_scr_talk_end. */
+typedef struct {
+    int32_t msg_id;       /* Scenario.Scs string id */
+    int32_t speaker;      /* character number the talk belongs to */
+    int32_t window;       /* 0 = normal, 1 = partner window */
+    int32_t cancel_item;  /* menu item chosen when the player backs out, -1 = none */
+    int32_t y_offset;     /* -1 = default */
+    int wants_result;     /* the script reads the chosen menu item */
+} sf_scr_talk;
+
+typedef struct {
+    void *user;
+    int32_t (*query)(void *user, sf_scr_query q, int32_t a, int32_t b);
+    void (*talk)(void *user, const sf_scr_talk *t);
+    /* Every command the interpreter does not resolve by itself, with its
+     * operands already evaluated (opcode numbers: SF_SCS_OP_*). */
+    void (*command)(void *user, int32_t opcode, const int32_t *args, int nargs);
+} sf_scr_host;
+
+typedef struct {
+    const sf_scs *scs;
+    sf_scr_globals *g;
+    sf_scr_host host;
+    sf_scs_flag *temp, *net;       /* live copies of the script's flag lists */
+    int ntemp, nnet;
+    sf_scs_op msg_args[SF_SCR_NMSGARG];
+    sf_scs_op talk_result;         /* where the pending talk's choice goes */
+    int32_t talk_speaker;
+    int talk_pending;
+    uint32_t rng;
+    long steps;                    /* commands executed in the current run */
+    int depth;
+} sf_scr;
+
+/* Binds an interpreter to a parsed script (which must outlive it) and to the
+ * persistent variables. Returns 0 on success, -1 on allocation failure. */
+int sf_scr_init(sf_scr *vm, const sf_scs *scs, sf_scr_globals *g, const sf_scr_host *host,
+                uint32_t seed);
+void sf_scr_free(sf_scr *vm);
+
+/* Declares one more net flag. The engine keeps each placed character's
+ * SHOW/EXST/MEAN state in net flags the script file does not list; the host
+ * adds them (see sf_scr_show_flag) before running anything. Returns 0, or -1
+ * on allocation failure. An id already declared keeps its value. */
+int sf_scr_add_net_flag(sf_scr *vm, int32_t id, int32_t value);
+/* Net flag ids of a character's three state flags; SETACTIVE and SETINACTIVE
+ * set all of them. */
+static inline int32_t sf_scr_show_flag(int32_t ch) { return ch + 100000000; }
+static inline int32_t sf_scr_exst_flag(int32_t ch) { return ch + 200000000; }
+static inline int32_t sf_scr_mean_flag(int32_t ch) { return ch + 300000000; }
+
+/* Whether the script has a block of `type` for `target`. */
+int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target);
+
+/* Runs every block of `type` (SF_SCS_ST_*) bound to `target`. Returns the
+ * number of blocks run. */
+int sf_scr_run(sf_scr *vm, int32_t type, int32_t target);
+/* Reports the end of the talk the host was last handed: stores the chosen
+ * menu item (ignored for plain messages) and runs the speaker's TALKEND
+ * block, which may start the next talk. */
+void sf_scr_talk_end(sf_scr *vm, int32_t choice);
+
+/* Expands the printf directives (%d, %9d) of a message text with the
+ * arguments set by SETMSGDEFINE. `text` is the script's own string or a
+ * translation of it. Returns dst. */
+char *sf_scr_format(const sf_scr *vm, const char *text, char *dst, size_t dst_sz);
+
+/* Reads a net flag. Returns `fallback` if it was never declared. */
+int32_t sf_scr_net_flag(const sf_scr *vm, int32_t id, int32_t fallback);
+
+#endif

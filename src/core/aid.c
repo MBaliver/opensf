@@ -1,0 +1,241 @@
+#include "aid.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+
+enum { MAX_LISTS = 4096, MAX_ENTRIES = 256, MAX_CHOICES = MAX_ENTRIES };
+
+static int32_t rd32(const uint8_t **p)
+{
+    const uint8_t *q = *p;
+    *p += 4;
+    return (int32_t)((uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 |
+                     (uint32_t)q[3] << 24);
+}
+
+int sf_aid_parse(sf_aid *a, const uint8_t *data, long len)
+{
+    static const char magic[] = "RKC_AIDATA v";
+    const uint8_t *p = data, *end;
+    int32_t nlists, nevents;
+
+    memset(a, 0, sizeof *a);
+    if (!data || len < 24 || memcmp(data, magic, sizeof magic - 1) != 0) return -1;
+    end = data + len;
+    for (int i = 12; i < 15; i++) {
+        if (data[i] < '0' || data[i] > '9') return -1;
+        a->version = a->version * 10 + (data[i] - '0');
+    }
+    p += 16;
+    nlists = rd32(&p);
+    nevents = rd32(&p);
+    if (nlists < 0 || nlists > MAX_LISTS || nevents != SF_AID_NEVENTS) return -1;
+    a->lists = calloc((size_t)nlists + 1, sizeof *a->lists);
+    if (!a->lists) return -1;
+    a->nlists = nlists;
+
+    for (int i = 0; i < nlists; i++) {
+        sf_aid_list *l = &a->lists[i];
+        int32_t n;
+        if (end - p < 4) goto fail;
+        n = rd32(&p);
+        if (n < 0 || n > end - p) goto fail;
+        memcpy(l->name, p, n < SF_AID_NAME_LEN ? (size_t)n : SF_AID_NAME_LEN);
+        p += n;
+        if (a->version > 0) {
+            if (end - p < 4) goto fail;
+            l->walk_speed = rd32(&p);
+        }
+        for (int e = 0; e < SF_AID_NEVENTS; e++) {
+            const long rec = 4L * (1 + SF_AID_NPARAMS + SF_AID_NCONDS);
+            if (end - p < 4) goto fail;
+            n = rd32(&p);
+            if (n < 0 || n > MAX_ENTRIES || n > (end - p) / rec) goto fail;
+            if (!n) continue;
+            l->entries[e] = calloc((size_t)n, sizeof **l->entries);
+            if (!l->entries[e]) goto fail;
+            l->count[e] = n;
+            for (int k = 0; k < n; k++) {
+                sf_aid_entry *x = &l->entries[e][k];
+                x->action = rd32(&p);
+                for (int j = 0; j < SF_AID_NPARAMS; j++) x->param[j] = rd32(&p);
+                for (int j = 0; j < SF_AID_NCONDS; j++) x->cond[j] = rd32(&p);
+            }
+        }
+    }
+    if (p != end) goto fail;
+    return 0;
+fail:
+    sf_aid_free(a);
+    return -1;
+}
+
+int sf_aid_load(sf_aid *a, const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *buf = NULL;
+    long len;
+    int rc = -1;
+
+    memset(a, 0, sizeof *a);
+    if (!f) return -1;
+    if (fseek(f, 0, SEEK_END) == 0 && (len = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 &&
+        (buf = malloc((size_t)len)) != NULL && fread(buf, 1, (size_t)len, f) == (size_t)len)
+        rc = sf_aid_parse(a, buf, len);
+    free(buf);
+    fclose(f);
+    return rc;
+}
+
+void sf_aid_free(sf_aid *a)
+{
+    for (int i = 0; i < a->nlists; i++)
+        for (int e = 0; e < SF_AID_NEVENTS; e++) free(a->lists[i].entries[e]);
+    free(a->lists);
+    memset(a, 0, sizeof *a);
+}
+
+const sf_aid_list *sf_aid_find(const sf_aid *a, const char *name)
+{
+    for (int i = 0; i < a->nlists; i++)
+        if (!strcmp(a->lists[i].name, name)) return &a->lists[i];
+    return NULL;
+}
+
+static int32_t isqrt64(uint64_t v)
+{
+    uint64_t r = 0, bit = (uint64_t)1 << 62;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) {
+            v -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r >>= 1;
+        }
+        bit >>= 2;
+    }
+    return r > INT32_MAX ? INT32_MAX : (int32_t)r;
+}
+
+static int64_t axis_gap(int64_t a0, int64_t a1, int64_t b0, int64_t b1)
+{
+    if (b0 > a1) return b0 - a1;
+    if (a0 > b1) return a0 - b1;
+    return 0;
+}
+
+int32_t sf_ai_gap(int32_t ax, int32_t ay, const int32_t ar[4],
+                  int32_t bx, int32_t by, const int32_t br[4])
+{
+    int64_t dx = axis_gap((int64_t)ax + ar[0], (int64_t)ax + ar[2],
+                          (int64_t)bx + br[0], (int64_t)bx + br[2]);
+    int64_t dy = axis_gap((int64_t)ay + ar[1], (int64_t)ay + ar[3],
+                          (int64_t)by + br[1], (int64_t)by + br[3]);
+    int32_t d = isqrt64((uint64_t)(dx * dx) + (uint64_t)(dy * dy));
+    return d > 0 ? d - 1 : 0;
+}
+
+static int applies(const sf_aid_entry *x, int hp, int32_t gap, unsigned allowed)
+{
+    const int32_t *c = x->cond;
+    if (x->action < 0 || x->action > 31 || !(allowed >> x->action & 1)) return 0;
+    if (c[3] == 1 && (gap < 0 || (c[4] != -1 && gap < c[4]) || (c[5] != -1 && gap > c[5])))
+        return 0;
+    if (c[0] == 1 && ((c[1] != -1 && hp < c[1]) || (c[2] != -1 && hp > c[2]))) return 0;
+    return 1;
+}
+
+static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32_t gap,
+                                  unsigned allowed, sf_rng *rng)
+{
+    const sf_aid_entry *pick[MAX_CHOICES];
+    int n = 0, best = -1;
+    long total = 0, roll, sum = 0;
+
+    if (event < 0 || event >= SF_AID_NEVENTS) return NULL;
+    for (int i = 0; i < l->count[event]; i++) {
+        const sf_aid_entry *x = &l->entries[event][i];
+        if (!applies(x, hp, gap, allowed)) continue;
+        /* As in the game: a higher priority drops what came before it, but
+         * lower ones listed after it still join. */
+        if (x->param[SF_AIP_PRIORITY] > best) {
+            n = 0;
+            best = x->param[SF_AIP_PRIORITY];
+        }
+        pick[n++] = x;
+    }
+    for (int i = 0; i < n; i++)
+        if (pick[i]->param[SF_AIP_WEIGHT] > 0) total += pick[i]->param[SF_AIP_WEIGHT];
+    if (total <= 0) return NULL;
+    roll = sf_rng_next(rng) % total;
+    for (int i = 0; i < n; i++) {
+        if (pick[i]->param[SF_AIP_WEIGHT] <= 0) continue;
+        sum += pick[i]->param[SF_AIP_WEIGHT];
+        if (roll < sum) return pick[i];
+    }
+    return NULL;
+}
+
+const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
+                                int32_t gap, int moving, unsigned allowed,
+                                sf_rng *rng, int *fresh)
+{
+    const sf_aid_entry *x = choose(l, ai->event, hp_percent, gap, allowed, rng);
+
+    /* "Finished" events with nothing to offer fall back to the idle one. */
+    if (!x && ((ai->event >= 1 && ai->event <= 10) || ai->event == SF_AI_EV_STAGGER_END ||
+               ai->event == SF_AI_EV_ATTACK_LANDED))
+        x = choose(l, SF_AI_WAIT, hp_percent, gap, allowed, rng);
+
+    *fresh = x != NULL;
+    if (x) {
+        ai->act = x;
+        ai->ticks = 0;
+    }
+    x = ai->act;
+    if (!x) return NULL;
+
+    int running = ai->ticks < x->param[SF_AIP_TICKS];
+    switch (x->action) {
+    case SF_AI_WAIT:
+        ai->event = running ? SF_AI_EV_WHILE_WAITING : SF_AI_WAIT;
+        break;
+    case SF_AI_WANDER:
+        ai->event = running ? SF_AI_EV_WHILE_WANDERING : SF_AI_WANDER;
+        break;
+    case SF_AI_RETREAT:
+    case SF_AI_APPROACH:
+        if (gap < 0 || (!*fresh && !moving) || !running)
+            ai->event = x->action;
+        else
+            ai->event = x->action == SF_AI_RETREAT ? SF_AI_EV_WHILE_RETREATING
+                                                   : SF_AI_EV_WHILE_APPROACHING;
+        break;
+    default: /* attacks run until the host reports their end */
+        if (*fresh) ai->event = SF_AI_EV_NONE;
+        break;
+    }
+    ai->ticks++;
+    return x;
+}
+
+void sf_ai_attack_landed(sf_ai *ai)
+{
+    if (ai->event == SF_AI_EV_NONE) ai->event = SF_AI_EV_ATTACK_LANDED;
+}
+
+void sf_ai_attack_end(sf_ai *ai)
+{
+    if (ai->event == SF_AI_EV_NONE && ai->act) ai->event = ai->act->action;
+}
+
+void sf_ai_stagger_begin(sf_ai *ai) { ai->event = SF_AI_EV_NONE; }
+
+void sf_ai_stagger_end(sf_ai *ai)
+{
+    ai->event = SF_AI_EV_STAGGER_END;
+    ai->act = NULL;
+}

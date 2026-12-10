@@ -1,0 +1,76 @@
+/* Scenario map-control files (Scenario/<id>/Scenario.Mct, "MCED DATA v0000").
+ *
+ * Names the map, area title, BGM track, placed triggers/objects, NPCs,
+ * enemies, and player entry/spawn points for one scenario. */
+#ifndef SF_MCT_H
+#define SF_MCT_H
+
+#include <stdint.h>
+
+typedef struct {
+    int32_t id;
+    int32_t model_id;    /* -1 or 0 = trigger zone; >=0 = Character/OBJECT/<id> */
+    char name[64];
+    int32_t x, y;
+    int32_t rect[4];     /* world-space trigger / collision rect relative to (x, y) */
+    /* Initial values of the three state flags the engine keeps per object as
+     * net flags (SHOWn, MEANn, EXSTn); scripts flip them with SETACTIVE etc. */
+    int32_t visible;     /* raw[2], SHOW: 1 = drawn */
+    int32_t meaning;     /* raw[3], MEAN: the mouse can pick it */
+    int32_t solid;       /* raw[4], EXST: its judgement object is active (guess: blocks movement) */
+    int32_t use_pattern; /* raw[7]: 1 = Pattern.Njp[pattern_id], 0 = Animation.Caf[anim_id] */
+    int32_t pattern_id;  /* raw[8]: pattern index in Pattern.Njp (-1 = none) */
+    int32_t anim_id;     /* raw[9]: animation index in Animation.Caf (-1 = none) */
+    int32_t hidden;      /* raw[10]: 1 = floor layer (decals, plates), drawn under everything else */
+    int32_t light;       /* raw[6]: light sprite punched into the darkness overlay, -1 = none */
+    int32_t height;      /* tail[0] */
+    int32_t partner_use; /* tail[1]: the partner is sent to operate it (guess at the purpose) */
+    int32_t linked_enemy;/* tail[2]: clicking it targets enemy 14000000 + this, -1 = none */
+    int32_t blend;       /* tail[3]: extra screen-object status bits */
+    int32_t opacity;     /* tail[4]: initial SETCHARTRANS value, 0..1000 */
+    int32_t raw[11];     /* the eleven ints after the rect, as stored */
+} sf_mct_obj;
+
+typedef struct {
+    int32_t id;
+    int32_t char_id;    /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
+    char name[64];
+    int32_t x, y;
+    int32_t rect[4];
+    int32_t dir;
+} sf_mct_char;
+
+typedef struct {
+    int32_t id;
+    int32_t x, y;
+    int32_t dir;
+} sf_mct_spawn;
+
+typedef struct {
+    char map_name[64];  /* base name extracted from Map\<name>.map, e.g. "f00_02" */
+    char area_name[128];
+    int32_t parent_id;
+    int32_t bgm_id;
+
+    int nobj_ids, nnpc_ids, nenemy_ids;
+    int32_t *obj_ids, *npc_ids, *enemy_ids;
+
+    int nobjs;
+    sf_mct_obj *objs;
+    int nnpcs;
+    sf_mct_char *npcs;
+    int nenemies;
+    sf_mct_char *enemies;
+    uint8_t (*enemy_tails)[320]; /* per enemy: its stat block, see sf_enemy_decode (combat.h) */
+    int nspawns;
+    sf_mct_spawn *spawns;
+    int32_t tail[3];
+} sf_mct;
+
+/* Parses a Scenario.Mct buffer. Returns bytes consumed, or -1 on error. */
+int sf_mct_parse(sf_mct *m, const uint8_t *data, long len);
+/* Loads and parses a Scenario.Mct file. Returns 0 on success, -1 on error. */
+int sf_mct_load(sf_mct *m, const char *path);
+void sf_mct_free(sf_mct *m);
+
+#endif

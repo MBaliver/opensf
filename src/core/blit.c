@@ -1,5 +1,14 @@
 #include "blit.h"
 
+#include <stdlib.h>
+#include <string.h>
+
+static int apply_tint(int c, int s) {
+    int d = s - 1000;
+    int v = d <= 0 ? c + c * d / 1000 : c + (255 - c) * d / 1000;
+    return v < 0 ? 0 : (v > 255 ? 255 : v);
+}
+
 static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
     if (alpha >= 1000) return src;
     uint32_t out = 0xFF000000u;
@@ -10,12 +19,13 @@ static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
     return out;
 }
 
-void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
-                           int palette, int alpha) {
+void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                            int palette, int alpha, const int16_t tint[3]) {
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
     if (pal < 0 || pal >= u->npalettes) pal = 0;
+    int tinted = tint && (tint[0] != 1000 || tint[1] != 1000 || tint[2] != 1000);
 
     for (int e = 0; e < pt->nentries; e++) {
         const sf_entry *en = &pt->entries[e];
@@ -35,12 +45,23 @@ void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, 
                     row[dx] = mix(c, (c & 0xFF000000u) | ((c >> 1) & 0x7F7F7F), alpha);
                 } else if (u->npalettes) {
                     const uint8_t *c = u->palettes[pal][v];
-                    uint32_t src = 0xFF000000u | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+                    int r = c[0], g = c[1], b = c[2];
+                    if (tinted) {
+                        r = apply_tint(r, tint[0]);
+                        g = apply_tint(g, tint[1]);
+                        b = apply_tint(b, tint[2]);
+                    }
+                    uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
                     row[dx] = mix(row[dx], src, alpha);
                 }
             }
         }
     }
+}
+
+void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                           int palette, int alpha) {
+    sf_draw_pattern_tinted(dst, u, index, ax, ay, palette, alpha, NULL);
 }
 
 void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay, int palette) {
@@ -54,39 +75,54 @@ int sf_caf_chart_length(const sf_caf_chart *chart) {
     return n;
 }
 
-void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
-                       const sf_upd *shadow, int anim, int dir, int frame, int ax, int ay) {
-    if (anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
+void sf_draw_caf_frame_masked(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
 
-    /* Shadows first, then the other layers by ascending priority (stable). */
     int order[64], n = 0;
     for (int l = 0; l < chart->nlayers && n < 64; l++) {
+        if (layer_mask && (l >= 32 || !((layer_mask >> l) & 1u))) continue;
         const sf_caf_layer *ly = &chart->layers[l];
-        if (frame < ly->ncells) order[n++] = l;
+        if (frame >= 0 && frame < ly->ncells) order[n++] = l;
     }
-    for (int i = 1; i < n; i++) {
-        int l = order[i], j = i;
-        const sf_caf_cell *c = &chart->layers[l].cells[frame];
-        int key = (c->status & SF_CELL_SHADOW) ? -100000 : c->priority;
-        while (j > 0) {
-            const sf_caf_cell *o = &chart->layers[order[j - 1]].cells[frame];
-            int okey = (o->status & SF_CELL_SHADOW) ? -100000 : o->priority;
-            if (okey <= key) break;
-            order[j] = order[j - 1];
-            j--;
+
+    if (shadow_pass != 0 && shadow) {
+        for (int i = 0; i < n; i++) {
+            const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
+            if (!(c->status & SF_CELL_SHADOW)) continue;
+            int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, alpha);
         }
-        order[j] = l;
     }
+    if (shadow_pass == 1 || !sprites) return;
+
+    /* Non-shadow layers in descending priority (high priority = body behind). */
+    int spr[64], ns = 0;
     for (int i = 0; i < n; i++) {
         const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
-        int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
-        if (c->status & SF_CELL_SHADOW) {
-            if (shadow) sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, alpha);
-        } else {
-            sf_draw_pattern_alpha(dst, sprites, c->object, ax, ay, -1, alpha);
-        }
+        if (!(c->status & SF_CELL_SHADOW)) spr[ns++] = order[i];
     }
+    for (int i = 1; i < ns; i++) {
+        int l = spr[i], j = i;
+        int key = chart->layers[l].cells[frame].priority;
+        while (j > 0 && chart->layers[spr[j - 1]].cells[frame].priority < key) {
+            spr[j] = spr[j - 1];
+            j--;
+        }
+        spr[j] = l;
+    }
+    for (int i = 0; i < ns; i++) {
+        const sf_caf_cell *c = &chart->layers[spr[i]].cells[frame];
+        int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
+        sf_draw_pattern_alpha(dst, sprites, c->object, ax, ay, -1, alpha);
+    }
+}
+
+void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                       const sf_upd *shadow, int anim, int dir, int frame, int ax, int ay) {
+    sf_draw_caf_frame_masked(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, 0, -1);
 }
 
 void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
@@ -102,4 +138,297 @@ void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
             if (!u) continue;
             sf_draw_pattern(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1);
         }
+}
+
+static int obj_layer(uint16_t flags) {
+    int layer = 0;
+    if (flags & SF_OBJ_LAYER1) layer = 1;
+    if (flags & SF_OBJ_LAYER2) layer = 2;
+    if (flags & SF_OBJ_LAYER3) layer = 3;
+    return layer;
+}
+
+static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
+                            int32_t *x, int32_t *y, const int32_t **rect, int *layer) {
+    if (id >= 0) {
+        const sf_obj *o = &objs[id];
+        *x = o->x;
+        *y = o->y;
+        *rect = o->rect;
+        *layer = obj_layer(o->flags);
+    } else {
+        const sf_actor *a = &actors[-id - 1];
+        *x = a->x;
+        *y = a->y;
+        *rect = a->rect;
+        *layer = 0;
+    }
+}
+
+static int obj_cmp_initial(const sf_obj *objs, const sf_actor *actors, int ia, int ib) {
+    int32_t ax, ay, bx, by;
+    const int32_t *ra, *rb;
+    int la, lb;
+    scene_item_geom(objs, actors, ia, &ax, &ay, &ra, &la);
+    scene_item_geom(objs, actors, ib, &bx, &by, &rb, &lb);
+    if (la != lb) return la > lb ? -1 : 1; /* layers 3, 2, 1, 0 */
+    int pya = (int)(((int64_t)(ax + ra[0]) + (ay + ra[1])) * 10 / 100);
+    int pyb = (int)(((int64_t)(bx + rb[0]) + (by + rb[1])) * 10 / 100);
+    if (pya != pyb) return pya < pyb ? -1 : 1;
+    return ia < ib ? -1 : (ia > ib ? 1 : 0);
+}
+
+static void obj_qsort(const sf_obj *objs, const sf_actor *actors, int *idx, int lo, int hi) {
+    while (lo < hi) {
+        if (hi - lo < 16) {
+            for (int i = lo + 1; i <= hi; i++) {
+                int v = idx[i], j = i - 1;
+                while (j >= lo && obj_cmp_initial(objs, actors, idx[j], v) > 0) {
+                    idx[j + 1] = idx[j];
+                    j--;
+                }
+                idx[j + 1] = v;
+            }
+            return;
+        }
+        int mid = lo + (hi - lo) / 2;
+        int pivot = idx[mid];
+        idx[mid] = idx[hi];
+        idx[hi] = pivot;
+        int i = lo, j = hi - 1;
+        for (;;) {
+            while (i <= j && obj_cmp_initial(objs, actors, idx[i], pivot) < 0) i++;
+            while (i <= j && obj_cmp_initial(objs, actors, idx[j], pivot) > 0) j--;
+            if (i >= j) break;
+            int tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
+            i++; j--;
+        }
+        idx[hi] = idx[i];
+        idx[i] = pivot;
+        if (i - lo < hi - i) {
+            obj_qsort(objs, actors, idx, lo, i - 1);
+            lo = i + 1;
+        } else {
+            obj_qsort(objs, actors, idx, i + 1, hi);
+            hi = i - 1;
+        }
+    }
+}
+
+static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, int n) {
+    if (n <= 1) return;
+    obj_qsort(objs, actors, idx, 0, n - 1);
+
+    int start = 0;
+    while (start < n) {
+        int32_t sx, sy;
+        const int32_t *srect;
+        int layer;
+        scene_item_geom(objs, actors, idx[start], &sx, &sy, &srect, &layer);
+        int end = start + 1;
+        while (end < n) {
+            int elayer;
+            scene_item_geom(objs, actors, idx[end], &sx, &sy, &srect, &elayer);
+            if (elayer != layer) break;
+            end++;
+        }
+
+        for (int pos = start; pos < end; pos++) {
+            for (int cand = pos; cand < end; cand++) {
+                int32_t ax, ay;
+                const int32_t *ar;
+                int al;
+                scene_item_geom(objs, actors, idx[cand], &ax, &ay, &ar, &al);
+                int64_t ax1 = (int64_t)ax + ar[2];
+                int64_t ay1 = (int64_t)ay + ar[3];
+                int blocked = 0;
+                for (int j = pos; j < end; j++) {
+                    if (j == cand) continue;
+                    int32_t bx, by;
+                    const int32_t *br;
+                    int bl;
+                    scene_item_geom(objs, actors, idx[j], &bx, &by, &br, &bl);
+                    int64_t bx0 = (int64_t)bx + br[0];
+                    int64_t by0 = (int64_t)by + br[1];
+                    int64_t bx1 = (int64_t)bx + br[2];
+                    int64_t by1 = (int64_t)by + br[3];
+                    if (bx0 < ax1 && by0 < ay1 && (bx1 < ax1 || by1 < ay1)) {
+                        blocked = 1;
+                        break;
+                    }
+                }
+                if (!blocked) {
+                    if (cand != pos) {
+                        int picked = idx[cand];
+                        memmove(&idx[pos + 1], &idx[pos], (size_t)(cand - pos) * sizeof(int));
+                        idx[pos] = picked;
+                    }
+                    break;
+                }
+            }
+        }
+        start = end;
+    }
+}
+
+static int push_idx(int **arr, int *n, int *cap, int val) {
+    if (*n == *cap) {
+        int ncap = *cap ? *cap * 2 : 128;
+        int *tmp = realloc(*arr, (size_t)ncap * sizeof(int));
+        if (!tmp) return -1;
+        *arr = tmp;
+        *cap = ncap;
+    }
+    (*arr)[(*n)++] = val;
+    return 0;
+}
+
+static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
+                               int nactors, int cam_x, int cam_y) {
+    const sf_obl *obl = map->has_obl ? &map->obl : NULL;
+    int obl_count = obl ? obl->count : 0;
+    if (obl_count <= 0 && nactors <= 0) return;
+
+    int *objs_idx = NULL, nobjs = 0, cap_objs = 0;
+    int *shd_idx = NULL, nshd = 0, cap_shd = 0;
+
+    for (int i = 0; i < obl_count; i++) {
+        const sf_obj *o = &obl->objs[i];
+        if (o->slot < 0) continue;
+        int px, py;
+        sf_obl_world_to_pixel(o->x, o->y, &px, &py);
+
+        const sf_upd *u = sf_map_slot(map, o->slot);
+        if (u && o->pattern >= 0 && o->pattern < u->npatterns) {
+            const sf_pattern *pt = &u->patterns[o->pattern];
+            if (pt->rect[2] > 0 && pt->rect[3] > 0) {
+                int dy_h = sf_obl_height_offset(o->height);
+                int left = px + pt->rect[0], right = left + pt->rect[2];
+                int top = py - dy_h + pt->rect[1], bottom = top + pt->rect[3];
+                if (left < cam_x + dst->w && right > cam_x &&
+                    top < cam_y + dst->h && bottom > cam_y) {
+                    if (push_idx(&objs_idx, &nobjs, &cap_objs, i) < 0) goto cleanup;
+                }
+            }
+        }
+
+        if (o->flags & SF_OBJ_SHADOW) {
+            const sf_upd *su = sf_map_slot(map, o->slot + 1);
+            if (su && su->kind == SF_UPD_SHADOW && o->pattern >= 0 && o->pattern < su->npatterns) {
+                const sf_pattern *pt = &su->patterns[o->pattern];
+                if (pt->rect[2] > 0 && pt->rect[3] > 0) {
+                    int left = px + pt->rect[0], right = left + pt->rect[2];
+                    int top = py + pt->rect[1], bottom = top + pt->rect[3];
+                    if (left < cam_x + dst->w && right > cam_x &&
+                        top < cam_y + dst->h && bottom > cam_y) {
+                        if (push_idx(&shd_idx, &nshd, &cap_shd, i) < 0) goto cleanup;
+                    }
+                }
+            }
+        }
+    }
+
+    for (int k = 0; k < nactors; k++) {
+        const sf_actor *a = &actors[k];
+        if (!a->sprites) continue;
+        int px, py;
+        sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+        if (px < cam_x - 200 || px > cam_x + dst->w + 200 ||
+            py < cam_y - 200 || py > cam_y + dst->h + 200)
+            continue;
+        int id = -(k + 1);
+        if (push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
+        if (a->shadow && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
+    }
+
+    const sf_obj *obl_objs = obl ? obl->objs : NULL;
+    sort_obj_list(obl_objs, actors, shd_idx, nshd);
+    sort_obj_list(obl_objs, actors, objs_idx, nobjs);
+
+    int player_pos = nobjs, ppx = 0, ppy = 0;
+    for (int i = 0; i < nobjs; i++) {
+        if (objs_idx[i] < 0) {
+            const sf_actor *a = &actors[-objs_idx[i] - 1];
+            if (a->is_player) {
+                player_pos = i;
+                sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
+                break;
+            }
+        }
+    }
+
+    /* Four passes: underlay shadows, underlay objects, normal shadows, normal objects. */
+    for (int underlay = 1; underlay >= 0; underlay--) {
+        for (int i = 0; i < nshd; i++) {
+            int id = shd_idx[i];
+            if (id >= 0) {
+                const sf_obj *o = &obl->objs[id];
+                if ((obj_layer(o->flags) > 0) != underlay) continue;
+                int px, py;
+                sf_obl_world_to_pixel(o->x, o->y, &px, &py);
+                sf_draw_pattern(dst, sf_map_slot(map, o->slot + 1), o->pattern,
+                                px - cam_x, py - cam_y, 0);
+            } else if ((actors[-id - 1].floor != 0) == underlay) {
+                const sf_actor *a = &actors[-id - 1];
+                int px, py;
+                sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+                if (a->caf) {
+                    sf_draw_caf_frame_masked(dst, a->caf, a->sprites, a->shadow,
+                                             a->anim, a->dir, a->frame,
+                                             px - cam_x, py - cam_y, a->layer_mask, 1);
+                } else if (a->shadow) {
+                    sf_draw_pattern(dst, a->shadow, a->frame, px - cam_x, py - cam_y, 0);
+                }
+            }
+        }
+        for (int i = 0; i < nobjs; i++) {
+            int id = objs_idx[i];
+            if (id >= 0) {
+                const sf_obj *o = &obl->objs[id];
+                if ((obj_layer(o->flags) > 0) != underlay) continue;
+                int px, py;
+                sf_obl_world_to_pixel(o->x, o->y, &px, &py);
+                int dy_h = sf_obl_height_offset(o->height);
+                int alpha = o->trans;
+                if (!underlay && i > player_pos && !(o->flags & SF_OBJ_NOFADE)) {
+                    const sf_upd *u = sf_map_slot(map, o->slot);
+                    if (u && o->pattern >= 0 && o->pattern < u->npatterns) {
+                        const sf_pattern *pt = &u->patterns[o->pattern];
+                        int ol = px + pt->rect[0], orr = ol + pt->rect[2] - 1;
+                        int ot = py - dy_h + pt->rect[1], ob = ot + pt->rect[3] - 1;
+                        if (ol <= ppx + 25 && orr >= ppx - 25 && ot <= ppy && ob >= ppy - 60)
+                            alpha /= 2;
+                    }
+                }
+                sf_draw_pattern_tinted(dst, sf_map_slot(map, o->slot), o->pattern,
+                                       px - cam_x, py - dy_h - cam_y,
+                                       o->palette, alpha, o->tint);
+            } else if ((actors[-id - 1].floor != 0) == underlay) {
+                const sf_actor *a = &actors[-id - 1];
+                int px, py;
+                sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+                if (a->caf) {
+                    sf_draw_caf_frame_masked(dst, a->caf, a->sprites, a->shadow,
+                                             a->anim, a->dir, a->frame,
+                                             px - cam_x, py - cam_y, a->layer_mask, 0);
+                } else {
+                    sf_draw_pattern(dst, a->sprites, a->frame, px - cam_x, py - cam_y, -1);
+                }
+            }
+        }
+    }
+
+cleanup:
+    free(objs_idx);
+    free(shd_idx);
+}
+
+void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
+    draw_scene_objects(dst, map, NULL, 0, cam_x, cam_y);
+}
+
+void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
+                   int cam_x, int cam_y) {
+    sf_draw_ground(dst, map, cam_x, cam_y);
+    draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y);
 }

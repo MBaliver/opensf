@@ -1,0 +1,586 @@
+#include "pstat.h"
+
+#include <limits.h>
+#include <string.h>
+
+/* Table.Tbd tables used here. */
+enum {
+    TBL_SPEED_STEP = 4,         /* 8 rows: speed value / 32 -> step */
+    TBL_EXP = 13,               /* 100 rows: experience to leave level row+1 */
+    TBL_EXP_SHARE = 14,         /* 11 rows: tenths of the enemy's HP dealt -> percent */
+    TBL_MINE_POWER = 23,        /* 100 rows, by level */
+    TBL_SPELL_EXP = 27,         /* 22 x 20: uses to leave a spell level */
+    TBL_COMPANIONS = 60,
+    TBL_SPELL_POINTS = 100,     /* 100..103: points per level spent in each class */
+    TBL_SPELL_NEED = 104,       /* 104..107: points each spell asks for */
+    TBL_BERSERK = 201,          /* 13 x 30: percent per statistic, by spell level */
+    TBL_COMPANION = 800,        /* + companion: row 18 = kills to leave a level */
+    TBL_GROWTH = 900,           /* + 2 * class slot + (1 - sex) */
+    COMPANION_EXP_ROW = 18,
+    NCLASS_SLOTS = 4,
+    NCLASS_IDS = 17,
+};
+
+/* Rows of a growth table, in order, name the statistic they feed. */
+static const int GROWTH_STAT[13] = {
+    SF_PS_ATTACK_SPEED, SF_PS_WALK_SPEED, SF_PS_HP_MAX, SF_PS_MP_MAX, SF_PS_STRENGTH,
+    SF_PS_ATTACK, SF_PS_DEFENSE, SF_PS_M_ATTACK, SF_PS_M_DEFENSE,
+    SF_PS_HIT, SF_PS_EVASION, SF_PS_M_HIT, SF_PS_M_EVASION,
+};
+
+/* Rows 1..12 of the Berserker table. */
+static const int BERSERK_STAT[12] = {
+    SF_PS_ATTACK_SPEED, SF_PS_WALK_SPEED, SF_PS_HP_MAX, SF_PS_MP_MAX,
+    SF_PS_ATTACK, SF_PS_DEFENSE, SF_PS_M_ATTACK, SF_PS_M_DEFENSE,
+    SF_PS_HIT, SF_PS_EVASION, SF_PS_M_HIT, SF_PS_M_EVASION,
+};
+
+/* Where each entry of an item's base block lands. */
+static const int IBASE_STAT[SF_PSTAT_NBASE] = {
+    SF_PS_ATTACK, SF_PS_HIT, SF_PS_DEFENSE, SF_PS_EVASION,
+    SF_PS_M_ATTACK, SF_PS_M_HIT, SF_PS_M_DEFENSE, SF_PS_M_EVASION,
+    SF_PS_ATTACK_SPEED, SF_PS_WALK_SPEED,
+};
+
+/* Statistics the eight affinity percentages scale, in order. */
+static const int AFFINITY_STAT[SF_PSTAT_NAFFINITY] = {
+    SF_PS_ATTACK, SF_PS_DEFENSE, SF_PS_HIT, SF_PS_EVASION,
+    SF_PS_M_ATTACK, SF_PS_M_DEFENSE, SF_PS_M_HIT, SF_PS_M_EVASION,
+};
+
+/* Options that add straight onto a statistic. */
+static const struct { int opt, stat; } OPT_STAT[] = {
+    { SF_OPT_ATTACK, SF_PS_ATTACK },             { SF_OPT_DEFENSE, SF_PS_DEFENSE },
+    { SF_OPT_HIT, SF_PS_HIT },                   { SF_OPT_EVASION, SF_PS_EVASION },
+    { SF_OPT_M_ATTACK, SF_PS_M_ATTACK },         { SF_OPT_M_DEFENSE, SF_PS_M_DEFENSE },
+    { SF_OPT_M_HIT, SF_PS_M_HIT },               { SF_OPT_M_EVASION, SF_PS_M_EVASION },
+    { SF_OPT_ATTACK_SPEED, SF_PS_ATTACK_SPEED }, { SF_OPT_WALK_SPEED, SF_PS_WALK_SPEED },
+    { SF_OPT_HP_MAX, SF_PS_HP_MAX },             { SF_OPT_MP_MAX, SF_PS_MP_MAX },
+    { SF_OPT_STRENGTH, SF_PS_STRENGTH },         { SF_OPT_SPELL_LEVEL, SF_PS_SPELL_LEVEL_BONUS },
+    { SF_OPT_MINE_POWER, SF_PS_MINE_POWER },     { SF_OPT_MINE_MAX, SF_PS_MINE_MAX },
+    { SF_OPT_CAST_SPEED, SF_PS_CAST_SPEED },
+};
+
+static const sf_pstat_start_item START_ITEMS[] = {
+    { 0, 1, 0, SF_EQUIP_BODY, -1 },
+    { 1, 3, 0, 0, 0 }, { 1, 3, 10000000, 1, 0 },
+    { 1, 3, 0, 0, 1 }, { 1, 3, 10000000, 1, 1 },
+    { 1, 3, 0, 0, 2 }, { 1, 3, 10000000, 1, 2 },
+    { 1, 3, 0, 0, 3 }, { 1, 3, 10000000, 1, 3 },
+    { 2, 3, 0, 0, 0 }, { 2, 3, 10000000, 0, 1 },
+    { 2, 3, 0, 1, 0 }, { 2, 3, 10000000, 1, 1 },
+    { 2, 3, 0, 2, 0 }, { 2, 3, 10000000, 2, 1 },
+    { 2, 3, 0, 3, 0 }, { 2, 3, 10000000, 3, 1 },
+};
+
+/* --- small helpers ------------------------------------------------------- */
+
+static int32_t clamp32(int64_t v) {
+    if (v > INT32_MAX) return INT32_MAX;
+    if (v < INT32_MIN) return INT32_MIN;
+    return (int32_t)v;
+}
+
+static int32_t clampi(int32_t v, int32_t lo, int32_t hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+/* v plus pct percent of it, the percentage part truncated toward zero. */
+static int32_t add_pct(int32_t v, int32_t pct) {
+    return clamp32((int64_t)v + (int64_t)v * pct / 100);
+}
+
+static int32_t tbl(const sf_tbd *tbd, int no, int row, int col, int32_t fallback) {
+    const sf_tbd_table *t = tbd ? sf_tbd_find(tbd, no) : NULL;
+    return t ? sf_tbd_get_int(t, row, col, fallback) : fallback;
+}
+
+static uint64_t isqrt64(uint64_t v) {
+    uint64_t r = 0, bit = (uint64_t)1 << 62;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return r;
+}
+
+/* Slot of a class in the growth and spell-point tables, or -1. */
+static int class_slot(int cls) {
+    switch (cls) {
+    case SF_CLASS_NOVICE:  return 0;
+    case SF_CLASS_WARRIOR: return 1;
+    case SF_CLASS_WIZARD:  return 2;
+    case SF_CLASS_HUNTER:  return 3;
+    default:               return -1;
+    }
+}
+
+/* The class history is 100 bytes packed little-endian into stats 49..73. */
+static int history_get(const int32_t *stats, int i) {
+    uint32_t w = (uint32_t)stats[SF_PS_CLASS_HISTORY + i / 4];
+    return (int)(int8_t)(uint8_t)(w >> (8 * (i % 4)));
+}
+
+static void history_set(int32_t *stats, int i, int cls) {
+    uint32_t w = (uint32_t)stats[SF_PS_CLASS_HISTORY + i / 4];
+    int sh = 8 * (i % 4);
+    w = (w & ~((uint32_t)0xff << sh)) | ((uint32_t)(uint8_t)cls << sh);
+    stats[SF_PS_CLASS_HISTORY + i / 4] = (int32_t)w;
+}
+
+/* --- new character -------------------------------------------------------- */
+
+int sf_pstat_growth_table(int cls, int sex) {
+    int slot = class_slot(cls);
+    if (slot < 0) return -1;
+    return TBL_GROWTH + 2 * slot + (sex == 1 ? 0 : 1);
+}
+
+int sf_pstat_class_at(const sf_pstat *p, int level_index) {
+    if (level_index < 0 || level_index >= SF_PSTAT_LEVEL_MAX) return -1;
+    return history_get(p->stats, level_index);
+}
+
+int sf_pstat_new(sf_pstat *p, const sf_tbd *tbd, int sex) {
+    memset(p, 0, sizeof *p);
+    int32_t *s = p->stats;
+    s[SF_PS_SEX] = sex;
+    s[SF_PS_CLASS] = s[SF_PS_CLASS_OFFER] = SF_CLASS_NOVICE;
+    s[SF_PS_LEVEL] = 1;
+    for (int i = 0; i < SF_PSTAT_LEVEL_MAX; i++) history_set(s, i, SF_CLASS_NOVICE);
+    s[SF_PS_MINE_MAX] = 10;
+    s[SF_PS_CAST_SPEED] = 80;
+
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++) p->spell_level[i] = 1;
+    for (int i = 0; i < SF_PSTAT_NQUICK; i++) p->quick[i] = -1;
+    for (int i = 0; i < SF_PSTAT_NCOMPANIONS; i++) p->comp_level[i] = 1;
+    s[SF_PS_COMPANION] = 0;
+    s[SF_PS_COMPANION_LEVEL] = p->comp_level[0];
+    s[SF_PS_COMPANION_EXP] = p->comp_exp[0];
+    p->mines = SF_PSTAT_START_MINES;
+    p->scenario_id = 0;
+    p->spawn_id = 0;
+
+    const sf_tbd_table *t = tbd ? sf_tbd_find(tbd, sf_pstat_growth_table(SF_CLASS_NOVICE, sex)) : NULL;
+    if (!t) return -1;
+    for (int r = 0; r < 13; r++) s[GROWTH_STAT[r]] = sf_tbd_get_int(t, r, 0, 0);
+    s[SF_PS_HP] = s[SF_PS_HP_MAX];
+    s[SF_PS_MP] = s[SF_PS_MP_MAX];
+    return 0;
+}
+
+int sf_pstat_start_items(const sf_pstat_start_item **out) {
+    if (out) *out = START_ITEMS;
+    return (int)(sizeof START_ITEMS / sizeof START_ITEMS[0]);
+}
+
+/* --- experience and levels ------------------------------------------------ */
+
+int32_t sf_pstat_exp_needed(const sf_tbd *tbd, int level) {
+    if (level < 1 || level >= SF_PSTAT_LEVEL_MAX) return 0;
+    return tbl(tbd, TBL_EXP, level - 1, 0, 0);
+}
+
+int32_t sf_pstat_kill_exp(const sf_tbd *tbd, int32_t enemy_exp, int32_t damage, int32_t hp_max) {
+    if (damage == 0 || hp_max == 0) return 0;
+    int64_t tenths = (int64_t)damage * 10 / hp_max;
+    if (tenths < 0) tenths = 0;
+    if (tenths > 10) tenths = 10;
+    int32_t pct = tbl(tbd, TBL_EXP_SHARE, (int)tenths, 0, 0);
+    return clamp32((int64_t)pct * enemy_exp / 100);
+}
+
+void sf_pstat_count_kill(sf_pstat *p, int weapon_subtype, int by_spell) {
+    int32_t *s = p->stats;
+    s[SF_PS_KILLS]++;
+    if (by_spell || weapon_subtype == 8 || weapon_subtype == 9)
+        s[SF_PS_KILLS_MAGIC]++;
+    else if (weapon_subtype >= 0 && weapon_subtype < 8)
+        s[SF_PS_KILLS_WEAPON + weapon_subtype]++;
+}
+
+/* The first spell not yet known whose point requirement the current class
+ * meets is learned; at most one per level. */
+static int learn_spell(sf_pstat *p, const sf_tbd *tbd, int cls, const int32_t points[NCLASS_SLOTS]) {
+    int slot = class_slot(cls);
+    if (slot < 0) return -1;
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++) {
+        if (p->spell_flags[i] & 1) continue;
+        if (tbl(tbd, TBL_SPELL_NEED + slot, i, 0, INT32_MAX) > points[slot]) continue;
+        p->spell_flags[i] |= 3;
+        p->spell_level[i] = 1;
+        for (int q = 0; q < SF_PSTAT_NQUICK; q++)
+            if (p->quick[q] == -1) { p->quick[q] = i; break; }
+        return i;
+    }
+    return -1;
+}
+
+/* Which class the kills since the last level-up qualify for. */
+static int offered_class(const int32_t *s, int cls) {
+    int32_t total = s[SF_PS_KILLS];
+    int32_t pct[9];
+    for (int i = 0; i < 9; i++)
+        pct[i] = total ? clamp32((int64_t)s[SF_PS_KILLS_WEAPON + i] * 100 / total) : 0;
+
+    if (cls != SF_CLASS_WIZARD && pct[8] >= 20) return SF_CLASS_WIZARD;
+    if (cls != SF_CLASS_HUNTER && pct[5] >= 30) return SF_CLASS_HUNTER;
+    if (cls != SF_CLASS_WARRIOR && (int64_t)pct[0] + pct[1] + pct[3] >= 50) return SF_CLASS_WARRIOR;
+    return cls;
+}
+
+int sf_pstat_level_up(sf_pstat *p, const sf_tbd *tbd, sf_pstat_levelup *out) {
+    sf_pstat_levelup info;
+    memset(&info, 0, sizeof info);
+    info.learned_spell = -1;
+    int32_t *s = p->stats;
+    int cls = s[SF_PS_CLASS];
+    int level = s[SF_PS_LEVEL];
+    if (level < 1 || level >= SF_PSTAT_LEVEL_MAX) {
+        if (out) *out = info;
+        return 0;
+    }
+
+    /* The class held while the old level was played goes into the history,
+     * then the levels spent in each class are counted (entry 0 included). */
+    history_set(s, level, cls);
+    level++;
+    s[SF_PS_LEVEL] = level;
+    int count[NCLASS_IDS] = {0};
+    for (int i = 0; i < level; i++) {
+        int h = history_get(s, i);
+        if (h >= 0 && h < NCLASS_IDS) count[h]++;
+    }
+
+    /* Growth: one column per level spent in the class. */
+    int slot = class_slot(cls);
+    const sf_tbd_table *g = (tbd && slot >= 0) ? sf_tbd_find(tbd, sf_pstat_growth_table(cls, s[SF_PS_SEX])) : NULL;
+    if (g) {
+        for (int r = 0; r < 13; r++) {
+            info.gain[r] = sf_tbd_get_int(g, r, count[cls] - 1, 0);
+            s[GROWTH_STAT[r]] = clamp32((int64_t)s[GROWTH_STAT[r]] + info.gain[r]);
+        }
+    }
+
+    /* Spell points: every level spent in a class is worth points in each of
+     * the four spell lists. */
+    int32_t points[NCLASS_SLOTS] = {0};
+    for (int c = 0; c < NCLASS_IDS; c++) {
+        int cs = class_slot(c);
+        if (cs < 0) continue;
+        for (int k = 0; k < NCLASS_SLOTS; k++)
+            points[k] = clamp32((int64_t)points[k] + (int64_t)tbl(tbd, TBL_SPELL_POINTS + k, cs, 0, 0) * count[c]);
+    }
+    info.learned_spell = learn_spell(p, tbd, cls, points);
+
+    if (level >= 5) {
+        s[SF_PS_CLASS_OFFER] = offered_class(s, cls);
+        if (level == 5) {
+            s[SF_PS_CLASS_OFFER] = SF_CLASS_WARRIOR;
+            s[SF_PS_CLASS] = SF_CLASS_WARRIOR;
+            info.class_changed = 1;
+        }
+    }
+    for (int i = SF_PS_KILLS; i <= SF_PS_KILLS_MAGIC; i++) s[i] = 0;
+
+    info.leveled = 1;
+    info.new_level = level;
+    if (out) *out = info;
+    return 1;
+}
+
+int sf_pstat_add_exp(sf_pstat *p, const sf_tbd *tbd, int32_t amount, sf_pstat_levelup *out) {
+    int32_t *s = p->stats;
+    if (out) { memset(out, 0, sizeof *out); out->learned_spell = -1; }
+    if (s[SF_PS_LEVEL] >= SF_PSTAT_LEVEL_MAX) return 0;
+    s[SF_PS_EXP] = clamp32((int64_t)s[SF_PS_EXP] + amount);
+    /* The engine compares unsigned and drops any surplus on level-up. */
+    uint32_t need = (uint32_t)tbl(tbd, TBL_EXP, s[SF_PS_LEVEL] - 1, 0, INT32_MAX);
+    if ((uint32_t)s[SF_PS_EXP] < need) return 0;
+    if (!sf_pstat_level_up(p, tbd, out)) return 0;
+    s[SF_PS_EXP] = 0;
+    return 1;
+}
+
+int sf_pstat_accept_class(sf_pstat *p) {
+    if (p->stats[SF_PS_CLASS] == p->stats[SF_PS_CLASS_OFFER]) return 0;
+    p->stats[SF_PS_CLASS] = p->stats[SF_PS_CLASS_OFFER];
+    return 1;
+}
+
+/* --- spells and companions ------------------------------------------------ */
+
+int sf_pstat_spell_use(sf_pstat *p, const sf_tbd *tbd, int spell) {
+    if (spell < 0 || spell >= SF_PSTAT_NSPELLS) return 0;
+    if (!(p->spell_flags[spell] & 1)) return 0;
+    int level = p->spell_level[spell];
+    if (level < 1 || level >= SF_PSTAT_SPELL_LEVEL_MAX) return 0;
+    p->spell_exp[spell]++;
+    int32_t need = tbl(tbd, TBL_SPELL_EXP, spell, level - 1, INT32_MAX);
+    if (need > p->spell_exp[spell]) return 0;
+    p->spell_exp[spell] -= need;
+    p->spell_level[spell] = level + 1;
+    return 1;
+}
+
+int sf_pstat_companion_cap(int level) {
+    int cap = level / 3 + 2;
+    return cap > SF_PSTAT_COMPANION_LEVEL_MAX ? SF_PSTAT_COMPANION_LEVEL_MAX : cap;
+}
+
+int sf_pstat_companion_kill(sf_pstat *p, const sf_tbd *tbd) {
+    int32_t *s = p->stats;
+    int cap = sf_pstat_companion_cap(s[SF_PS_LEVEL]);
+    int table = TBL_COMPANION + s[SF_PS_COMPANION];
+    int gained = 0;
+
+    if (s[SF_PS_COMPANION_LEVEL] < cap) s[SF_PS_COMPANION_EXP]++;
+    else s[SF_PS_COMPANION_EXP] = 0;
+
+    for (;;) {
+        int32_t need = tbl(tbd, table, COMPANION_EXP_ROW, s[SF_PS_COMPANION_LEVEL] - 1, INT32_MAX);
+        if (need > s[SF_PS_COMPANION_EXP]) break;
+        if (s[SF_PS_COMPANION_LEVEL] >= cap) { s[SF_PS_COMPANION_EXP] = 0; break; }
+        s[SF_PS_COMPANION_EXP] -= need;
+        s[SF_PS_COMPANION_LEVEL]++;
+        gained++;
+    }
+    if (s[SF_PS_COMPANION_LEVEL] == cap) s[SF_PS_COMPANION_EXP] = 0;
+
+    int c = s[SF_PS_COMPANION];
+    if (c >= 0 && c < SF_PSTAT_NCOMPANIONS) {
+        p->comp_level[c] = s[SF_PS_COMPANION_LEVEL];
+        p->comp_exp[c] = s[SF_PS_COMPANION_EXP];
+    }
+    return gained;
+}
+
+void sf_pstat_set_companion(sf_pstat *p, int companion) {
+    int32_t *s = p->stats;
+    if (companion < 0 || companion >= SF_PSTAT_NCOMPANIONS) return;
+    int cur = s[SF_PS_COMPANION];
+    if (cur >= 0 && cur < SF_PSTAT_NCOMPANIONS) {
+        p->comp_level[cur] = s[SF_PS_COMPANION_LEVEL];
+        p->comp_exp[cur] = s[SF_PS_COMPANION_EXP];
+    }
+    s[SF_PS_COMPANION] = companion;
+    s[SF_PS_COMPANION_LEVEL] = p->comp_level[companion];
+    s[SF_PS_COMPANION_EXP] = p->comp_exp[companion];
+    s[SF_PS_COMPANION_DOWN] = 0;
+}
+
+/* --- items ---------------------------------------------------------------- */
+
+static int32_t le32(const uint8_t *q) {
+    return (int32_t)((uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24);
+}
+
+int sf_pstat_item_from_raw(sf_pstat_item *out, int cat, const int32_t *common,
+                           const int32_t *tail, int ntail,
+                           const uint8_t *inst, int inst_len) {
+    /* i32 offsets inside the record tail, per category. */
+    enum {
+        W_NTAIL = 176, W_TWO_HANDED = 26, W_AFF_BASE = 27, W_OPTS = 35,
+        A_NTAIL = 166, A_AFF_BASE = 17, A_OPTS = 25,
+        C_NTAIL = 143,
+        GEAR_INST = 200, ACC_INST = 192,
+    };
+    memset(out, 0, sizeof *out);
+    if (!common || (cat != 0 && cat != 1 && cat != 2)) return -1;
+    if ((cat == 0 && ntail != W_NTAIL) || (cat == 1 && ntail != A_NTAIL) || (cat == 2 && ntail != C_NTAIL))
+        return -1;
+    if (!tail) return -1;
+    int want = cat == 2 ? ACC_INST : GEAR_INST;
+    if (inst && inst_len < want) return -1;
+
+    out->present = 1;
+    out->cat = cat;
+    out->subtype = common[0];
+    out->inv_w = common[7];
+    out->weight = common[9];
+    out->identified = 1;
+    if (cat != 2) {
+        out->durability_max = tail[0];
+        out->durability = tail[0];
+        for (int i = 0; i < SF_PSTAT_NBASE; i++) out->base[i] = tail[1 + i];
+        const int32_t *ab = tail + (cat == 0 ? W_AFF_BASE : A_AFF_BASE);
+        for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) out->affinity_base[i] = ab[i];
+        if (cat == 0) out->two_handed = tail[W_TWO_HANDED];
+    }
+    if (inst) {
+        for (int i = 0; i < SF_PSTAT_NOPTS; i++) out->opt[i] = le32(inst + 4 * i);
+        for (int i = 0; i < SF_PSTAT_NAFFINITY; i++)
+            out->affinity[i] = le32(inst + 4 * (SF_PSTAT_NOPTS + i));
+        if (cat != 2) {
+            out->durability = le32(inst + 4 * 47);
+            if (out->durability > out->durability_max) out->durability = out->durability_max;
+            out->identified = le32(inst + 4 * 48);
+        } else {
+            out->identified = le32(inst + 4 * 47);
+        }
+    }
+    /* One option is a property of the item type, whatever the instance says. */
+    int opts = cat == 0 ? W_OPTS : cat == 1 ? A_OPTS : 2;
+    out->opt[SF_OPT_FIXED] = tail[opts + 3 * SF_OPT_FIXED];
+    return 0;
+}
+
+int sf_pstat_two_handed(const sf_pstat_item *weapon) {
+    if (!weapon || !weapon->present) return 0;
+    if (weapon->subtype == 1 || weapon->subtype == 3) return 1;
+    return weapon->two_handed != 0;
+}
+
+/* 1 if the slot's item takes part at all (the spare set never does, and a
+ * shield is ignored while a two-handed weapon is held). */
+static int slot_counts(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int slot) {
+    if (slot >= SF_EQUIP_ALT_WEAPON || !equip[slot].present) return 0;
+    if (slot == SF_EQUIP_SHIELD && sf_pstat_two_handed(&equip[SF_EQUIP_WEAPON])) return 0;
+    return 1;
+}
+
+/* --- effective statistics --------------------------------------------------- */
+
+void sf_pstat_bag_affinity(int32_t sum[SF_PSTAT_NAFFINITY], const sf_pstat_item *it) {
+    if (!it || !it->present || it->cat != 2 || !it->identified || it->inv_w == 1) return;
+    for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) sum[i] = clamp32((int64_t)sum[i] + it->affinity[i]);
+}
+
+void sf_pstat_affinity(int32_t out[SF_PSTAT_NAFFINITY], const int32_t stats[SF_PSTAT_NSTATS],
+                       const sf_pstat_item equip[SF_PSTAT_NEQUIP], const sf_pstat_mods *mods) {
+    /* Eight poles on a circle of radius 20000; the closer the character's
+     * alignment point is to a pole, the larger that pole's percentage. */
+    static const int32_t POLE[SF_PSTAT_NAFFINITY][2] = {
+        { 0, 20000 }, { 0, -20000 }, { -20000, 0 }, { 20000, 0 },
+        { 14140, -14140 }, { -14140, 14140 }, { -14140, -14140 }, { 14140, 14140 },
+    };
+    for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) {
+        int64_t dx = (int64_t)POLE[i][0] - stats[SF_PS_ALIGN_X];
+        int64_t dy = (int64_t)POLE[i][1] - stats[SF_PS_ALIGN_Y];
+        int64_t dist = (int64_t)isqrt64((uint64_t)(dx * dx) + (uint64_t)(dy * dy));
+        int64_t v = (20000 - dist) / 2000;
+
+        for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+            if (!slot_counts(equip, slot)) continue;
+            const sf_pstat_item *it = &equip[slot];
+            v += it->affinity[i];
+            if (it->cat != 2) v += it->affinity_base[i];
+        }
+        if (mods) v += mods->bag_affinity[i];
+        out[i] = clampi(clamp32(v), -10, 10);
+    }
+}
+
+static void clamp_block(int32_t *e) {
+    static const int AT_LEAST_1[] = {
+        SF_PS_ATTACK, SF_PS_DEFENSE, SF_PS_HIT, SF_PS_EVASION,
+        SF_PS_M_ATTACK, SF_PS_M_DEFENSE, SF_PS_M_HIT, SF_PS_M_EVASION,
+        SF_PS_HP_MAX, SF_PS_MP_MAX,
+    };
+    for (unsigned i = 0; i < sizeof AT_LEAST_1 / sizeof AT_LEAST_1[0]; i++)
+        if (e[AT_LEAST_1[i]] < 1) e[AT_LEAST_1[i]] = 1;
+    e[SF_PS_ATTACK_SPEED] = clampi(e[SF_PS_ATTACK_SPEED], 0, 255);
+    e[SF_PS_WALK_SPEED] = clampi(e[SF_PS_WALK_SPEED], 0, 255);
+}
+
+void sf_pstat_derive(int32_t eff[SF_PSTAT_NSTATS], const int32_t base[SF_PSTAT_NSTATS],
+                     const sf_pstat_item equip[SF_PSTAT_NEQUIP], const sf_pstat_mods *mods,
+                     const sf_tbd *tbd) {
+    int32_t hp = eff[SF_PS_HP], mp = eff[SF_PS_MP];
+    int32_t e[SF_PSTAT_NSTATS];
+    memcpy(e, base, sizeof e);
+
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        const sf_pstat_item *it = &equip[slot];
+        if (it->cat != 2) {
+            if (it->durability == 0) continue;          /* broken: no base, no options */
+            for (int i = 0; i < SF_PSTAT_NBASE; i++)
+                e[IBASE_STAT[i]] = clamp32((int64_t)e[IBASE_STAT[i]] + it->base[i]);
+        }
+        for (unsigned i = 0; i < sizeof OPT_STAT / sizeof OPT_STAT[0]; i++)
+            e[OPT_STAT[i].stat] = clamp32((int64_t)e[OPT_STAT[i].stat] + it->opt[OPT_STAT[i].opt]);
+    }
+
+    int32_t aff[SF_PSTAT_NAFFINITY];
+    sf_pstat_affinity(aff, e, equip, mods);
+    for (int i = 0; i < SF_PSTAT_NAFFINITY; i++)
+        e[AFFINITY_STAT[i]] = add_pct(e[AFFINITY_STAT[i]], aff[i]);
+    /* A pair of affinities both at the +10 ceiling lifts a fifth statistic. */
+    if (aff[0] == 10 && aff[1] == 10) e[SF_PS_HP_MAX] = add_pct(e[SF_PS_HP_MAX], 10);
+    if (aff[2] == 10 && aff[3] == 10) e[SF_PS_ATTACK_SPEED] = add_pct(e[SF_PS_ATTACK_SPEED], 10);
+    if (aff[4] == 10 && aff[5] == 10) e[SF_PS_MP_MAX] = add_pct(e[SF_PS_MP_MAX], 10);
+    if (aff[6] == 10 && aff[7] == 10) e[SF_PS_CAST_SPEED] = add_pct(e[SF_PS_CAST_SPEED], 10);
+
+    clamp_block(e);
+    if (e[SF_PS_STRENGTH] < 0) e[SF_PS_STRENGTH] = 0;
+    if (e[SF_PS_MINE_MAX] < 1) e[SF_PS_MINE_MAX] = 1;
+    e[SF_PS_CAST_SPEED] = clampi(e[SF_PS_CAST_SPEED], 0, 255);
+
+    if (mods && mods->berserk_level > 0) {
+        const sf_tbd_table *t = tbd ? sf_tbd_find(tbd, TBL_BERSERK) : NULL;
+        if (t) {
+            for (int r = 0; r < 12; r++) {
+                int32_t pct = sf_tbd_get_int(t, r + 1, mods->berserk_level - 1, 0);
+                e[BERSERK_STAT[r]] = add_pct(e[BERSERK_STAT[r]], pct);
+            }
+            clamp_block(e);
+        }
+    }
+
+    e[SF_PS_HP] = hp < e[SF_PS_HP_MAX] ? hp : e[SF_PS_HP_MAX];
+    e[SF_PS_MP] = mp < e[SF_PS_MP_MAX] ? mp : e[SF_PS_MP_MAX];
+    memcpy(eff, e, sizeof e);
+}
+
+void sf_pstat_refill(int32_t eff[SF_PSTAT_NSTATS]) {
+    eff[SF_PS_HP] = eff[SF_PS_HP_MAX];
+    eff[SF_PS_MP] = eff[SF_PS_MP_MAX];
+}
+
+int32_t sf_pstat_equip_weight(const sf_pstat_item equip[SF_PSTAT_NEQUIP]) {
+    int64_t w = 0;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++)
+        if (slot_counts(equip, slot)) w += equip[slot].weight;
+    return clamp32(w);
+}
+
+static int overloaded(const int32_t *eff, const sf_pstat_item *equip) {
+    return eff[SF_PS_STRENGTH] < sf_pstat_equip_weight(equip);
+}
+
+int sf_pstat_walk_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item equip[SF_PSTAT_NEQUIP]) {
+    if (overloaded(eff, equip)) return 0;
+    return clampi(clamp32(((int64_t)eff[SF_PS_WALK_SPEED] + 32) / 32), 0, 9);
+}
+
+/* Attack and cast speed go through a table: value / 32 picks the row. */
+static int table_step(int32_t v, const sf_tbd *tbd) {
+    if (v > 255) v = 255;
+    return clampi(clamp32((int64_t)tbl(tbd, TBL_SPEED_STEP, v / 32, 0, 0) + 1), 0, 9);
+}
+
+int sf_pstat_attack_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item equip[SF_PSTAT_NEQUIP],
+                         const sf_tbd *tbd) {
+    return overloaded(eff, equip) ? 0 : table_step(eff[SF_PS_ATTACK_SPEED], tbd);
+}
+
+int sf_pstat_cast_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item equip[SF_PSTAT_NEQUIP],
+                       const sf_tbd *tbd) {
+    return overloaded(eff, equip) ? 0 : table_step(eff[SF_PS_CAST_SPEED], tbd);
+}
+
+int sf_pstat_spell_cast_level(const int32_t eff[SF_PSTAT_NSTATS], int spell_level, int boosted) {
+    int64_t lv = spell_level;
+    if (boosted) lv += 2;
+    lv = lv < 1 ? 1 : lv > SF_PSTAT_SPELL_LEVEL_MAX ? SF_PSTAT_SPELL_LEVEL_MAX : lv;
+    lv += eff[SF_PS_SPELL_LEVEL_BONUS];
+    return (int)(lv < 1 ? 1 : lv > 30 ? 30 : lv);
+}
+
+int32_t sf_pstat_mine_power(const int32_t eff[SF_PSTAT_NSTATS], const sf_tbd *tbd) {
+    int64_t v = (int64_t)tbl(tbd, TBL_MINE_POWER, eff[SF_PS_LEVEL] - 1, 0, 0) + eff[SF_PS_MINE_POWER];
+    return v < 1 ? 1 : clamp32(v);
+}

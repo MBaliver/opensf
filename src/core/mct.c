@@ -1,0 +1,195 @@
+#include "mct.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "fs.h"
+#include "rd.h"
+
+static void copy_cstr(char *dst, size_t dst_sz, const uint8_t *src, size_t max_src) {
+    size_t n = 0;
+    while (n + 1 < dst_sz && n < max_src && src[n]) {
+        dst[n] = (char)src[n];
+        n++;
+    }
+    dst[n] = 0;
+}
+
+static void extract_map_name(char *dst, size_t dst_sz, const char *path) {
+    const char *base = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '\\' || *p == '/') base = p + 1;
+    size_t len = strlen(base);
+    if (len >= 4 && (base[len - 4] == '.')) len -= 4;
+    if (len >= dst_sz) len = dst_sz - 1;
+    memcpy(dst, base, len);
+    dst[len] = 0;
+}
+
+static int read_id_list(sf_rd *r, int *out_n, int32_t **out_ids) {
+    int32_t n = sf_rd_i32(r);
+    if (r->err || n < 0 || n > 10000) return -1;
+    int32_t *ids = n ? malloc((size_t)n * sizeof *ids) : NULL;
+    if (n && !ids) return -1;
+    for (int32_t i = 0; i < n; i++) ids[i] = sf_rd_i32(r);
+    if (r->err) { free(ids); return -1; }
+    *out_n = (int)n;
+    *out_ids = ids;
+    return 0;
+}
+
+static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *tail_out) {
+    c->id = sf_rd_i32(r);
+    c->char_id = sf_rd_i32(r);
+    int32_t nlen = sf_rd_i32(r);
+    if (r->err || nlen < 0 || nlen > 1024) return -1;
+    const uint8_t *nm = sf_rd_take(r, nlen);
+    if (!nm) return -1;
+    copy_cstr(c->name, sizeof c->name, nm, (size_t)nlen);
+    if (nlen > 0 && !sf_rd_take(r, 4)) return -1; /* RGBA label color */
+
+    (void)sf_rd_i32(r); /* label_y */
+    c->x = sf_rd_i32(r);
+    c->y = sf_rd_i32(r);
+    for (int k = 0; k < 4; k++) c->rect[k] = sf_rd_i32(r);
+    c->dir = sf_rd_i32(r);
+    for (int k = 0; k < 4; k++) (void)sf_rd_i32(r);
+    int32_t has_layers = sf_rd_i32(r);
+    if (r->err) return -1;
+    if (has_layers) {
+        int32_t nl = sf_rd_i32(r);
+        if (r->err || nl < 0 || nl > 1024 || !sf_rd_take(r, (long)nl * 10)) return -1;
+    }
+    const uint8_t *t = sf_rd_take(r, extra_tail);
+    if (!t) return -1;
+    if (tail_out) memcpy(tail_out, t, (size_t)extra_tail);
+    return 0;
+}
+
+int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
+    sf_rd r;
+    memset(m, 0, sizeof *m);
+    sf_rd_init(&r, data, len);
+
+    const uint8_t *magic = sf_rd_take(&r, 16);
+    if (!magic || memcmp(magic, "MCED DATA v0000", 15) != 0) return -1;
+
+    if (!sf_rd_take(&r, 260)) return -1; /* aid_path */
+    const uint8_t *mp = sf_rd_take(&r, 260);
+    if (!mp) return -1;
+    char map_raw[260];
+    copy_cstr(map_raw, sizeof map_raw, mp, 260);
+    extract_map_name(m->map_name, sizeof m->map_name, map_raw);
+
+    m->parent_id = sf_rd_i32(&r);
+    (void)sf_rd_i32(&r);
+    m->bgm_id = sf_rd_i32(&r);
+
+    const uint8_t *area = sf_rd_take(&r, 256);
+    if (!area || r.err) return -1;
+    copy_cstr(m->area_name, sizeof m->area_name, area, 256);
+
+    if (read_id_list(&r, &m->nobj_ids, &m->obj_ids) < 0 ||
+        read_id_list(&r, &m->nnpc_ids, &m->npc_ids) < 0 ||
+        read_id_list(&r, &m->nenemy_ids, &m->enemy_ids) < 0)
+        goto fail;
+
+    int32_t nobjs = sf_rd_i32(&r);
+    if (r.err || nobjs < 0 || nobjs > 10000) goto fail;
+    m->objs = calloc((size_t)nobjs + 1, sizeof *m->objs);
+    if (!m->objs) goto fail;
+    m->nobjs = (int)nobjs;
+    for (int32_t i = 0; i < nobjs; i++) {
+        sf_mct_obj *o = &m->objs[i];
+        o->id = sf_rd_i32(&r);
+        o->model_id = sf_rd_i32(&r);
+        int32_t nlen = sf_rd_i32(&r);
+        if (r.err || nlen < 0 || nlen > 1024) goto fail;
+        const uint8_t *nm = sf_rd_take(&r, nlen);
+        if (!nm) goto fail;
+        copy_cstr(o->name, sizeof o->name, nm, (size_t)nlen);
+        if (nlen > 0 && !sf_rd_take(&r, 4)) goto fail;
+        (void)sf_rd_i32(&r); /* label_y */
+        o->x = sf_rd_i32(&r);
+        o->y = sf_rd_i32(&r);
+        for (int k = 0; k < 4; k++) o->rect[k] = sf_rd_i32(&r);
+        int32_t rest[11];
+        for (int k = 0; k < 11; k++) rest[k] = sf_rd_i32(&r);
+        memcpy(o->raw, rest, sizeof o->raw);
+        o->visible = rest[2];
+        o->meaning = rest[3];
+        o->solid = rest[4];
+        o->use_pattern = rest[7];
+        o->pattern_id = rest[8];
+        o->anim_id = rest[9];
+        o->hidden = rest[10];
+        o->light = rest[6];
+        o->height = sf_rd_i32(&r);
+        o->partner_use = sf_rd_i32(&r);
+        o->linked_enemy = sf_rd_i32(&r);
+        o->blend = sf_rd_i32(&r);
+        o->opacity = sf_rd_i32(&r);
+        if (!sf_rd_take(&r, 16) || r.err) goto fail;
+    }
+
+    int32_t nnpcs = sf_rd_i32(&r);
+    if (r.err || nnpcs < 0 || nnpcs > 10000) goto fail;
+    m->npcs = calloc((size_t)nnpcs + 1, sizeof *m->npcs);
+    if (!m->npcs) goto fail;
+    m->nnpcs = (int)nnpcs;
+    for (int32_t i = 0; i < nnpcs; i++)
+        if (read_char_entry(&r, &m->npcs[i], 48, NULL) < 0) goto fail;
+
+    int32_t nenemies = sf_rd_i32(&r);
+    if (r.err || nenemies < 0 || nenemies > 10000) goto fail;
+    m->enemies = calloc((size_t)nenemies + 1, sizeof *m->enemies);
+    m->enemy_tails = calloc((size_t)nenemies + 1, sizeof *m->enemy_tails);
+    if (!m->enemies || !m->enemy_tails) goto fail;
+    m->nenemies = (int)nenemies;
+    for (int32_t i = 0; i < nenemies; i++)
+        if (read_char_entry(&r, &m->enemies[i], 320, m->enemy_tails[i]) < 0) goto fail;
+
+    int32_t n_extra = sf_rd_i32(&r);
+    if (r.err || n_extra != 0) goto fail;
+
+    int32_t nspawns = sf_rd_i32(&r);
+    if (r.err || nspawns < 0 || nspawns > 10000) goto fail;
+    m->spawns = calloc((size_t)nspawns + 1, sizeof *m->spawns);
+    if (!m->spawns) goto fail;
+    m->nspawns = (int)nspawns;
+    for (int32_t i = 0; i < nspawns; i++) {
+        m->spawns[i].id = sf_rd_i32(&r);
+        m->spawns[i].x = sf_rd_i32(&r);
+        m->spawns[i].y = sf_rd_i32(&r);
+        m->spawns[i].dir = sf_rd_i32(&r);
+    }
+
+    for (int k = 0; k < 3; k++) m->tail[k] = sf_rd_i32(&r);
+    if (r.err) goto fail;
+    return (int)r.pos;
+
+fail:
+    sf_mct_free(m);
+    return -1;
+}
+
+int sf_mct_load(sf_mct *m, const char *path) {
+    long len;
+    uint8_t *data = sf_read_file(path, &len);
+    if (!data) return -1;
+    int rc = sf_mct_parse(m, data, len);
+    free(data);
+    return rc < 0 ? -1 : 0;
+}
+
+void sf_mct_free(sf_mct *m) {
+    free(m->obj_ids);
+    free(m->npc_ids);
+    free(m->enemy_ids);
+    free(m->enemy_tails);
+    free(m->objs);
+    free(m->npcs);
+    free(m->enemies);
+    free(m->spawns);
+    memset(m, 0, sizeof *m);
+}

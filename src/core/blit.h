@@ -23,6 +23,11 @@ void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                            int palette, int alpha);
 
+/* Same, with per-channel RGB strength `tint` per mille (NULL or
+ * {1000,1000,1000} = unchanged). */
+void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                            int palette, int alpha, const int16_t tint[3]);
+
 /* Cell status bits seen in .Caf files. */
 enum {
     SF_CELL_SHADOW = 8,   /* object indexes the shadow file */
@@ -35,12 +40,39 @@ int sf_caf_chart_length(const sf_caf_chart *chart);
 
 /* Draws frame `frame` of animation `anim`, facing chart `dir`, anchored at
  * (ax, ay). `shadow` may be NULL. Shadow layers go first, then the others in
- * ascending priority. */
+ * descending priority. */
 void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                        const sf_upd *shadow, int anim, int dir, int frame, int ax, int ay);
+
+/* Same, with layer bitmask (`layer_mask == 0` draws all layers; bit `l` enables
+ * layer `l`) and pass selection (`shadow_pass`: 1 = shadows only, 0 = sprites
+ * only, -1 = both). */
+void sf_draw_caf_frame_masked(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass);
+
+typedef struct {
+    int32_t x, y;          /* world position */
+    int32_t rect[4];       /* world sort rect relative to (x, y) */
+    const sf_caf *caf;     /* NULL = draw static pattern `frame` from sprites/shadow */
+    const sf_upd *sprites;
+    const sf_upd *shadow;
+    int anim, dir, frame;
+    uint32_t layer_mask;   /* 0 = all layers */
+    int is_player;         /* if non-zero, occluding map objects fade to 50% */
+    int floor;             /* if non-zero, drawn with the floor layer, under everything else */
+} sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
  * surface's top-left. */
 void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
+
+/* Draws the map's placed objects (.Obl) and their shadows into `dst` with
+ * map pixel (cam_x, cam_y) at the surface's top-left. */
+void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
+
+/* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. */
+void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
+                   int cam_x, int cam_y);
 
 #endif

@@ -1,7 +1,8 @@
 # ShadowFlare data formats
 
-Notes from reading the original engine (`RK_FUNCTION.dll`, `RKC_UPDIB.dll`)
-and checking against the shipped files. All integers are little-endian.
+Notes from reading the original engine (`RK_FUNCTION.dll`, `RKC_UPDIB.dll`,
+`RKC_RPGSCRN.dll`) and checking against the shipped files. All integers are
+little-endian.
 Status: **confirmed** = parsed and rendered correctly across every shipped file;
 **guess** = plausible but unverified.
 
@@ -108,7 +109,7 @@ Cell status bits:
 * Frame timing is not in the file; the engine's tick rate is still to find.
 * Facing order of the 8 charts is still to pin down against the original.
 
-## Maps (confirmed for `.Map`, `.Lst`, `.Gnd`)
+## Maps (confirmed for `.Map`, `.Lst`, `.Gnd`, `.Obl`)
 
 A map is named by its base name (`3rd_1-1`). All 165 shipped maps load.
 
@@ -121,9 +122,10 @@ i32           unknown (0x4080 in 3rd_1-1)
 ```
 
 Each layer lives in `Map/<Layer>/<name>.<ext>`:
-`Pattern/.Lst`, `Object/.Obl`, `Animation/.Anm`, `Ground/.Gnd`.
-File names inside the data do not match the files' case; look them up
-case-insensitively.
+`Pattern/.Lst`, `Object/.Obl`, `Animation/.Anm` (unused: `Map/Animation/` is
+empty in the shipped game and `RKC_RPGSCRN::ReadMapFile` skips layer 2),
+`Ground/.Gnd`. File names inside the data do not match the files' case; look
+them up case-insensitively.
 
 ### `Map/Pattern/<name>.Lst`
 
@@ -171,7 +173,769 @@ islands (guess: blocked), 3 on lakes (guess: water), and one cell with
 Known data quirk: 15 chips of `4th_d03` point at slot 1023, which does not
 exist; they are left undrawn.
 
+### `Map/Object/<name>.Obl`
+
+Placed static map objects (trees, rocks, walls, bridges, and invisible
+collision blockers). All 165 shipped `.Obl` files (229,900 objects total) are
+version 1 and parse to the last byte.
+
+```
+char[16] "RPGSCRN_OBJv001\x1a"     (version = the 3 ASCII digits)
+i32 count
+record[count], 42 bytes each in v001 (36 bytes in v000):
+    i32 x, y          position in world units
+    i16 slot          .Lst slot (-1 = none / invisible judgement box)
+    i16 pattern       pattern index inside slots[slot]
+    i16 palette       palette override (-1 = pattern default)
+    i16 trans         opacity per mille (1000 = opaque)
+    u16 flags         status bits (see below)
+    i16 height        elevation in world units
+    [v>0] i16 tint[3] R, G, B strength per mille (1000 = unchanged)
+    i32 rect[4]       world-space sort/judgement rect relative to (x, y): l, t, r, b
+```
+
+**World-to-pixel projection** (confirmed from `RKC_RPGSCRN` constructor defaults
+`(15, 10, 10)` and `CalcRealPos`):
+
+```
+px = (x - y) * 15 / 100
+py = (x + y) * 10 / 100
+```
+
+Sprite anchors are shifted vertically by `-height * 10 / 100` pixels; shadows
+are drawn at `(px, py)` without the height offset.
+
+**Object status bits** (confirmed from `RKC_RPGSCRN_OBJECT` / `SetPacket`):
+
+| Bit | Meaning |
+|---|---|
+| `0x0001` | participates in object collision/judgement |
+| `0x0002` | conditional judgement flag |
+| `0x0008` | has shadow: draw matching `pattern` from `slot + 1` (must be `ShadowLowPat`) |
+| `0x0020` | underlay layer 3 (bottom-most) |
+| `0x0080` | underlay layer 2 |
+| `0x0100` | underlay layer 1 |
+| `0x2000` | do not fade when occluding the player |
+
+**Draw order and tinting** (confirmed from `ShadowFlare.exe`,
+`RKC_RPGSCRN_OBJECTDISP::InsertSort` / `SortDisplayObject`, and
+`RKC_UPDIB_VSPACKET::Render`):
+
+1. Four passes: underlay shadows (`flags & 0x01A0`), underlay objects, normal
+   shadows, normal objects. Underlay objects are ordered by layer `3 -> 2 -> 1`.
+2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
+   ascending, then topologically ordered so object `b` precedes `a` whenever
+   `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
+3. Per-channel RGB tinting (`s = tint[c]`, `d = s - 1000`):
+   `c + c * d / 1000` for `d <= 0`, `c + (255 - c) * d / 1000` for `d > 0`.
+
+## Audio banks, `.Voc` (confirmed)
+
+Signature `VoiceData  V003\0` (16 bytes). Used for BGM (`System/Game/Music/BGM00..06.Voc`,
+`System/Title/Music/BGM00.Voc`) and SFX (`System/Game/Voice/Voice00.Voc`,
+160 clips). All 9 shipped files parse to the last byte.
+
+```
+char[16] "VoiceData  V003\0"
+i32 count
+i32 extra               0 in BGM files, 4 in Voice00.Voc (guess: polyphony)
+clip[count]:
+    i32 flags           0 in all shipped files
+    char[512] name      NUL-terminated clip name
+    u16 wFormatTag      1 (PCM)
+    u16 nChannels       1 (mono) or 2 (stereo)
+    u32 nSamplesPerSec  5000..22050 Hz
+    u32 nAvgBytesPerSec
+    u16 nBlockAlign
+    u16 wBitsPerSample  8 (unsigned) or 16 (signed little-endian)
+    u16 cbSize          0
+    u32 size            PCM payload size in bytes
+    u8[size] pcm        raw uncompressed PCM samples
+```
+
+## Scenario map control, `Scenario.Mct` (confirmed)
+
+Signature `MCED DATA v0000\x1a` (16 bytes). Lives in `Scenario/<id>/Scenario.Mct`
+and names the map, area title, BGM track, placed triggers/objects, NPCs,
+enemies, and player spawn points for one scenario. All 36 shipped `Scenario.Mct`
+files parse to the last byte.
+
+```
+char[16]  "MCED DATA v0000\x1a"
+char[260] aid_path             parameter .aid path
+char[260] map_path             e.g. "Map\f00_02.map"
+i32       parent_id
+i32       unknown
+i32       bgm_id               BGM track index (0..6)
+char[256] area_name            display name, e.g. "Near the Remote Town"
+
+3 × id_list:                   used object, people/partner, and enemy model IDs
+    i32 count
+    i32 ids[count]
+
+i32 nobjs                      placed objects / portal trigger zones
+obj[nobjs]:
+    i32 id, model_id, name_len
+    char[name_len] name
+    [name_len > 0] u8 rgba[4]
+    i32 label_y, x, y, rect[4]
+    i32 dir                    8 = none, in every object shipped
+    i32 nflags                 3
+    i32 flags[nflags]          SHOW, MEAN, EXST: initial state flags (see Scenario.Scs)
+    i32 has_layers             0 everywhere (1: per-layer mask and tint lists follow)
+    i32 light                  sprite of Dark.njp punched into the darkness overlay, -1 = none
+    i32 use_pattern            1: static pattern `pattern_id`; else animation `anim_id`
+    i32 pattern_id, anim_id
+    i32 floor                  1 = floor layer: queued before every other object and character
+    i32 height
+    i32 partner_use            the partner is sent to operate it (purpose: guess)
+    i32 linked_enemy           clicking it targets enemy 14000000 + this, -1 = none
+                               (destructible scenery backed by an invisible enemy)
+    i32 status_bits            extra screen-object bits (16 = another blend mode, guess)
+    i32 opacity                initial SETCHARTRANS value, 0..1000
+    i32 unused                 0
+    i32 strength[3]            R, G, B, 1000 everywhere
+
+i32 nnpcs                      NPCs / partners
+npc[nnpcs]:  char_header + u8[48]
+
+i32 nenemies                   enemies
+enemy[nenemies]: char_header + u8[320]
+
+i32 n_extra                    0 in all 36 shipped files
+i32 nspawns
+spawn[nspawns]:
+    i32 id, x, y, dir          player entry/spawn points
+i32 tail[3]
+```
+
+where `char_header` is:
+
+```
+i32 id, char_id, name_len
+char[name_len] name
+[name_len > 0] u8 rgba[4]
+i32 label_y, x, y, rect[4], dir
+i32 unk[4]
+i32 has_layers
+[has_layers != 0] i32 nlayers, 10 bytes per layer (i32 mask + 3×i16 tint)
+```
+
+`char_id >= 1000000` indexes `Character/PARTNER/<char_id - 1000000>/`; smaller
+IDs index `Character/PEOPLE/<char_id>/` (for NPCs) or `Character/ENEMY/<char_id>/`.
+
+## Item database, `Item.Ibn` (confirmed container/records; tail offsets partially mapped)
+
+Signature `SFItemDataV0000\x1a` (16 bytes) at `System/Game/Parameter/Item.Ibn`.
+Parses the shipped file (2,860 items across 5 categories; 2,271,332 decoded bytes)
+to the exact last byte with checksum validation.
+
+```
+char[16] "SFItemDataV0000\x1a"
+i32      checksum          sum of decoded bytes interpreted as signed int8_t
+u32      compressed        0 = u32 size + raw payload; non-zero = RCLIB-L
+                           (each packed byte after the 16-byte RCLIB-L header
+                            is passed through a fixed 256-byte S-box first)
+```
+
+Decoded stream (`uncomp_size` bytes):
+
+```
+5 × section (0=Weapon, 1=Armor/Shield, 2=Accessory, 3=Consumable, 4=Misc):
+    u32 count
+    item[count]:
+        u32 name_len, u8[name_len] inv_name             (bitwise ~b, NUL-terminated)
+        u32 base_len, u8[base_len] inv_base_name        (bitwise ~b, NUL-terminated)
+        i32 common[25]
+            [0]=subtype  [1]=id  [2]=rarity  [4]=drop_weight  [5]=price
+            [7..8]=inv_w,h  [9]=weight  [10..11]=icon_file,pat (Item%04d.njp)
+            [12..13]=ground_file,pat  [15..17]=tint[3]
+        tail bytes (category-dependent fixed size):
+            sec 0 (Weapon):     704 bytes (i32[0]=durability, [1]=attack, [11]=level,
+                                           [12]=req_level, [17]=equip_layer, [18..20]=equip_tint)
+            sec 1 (Armor):      664 bytes (i32[0]=durability, [3]=defense, [11]=level,
+                                           [12]=req_level, [13]=equip_layer, [14..16]=equip_tint)
+            sec 2 (Accessory):  572 bytes (i32[0]=level, [1]=req_level)
+            sec 3 (Consumable):  40 bytes (i32[0]=level, [1]=effect_type, [2]=effect_value)
+            sec 4 (Misc):         0 bytes
+```
+
+Fields not named above inside `common[25]` and the remaining tail bytes are unmapped
+(guesses include elemental modifiers, stat requirements, and prefix/suffix IDs).
+
+## Parameter tables, `Table.Tbd` (confirmed)
+
+Signature `TABLE DATA V000\x1a` (16 bytes) at `System/Game/Parameter/Table.Tbd`.
+Parses the shipped file (138 tables; 460,385 decoded bytes) to the exact last byte.
+
+```
+char[16] "TABLE DATA V000\x1a"
+u32      compressed        0 = u32 size + raw payload; non-zero = RCLIB-L (no S-box)
+```
+
+Decoded stream:
+
+```
+u32 ntables
+table[ntables]:
+    i32 table_no, rows, cols
+    i32 values[rows * cols]            row-major numeric cells
+    string[rows * cols]:
+        u32 slen
+        [slen > 0] u8[slen] inv_str    bitwise ~b, NUL-terminated
+```
+
+## Scenario scripts, `Scenario.Scs` (container and core commands confirmed)
+
+Signature `ScenaScriptV000\0` (16 bytes) at `Scenario/<id>/Scenario.Scs`.
+Uncompressed little-endian. All 36 shipped files parse to the exact last byte.
+It is the compiled form of a text script; `RKC_RPG_SCRIPT.dll` still contains
+the compiler, which is where every name below comes from.
+
+```
+char[16] "ScenaScriptV000\0"
+u32 n_temp_flags,  (i32 id, i32 init_val)[n_temp_flags]     TEMPn
+u32 n_net_flags,   (i32 id, i32 init_val)[n_net_flags]      NETn
+u32 n_strings
+string[n_strings]:
+    i32 id
+    u32 slen
+    u8[slen] inv_text              bitwise ~b, CP932, NUL-terminated
+u32 n_status
+status[n_status]:
+    i32 param, type, target, sentence
+u32 n_sentences
+sentence[n_sentences]:
+    u32 n_cmds
+    cmd[n_cmds]:
+        i32 opcode, u32 n_ops
+        (i32 type, i32 value)[n_ops]
+```
+
+A **status** is a trigger block: it names what starts a script and the
+sentence that runs. `sfinfo -v` prints every block as source.
+
+| `type` | Source header | Runs when |
+|---|---|---|
+| 0 | `[CHECK c]` (`param` 1: `[CHECKNET c]`) | the player interacts with character `c` |
+| 1 | `[TALKEND c]` | a `TALK` opened for `c` is dismissed |
+| 2 | `[RECVNETFLAG f]` | a net flag arrives (multiplayer) |
+| 3 | `[ONJUDGE c]` | every tick while the player stands in `c`'s zone |
+| 4 | `[ENEMYDEAD c]` | enemy `c` dies |
+| 5 | `[EXECFUNCTION]` | every tick, all such blocks in file order, before the `[ONJUDGE]` ones |
+| 6 | `[ROUTIN n]` | called by `ROUTIN n` |
+| 7 | `[ENTRYSCENARIO]` | the scenario loads |
+| 8 | `[ENDCARDGAME]` | the card game ends |
+
+Character numbers: `0` the player, `10000000 + id` objects, `12000000 + id`
+NPCs, `14000000 + id` enemies, `16000000 + player number` that player's companion (ids from `Scenario.Mct`).
+
+Operand types:
+
+| `type` | Source | Value |
+|---|---|---|
+| 0 | — | comparison operator or sentence index (internal) |
+| 1 | number or character | the number |
+| 2 | `MSGn` | string id |
+| 3 | `ELIVn` | 1 while enemy `14000000 + n` is alive, 0 once dead |
+| 4 | `TEMPn` | scenario-local variable, reset on load |
+| 5 | `NETn` | networked variable; `SHOWc`, `EXSTc`, `MEANc` are `NET(c + 1, 2, 3 x 100000000)` |
+| 6, 7 | `CPOSXc`, `CPOSYc` | world position of character `c` |
+| 8 | `PLAYMODE` | 0 single player |
+| 9 | `CCHECKc` | (not studied) |
+| 10 | `WARPn` | persistent, the save's second variable array |
+| 11 | `SAVEn` | persistent, the save's third variable array |
+| 12 | `QUESTn` | persistent, the save's first variable array; 0 new, 1 taken, 2 done |
+| 13 | `EXSTRGn` | persistent, the save's ten storage values |
+
+Commands. Semantics marked ✔ were read in the engine's executor and are what
+`src/core/scr.c` implements; the rest are known by name and operand count only.
+
+| Op | Name and operands | |
+|---|---|---|
+| 0 | `IF a op b` + body sentence in `ops[3]` (`op`: 0 `=`, 1 `!`, 2 `>`, 3 `<`) | ✔ structured, no else |
+| 1 | `SETFLAG dst src` | ✔ |
+| 2 | `TALK msg result window cancel speaker y` (`TALKPARTNER`: window 1) | ✔ see below |
+| 3 | `TALKPARTNERSTATUS a b` | |
+| 4–9 | `IDENTIFY`, `TRADE a`, `INITTRADE a b`, `HEALLIFE`, `HEALMENTAL`, `REPAIR a` | |
+| 10 | `CREATEITEM cat id x y lo hi` | ✔ drops an item; category 4 id 0 is gold, amount random in `lo..hi` |
+| 11–15 | `ADD`, `SUB`, `MUL`, `DIV`, `REM dst src` | ✔ `dst = dst op src` |
+| 16 | `PLAYSOUND a b x y` | |
+| 17 | `CHANGESCENARIO scenario spawn` | ✔ |
+| 18–21 | `C_STOP c`, `C_MOVABLE c`, `C_ACTIONREQ ...`, `C_SETANGLETO c target` | |
+| 22, 23 | `SETACTIVE c`, `SETINACTIVE c` | ✔ set `SHOWc`, `EXSTc`, `MEANc` to 1 / 0 |
+| 24–27 | `CREATEITEMTABLE`, `RESSURECT`, `MESSAGEBOXVALUE`, `MESSAGEBOX` | |
+| 28, 29 | `ROUTIN n`, `ROUTINNET n` | ✔ `ROUTIN` calls `[ROUTIN n]` |
+| 30 | `CREATEOPTIONANGLE` | |
+| 31, 32 | `CHECKENEMYLIVE first last dst`, `CHECKENEMYDEAD first last dst` | ✔ the first enemy in the range that is alive / dead, or -1 |
+| 33 | `GETNEARPLAYERPOS` | |
+| 34 | `CALCMYPLAYERDIST c dst` | ✔ 0 while the player is inside `c`'s rect, else the distance to it; -1 if `c` does not exist |
+| 35–38 | `CALCANGLE`, `CREATEEFFECT`, `WARPGATE`, `DELETEWARPGATE` | |
+| 39 | `GETRANDAM lo hi dst` | ✔ |
+| 40–45 | `CREATEEFFECTCHAR`, `STORAGE`\*, `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `GETPARTNERKIND`, `CHANGEPARTNER` | |
+| 46 | `SETCHARTRANS c opacity` | opacity 0..1000, ramped by the scripts 50 per tick (guess from use) |
+| 47–49 | `GETCHARTRANS`\*, `DRAWQUESTNAME`, `SETCOMPASSES` | |
+| 50 | `GETENTRYPOINT dst` | ✔ spawn id the scenario was entered at |
+| 51 | `SETMSGDEFINE a0 .. a19` | ✔ arguments for the next messages' `%d` |
+| 52 | `GETREPAIRPRICE slot dst` | |
+| 53, 54 | `GETTOTALGOLD dst`, `PAYGOLD n` | ✔ |
+| 55, 56 | `CHECKUNOPINIONITEM`, `ABSOLUTEOBJECTFLAG` | |
+| 57 | `GETPLAYERSEX dst` | ✔ save header value 0 |
+| 58, 59 | `CHECKITEMEXIST cat id dst`, `DELETEITEM cat id` | ✔ |
+| 60 | `SETUNLOCKSW a` | |
+| 61 | `GETPLAYERLEVEL dst` | ✔ |
+| 62 | `SETQUESTFLAG quest value net` | ✔ a quest is set to 2 only once and only from 1 |
+| 63–65 | `GETPARTNERLIFE`, `STARTVISUAL`, `SETTINGRAIN` | |
+| 66 | `GETMYPLAYERNO dst` | ✔ |
+| 67–75 | `MEMORIZEMAGIC`, `GETEXPERIENCE`, `CHECKMEMORIZEDMAGIC`, `ENABLECLASSCHANGE`, `GETCLASS`, `CHANGECOLOR`, `STARTCARDGAME`, `GETCARDGAMERESULT`, `SETITEMDIRECT` | |
+
+\* 41 and 47 are the two opcodes whose name comparison the decompiler lost;
+`STORAGE` and `GETCHARTRANS` are the two names left over, matched by operand
+count (guess).
+
+How a conversation runs (confirmed by executing the scripts):
+
+1. `[CHECK c]` picks a message from the quest state and calls `TALK`.
+2. `TALK` only opens the box; the script goes on. When the player dismisses
+   it, `[TALKEND c]` runs, usually a state machine on a `TEMP` flag that
+   issues the next `TALK` or ends with `C_MOVABLE c`.
+3. A message with `~item~` spans is a menu. The chosen item's index (from 0)
+   is stored in `TALK`'s `result` operand before `[TALKEND c]` runs. `cancel`
+   is the index of the last item in every menu shipped (guess: the choice
+   taken when the player backs out).
+4. Message text goes through `printf` with the `SETMSGDEFINE` arguments
+   (`%d` and `%9d` are the only directives used).
+
+Character state flags (confirmed in the engine's scenario loader). When a
+scenario loads, the engine appends three net flags per placed character to
+the list the script declares: `SHOWc = NET(c + 100000000)`,
+`EXSTc = NET(c + 200000000)` and `MEANc = NET(c + 300000000)`. For objects
+their initial values are `rest[2]`, `rest[4]` and `rest[3]` of the
+`Scenario.Mct` record. `SETACTIVE` / `SETINACTIVE` write all three, and
+scripts also write them directly (`SETFLAG NET110030000 0`). A chest is two
+objects on the same spot, closed (1,1,1) and open (0,0,0), and its
+`[CHECKNET]` block swaps them. `SHOW` decides whether the object is drawn
+and `MEAN` whether the mouse can pick it; `EXST` switches its judgement
+object on (guess: it then blocks movement; solid scenery is 1,0,1).
+NPC and enemy records carry the same three initial values in their header.
+`ABSOLUTEOBJECTFLAG c show mean exst` replaces all three with a local,
+non-networked override. The engine also keeps one alive flag per enemy, read
+by `ELIVn` and `CHECKENEMYLIVE` / `CHECKENEMYDEAD`.
+
+Labels: `MESSAGEBOX c x y msg r g b opacity` and `MESSAGEBOXVALUE c x y
+value r g b` are issued again on every tick the text should stay up; `x`, `y`
+offset it from the character (guess: screen pixels) and `opacity` runs
+0..1000.
+
+Timing (confirmed in `RKC_DBFCONTROL.dll`): the logic thread runs one tick
+every 33 ms (about 30.3 a second) with no catch-up. Each tick runs the
+character updates, then every `[EXECFUNCTION]` block, then `[ONJUDGE]` for
+the zones the player's rect overlaps. A talk box does not hold the scripts.
+
+Talk window (confirmed): dismissing a plain message stores -1 in `result`;
+in a menu a left click on an item stores its index and a right click stores
+`cancel` (nothing happens when `cancel` is -1). A `TALK` issued while a box
+is open is dropped.
+
+Warp gates (confirmed): `WARPGATE n` opens a list built from `Table.Tbd`
+table 40 (51 rows): row `i` is shown when `WARPi` is non-zero, with column 0
+the label, column 1 the scenario id and column 2 the spawn id. Picking a
+row changes scenario directly, without the script. `n` only names the gate,
+so that `DELETEWARPGATE n` (issued when the player walks away) closes the
+list that gate opened. The gates' `[EXECFUNCTION]` blocks set `WARPi` when
+the player first stands in the gate; `WARP0` is forced to 1.
+
+Other commands (confirmed in the executor): `PLAYSOUND snd global x y` plays
+clip `snd` of `Voice00.Voc` when `global` is non-zero or the player is
+within 3000 units of (x, y); `C_STOP`, `C_MOVABLE`, `C_ACTIONREQ` and
+`C_SETANGLETO` act on NPCs only (stop for a talk, resume, play animation
+chart `action - 1`, face a character); `CALCANGLE dx dy dst` gives
+`atan2(-dy, dx)` in whole degrees; `GETNEARPLAYERPOS c min max dstPlayer
+dstX dstY` finds the nearest living player within the distance bounds;
+`CREATEEFFECT effect x y h dir a b` and `CREATEEFFECTCHAR effect c` spawn a
+purely visual effect; `CREATEOPTIONANGLE` (14 operands) spawns a damaging
+trap shot or flame jet; `SETCOMPASSES msg` shows the area-name banner;
+`DRAWQUESTNAME q` shows row `q` of table 41 for 600 ticks; `STARTVISUAL id`
+shows a full-screen still; `SETTINGRAIN r g b n` adds `n` rain drops per
+tick; `SETUNLOCKSW a` draws the lock-picking animation on the player for one
+tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
+`GETCHARTRANS c dst`; `GETPARTNERKIND`, `CHANGEPARTNER kind` and
+`GETPARTNERLIFE cur max` deal with the companion, which is character
+`16000000 + player number`.
+
+OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
+inside, NPC and enemy state flags start at 1 instead of the record's values,
+and the effect, trap, rain, visual, storage and partner commands are not
+simulated.
+
+## Saved games, `Save/NNNN.Ssv` (container confirmed; many fields unnamed)
+
+Signature `ShadowFlare0005\0`. Only one save was available to test against
+(a level-5 character in Remote Town): it decodes with a matching checksum and
+the body is consumed to its exact last byte. Other saves may exercise paths
+this one does not (the three empty lists, the ten stores).
+
+```
+char[16]  "ShadowFlare0005\0"
+u8[0x160] header, in the clear (what the load menu shows)
+i32       body_len
+u8        key           random per save
+i32       checksum      sum of the plain body bytes taken as signed chars
+u8[body_len] body       plain[i] = SBOX[stored[i]] ^ key
+```
+
+`SBOX` is the same 256-byte table `Item.Ibn` uses (`src/core/sbox.c`).
+
+Header (0x160 bytes; the body starts with an identical copy):
+
+```
+char[24] name
+i32[82]  stats
+```
+
+| `stats[]` | Meaning | Status |
+|---|---|---|
+| 3 | character level | confirmed (level-up screen) |
+| 4, 5 | attack speed, walking speed | confirmed |
+| 6, 8 | HP, MP (maximum) | confirmed |
+| 7, 9 | current HP, current MP | guess |
+| 10 | strength | confirmed |
+| 11–14 | attack, defense, hit rate, evasion rate | confirmed |
+| 15–18 | magical attack, defense, hit rate, evasion rate | confirmed |
+| 74, 75, 76 | current profession index, its level, its experience | confirmed (status screen) |
+| 0 | what `GETPLAYERSEX` returns (1 in the male test save) | confirmed |
+| 1, 2, 38, 39, 47, 48, 77–81 | non-zero in the test save, unknown | — |
+| 49–73 | bytes `0x10` in the test save (looks like uninitialised filler) | guess |
+
+Body, after the header copy:
+
+```
+equip[11]:  i32 present; if present: item (without cell)
+list[3]:    i32 count, item[count] (with cell)      0 = backpack, 1 = quick-use belt, 2 = ?
+vars[3]:    i32 n, i32[n]                           the scripts' QUESTn (48), WARPn (51), SAVEn (1000)
+i32 nspells (22), then 3 x i32[nspells]             per-spell values; [0] looks like the level
+i32 quick[8]                                        spell quick slots, -1 = empty
+i32 nprofs (6), i32 level[nprofs], i32 exp[nprofs]  per-profession progress
+i32, i32                                            unknown (1, 1)
+i32 scenario_id, i32 spawn_id                       passed to the scenario loader after a load
+i32 nstores (10), i32[nstores] (the scripts' EXSTRGn), then nstores x (i32 count, item[count])
+4 x (i32 count, item[count])
+i32[5]                                              unknown (all 0)
+
+item:
+    i32 cat, id         Item.Ibn category and id
+    i32                 1 in every item seen
+    [with cell] i32 gx, gy      cell in the list's grid
+    i32 data_len, u8[data_len]  200 bytes for weapons/armor (per-instance state, unmapped),
+                                4 for gold (i32 amount), 0 for consumables
+```
+
+* Equipment slots seen: 0 = weapon, 2 = body armor, 3 = shield, 4 = boots.
+* Gold is an ordinary backpack item (`cat` 4, `id` 0) whose data is the amount.
+* The profession experience counts from the start of the current level: the
+  engine subtracts the level's requirement (`Table.Tbd` table `0x12`) on level-up.
+  A profession's level is capped at `character level / 3 + 2`.
+* The writer skips null list entries without adjusting `count`. No such gap
+  exists in the test save; the parser assumes there is none.
+
+## Shop stock and drop tables, `Table.Tbd` 0x1E–0x21 (confirmed)
+
+Implemented in `src/core/loot.c`. Random items come from one weighted pick
+over `Item.Ibn`. A candidate is an item of the requested category (0..3; misc
+is never picked at random) whose rarity (`common[2]`, 0..3) is enabled, whose
+group mask (`common[3]`) ANDed with the request mask is non-zero, and whose
+level lies in `[min, max]` (-1 = unbounded). Its weight is `common[4]`.
+`target = R9 % total`, where `total` is the sum of the weights and R9 is nine
+decimal digits, each from `rand() % 10`; the winner is the first item, in file
+order, whose running weight exceeds `target`. Category -1 means weapon, armor
+or accessory: the three totals are added, one target is drawn and the
+categories are walked in order.
+
+Table 0x20 (shop stock lists; row = `INITTRADE`'s table argument): 20 cells,
+each a row of table 0x21 or -1, processed left to right.
+
+Table 0x21 (shop stock lines):
+
+```
+[0] category     0..4, or -1 = any of weapon/armor/accessory
+[1] max level    -1 = none
+[2] min level    -1 = none
+[3] item id      fixed item (with [0] as category); -1 = random pick
+[4] count        number of items; -1 = rand() % 30
+[5] [6]          first column / row tried when placing (-1 = 0)
+[7] [8] [9]      1 = allow rarity 0 / 1 / 2 (rarity 3 is always allowed)
+```
+
+The shop window is a 9 × 10 cell grid. Each item is placed at the first free
+spot, scanning rows top to bottom and columns left to right from the start
+cell, using its `inv_w` × `inv_h`; one that does not fit is discarded. Shop
+picks use mask 0xFFFFFFFF. No price is computed at stock time.
+
+Table 0x1E (drop tables; row = `CREATEITEMTABLE`'s table argument):
+
+```
+[0] rolls        0 = one roll per active party member (max 4)
+[1] chance       a roll succeeds when rand() % 100 <= chance
+10 × { [2+2s] pool    row of table 0x1F, -1 = nothing
+       [3+2s] gates   decimal digits: ones = allow rarity 0, tens = rarity 1,
+                      hundreds = rarity 2 (rarity 3 always allowed) }
+```
+
+A successful roll takes slot `s = rand() % 10`. Two engine quirks are
+reproduced: the rarity switches are never cleared within one call, and a roll
+that finds no candidate reuses the previous roll's item id. The k-th item of n
+rolls lands 200 units from the target at angle 2πk/n. Drop tables never yield
+gold.
+
+Table 0x1F (drop pools): `[0]` category, `[1]` max level, `[2]` min level,
+`[3]` fixed item id or -1, `[4]` mask ANDed with the item's group mask.
+
+A new weapon, armor or accessory then rolls 47 `{i32 min, i32 max, i32
+chance%}` attribute triples stored in its `Item.Ibn` tail at byte offset 140
+(weapon), 100 (armor) or 8 (accessory): `rand() % 100 < chance` gives
+`min + rand() % (max − min + 1)`, else 0. What each of the 47 slots means is
+not mapped, and OpenSF does not roll them yet (items carry no instance
+attributes).
+
+Guesses: the generator is the MSVC `rand()` (not disassembled); `common[3]`
+being a "group mask" (1 for nearly every item, 2 for six special ones) is
+inferred from its use. `sf_item` does not expose `common[3]` yet, so OpenSF
+treats every mask as 1.
+
+## Item instances and the item economy (confirmed)
+
+Implemented in `src/core/econ.c`.
+
+The third i32 of every save item record is the **identified flag**
+(0 = unidentified). The record's `data` depends on the category:
+
+| Category | Bytes | Layout (i32) |
+|---|---|---|
+| weapon, armor | 200 | `[0..38]` attribute values, `[39..46]` elemental values, `[47]` durability, `[48]` identified (wins over the record's flag), `[49]` tag (-1; unmapped) |
+| accessory | 192 | `[0..38]` attributes, `[39..46]` elementals, `[47]` identified |
+| misc | 4 | the item's value; for gold (`id` 0) the amount in the pile, at most 10000 per pile |
+| consumable | 0 | |
+
+Equipment slots in save order: 0 weapon, 1 helmet (armor subtype 0), 2 body
+(1), 3 shield (2), 4 boots (3), 5–8 accessories, 9 and 10 the alternate
+weapon and shield.
+
+In `Item.Ibn` every weapon, armor and accessory tail holds 39 attribute
+triples and 8 elemental triples `{min, max, chance %}` (tail i32 offsets
+35/152 weapon, 25/142 armor, 2/119 accessory; weapons and armor also have 8
+fixed elemental values at 27 / 17). A new instance rolls each triple (see the
+previous section), starts at full durability and is unidentified when its
+rarity is 1 or 2, so shops sell unidentified items too. On load each value
+is clamped to `[min, max]`, attribute 16 is reset to the bank's value and
+durability is capped. An unidentified item is shown under its base name,
+hides its bonuses and cannot be equipped.
+
+Prices. `common[5]` is the base price, `common[6]` a "fixed price" flag, and
+`Table.Tbd` table 0x22 (47 rows) the price weight of the 8 elementals (rows
+0–7) and the 39 attributes (rows 8–46):
+
+```
+value  = price                              (misc items: the instance value)
+       + sum |elem[i]| * T[i] + sum |attr[i]| * T[8+i]    unless common[6] != 0
+         (weapons: attr[16] counts as 1 - attr[16])
+buy    = value
+sell   = value * durability / max_durability    weapons and armor; 1 when broken
+         then / 4, never below 1
+repair = (max - durability) * (value / 10) / max, never below 1; 0 when full
+```
+
+All divisions truncate. Gold cannot be sold, nor anything whose value is not
+positive; sold items are destroyed.
+
+| Command | Behaviour |
+|---|---|
+| `TRADE shop` | opens the trade window on the stock `INITTRADE` generated |
+| `GETREPAIRPRICE slot dst` | 0 weapon + alternate weapon, 1 helmet, 2 body armor, 3 shield + alternate shield, 4 boots; anything else (the scripts use -1): every weapon and armor in the backpack |
+| `REPAIR slot` | same slots, durability = max; only -1 repairs the backpack. The script charges with `PAYGOLD` |
+| `IDENTIFY` | sets the flag on the nine worn items, the backpack and one more list (guess: the storage), not the belt nor the alternate set |
+| `CHECKUNOPINIONITEM dst` | 1 when any of those items is unidentified |
+| `HEALLIFE`, `HEALMENTAL` | current HP / MP = maximum |
+
+Not known: what each of the 39 attributes and 8 elements is, the tag word,
+and whether the prices match the game's trade window on screen (they come
+from the decompiled formula, not from a side-by-side check).
+
+## Enemy records and combat rules (confirmed unless noted)
+
+Implemented in `src/core/combat.c`. There is no shared bestiary: the 320
+bytes after an enemy's `char_header` in `Scenario.Mct` are its whole stat
+block, 80 little-endian i32 words (validated on the 1794 enemies of the 36
+scenarios). `Table.Tbd` only supplies curves (tables 7, 11, 13, 14, 24, 25).
+
+| word | meaning |
+|---|---|
+| 0 | group/flag (-1, 0, 1, 3, 4; unknown) |
+| 2–5 | wander rect relative to the spawn point (-800, -800, 799, 799) |
+| 7 | element 0–5 (attack and defense); element `e` opposes `e ^ 1` |
+| 8 | rank: 1, or 100 for bosses |
+| 9 | HP |
+| 10, 11 | defense, evasion (50 everywhere) |
+| 12, 13 | magic defense, magic evasion |
+| 14 | experience |
+| 15 | drop table (`Table.Tbd` 0x1E row) rolled on death |
+| 16–23 | char[32] AI behaviour name (Shift-JIS), a list in `Control.aid` |
+| 24–26, 27–29, 30–32 | per melee slot: attack power, range (159 melee / 1800 archer), hit rate |
+| 33–35, 36–38, 39–41, 42–44 | per spell slot: spell id (-1 none), power, level, hit bonus |
+| 45, 46–48, 49 | missile effect id (-1 none), its parameters (unknown), the melee slot that fires it |
+| 50, 51, 52 | gold: chance %, minimum, maximum |
+| 53–55, 56–58, 59–61 | per melee slot: stagger chance, stagger time (-1 = table 25), knockback flag |
+| 62, 63, 64 | own stagger chance / time resistance (999 = immune), always-knockback |
+| 65–67, 68–70 | attack / spell animation chart (4 + n, 7 + n) |
+| 71–73, 74–76, 77 | animation speed index for attacks, spells (guess), walking (guess) into 0.3, 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3, 4 frames per tick |
+| 78 | move speed, permille of the AI's walking speed |
+| 1, 6, 79 | unused (0) |
+
+Rules:
+
+* Hit: `rand() % 100 < clamp(hit - evasion, 20, 98)`.
+* Player hits enemy: `attack * (rand() % 3 + 9) * T7[elem + 10] / 100 - defense`,
+  minimum 1 (`elem` = the player's level in the element opposing the enemy's;
+  table 7 is in tenths).
+* Enemy hits player: `(rand() % 3 + 9) * attack / 10 - defense * T11[resist + 10] / 10`,
+  minimum 1.
+* No critical hits. Stagger: row `min(damage * 50 / max HP, 49)` of table 25
+  gives (chance %, ticks).
+* Kill: the player gets `T14[dealt * 10 / max HP]` % of the enemy's experience
+  (`dealt` = own damage), kept in save `stats[48]`; reaching `T13[level - 1]`
+  raises the level by one and resets the experience to 0.
+* Save `stats[38]` = kills, `stats[39 + weapon type]` = kills per weapon type,
+  `stats[47]` = magic kills. Save `stats[11..18]` are the character's own
+  values; combat uses them plus the equipment.
+* Death: the drop table at the enemy's position, then gold
+  `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
+  chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
+  Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+* A weapon loses a durability point on 30 % of the hits it lands; armor
+  pieces on 20–30 % of the hits taken.
+
+OpenSF applies the hit, damage, experience, gold and drop rules with the
+elemental level fixed at 0, follows `Control.aid` (below) without spells,
+staggers enemies but not the player, and does not wear armor.
+
+## Enemy behaviour (`System/Game/Parameter/Control.aid`)
+
+Loader and chooser: `src/core/aid.c`. The layout is **confirmed**: the one
+shipped file parses to its last byte and every behaviour name of the 1794
+enemies in the 36 scenarios is found in it.
+
+```
+char magic[16]            "RKC_AIDATA v001", 0x1A
+i32  nlists               64
+i32  nevents              18
+list * nlists
+    i32  name_len
+    char name[name_len]   Shift-JIS
+    i32  walk_speed       (version >= 1) units per tick on the way home
+    event * nevents
+        i32 n
+        entry * n         i32 action, i32 param[9], i32 cond[6]
+```
+
+`cond` = use hit points?, minimum %, maximum %, use distance?, minimum,
+maximum (-1 = open). `param` = priority, ticks, weight, speed, walk ticks,
+pause ticks, 3 unknown.
+
+Each tick (33 ms) the enemy picks, from the list of its current event, an
+entry whose conditions hold: only the highest priority competes (entries of
+lower priority listed *after* it still join, as in the game), by weight. If
+nothing applies it goes on with what it was doing.
+
+| action | meaning | | event | raised |
+|---|---|---|---|---|
+| 0 | wait | | 0–10 | action *n* finished |
+| 1 | wander | | 11, 12 | still waiting, wandering |
+| 2–4 | melee slot 0–2 | | 14, 15 | still retreating, approaching |
+| 5–7 | spell slot 0–2 | | 16 | flinch over |
+| 9 | retreat | | 17 | its blow reached the target |
+| 10 | approach | | | |
+
+Events 1–10, 16 and 17 fall back to event 0 when they offer nothing. Event 17
+is what makes "hit and away" enemies back off. Distance is measured between
+the two bodies' boxes, edge to edge, minus 1; the player's box is
+(-80, -80, 79, 79). A melee blow reaches `range` (159) and there is no
+cooldown: the attack animation's speed sets the pace. An enemy only thinks
+with a living player within 5000; otherwise it walks home (teleports if more
+than 1800 away).
+
+**Guesses and gaps in OpenSF:** actions 9 and 10 are named from what the data
+does with them; the blow lands in the middle of the animation (the engine
+reads flags from its cells); the three last params and action 8 are unknown;
+spells and arrows are not drawn, spell actions are skipped, and a bow's blow
+lands at once.
+
+## The character sheet (confirmed against the engine and one save)
+
+Implemented in `src/core/pstat.c`. The save header's 82 values are the
+character's **base** block: what level-ups built, without equipment. The
+engine rebuilds an effective block in memory from the base block and the
+worn items; it is never saved and it owns the current HP and MP (a load
+resumes at full HP and MP).
+
+| `stats[]` | Meaning |
+|---|---|
+| 0 | sex: 1 male, 0 female |
+| 1, 2 | class, and the class offered in the status window (16 novice, 6 warrior, 9 wizard, 5 hunter; the names are guesses) |
+| 3 | level (1..100) |
+| 4, 5 | attack speed, walking speed |
+| 6, 8 | HP max, MP max |
+| 7, 9 | stale (HP and MP at creation) |
+| 10 | strength = the weight the character can wear |
+| 11–14, 15–18 | attack, defense, hit, evasion; then the magical four |
+| 19, 20 | alignment point on the affinity compass (name: guess) |
+| 21–37 | block copied into every attack (unmapped) |
+| 38 | kills since the last level-up |
+| 39–46, 47 | of those: by weapon subtype 0..7; by spell or staff |
+| 48 | experience inside the current level |
+| 49–73 | 100 bytes: the class held at each level (0x10 = novice) |
+| 74–76 | active companion (row of table 60), its level, its experience |
+| 77 | companion knocked out (guess) |
+| 78, 79 | mines that can be carried; bonus to mine power |
+| 80, 81 | spell level bonus; cast speed |
+
+The save's six "professions" are the six companions, and the first unknown
+value after their arrays is the number of mines carried.
+
+Level-up: table 13 row `level - 1` is the experience needed; on reaching it
+the level rises by one, experience returns to 0 and HP and MP are refilled.
+The growth table `900 + 2 * slot + (male ? 0 : 1)` (slot: novice 0, warrior
+1, wizard 2, hunter 3) adds its rows 0..12 to stats 4, 5, 6, 8, 10, 11, 12,
+15, 16, 13, 14, 17, 18, using column `levels spent in that class - 1`;
+column 0 of tables 900 / 901 is the level-1 character. At level 5 the class
+becomes warrior; from then on the kill counters choose the offered class
+(magic >= 20 % wizard; subtype 5 >= 30 % hunter; subtypes 0 + 1 + 3 >= 50 %
+warrior). A new character plus four level-ups reproduces the sample save's
+header exactly (68 of 68 comparable values), spells and quick slots included.
+
+Spells: points per list = sum over classes of `T(100 + list)[slot] * levels
+in class`; each level-up learns the first unknown spell whose
+`T(104 + list)[spell]` is met. `T27[spell][level - 1]` uses raise a spell's
+level (max 20).
+
+Effective block: for slots 0 weapon, 1 head, 2 body, 3 shield, 4 feet, 5–8
+accessories (the spare weapon and shield count for nothing; the shield is
+ignored with a two-handed weapon), a weapon or armor with durability above 0
+adds its base block (`Item.Ibn` tail i32[1..10]: attack, hit, defense,
+evasion, the magical four, attack speed, walk speed) and its rolled options;
+an accessory adds its options. Options: 0 attack, 1 defense, 2 hit,
+3 evasion, 4–7 magical, 8 attack speed, 9 walk speed, 10 HP max, 11 MP max,
+12 strength, 13 spell level, 17 / 18 HP / MP regeneration, 19 spell cost,
+27 mine power, 28 mine max, 29 cast speed. Eight affinity percentages
+(-10..10: compass, worn items, charms in the backpack) then scale the eight
+combat values. Worn weight above strength stops the character. These
+effective values come from the code and have not been compared with the
+game's status screen (for the sample save: attack 46, defense 60, hit 140,
+evasion 80).
+
+New game: scenario 0, spawn 0; a Leather Cloth worn; four each of
+consumables 0 and 10000000 in the backpack and again in the belt; 5 mines;
+`WARP0`, `EXSTRG0` and `EXSTRG1` set.
+
 ## Still to map
 
-`Map/Object/*.Obl`, `Map/Animation/*.Anm`, `*.Mct`, `*.Scs`, scenario scripts,
-`.Ssv` saves.
+`.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`
+tail fields, the `Scenario.Scs` commands without a ✔.

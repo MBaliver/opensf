@@ -17,6 +17,26 @@ add_library(sfcore STATIC
   src/core/blit.c
   src/core/caf.c
   src/core/gnd.c
+  src/core/obl.c
+  src/core/nav.c
+  src/core/voc.c
+  src/core/aid.c
+  src/core/mct.c
+  src/core/ibn.c
+  src/core/tbd.c
+  src/core/sbox.c
+  src/core/scs.c
+  src/core/scr.c
+  src/core/combat.c
+  src/core/econ.c
+  src/core/loot.c
+  src/core/pstat.c
+  src/core/ssv.c
+  src/core/ssv_write.c
+  src/core/cam.c
+  src/core/i18n.c
+  src/core/ui_layout.c
+  src/core/cfg.c
   src/core/map.c
 )
 target_include_directories(sfcore PUBLIC src/core)
@@ -32,4 +52,6 @@ if(SDL3_FOUND)
   target_link_libraries(sfmap sfcore SDL3::SDL3)
   add_executable(sfanim src/platform/sdl3/sfanim.c)
   target_link_libraries(sfanim sfcore SDL3::SDL3)
+  add_executable(sfplay src/platform/sdl3/sfplay.c)
+  target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()

@@ -1,0 +1,306 @@
+#include "combat.h"
+
+#include <string.h>
+
+#include "rd.h"
+
+const int32_t sf_anim_speed_permille[10] = {
+    300, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000,
+};
+
+/* ---- enemy record ------------------------------------------------------ */
+
+static int32_t word(const uint8_t *tail, int index) {
+    const uint8_t *q = tail + 4 * index;
+    return (int32_t)((uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 |
+                     (uint32_t)q[3] << 24);
+}
+
+static void words(int32_t *dst, const uint8_t *tail, int first, int n) {
+    for (int i = 0; i < n; i++) dst[i] = word(tail, first + i);
+}
+
+void sf_enemy_decode(sf_enemy_stats *out, const uint8_t *tail) {
+    memset(out, 0, sizeof *out);
+    out->group = word(tail, 0);
+    words(out->roam, tail, 2, 4);
+    out->element = word(tail, 7);
+    out->rank = word(tail, 8);
+    out->hp_max = word(tail, 9);
+    out->defense = word(tail, 10);
+    out->evasion = word(tail, 11);
+    out->m_defense = word(tail, 12);
+    out->m_evasion = word(tail, 13);
+    out->exp = word(tail, 14);
+    out->drop_table = word(tail, 15);
+    memcpy(out->ai_name, tail + 4 * 16, SF_ENEMY_AI_NAME_LEN);
+    out->ai_name[SF_ENEMY_AI_NAME_LEN] = 0;
+
+    words(out->attack, tail, 24, SF_ENEMY_NATTACKS);
+    words(out->range, tail, 27, SF_ENEMY_NATTACKS);
+    words(out->hit, tail, 30, SF_ENEMY_NATTACKS);
+    words(out->spell_id, tail, 33, SF_ENEMY_NATTACKS);
+    words(out->m_attack, tail, 36, SF_ENEMY_NATTACKS);
+    words(out->spell_level, tail, 39, SF_ENEMY_NATTACKS);
+    words(out->m_hit, tail, 42, SF_ENEMY_NATTACKS);
+
+    out->missile_id = word(tail, 45);
+    words(out->missile_arg, tail, 46, 3);
+    out->missile_slot = word(tail, 49);
+
+    out->gold_chance = word(tail, 50);
+    out->gold_min = word(tail, 51);
+    out->gold_max = word(tail, 52);
+
+    words(out->stagger_chance, tail, 53, SF_ENEMY_NATTACKS);
+    words(out->stagger_time, tail, 56, SF_ENEMY_NATTACKS);
+    words(out->knockback, tail, 59, SF_ENEMY_NATTACKS);
+    out->stagger_resist = word(tail, 62);
+    out->stagger_time_resist = word(tail, 63);
+    out->always_knockback = word(tail, 64);
+
+    words(out->attack_anim, tail, 65, SF_ENEMY_NATTACKS);
+    words(out->spell_anim, tail, 68, SF_ENEMY_NATTACKS);
+    words(out->attack_speed, tail, 71, SF_ENEMY_NATTACKS);
+    words(out->spell_speed, tail, 74, SF_ENEMY_NATTACKS);
+    out->walk_anim_speed = word(tail, 77);
+    out->move_speed = word(tail, 78);
+}
+
+/* ---- Scenario.Mct walk ------------------------------------------------- */
+
+static int skip_id_list(sf_rd *r) {
+    int32_t n = sf_rd_i32(r);
+    if (r->err || n < 0 || n > 100000) return -1;
+    return sf_rd_take(r, (long)n * 4) ? 0 : -1;
+}
+
+/* Reads a character header (shared by NPCs and enemies) up to, but not
+ * including, the fixed-size tail. `rec` may be NULL to skip it. */
+static int read_char_header(sf_rd *r, sf_enemy_rec *rec) {
+    int32_t id = sf_rd_i32(r);
+    int32_t char_id = sf_rd_i32(r);
+    int32_t name_len = sf_rd_i32(r);
+    if (r->err || name_len < 0 || name_len > 1024) return -1;
+    const uint8_t *name = sf_rd_take(r, name_len);
+    if (!name) return -1;
+    if (name_len > 0 && !sf_rd_take(r, 4)) return -1; /* label colour */
+    (void)sf_rd_i32(r);                               /* label_y */
+    int32_t x = sf_rd_i32(r);
+    int32_t y = sf_rd_i32(r);
+    if (!sf_rd_take(r, 16)) return -1;                /* rect */
+    int32_t dir = sf_rd_i32(r);
+    if (!sf_rd_take(r, 16)) return -1;                /* four unknown words */
+    int32_t has_layers = sf_rd_i32(r);
+    if (r->err) return -1;
+    if (has_layers != 0) {
+        int32_t nlayers = sf_rd_i32(r);
+        if (r->err || nlayers < 0 || nlayers > 1024) return -1;
+        if (!sf_rd_take(r, (long)nlayers * 10)) return -1;
+    }
+    if (rec) {
+        memset(rec, 0, sizeof *rec);
+        rec->id = id;
+        rec->char_id = char_id;
+        size_t n = (size_t)name_len < sizeof rec->name - 1 ? (size_t)name_len
+                                                          : sizeof rec->name - 1;
+        memcpy(rec->name, name, n);
+        rec->name[n] = 0;
+        rec->x = x;
+        rec->y = y;
+        rec->dir = dir;
+    }
+    return 0;
+}
+
+int sf_enemy_scan_mct(const uint8_t *data, long len, sf_enemy_rec *out, int max) {
+    sf_rd r;
+    sf_rd_init(&r, data, len);
+
+    const uint8_t *magic = sf_rd_take(&r, 16);
+    if (!magic || memcmp(magic, "MCED DATA v0000", 15) != 0) return -1;
+    /* aid path, map path, three words, area name */
+    if (!sf_rd_take(&r, 260 + 260 + 12 + 256)) return -1;
+    for (int i = 0; i < 3; i++)
+        if (skip_id_list(&r) < 0) return -1;
+
+    int32_t nobjs = sf_rd_i32(&r);
+    if (r.err || nobjs < 0 || nobjs > 10000) return -1;
+    for (int32_t i = 0; i < nobjs; i++) {
+        (void)sf_rd_i32(&r);
+        (void)sf_rd_i32(&r);
+        int32_t name_len = sf_rd_i32(&r);
+        if (r.err || name_len < 0 || name_len > 1024) return -1;
+        if (!sf_rd_take(&r, name_len)) return -1;
+        if (name_len > 0 && !sf_rd_take(&r, 4)) return -1;
+        /* label_y, x, y, rect, eleven words, 36 parameter bytes */
+        if (!sf_rd_take(&r, 4 * (1 + 2 + 4 + 11) + 36)) return -1;
+    }
+
+    int32_t nnpcs = sf_rd_i32(&r);
+    if (r.err || nnpcs < 0 || nnpcs > 10000) return -1;
+    for (int32_t i = 0; i < nnpcs; i++) {
+        if (read_char_header(&r, NULL) < 0) return -1;
+        if (!sf_rd_take(&r, 48)) return -1;
+    }
+
+    int32_t nenemies = sf_rd_i32(&r);
+    if (r.err || nenemies < 0 || nenemies > 10000) return -1;
+    for (int32_t i = 0; i < nenemies; i++) {
+        sf_enemy_rec *rec = (out && i < max) ? &out[i] : NULL;
+        if (read_char_header(&r, rec) < 0) return -1;
+        const uint8_t *tail = sf_rd_take(&r, SF_ENEMY_TAIL_SIZE);
+        if (!tail) return -1;
+        if (rec) sf_enemy_decode(&rec->stats, tail);
+    }
+    return (int)nenemies;
+}
+
+/* ---- random numbers ---------------------------------------------------- */
+
+void sf_rng_seed(sf_rng *r, uint32_t seed) { r->state = seed; }
+
+int sf_rng_next(sf_rng *r) {
+    r->state = r->state * 214013u + 2531011u;
+    return (int)((r->state >> 16) & 0x7fffu);
+}
+
+/* ---- parameter tables -------------------------------------------------- */
+
+void sf_combat_tables_neutral(sf_combat_tables *t) {
+    memset(t, 0, sizeof *t);
+    for (int i = 0; i < 21; i++) {
+        t->elem_attack[i] = 10;
+        t->elem_defense[i] = 10;
+    }
+    for (int i = 0; i < 11; i++) t->exp_share[i] = i * 10;
+}
+
+static int load_column(int32_t *dst, int stride, int n, const sf_tbd *tbd, int32_t table_no,
+                       int cols) {
+    const sf_tbd_table *tb = sf_tbd_find(tbd, table_no);
+    if (!tb) return 0;
+    for (int row = 0; row < n && row < tb->rows; row++)
+        for (int col = 0; col < cols && col < tb->cols; col++)
+            dst[row * stride + col] = sf_tbd_get_int(tb, row, col, dst[row * stride + col]);
+    return 1;
+}
+
+int sf_combat_tables_from_tbd(sf_combat_tables *t, const sf_tbd *tbd) {
+    int found = 0;
+    sf_combat_tables_neutral(t);
+    if (!tbd) return 0;
+    found += load_column(t->elem_attack, 1, 21, tbd, 7, 1);
+    found += load_column(t->elem_defense, 1, 21, tbd, 11, 1);
+    found += load_column(t->next_level, 1, SF_LEVEL_MAX, tbd, 13, 1);
+    found += load_column(t->exp_share, 1, 11, tbd, 14, 1);
+    found += load_column(&t->elem_stagger[0][0], 2, 10, tbd, 24, 2);
+    found += load_column(&t->stagger[0][0], 2, SF_STAGGER_ROWS, tbd, 25, 2);
+    return found;
+}
+
+/* ---- hit and damage ---------------------------------------------------- */
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+int sf_combat_hit_chance(int hit, int evasion) {
+    return clampi(hit - evasion, SF_HIT_CHANCE_MIN, SF_HIT_CHANCE_MAX);
+}
+
+int sf_combat_roll_hit(sf_rng *r, int hit, int evasion) {
+    return sf_rng_next(r) % 100 < sf_combat_hit_chance(hit, evasion);
+}
+
+static int elem_row(int level) {
+    return clampi(level, SF_ELEM_LEVEL_MIN, SF_ELEM_LEVEL_MAX) + 10;
+}
+
+int sf_combat_player_hits_enemy(const sf_combat_tables *t, sf_rng *r, int attack,
+                                int elem_level, int enemy_defense, int strong) {
+    int roll = sf_rng_next(r) % 3 + (strong ? 10 : 9); /* tenths */
+    int mult = t->elem_attack[elem_row(elem_level)];   /* tenths */
+    int dmg = attack * roll * mult / 100 - enemy_defense;
+    return dmg < 1 ? 1 : dmg;
+}
+
+int sf_combat_enemy_hits_player(const sf_combat_tables *t, sf_rng *r, int attack,
+                                int defense, int resist_level) {
+    int mult = t->elem_defense[elem_row(resist_level)]; /* tenths */
+    int roll = sf_rng_next(r) % 3 + 9;                  /* tenths */
+    int dmg = roll * attack / 10 - defense * mult / 10;
+    return dmg < 1 ? 1 : dmg;
+}
+
+sf_stagger sf_combat_stagger_enemy(const sf_combat_tables *t, sf_rng *r,
+                                   const sf_enemy_stats *e, int damage,
+                                   int chance, int chance_bonus,
+                                   int time, int time_bonus,
+                                   int elem_level, int knockback) {
+    sf_stagger out = { 0, 0, 0 };
+    int elem_chance = 0, elem_time = 0;
+    if (elem_level >= 1 && elem_level <= 10) {
+        elem_chance = t->elem_stagger[elem_level - 1][0];
+        elem_time = t->elem_stagger[elem_level - 1][1];
+    }
+
+    int row = e->hp_max > 0 ? damage * 50 / e->hp_max : SF_STAGGER_ROWS - 1;
+    row = clampi(row, 0, SF_STAGGER_ROWS - 1);
+
+    if (chance == -1) chance = t->stagger[row][0];
+    chance += chance_bonus - e->stagger_resist + elem_chance;
+    if (chance < 0) chance = 0;
+    if (sf_rng_next(r) % 100 >= chance) return out;
+
+    if (time == -1) time = t->stagger[row][1];
+    time += time_bonus - e->stagger_time_resist + elem_time;
+    if (time < 1) time = 1;
+    /* Without a push the flinch is short; a push lets it run its full time. */
+    if (!knockback && time > 15) time = 15;
+
+    out.staggered = 1;
+    out.time = time;
+    out.knockback = knockback || e->always_knockback == 1;
+    return out;
+}
+
+/* ---- life, death and rewards ------------------------------------------- */
+
+void sf_enemy_spawn(sf_enemy_state *s, const sf_enemy_stats *e) {
+    s->hp = e->hp_max;
+    s->dealt = 0;
+}
+
+int sf_enemy_take_damage(sf_enemy_state *s, int damage) {
+    if (s->hp <= 0 || damage <= 0) return 0;
+    /* Only the part that removed HP counts towards the experience share. */
+    s->dealt += damage > s->hp ? s->hp : damage;
+    s->hp -= damage;
+    if (s->hp < 0) s->hp = 0;
+    return s->hp == 0;
+}
+
+int sf_combat_exp_gain(const sf_combat_tables *t, const sf_enemy_stats *e, int dealt) {
+    if (dealt == 0 || e->hp_max == 0) return 0;
+    int tenths = clampi(dealt * 10 / e->hp_max, 0, 10);
+    return t->exp_share[tenths] * e->exp / 100;
+}
+
+int sf_combat_add_exp(const sf_combat_tables *t, int32_t *level, int32_t *exp, int gain) {
+    if (*level < SF_LEVEL_MAX) *exp += gain;
+    if (*level < 1 || *level >= SF_LEVEL_MAX) return 0;
+    int32_t need = t->next_level[*level - 1];
+    if (need <= 0 || (uint32_t)*exp < (uint32_t)need) return 0;
+    *level += 1;
+    *exp = 0;
+    return 1;
+}
+
+int sf_combat_gold_drop(sf_rng *r, const sf_enemy_stats *e, int bonus_percent) {
+    int scale = bonus_percent + 100;
+    if (scale <= 0) return 0;
+    if (sf_rng_next(r) % 100 >= e->gold_chance) return 0;
+    int span = e->gold_max - e->gold_min + 1;
+    if (span <= 0) return 0; /* the engine would divide by zero here; no shipped enemy does */
+    int amount = (sf_rng_next(r) % span + e->gold_min) * scale / 100;
+    return amount < 1 ? 1 : amount;
+}

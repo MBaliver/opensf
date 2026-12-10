@@ -1,0 +1,75 @@
+/* Item database (System/Game/Parameter/Item.Ibn, "SFItemDataV0000").
+ *
+ * Holds all 5 item categories: weapons, armor/shields, accessories,
+ * consumables, and misc/quest items. Payloads compressed with RCLIB-L have
+ * each compressed byte mapped through a fixed 256-byte substitution table
+ * before decompression, and item strings are stored bitwise-inverted (~b). */
+#ifndef SF_IBN_H
+#define SF_IBN_H
+
+#include <stdint.h>
+
+enum { SF_ITEM_NATTR = 39, SF_ITEM_NELEM = 8 };
+
+typedef enum {
+    SF_ITEM_WEAPON = 0,
+    SF_ITEM_ARMOR = 1,
+    SF_ITEM_ACCESSORY = 2,
+    SF_ITEM_CONSUMABLE = 3,
+    SF_ITEM_MISC = 4,
+} sf_item_cat;
+
+typedef struct {
+    sf_item_cat cat;
+    char *name;
+    char *base_name;
+    int32_t subtype;
+    int32_t id;
+    int32_t rarity;
+    int32_t drop_weight;
+    int32_t price;            /* base value: common[5] */
+    int32_t price_fixed;      /* common[6]: non-zero = rolled attributes add nothing to the value */
+    int32_t class_mask;       /* common[3]: bit mask tested by the drop/stock pickers */
+    int32_t key_slot;         /* common[22]: -1 for ordinary items; otherwise the item lives in the
+                                 key-item list and shows no sale price */
+    int32_t inv_w, inv_h;
+    int32_t weight;
+    int32_t icon_file, icon_pat;
+    int32_t ground_file, ground_pat;
+    int32_t tint[3];
+    int32_t durability;
+    int32_t attack;           /* = base[0] */
+    int32_t defense;          /* = base[2] */
+    /* Weapons and armor, tail i32[1..10]: attack, hit, defense, evasion, the
+     * magical four, attack speed, walk speed: added to the wearer's own. */
+    int32_t base[10];
+    int32_t level;
+    int32_t req_level;
+    int32_t equip_layer;
+    int32_t equip_tint[3];
+    int32_t effect_type;
+    int32_t effect_value;
+    /* Rolled properties (weapons, armor, accessories): {min, max, chance %}.
+     * A new instance gets 0 when rand()%100 >= chance, else a value in
+     * [min, max]. attr[16] is never rolled into a save: it always follows
+     * the bank's min. elem_base is the fixed part of the 8 elemental values
+     * (weapons and armor only). */
+    int32_t attr[SF_ITEM_NATTR][3];
+    int32_t elem[SF_ITEM_NELEM][3];
+    int32_t elem_base[SF_ITEM_NELEM];
+} sf_item;
+
+typedef struct {
+    sf_item *items;
+    int count;
+    int cat_count[5];
+} sf_ibn;
+
+/* Parses an Item.Ibn buffer. Returns bytes consumed, or -1 on error. */
+int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len);
+/* Loads and parses an Item.Ibn file. Returns 0 on success, -1 on error. */
+int sf_ibn_load(sf_ibn *out, const char *path);
+void sf_ibn_free(sf_ibn *ibn);
+const sf_item *sf_ibn_find(const sf_ibn *ibn, sf_item_cat cat, int32_t id);
+
+#endif

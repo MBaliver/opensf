@@ -1,0 +1,27 @@
+# OpenSF example configuration (copy to opensf.cfg or pass with --config)
+
+# 0 = VSync (matches monitor refresh rate: 60, 120, 144, 240 Hz...)
+# >0 = explicit FPS cap (e.g. 60, 120, 144, 240)
+video.fps = 0
+
+# Camera follow responsiveness (<=0 snaps instantly; higher = tighter)
+camera.smooth = 12.0
+
+# Initial volumes (0.0 .. 1.0)
+audio.bgm_volume = 0.45
+audio.sfx_volume = 0.75
+
+# Optional translation file
+# lang.file = lang/pt_BR.txt
+
+# UI slot overrides: anchor, offset_x, offset_y[, width, height]
+# Anchors: top_left, top_center, top_right,
+#          mid_left, center, mid_right,
+#          bottom_left, bottom_center, bottom_right
+ui.hp_bar      = top_left, 12, 12, 124, 12
+ui.area_banner = top_left, 12, 27
+ui.vol_button  = top_right, -8, 10
+ui.vol_panel   = top_right, -8, 30
+ui.inv_button  = top_right, -52, 10
+ui.inv_panel   = mid_right, -8, 0
+ui.dlg_panel   = bottom_center, 0, -10

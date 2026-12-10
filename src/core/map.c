@@ -68,6 +68,11 @@ int sf_map_load(sf_map *m, const char *root, const char *name) {
     snprintf(file, sizeof file, "%s%s", name, exts[0]);
     if (m->has[0] && sf_path_ci(path, sizeof path, layerdir, file)) load_lst(m, path, layerdir);
 
+    snprintf(layerdir, sizeof layerdir, "%s/%s", mapdir, dirs[1]);
+    snprintf(file, sizeof file, "%s%s", name, exts[1]);
+    if (m->has[1] && sf_path_ci(path, sizeof path, layerdir, file))
+        m->has_obl = sf_obl_load(&m->obl, path) == 0;
+
     snprintf(layerdir, sizeof layerdir, "%s/%s", mapdir, dirs[3]);
     snprintf(file, sizeof file, "%s%s", name, exts[3]);
     if (m->has[3] && sf_path_ci(path, sizeof path, layerdir, file))
@@ -86,5 +91,6 @@ void sf_map_free(sf_map *m) {
     free(m->slot_names);
     free(m->slots);
     if (m->has_gnd) sf_gnd_free(&m->gnd);
+    if (m->has_obl) sf_obl_free(&m->obl);
     memset(m, 0, sizeof *m);
 }

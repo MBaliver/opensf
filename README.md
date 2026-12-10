@@ -26,9 +26,9 @@ Needs CMake ≥ 3.20, a C11 compiler, and SDL3 (≥ 3.4) for the viewer.
 ## Tools
 
 ```sh
-# summary of a sprite file (or many)
+# summary of a pattern, animation, map object, audio bank, or scenario .Mct file
 build/sfinfo "$SF/Character/ENEMY/00000000/Animation.Njp"
-build/sfinfo -v FILE                    # every frame and its parts
+build/sfinfo -v FILE                    # every frame, animation, object, clip, or spawn
 
 # browse frames: arrows, PgUp/PgDn, Up/Down = palette, S = shadow
 build/sfview "$SF/Player/Male/Animation00.Njp" "$SF/Player/Male/Animation00.Sdw"
@@ -41,10 +41,17 @@ P="$SF/Player/Male/Animation00"
 build/sfanim "$P.Caf" "$P.Njp" "$P.Sdw"
 build/sfanim --strip out.png ANIM "$P.Caf" "$P.Njp" "$P.Sdw"   # all frames x 8 facings
 
-# walk a map: arrows or mouse drag, Shift = fast, J = walkability overlay
+# walk a map: arrows or mouse drag, Shift = fast, O = objects, J = walkability overlay
 build/sfmap "$SF" 3rd_1-1
 build/sfmap --png out.png "$SF" 3rd_1-1 8 [judge]    # whole map, 1/8 size
 build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
+
+# simplified gameplay mockup: loads a Scenario/<id>/ (default 00000001) or map name
+# Left-click A* move or WASD, Right-click/Space attack, Shift/R run, Tab weapon,
+# V/[VOL] volume menu, M/-/= mute/BGM vol, B/N/P BGM/next/prev scenario, J nav, O objects
+build/sfplay "$SF" [00000001]
+build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
+build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original save
 ```
 
 ## Status
@@ -53,9 +60,24 @@ build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 - [x] Sprite/tile pattern files (`.Njp`, `.Sdw`): all 484 shipped files parse
 - [x] Animations (`.Caf`): all 170 shipped files parse; `sfanim` plays them
 - [x] Map ground (`.Map`, `.Lst`, `.Gnd`) incl. walkability: all 165 maps load; `sfmap` shows them
-- [ ] Map objects (`.Obl`, `.Anm`)
-- [ ] Scenario scripts, NPCs, dialogue
-- [ ] Combat, AI, items, saves
+- [x] Map objects (`.Obl`): all 165 maps load and render with shadows, tinting and depth sort
+- [x] Walkability navigation, A* pathfinding, and playable movement/combat mockup (`sfplay`)
+- [x] Audio banks (`.Voc`): all 9 shipped BGM/SFX banks parse; `sfplay` plays looping BGM and combat SFX (`.Anm` map layer is unused in shipped data)
+- [x] Scenario map control (`Scenario.Mct`): all 36 scenarios parse; `sfplay` loads real spawns, NPCs, scenario objects (`Character/OBJECT/*`), enemies, BGM, portals, hover tooltips, and an interactive volume menu
+- [x] Extensible foundations in `src/core/`: sub-pixel high-FPS camera (`cam`), localization string table (`i18n`, e.g. `lang/pt_BR.txt`), anchor-based UI layout (`ui_layout`), and external config (`cfg`, `opensf.cfg.example`)
+- [x] Scenario scripts (`Scenario.Scs`): all 36 parse and `sfinfo -v` prints them as source (all 76 commands named); a script interpreter (`src/core/scr.c`) runs them in `sfplay`: NPC conversations follow quest state, menus work, quest/save flags change, scripted item and gold drops appear, zones and scenario changes are script-driven
+- [x] Scripted objects: chests open and drop their loot, `SETACTIVE` shows and hides objects, `[EXECFUNCTION]`, `[ONJUDGE]` and `[ENEMYDEAD]` blocks run, floating `MESSAGEBOX` labels
+- [x] Shops with the real stock tables, engine buy/sell/repair prices, item instances (rolled attributes, durability, identified flag)
+- [x] Chest and enemy loot from the real drop tables; gold drops
+- [x] Combat with the enemies' own stat blocks: hit rolls, damage, experience, level-ups with class growth
+- [x] Warp gate list, script sounds, floor-layer objects
+- [x] Inventory as the game keeps it: 11 equipment slots, 9x4 backpack, 4x2 belt, gold piles; click gear to take it off, wheel or PageUp/PageDown to scroll
+- [x] Saving (`F5`, to `opensf.Ssv` or `--save-out FILE`; never over the original save). Needs a game started with `--save`
+- [x] Enemy behaviour from `System/Game/Parameter/Control.aid`: waiting, wandering, chasing, retreating, melee attacks and stagger rolls
+- [ ] Not simulated yet: storage, partners, spells and arrows, effects and traps
+- [x] Item database and tables (`Item.Ibn`, `Table.Tbd`): 2,860 items and 138 tables parse; `sfplay` has ground drops, an inventory panel and equipment that changes the player's sprite layers
+- [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
+- [ ] Elemental levels, armor wear, the female character
 - [ ] 3DS front-end
 
 ## Ground rules
