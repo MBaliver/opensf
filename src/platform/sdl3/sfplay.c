@@ -26,7 +26,7 @@
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
- *     --crop-orig       with a crop: Fixed Spell Bar and Steady Attack OFF
+ *     --crop-orig       with a crop: Steady Attack OFF
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
@@ -265,8 +265,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_special = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-menu") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
-        } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's bar and blows */
-            g_opt.fixed_bar = g_opt.steady_attack = 0;
+        } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
+            g_opt.steady_attack = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -1680,7 +1680,6 @@ title_session:
                     SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                     int val = 0, row = osf_walk(NULL, &i18n, (int)lx, (int)ly, &val);
                     if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
-                    if (row == OR_FIXED_BAR) g_opt.fixed_bar = !val;
                     if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;

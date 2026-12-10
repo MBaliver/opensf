@@ -1536,14 +1536,18 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   End and the Click Range ON/OFF included; the size row is labelled "Click
   Range Size") and keeps them in the second line of `opensf-video.cfg`:
   objects, shadow, darkness, range, the five ranks, save image, range box,
-  then OpenSF's own switches: per-sound volume, fixed spell bar, steady attack
+  then OpenSF's own switches: per-sound volume, a retired number (written 0,
+  ignored when read), steady attack
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is never written.
 - OpenSF's own switches, which the original does not have, live on the ESC
   menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
-  "Per-sound Volume" (off), "Fixed Spell Bar" (on: the quick bar stays at
-  x 224 and is drawn over the windows instead of sliding to 344/124) and
-  "Steady Attack" (on: no 10-unit side shake on the Warrior's blows).
+  "Per-sound Volume" (off) and "Steady Attack" (on: no 10-unit side shake on
+  the Warrior's blows).
+- The quick spell bar slides beside an open window (344 / 124, hidden with
+  both) only when that window would cover its resting place: on a 640 or 768
+  wide screen as the original, while from 854 (16:9) up both windows leave
+  it free and it stays put.
 - A slot loaded or created on the Title Screen (`Save/000N.Ssv`) is written
   back to that slot, with its `.Bmp`, as the original does. A save given with
   `--save` is still never overwritten (F5 writes `opensf.Ssv` beside it).

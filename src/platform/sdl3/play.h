@@ -621,13 +621,12 @@ typedef struct {
  * taken when the game is saved and left.
  * The rest are OpenSF's own, on the "OpenSF Options" page of the ESC menu:
  * sfx_mix, off by default: each sound at its own volume instead of the
- * original's single effect volume. fixed_bar, on by default: the spell bar
- * stays put (the original slides it beside an open window). steady_attack,
+ * original's single effect volume. steady_attack,
  * on by default: the Warrior's blows are drawn without the engine's 10-unit
  * side shake (0x4364e0), which reads as jitter. */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int fixed_bar, steady_attack;
+    int steady_attack;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -655,7 +654,11 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SFX_MIX, OR_FIXED_BAR, OR_STEADY_ATTACK, OR_BACK, OR_ROWS };
+enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_BACK, OR_ROWS };
+
+/* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
+ * one at 26, then the attack icon 4 + 26 */
+enum { MAGIC_BAR_W = 176 };
 
 enum {
     CONFIRM_NONE = 0,
