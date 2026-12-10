@@ -1,0 +1,581 @@
+#include "play_select.h"
+#include "newchar.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
+
+enum {
+    SEL_W = 640,
+    SEL_H = 480,
+    FADE_TICKS = 20,
+    CONFIRM_FADE_TICKS = 14,
+    SLIDE_TICKS = 20,
+    SLIDE_DX = 97, /* 0x61 px portrait shift toward center */
+    BOX_X = 190,   /* 0xbe */
+    BOX_Y = 407,   /* 0x197 */
+    BOX_W = 130,   /* 0x82 */
+    BOX_H = 20,    /* 12 + 8 */
+};
+
+typedef enum {
+    SEL_PHASE_SEX = 0,
+    SEL_PHASE_NAME = 1,
+} select_phase;
+
+typedef struct {
+    char gamedir[1024];
+    sf_upd select_njp;
+    int has_select;
+
+    select_phase phase;
+    int fade_in;
+    int trans;        /* 1000..1020 Back, 2000..2020 Exit, 3000..3014 Confirm */
+    int slide_trans;  /* 1000..1020 slide to center, 2000..2020 slide back */
+    int tick;
+
+    int sex_sel;      /* 0 = left (Male, sex=1), 1 = right (Female, sex=0) */
+    int chosen_sex;   /* 1 = Male, 0 = Female */
+    char name[SF_NEWCHAR_MAX_NAME + 1];
+    int name_len;
+    int cursor;
+    int text_input_on;
+    char error_msg[128];
+
+    int mx, my;
+    int prev_mx, prev_my;
+    int mouse_locked;
+
+    float tick_acc;
+    select_action result;
+    char result_save[2048];
+} select_state;
+
+static int clamp_pm(int v) {
+    return v < 0 ? 0 : (v > 1000 ? 1000 : v);
+}
+
+static void blend_rect(sf_surface *s, int x, int y, int w, int h,
+                       uint8_t cr, uint8_t cg, uint8_t cb, int alpha) {
+    if (alpha <= 0) return;
+    if (alpha > 1000) alpha = 1000;
+    int x0 = x < 0 ? 0 : x;
+    int y0 = y < 0 ? 0 : y;
+    int x1 = x + w > s->w ? s->w : x + w;
+    int y1 = y + h > s->h ? s->h : y + h;
+    int inv = 1000 - alpha;
+    for (int py = y0; py < y1; py++) {
+        uint32_t *row = s->px + (long)py * s->pitch;
+        for (int px = x0; px < x1; px++) {
+            uint32_t dst = row[px];
+            uint32_t r = (((dst >> 16) & 255u) * (uint32_t)inv + (uint32_t)cr * (uint32_t)alpha) / 1000u;
+            uint32_t g = (((dst >> 8) & 255u) * (uint32_t)inv + (uint32_t)cg * (uint32_t)alpha) / 1000u;
+            uint32_t b = ((dst & 255u) * (uint32_t)inv + (uint32_t)cb * (uint32_t)alpha) / 1000u;
+            row[px] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
+static int ensure_dir(const char *path) {
+#ifdef _WIN32
+    if (_mkdir(path) == 0 || errno == EEXIST) return 0;
+#else
+    if (mkdir(path, 0755) == 0 || errno == EEXIST) return 0;
+#endif
+    return -1;
+}
+
+static void set_text_input(select_state *st, SDL_Window *win, int on) {
+    if (!win || st->text_input_on == on) return;
+    if (on) SDL_StartTextInput(win);
+    else SDL_StopTextInput(win);
+    st->text_input_on = on;
+}
+
+static int load_select_assets(select_state *st) {
+    char pdir[1536], path[2048];
+    snprintf(pdir, sizeof pdir, "%s/System/Select/Pattern", st->gamedir);
+    if (!sf_path_ci(path, sizeof path, pdir, "Select.njp") ||
+        sf_upd_load(&st->select_njp, path) != 0)
+        return -1;
+    st->has_select = 1;
+    return 0;
+}
+
+static void select_free(select_state *st) {
+    if (st->has_select) {
+        sf_upd_free(&st->select_njp);
+        st->has_select = 0;
+    }
+}
+
+static void select_load_bgm_if_needed(sf_audio *au, const char *gamedir) {
+    if (!au || !au->dev || au->bgm.count > 0) return;
+    char dir[1536], path[2048];
+    snprintf(dir, sizeof dir, "%s/System/Title/Music", gamedir);
+    if (!sf_path_ci(path, sizeof path, dir, "BGM00.Voc") ||
+        sf_voc_load(&au->bgm, path) != 0 || au->bgm.count <= 0)
+        return;
+
+    const sf_voc_clip *c = &au->bgm.clips[0];
+    SDL_AudioSpec spec;
+    spec.format = c->bits == 16 ? SDL_AUDIO_S16 : SDL_AUDIO_U8;
+    spec.channels = (int)c->channels;
+    spec.freq = (int)c->sample_rate;
+    au->bgm_stream = SDL_CreateAudioStream(&spec, NULL);
+    if (!au->bgm_stream) return;
+    SDL_SetAudioStreamGain(au->bgm_stream, au->bgm_vol);
+    SDL_BindAudioStream(au->dev, au->bgm_stream);
+    SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
+}
+
+static int select_init(select_state *st, const char *gamedir) {
+    memset(st, 0, sizeof *st);
+    snprintf(st->gamedir, sizeof st->gamedir, "%s", gamedir);
+    if (load_select_assets(st) != 0) return -1;
+    st->phase = SEL_PHASE_SEX;
+    st->fade_in = FADE_TICKS;
+    st->chosen_sex = 1;
+    st->mouse_locked = 1;
+    return 0;
+}
+
+static void enter_name_phase(select_state *st, int sex_idx, sf_audio *au, SDL_Window *win) {
+    st->sex_sel = sex_idx;
+    st->chosen_sex = (sex_idx == 0) ? 1 : 0;
+    st->phase = SEL_PHASE_NAME;
+    st->slide_trans = 1000;
+    st->mouse_locked = 1;
+    st->error_msg[0] = '\0';
+    if (au) audio_play_sfx(au, 0x37, 1.0f);
+    set_text_input(st, win, 1);
+}
+
+static void cancel_name_phase(select_state *st, sf_audio *au, SDL_Window *win) {
+    st->phase = SEL_PHASE_SEX;
+    st->slide_trans = 2000;
+    st->sex_sel = (st->chosen_sex == 1) ? 0 : 1;
+    st->mouse_locked = 1;
+    st->error_msg[0] = '\0';
+    set_text_input(st, win, 0);
+    if (au) audio_play_sfx(au, 0x37, 1.0f);
+}
+
+static void confirm_create(select_state *st, const sf_item_bank *items,
+                           sf_audio *au, SDL_Window *win) {
+    if (st->name_len <= 0 || st->trans != 0 || st->slide_trans != 0) return;
+
+    char save_dir[1536];
+    if (!sf_path_ci(save_dir, sizeof save_dir, st->gamedir, "Save")) {
+        snprintf(save_dir, sizeof save_dir, "%s/Save", st->gamedir);
+        if (ensure_dir(save_dir) != 0) {
+            snprintf(st->error_msg, sizeof st->error_msg, "Cannot create Save directory.");
+            if (au) audio_play_sfx(au, 0x37, 1.0f);
+            return;
+        }
+    }
+
+    int slot = sf_newchar_find_free_slot(save_dir);
+    if (slot < 0) {
+        snprintf(st->error_msg, sizeof st->error_msg, "All 6 save slots are full.");
+        if (au) audio_play_sfx(au, 0x37, 1.0f);
+        return;
+    }
+
+    char bmp_name[32], bmp_path[2048];
+    snprintf(bmp_name, sizeof bmp_name, "%04d.Bmp", slot);
+    if (sf_path_ci(bmp_path, sizeof bmp_path, save_dir, bmp_name))
+        remove(bmp_path);
+
+    char ssv_path[2048];
+    snprintf(ssv_path, sizeof ssv_path, "%s/%04d.Ssv", save_dir, slot);
+    const sf_tbd *tbd = (items && items->has_tbd) ? &items->tbd : NULL;
+    const sf_ibn *ibn = (items && items->has_ibn) ? &items->ibn : NULL;
+    if (sf_newchar_write_file(ssv_path, st->name, st->chosen_sex, tbd, ibn) != 0) {
+        snprintf(st->error_msg, sizeof st->error_msg, "Failed to create save file.");
+        if (au) audio_play_sfx(au, 0x37, 1.0f);
+        return;
+    }
+
+    snprintf(st->result_save, sizeof st->result_save, "%s", ssv_path);
+    set_text_input(st, win, 0);
+    if (au) audio_play_sfx(au, 0x38, 1.0f);
+    st->trans = 3000;
+}
+
+static void select_tick_step(select_state *st) {
+    if (st->fade_in > 0) {
+        st->fade_in--;
+    } else if (st->slide_trans > 0) {
+        st->slide_trans++;
+        if (st->slide_trans == 1020 || st->slide_trans == 2020)
+            st->slide_trans = 0;
+    }
+    st->tick++;
+    if (st->trans > 0) {
+        st->trans++;
+        if (st->trans == 1020) st->result = SELECT_ACT_BACK;
+        else if (st->trans == 2020) st->result = SELECT_ACT_EXIT;
+        else if (st->trans == 3000 + CONFIRM_FADE_TICKS) st->result = SELECT_ACT_CONFIRM;
+    }
+}
+
+static void render_select_view(sf_surface *view, const select_state *st) {
+    int bg_bright = 1000, ui_alpha = 1000;
+    if (st->fade_in > 0) {
+        bg_bright = ui_alpha = (FADE_TICKS - st->fade_in) * 50;
+    } else if (st->trans >= 3000) {
+        int f = st->trans - 3000;
+        bg_bright = ui_alpha = clamp_pm(1000 - f * 1000 / CONFIRM_FADE_TICKS);
+    } else if (st->trans > 0) {
+        int f = st->trans % 1000;
+        ui_alpha = clamp_pm(1000 - f * 1000 / FADE_TICKS);
+        if (f > 5) bg_bright = clamp_pm(1000 + (5 - f) * 1000 / 15);
+    }
+
+    int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
+    int16_t full[3] = { 1000, 1000, 1000 };
+    if (st->has_select) {
+        sf_draw_pattern_tinted(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_tinted(view, &st->select_njp, 36, 0, 0, -1, 1000, bg_tint);
+    }
+
+    int can_act = st->fade_in == 0 && st->trans == 0 && st->slide_trans == 0;
+    int hov_back = st->trans >= 1000 && st->trans < 2000;
+    int hov_exit = st->trans >= 2000 && st->trans < 3000;
+    if (can_act) {
+        hov_back = pt_in(st->mx, st->my, 393, 451, 73, 12);
+        hov_exit = pt_in(st->mx, st->my, 576, 8, 57, 12);
+    }
+    if (st->has_select) {
+        sf_draw_pattern_tinted(view, &st->select_njp, hov_back ? 3 : 2, 0, 0, -1, ui_alpha, full);
+        sf_draw_pattern_tinted(view, &st->select_njp, hov_exit ? 1 : 0, 0, 0, -1, ui_alpha, full);
+    }
+
+    int slide_f = 0;
+    if (st->slide_trans >= 1000 && st->slide_trans < 2000)
+        slide_f = st->slide_trans - 1000;
+    else if (st->slide_trans >= 2000 && st->slide_trans < 3000)
+        slide_f = SLIDE_TICKS - (st->slide_trans - 2000);
+    else if (st->phase == SEL_PHASE_NAME)
+        slide_f = SLIDE_TICKS;
+
+    if (st->has_select) {
+        if (slide_f == 0) {
+            int male_pat = (st->sex_sel == 0) ? 8 : 7;
+            int fem_pat = (st->sex_sel == 1) ? 10 : 9;
+            sf_draw_pattern_tinted(view, &st->select_njp, male_pat, 0, 0, -1, ui_alpha, full);
+            sf_draw_pattern_tinted(view, &st->select_njp, 11, 0, 0, -1, ui_alpha / 2, full);
+            sf_draw_pattern_tinted(view, &st->select_njp, fem_pat, 0, 0, -1, ui_alpha, full);
+            sf_draw_pattern_tinted(view, &st->select_njp, 12, 0, 0, -1, ui_alpha / 2, full);
+            sf_draw_pattern_tinted(view, &st->select_njp, 34, 0, 0, -1, ui_alpha, full);
+        } else {
+            int dx = slide_f * SLIDE_DX / SLIDE_TICKS;
+            int other_alpha = clamp_pm((1000 - slide_f * 1000 / SLIDE_TICKS) * ui_alpha / 1000);
+            if (st->chosen_sex == 1) {
+                if (other_alpha > 0) {
+                    sf_draw_pattern_tinted(view, &st->select_njp, 9, 0, 0, -1, other_alpha, full);
+                    sf_draw_pattern_tinted(view, &st->select_njp, 12, 0, 0, -1, other_alpha / 2, full);
+                }
+                sf_draw_pattern_tinted(view, &st->select_njp, 8, dx, 0, -1, ui_alpha, full);
+                sf_draw_pattern_tinted(view, &st->select_njp, 11, dx, 0, -1, ui_alpha / 2, full);
+            } else {
+                if (other_alpha > 0) {
+                    sf_draw_pattern_tinted(view, &st->select_njp, 7, 0, 0, -1, other_alpha, full);
+                    sf_draw_pattern_tinted(view, &st->select_njp, 11, 0, 0, -1, other_alpha / 2, full);
+                }
+                sf_draw_pattern_tinted(view, &st->select_njp, 10, -dx, 0, -1, ui_alpha, full);
+                sf_draw_pattern_tinted(view, &st->select_njp, 12, -dx, 0, -1, ui_alpha / 2, full);
+            }
+            int lbl_pat = (st->phase == SEL_PHASE_NAME) ? 35 : 34;
+            sf_draw_pattern_tinted(view, &st->select_njp, lbl_pat, 0, 0, -1, ui_alpha, full);
+        }
+    }
+
+    if (st->phase == SEL_PHASE_NAME && st->slide_trans == 0) {
+        int box_alpha = 500 * ui_alpha / 1000;
+        blend_rect(view, BOX_X, BOX_Y, BOX_W, BOX_H, 0, 0, 0, box_alpha);
+        if ((st->tick / 15) % 2 == 0) {
+            int cx = BOX_X + 4 + st->cursor * 6;
+            if (cx + 6 <= BOX_X + BOX_W - 4)
+                blend_rect(view, cx, BOX_Y + 4, 6, 12, 128, 128, 128, box_alpha);
+        }
+
+        uint32_t c_shd = 0xFF000000u;
+        uint32_t c_txt = 0xFFFFFFFFu;
+        if (ui_alpha < 1000) {
+            uint8_t v = (uint8_t)(255 * ui_alpha / 1000);
+            c_txt = 0xFF000000u | ((uint32_t)v << 16) | ((uint32_t)v << 8) | v;
+        }
+        draw_text(view, BOX_X + 5, BOX_Y + 5, st->name, c_shd);
+        draw_text(view, BOX_X + 4, BOX_Y + 4, st->name, c_txt);
+
+        if (st->has_select && st->name_len > 0) {
+            int hov_ok = can_act && pt_in(st->mx, st->my, 567, 451, 37, 12);
+            sf_draw_pattern_tinted(view, &st->select_njp, hov_ok ? 5 : 4, 0, 0, -1, ui_alpha, full);
+        }
+        if (st->error_msg[0])
+            win_text(view, 320 - text_px_width(st->error_msg) / 2, 434, st->error_msg, 0xFFFF8080u);
+    }
+}
+
+static void render_select_frame(sf_surface *s, const select_state *st, const sf_item_bank *items,
+                                int draw_cursor, int raw_mx, int raw_my) {
+    fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
+    if (s->w >= SEL_W && s->h >= SEL_H) {
+        int ox = (s->w - SEL_W) / 2;
+        int oy = (s->h - SEL_H) / 2;
+        sf_surface view = { s->px + (long)oy * s->pitch + ox, SEL_W, SEL_H, s->pitch };
+        render_select_view(&view, st);
+    }
+    if (draw_cursor && items && items->has_cursor &&
+        raw_mx >= 0 && raw_my >= 0 && raw_mx < s->w && raw_my < s->h) {
+        hud_pattern(s, &items->cursor, 0, raw_mx, raw_my);
+    }
+}
+
+static void handle_mouse_hover(select_state *st, sf_audio *au) {
+    if (st->fade_in > 0 || st->trans > 0 || st->slide_trans > 0) return;
+    if (st->phase != SEL_PHASE_SEX) return;
+
+    int over = -1;
+    if (pt_in(st->mx, st->my, 168, 107, 135, 272)) over = 0;
+    else if (pt_in(st->mx, st->my, 390, 107, 100, 268)) over = 1;
+
+    if (over >= 0 && (!st->mouse_locked || st->mx != st->prev_mx || st->my != st->prev_my)) {
+        st->mouse_locked = 0;
+        if (st->sex_sel != over) {
+            st->sex_sel = over;
+            if (au) audio_play_sfx(au, 0x3a, 1.0f);
+        }
+    }
+}
+
+static void handle_mouse_click(select_state *st, const sf_item_bank *items,
+                               sf_audio *au, SDL_Window *win) {
+    if (st->fade_in > 0 || st->trans > 0 || st->slide_trans > 0) return;
+
+    if (pt_in(st->mx, st->my, 393, 451, 73, 12)) {
+        if (st->phase == SEL_PHASE_NAME) {
+            cancel_name_phase(st, au, win);
+        } else {
+            if (au) audio_play_sfx(au, 0x37, 1.0f);
+            st->trans = 1000;
+        }
+        return;
+    }
+    if (pt_in(st->mx, st->my, 576, 8, 57, 12)) {
+        set_text_input(st, win, 0);
+        if (au) audio_play_sfx(au, 0x37, 1.0f);
+        st->trans = 2000;
+        return;
+    }
+
+    if (st->phase == SEL_PHASE_SEX) {
+        if (pt_in(st->mx, st->my, 168, 107, 135, 272))
+            enter_name_phase(st, 0, au, win);
+        else if (pt_in(st->mx, st->my, 390, 107, 100, 268))
+            enter_name_phase(st, 1, au, win);
+        return;
+    }
+
+    if (st->name_len > 0 && pt_in(st->mx, st->my, 567, 451, 37, 12))
+        confirm_create(st, items, au, win);
+}
+
+static void handle_text_input(select_state *st, const char *txt) {
+    if (st->fade_in > 0 || st->trans > 0 || st->slide_trans > 0) return;
+    if (st->phase != SEL_PHASE_NAME || !txt) return;
+
+    for (const unsigned char *p = (const unsigned char *)txt; *p; p++) {
+        if (*p < 0x20 || *p > 0x7e) continue;
+        if (st->name_len >= SF_NEWCHAR_MAX_NAME) break;
+        memmove(st->name + st->cursor + 1, st->name + st->cursor,
+                (size_t)(st->name_len - st->cursor + 1));
+        st->name[st->cursor++] = (char)*p;
+        st->name_len++;
+        st->error_msg[0] = '\0';
+    }
+}
+
+static void handle_key_down(select_state *st, SDL_Keycode key, const sf_item_bank *items,
+                            sf_audio *au, SDL_Window *win) {
+    if (st->fade_in > 0 || st->trans > 0 || st->slide_trans > 0) return;
+
+    if (st->phase == SEL_PHASE_SEX) {
+        if (key == SDLK_LEFT || key == SDLK_A) {
+            if (st->sex_sel != 0) {
+                st->sex_sel = 0;
+                st->mouse_locked = 1;
+                if (au) audio_play_sfx(au, 0x3a, 1.0f);
+            }
+        } else if (key == SDLK_RIGHT || key == SDLK_D) {
+            if (st->sex_sel != 1) {
+                st->sex_sel = 1;
+                st->mouse_locked = 1;
+                if (au) audio_play_sfx(au, 0x3a, 1.0f);
+            }
+        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
+            enter_name_phase(st, st->sex_sel, au, win);
+        } else if (key == SDLK_ESCAPE) {
+            if (au) audio_play_sfx(au, 0x37, 1.0f);
+            st->trans = 1000;
+        }
+        return;
+    }
+
+    if (key == SDLK_ESCAPE) {
+        cancel_name_phase(st, au, win);
+    } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+        if (st->name_len > 0) confirm_create(st, items, au, win);
+    } else if (key == SDLK_BACKSPACE) {
+        if (st->cursor > 0) {
+            memmove(st->name + st->cursor - 1, st->name + st->cursor,
+                    (size_t)(st->name_len - st->cursor + 1));
+            st->cursor--;
+            st->name_len--;
+            st->error_msg[0] = '\0';
+        }
+    } else if (key == SDLK_DELETE) {
+        if (st->cursor < st->name_len) {
+            memmove(st->name + st->cursor, st->name + st->cursor + 1,
+                    (size_t)(st->name_len - st->cursor));
+            st->name_len--;
+            st->error_msg[0] = '\0';
+        }
+    } else if (key == SDLK_LEFT) {
+        if (st->cursor > 0) st->cursor--;
+    } else if (key == SDLK_RIGHT) {
+        if (st->cursor < st->name_len) st->cursor++;
+    } else if (key == SDLK_HOME) {
+        st->cursor = 0;
+    } else if (key == SDLK_END) {
+        st->cursor = st->name_len;
+    }
+}
+
+select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex,
+                              uint32_t *fb, int sw, int sh, const char *gamedir,
+                              const sf_item_bank *items, sf_audio *au,
+                              const video_cfg *video, int target_fps,
+                              char *out_save, size_t out_save_sz) {
+    (void)video;
+    select_state *st = calloc(1, sizeof *st);
+    if (!st) return SELECT_ACT_EXIT;
+    if (select_init(st, gamedir) != 0) {
+        free(st);
+        return SELECT_ACT_BACK;
+    }
+    select_load_bgm_if_needed(au, gamedir);
+
+    uint64_t prev_ns = SDL_GetTicksNS();
+    int ox = (sw - SEL_W) / 2;
+    int oy = (sh - SEL_H) / 2;
+    SDL_SetWindowTitle(win, "ShadowFlare - Create New Character");
+
+    while (st->result == SELECT_ACT_NONE) {
+        uint64_t now_ns = SDL_GetTicksNS();
+        float dt = (float)(now_ns - prev_ns) / 1e9f;
+        prev_ns = now_ns;
+        if (dt > 0.05f) dt = 0.05f;
+
+        float wx_m, wy_m, lx, ly;
+        SDL_GetMouseState(&wx_m, &wy_m);
+        SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
+        st->mx = (int)lx - ox;
+        st->my = (int)ly - oy;
+
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_QUIT) {
+                st->result = SELECT_ACT_EXIT;
+                break;
+            }
+            if (ev.type == SDL_EVENT_TEXT_INPUT) {
+                handle_text_input(st, ev.text.text);
+            } else if (ev.type == SDL_EVENT_KEY_DOWN) {
+                if (!ev.key.repeat || st->phase == SEL_PHASE_NAME)
+                    handle_key_down(st, ev.key.key, items, au, win);
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                       ev.button.button == SDL_BUTTON_LEFT) {
+                SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                st->mx = (int)lx - ox;
+                st->my = (int)ly - oy;
+                handle_mouse_click(st, items, au, win);
+            }
+        }
+        if (st->result != SELECT_ACT_NONE) break;
+
+        handle_mouse_hover(st, au);
+        st->prev_mx = st->mx;
+        st->prev_my = st->my;
+
+        st->tick_acc += dt;
+        while (st->tick_acc >= 1.0f / 30.0f && st->result == SELECT_ACT_NONE) {
+            st->tick_acc -= 1.0f / 30.0f;
+            select_tick_step(st);
+        }
+        if (st->result != SELECT_ACT_NONE) break;
+
+        audio_update_bgm(au);
+
+        sf_surface s = { fb, sw, sh, sw };
+        render_select_frame(&s, st, items, 1, (int)lx, (int)ly);
+        if (items && items->has_cursor) {
+            if (lx >= 0 && ly >= 0 && lx < sw && ly < sh) SDL_HideCursor();
+            else SDL_ShowCursor();
+        }
+        SDL_UpdateTexture(tex, NULL, fb, sw * 4);
+        SDL_RenderClear(ren);
+        SDL_RenderTexture(ren, tex, NULL, NULL);
+        SDL_RenderPresent(ren);
+
+        if (target_fps > 0) {
+            uint64_t frame_ns = (uint64_t)(1000000000.0 / target_fps);
+            uint64_t spent_ns = SDL_GetTicksNS() - now_ns;
+            if (spent_ns < frame_ns) SDL_DelayNS(frame_ns - spent_ns);
+        }
+    }
+
+    set_text_input(st, win, 0);
+    select_action res = st->result;
+    if (res == SELECT_ACT_CONFIRM && out_save && out_save_sz > 0)
+        snprintf(out_save, out_save_sz, "%s", st->result_save);
+    select_free(st);
+    free(st);
+    return res;
+}
+
+int play_select_crop(const char *gamedir, const char *out_png, int sw, int sh) {
+    select_state *st = calloc(1, sizeof *st);
+    if (!st) return -1;
+    if (select_init(st, gamedir) != 0) {
+        free(st);
+        return -1;
+    }
+    for (int t = 0; t < 35; t++) select_tick_step(st);
+
+    uint32_t *fb = malloc(sizeof(uint32_t) * (size_t)sw * (size_t)sh);
+    if (!fb) {
+        select_free(st);
+        free(st);
+        return -1;
+    }
+    sf_surface s = { fb, sw, sh, sw };
+    render_select_frame(&s, st, NULL, 0, -1, -1);
+
+    SDL_Surface *surf = SDL_CreateSurfaceFrom(sw, sh, SDL_PIXELFORMAT_ARGB8888, fb, sw * 4);
+    int ok = surf && SDL_SavePNG(surf, out_png);
+    SDL_DestroySurface(surf);
+    free(fb);
+    select_free(st);
+    free(st);
+    return ok ? 0 : -1;
+}

@@ -2913,3 +2913,25 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
   - **YES**: pat 14 / 15 (`248..296 × 276..287`); **NO**: pat 16 / 17 (`349..386 × 276..287`, default selection). Confirming deletes both the slot's `.Ssv` and `.Bmp` (`.msk` files are untouched).
 - **OpenSF (`play_title.{c,h}`, `sfplay.c`)**: `--title` starts on the Title Screen and transitions into gameplay on save load; `--crop-title OUT.png` and `--crop-saves OUT.png` render settled frames headlessly (`--crop-saves-del N` tests save deletion).
 
+### Character Creation (`0x4021b0`, `0x423ca0`, `0x424d80`, `0x440f70`)
+
+- **Slot selection (`0x4021b0`)**: New Game automatically claims the lowest unused slot `Save/0000.Ssv`..`0005.Ssv` (no manual slot picker; `NEW GAME` is hidden when all 6 slots are occupied) and deletes any leftover `Save/NNNN.Bmp` in that slot. No `.Bmp` thumbnail is written until the player saves in-game.
+- **No hair/skin/color picker**: `Select.njp` (66 patterns total) and `0x423ca0` offer only **Sex** (Male / Female) and **Character Name**.
+- **Layout (`Select.njp`, 640×480)**:
+  - Background: pattern 41 (`640×480`); banner: pattern 36 (`"CREATE NEW CHARACTER"`, `(48, 16)`, `272×40`).
+  - **Male portrait** (left, `sex = 1`): pat 7 (dimmed, pal 4) / pat 8 (bright, pal 5) at `(164, 75)`, `128×316`, plus half-alpha glow pat 11 (`(185, 74)`); hitbox `168..302 × 107..378`.
+  - **Female portrait** (right, `sex = 0`): pat 9 (dimmed, pal 6) / pat 10 (bright, pal 7) at `(373, 80)`, `160×310`, plus half-alpha glow pat 12 (`(385, 79)`); hitbox `390..489 × 107..374`.
+  - **Name label**: pat 34 (dimmed, `(96, 410)`, `83×14`) during sex selection; pat 35 (bright) during name input.
+  - **Navigation buttons**: **BACK** pat 2 / 3 (`393..465 × 451..462`), **EXIT** pat 0 / 1 (`576..632 × 8..19`), **OK** pat 4 / 5 (`567..603 × 451..462`, shown during name input when `strlen(name) >= 1`).
+  - **Mode dialog (`0x424d80`..`0x425830`)**: in the original engine, confirming a name opens pat 38 (`"ONLINE MODE"` pat 22/23, `"SINGLE MODE"` pat 24/25, `"BACK"` pat 20/21; and `"CREATE GAME"` pat 26/27 / `"JOIN GAME"` pat 28/29 / IP box). Selecting Single Mode fades out over 14 ticks (`0x1392..0x13a0`) and enters `00000000`.
+- **Sex -> Name transition (`0x423ca0`)**:
+  - Choosing Male (`sex = 1`) fades out the Female portrait over 20 ticks while sliding the Male portrait `+97` px (`0x61`) right; choosing Female (`sex = 0`) fades out the Male portrait while sliding the Female portrait `-97` px left.
+  - **Name box (`0x456550`, `0x456bb0`, `0x4581c0`)**: `SetRect(190, 407, 130, 20)` (`0xbe, 0x197, 0x82, font_h + 8`), 50% black fill (`alpha = 500`), `Font00.njp` (`6×12`) text at `(194, 411)` (`0xc2, 0x19b`) in white with `+1,+1` black shadow, grey `(128,128,128)` cursor cell; max length `(130 - 8) / 6 - 1 = 19` ASCII characters (`>= 0x20`). Pressing `ESC` cancels name input and slides back to sex selection.
+- **New character `.Ssv` initialization (`0x440f70`, `0x44b580`)**:
+  - `stats[0] = sex` (`1` male, `0` female), `stats[1] = stats[2] = 16` (`Novice`), `stats[3] = 1` (level 1), `stats[4..18]` from `Table.Tbd` table `900` (male) or `901` (female) column `0` (`stats[7] = stats[6]` HP, `stats[9] = stats[8]` MP), `stats[19..48] = 0`, `stats[49..73]` (`class_history[0..99]`) filled with `0x10`, `stats[74] = 0`, `stats[75] = 1`, `stats[76..77] = 0`, `stats[78] = 10` (`mine_max`), `stats[79..80] = 0`, `stats[81] = 80` (`cast_speed`).
+  - Spells: `nspells = 22`, `spells[0][i] = 0`, `spells[1][i] = 1`, `spells[2][i] = 0`, `quick[0..7] = -1`.
+  - Companions: `nprofs = 6`, `prof_level[0..5] = 1`, `prof_exp[0..5] = 0`.
+  - Equipment & inventory: `equip[2]` (`SF_EQUIP_BODY`) = `Leather Cloth` (`cat = 1, id = 0, identified = 1, dur = 100, tag = -1`, 200 bytes); `lists[0]` (backpack) and `lists[1]` (belt) each hold 4× HP Potion (`cat = 3, id = 0`) and 4× MP Potion (`cat = 3, id = 10000000`).
+  - Globals & world: `vars[1][0] = 1` (`WARP0`), `store_vals[0] = 1`, `store_vals[1] = 1` (`EXSTRG0`, `EXSTRG1`), `mines = 5`, `run = 0`, `scenario_id = 0`, `spawn_id = 0`, `weapon_set = 0`, `set_lock[0..3] = 0`.
+- **OpenSF (`newchar.{c,h}`, `play_select.{c,h}`, `sfplay.c`)**: `NEW GAME` on the Title Screen transitions to `play_select_run` (omitting the online/single mode prompt and creating the `.Ssv` directly on `OK` before entering scenario `00000000`); `--crop-select OUT.png` renders the Character Creation screen headlessly.
+

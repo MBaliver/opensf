@@ -13,7 +13,8 @@ typedef enum {
 
 /* Runs the interactive Title Screen and 6-slot Save List inside an already
  * created SDL3 window/renderer/framebuffer. Returns TITLE_ACT_LOAD_SAVE (with
- * the chosen .Ssv path written to out_save) or TITLE_ACT_EXIT. */
+ * the chosen .Ssv path written to out_save), TITLE_ACT_NEW_GAME, or
+ * TITLE_ACT_EXIT. */
 title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex,
                             uint32_t *fb, int sw, int sh, const char *gamedir,
                             const sf_item_bank *items, sf_audio *au,

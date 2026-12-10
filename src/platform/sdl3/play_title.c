@@ -72,7 +72,6 @@ typedef struct {
     int bgm_wait;
 
     int title_sel;
-    int stub_new_game;
     int has_saves;
     int has_free_slot;
 
@@ -323,7 +322,6 @@ static void enter_main_screen(title_state *st) {
     st->fade_in = FADE_TICKS;
     st->trans = 0;
     st->tick = 0;
-    st->stub_new_game = 0;
     st->del_confirm = 0;
     st->title_sel = st->has_free_slot ? 0 : (st->has_saves ? 1 : 2);
     st->mouse_locked = 1;
@@ -401,8 +399,7 @@ static void title_activate_btn(title_state *st, int btn, sf_audio *au) {
     st->mouse_locked = 1;
     if (au) audio_play_sfx(au, 0x38, 1.0f);
     if (btn == 0) {
-        /* Hook ready for Wave 3 Character Creation; show clean stub notice for now. */
-        st->stub_new_game = 1;
+        st->trans = 1000;
     } else if (btn == 1) {
         st->trans = 2000;
     } else {
@@ -534,18 +531,6 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     draw_text(view, 8, 462, "User:", ver_col);
     draw_text(view, 40, 462, "OpenSF", ver_col);
     draw_text(view, 530, 462, "Version 2.001.000", ver_col);
-
-    if (st->stub_new_game) {
-        fill_rect(view, 168, 176, 304, 128, 0xFF141010u);
-        stroke_rect(view, 168, 176, 304, 128, 0xFFC0A060u);
-        stroke_rect(view, 170, 178, 300, 124, 0xFF604828u);
-        const char *h = "NEW GAME";
-        const char *m1 = "Character creation is not yet implemented.";
-        const char *m2 = "Click or press Enter / ESC to return.";
-        win_text(view, 320 - text_px_width(h) / 2, 198, h, 0xFFE0C080u);
-        win_text(view, 320 - text_px_width(m1) / 2, 228, m1, 0xFFE0E0E0u);
-        win_text(view, 320 - text_px_width(m2) / 2, 260, m2, 0xFFA0A0A0u);
-    }
 }
 
 static void render_save_card(sf_surface *view, const title_state *st, int i, int ui_alpha) {
@@ -691,7 +676,6 @@ static void handle_mouse_hover(title_state *st) {
     if (st->fade_in > 0 || st->trans > 0) return;
 
     if (st->screen == TS_MAIN) {
-        if (st->stub_new_game) return;
         int over = -1;
         if (st->has_free_slot && pt_in(st->mx, st->my, 215, 366, 204, 22)) over = 0;
         else if (st->has_saves && pt_in(st->mx, st->my, 216, 391, 203, 21)) over = 1;
@@ -718,11 +702,6 @@ static void handle_mouse_click(title_state *st, sf_audio *au, uint64_t now_ms) {
     if (st->fade_in > 0 || st->trans > 0) return;
 
     if (st->screen == TS_MAIN) {
-        if (st->stub_new_game) {
-            st->stub_new_game = 0;
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            return;
-        }
         if (st->has_free_slot && pt_in(st->mx, st->my, 215, 366, 204, 22))
             title_activate_btn(st, 0, au);
         else if (st->has_saves && pt_in(st->mx, st->my, 216, 391, 203, 21))
@@ -791,13 +770,6 @@ static void handle_key_down(title_state *st, SDL_Keycode key, sf_audio *au) {
     if (st->fade_in > 0 || st->trans > 0) return;
 
     if (st->screen == TS_MAIN) {
-        if (st->stub_new_game) {
-            if (key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
-                st->stub_new_game = 0;
-                if (au) audio_play_sfx(au, 0x37, 1.0f);
-            }
-            return;
-        }
         if (key == SDLK_UP || key == SDLK_W) {
             title_step_sel(st, -1, au);
         } else if (key == SDLK_DOWN || key == SDLK_S) {

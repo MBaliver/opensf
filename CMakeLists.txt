@@ -40,6 +40,7 @@ add_library(sfcore STATIC
   src/core/pstat.c
   src/core/ssv.c
   src/core/ssv_write.c
+  src/core/newchar.c
   src/core/cam.c
   src/core/i18n.c
   src/core/ui_layout.c
@@ -77,6 +78,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_ui.c
     src/platform/sdl3/play_keys.c
     src/platform/sdl3/play_title.c
+    src/platform/sdl3/play_select.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()
