@@ -880,7 +880,15 @@ repair = (max - durability) * (value / 10) / max, never below 1; 0 when full
 ```
 
 All divisions truncate. Gold cannot be sold, nor anything whose value is not
-positive; sold items are destroyed.
+positive; sold items are destroyed. Re-read against `0x4661c0` (item value; its
+second argument 0 = value, 1 = sale price) and its callers: the formula above is
+confirmed, including the weapons' `1 - attr[16]`, the table-0x22 row `0x18` for it, the
+durability scaling for weapons and armor only (accessories, consumables and
+misc go straight to `/ 4`), `1` for a broken weapon or armor, and the final `/ 4`
+with a floor of 1 for the sale price only. The value itself (the buy price) has
+no floor: the engine compares it with the gold carried; OpenSF used to show and
+charge at least 1 (the shipped data has no price at or under 0, so nothing
+changed in play).
 
 | Command | Behaviour |
 |---|---|

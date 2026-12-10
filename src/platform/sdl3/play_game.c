@@ -18,8 +18,7 @@ void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st) {
 
 int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
     sf_econ_kind k = item_kind(it);
-    int32_t v = sf_econ_buy_price(&k, st, w);
-    return v > 0 ? v : 1;
+    return sf_econ_buy_price(&k, st, w); /* 0x4661c0 with k = 0, no floor: the engine just compares it with the gold */
 }
 
 int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {

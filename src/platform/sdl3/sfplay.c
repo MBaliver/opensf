@@ -1362,7 +1362,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, P<cat*1e8+id> prints its value and sale prices, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
@@ -1456,6 +1456,22 @@ title_session:
             fprintf(stderr, "locks: weapon %d locked %d, shield %d locked %d (set %d in use)\n", inv.eq[SF_EQUIP_WEAPON] ? 1 : 0,
                     slot_locked(&inv, SF_EQUIP_WEAPON), inv.eq[SF_EQUIP_SHIELD] ? 1 : 0, slot_locked(&inv, SF_EQUIP_SHIELD),
                     inv.alt_set + 1);
+        }
+        else if (*c == 'P' && game.items->has_ibn) { /* P<cat*1e8+id>: value and sale price of a fresh copy (0x4661c0) */
+            const sf_item *it = sf_ibn_find(&game.items->ibn, (sf_item_cat)(n / 100000000), n % 100000000);
+            ok = it != NULL;
+            if (it) {
+                sf_econ_state st;
+                state_plain(it, &st);
+                int32_t buy = item_buy_price(it, &st, inv.price_w), sell = item_sell_price(it, &st, inv.price_w);
+                int32_t dmax = it->durability;
+                st.durability = dmax / 2;
+                int32_t half = item_sell_price(it, &st, inv.price_w);
+                st.durability = 0;
+                int32_t broken = item_sell_price(it, &st, inv.price_w);
+                fprintf(stderr, "price %d (%s): value %d, sells %d, at half durability %d, broken %d (base %d)\n", n,
+                        it->name, (int)buy, (int)sell, (int)half, (int)broken, (int)it->price);
+            }
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */

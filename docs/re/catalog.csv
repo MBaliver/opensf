@@ -3073,7 +3073,7 @@ ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,read,,
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,read,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,,,unread,,
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,,,documented,,
-ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,documented,,"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
+ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
 ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
 ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
 ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,util,ptr_field_48,read,,Returns a pointer to the field at +0x48 (identical code folded across classes).
