@@ -522,6 +522,27 @@ void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chanc
     if (pct) *pct = clamp32(val);
 }
 
+int32_t sf_pstat_stagger(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int weapon, int k) {
+    static const int OPT[3] = { SF_OPT_STAGGER_CHANCE, SF_OPT_STAGGER_TIME, SF_OPT_STAGGER_HOLD };
+    if (!equip || k < 0 || k > 2) return 0;
+    if (weapon) {
+        if (!equip[SF_EQUIP_WEAPON].present) return 0;
+        int32_t v = equip[SF_EQUIP_WEAPON].opt[OPT[k]];
+        return k == 2 ? v != 0 : v;
+    }
+    int64_t sum = 0;
+    for (int slot = SF_EQUIP_HEAD; slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        int32_t v = equip[slot].opt[OPT[k]];
+        if (k == 2) {
+            if (v != 0) return 1;
+        } else {
+            sum += v;
+        }
+    }
+    return clamp32(sum);
+}
+
 void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct) {
     int64_t hp = 0, mp = 0;
     for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {

@@ -137,6 +137,10 @@ typedef struct {
     int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
     int casting;         /* the attack playing is a spell slot's */
     int mark;            /* SF_MARK_* of the spell that staggered it (ST_HIT) */
+    /* The stagger playing (0x45bb20): its tick, its length, the push away
+     * from the attacker (unit vector) and the ticks the push still waits. */
+    int hit_t, hit_time, hit_push, hit_delay;
+    double hit_ux, hit_uy;
     char name[64];
 } enemy_t;
 
@@ -182,6 +186,7 @@ typedef struct {
     double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
+    int level;           /* a spell's cast level (its stagger, tables 70..78) */
 } missile_t;
 
 /* A spell object (10000 + spell, 0x429ec0's handlers) at work after the
@@ -586,6 +591,9 @@ typedef struct {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int hurt_push;            /* the stagger playing pushes the player (0x1578 == 0) */
+    int hurt_delay;           /* ticks before that push starts (the attack's word 0x4c) */
+    int blow_chart;           /* chart of the player's blow being settled, -1 = a bolt */
     tportal_t tportal;
     int warp_at;              /* the pending warp lands on (warp_x, warp_y), not an entry */
     int32_t warp_x, warp_y;
