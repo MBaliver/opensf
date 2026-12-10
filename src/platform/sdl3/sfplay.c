@@ -375,6 +375,7 @@ typedef struct {
     int32_t x, y;
     int dir, anim, hit_done, target;
     float anim_t;
+    int passive;           /* SPACE: Inactive, picks no fights */
 } partner_t;
 
 /* What the scenario scripts see and change. */
@@ -4042,7 +4043,7 @@ static void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audi
         if ((int)pt->anim_t >= len) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
         return;
     }
-    if (!tg) { /* the nearest live enemy close to the player */
+    if (!tg && !pt->passive) { /* the nearest live enemy close to the player */
         double best = (double)PARTNER_ENGAGE * PARTNER_ENGAGE;
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
@@ -6085,13 +6086,14 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
-                if (key == SDLK_C && !ev.key.repeat) inv.sheet_open ^= 1;
+                if (key == SDLK_S && !ev.key.repeat) inv.sheet_open ^= 1; /* the manual's keys */
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
-                if (key == SDLK_M && !ev.key.repeat) audio_toggle_mute(&au);
-                if (key == SDLK_F5 && !ev.key.repeat) want_save = 1;
-                /* F1..F4, F6..F9: the eight spell quick slots. */
+                if (key == SDLK_F10 && !ev.key.repeat) audio_toggle_mute(&au); /* OpenSF extras: */
+                if (key == SDLK_F12 && !ev.key.repeat) want_save = 1;
+                /* F1..F8: the eight spell quick slots; F9: the plain attack. */
                 static const SDL_Keycode QUICK_KEYS[SF_PSTAT_NQUICK] = {
-                    SDLK_F1, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F6, SDLK_F7, SDLK_F8, SDLK_F9 };
+                    SDLK_F1, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F5, SDLK_F6, SDLK_F7, SDLK_F8 };
+                if (key == SDLK_F9 && !ev.key.repeat) sel_spell = -1;
                 for (int q = 0; q < SF_PSTAT_NQUICK && !ev.key.repeat; q++)
                     if (key == QUICK_KEYS[q] && game_spell_ok(&game, game.ps.quick[q])) {
                         sel_spell = game.ps.quick[q];
@@ -6121,10 +6123,11 @@ int main(int argc, char **argv) {
                 if (key == SDLK_J) show_judge ^= 1;
                 if (key == SDLK_O) show_objs ^= 1;
                 if (key == SDLK_R) run_toggle ^= 1;
-                if (key == SDLK_B && !ev.key.repeat)
+                if (key == SDLK_F11 && !ev.key.repeat)
                     audio_load_bgm(&au, gamedir, (au.bgm_index + 1) % 7);
-                if ((key == SDLK_N || key == SDLK_P) && !ev.key.repeat) {
-                    int next = (scen_idx + (key == SDLK_N ? 1 : NUM_SCENARIOS - 1)) % NUM_SCENARIOS;
+                if ((key == SDLK_PAGEDOWN || key == SDLK_PAGEUP) && !ev.key.repeat && !inv.open) {
+                    int next = (scen_idx + (key == SDLK_PAGEDOWN ? 1 : NUM_SCENARIOS - 1)) %
+                               NUM_SCENARIOS;
                     int nbgm = au.bgm_index;
                     if (game_load_world(&game, gamedir, SCENARIO_LIST[next], 0,
                                         &px, &py, &pdir, &nbgm) == 0) {
@@ -6140,23 +6143,17 @@ int main(int argc, char **argv) {
                                     world.map.gnd.h * world.map.gnd.chip_h);
                     }
                 }
-                if (key == SDLK_Q && !ev.key.repeat) { /* OpenSF's key for laying a mine */
+                if (key == SDLK_B && !ev.key.repeat) { /* lay a mine */
                     game.px = px;
                     game.py = py;
                     if (game_lay_mine(&game)) audio_play_sfx(&au, 0x37, 0.6f);
                 }
-                if (key == SDLK_TAB && !ev.key.repeat) {
+                if (key == SDLK_HOME && !ev.key.repeat) { /* debug: cycle the weapon layer */
                     weapon_layer = weapon_layer >= 18 ? 12 : weapon_layer + 1;
                     audio_play_sfx(&au, 0x37, 0.6f);
                 }
-                if (key == SDLK_SPACE && panim != P_ANIM_ATK) {
-                    aim_enemy = -1;
-                    panim = P_ANIM_ATK;
-                    panim_t = 0.0f;
-                    patk_hit = 0;
-                    path_n = path_i = 0;
-                    audio_play_sfx(&au, 0x16, 0.7f);
-                }
+                if (key == SDLK_SPACE && !ev.key.repeat) /* the companion's Active/Inactive */
+                    game.partner.passive ^= 1;
             }
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 float lx = ev.button.x, ly = ev.button.y;
@@ -6212,6 +6209,19 @@ int main(int argc, char **argv) {
                 }
                 int32_t gx, gy;
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
+                const bool *kst = SDL_GetKeyboardState(NULL);
+                if (ev.button.button == SDL_BUTTON_LEFT && panim != P_ANIM_ATK &&
+                    (kst[SDL_SCANCODE_LSHIFT] || kst[SDL_SCANCODE_RSHIFT])) {
+                    /* SHIFT + left click: attack in place, toward the click */
+                    if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
+                    aim_enemy = -1;
+                    panim = P_ANIM_ATK;
+                    panim_t = 0.0f;
+                    patk_hit = 0;
+                    path_n = path_i = 0;
+                    audio_play_sfx(&au, 0x16, 0.7f);
+                    continue;
+                }
                 if (ev.button.button == SDL_BUTTON_LEFT) {
                     find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                     talk_npc_idx = -1;
@@ -6345,7 +6355,8 @@ int main(int argc, char **argv) {
         }
 
         const bool *ks = SDL_GetKeyboardState(NULL);
-        int running = run_toggle ^ (ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT]);
+        /* R switches walk/run; CTRL held runs while walking (the manual). */
+        int running = run_toggle || ks[SDL_SCANCODE_LCTRL] || ks[SDL_SCANCODE_RCTRL];
 
         if (want_save) {
             /* Only ever over our own files: the one this game was
@@ -6455,10 +6466,8 @@ int main(int argc, char **argv) {
 
         int sx_in = 0, sy_in = 0;
         if (!au.vol_open && !dlg.open && !dead) {
-            sx_in = (ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D]) -
-                    (ks[SDL_SCANCODE_LEFT]  || ks[SDL_SCANCODE_A]);
-            sy_in = (ks[SDL_SCANCODE_DOWN]  || ks[SDL_SCANCODE_S]) -
-                    (ks[SDL_SCANCODE_UP]    || ks[SDL_SCANCODE_W]);
+            sx_in = ks[SDL_SCANCODE_RIGHT] - ks[SDL_SCANCODE_LEFT]; /* OpenSF extra */
+            sy_in = ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP];
         }
 
         if (panim == P_ANIM_CAST) {

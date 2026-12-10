@@ -47,8 +47,11 @@ build/sfmap --png out.png "$SF" 3rd_1-1 8 [judge]    # whole map, 1/8 size
 build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 
 # simplified gameplay mockup: loads a Scenario/<id>/ (default 00000001) or map name
-# Left-click A* move or WASD, Right-click/Space attack, Shift/R run, Tab weapon, Q mine,
-# V/[VOL] volume menu, M/-/= mute/BGM vol, B/N/P BGM/next/prev scenario, J nav, O objects
+# The game's own keys (its manual): left-click move/attack, SHIFT+left-click attack in
+# place, right-click the selected spell (F1-F8) or attack (F9), R walk/run, CTRL run,
+# B mine, S status, I items, SPACE companion Active/Inactive.
+# OpenSF extras: arrows move, F12 save, F10 mute, -/= BGM volume, V/[VOL] volume menu,
+# F11 next BGM, PgUp/PgDn previous/next scenario, Home weapon layer, J nav, O objects
 build/sfplay "$SF" [00000001]
 build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
 build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original save
@@ -73,7 +76,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Combat with the enemies' own stat blocks: hit rolls, damage, experience, level-ups with class growth
 - [x] Warp gate list, script sounds, floor-layer objects
 - [x] Inventory as the game keeps it: 11 equipment slots, 9x4 backpack, 4x2 belt, gold piles; click gear to take it off, wheel or PageUp/PageDown to scroll
-- [x] Saving (`F5`), for loaded and new characters: back to the `opensf*.Ssv` the game was started from, else to a new one, or to `--save-out FILE`; never over the original game's saves. Resume with `--save`
+- [x] Saving (`F12`), for loaded and new characters: back to the `opensf*.Ssv` the game was started from, else to a new one, or to `--save-out FILE`; never over the original game's saves. Resume with `--save`
 - [x] Enemy behaviour from `System/Game/Parameter/Control.aid`: waiting, wandering, chasing, retreating, melee attacks and stagger rolls
 - [x] The game's own bottom bar: HP and MP tubes, level, a clickable potion belt with item icons, and ITEM opens the inventory
 - [x] The game's item window (9x4 backpack, item icons, equipment over the silhouette) and speech balloons over the speaker, as in the original, that grow with the text
