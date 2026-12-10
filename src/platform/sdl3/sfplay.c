@@ -27,6 +27,7 @@
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
  *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
  *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
+ *     --crop-bowgun     with a crop: wield the item bank's first bowgun
  *
  * Controls:
  *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
@@ -63,7 +64,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0, crop_enemy = -1;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -152,6 +153,8 @@ int main(int argc, char **argv) {
             crop_shots = argv[++i];
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-bowgun")) {
+            crop_bowgun = 1;
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
             crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
@@ -374,6 +377,17 @@ int main(int argc, char **argv) {
         if (crop_ticks > 0)
             fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
                     game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
+        for (int i = 0; crop_bowgun && items.has_ibn && i < items.ibn.count; i++) {
+            const sf_item *it = &items.ibn.items[i];
+            if (it->cat != SF_ITEM_WEAPON || it->subtype != 5) continue;
+            memset(&inv.eq_st[SF_EQUIP_WEAPON], 0, sizeof inv.eq_st[SF_EQUIP_WEAPON]);
+            inv.eq_st[SF_EQUIP_WEAPON].durability = 100;
+            inv.eq_st[SF_EQUIP_WEAPON].identified = 1;
+            inv.eq[SF_EQUIP_WEAPON] = it;
+            game_player_stats(&game, NULL);
+            fprintf(stderr, "bowgun: %s, attack kept %d%%\n", it->name, sf_pstat_bowgun_pct(game.eff));
+            break;
+        }
         if (crop_pstatus && !partner_show_status(&game))
             fprintf(stderr, "pstatus: the companion is not free\n");
         if (crop_card > 0) { /* N ticks of blackjack: HIT the given times, then STAND */

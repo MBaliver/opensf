@@ -167,3 +167,4 @@ ui.tt_elem_dark = Trevas
 ui.tt_elem_gel = Gel
 ui.tt_elem_metal = Metal
 ui.total_gold = Ouro Total
+ui.tt_bowgun_cut = Redução do Ataque (exceto Hunters):-%d%%

@@ -1861,6 +1861,25 @@ the help page's controls list.
 Guesses: what +0xec of a scenario object means (OpenSF has no such field yet,
 so those objects get a white box).
 
+## The STATUS window's tooltip — confirmed
+
+Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
+0x456550 (the text box), string at 0x47d5b8.
+
+- The window has one tooltip. With a bowgun (item type 5) in hand and a class
+  other than Hunter, Attack is drawn at `pct` percent, `pct = skill * 50 / 30
+  + 40` capped at 90 (skill = the engine's value 5 of the player), in the
+  "lower" colour; when `pct` is not 100 and the cursor is inside x 102..201,
+  y 110..129 (exclusive bounds 0x65 / 0xca, 0x6d / 0x82), the text
+  `Revision of Attack (Not for Hunters):-%d%%` with `100 - pct`.
+- Box: the engine's text box (0x456550) on layer 2, font 1, text colour
+  0xE00000 (red, as the item tooltip's warnings), background at opacity
+  600; placed at (mouse x − width / 2, mouse y + 8), kept inside 640x480, and
+  framed by four white lines at opacity 500 one pixel outside it.
+- No other part of the window reacts to the mouse (the class change button
+  excepted).
+- OpenSF: `--crop-bowgun` wields the bank's first bowgun for a test render.
+
 ## Screen shots: PrintScreen and Pause — confirmed
 
 Sources: ShadowFlare.exe key handlers at 0x4026e0 (down) and 0x402840 (up),

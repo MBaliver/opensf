@@ -2135,6 +2135,34 @@ static int hud_has_active_quest(const sf_game *g) {
     return 0;
 }
 
+/* The STATUS window's one tooltip (0x405750): with a bowgun in hand and a
+ * class other than Hunter, the mouse over the Attack box (x 102..201,
+ * y 110..129) shows the cut the bowgun takes, in the engine's text box
+ * (black at 600/1000, a white frame at 500, red text, below the cursor and
+ * centred on it, kept on the screen). */
+static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    if (mx < 102 || mx > 201 || my < 110 || my > 129) return;
+    const sf_item *w = inv->eq[SF_EQUIP_WEAPON];
+    if (!w || w->subtype != 5 || inv->eq_st[SF_EQUIP_WEAPON].durability <= 0) return;
+    int pct = sf_pstat_bowgun_pct(inv->eff);
+    if (pct >= 100) return;
+    char line[96];
+    snprintf(line, sizeof line, sf_tr(i18n, "ui.tt_bowgun_cut", "Revision of Attack (Not for Hunters):-%d%%"),
+             100 - pct);
+    int bw = text_px_width(line) + 8, bh = 15;
+    int bx = mx - bw / 2, by = my + 8;
+    if (bx < 1) bx = 1;
+    if (by < 1) by = 1;
+    if (bx + bw > s->w) bx = s->w - bw;
+    if (by + bh > s->h) by = s->h - bh;
+    blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
+    blend_rect_alpha(s, bx - 1, by - 1, bw + 2, 1, 0xFFFFFFFFu, 500);
+    blend_rect_alpha(s, bx - 1, by + bh, bw + 2, 1, 0xFFFFFFFFu, 500);
+    blend_rect_alpha(s, bx - 1, by, 1, bh, 0xFFFFFFFFu, 500);
+    blend_rect_alpha(s, bx + bw, by, 1, bh, 0xFFFFFFFFu, 500);
+    draw_shadow_text(s, bx + 4, by + 4, line, 0xFFE00000u);
+}
+
 static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
     char t[16];
     snprintf(t, sizeof t, "%d", (int)v);
@@ -3171,6 +3199,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             const sf_item *hit = ui_hovered_item(s->w, s->h, inv, ui, mx, my, &hst, &hshop);
             if (hit && inv->tip_rest >= (hshop ? 2 : 3))
                 draw_item_tooltip(s, inv, i18n, hit, hst, hshop, mx, my);
+            else if (inv->sheet_open && !inv->shop && inv->eff && ib->has_status)
+                draw_sheet_tooltip(s, inv, i18n, mx, my);
         }
     }
     g_cam_x = cam_x;

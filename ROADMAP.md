@@ -50,7 +50,7 @@ Tudo o que a ajuda e o executável do original listam.
 - ☑ `StatusIcon.njp`: missão (0), desgaste (2) e o elemento do inimigo na
   etiqueta do nome (3..10). Não há ícones de estado sobre a cabeça no original;
   `JobIcon.njp` é carregado mas nunca desenhado
-- ◐ Botão "Change Career" feito; faltam os tooltips da janela `STATUS`
+- ☑ Botão "Change Career" e o tooltip da janela `STATUS` (corte do Attack com bowgun fora do Hunter; é o único do original)
 - ☐ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`)
 - ☐ Fonte original (`Font00/01.njp`, `RKC_FONTMAKER.dll`) no lugar da nossa
 - ☐ Balões de fala com a arte original (`Hukidasi.njp` / `.Sdw`)
