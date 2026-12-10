@@ -3837,6 +3837,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
     g_cam_x = cam_x;
     g_cam_y = cam_y;
+    draw_levelup_msg(s, g_hud);
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
     draw_gold_prompt(s, inv);
 }

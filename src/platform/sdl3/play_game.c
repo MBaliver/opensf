@@ -1299,11 +1299,13 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs < 1 || !tbd || lv < 1 || lv >= SF_PSTAT_LEVEL_MAX) break;
         int64_t gain = (int64_t)sf_pstat_exp_needed(tbd, lv) * args[0] / 100;
         sf_pstat_levelup lu;
+        sf_pstat before = g->ps;
         if (gain > INT32_MAX) gain = INT32_MAX;
         if (gain < INT32_MIN) gain = INT32_MIN;
         if (sf_pstat_add_exp(&g->ps, tbd, (int32_t)gain, &lu) && lu.leveled) {
             g->level_up = 1;
             if (lu.class_changed) g->level_up_class = 1;
+            game_levelup_msg(g, &before);
             game_player_stats(g, NULL);
         }
         g->level = g->ps.stats[SF_PS_LEVEL];
@@ -2403,10 +2405,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     /* The killer here is always this player or his companion (kills by the player's own mines and
      * spells count as his); the companion trains only while it is alive (its HP above 0). */
     if (tbd && g->partner.active && g->partner.hp > 0 && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
+    sf_pstat before = g->ps;
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
         lu.leveled) {
         g->level_up = 1;
         if (lu.class_changed) g->level_up_class = 1;
+        game_levelup_msg(g, &before);
     }
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
@@ -5214,6 +5218,170 @@ static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
         o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
     }
     *p = 0xFF000000u | o;
+}
+
+/* ---- the level-up message (0x450fb0, shown by 0x451a40, closed by 0x451cb0) ----
+ * Built by the level-up routine 0x412fb0 (its only caller: no equipment change makes one) from
+ * the base block before and after, as a text window of flags 0xa1 (a filled box, sized to its
+ * text, centred in 640 x 416): black at 25 %, light-grey text, a white frame at 50 % one pixel
+ * outside it. 900 ticks; the first 60 it stands, then it slides to the top right corner in 10
+ * ticks and stays; a click inside it after the first 30 ticks closes it and is eaten. */
+
+enum { LVMSG_TICKS = 900, LVMSG_STAND = 840, LVMSG_CLICKABLE = 870, LVMSG_COLW = 6, LVMSG_LINEH = 12 };
+
+static void lvmsg_add(char *buf, size_t cap, const char *s) {
+    size_t n = strlen(buf);
+    if (n + 1 < cap) snprintf(buf + n, cap - n, "%s", s);
+}
+
+static void lvmsg_fmt(char *buf, size_t cap, const char *fmt, int v) {
+    char tmp[96];
+    snprintf(tmp, sizeof tmp, fmt, v);
+    lvmsg_add(buf, cap, tmp);
+}
+
+static void lvmsg_class_name(int cls, int sex, char *out, size_t cap) {
+    const char *n = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
+                  : cls == SF_CLASS_WIZARD ? (sex ? "Wizard" : "Witch")
+                  : cls == SF_CLASS_NOVICE ? "Mercenary" : "";
+    snprintf(out, cap, "%s", n);
+}
+
+/* The window's rect on a 640 x 480 screen, from its text. */
+static void lvmsg_layout(sf_game *g) {
+    int lines = 0, widest = 0, cur = 0, any = 0;
+    for (const char *c = g->lvmsg; *c; c++) {
+        any = 1;
+        if (*c == '\n') {
+            lines++;
+            if (cur > widest) widest = cur;
+            cur = 0;
+            any = 0;
+        } else {
+            cur++;
+        }
+    }
+    if (any) {
+        lines++;
+        if (cur > widest) widest = cur;
+    }
+    if (lines < 1) lines = 1;
+    g->lvmsg_w = widest * LVMSG_COLW + 8;
+    g->lvmsg_h = lines * LVMSG_LINEH + 8;
+    g->lvmsg_x0 = (640 - g->lvmsg_w) / 2;
+    g->lvmsg_y0 = (416 - g->lvmsg_h) / 2;
+}
+
+/* One tick of the window (0x451a40): after the first 60 ticks it slides to the top right in 10,
+ * then the counter runs down and the window goes at 0. */
+void game_lvmsg_tick(sf_game *g) {
+    if (g->lvmsg_ticks <= 0) return;
+    g->lvmsg_x = g->lvmsg_x0;
+    g->lvmsg_y = g->lvmsg_y0;
+    if (g->lvmsg_ticks < LVMSG_STAND) {
+        int k = LVMSG_STAND - g->lvmsg_ticks;
+        int x = ((640 - g->lvmsg_x0 - g->lvmsg_w) * k) / 10 + g->lvmsg_x0;
+        int y = g->lvmsg_y0 - (g->lvmsg_y0 * k) / 10;
+        if (x > 640 - g->lvmsg_w) x = 640 - g->lvmsg_w;
+        if (y < 1) y = 1;
+        g->lvmsg_x = x;
+        g->lvmsg_y = y;
+    }
+    g->lvmsg_ticks--;
+}
+
+/* A click on the window (0x451cb0): after 30 ticks, inside it, it closes and the click is spent.
+ * (mx, my) are screen pixels. Returns 1 if it ate the click. */
+int game_lvmsg_click(sf_game *g, int mx, int my) {
+    if (g->lvmsg_ticks <= 0 || g->lvmsg_ticks >= LVMSG_CLICKABLE) return 0;
+    int x = mx - (SCREEN_W - 640) / 2;
+    if (x < g->lvmsg_x || x >= g->lvmsg_x + g->lvmsg_w || my < g->lvmsg_y || my >= g->lvmsg_y + g->lvmsg_h)
+        return 0;
+    g->lvmsg_ticks = 0;
+    return 1;
+}
+
+/* Builds the message from the base block before (`old`) and now, and shows it. */
+void game_levelup_msg(sf_game *g, const sf_pstat *old) {
+    static const struct { int stat; const char *fmt; } rows[13] = {
+        { SF_PS_HP_MAX, "  HP                    +%4d    \n" },
+        { SF_PS_MP_MAX, "  MP                    +%4d    \n" },
+        { SF_PS_ATTACK_SPEED, "  Attack Speed          +%4d    \n" },
+        { SF_PS_WALK_SPEED, "  Walking Speed         +%4d    \n" },
+        { SF_PS_STRENGTH, "  Strength              +%4d    \n" },
+        { SF_PS_ATTACK, "  Attack                +%4d    \n" },
+        { SF_PS_DEFENSE, "  Defense               +%4d    \n" },
+        { SF_PS_HIT, "  Hit Rate              +%4d    \n" },
+        { SF_PS_EVASION, "  Evasion Rate          +%4d    \n" },
+        { SF_PS_M_ATTACK, "  Magical Attack        +%4d    \n" },
+        { SF_PS_M_DEFENSE, "  Magical Defense       +%4d    \n" },
+        { SF_PS_M_HIT, "  Magical Hit Rate      +%4d    \n" },
+        { SF_PS_M_EVASION, "  Magical Evasion Rate  +%4d    \n" },
+    };
+    /* the engine's own literals; the sheet's own names (table 600) say "Earth Spears" */
+    static const char *const spell[SF_PSTAT_NSPELLS] = {
+        "Transport", "Fire Ball", "Ice Bolt", "Plasma", "Hell Fire", "Ice Blast", "Heal", "Moon",
+        "Berserker", "Energy Shield", "Earth Spear", "Flame Strike", "Dread Deathscythe",
+        "Lightning Storm", "Medusa", "Sonic Blade", "Mud Javelin", "Identify", "Magic Shield ",
+        "Counter Burst", "Explosion", "Elemental Strike",
+    };
+    const int32_t *o = old->stats, *n = g->ps.stats;
+    char *t = g->lvmsg;
+    const size_t cap = sizeof g->lvmsg;
+    t[0] = 0;
+    if (o[SF_PS_LEVEL] != n[SF_PS_LEVEL]) lvmsg_fmt(t, cap, "Level %d\n", n[SF_PS_LEVEL]);
+    lvmsg_add(t, cap, "\n");
+    for (int i = 0; i < 13; i++)
+        if (o[rows[i].stat] != n[rows[i].stat]) lvmsg_fmt(t, cap, rows[i].fmt, n[rows[i].stat] - o[rows[i].stat]);
+    lvmsg_add(t, cap, "\n");
+    int got = 0;
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++)
+        if (old->spell_flags[i] == 0 && g->ps.spell_flags[i] != 0) {
+            char line[64];
+            snprintf(line, sizeof line, "Acquired [%s]\n", spell[i]);
+            lvmsg_add(t, cap, line);
+            got = 1;
+        }
+    if (got) lvmsg_add(t, cap, "\n");
+    char name[16], line[96];
+    lvmsg_class_name(n[SF_PS_CLASS_OFFER], n[SF_PS_SEX], name, sizeof name);
+    if (n[SF_PS_LEVEL] == 5) {
+        snprintf(line, sizeof line, "Changed your occupation to [%s]\n\n", name);
+        lvmsg_add(t, cap, line);
+    } else if (n[SF_PS_CLASS] != n[SF_PS_CLASS_OFFER]) {
+        snprintf(line, sizeof line, "It is possible to change your occupation to [%s]\n\n", name);
+        lvmsg_add(t, cap, line);
+    }
+    lvmsg_layout(g);
+    g->lvmsg_ticks = LVMSG_TICKS;
+    game_lvmsg_tick(g); /* the creation draws once, as 0x451a40 is called at the end of 0x450fb0 */
+}
+
+/* The window: the box, its frame and its text (what the window list and 0x451a40's four lines
+ * draw each frame). */
+void draw_levelup_msg(sf_surface *s, const sf_game *g) {
+    if (!g || g->lvmsg_ticks <= 0 || g->lvmsg[0] == 0) return;
+    int ox = (SCREEN_W - 640) / 2, x = ox + g->lvmsg_x, y = g->lvmsg_y, w = g->lvmsg_w, h = g->lvmsg_h;
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) blend_px(s, xx, yy, 0x000000u, 250);
+    for (int i = 0; i <= w; i++) {
+        blend_px(s, x - 1 + i, y - 1, 0xFFFFFFu, 500);
+        blend_px(s, x - 1 + i, y - 1 + h, 0xFFFFFFu, 500);
+    }
+    for (int i = 0; i <= h; i++) {
+        blend_px(s, x - 1, y - 1 + i, 0xFFFFFFu, 500);
+        blend_px(s, x - 1 + w, y - 1 + i, 0xFFFFFFu, 500);
+    }
+    int row = 0, col = 0;
+    for (const char *c = g->lvmsg; *c; c++) {
+        if (*c == '\n') {
+            row++;
+            col = 0;
+            continue;
+        }
+        draw_glyph(s, x + 4 + col * LVMSG_COLW, y + 6 + row * LVMSG_LINEH, (unsigned char)*c, 0xFFE0E0E0u);
+        col++;
+    }
 }
 
 void draw_rain(sf_surface *s, const sf_game *g) {

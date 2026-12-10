@@ -600,6 +600,9 @@ typedef struct sf_game {
     int32_t exp, kills;
     int level_up;             /* just levelled: the main loop refills HP */
     int level_up_class;       /* ... and the level-5 switch to Warrior happened (sound 0x40 before 0x3f) */
+    char lvmsg[1800];         /* the level-up message (0x450fb0): its text, newline-ended lines */
+    int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
+    int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
@@ -951,6 +954,10 @@ int game_spell_cost(const sf_game *g, int spell, int *level);
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
 /* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */
+void game_levelup_msg(sf_game *g, const sf_pstat *old); /* 0x450fb0: after a level-up; old = the base block before */
+void game_lvmsg_tick(sf_game *g);                      /* 0x451a40, once a 33 ms tick */
+int game_lvmsg_click(sf_game *g, int mx, int my);      /* 0x451cb0: 1 if the click closed it */
+void draw_levelup_msg(sf_surface *s, const sf_game *g);
 void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au);
 void game_partner_ability_test(sf_game *g, const char *what); /* --test-partner explosion|dash */
 /* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */

@@ -118,7 +118,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: low (visual and sound), plus an ordering difference: a reflect that would have run at the player's last HP
   point does not run in the original.
 
-## 9. No level-up / equipment-change message (0x450fb0)
+## 9. DONE 2026-12-10: No level-up message (0x450fb0; not an equipment-change message)
+
+**Done** (docs/formats.md, "The level-up message"). Corrections to the entry: only the level-up routine `0x412fb0` calls it, **no equipment change makes one**; the lines are `+%4d` with a literal `+` (not `%+4d`), `Acquired [%s]` and the occupation lines have square brackets, spells 6 and 7 are `Heal` and `Moon`; the window is black at 25 % with grey text, centred in 640 x 416, slides to the top right after 60 ticks and a click in it (after 30 ticks) closes it. `0x451a40` / `0x451cb0` were catalogued as a pick-up frame: they are this window's tick and click.
 
 * Original [8]: after a level-up or an equipment change the stat difference is listed in a balloon for 900 ticks:
   `Level %d`, `HP %+4d`, `MP`, `Attack Speed`, `Walking Speed`, `Strength`, `Attack`, `Defense`, `Hit Rate`, `Evasion Rate`,

@@ -2837,11 +2837,11 @@ ShadowFlare.exe,00450cd0,FUN_00450cd0,30,112,21,1,5,combat,spell_speed_grade,doc
 ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,documented,,"Move speed grade 0..9 = (stat+32)/32, 0 when overweight."
 ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,combat,equipment_resist_sum,documented,,Sums stagger-related item fields (+0xe/+0xf/+0x10) over worn gear and belt slots.
 ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,items,count_slots_equal,documented,,Counts entries equal to a value in the player's byte slot array.
-ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,ui,levelup_message,documented,,"Level-up / equip-change message: lists changed stats, new spells and class change, shows a 900-tick balloon."
+ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,ui,levelup_message,implemented,"src/platform/sdl3/play_game.c:game_levelup_msg, draw_levelup_msg","Level-up message, built by the level-up routine only (not by equipment changes): Level, 13 stat differences, Acquired [spell] lines, occupation line, in a text window of flags 0xa1 (centred, black 25 %, grey text, white 50 % frame) for 900 ticks."
 ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,items,weapon_set_swap,verified,src/platform/sdl3/play_ui.c inv_swap_weapon_set (sfplay --crop-ops w/L),Swaps weapon set I/II (weapon and shield) unless locked.
 ShadowFlare.exe,00451a00,FUN_00451a00,17,64,4,1,2,items,special_use_unlocked,documented,,"True at level > 49, or level >= 30 with special item flag 0x5d75c81."
-ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,documented,,Draws and shrinks the pick-up popup frame toward the HUD; clears it at the end.
-ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,ui,pickup_frame_hit,documented,,Hit test of a click on the pick-up popup frame.
+ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,implemented,src/platform/sdl3/play_game.c:game_lvmsg_tick,"Tick of the level-up message window (not a pick-up frame): after 60 ticks it slides to the top right in 10, the counter runs down from 900, the window closes at 0."
+ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,ui,pickup_frame_hit,implemented,src/platform/sdl3/play_game.c:game_lvmsg_click; sfplay.c mouse-down,Click on the level-up message window: after the first 30 ticks a left or right click inside it closes it and the click is eaten (first in the 0x4458c0 / 0x445a40 chains).
 ShadowFlare.exe,00451d60,FUN_00451d60,59,256,1,3,5,items,death_drop_random_item,documented,,On death throws one random worn/held item 200 units away.
 ShadowFlare.exe,00451e60,FUN_00451e60,27,80,26,0,3,combat,skill_level_effective,documented,,"Skill level = base + 2 (flag) clamped 1..20, plus bonus, clamped 1..30."
 ShadowFlare.exe,00451eb0,FUN_00451eb0,17,80,1,4,3,net,player_sync_dispatch,documented,,Sends the player state as server or client.

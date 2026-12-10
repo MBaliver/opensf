@@ -238,6 +238,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
+    int crop_lvup = -1, crop_lvup_levels = 1;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -442,6 +443,11 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
         } else if (!strcmp(argv[i], "--crop-bar") && i + 3 < argc) {
             crop_bar_ticks = atoi(argv[++i]); crop_bar_pct = atoi(argv[++i]); crop_bar_pop = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-levelup") && i + 1 < argc) {
+            /* T[:L]: gain L levels (default 1), then T ticks of the level-up message, rendered */
+            crop_lvup = atoi(argv[++i]);
+            const char *colon = strchr(argv[i], ':');
+            if (colon) crop_lvup_levels = atoi(colon + 1);
         } else if (!strcmp(argv[i], "--test-levelup")) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
@@ -1427,6 +1433,22 @@ title_session:
     }
     if (crop_mode && test_shield) game_shield_test(&game);
     if (crop_mode && test_click) game_click_rules_test(&game);
+    if (crop_mode && crop_lvup >= 0) {
+        game_player_stats(&game, NULL);
+        const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
+        for (int k = 0; ltbd && k < crop_lvup_levels; k++) {
+            sf_pstat before = game.ps;
+            sf_pstat_levelup lu;
+            if (sf_pstat_level_up(&game.ps, ltbd, &lu) && lu.leveled) game_levelup_msg(&game, &before);
+        }
+        for (int t = 0; t < crop_lvup; t++) game_lvmsg_tick(&game);
+        fprintf(stderr, "levelup: level %d, message %dx%d at %d,%d, %d ticks left\n", (int)game.ps.stats[SF_PS_LEVEL],
+                game.lvmsg_w, game.lvmsg_h, game.lvmsg_x, game.lvmsg_y, game.lvmsg_ticks);
+        fputs(game.lvmsg, stderr);
+        int ate = game_lvmsg_click(&game, (SCREEN_W - 640) / 2 + game.lvmsg_x + 2, game.lvmsg_y + 2);
+        fprintf(stderr, "levelup: a click in it %s\n", ate ? "closed it" : "did nothing");
+        if (ate) game.lvmsg_ticks = 1; /* keep it for the picture */
+    }
     if (crop_mode && test_pt_abil) {
         game_player_stats(&game, NULL);
         game.px = px;
@@ -2560,6 +2582,9 @@ title_session:
                 float lx = ev.button.x, ly = ev.button.y;
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                 int mx = (int)lx, my = (int)ly;
+                if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
+                    game_lvmsg_click(&game, mx, my))
+                    continue; /* the level-up message takes the click first (0x4458c0, 0x445a40) */
                 if (dlg.open) {
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
@@ -2859,9 +2884,11 @@ title_session:
         if (test_levelup && ++test_flow_frames == 30) {
             sf_pstat_levelup lu;
             const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
+            sf_pstat before = game.ps;
             if (ltbd && sf_pstat_level_up(&game.ps, ltbd, &lu) && lu.leveled) {
                 game.level_up = 1;
                 if (lu.class_changed) game.level_up_class = 1;
+                game_levelup_msg(&game, &before);
                 fprintf(stderr, "test-levelup: level %d class_changed %d\n", lu.new_level, lu.class_changed);
             }
             test_levelup = 0;
@@ -3440,6 +3467,7 @@ title_session:
             }
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
+            game_lvmsg_tick(&game);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
         }
 
