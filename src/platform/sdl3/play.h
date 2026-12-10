@@ -221,6 +221,8 @@ typedef struct {
     /* The miss text (effect 20012, 0x429ec0): `miss` = 1, drawn as pattern 0 of
      * OPTION 11000011 at `height`, which the effect moves tick by tick. */
     int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
+    int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
+    int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
 } missile_t;
 
 /* A spell object (10000 + spell, 0x429ec0's handlers) at work after the
@@ -816,6 +818,10 @@ int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
 /* The miss text (effect 20012) over a body at (x, y). */
 void game_miss_fx(sf_game *g, int32_t x, int32_t y);
+/* The blood burst (effect 20013 x5, clip 0x3d) of a blow that hit enemy `e` (0x459690). */
+void game_enemy_blood(sf_game *g, enemy_t *e);
+/* The absorption roll of a player's blow or bolt (0x44f990): non-zero = it bleeds. */
+int32_t game_blow_absorb(sf_game *g);
 /* --test-shield: the player's hurt routine against each damage kind with the shields on. */
 void game_shield_test(sf_game *g);
 /* Animation frames per 30 Hz tick: a swing at the attack speed step (the top

@@ -134,6 +134,8 @@ enum {
     SF_OPT_PROC_VALUE = 21,     /* percent of melee damage reflected */
     SF_OPT_REFLECT_CHANCE = 20,
     SF_OPT_REFLECT_VALUE = 21,
+    SF_OPT_ABSORB_CHANCE = 24,  /* percent chance of the blood burst on a blow (0x44f990) */
+    SF_OPT_ABSORB_VALUE = 25,   /* its value: only whether it is non-zero matters (0x459690) */
     SF_OPT_MINE_POWER = 27,
     SF_OPT_MINE_MAX = 28,
     SF_OPT_CAST_SPEED = 29,
@@ -305,6 +307,10 @@ int sf_pstat_power_ready(int32_t charge, int has_stone);
 int sf_pstat_bowgun_pct(const int32_t stats[SF_PSTAT_NSTATS]);
 /* Spell MP cost after subtracting worn SF_OPT_MP_COST options (never below 1). */
 int32_t sf_pstat_mp_cost(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t base_cost);
+/* Summed absorption chance (%) and value (options 24, 25, `0x44f990`) from worn gear; the value
+ * counts only from items that carry a chance. */
+void sf_pstat_absorb(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *value);
+
 /* Summed melee reflection chance (%) and reflected damage (%) from worn gear. */
 void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *pct);
 /* The stagger values of the worn items (the engine's 0x450d90), k = 0 the

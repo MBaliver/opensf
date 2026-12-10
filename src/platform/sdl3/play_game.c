@@ -2581,6 +2581,7 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
+    int32_t blood = game_blow_absorb(g);
     int dmg = game_hit_enemy(g, e);
     g->strike_landed = dmg > 0;
     if (dmg > 0) {
@@ -2590,6 +2591,7 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    if (dmg > 0 && blood) game_enemy_blood(g, e);
     if (dmg > 0 && !died) game_extra_spark(g, e);
     return died;
 }
@@ -2715,6 +2717,38 @@ static void game_miss_tick(missile_t *b) {
     }
 }
 
+/* The absorption roll of a blow's attack record (0x44f990): the options 24 and 25 of the worn gear,
+ * `rand() % 100` always drawn; the value when it falls under the chance, else 0. Only the
+ * enemy's hurt routine reads it, and only to bleed. */
+int32_t game_blow_absorb(sf_game *g) {
+    int32_t chance = 0, value = 0;
+    sf_pstat_absorb(g->eq, &chance, &value);
+    return chance > (int32_t)(sf_rng_next(&g->crng) % 100u) ? value : 0;
+}
+
+/* The blood of a blow that hit an enemy (0x459690, attack word 0x27 set and the attacker the
+ * player): five effects 20013 (OPTION 11000012), each starting 250 units behind the enemy, on
+ * the line away from the attacker with a +-1.5 rad jitter (rand % 3000 - 1500, thousandths),
+ * flying 100 units a tick for 60 ticks, drawn at height 250 on the shared chart, no wall
+ * stops them; then clip 0x3d at the enemy. */
+void game_enemy_blood(sf_game *g, enemy_t *e) {
+    int asset = get_opt_asset(g->w, g->gamedir, 11000012);
+    double base = atan2(-(double)(g->py - e->y), (double)(g->px - e->x)) + 3.14159265;
+    for (int k = 0; k < 5; k++) {
+        double a = (double)((int)(sf_rng_next(&g->crng) % 3000u) - 1500) * 0.001 + base;
+        missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, e->x, e->y) : NULL;
+        if (!f) continue;
+        f->life = 60;
+        f->height = 250;
+        f->fx_free = 1;
+        f->fx_speed = 100;
+        f->fx_ang = a;
+        f->fx_x0 = f->x = e->x + (int32_t)(cos(a) * 250.0);
+        f->fx_y0 = f->y = e->y - (int32_t)(sin(a) * 250.0);
+    }
+    if (g->au) audio_play_sfx_at(g->au, 0x3d, 0.7f, g->px, g->py, e->x, e->y, 0);
+}
+
 /* The ice on a body a chilling spell staggered (effects 21015..21018,
  * 0x42d380): OPTION 11000028 once, one of 11000029..11000032 for the
  * stagger's time, then 11000033; all of them on the body. Sound 0x77. */
@@ -2757,6 +2791,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->shooter = -1;
     b->slot = 0;
     b->asset = asset;
+    b->blood = game_blow_absorb(g) != 0;
     b->layer_mask = mask;
     b->height = SF_MISSILE_BOLT_HEIGHT;
     b->anim_t = 0.0f;
@@ -3212,7 +3247,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 int32_t d = b->fx_speed * b->fx_n++;
                 int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
                 /* Guess: a wall stops it where it stands (the engine slides it along the wall). */
-                if (sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
+                if (b->fx_free || sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
                     b->x = nx;
                     b->y = ny;
                 }
@@ -3269,6 +3304,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                     player_blow_stagger(g, &a);
                     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
                                                   &a, game_elem_vs(g, e, 0));
+                    if (dmg > 0 && b->blood) game_enemy_blood(g, e);
                     if (dmg > 0 && !died) game_extra_spark(g, e);
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,

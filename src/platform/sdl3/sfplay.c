@@ -31,6 +31,7 @@
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
+ *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
  *     --test-shield     with a crop: the player's hurt routine against each damage kind, shields on
  *     --crop-miss N     with a crop: the miss text (effect 20012) over the player and two enemies, N ticks old
  *     --crop-compass T  with a crop: the compass at tick T of its clock
@@ -219,7 +220,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -263,6 +264,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-miss") && i + 1 < argc) {
             /* the miss text over the player and the first two enemies, N ticks old */
             crop_miss = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-blood") && i + 1 < argc) {
+            /* the blood burst of a blow on the first live enemy, N ticks old; prints the absorption roll's rate */
+            crop_blood = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-portal") && i + 1 < argc) {
             /* Transport: 1 = open it and draw the field end, 2 = walk in and come back */
             crop_portal = atoi(argv[++i]);
@@ -1085,6 +1089,31 @@ title_session:
     }
     /* Headless check of casting: spell N (-1 = the first usable one) at the
      * nearest enemy, 500 away, until MP runs out or it dies. */
+    if (crop_mode && crop_blood >= 0) {
+        game_player_stats(&game, NULL);
+        sf_pstat_item *wp = &game.eq[SF_EQUIP_WEAPON];
+        int32_t keep_c = wp->opt[SF_OPT_ABSORB_CHANCE], keep_v = wp->opt[SF_OPT_ABSORB_VALUE];
+        wp->present = 1;
+        wp->opt[SF_OPT_ABSORB_CHANCE] = 30;
+        wp->opt[SF_OPT_ABSORB_VALUE] = 1;
+        int bleeds = 0;
+        for (int t = 0; t < 10000; t++) bleeds += game_blow_absorb(&game) != 0;
+        fprintf(stderr, "blood: absorption roll with a 30 %% chance: %d of 10000 blows bleed\n", bleeds);
+        wp->opt[SF_OPT_ABSORB_CHANCE] = keep_c;
+        wp->opt[SF_OPT_ABSORB_VALUE] = keep_v;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &world.enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            e->x = px + 300;
+            e->y = py + 100;
+            game_enemy_blood(&game, e);
+            break;
+        }
+        for (int t = 0; t < crop_blood; t++) game_missiles_tick(&game, px, py, NULL, NULL);
+        int live = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) live += world.missiles[m].kind == MS_FX && world.missiles[m].life > 0;
+        fprintf(stderr, "blood: %d effects alive after %d ticks\n", live, crop_blood);
+    }
     if (crop_mode && crop_miss >= 0) {
         game_miss_fx(&game, px, py);
         for (int i = 0, n = 0; i < MAX_ENEMIES && n < 2; i++) {

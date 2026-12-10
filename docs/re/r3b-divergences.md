@@ -43,7 +43,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   shield builds; the "all buffs off at MP 0" part is not checked against the frame tick (a drain
   elsewhere may do it).
 
-## 3. Blood spray 20013 and clip 0x3d on enemy hits are missing (0x459690; handler 0x429ec0 kind 20013)
+## 3. DONE 2026-12-10: Blood spray 20013 and clip 0x3d on enemy hits are missing (0x459690; handler 0x429ec0 kind 20013)
+
+**Done** (docs/formats.md, "The blood burst"). Found: `[0x27]` is set only by the absorption roll `0x44f990` of the player's eight weapon records, and the blood needs the attacker to be the player; the five sprays start 250 units behind the enemy and fly 100 a tick.
 
 * Original [6]: when the attack record's word `[0x27]` is set and the attacker object exists, the enemy's hurt routine queues **five**
   effects 20013 (OPTION 11000012, a chart-8 missile of 60 ticks, box +-30) at angle
