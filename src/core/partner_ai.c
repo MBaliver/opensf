@@ -363,9 +363,7 @@ static void exec_attack(sf_partner_ai *ai, const sf_pt_host *host,
             ai->prev_frame < len / 2 && cur >= len / 2)
             blow = 1;
         if (blow) {
-            out->melee_hit = 1;
-            out->sfx_id = 0x2c;
-            out->sfx_positional = 1;
+            out->melee_hit = 1; /* clip 0x2c is the host's: it plays on a hit only (0x45fff0) */
         }
     }
 

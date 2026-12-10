@@ -3317,6 +3317,22 @@ static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
+/* The scenario's SHOW (index 0) or MEAN (index 1) flag of an enemy as 0x4541c0 reads it: its
+ * entry's value, -1 when there is none (and callers test != 0, so none passes). */
+static int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
+    if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return -1;
+    const sf_mct_char *c = &g->w->mct.enemies[e->mct_idx];
+    int32_t ch = 14000000 + c->id;
+    if (index == 0) return sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
+    return sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
+}
+
+/* The companion's auto-engage filter (0x453e50 with filter 1): an enemy is skipped only when its
+ * SHOW and its MEAN entries both exist and hold 0. */
+static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e) {
+    return enemy_flag(g, e, 0) != 0 || enemy_flag(g, e, 1) != 0;
+}
+
 static int pt_host_find_nearest_enemy(void *user, int32_t cx, int32_t cy, int32_t max_gap) {
     const sf_game *g = (const sf_game *)user;
     if (!g || !g->w) return -1;
@@ -3324,7 +3340,7 @@ static int pt_host_find_nearest_enemy(void *user, int32_t cx, int32_t cy, int32_
     int32_t best_gap = max_gap + 1;
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0 || !enemy_shown_or_mean(g, e)) continue;
         int32_t gap = sf_ai_gap(cx, cy, SF_PT_RECT, e->x, e->y, e->rect);
         if (gap <= max_gap && gap < best_gap) {
             best_gap = gap;
@@ -3349,8 +3365,35 @@ static int pt_host_get_drop(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
+/* The enemy the companion's blow reaches at its strike cell (0x453fa0 with kind 2): the nearest
+ * within SF_PT_ATK_REACH whose octant from the companion is exactly its facing, alive, passing
+ * the SHOW/MEAN filter, and targetable (bit 31: MEAN not 0 and its ELIV entry not 0). */
+int partner_blow_target(const sf_game *g) {
+    const partner_t *pt = &g->partner;
+    int best = -1;
+    int32_t best_gap = 0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        if (!enemy_shown_or_mean(g, e) || enemy_flag(g, e, 1) == 0) continue;
+        if (e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx])
+            continue;
+        int32_t gap = sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, e->x, e->y, e->rect);
+        if (gap > SF_PT_ATK_REACH ||
+            !sf_blow_sector(pt->ai.facing, sf_world_dir8(e->x - pt->ai.x, e->y - pt->ai.y), 0))
+            continue;
+        if (best < 0 || gap < best_gap) {
+            best = i;
+            best_gap = gap;
+        }
+    }
+    return best;
+}
+
+/* `blow`: the companion's own melee blow (0x45fff0): a hit plays clip 0x2c at the companion, a
+ * miss shows the miss effect on the enemy; the leap and the dash play their own sounds. */
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
-                                 int *kills, sf_audio *au) {
+                                 int *kills, sf_audio *au, int blow) {
     partner_t *pt = &g->partner;
     if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
     int dmg = !e->has_es ? pt->st.attack
@@ -3361,7 +3404,7 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
-    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.6f, g->px, g->py, e->x, e->y, 0);
+    if (blow && au) audio_play_sfx_at(au, 0x2c, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (died && kills) (*kills)++;
 }
 
@@ -3697,24 +3740,16 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             audio_play_sfx(au, 0x37, 0.7f);
     }
     if (out.melee_hit) {
-        int hit_idx = -1;
-        if (pt->ai.target >= 0 && pt->ai.target < MAX_ENEMIES) {
-            const enemy_t *cand = &g->w->enemies[pt->ai.target];
-            if (cand->active && cand->state != ST_DEAD &&
-                sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, cand->x, cand->y, cand->rect) <= SF_PT_ATK_REACH)
-                hit_idx = pt->ai.target;
-        }
-        if (hit_idx < 0)
-            hit_idx = pt_host_find_nearest_enemy(g, pt->ai.x, pt->ai.y, SF_PT_ATK_REACH);
+        int hit_idx = partner_blow_target(g);
         if (hit_idx >= 0)
-            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au);
+            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1);
     }
     if (out.leap_aoe) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0);
         }
         /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
          * the player would (0x4604xx: the check of its [CHECK] block). */
@@ -3734,7 +3769,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0);
                 hit_any = 1;
             }
         }

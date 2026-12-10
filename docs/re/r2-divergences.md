@@ -136,6 +136,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 9. The companion's blow: facing octant, sound, reach (0x45fff0)
 
+**DONE except the drawing of the miss effect** (`partner_blow_target`, `sf_blow_sector`, clip 0x2c on a hit only, the 0x13/0x17 removed; the miss does nothing visible yet: effect 20012 is `OPTION 11000011`, a static `Pattern.Njp` text with its own rising handler in `0x429ec0` case `0x4e2c`, not ported). Test: `--test-sector`.
+
 * Original: on cell 0x40 the target is `0x453fa0(2, +0xf4 = 159, 1)`: the
   nearest enemy within gap 159 **in exactly the companion's facing octant** and
   with bit 31 set; a miss plays the miss effect `0x417a60`; a hit plays clip
@@ -149,6 +151,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   anyway.)
 
 ## 10. Companion auto-engage filter (0x453e50 + 0x4541c0)
+
+**DONE** (`enemy_shown_or_mean`; the fallback of a missing net entry is the character record's initial SHOW/MEAN, and the original gives a missing entry -1, which passes).
 
 * Original: the nearest enemy within 1200 with HP > 0 that passes the SHOW /
   MEAN test: it is skipped only when both screen-object entries

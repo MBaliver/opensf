@@ -882,6 +882,8 @@ int game_exp_pm(const sf_game *g);
 void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
 /* A kill: state, spoils, and the corpse's clock (or the scenario told at once). */
 void game_enemy_dies(sf_game *g, enemy_t *e);
+/* The enemy the companion's melee blow reaches now (0x453fa0 kind 2), -1 = none. */
+int partner_blow_target(const sf_game *g);
 /* 1 player, 2 companion, 0 nobody: who an enemy's melee blow reaches now (0x45a2f0). */
 int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py);
 /* One engine tick of a corpse (state 11). Returns 1 once the scenario has been told. */

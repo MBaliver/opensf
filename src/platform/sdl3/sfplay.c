@@ -1294,6 +1294,19 @@ title_session:
         }
         e->dir = 0;
         fprintf(stderr, "sector: %s\n", bad ? "WRONG" : "ok");
+        if (game.partner.active) { /* the companion's blow: exactly its facing octant */
+            int bad2 = 0;
+            game.partner.ai.x = e->x - 60;
+            game.partner.ai.y = e->y - 60;
+            int want = sf_world_dir8(60, 60);
+            for (int f = 0; f < 8; f++) {
+                game.partner.ai.facing = f;
+                int t = partner_blow_target(&game);
+                fprintf(stderr, "companion facing %d: blow reaches %s\n", f, t == i ? "the enemy" : t < 0 ? "nobody" : "another");
+                if ((t == i) != (f == want)) bad2++;
+            }
+            fprintf(stderr, "companion sector: %s\n", bad2 ? "WRONG" : "ok");
+        }
         break;
     }
     if (crop_mode && test_pt_hit) {
