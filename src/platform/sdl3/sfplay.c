@@ -208,6 +208,7 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
+    int audio_test = 0;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
 
@@ -348,6 +349,8 @@ int main(int argc, char **argv) {
             fps_override = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
             save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
+            audio_test = 1;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
             return 2;
@@ -361,6 +364,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: sfplay [--config FILE] [--lang FILE] [--fps N] [--save FILE.Ssv] GAMEDIR [SCENARIO_OR_MAP]\n");
         return 2;
     }
+    if (audio_test) return audio_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
     sf_ssv save;
@@ -1600,7 +1604,7 @@ int main(int argc, char **argv) {
                 if (hit[KA_OBJECTS]) show_objs ^= 1;
                 if (hit[KA_RUN_TOGGLE]) run_toggle ^= 1;
                 if (hit[KA_BGM_NEXT] && !rep)
-                    audio_load_bgm(&au, gamedir, (au.bgm_index + 1) % 7);
+                    audio_next_bgm(&au, gamedir);
                 if ((hit[KA_SCEN_NEXT] || hit[KA_SCEN_PREV]) && !rep && !inv.open) {
                     int next = (scen_idx + (hit[KA_SCEN_NEXT] ? 1 : NUM_SCENARIOS - 1)) %
                                NUM_SCENARIOS;
@@ -1613,7 +1617,7 @@ int main(int argc, char **argv) {
                         pickup_drop_idx = -1;
                         talk_npc_idx = -1; talk_partner = 0;
                         use_obj_idx = -1;
-                        if (nbgm != au.bgm_index) audio_load_bgm(&au, gamedir, nbgm);
+                        audio_load_bgm(&au, gamedir, nbgm); /* restarts, as on every scenario load */
                         sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
                                     world.map.gnd.w * world.map.gnd.chip_w,
                                     world.map.gnd.h * world.map.gnd.chip_h);
@@ -2369,7 +2373,7 @@ int main(int argc, char **argv) {
                 pickup_drop_idx = -1;
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
-                if (nbgm != au.bgm_index) audio_load_bgm(&au, gamedir, nbgm);
+                audio_load_bgm(&au, gamedir, nbgm); /* restarts, as on every scenario load */
                 sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
                             world.map.gnd.w * world.map.gnd.chip_w,
                             world.map.gnd.h * world.map.gnd.chip_h);

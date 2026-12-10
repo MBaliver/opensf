@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     int version;
     int count;
-    int32_t extra;       /* 0 in BGM files, 4 in Voice00.Voc (guess: polyphony) */
+    int32_t extra;       /* copies beyond the first of every clip: 0 in BGM files, 4 in Voice00.Voc */
     sf_voc_clip *clips;
 } sf_voc;
 

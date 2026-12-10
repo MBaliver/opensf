@@ -595,7 +595,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
                 ? get_opt_asset(&nw, gamedir, nw.enemies[k].es.missile_id) : -1;
         }
 
-        *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 6) ? nw.mct.bgm_id : 1;
+        *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
     } else {
         if (get_enemy_asset(&nw, gamedir, 0) >= 0) {
             for (int i = 0; i < 8; i++) {

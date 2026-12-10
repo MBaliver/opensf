@@ -232,15 +232,16 @@ are drawn at `(px, py)` without the height offset.
 ## Audio banks, `.Voc` (confirmed)
 
 Signature `VoiceData  V003\0` (16 bytes). Used for BGM (`System/Game/Music/BGM00..06.Voc`,
-`System/Title/Music/BGM00.Voc`) and SFX (`System/Game/Voice/Voice00.Voc`,
+`System/Title/Music/BGM00.Voc`; the game also asks for `BGM07..10`, which do not ship) and SFX (`System/Game/Voice/Voice00.Voc`,
 160 clips). All 9 shipped files parse to the last byte.
 
 ```
 char[16] "VoiceData  V003\0"
 i32 count
-i32 extra               0 in BGM files, 4 in Voice00.Voc (guess: polyphony)
+i32 extra               copies: each clip is loaded extra + 1 times (0 in BGM files, 4 in Voice00.Voc)
 clip[count]:
-    i32 flags           0 in all shipped files
+    i32 flags           0 in all shipped files; bit 0 set = an alias (only the name follows,
+                        and the clip shares the sound of the other clip with that name)
     char[512] name      NUL-terminated clip name
     u16 wFormatTag      1 (PCM)
     u16 nChannels       1 (mono) or 2 (stereo)
@@ -252,6 +253,41 @@ clip[count]:
     u32 size            PCM payload size in bytes
     u8[size] pcm        raw uncompressed PCM samples
 ```
+
+### How the original plays them (`RKC_DSOUND.dll`, confirmed)
+
+The library loads a bank into one slot (the game uses slot 0 for
+`Voice00.Voc`, slot 500 for the music) and makes `extra + 1` DirectSound
+buffers of every clip (the extra ones are duplicates of the first). A bank
+whose signature is the older `VoiceData V001` has no `extra` word and one copy.
+Buffers are created with volume and pan control only.
+
+`Play(slot, clip, loop, pan, volume)` looks at the copies of `clip` in order
+and starts the first one that is not playing, rewound to the start; when
+every copy is playing the call does nothing and returns -1 (the code
+compares play cursors to pick a copy to steal, but its starting value makes
+that comparison never succeed, so nothing is ever cut off). So at most five
+copies of one `Voice00.Voc` clip sound at once, and different clips do not
+limit each other.
+
+ShadowFlare.exe passes pan 0 and the effect volume (option 14, in 1/100 dB)
+on every sound-effect call, and the music volume (option 15) with loop = 1 for
+the music. There is no distance attenuation and no stereo pan anywhere.
+Sounds tied to the world go through one helper `(clip, position, scenario,
+global)`: it plays only when the scenario is the one the local player is in
+(or -1) and, unless `global` is set or no position is given, when the
+straight-line distance from the player to the position, truncated to an
+integer, is at most 3000 units. The player's own sounds pass the player's
+position, so they always play; enemies, effects, missiles and the town
+portal pass their own (portal: 0x4f when it opens, 0x33 at each flare).
+
+The music table lists `System/Game/Music/BGM00.Voc` .. `BGM10.Voc`, indexed
+by the `.Mct` `bgm_id` without a range check; the shipped game has only
+00..06. Every scenario load sets the music's play counter back to zero and
+the next frame calls `Play` again, which rewinds it, so the track restarts
+from the beginning even when it does not change (the file is reread only
+when the index changes). A missing file leaves the slot empty (the original
+then has nothing to play; OpenSF stays silent).
 
 ## Scenario map control, `Scenario.Mct` (confirmed)
 
@@ -266,7 +302,7 @@ char[260] aid_path             parameter .aid path
 char[260] map_path             e.g. "Map\f00_02.map"
 i32       parent_id            the town this map belongs to (Transport, respawn)
 i32       revive_entry         entry a fallen player comes back at, in parent_id (0 in all 36)
-i32       bgm_id               BGM track index (0..6)
+i32       bgm_id               BGM track index (BGM00..10; the game ships 00..06)
 char[256] area_name            display name, e.g. "Near the Remote Town"
 
 3 × id_list:                   used object, people/partner, and enemy model IDs
