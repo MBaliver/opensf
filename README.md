@@ -88,7 +88,8 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Item database and tables (`Item.Ibn`, `Table.Tbd`): 2,860 items and 138 tables parse; `sfplay` has ground drops, an inventory panel and equipment that changes the player's sprite layers
 - [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
 - [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
-- [ ] Not yet: rain and full-screen visuals, the card game, multiplayer
+- [x] Rain and full-screen pictures (the epilogue)
+- [ ] Not yet: the card game, multiplayer
 - [ ] 3DS front-end
 
 ## Ground rules

@@ -564,9 +564,9 @@ tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
 `16000000 + player number`.
 
 OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
-inside, NPC and enemy state flags start at 1 instead of the record's values,
-and the rain and visual commands are not simulated (effects and traps:
-see "Scenario effects and traps").
+inside and NPC and enemy state flags start at 1 instead of the record's
+values (effects and traps: see "Scenario effects and traps"; rain and
+pictures: "Rain and full-screen pictures").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
 experience); `GETPARTNERLIFE` reports its current and maximum HP.
 
@@ -1172,6 +1172,33 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 - A jet strikes once, the first tick between its 5th and 30th that the player overlaps the strip.
 - Effects play their chart once at x, y. The height operand is ignored.
 - Kinds other than 2 fly in a straight line up to 1800, stopped by walls or the player. Nothing but the player is hurt.
+
+## Rain and full-screen pictures (confirmed unless noted)
+
+`SETTINGRAIN r g b n` (only for the local player) starts `n` streaks on the
+next frame; scripts call it from an every-tick function (00000006 and
+01000004 use 224,224,224 and 5). Each streak is screen-space:
+
+| field | value |
+|---|---|
+| start | x = rand%1000 − 180, y = −30 |
+| direction | 3π/2 − π/(10 + rand%10): down, leaning left |
+| speed | 2000 + rand%1000; head = start + speed·age/100 along it |
+| length | 5 + rand%10 px, drawn as a line from the head |
+| opacity | 300 + rand%700 per mille, colour r g b |
+| end | dropped once the head reaches y ≥ 479 |
+
+OpenSF widens the start range to the screen width plus 360 (a widescreen
+adaptation) and caps a batch at 64 (guess; the game has no cap).
+
+`STARTVISUAL id` holds the world still and shows a picture full screen:
+id 0 is `System/Common/Pattern/Waiting.njp` pattern 4 (the epilogue,
+01000000 calls it); any other id is `VisualNN.njp`, one page per pattern.
+Each page fades in from black over 120 ticks (colour strength tick·1000/120)
+and ignores input until tick 300; after that a click or key turns the page,
+and past the last one (or for id 0) closes it. A marker bobs at
+(590 + 0/8/16, 440) while input is taken; the game draws it from a pattern
+set not identified yet, OpenSF draws a plain arrow.
 
 ## Still to map
 

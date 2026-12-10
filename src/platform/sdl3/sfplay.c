@@ -378,6 +378,13 @@ typedef struct {
 
 /* What the scenario scripts see and change. */
 
+/* One streak of SETTINGRAIN, in screen pixels. */
+typedef struct {
+    int age, x, speed, len, alpha;
+    float dx, dy;             /* unit step along its fall */
+} rain_t;
+enum { MAX_RAIN = 2048 };
+
 typedef struct {
     sf_world *w;
     sf_item_bank *items;
@@ -422,6 +429,16 @@ typedef struct {
     int drain_tick;
     int kill_by_partner;   /* the blow being settled is the companion's */
     partner_t partner;
+    /* SETTINGRAIN: a batch starts on the next tick, then falls off screen. */
+    int rain_batch;
+    uint8_t rain_rgb[3];
+    int nrain;
+    rain_t rain[MAX_RAIN];
+    /* STARTVISUAL: a full-screen picture that holds the world still. */
+    int vis_len;              /* ticks before input counts; -1 = none on screen */
+    int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
+    float vis_acc;
+    sf_upd vis_upd;
     const char *gamedir;      /* for effects loaded on first use */
 } sf_game;
 
@@ -2955,6 +2972,23 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
                 break;
             }
         break;
+    case SF_SCS_OP_SETTINGRAIN: /* r, g, b, drops */
+        if (nargs < 4) break;
+        for (int i = 0; i < 3; i++)
+            g->rain_rgb[i] = (uint8_t)(args[i] < 0 ? 0 : args[i] > 255 ? 255 : args[i]);
+        g->rain_batch = args[3] > 0 ? (args[3] < 64 ? args[3] : 64) : 0;
+        break;
+    case SF_SCS_OP_STARTVISUAL: /* picture; 0 = Waiting.njp, n = VisualNN.njp page by page */
+        if (nargs < 1) break;
+        if (g->vis_loaded) sf_upd_free(&g->vis_upd);
+        g->vis_loaded = 0;
+        g->vis_id = args[0];
+        g->vis_len = 300;
+        g->vis_tick = 0;
+        g->vis_page = 0;
+        g->vis_click = 0;
+        g->vis_acc = 0.0f;
+        break;
     case SF_SCS_OP_C_SETANGLETO: { /* character, character to face */
         int32_t x, y;
         npc_t *n = nargs >= 2 ? game_npc(g, args[0]) : NULL;
@@ -4172,7 +4206,99 @@ static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
  * for each zone the player stands in. Zones the player arrived inside stay
  * quiet until left, so a portal does not bounce back. */
+/* Starts the batch SETTINGRAIN asked for and lets every streak fall: each
+ * starts 30 px above the screen and moves (20..30 px) * its age a tick. */
+static void game_rain_tick(sf_game *g) {
+    for (int n = 0; n < g->rain_batch && g->nrain < MAX_RAIN; n++) {
+        rain_t *r = &g->rain[g->nrain++];
+        *g->rng = *g->rng * 1664525u + 1013904223u;
+        uint32_t a = *g->rng >> 8;
+        r->age = 0;
+        r->x = (int)(a % (unsigned)(SCREEN_W + 360)) - 180;
+        r->speed = 2000 + (int)((a >> 3) % 1000u);
+        r->len = 5 + (int)((a >> 5) % 10u);
+        r->alpha = 300 + (int)((a >> 7) % 700u);
+        float t = 3.14159265f / (float)(10 + (int)((a >> 11) % 10u)); /* off the vertical */
+        r->dx = -sinf(t);
+        r->dy = cosf(t);
+    }
+    g->rain_batch = 0;
+    int k = 0;
+    for (int i = 0; i < g->nrain; i++) {
+        rain_t *r = &g->rain[i];
+        float d = (float)(r->speed * r->age) / 100.0f;
+        if (-30 + (int)(r->dy * d) >= SCREEN_H - 1) continue;
+        r->age++;
+        g->rain[k++] = *r;
+    }
+    g->nrain = k;
+}
+
+static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
+    if (x < 0 || y < 0 || x >= s->w || y >= s->h) return;
+    uint32_t *p = s->px + (long)y * s->pitch + x, d = *p, o = 0;
+    for (int sh = 0; sh < 24; sh += 8) {
+        int dc = (int)(d >> sh & 255), sc = (int)(rgb >> sh & 255);
+        o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
+    }
+    *p = 0xFF000000u | o;
+}
+
+static void draw_rain(sf_surface *s, const sf_game *g) {
+    uint32_t rgb = (uint32_t)g->rain_rgb[0] << 16 | (uint32_t)g->rain_rgb[1] << 8 | g->rain_rgb[2];
+    for (int i = 0; i < g->nrain; i++) {
+        const rain_t *r = &g->rain[i];
+        float d = (float)(r->speed * r->age) / 100.0f;
+        float x = (float)r->x + r->dx * d, y = -30.0f + r->dy * d;
+        for (int j = 0; j <= r->len; j++)
+            blend_px(s, (int)(x + r->dx * (float)j), (int)(y + r->dy * (float)j), rgb, r->alpha);
+    }
+}
+
+/* The STARTVISUAL clock, one call a 33 ms tick: each page fades in from black
+ * over 120 ticks, input only counts after 300, then turns the page (VisualNN
+ * has several) or closes (Waiting.njp shows its pattern 4 alone). */
+static void game_visual_tick(sf_game *g) {
+    if (g->vis_len < 0) return;
+    if (g->vis_tick == 0 && !g->vis_loaded) {
+        char dir[1600], path[1800], name[32];
+        snprintf(dir, sizeof dir, "%s/System/Common/Pattern", g->gamedir ? g->gamedir : ".");
+        if (g->vis_id == 0) snprintf(name, sizeof name, "Waiting.njp");
+        else snprintf(name, sizeof name, "Visual%02d.njp", (int)g->vis_id);
+        g->vis_loaded = sf_path_ci(path, sizeof path, dir, name) && sf_upd_load(&g->vis_upd, path) == 0;
+        if (!g->vis_loaded) fprintf(stderr, "visual: cannot read %s\n", name);
+    }
+    if (!g->vis_loaded) { g->vis_len = -1; return; }
+    if (++g->vis_tick < g->vis_len) { g->vis_click = 0; return; }
+    if (!g->vis_click) return;
+    g->vis_click = 0;
+    if (g->vis_id != 0 && ++g->vis_page < g->vis_upd.npatterns) {
+        g->vis_tick = 1;
+        return;
+    }
+    sf_upd_free(&g->vis_upd);
+    g->vis_loaded = 0;
+    g->vis_len = -1;
+}
+
+static void draw_visual(sf_surface *s, const sf_game *g) {
+    if (g->vis_len < 0 || !g->vis_loaded) return;
+    int idx = g->vis_id == 0 ? 4 : g->vis_page;
+    if (idx >= g->vis_upd.npatterns) return;
+    int k = g->vis_tick < 120 ? g->vis_tick * 1000 / 120 : 1000;
+    int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
+    int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
+    sf_draw_pattern_tinted(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
+                           oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
+    if (g->vis_tick >= g->vis_len) { /* a bobbing marker: input is taken now */
+        int b = g->vis_tick % 15, bx = ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16), by = oy + 440;
+        for (int r = 0; r < 6; r++) fill_rect(s, bx + r, by + r, 1, 12 - 2 * r, 0xFFE0E0E0u);
+    }
+}
+
 static void game_script_tick(sf_game *g) {
+    game_rain_tick(g);
     if (!g->has_vm) return;
     g->w->nlabels = 0;
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
@@ -5015,7 +5141,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -5068,6 +5194,9 @@ int main(int argc, char **argv) {
             crop_shop = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-ticks") && i + 1 < argc) {
             crop_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-visual") && i + 2 < argc) {
+            crop_vis = atoi(argv[++i]);
+            crop_vis_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-trap") && i + 1 < argc) {
             crop_trap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--config") && i + 1 < argc) {
@@ -5159,6 +5288,7 @@ int main(int argc, char **argv) {
     game.i18n = &i18n;
     game.rng = &rng;
     game.gamedir = gamedir;
+    game.vis_len = -1;
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
     /* Without a save: a new character (male unless --female), as the engine creates one. */
@@ -5271,6 +5401,20 @@ int main(int argc, char **argv) {
             break;
         }
         for (int n = 0; n < crop_ticks && n < 100000 && !dlg.open; n++) game_script_tick(&game);
+        if (crop_ticks > 0)
+            fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
+                    game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
+        if (crop_vis >= 0) { /* a click on every tick once input counts */
+            int32_t a = crop_vis;
+            game_command(&game, SF_SCS_OP_STARTVISUAL, &a, 1);
+            for (int n = 0; n < crop_vis_ticks && game.vis_len >= 0; n++) {
+                game.vis_click = n + 1 < crop_vis_ticks && n >= 300;
+                game_visual_tick(&game);
+            }
+            fprintf(stderr, "visual %d: %s, page %d of %d, tick %d\n", crop_vis,
+                    game.vis_len >= 0 ? "on screen" : "closed", game.vis_page,
+                    game.vis_loaded ? game.vis_upd.npatterns : 0, game.vis_tick);
+        }
         if (crop_trap > 0) { /* scripts and missiles; the player steps into the first jet */
             int jets = 0, shots = 0, hurt = 0, hits = 0, effects = 0, placed = 0;
             for (int n = 0; n < crop_trap && n < 100000; n++) {
@@ -5583,6 +5727,8 @@ int main(int argc, char **argv) {
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1, &game.partner);
+        draw_rain(&s, &game);
+        draw_visual(&s, &game);
         if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
@@ -5655,6 +5801,12 @@ int main(int argc, char **argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
+            if (game.vis_len >= 0) { /* a full-screen picture takes every input */
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                    (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat))
+                    game.vis_click = 1;
+                continue;
+            }
             if (menu_open) {
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
                 int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -6035,6 +6187,15 @@ int main(int argc, char **argv) {
 
         /* Stand-in for the game's death sequence, which is not studied yet:
          * back to this scenario's entrance with full HP. */
+        if (game.vis_len >= 0) { /* STARTVISUAL: the world waits too */
+            game.vis_acc += dt;
+            for (int n = 0; game.vis_acc >= 0.033f && n < 4; n++) {
+                game.vis_acc -= 0.033f;
+                game_visual_tick(&game);
+            }
+            dt = 0.0f;
+            lmb_down = 0;
+        }
         if (menu_open) { /* the world waits */
             dt = 0.0f;
             lmb_down = 0;
@@ -6409,6 +6570,8 @@ int main(int argc, char **argv) {
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
+        draw_rain(&s, &game);
+        draw_visual(&s, &game);
         if (dead) {
             const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
             const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
