@@ -2276,8 +2276,8 @@ carries the request to the player's tick).
   - Berserker cannot be cast (and Shift+right-click in 0x441c00 also refuses
     Moon and Energy Shield); activating the mode clears any active Berserker
     (`+0x15dc = 0`) while leaving Moon and Energy Shield on (confirmed). OpenSF
-    refuses Moon, Berserker and Energy Shield in Power Mode and clears
-    `buff_berserk` on activation;
+    refuses Berserker with the plain right click and Moon and Energy Shield only with SHIFT (✔ 2026-12-10,
+    `game_can_cast_ex`) and clears `buff_berserk` on activation;
   - clip 0x4c every 15 ticks; the Powerup animation (anim table entry 500,
     sheet 503: one chart, 30 frames, opacity 1000 -> 250 -> 950) is drawn on
     the player, chart 8, one frame a tick. That the id held in the player
@@ -3336,3 +3336,8 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **Each effect 20013** (`0x429ec0` case `0x4e2d`, one tick, returns 0) makes one option object `OPTION 11000012` (`Animation.Caf`, chart 8, the shared one): life 60 ticks, box -30..30, drawn at height 250, **starts 250 units from the enemy along the angle** (`pos + 250 * (cos a, -sin a)`) and flies **100 units a tick** along it (`start + dir * speed * n`, `n` from 0), with the collision flag off so no wall stops it.
 - **OpenSF:** `sf_pstat_absorb`, `game_blow_absorb` (rolled in `game_strike` and in `spawn_player_bolt`, kept in `missile_t.blood` for bolts), `game_enemy_blood` (five `MS_FX` with `fx_speed` 100 and `fx_free`), clip 0x3d at the enemy. `sfplay --crop OUT --crop-blood N "$SF" 00000001` bleeds the first enemy, N ticks old, and prints the roll's rate for a 30 % item.
 - Guess: the droplets' frame rate (OpenSF plays one frame a tick, as every option object without its own `+0x70`).
+
+### Right click: spell refusals and aim (`0x441c00`, `0x449a40`; ✔ confirmed, implemented)
+
+- Refused by the click: Berserker (8) in Power mode (Moon 7 and Energy Shield 9 too, only with SHIFT + right click); Sonic Blade (15) without a weapon of subtype 0, 1 or 3 (`game_can_cast_ex`, plain `game_can_cast` is the unshifted click); Heal (6) at full HP; Transport (0) (OpenSF's own rule, not traced to `0x466460`). Identify (17) while `+0x1624 == 1`: that field is set on the Identify cast's blow frame when its item window opens and cleared when the window closes; **OpenSF's Identify has no window (it identifies everything at once), so the test has no counterpart** (a separate divergence).
+- Aim: a right click on an enemy casts at the enemy only spells 1, 2, 3, 0xb..0x10 and 0x15 (`game_spell_aims_at_enemy`); any other spell is cast at the ground point of the click. `sfplay --crop OUT --test-click "$SF" 00000001` prints the rules.

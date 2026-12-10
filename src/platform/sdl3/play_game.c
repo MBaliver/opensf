@@ -4791,17 +4791,35 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     p->inside[side] = in;
 }
 
-int game_can_cast(const sf_game *g, int spell, int hp, int max_hp) {
+/* The click's refusals (0x441c00): in Increased-Power Mode only Berserker with the plain right
+ * click, plus Moon and Energy Shield with SHIFT + right click; Sonic Blade without a weapon of
+ * subtype 0, 1 or 3. (Identify while its item window is open: OpenSF's Identify is instant, so
+ * that state never exists.) */
+/* A right click on an enemy casts at it only these spells (0x449a40); every other one goes to the
+ * ground point of the click. */
+int game_spell_aims_at_enemy(int spell) {
+    return (spell >= 1 && spell <= 3) || (spell >= 0xb && spell <= 0x10) || spell == 0x15;
+}
+
+int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift) {
     if (!game_spell_ok(g, spell)) return 0;
-    if (g->power_ticks && (spell == SF_SPELL_MOON || spell == SF_SPELL_BERSERKER ||
-                           spell == SF_SPELL_ENERGY_SHIELD))
-        return 0; /* refused in Increased-Power Mode (0x441c00) */
+    if (g->power_ticks && (spell == SF_SPELL_BERSERKER ||
+                           (shift && (spell == SF_SPELL_MOON || spell == SF_SPELL_ENERGY_SHIELD))))
+        return 0;
+    if (spell == SF_SPELL_SONIC_BLADE) {
+        const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+        if (!w || (w->subtype != 0 && w->subtype != 1 && w->subtype != 3)) return 0;
+    }
     if (spell == SF_SPELL_HEAL && hp >= max_hp) return 0;
     if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
     if (spell == SF_SPELL_TRANSPORT &&
         (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
         return 0;
     return 1;
+}
+
+int game_can_cast(const sf_game *g, int spell, int hp, int max_hp) {
+    return game_can_cast_ex(g, spell, hp, max_hp, 0);
 }
 
 int game_cast_spend_mp(sf_game *g, int spell) {
@@ -5344,4 +5362,29 @@ void game_shield_test(sf_game *g) {
     g->eff[SF_PS_MP_MAX] = mmax;
     g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
     g->hit_magic = 0;
+}
+
+/* Test hook (--test-click): what the right click may cast (0x441c00) and where it aims (0x449a40). */
+void game_click_rules_test(sf_game *g) {
+    int pw = g->power_ticks;
+    g->power_ticks = 900;
+    static const int sp[] = { SF_SPELL_MOON, SF_SPELL_BERSERKER, SF_SPELL_ENERGY_SHIELD };
+    for (size_t i = 0; i < 3; i++) { /* learned, so only the click's own rules refuse */
+        g->ps.spell_flags[sp[i]] = 3;
+        if (g->ps.spell_level[sp[i]] < 1) g->ps.spell_level[sp[i]] = 1;
+    }
+    g->ps.spell_flags[SF_SPELL_SONIC_BLADE] = 3;
+    if (g->ps.spell_level[SF_SPELL_SONIC_BLADE] < 1) g->ps.spell_level[SF_SPELL_SONIC_BLADE] = 1;
+    for (size_t i = 0; i < 3; i++)
+        for (int sh = 0; sh < 2; sh++)
+            fprintf(stderr, "click-rules: power mode, spell %d, %s click: %s\n", sp[i], sh ? "SHIFT" : "plain",
+                    game_can_cast_ex(g, sp[i], 1, 100, sh) ? "allowed" : "refused");
+    g->power_ticks = pw;
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    fprintf(stderr, "click-rules: Sonic Blade with weapon subtype %d: %s\n", w ? w->subtype : -1,
+            game_can_cast_ex(g, SF_SPELL_SONIC_BLADE, 1, 100, 0) ? "allowed" : "refused");
+    fprintf(stderr, "click-rules: aimed at the enemy:");
+    for (int s = 0; s < SF_PSTAT_NSPELLS; s++)
+        if (game_spell_aims_at_enemy(s)) fprintf(stderr, " %d", s);
+    fprintf(stderr, "\n");
 }

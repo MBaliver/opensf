@@ -32,6 +32,7 @@
  *                       exit (Save and Exit, YES) or endgame (the finale)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
+ *     --test-click      with a crop: the right click's spell refusals and aiming (0x441c00, 0x449a40)
  *     --test-shield     with a crop: the player's hurt routine against each damage kind, shields on
  *     --crop-miss N     with a crop: the miss text (effect 20012) over the player and two enemies, N ticks old
  *     --crop-compass T  with a crop: the compass at tick T of its clock
@@ -233,7 +234,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
-    int test_shield = 0;
+    int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -420,6 +421,8 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-shield")) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
+        } else if (!strcmp(argv[i], "--test-click")) {
+            test_click = 1; /* with --crop: the right click's spell refusals and aiming */
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
@@ -1405,6 +1408,7 @@ title_session:
         break;
     }
     if (crop_mode && test_shield) game_shield_test(&game);
+    if (crop_mode && test_click) game_click_rules_test(&game);
     if (crop_mode && test_pt_hit) {
         game_player_stats(&game, NULL);
         game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
@@ -2750,13 +2754,13 @@ title_session:
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
                            panim != P_ANIM_CAST && sel_spell >= 0) {
-                    if (game_can_cast(&game, sel_spell, php, pmax_hp)) {
+                    if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
                         /* The selected spell, at the enemy under the cursor or the ground. */
                         int cost = game_spell_cost(&game, sel_spell, NULL);
                         find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                         cast_tx = gx;
                         cast_ty = gy;
-                        if (hover_kind == 1 && hover_idx >= 0) {
+                        if (hover_kind == 1 && hover_idx >= 0 && game_spell_aims_at_enemy(sel_spell)) {
                             cast_tx = world.enemies[hover_idx].x;
                             cast_ty = world.enemies[hover_idx].y;
                         }

@@ -68,7 +68,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: high for the Witch/Wizard line's Explosion: timing, area (a 640 square against a 300 circle),
   damage formula and visuals all differ. (The magical-formula claim is read from the record kind `[1] = 3`.)
 
-## 5. Spell refusals of the click do not match (0x441c00, 0x449a40)
+## 5. DONE 2026-12-10 (except Identify): Spell refusals of the click do not match (0x441c00, 0x449a40)
+
+**Done**; the Identify busy test is moot (+0x1624 means the Identify item window is open; OpenSF has no such window). See docs/formats.md, "Right click: spell refusals and aim".
 
 * Original [10, 11]: with the plain right click (no SHIFT) only **Berserker** is refused in Power mode;
   Moon and Energy Shield are refused only with SHIFT + right click. Also refused: Sonic Blade (15) without a weapon of
@@ -81,7 +83,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: low to medium: a Power-mode player cannot cast Moon / Energy Shield with the plain click; Sonic Blade
   can be cast with a bow or no weapon (the original does nothing).
 
-## 6. Right click on an enemy casts any selected spell; the original does so for ten spells only (0x449a40)
+## 6. DONE 2026-12-10: Right click on an enemy casts any selected spell; the original does so for ten spells only (0x449a40)
 
 * Original [11]: the spell goes to the enemy under the cursor only for spells 1, 2, 3, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x15
   (Fire Ball, Ice Bolt, Plasma, Flame Strike, Dread Deathscythe, Lightning Storm, Medusa, Sonic Blade, Mud Javelin,

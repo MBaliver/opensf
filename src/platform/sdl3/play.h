@@ -824,6 +824,8 @@ void game_enemy_blood(sf_game *g, enemy_t *e);
 int32_t game_blow_absorb(sf_game *g);
 /* --test-shield: the player's hurt routine against each damage kind with the shields on. */
 void game_shield_test(sf_game *g);
+/* --test-click: right-click spell refusals and aiming. */
+void game_click_rules_test(sf_game *g);
 /* Animation frames per 30 Hz tick: a swing at the attack speed step (the top
  * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
 float game_swing_rate(const sf_game *g);
@@ -944,6 +946,8 @@ void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
 /* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */
 void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au);
 /* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */
+int game_spell_aims_at_enemy(int spell);
+int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift);
 int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
 int game_cast_spend_mp(sf_game *g, int spell);
 int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,

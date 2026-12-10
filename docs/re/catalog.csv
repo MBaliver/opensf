@@ -2738,7 +2738,7 @@ ShadowFlare.exe,00441720,FUN_00441720,42,208,2,5,5,player,player_can_reach_chara
 ShadowFlare.exe,004417f0,FUN_004417f0,80,384,4,6,5,combat,player_collect_targets,documented,,All characters of a kind within reach and the three facing octants (five for a blow); fills an id list.
 ShadowFlare.exe,00441970,FUN_00441970,60,320,1,6,4,ui,amount_box_open_fixed,documented,,"Opens the amount text box at (120,372)..(400,...), 6 chars of text, for a prompt the player must answer."
 ShadowFlare.exe,00441ab0,FUN_00441ab0,63,336,3,7,6,ui,gold_amount_box_open,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Opens the gold amount text box next to the cursor.
-ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,documented,,"The click that starts a blow, a cast or the mine; takes MP when a cast starts."
+ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,implemented,game_can_cast_ex (play_game.c); --test-click,"The click that starts a blow, a cast or the mine; takes MP when a cast starts."
 ShadowFlare.exe,004429b0,FUN_004429b0,444,2784,1,33,3,ui,player_hotkeys_and_text_answer,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Answers the gold amount box.
 ShadowFlare.exe,00443490,FUN_00443490,237,1520,1,36,2,player,player_tick,documented,,"One 33 ms tick of a player: network sync, state switch, aura timers, regeneration, buff expiry."
 ShadowFlare.exe,00443a80,FUN_00443a80,163,560,1,36,3,player,player_state_dispatch,documented,,"Switch on the state at +0x314: 1,2,3,4,5,7..0x2b to the handlers; others return -1."
@@ -2785,7 +2785,7 @@ ShadowFlare.exe,00448aa0,FUN_00448aa0,37,176,1,2,4,combat,player_click_object_ta
 ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,documented,,TAB + left click order for the companion.
 ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click order for the companion.
 ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: attack an enemy, talk to an NPC, open a chest, or pick up."
-ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,documented,,Right click on an object.
+ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,verified,game_spell_aims_at_enemy (play_game.c); --test-click,Right click on an object.
 ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,verified,src/platform/sdl3/play_game.c game_pickup; src/platform/sdl3/play_game.c game_pickup (sfplay --crop-ops v/x/h),"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."
 ShadowFlare.exe,0044a240,FUN_0044a240,142,944,6,13,4,items,player_use_consumable,documented,src/platform/sdl3/play_ui.c use_consumable,"Uses a consumable: HP, MP, percent heals, companion heal, alignment pole move."
 ShadowFlare.exe,0044a5f0,FUN_0044a5f0,51,256,1,6,5,items,belt_right_click,documented,,"Right click on a belt pocket (bar, 4x2 cells of 32 px): uses its item and spends a matching backpack item first, else the belt item."
