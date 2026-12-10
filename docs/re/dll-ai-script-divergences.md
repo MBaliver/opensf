@@ -5,7 +5,7 @@ original does, what OpenSF does (file:line of this worktree, master 6375da3), an
 original's details are in `dll-ai-script.md` (section numbers in brackets). "Not checked" means
 OpenSF's behaviour was not traced; "unverified" means the original's behaviour was not fully read.
 
-## 1. Only the first matching block runs; OpenSF runs every match (`STATUSBLOCK::Get(type, char)` 0x10006940; exe 0x4308c0, 0x430940, 0x4309a0, 0x430a40, 0x4309f0) [2.3]
+## 1. DONE (see below) Only the first matching block runs; OpenSF ran every match (`STATUSBLOCK::Get(type, char)` 0x10006940; exe 0x4308c0, 0x430940, 0x4309a0, 0x430a40, 0x4309f0) [2.3]
 
 * Original: `[CHECK]`/`[CHECKNET]`, `[TALKEND]`, `[RECVNETFLAG]`, `[ENEMYDEAD]` and `[ROUTIN n]` are
   found with `Get(type, character)`, which returns the first status node in file order; its
@@ -14,7 +14,8 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   and target and runs each; `run_routin` (scr.c:99-105) is correct (first match only);
   `[ENEMYDEAD]` (play_game.c:2435), `[TALKEND]` (scr.c:389-398, `sf_scr_talk_end` through `sf_scr_run`), `[CHECK]`
   (play_game.c:1687, 1702) all inherit the loop.
-* Impact: **visible in a shipped map**. `Scenario/01020001` has `[CHECKNET 10040001]` twice
+* DONE: `sf_scr_run` stops after the first match for types 0, 1, 2, 4, 6 (`first_only`, scr.c); `--test-script` checks `01020001`.
+* Impact (before the fix): **visible in a shipped map**. `Scenario/01020001` has `[CHECKNET 10040001]` twice
   (sentences 73 and 98). The original opens the chest object `10040000` (sets its SHOW and MEAN
   to 1, the closed chest 10040001's to 0, plays the sound clip held in `TEMP1000064`, calls `ROUTIN 11018`). OpenSF runs
   both, so it also opens the second chest `10040010`, plays the sound twice and runs routine

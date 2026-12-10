@@ -33,6 +33,7 @@
  *                       a toggle until it closes)
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
+ *     --test-script     headless checks of the script and AI rules on the shipped files (no window)
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
@@ -235,7 +236,7 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
-    int audio_test = 0, test_nav = 0;
+    int audio_test = 0, test_nav = 0, test_script = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
@@ -418,6 +419,8 @@ int main(int argc, char **argv) {
             fps_override = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--save") && i + 1 < argc) {
             save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--test-script")) { /* headless script and AI checks on the shipped files */
+            test_script = 1;
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
         } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
@@ -502,6 +505,7 @@ int main(int argc, char **argv) {
     }
     if (test_nav) return game_nav_test() ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
+    if (test_script) return script_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
     sf_ssv save;

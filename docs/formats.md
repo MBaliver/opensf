@@ -511,6 +511,14 @@ sentence that runs. `sfinfo -v` prints every block as source.
 | 7 | `[ENTRYSCENARIO]` | the scenario loads |
 | 8 | `[ENDCARDGAME]` | the card game ends |
 
+Block selection (confirmed, `STATUSBLOCK::Get(type, character)` `0x10006940`;
+exe `0x4308c0`, `0x430940`, `0x4309a0`, `0x4309f0`): for types 0, 1, 2, 4 and
+6 only the **first** block in file order with that type and character runs;
+a later block with the same header is dead code (`Scenario/01020001` has
+`[CHECKNET 10040001]` twice; only the first, which opens chest `10040000`,
+runs). Types 3, 5, 7 and 8 run every block in file order. `--test-script`
+checks the `01020001` case.
+
 Character numbers: `0` the player, `10000000 + id` objects, `12000000 + id`
 NPCs, `14000000 + id` enemies, `16000000 + player number` that player's companion (ids from `Scenario.Mct`).
 

@@ -114,7 +114,8 @@ static inline int32_t sf_scr_mean_flag(int32_t ch) { return ch + 300000000; }
 /* Whether the script has a block of `type` for `target`. */
 int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target);
 
-/* Runs every block of `type` (SF_SCS_ST_*) bound to `target`. Returns the
+/* Runs the blocks of `type` (SF_SCS_ST_*) bound to `target`: only the first one for
+ * CHECK, TALKEND, RECVNETFLAG, ENEMYDEAD and ROUTIN (as the original), all for the rest. Returns the
  * number of blocks run. */
 int sf_scr_run(sf_scr *vm, int32_t type, int32_t target);
 /* Reports the end of the talk the host was last handed: stores the chosen

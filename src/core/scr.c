@@ -372,6 +372,12 @@ int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target) {
     return 0;
 }
 
+static int first_only(int32_t type) {
+    return type == SF_SCS_ST_CHECK || type == SF_SCS_ST_TALKEND ||
+           type == SF_SCS_ST_RECVNETFLAG || type == SF_SCS_ST_ENEMYDEAD ||
+           type == SF_SCS_ST_ROUTIN;
+}
+
 int sf_scr_run(sf_scr *vm, int32_t type, int32_t target) {
     if (!vm->scs) return 0;
     int ran = 0;
@@ -382,6 +388,11 @@ int sf_scr_run(sf_scr *vm, int32_t type, int32_t target) {
         vm->depth = 0;
         run_sentence(vm, st->sentence, target);
         ran++;
+        /* STATUSBLOCK::Get(type, character) returns the first block in file
+         * order for these types (0x10006940); a later block with the same
+         * header is dead code. ONJUDGE, EXECFUNCTION, ENTRYSCENARIO and
+         * ENDCARDGAME walk every block. */
+        if (first_only(type)) break;
     }
     return ran;
 }

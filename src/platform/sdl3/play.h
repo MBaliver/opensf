@@ -816,6 +816,8 @@ void audio_next_bgm(sf_audio *au, const char *gamedir);
 /* sfplay --audio-test: scripted checks of the SFX rules on the dummy
  * audio driver only, logged to stdout. Returns 0 when all pass. */
 int audio_selftest(const char *gamedir);
+/* sfplay --test-script: headless checks of the script and AI rules on the shipped files; 0 when all pass. */
+int script_selftest(const char *gamedir);
 void audio_toggle_mute(sf_audio *au);
 void audio_free(sf_audio *au);
 int load_char(const char *dir, const char *base, char_assets *out);
