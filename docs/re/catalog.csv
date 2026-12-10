@@ -200,167 +200,167 @@ RKC_DIB.dll,10013910,FUN_10013910,19,48,2,0,-1,,,unread,,
 RKC_DIB.dll,10013940,RtlUnwind,11,16,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013950,Unwind@10013950,13,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013970,Unwind@10013970,13,0,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10001000,RKC_DSOUND,13,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001010,~RKC_DSOUND,26,16,0,2,-1,,,unread,,
-RKC_DSOUND.dll,10001020,GetSoundObject,11,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001030,Initialize,43,192,0,1,-1,,,unread,,
-RKC_DSOUND.dll,100010f0,ReadVocFile,23,96,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001150,Release,26,80,0,2,-1,,,unread,,
-RKC_DSOUND.dll,100011a0,Play,20,64,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100011e0,Stop,14,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001210,ReleaseVoc,29,96,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001270,SetVocCount,47,240,0,3,-1,,,unread,,
-RKC_DSOUND.dll,10001360,GetVoice,15,64,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100013a0,GetPlayStatus,18,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100013d0,SetVolume,15,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001400,GetVolume,18,48,0,0,-1,,,unread,,
+RKC_DSOUND.dll,10001000,RKC_DSOUND,13,16,0,0,-1,audio,dsound_ctor,documented,,"RKC_DSOUND constructor: IDirectSound = null, ready = 0"
+RKC_DSOUND.dll,10001010,~RKC_DSOUND,26,16,0,2,-1,audio,dsound_dtor,documented,,destroys the bank slots and releases the IDirectSound
+RKC_DSOUND.dll,10001020,GetSoundObject,11,16,0,0,-1,audio,dsound_get_sound_object,documented,,returns the IDirectSound pointer (+0)
+RKC_DSOUND.dll,10001030,Initialize,43,192,0,1,-1,audio,dsound_initialize,documented,audio_open (SDL_OpenAudioDevice),"DirectSoundCreate, SetCooperativeLevel(hwnd, DSSCL_NORMAL), allocates N empty bank slots (the game passes 1000)"
+RKC_DSOUND.dll,100010f0,ReadVocFile,23,96,0,0,-1,audio,dsound_read_voc_file,documented,"sf_voc_load, audio_open, audio_load_bgm",loads a .Voc into slot n (Read; on failure releases the slot); needs a device
+RKC_DSOUND.dll,10001150,Release,26,80,0,2,-1,audio,dsound_release,documented,audio_free,destroys every slot and releases the IDirectSound
+RKC_DSOUND.dll,100011a0,Play,20,64,0,0,-1,audio,dsound_play,documented,audio_play_sfx (returns copy number),"Play(slot,clip,loop,pan,volume): -1 without a device, else the slot play; returns voice index copy*count+clip or -1"
+RKC_DSOUND.dll,100011e0,Stop,14,48,0,0,-1,audio,dsound_stop,documented,audio_stop_sfx (mute only),"Stop(slot,clip): stops copy 0 of the clip; never called by the game"
+RKC_DSOUND.dll,10001210,ReleaseVoc,29,96,0,0,-1,audio,dsound_release_voc,documented,,"ReleaseVoc(slot): empties one slot, or all when slot == -1"
+RKC_DSOUND.dll,10001270,SetVocCount,47,240,0,3,-1,audio,dsound_set_voc_count,documented,,SetVocCount(n): replaces the slot array with n empty slots; never called (Initialize already makes them)
+RKC_DSOUND.dll,10001360,GetVoice,15,64,0,0,-1,audio,dsound_get_voice,documented,,"GetVoice(slot,clip): the voice of copy 0 of the clip; never called"
+RKC_DSOUND.dll,100013a0,GetPlayStatus,18,48,0,0,-1,audio,dsound_get_play_status,documented,au->bgm_stream,"GetPlayStatus(slot,clip): is copy 0 of the clip playing (music slot only)"
+RKC_DSOUND.dll,100013d0,SetVolume,15,48,0,0,-1,audio,dsound_set_volume,documented,audio_set_bgm_vol,"SetVolume(slot,clip,v): DirectSound volume (1/100 dB) of copy 0; used for the music volume"
+RKC_DSOUND.dll,10001400,GetVolume,18,48,0,0,-1,audio,dsound_get_volume,documented,,"GetVolume(slot,clip): DirectSound volume of copy 0, -1 if none; never called"
 RKC_DSOUND.dll,10001430,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001450,operator=,21,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001470,operator=,15,48,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,100014a0,RKC_DSOUND_VOC,16,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100014c0,~RKC_DSOUND_VOC,23,16,0,2,-1,,,unread,,
-RKC_DSOUND.dll,100014d0,Read,322,2208,0,3,-1,,,unread,,
-RKC_DSOUND.dll,10001d70,Release,23,80,0,2,-1,,,unread,,
-RKC_DSOUND.dll,10001dc0,Play,62,400,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001f50,GetPlayStatus,15,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001f70,SetVolume,13,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001f90,GetVolume,15,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001fb0,Stop,12,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10001fd0,RKC_DSOUND_VOICE,15,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002000,~RKC_DSOUND_VOICE,24,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002010,Release,24,80,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002060,Play,38,208,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002130,Stop,28,80,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002180,SetImage,29,80,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100021d0,SetVolume,12,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100021f0,GetVolume,21,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002220,GetName,11,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002230,GetSize,11,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002240,GetFormat,11,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002250,GetBuffer,11,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002260,SetName,38,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002290,SetSize,12,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100022a0,SetFormat,16,48,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100022d0,SetBuffer,12,16,0,0,-1,,,unread,,
-RKC_DSOUND.dll,100022e0,GetPlayStatus,17,32,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002300,Ordinal_1,11,6,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10002306,FUN_10002306,9,11,9,1,-1,,,unread,,
-RKC_DSOUND.dll,10002311,FUN_10002311,25,106,3,1,-1,,,unread,,
-RKC_DSOUND.dll,1000237b,FUN_1000237b,14,24,1,1,-1,,,unread,,
+RKC_DSOUND.dll,100014a0,RKC_DSOUND_VOC,16,32,0,0,-1,audio,dsound_voc_ctor,documented,,RKC_DSOUND_VOC (one bank slot) constructor: empty
+RKC_DSOUND.dll,100014c0,~RKC_DSOUND_VOC,23,16,0,2,-1,audio,dsound_voc_dtor,documented,,destroys the voices of the slot and clears it
+RKC_DSOUND.dll,100014d0,Read,322,2208,0,3,-1,audio,dsound_voc_read,documented,"sf_voc_parse (V003 only, no aliases)","loads a .Voc bank (V001 / V002 / V003+): static PCM DirectSound buffers (flags 0xC2), alias clips by case-insensitive name, extra copies by DuplicateSoundBuffer, non-PCM kept as PlaySound image"
+RKC_DSOUND.dll,10001d70,Release,23,80,0,2,-1,audio,dsound_voc_release,documented,,destroys the voice array and zeroes the slot
+RKC_DSOUND.dll,10001dc0,Play,62,400,0,0,-1,audio,dsound_voc_play,documented,"audio_play_sfx, sf_sfx_pick_copy",first idle copy of the clip is started and its voice index returned; all busy -> -1 (the steal test can never succeed)
+RKC_DSOUND.dll,10001f50,GetPlayStatus,15,32,0,0,-1,audio,dsound_voc_get_play_status,documented,,is copy 0 of the clip playing
+RKC_DSOUND.dll,10001f70,SetVolume,13,32,0,0,-1,audio,dsound_voc_set_volume,documented,,sets the volume of copy 0 of the clip
+RKC_DSOUND.dll,10001f90,GetVolume,15,32,0,0,-1,audio,dsound_voc_get_volume,documented,,volume of copy 0 of the clip
+RKC_DSOUND.dll,10001fb0,Stop,12,32,0,0,-1,audio,dsound_voc_stop,documented,,stops copy 0 of the clip
+RKC_DSOUND.dll,10001fd0,RKC_DSOUND_VOICE,15,48,0,0,-1,audio,dsound_voice_ctor,documented,,"RKC_DSOUND_VOICE constructor: no buffer, no image, source = -1"
+RKC_DSOUND.dll,10002000,~RKC_DSOUND_VOICE,24,16,0,0,-1,audio,dsound_voice_dtor,documented,,releases the DirectSound buffer and frees the raw image
+RKC_DSOUND.dll,10002010,Release,24,80,0,0,-1,audio,dsound_voice_release,documented,,same as the destructor: releases buffer and image
+RKC_DSOUND.dll,10002060,Play,38,208,0,0,-1,audio,dsound_voice_play,documented,audio_play_sfx (SDL_PutAudioStreamData),"PCM: Stop, SetCurrentPosition(0), SetPan, SetVolume, Play (DSBPLAY_LOOPING when loop == 1). Other formats: PlaySound(SND_MEMORY|ASYNC[|LOOP]), no volume or pan"
+RKC_DSOUND.dll,10002130,Stop,28,80,0,0,-1,audio,dsound_voice_stop,documented,,PCM: stop if playing (cursor kept); other formats: PlaySound(NULL)
+RKC_DSOUND.dll,10002180,SetImage,29,80,0,0,-1,audio,dsound_voice_set_image,documented,,copies a raw clip image into a new GlobalAlloc block (non-PCM clips)
+RKC_DSOUND.dll,100021d0,SetVolume,12,32,0,0,-1,audio,dsound_voice_set_volume,documented,SDL_SetAudioStreamGain,"IDirectSoundBuffer::SetVolume(v), no clamp"
+RKC_DSOUND.dll,100021f0,GetVolume,21,48,0,0,-1,audio,dsound_voice_get_volume,documented,,"IDirectSoundBuffer::GetVolume, -1 on failure"
+RKC_DSOUND.dll,10002220,GetName,11,16,0,0,-1,audio,dsound_voice_get_name,documented,,returns the name (char[256] at +0)
+RKC_DSOUND.dll,10002230,GetSize,11,16,0,0,-1,audio,dsound_voice_get_size,documented,,returns the payload size (+0x100)
+RKC_DSOUND.dll,10002240,GetFormat,11,16,0,0,-1,audio,dsound_voice_get_format,documented,,returns the WAVEFORMATEX (+0x108)
+RKC_DSOUND.dll,10002250,GetBuffer,11,16,0,0,-1,audio,dsound_voice_get_buffer,documented,,returns the IDirectSoundBuffer (+0x11c)
+RKC_DSOUND.dll,10002260,SetName,38,48,0,0,-1,audio,dsound_voice_set_name,documented,,"strcpy into the 256-byte name, unbounded"
+RKC_DSOUND.dll,10002290,SetSize,12,16,0,0,-1,audio,dsound_voice_set_size,documented,,stores the payload size (+0x100)
+RKC_DSOUND.dll,100022a0,SetFormat,16,48,0,0,-1,audio,dsound_voice_set_format,documented,,copies the 18-byte WAVEFORMATEX to +0x108
+RKC_DSOUND.dll,100022d0,SetBuffer,12,16,0,0,-1,audio,dsound_voice_set_buffer,documented,,stores the IDirectSoundBuffer (+0x11c)
+RKC_DSOUND.dll,100022e0,GetPlayStatus,17,32,0,0,-1,audio,dsound_voice_get_play_status,documented,voice_busy,IDirectSoundBuffer::GetStatus & DSBSTATUS_PLAYING; faults on a null buffer
+RKC_DSOUND.dll,10002300,Ordinal_1,11,6,0,0,-1,crt,directsound_create,library,,import thunk (ordinal 1 of dsound.dll): DirectSoundCreate
+RKC_DSOUND.dll,10002306,FUN_10002306,9,11,9,1,-1,crt,operator_delete,library,,C++ operator delete (calls free)
+RKC_DSOUND.dll,10002311,FUN_10002311,25,106,3,1,-1,crt,vector_constructor_iterator,library,,MSVC array new: runs a constructor over count elements
+RKC_DSOUND.dll,1000237b,FUN_1000237b,14,24,1,1,-1,crt,vector_constructor_cleanup,library,,SEH cleanup of the vector constructor loop
 RKC_DSOUND.dll,10002393,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,100023a1,FUN_100023a1,12,52,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100023d5,FUN_100023d5,13,7,2,0,-1,,,unread,,
-RKC_DSOUND.dll,100023dc,FUN_100023dc,13,7,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100023e3,FUN_100023e3,15,79,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10002432,FUN_10002432,13,54,0,1,-1,,,unread,,
-RKC_DSOUND.dll,10002468,FUN_10002468,24,84,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100024bc,FUN_100024bc,10,37,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100024e1,FUN_100024e1,48,182,1,2,-1,,,unread,,
-RKC_DSOUND.dll,10002597,FUN_10002597,22,117,1,2,-1,,,unread,,
-RKC_DSOUND.dll,1000260c,FUN_1000260c,38,124,2,1,-1,,,unread,,
+RKC_DSOUND.dll,100023a1,FUN_100023a1,12,52,1,0,-1,crt,crt_eh_100023a1,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100023d5,FUN_100023d5,13,7,2,0,-1,crt,crt_eh_100023d5,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100023dc,FUN_100023dc,13,7,1,0,-1,crt,crt_eh_100023dc,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100023e3,FUN_100023e3,15,79,2,0,-1,crt,crt_eh_100023e3,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002432,FUN_10002432,13,54,0,1,-1,crt,crt_eh_10002432,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002468,FUN_10002468,24,84,1,1,-1,crt,crt_eh_10002468,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100024bc,FUN_100024bc,10,37,1,1,-1,crt,crt_eh_100024bc,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100024e1,FUN_100024e1,48,182,1,2,-1,crt,crt_eh_100024e1,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002597,FUN_10002597,22,117,1,2,-1,crt,crt_eh_10002597,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000260c,FUN_1000260c,38,124,2,1,-1,crt,crt_eh_1000260c,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_DSOUND.dll,10002688,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,100026ca,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,10002732,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10002755,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,1000275e,FUN_1000275e,14,24,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10002776,FUN_10002776,26,104,5,1,-1,,,unread,,
-RKC_DSOUND.dll,100027de,FUN_100027de,14,24,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100027f6,FUN_100027f6,24,94,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10002854,FUN_10002854,52,139,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100028df,FUN_100028df,9,17,1,1,-1,,,unread,,
+RKC_DSOUND.dll,1000275e,FUN_1000275e,14,24,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_DSOUND.dll,10002776,FUN_10002776,26,104,5,1,-1,crt,vector_destructor_iterator,library,,"MSVC array delete: runs a destructor over count elements, last to first"
+RKC_DSOUND.dll,100027de,FUN_100027de,14,24,1,1,-1,crt,vector_destructor_cleanup,library,,SEH cleanup of the vector destructor loop
+RKC_DSOUND.dll,100027f6,FUN_100027f6,24,94,2,0,-1,crt,crt_eh_vector_helper,library,,helper of the array iterators
+RKC_DSOUND.dll,10002854,FUN_10002854,52,139,1,1,-1,crt,atoi,library,,"C atoi/strtol-style: skips white space, sign, digits"
+RKC_DSOUND.dll,100028df,FUN_100028df,9,17,1,1,-1,crt,atoi_thunk,library,,thiscall wrapper around atoi; Read uses it on the three version digits of the .Voc signature
 RKC_DSOUND.dll,100028f0,_strncmp,53,56,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10002928,FUN_10002928,54,217,1,12,-1,,,unread,,
+RKC_DSOUND.dll,10002928,FUN_10002928,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_DSOUND.dll,10002a01,entry,47,157,0,2,-1,crt,,library,,
 RKC_DSOUND.dll,10002a9e,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_DSOUND.dll,10002ad1,FUN_10002ad1,21,272,7,4,-1,,,unread,,
-RKC_DSOUND.dll,10002be1,FUN_10002be1,9,27,0,0,-1,,,unread,,
+RKC_DSOUND.dll,10002ad1,FUN_10002ad1,21,272,7,4,-1,crt,free,library,,C free
+RKC_DSOUND.dll,10002be1,FUN_10002be1,9,27,0,0,-1,crt,crt_seh_epilog,library,,SEH epilog thunk
 RKC_DSOUND.dll,10002bfc,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10002c0e,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_DSOUND.dll,10002c3a,FUN_10002c3a,22,78,1,3,-1,,,unread,,
-RKC_DSOUND.dll,10002c88,FUN_10002c88,29,155,3,3,-1,,,unread,,
-RKC_DSOUND.dll,10002d23,FUN_10002d23,92,435,1,9,-1,,,unread,,
-RKC_DSOUND.dll,10002ed6,FUN_10002ed6,35,170,1,4,-1,,,unread,,
-RKC_DSOUND.dll,10002f80,FUN_10002f80,29,93,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10002fdd,FUN_10002fdd,32,158,2,1,-1,,,unread,,
-RKC_DSOUND.dll,1000307b,FUN_1000307b,14,22,0,1,-1,,,unread,,
-RKC_DSOUND.dll,10003091,FUN_10003091,30,123,2,5,-1,,,unread,,
-RKC_DSOUND.dll,1000310c,FUN_1000310c,33,205,1,3,-1,,,unread,,
-RKC_DSOUND.dll,100031d9,FUN_100031d9,23,78,1,2,-1,,,unread,,
-RKC_DSOUND.dll,10003227,FUN_10003227,15,42,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10003251,FUN_10003251,110,452,1,8,-1,,,unread,,
-RKC_DSOUND.dll,10003415,FUN_10003415,25,103,2,1,-1,,,unread,,
-RKC_DSOUND.dll,1000347c,FUN_1000347c,16,36,1,0,-1,,,unread,,
+RKC_DSOUND.dll,10002c3a,FUN_10002c3a,22,78,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_DSOUND.dll,10002c88,FUN_10002c88,29,155,3,3,-1,crt,crt_eh_10002c88,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002d23,FUN_10002d23,92,435,1,9,-1,crt,crt_eh_10002d23,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002ed6,FUN_10002ed6,35,170,1,4,-1,crt,crt_eh_10002ed6,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10002f80,FUN_10002f80,29,93,1,0,-1,crt,crt_eh_type_match,library,,strcmp of type names for the C++ exception handler
+RKC_DSOUND.dll,10002fdd,FUN_10002fdd,32,158,2,1,-1,crt,crt_eh_10002fdd,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000307b,FUN_1000307b,14,22,0,1,-1,crt,crt_eh_1000307b,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003091,FUN_10003091,30,123,2,5,-1,crt,crt_eh_10003091,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000310c,FUN_1000310c,33,205,1,3,-1,crt,crt_eh_1000310c,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,100031d9,FUN_100031d9,23,78,1,2,-1,crt,crt_eh_100031d9,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003227,FUN_10003227,15,42,0,0,-1,crt,crt_eh_10003227,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003251,FUN_10003251,110,452,1,8,-1,crt,crt_eh_10003251,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003415,FUN_10003415,25,103,2,1,-1,crt,crt_eh_10003415,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000347c,FUN_1000347c,16,36,1,0,-1,crt,crt_eh_1000347c,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_DSOUND.dll,100034a0,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,100034ec,FUN_100034ec,27,84,1,3,-1,,,unread,,
-RKC_DSOUND.dll,10003540,FUN_10003540,13,30,1,1,-1,,,unread,,
-RKC_DSOUND.dll,1000355e,FUN_1000355e,10,19,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10003571,FUN_10003571,31,103,7,2,-1,,,unread,,
-RKC_DSOUND.dll,100035d8,FUN_100035d8,36,160,1,1,-1,,,unread,,
-RKC_DSOUND.dll,10003678,FUN_10003678,27,97,4,2,-1,,,unread,,
-RKC_DSOUND.dll,100036d9,FUN_100036d9,24,86,5,1,-1,,,unread,,
-RKC_DSOUND.dll,1000372f,FUN_1000372f,30,181,2,1,-1,,,unread,,
-RKC_DSOUND.dll,100037e4,FUN_100037e4,13,45,1,1,-1,,,unread,,
+RKC_DSOUND.dll,100034ec,FUN_100034ec,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_DSOUND.dll,10003540,FUN_10003540,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_DSOUND.dll,1000355e,FUN_1000355e,10,19,2,0,-1,crt,crt_eh_1000355e,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003571,FUN_10003571,31,103,7,2,-1,crt,crt_getptd,library,,per-thread data pointer (TlsGetValue / allocate)
+RKC_DSOUND.dll,100035d8,FUN_100035d8,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_DSOUND.dll,10003678,FUN_10003678,27,97,4,2,-1,crt,crt_getptd_10003678,library,,"MSVC CRT (per-thread data helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,100036d9,FUN_100036d9,24,86,5,1,-1,crt,crt_getptd_100036d9,library,,"MSVC CRT (per-thread data helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000372f,FUN_1000372f,30,181,2,1,-1,crt,crt_isctype,library,,"ctype classification (isspace, isdigit...) with locale"
+RKC_DSOUND.dll,100037e4,FUN_100037e4,13,45,1,1,-1,crt,crt_exit_100037e4,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_DSOUND.dll,10003811,__exit,14,17,0,1,-1,crt,,library,,
-RKC_DSOUND.dll,10003822,FUN_10003822,9,15,1,1,-1,,,unread,,
-RKC_DSOUND.dll,10003831,FUN_10003831,39,165,2,3,-1,,,unread,,
-RKC_DSOUND.dll,100038d6,FUN_100038d6,9,9,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100038df,FUN_100038df,9,9,1,1,-1,,,unread,,
-RKC_DSOUND.dll,100038e8,FUN_100038e8,13,26,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10003902,FUN_10003902,108,444,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10003abe,FUN_10003abe,31,84,1,1,-1,,,unread,,
-RKC_DSOUND.dll,10003b12,FUN_10003b12,52,185,1,3,-1,,,unread,,
-RKC_DSOUND.dll,10003bcb,FUN_10003bcb,32,153,1,2,-1,,,unread,,
-RKC_DSOUND.dll,10003c64,FUN_10003c64,151,436,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10003e18,FUN_10003e18,91,306,1,2,-1,,,unread,,
-RKC_DSOUND.dll,10003f4a,FUN_10003f4a,18,60,1,1,-1,,,unread,,
-RKC_DSOUND.dll,10003f86,FUN_10003f86,24,117,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10003ffb,FUN_10003ffb,8,6,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10004001,FUN_10004001,15,57,1,1,-1,,,unread,,
-RKC_DSOUND.dll,1000403a,FUN_1000403a,58,339,3,3,-1,,,unread,,
-RKC_DSOUND.dll,1000418d,FUN_1000418d,12,41,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100041b6,FUN_100041b6,24,108,1,1,-1,,,unread,,
-RKC_DSOUND.dll,10004222,FUN_10004222,28,97,8,2,-1,,,unread,,
-RKC_DSOUND.dll,10004283,FUN_10004283,9,21,9,0,-1,,,unread,,
-RKC_DSOUND.dll,10004298,FUN_10004298,16,62,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100042d6,FUN_100042d6,18,43,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10004301,FUN_10004301,161,811,1,1,-1,,,unread,,
-RKC_DSOUND.dll,1000462c,FUN_1000462c,156,777,2,2,-1,,,unread,,
-RKC_DSOUND.dll,10004935,FUN_10004935,35,177,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100049e6,FUN_100049e6,65,251,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10004ae1,FUN_10004ae1,16,27,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10004afc,FUN_10004afc,23,100,0,2,-1,,,unread,,
-RKC_DSOUND.dll,10004b60,FUN_10004b60,11,28,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10004b7c,FUN_10004b7c,11,28,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10004b98,FUN_10004b98,11,24,2,0,-1,,,unread,,
+RKC_DSOUND.dll,10003822,FUN_10003822,9,15,1,1,-1,crt,crt_exit_10003822,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003831,FUN_10003831,39,165,2,3,-1,crt,crt_exit_10003831,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_DSOUND.dll,100038d6,FUN_100038d6,9,9,1,1,-1,crt,crt_exit_100038d6,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_DSOUND.dll,100038df,FUN_100038df,9,9,1,1,-1,crt,crt_exit_100038df,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_DSOUND.dll,100038e8,FUN_100038e8,13,26,2,0,-1,crt,crt_exit_100038e8,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003902,FUN_10003902,108,444,1,0,-1,crt,crt_init_10003902,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003abe,FUN_10003abe,31,84,1,1,-1,crt,crt_init_10003abe,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003b12,FUN_10003b12,52,185,1,3,-1,crt,crt_init_10003b12,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003bcb,FUN_10003bcb,32,153,1,2,-1,crt,crt_init_10003bcb,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003c64,FUN_10003c64,151,436,1,0,-1,crt,crt_init_10003c64,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003e18,FUN_10003e18,91,306,1,2,-1,crt,crt_init_10003e18,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003f4a,FUN_10003f4a,18,60,1,1,-1,crt,crt_heap_init_10003f4a,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003f86,FUN_10003f86,24,117,1,0,-1,crt,crt_heap_init_10003f86,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_DSOUND.dll,10003ffb,FUN_10003ffb,8,6,1,0,-1,crt,crt_heap_init_10003ffb,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004001,FUN_10004001,15,57,1,1,-1,crt,crt_heap_init_10004001,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000403a,FUN_1000403a,58,339,3,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_DSOUND.dll,1000418d,FUN_1000418d,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_DSOUND.dll,100041b6,FUN_100041b6,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_DSOUND.dll,10004222,FUN_10004222,28,97,8,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_DSOUND.dll,10004283,FUN_10004283,9,21,9,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_DSOUND.dll,10004298,FUN_10004298,16,62,1,0,-1,crt,crt_heap_10004298,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,100042d6,FUN_100042d6,18,43,1,0,-1,crt,crt_heap_100042d6,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004301,FUN_10004301,161,811,1,1,-1,crt,crt_heap_10004301,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000462c,FUN_1000462c,156,777,2,2,-1,crt,crt_heap_1000462c,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004935,FUN_10004935,35,177,1,0,-1,crt,crt_heap_10004935,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,100049e6,FUN_100049e6,65,251,1,0,-1,crt,crt_heap_100049e6,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004ae1,FUN_10004ae1,16,27,2,0,-1,crt,crt_misc_10004ae1,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004afc,FUN_10004afc,23,100,0,2,-1,crt,crt_misc_10004afc,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004b60,FUN_10004b60,11,28,2,0,-1,crt,crt_misc_10004b60,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004b7c,FUN_10004b7c,11,28,1,0,-1,crt,crt_misc_10004b7c,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10004b98,FUN_10004b98,11,24,2,0,-1,crt,crt_misc_10004b98,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
 RKC_DSOUND.dll,10004bb0,_strcmp,77,144,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10004c40,FUN_10004c40,305,821,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10004f75,FUN_10004f75,42,141,2,4,-1,,,unread,,
-RKC_DSOUND.dll,10005002,FUN_10005002,11,23,1,2,-1,,,unread,,
-RKC_DSOUND.dll,10005019,FUN_10005019,76,343,2,1,-1,,,unread,,
-RKC_DSOUND.dll,10005170,FUN_10005170,48,16,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10005180,FUN_10005180,78,224,1,0,-1,,,unread,,
+RKC_DSOUND.dll,10004c40,FUN_10004c40,305,821,2,0,-1,crt,crt_memcpy,library,,"memcpy/memmove (inferred, 305 lines)"
+RKC_DSOUND.dll,10004f75,FUN_10004f75,42,141,2,4,-1,crt,crt_misc_10004f75,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005002,FUN_10005002,11,23,1,2,-1,crt,crt_misc_10005002,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005019,FUN_10005019,76,343,2,1,-1,crt,crt_ctype_10005019,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005170,FUN_10005170,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_DSOUND.dll,10005180,FUN_10005180,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
 RKC_DSOUND.dll,10005260,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,100052db,FUN_100052db,137,429,1,6,-1,,,unread,,
-RKC_DSOUND.dll,10005488,FUN_10005488,30,74,1,0,-1,,,unread,,
-RKC_DSOUND.dll,100054d2,FUN_100054d2,20,51,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10005505,FUN_10005505,25,41,1,0,-1,,,unread,,
-RKC_DSOUND.dll,1000552e,FUN_1000552e,102,389,1,2,-1,,,unread,,
-RKC_DSOUND.dll,100056b3,FUN_100056b3,12,29,2,1,-1,,,unread,,
-RKC_DSOUND.dll,100056d0,FUN_100056d0,305,821,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10005a05,FUN_10005a05,34,139,1,0,-1,,,unread,,
+RKC_DSOUND.dll,100052db,FUN_100052db,137,429,1,6,-1,crt,crt_ctype_100052db,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005488,FUN_10005488,30,74,1,0,-1,crt,crt_ctype_10005488,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,100054d2,FUN_100054d2,20,51,1,0,-1,crt,crt_ctype_100054d2,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005505,FUN_10005505,25,41,1,0,-1,crt,crt_ctype_10005505,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,1000552e,FUN_1000552e,102,389,1,2,-1,crt,crt_ctype_1000552e,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,100056b3,FUN_100056b3,12,29,2,1,-1,crt,crt_ctype_100056b3,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,100056d0,FUN_100056d0,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_DSOUND.dll,10005a05,FUN_10005a05,34,139,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_DSOUND.dll,10005a90,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10005b90,_memset,52,88,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10005be8,FUN_10005be8,107,386,1,4,-1,,,unread,,
-RKC_DSOUND.dll,10005d6a,FUN_10005d6a,25,70,1,0,-1,,,unread,,
-RKC_DSOUND.dll,10005db0,FUN_10005db0,19,47,2,0,-1,,,unread,,
-RKC_DSOUND.dll,10005ddf,FUN_10005ddf,113,548,2,2,-1,,,unread,,
-RKC_DSOUND.dll,10006003,FUN_10006003,18,45,1,0,-1,,,unread,,
+RKC_DSOUND.dll,10005be8,FUN_10005be8,107,386,1,4,-1,crt,crt_fatal_10005be8,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005d6a,FUN_10005d6a,25,70,1,0,-1,crt,crt_fatal_10005d6a,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005db0,FUN_10005db0,19,47,2,0,-1,crt,crt_fatal_10005db0,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10005ddf,FUN_10005ddf,113,548,2,2,-1,crt,crt_fatal_10005ddf,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_DSOUND.dll,10006003,FUN_10006003,18,45,1,0,-1,crt,crt_fatal_10006003,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_DSOUND.dll,10006030,RtlUnwind,11,16,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10006040,FUN_10006040,84,208,1,3,-1,,,unread,,
-RKC_DSOUND.dll,10006110,FUN_10006110,52,208,2,2,-1,,,unread,,
-RKC_DSOUND.dll,100061e0,FUN_100061e0,59,64,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10006220,FUN_10006220,58,64,0,0,-1,,,unread,,
-RKC_DSOUND.dll,10006260,FUN_10006260,104,720,0,3,-1,,,unread,,
+RKC_DSOUND.dll,10006040,FUN_10006040,84,208,1,3,-1,crt,stricmp,library,,case-insensitive strcmp (takes the CRT lock); Read matches alias clips to their source clip with it
+RKC_DSOUND.dll,10006110,FUN_10006110,52,208,2,2,-1,crt,crt_tolower_locale,library,,locale-aware tolower (inferred)
+RKC_DSOUND.dll,100061e0,FUN_100061e0,59,64,0,0,-1,crt,crt_unused_a,library,,unreferenced CRT routine
+RKC_DSOUND.dll,10006220,FUN_10006220,58,64,0,0,-1,crt,crt_unused_b,library,,unreferenced CRT routine
+RKC_DSOUND.dll,10006260,FUN_10006260,104,720,0,3,-1,crt,strnicmp,library,,case-insensitive strncmp (takes the CRT lock)
 RKC_DSOUND.dll,10006530,Unwind@10006530,11,32,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,10006550,Unwind@10006550,11,32,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,10006570,Unwind@10006570,13,12,0,0,-1,crt,,library,,
@@ -1650,190 +1650,190 @@ RKC_RPG_SCRIPT.dll,1000cd60,Unwind@1000cd60,11,11,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd6b,Unwind@1000cd6b,11,21,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd80,Unwind@1000cd80,11,11,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd8b,Unwind@1000cd8b,11,0,0,1,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10001000,FUN_10001000,25,64,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001040,FUN_10001040,25,64,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001080,RKC_RPG_TABLE,12,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001090,~RKC_RPG_TABLE,28,16,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100010a0,Release,28,64,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100010e0,Get,21,48,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001110,GetNo,28,48,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001140,GetCount,18,32,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001160,Insert,62,272,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001270,Delete,40,112,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100012e0,GetFromTableNo,17,32,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001300,ReadAllTextTable,174,432,0,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,10001000,FUN_10001000,25,64,1,0,-1,util,table_buf_write,documented,,"memcpy of n bytes to base+pos, pos += n; no bounds check (writer helper)"
+RKC_RPG_TABLE.dll,10001040,FUN_10001040,25,64,1,0,-1,util,table_buf_read,documented,"sf_rd_* (rd.h), bounds-checked","memcpy of n bytes from base+pos, pos += n; no bounds check (reader helper)"
+RKC_RPG_TABLE.dll,10001080,RKC_RPG_TABLE,12,16,0,0,-1,util,table_list_ctor,documented,,RKC_RPG_TABLE constructor: head = null
+RKC_RPG_TABLE.dll,10001090,~RKC_RPG_TABLE,28,16,0,1,-1,util,table_list_dtor,documented,,RKC_RPG_TABLE destructor: frees every table of the list
+RKC_RPG_TABLE.dll,100010a0,Release,28,64,0,1,-1,util,table_list_release,documented,sf_tbd_free,"frees every table, head = null (ReadBinaryFile calls it first)"
+RKC_RPG_TABLE.dll,100010e0,Get,21,48,0,0,-1,util,table_list_get,documented,,Get(i): i-th table of the list; null for i < 0 or past the end
+RKC_RPG_TABLE.dll,10001110,GetNo,28,48,0,0,-1,util,table_list_index_of,documented,,"GetNo(node): index of the node in the list, -1 if absent"
+RKC_RPG_TABLE.dll,10001140,GetCount,18,32,0,0,-1,util,table_list_count,documented,sf_tbd.count,GetCount: length of the list
+RKC_RPG_TABLE.dll,10001160,Insert,62,272,0,0,-1,util,table_list_insert,documented,,"Insert(i,node): i == 0 new head, else after element i-1 (null if missing); allocates a 0x18-byte node when none given"
+RKC_RPG_TABLE.dll,10001270,Delete,40,112,0,1,-1,util,table_list_delete,documented,,"Delete(i,out): unlink element i; hand it back via out or destroy it; 0 if the list or element is missing"
+RKC_RPG_TABLE.dll,100012e0,GetFromTableNo,17,32,0,0,-1,util,table_list_find_by_number,documented,sf_tbd_find,"GetFromTableNo(no): first table whose table_no matches, null if none (the lookup the exe uses, 95 sites)"
+RKC_RPG_TABLE.dll,10001300,ReadAllTextTable,174,432,0,1,-1,util,table_list_read_all_text,documented,,"ReadAllTextTable(dir): load every dir/Table*.txt; table number = atoi of the 3 chars after ""Table""; not used by the exe"
 RKC_RPG_TABLE.dll,100014b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100014d0,operator=,12,16,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100014e0,WriteBinaryFile,283,1376,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10001a40,ReadBinaryFile,357,1616,0,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002090,RKC_RPG_TABLEDATA,16,32,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100020b0,~RKC_RPG_TABLEDATA,51,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100020c0,Release,51,176,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002170,FUN_10002170,46,96,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100021d0,ReadTextTable,191,784,0,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100024e0,GetRowCount,11,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100024f0,GetColCount,11,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002500,GetTable,11,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002510,GetTableNo,11,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002520,GetValue,15,48,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002550,GetStringsTable,11,16,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002560,GetStrings,15,48,0,0,-1,,,unread,,
+RKC_RPG_TABLE.dll,100014e0,WriteBinaryFile,283,1376,0,1,-1,util,table_list_write_binary,documented,,"WriteBinaryFile: writes the TABLE DATA V000 stream, LZ-compressed when RK_LzEncode succeeds; editor side, not used by the exe"
+RKC_RPG_TABLE.dll,10001a40,ReadBinaryFile,357,1616,0,2,-1,util,table_list_read_binary,documented,"sf_tbd_parse, sf_tbd_load","ReadBinaryFile: Release(), then load Table.Tbd (12-byte signature check, raw or LZ payload, tables appended, strings un-inverted); no bounds or size checks"
+RKC_RPG_TABLE.dll,10002090,RKC_RPG_TABLEDATA,16,32,0,0,-1,util,table_data_ctor,documented,,"RKC_RPG_TABLEDATA constructor: table_no = -1, rows = cols = 0, arrays null"
+RKC_RPG_TABLE.dll,100020b0,~RKC_RPG_TABLEDATA,51,16,0,0,-1,util,table_data_dtor,documented,,frees the value rows and the string cells and resets the table
+RKC_RPG_TABLE.dll,100020c0,Release,51,176,0,0,-1,util,table_data_release,documented,,"same as the destructor: frees values and strings, table_no = -1"
+RKC_RPG_TABLE.dll,10002170,FUN_10002170,46,96,1,0,-1,util,table_text_is_integer,documented,,"true when a text-table token is a plain integer (digits, at most one leading -); lead bytes make it a string"
+RKC_RPG_TABLE.dll,100021d0,ReadTextTable,191,784,0,2,-1,util,table_data_read_text,documented,,"ReadTextTable: parse a tab/CRLF text table (rows = CR count, cols = tabs in row 0 + 1); empty cells make no token; numbers via sscanf %d; not used by the exe"
+RKC_RPG_TABLE.dll,100024e0,GetRowCount,11,16,0,0,-1,util,table_data_get_row_count,documented,sf_tbd_table.rows,GetRowCount: rows (+4)
+RKC_RPG_TABLE.dll,100024f0,GetColCount,11,16,0,0,-1,util,table_data_get_col_count,documented,sf_tbd_table.cols,GetColCount: cols (+8)
+RKC_RPG_TABLE.dll,10002500,GetTable,11,16,0,0,-1,util,table_data_get_values,documented,sf_tbd_table.values,GetTable: the int** value rows (+0xc)
+RKC_RPG_TABLE.dll,10002510,GetTableNo,11,16,0,0,-1,util,table_data_get_number,documented,sf_tbd_table.table_no,GetTableNo: table_no (+0)
+RKC_RPG_TABLE.dll,10002520,GetValue,15,48,0,0,-1,util,table_data_get_value,documented,sf_tbd_get_int (caller default instead of -1),"GetValue(row,col): value, or -1 when row or col is out of range"
+RKC_RPG_TABLE.dll,10002550,GetStringsTable,11,16,0,0,-1,util,table_data_get_strings_table,documented,sf_tbd_table.strings,GetStringsTable: the char*** string rows (+0x10)
+RKC_RPG_TABLE.dll,10002560,GetStrings,15,48,0,0,-1,util,table_data_get_string,documented,sf_tbd_get_str,"GetStrings(row,col): string pointer, or null when out of range or the cell has no string"
 RKC_RPG_TABLE.dll,10002590,RK_ReleaseFilesExist,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002596,RK_CheckFilesExist,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,1000259c,RK_SetLastRoot,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100025a2,RK_LzEncodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100025a8,RK_LzDecodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100025ae,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100025b4,FUN_100025b4,9,11,5,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,100025b4,FUN_100025b4,9,11,5,1,-1,crt,operator_delete,library,,C++ operator delete (calls free)
 RKC_RPG_TABLE.dll,100025bf,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100025cd,FUN_100025cd,12,52,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002601,FUN_10002601,13,7,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002608,FUN_10002608,13,7,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000260f,FUN_1000260f,15,79,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000265e,FUN_1000265e,13,54,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002694,FUN_10002694,24,84,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100026e8,FUN_100026e8,10,37,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000270d,FUN_1000270d,48,182,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100027c3,FUN_100027c3,22,117,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002838,FUN_10002838,38,124,2,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,100025cd,FUN_100025cd,12,52,1,0,-1,crt,crt_100025cd,library,,"MSVC CRT; inferred, not game code"
+RKC_RPG_TABLE.dll,10002601,FUN_10002601,13,7,2,0,-1,crt,crt_eh_10002601,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002608,FUN_10002608,13,7,1,0,-1,crt,crt_eh_10002608,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000260f,FUN_1000260f,15,79,2,0,-1,crt,crt_eh_1000260f,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000265e,FUN_1000265e,13,54,0,1,-1,crt,crt_eh_1000265e,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002694,FUN_10002694,24,84,1,1,-1,crt,crt_eh_10002694,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100026e8,FUN_100026e8,10,37,1,1,-1,crt,crt_eh_100026e8,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000270d,FUN_1000270d,48,182,1,2,-1,crt,crt_eh_1000270d,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100027c3,FUN_100027c3,22,117,1,2,-1,crt,crt_eh_100027c3,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002838,FUN_10002838,38,124,2,1,-1,crt,crt_eh_10002838,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,100028b4,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100028f6,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_RPG_TABLE.dll,1000295e,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002981,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,1000298a,FUN_1000298a,14,24,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100029a2,FUN_100029a2,52,139,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002a2d,FUN_10002a2d,9,11,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002a38,FUN_10002a38,19,52,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002a6c,FUN_10002a6c,54,217,1,12,-1,,,unread,,
+RKC_RPG_TABLE.dll,1000298a,FUN_1000298a,14,24,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_RPG_TABLE.dll,100029a2,FUN_100029a2,52,139,1,1,-1,crt,atoi,library,,"C atoi/strtol-style: skips white space, sign, digits"
+RKC_RPG_TABLE.dll,10002a2d,FUN_10002a2d,9,11,1,1,-1,crt,atoi_thunk,library,,thiscall wrapper around atoi (ReadAllTextTable: table number from the file name)
+RKC_RPG_TABLE.dll,10002a38,FUN_10002a38,19,52,1,1,-1,crt,sscanf,library,,"C sscanf: string pseudo-FILE (flag 0x49) + scanf engine; the DLL calls it with ""%d"""
+RKC_RPG_TABLE.dll,10002a6c,FUN_10002a6c,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_RPG_TABLE.dll,10002b45,entry,47,157,0,2,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002be2,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10002c15,FUN_10002c15,21,72,9,4,-1,,,unread,,
+RKC_RPG_TABLE.dll,10002c15,FUN_10002c15,21,72,9,4,-1,crt,free,library,,C free
 RKC_RPG_TABLE.dll,10002c5d,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002c6f,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10002c9b,FUN_10002c9b,22,78,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002ce9,FUN_10002ce9,29,155,3,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002d84,FUN_10002d84,92,435,1,9,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002f37,FUN_10002f37,35,170,1,4,-1,,,unread,,
-RKC_RPG_TABLE.dll,10002fe1,FUN_10002fe1,29,93,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000303e,FUN_1000303e,32,158,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100030dc,FUN_100030dc,14,22,0,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100030f2,FUN_100030f2,30,123,2,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000316d,FUN_1000316d,33,205,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000323a,FUN_1000323a,23,78,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10003288,FUN_10003288,15,42,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100032b2,FUN_100032b2,110,452,1,8,-1,,,unread,,
-RKC_RPG_TABLE.dll,10003476,FUN_10003476,25,103,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100034dd,FUN_100034dd,16,35,1,0,-1,,,unread,,
+RKC_RPG_TABLE.dll,10002c9b,FUN_10002c9b,22,78,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_RPG_TABLE.dll,10002ce9,FUN_10002ce9,29,155,3,3,-1,crt,crt_eh_10002ce9,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002d84,FUN_10002d84,92,435,1,9,-1,crt,crt_eh_10002d84,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002f37,FUN_10002f37,35,170,1,4,-1,crt,crt_eh_10002f37,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10002fe1,FUN_10002fe1,29,93,1,0,-1,crt,crt_eh_type_match,library,,strcmp of type names for the C++ exception handler
+RKC_RPG_TABLE.dll,1000303e,FUN_1000303e,32,158,2,1,-1,crt,crt_eh_1000303e,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100030dc,FUN_100030dc,14,22,0,1,-1,crt,crt_eh_100030dc,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100030f2,FUN_100030f2,30,123,2,5,-1,crt,crt_eh_100030f2,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000316d,FUN_1000316d,33,205,1,3,-1,crt,crt_eh_1000316d,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000323a,FUN_1000323a,23,78,1,2,-1,crt,crt_eh_1000323a,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10003288,FUN_10003288,15,42,0,0,-1,crt,crt_eh_10003288,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100032b2,FUN_100032b2,110,452,1,8,-1,crt,crt_eh_100032b2,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10003476,FUN_10003476,25,103,2,1,-1,crt,crt_eh_10003476,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100034dd,FUN_100034dd,16,35,1,0,-1,crt,crt_eh_100034dd,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10003500,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,1000354c,FUN_1000354c,27,84,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,100035a0,FUN_100035a0,13,30,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100035be,FUN_100035be,10,19,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100035d1,FUN_100035d1,31,103,9,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10003638,FUN_10003638,36,160,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100036d8,FUN_100036d8,27,97,4,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10003739,FUN_10003739,24,86,5,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000378f,FUN_1000378f,30,129,5,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,1000354c,FUN_1000354c,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_RPG_TABLE.dll,100035a0,FUN_100035a0,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_RPG_TABLE.dll,100035be,FUN_100035be,10,19,2,0,-1,crt,crt_tls_100035be,library,,"MSVC CRT (per-thread data / TLS); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100035d1,FUN_100035d1,31,103,9,2,-1,crt,crt_getptd,library,,per-thread data pointer (TlsGetValue / allocate)
+RKC_RPG_TABLE.dll,10003638,FUN_10003638,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_RPG_TABLE.dll,100036d8,FUN_100036d8,27,97,4,2,-1,crt,crt_tls_100036d8,library,,"MSVC CRT (per-thread data / TLS); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10003739,FUN_10003739,24,86,5,1,-1,crt,crt_tls_10003739,library,,"MSVC CRT (per-thread data / TLS); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000378f,FUN_1000378f,30,129,5,1,-1,crt,crt_isctype,library,,"ctype classification (isspace, isdigit...) with locale"
 RKC_RPG_TABLE.dll,10003810,__allmul,18,52,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10003844,FUN_10003844,681,2597,1,7,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004269,FUN_10004269,19,55,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100042a0,FUN_100042a0,20,26,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100042ba,FUN_100042ba,11,23,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100042d1,FUN_100042d1,17,47,1,2,-1,,,unread,,
+RKC_RPG_TABLE.dll,10003844,FUN_10003844,681,2597,1,7,-1,crt,crt_scanf_engine,library,,_input: the scanf format engine (681 lines)
+RKC_RPG_TABLE.dll,10004269,FUN_10004269,19,55,1,1,-1,crt,crt_scanf_10004269,library,,"MSVC CRT (ctype and scanf helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100042a0,FUN_100042a0,20,26,2,1,-1,crt,crt_scanf_100042a0,library,,"MSVC CRT (ctype and scanf helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100042ba,FUN_100042ba,11,23,1,1,-1,crt,crt_scanf_100042ba,library,,"MSVC CRT (ctype and scanf helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100042d1,FUN_100042d1,17,47,1,2,-1,crt,crt_scanf_100042d1,library,,"MSVC CRT (ctype and scanf helper); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10004300,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,1000437b,FUN_1000437b,13,45,1,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,1000437b,FUN_1000437b,13,45,1,1,-1,crt,crt_exit_1000437b,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,100043a8,__exit,14,17,0,1,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100043b9,FUN_100043b9,9,15,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100043c8,FUN_100043c8,39,165,2,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000446d,FUN_1000446d,9,9,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004476,FUN_10004476,9,9,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000447f,FUN_1000447f,13,26,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004499,FUN_10004499,108,444,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004655,FUN_10004655,31,84,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100046a9,FUN_100046a9,52,185,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004762,FUN_10004762,32,153,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100047fb,FUN_100047fb,151,436,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100049af,FUN_100049af,91,306,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004ae1,FUN_10004ae1,18,60,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004b1d,FUN_10004b1d,24,117,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004b92,FUN_10004b92,8,6,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004b98,FUN_10004b98,15,57,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004bd1,FUN_10004bd1,58,339,3,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004d24,FUN_10004d24,12,41,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004d4d,FUN_10004d4d,24,108,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004db9,FUN_10004db9,28,97,13,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004e1a,FUN_10004e1a,9,21,14,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004e2f,FUN_10004e2f,16,62,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004e6d,FUN_10004e6d,18,43,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10004e98,FUN_10004e98,161,811,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100051c3,FUN_100051c3,156,777,2,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100054cc,FUN_100054cc,35,177,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000557d,FUN_1000557d,65,251,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005678,FUN_10005678,16,27,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005693,FUN_10005693,23,100,0,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100056f7,FUN_100056f7,11,28,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005713,FUN_10005713,11,28,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000572f,FUN_1000572f,11,33,2,0,-1,,,unread,,
+RKC_RPG_TABLE.dll,100043b9,FUN_100043b9,9,15,1,1,-1,crt,crt_exit_100043b9,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100043c8,FUN_100043c8,39,165,2,3,-1,crt,crt_exit_100043c8,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000446d,FUN_1000446d,9,9,1,1,-1,crt,crt_exit_1000446d,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004476,FUN_10004476,9,9,1,1,-1,crt,crt_exit_10004476,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000447f,FUN_1000447f,13,26,2,0,-1,crt,crt_exit_1000447f,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004499,FUN_10004499,108,444,1,0,-1,crt,crt_init_10004499,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004655,FUN_10004655,31,84,1,1,-1,crt,crt_init_10004655,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100046a9,FUN_100046a9,52,185,1,3,-1,crt,crt_init_100046a9,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004762,FUN_10004762,32,153,1,2,-1,crt,crt_init_10004762,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100047fb,FUN_100047fb,151,436,1,0,-1,crt,crt_init_100047fb,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100049af,FUN_100049af,91,306,1,2,-1,crt,crt_init_100049af,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004ae1,FUN_10004ae1,18,60,1,1,-1,crt,crt_heap_init_10004ae1,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004b1d,FUN_10004b1d,24,117,1,0,-1,crt,crt_heap_init_10004b1d,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004b92,FUN_10004b92,8,6,1,0,-1,crt,crt_heap_init_10004b92,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004b98,FUN_10004b98,15,57,1,1,-1,crt,crt_heap_init_10004b98,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004bd1,FUN_10004bd1,58,339,3,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_RPG_TABLE.dll,10004d24,FUN_10004d24,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_RPG_TABLE.dll,10004d4d,FUN_10004d4d,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_RPG_TABLE.dll,10004db9,FUN_10004db9,28,97,13,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_RPG_TABLE.dll,10004e1a,FUN_10004e1a,9,21,14,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_RPG_TABLE.dll,10004e2f,FUN_10004e2f,16,62,1,0,-1,crt,crt_heap_10004e2f,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004e6d,FUN_10004e6d,18,43,1,0,-1,crt,crt_heap_10004e6d,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10004e98,FUN_10004e98,161,811,1,1,-1,crt,crt_heap_10004e98,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100051c3,FUN_100051c3,156,777,2,2,-1,crt,crt_heap_100051c3,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100054cc,FUN_100054cc,35,177,1,0,-1,crt,crt_heap_100054cc,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000557d,FUN_1000557d,65,251,1,0,-1,crt,crt_heap_1000557d,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005678,FUN_10005678,16,27,2,0,-1,crt,crt_heap_10005678,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005693,FUN_10005693,23,100,0,2,-1,crt,crt_ctype_10005693,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100056f7,FUN_100056f7,11,28,2,0,-1,crt,crt_ctype_100056f7,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005713,FUN_10005713,11,28,1,0,-1,crt,crt_ctype_10005713,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000572f,FUN_1000572f,11,33,2,0,-1,crt,crt_ctype_1000572f,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10005750,_strcmp,77,329,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10005899,FUN_10005899,9,39,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100058c0,FUN_100058c0,305,821,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005bf5,FUN_10005bf5,42,141,2,4,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005c82,FUN_10005c82,11,23,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005c99,FUN_10005c99,76,329,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005de2,FUN_10005de2,24,93,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10005e3f,FUN_10005e3f,50,209,1,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,10005899,FUN_10005899,9,39,0,0,-1,crt,crt_ctype_10005899,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100058c0,FUN_100058c0,305,821,2,0,-1,crt,crt_memcpy,library,,"memcpy/memmove (inferred, 305 lines)"
+RKC_RPG_TABLE.dll,10005bf5,FUN_10005bf5,42,141,2,4,-1,crt,crt_ctype_10005bf5,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005c82,FUN_10005c82,11,23,1,2,-1,crt,crt_fatal_10005c82,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005c99,FUN_10005c99,76,329,2,1,-1,crt,crt_fatal_10005c99,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005de2,FUN_10005de2,24,93,1,3,-1,crt,crt_fatal_10005de2,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10005e3f,FUN_10005e3f,50,209,1,1,-1,crt,crt_fatal_10005e3f,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10005f10,_memset,52,88,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10005f68,FUN_10005f68,14,40,2,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,10005f68,FUN_10005f68,14,40,2,1,-1,crt,crt_fatal_10005f68,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10005f90,__allshl,22,31,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10005faf,FUN_10005faf,53,220,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000608b,FUN_1000608b,36,117,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006100,FUN_10006100,48,16,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006110,FUN_10006110,78,224,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100061f0,FUN_100061f0,137,429,1,6,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000639d,FUN_1000639d,30,74,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,100063e7,FUN_100063e7,20,51,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000641a,FUN_1000641a,25,41,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006443,FUN_10006443,102,389,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100065c8,FUN_100065c8,12,40,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100065f0,FUN_100065f0,305,821,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006925,FUN_10006925,34,139,1,0,-1,,,unread,,
+RKC_RPG_TABLE.dll,10005faf,FUN_10005faf,53,220,1,2,-1,crt,crt_fatal_10005faf,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000608b,FUN_1000608b,36,117,1,1,-1,crt,crt_fatal_1000608b,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006100,FUN_10006100,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_RPG_TABLE.dll,10006110,FUN_10006110,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
+RKC_RPG_TABLE.dll,100061f0,FUN_100061f0,137,429,1,6,-1,crt,crt_locale_100061f0,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000639d,FUN_1000639d,30,74,1,0,-1,crt,crt_locale_1000639d,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100063e7,FUN_100063e7,20,51,1,0,-1,crt,crt_locale_100063e7,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000641a,FUN_1000641a,25,41,1,0,-1,crt,crt_locale_1000641a,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006443,FUN_10006443,102,389,1,2,-1,crt,crt_locale_10006443,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100065c8,FUN_100065c8,12,40,2,1,-1,crt,crt_locale_100065c8,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100065f0,FUN_100065f0,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_RPG_TABLE.dll,10006925,FUN_10006925,34,139,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_RPG_TABLE.dll,100069b0,_strncpy,112,254,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10006aae,FUN_10006aae,107,386,1,4,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006c30,FUN_10006c30,25,64,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006c70,FUN_10006c70,19,47,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006c9f,FUN_10006c9f,37,115,4,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006d12,FUN_10006d12,11,9,11,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006d1b,FUN_10006d1b,11,9,9,1,-1,,,unread,,
+RKC_RPG_TABLE.dll,10006aae,FUN_10006aae,107,386,1,4,-1,crt,crt_locale_10006aae,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006c30,FUN_10006c30,25,64,1,0,-1,crt,crt_locale_10006c30,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006c70,FUN_10006c70,19,47,2,0,-1,crt,crt_locale_10006c70,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006c9f,FUN_10006c9f,37,115,4,2,-1,crt,crt_locale_10006c9f,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006d12,FUN_10006d12,11,9,11,1,-1,crt,crt_stdio_10006d12,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006d1b,FUN_10006d1b,11,9,9,1,-1,crt,crt_stdio_10006d1b,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10006d24,__fptrap,14,9,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10006d2d,FUN_10006d2d,22,101,1,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006d92,FUN_10006d92,127,473,1,4,-1,,,unread,,
-RKC_RPG_TABLE.dll,10006f6b,FUN_10006f6b,26,256,2,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000706b,FUN_1000706b,13,47,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000709a,FUN_1000709a,13,35,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100070bd,FUN_100070bd,13,47,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100070ec,FUN_100070ec,13,35,1,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000710f,FUN_1000710f,113,548,2,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007333,FUN_10007333,18,45,1,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007360,FUN_10007360,59,64,0,0,-1,,,unread,,
+RKC_RPG_TABLE.dll,10006d2d,FUN_10006d2d,22,101,1,5,-1,crt,crt_stdio_10006d2d,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006d92,FUN_10006d92,127,473,1,4,-1,crt,crt_stdio_10006d92,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10006f6b,FUN_10006f6b,26,256,2,0,-1,crt,crt_stdio_10006f6b,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000706b,FUN_1000706b,13,47,1,1,-1,crt,crt_stdio_1000706b,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000709a,FUN_1000709a,13,35,1,1,-1,crt,crt_stdio_1000709a,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100070bd,FUN_100070bd,13,47,1,1,-1,crt,crt_stdio_100070bd,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100070ec,FUN_100070ec,13,35,1,1,-1,crt,crt_stdio_100070ec,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000710f,FUN_1000710f,113,548,2,2,-1,crt,crt_stdio_1000710f,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007333,FUN_10007333,18,45,1,0,-1,crt,crt_stdio_10007333,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007360,FUN_10007360,59,64,0,0,-1,crt,crt_unused_b,library,,unreferenced CRT routine
 RKC_RPG_TABLE.dll,100073a0,_strncmp,53,64,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100073e0,FUN_100073e0,58,58,0,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000741a,FUN_1000741a,39,127,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007499,FUN_10007499,18,66,3,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,100074db,FUN_100074db,22,95,4,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000753a,FUN_1000753a,11,34,4,0,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000755c,FUN_1000755c,34,244,2,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007650,FUN_10007650,18,46,1,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,1000767e,FUN_1000767e,30,101,2,1,-1,,,unread,,
-RKC_RPG_TABLE.dll,100076e3,FUN_100076e3,47,173,0,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007790,FUN_10007790,84,208,0,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007860,FUN_10007860,104,257,1,3,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007961,FUN_10007961,19,49,0,2,-1,,,unread,,
+RKC_RPG_TABLE.dll,100073e0,FUN_100073e0,58,58,0,0,-1,crt,crt_unused_a,library,,unreferenced CRT routine
+RKC_RPG_TABLE.dll,1000741a,FUN_1000741a,39,127,1,2,-1,crt,crt_stdio_1000741a,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007499,FUN_10007499,18,66,3,2,-1,crt,crt_stdio_10007499,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100074db,FUN_100074db,22,95,4,2,-1,crt,crt_stdio_100074db,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000753a,FUN_1000753a,11,34,4,0,-1,crt,crt_stdio_1000753a,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000755c,FUN_1000755c,34,244,2,3,-1,crt,crt_stdio_1000755c,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007650,FUN_10007650,18,46,1,2,-1,crt,crt_stdio_10007650,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,1000767e,FUN_1000767e,30,101,2,1,-1,crt,crt_stdio_1000767e,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,100076e3,FUN_100076e3,47,173,0,5,-1,crt,crt_flushall_step,library,,stdio flush/close step (inferred)
+RKC_RPG_TABLE.dll,10007790,FUN_10007790,84,208,0,3,-1,crt,stricmp,library,,case-insensitive strcmp (takes the CRT lock)
+RKC_RPG_TABLE.dll,10007860,FUN_10007860,104,257,1,3,-1,crt,strnicmp,library,,case-insensitive strncmp (takes the CRT lock); ReadBinaryFile compares 12 signature bytes with it
+RKC_RPG_TABLE.dll,10007961,FUN_10007961,19,49,0,2,-1,crt,crt_fclose,library,,fclose (lock + __fclose_lk)
 RKC_RPG_TABLE.dll,10007992,__fclose_lk,30,76,0,3,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100079de,FUN_100079de,43,147,1,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007a71,FUN_10007a71,22,101,1,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007ad6,FUN_10007ad6,96,639,1,4,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007d55,FUN_10007d55,52,203,2,2,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007e20,FUN_10007e20,22,93,1,5,-1,,,unread,,
-RKC_RPG_TABLE.dll,10007e7d,FUN_10007e7d,41,131,1,3,-1,,,unread,,
+RKC_RPG_TABLE.dll,100079de,FUN_100079de,43,147,1,5,-1,crt,crt_stdio_100079de,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007a71,FUN_10007a71,22,101,1,5,-1,crt,crt_stdio_10007a71,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007ad6,FUN_10007ad6,96,639,1,4,-1,crt,crt_stdio_10007ad6,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007d55,FUN_10007d55,52,203,2,2,-1,crt,crt_stdio_10007d55,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007e20,FUN_10007e20,22,93,1,5,-1,crt,crt_stdio_10007e20,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
+RKC_RPG_TABLE.dll,10007e7d,FUN_10007e7d,41,131,1,3,-1,crt,crt_stdio_10007e7d,library,,"MSVC CRT (stdio low level (read, write, seek, close, flush)); inferred from its calls, not game code"
 RKC_RPG_TABLE.dll,10007f00,__freebuf,20,256,0,1,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008000,RtlUnwind,11,16,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008010,Unwind@10008010,11,11,0,1,-1,crt,,library,,
