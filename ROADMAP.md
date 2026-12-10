@@ -35,7 +35,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 Feito: menu ESC com as opções do original, missões, ajuda, créditos, mapa,
 magias, itens especiais, modo de força, cinto, bússola, mouse e tooltip,
-ordens ao companheiro, Check Targets, RUN/WALK, MINE, conjuntos de arma,
+ordens ao companheiro (inclusive buracos e alavancas), Check Targets (vermelho sobre cenário que vale por um inimigo), RUN/WALK, MINE, conjuntos de arma,
 captura de tela e imagem do save, ícones de estado, Change Career, troca de
 cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
 
@@ -56,9 +56,16 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
   - fixos: clique esquerdo e direito, ESC e as teclas dentro de diálogos e
     janelas
 - ✔ Página "OpenSF Options" no menu ESC, com as opções que não existem no original: "Per-sound Volume" (desligada) e "Steady Attack" (ligada: sem o tremor de ±10 unidades nos golpes do Warrior). Gravadas em `opensf-video.cfg` (`--crop-osf`, `--crop-orig`). A barra de magias só desliza quando uma janela aberta a cobriria: em 4:3 e 16:10 como no original, e de 16:9 para cima fica parada
-- ◐ Ordens ao companheiro: falta atacar objetos com `+0xe8` (não temos
-  objetos destrutíveis)
-- ◐ Check Targets: falta pintar de vermelho os objetos com `+0xec`
+- ✔ Ordens ao companheiro: TAB + clique num objeto com `+0xec` manda o
+  companheiro atacar o inimigo por trás dele; TAB + clique numa alavanca
+  (`+0xe8 = 1`) o faz saltar até ela e acioná-la. Conferido no executável
+  (`0x448b50`, `0x460420`, `0x460a00`). `+0xe8` não é "destrutível": marca
+  alavancas. O que se quebra é o "Enemy Hole" (inimigo sem corpo, `char -1`)
+  que o cenário com `+0xec` representa; ver `docs/formats.md`, "Destructible
+  scenery and levers". Testes sem janela: `--crop-break N`,
+  `--crop-break-order T`, `--crop-lever ID T`
+- ✔ Check Targets: a caixa fica vermelha sobre cenário com `+0xec` (e sobre
+  inimigos), como no original (`0x416bb0`)
 - ☐ Conferir numa janela de verdade: cliques do menu, loja, warp gate,
   missões, ajuda, mouse e tooltip, a tela de teclas (capturar tecla, roda com
   modificador, botões 4 e 5)
@@ -98,6 +105,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   120 / tempo`, `0x45bb20`)
 - ✔ Bloquear `Energy Shield` e `Moon` (junto com `Berserker`) no Modo de Força
   (e o Modo de Força desliga `Berserker`)
+- ☐ Buracos (`Enemy Hole`): o alcance do golpe do jogador usa a borda da caixa do
+  corpo, não o teste de caixas do motor (chute); o que o original faz ao carregar
+  um save com o buraco já destruído não foi estudado
 - ✔ Companheiro: IA fiel ao original (`0x45f410..0x462980` em
   `src/core/partner_ai.c`), tabela `800+k` corrigida, salto em área, dash,
   busca, órbita/coleira, passivo com regeneração e reação a dano/KO
