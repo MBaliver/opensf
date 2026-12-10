@@ -1605,22 +1605,16 @@ int main(int argc, char **argv) {
             dt = 0.0f;
             lmb_down = 0;
         }
-        if (respawn) {
-            char here[sizeof world.scenario_id];
-            int nbgm = au.bgm_index;
-            memcpy(here, world.scenario_id, sizeof here);
+        if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
             respawn = 0;
             dead = 0;
             pdie_t = -1;
             panim = P_ANIM_IDLE;
             panim_t = 0.0f;
             php = pmax_hp;
-            if (game_load_world(&game, gamedir, here, 0, &px, &py, &pdir, &nbgm) == 0) {
-                px_f = (double)px; py_f = (double)py;
-                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
-                            world.map.gnd.w * world.map.gnd.chip_w,
-                            world.map.gnd.h * world.map.gnd.chip_h);
-            }
+            game.warp_pending = 1;
+            game.warp_scen = world.has_mct ? world.mct.parent_id : 0;
+            game.warp_spawn = world.has_mct ? world.mct.revive_entry : 0;
             path_n = path_i = 0;
             pickup_drop_idx = -1;
             talk_npc_idx = -1; talk_partner = 0;

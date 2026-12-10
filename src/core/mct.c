@@ -113,7 +113,7 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
     extract_map_name(m->map_name, sizeof m->map_name, map_raw);
 
     m->parent_id = sf_rd_i32(&r);
-    (void)sf_rd_i32(&r);
+    m->revive_entry = sf_rd_i32(&r);
     m->bgm_id = sf_rd_i32(&r);
 
     const uint8_t *area = sf_rd_take(&r, 256);

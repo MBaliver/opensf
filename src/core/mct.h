@@ -59,7 +59,8 @@ typedef struct {
 typedef struct {
     char map_name[64];  /* base name extracted from Map\<name>.map, e.g. "f00_02" */
     char area_name[128];
-    int32_t parent_id;
+    int32_t parent_id;    /* the town this map belongs to (Transport's portal, respawn) */
+    int32_t revive_entry; /* entry in parent_id where a fallen player comes back */
     int32_t bgm_id;
 
     int nobj_ids, nnpc_ids, nenemy_ids;
