@@ -2635,20 +2635,17 @@ int game_use_drug(sf_game *g, int i) {
  * The engine's layout: the eight quick slots as 16 px icons at y 392, a
  * 4 px gap before each group of four; the slot picked for the right button
  * shows its 26 px icon from y 382 instead; then the attack icon the same
- * way. It starts at x 224, at 344 beside a window on the left and at 124
- * beside one on the right, and is hidden when both halves are covered
- * (OpenSF: kept between the two when a wide screen leaves room).
+ * way. It starts at x 224 (the original moves it to 344 or 124 beside an open
+ * window; OpenSF keeps it fixed and draws it over the windows).
  * Draws the menu (s != NULL) and returns what (mx, my) is on: 0..7 a slot
  * with a usable spell, 8 the attack icon, -2 an empty slot, -1 nothing. */
 int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!b || !b->has_magic || !inv->ps || inv->shop) return -1;
-    int left = inv->sheet_open || inv->magic_open || inv->store_open;
-    int right = inv->open || inv->special_open;
-    int x = left && right ? (WIN_X - 320 >= 184 ? 324 : -1) : left ? 344 : right ? WIN_X - 196
-          : (SCREEN_W - 640) / 2 + 224;
+    /* OpenSF: the original slides the menu aside for a window; here it stays put
+     * (and is drawn over the windows) so it never moves under the cursor. */
+    int x = (SCREEN_W - 640) / 2 + 224;
     int hit = -1;
-    if (x < 0) return -1;
     for (int q = 0; q < SF_PSTAT_NQUICK; q++) {
         int sp = inv->ps->quick[q], w = 16;
         if (q % 4 == 0) x += 4;
@@ -3260,7 +3257,6 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     if (ib->has_hud) {
         draw_hud(s, ib, inv, php, pmax_hp, pt);
-        magic_bar_walk(s, inv, -1, -1);
         if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
             draw_sheet(s, inv, php, pmax_hp);
         else if (inv->magic_open && !inv->shop && ib->has_status && inv->eff && inv->ps)
@@ -3301,6 +3297,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
+    if (ib->has_hud) magic_bar_walk(s, inv, -1, -1); /* fixed in place, over any window */
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open) {
