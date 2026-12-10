@@ -1994,14 +1994,15 @@ int save_shot_write(const char *save_name) {
  * around the cursor, as the engine's routine at 0x416bb0 does on layer 1 (over
  * everything but the arrow). Half-size from Click Range (none at MINI); four
  * one-pixel lines at opacity 300/1000 when something is inside, else 100; red
- * over an enemy, yellow (224, 224, 0) over an item on the ground, white
+ * over an enemy or over scenery that stands in for one (+0xec, hover kind 5 when
+ * that enemy is gone), yellow (224, 224, 0) over an item on the ground, white
  * otherwise. The caller leaves it out over the windows, the bar, a dialogue,
  * the menu and while an item is held, as the engine does. */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
     int h = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
     if (h < 1) return;
-    uint32_t col = hover_kind == 1 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
+    uint32_t col = hover_kind == 1 || hover_kind == 5 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
     int a = hover_kind ? 300 : 100;
     blend_rect_alpha(s, mx - h, my - h, 2 * h + 1, 1, col, a);
     blend_rect_alpha(s, mx - h, my + h, 2 * h + 1, 1, col, a);
@@ -2054,16 +2055,18 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
         const sobj_t *so = &w->sobjs[i];
         /* A piece of scenery with Mct +0xec stands in for that enemy: the pick is on the
          * scenery (a mean one), the click goes to the enemy (0x448aa0). */
-        int stand_in = so->link >= 0 && so->mean ? world_enemy_slot(w, so->link) : -1;
-        if (!so->active || !so->shown || (!so->name[0] && !so->usable && stand_in < 0)) continue;
+        int linked = so->link >= 0 && so->mean;
+        int stand_in = linked ? world_enemy_slot(w, so->link) : -1;
+        if (!so->active || !so->shown || (!so->name[0] && !so->usable && !linked)) continue;
         int px, py;
         sf_obl_world_to_pixel(so->x, so->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
         if (mx < sx - 32 - gr || mx > sx + 32 + gr || my < sy - 56 - gr || my > sy + 14 + gr)
             continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 20)) * (my - (sy - 20));
-        if (stand_in >= 0)
-            hover_try(g_opt.prio[PK_OBJ], d2, 1, stand_in, &best_rank, &best_d2, out_kind, out_idx);
+        if (linked) /* kind 5: its enemy is gone, nothing to act on, still drawn red */
+            hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &best_rank, &best_d2, out_kind,
+                      out_idx);
         else
             hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
     }
