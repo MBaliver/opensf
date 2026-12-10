@@ -1361,15 +1361,9 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             }
         }
         break;
-    case SF_SCS_OP_HEALLIFE: /* the healer also brings a knocked-out companion back */
+    case SF_SCS_OP_HEALLIFE: /* the player's HP to max; the companion's only if it is up (0x430f80, op 7) */
         g->heal_pending = 1;
-        if (g->ps.stats[SF_PS_COMPANION_DOWN] || (g->partner.active && g->partner.hp < g->partner.st.hp_max)) {
-            int was = g->partner.active;
-            g->ps.stats[SF_PS_COMPANION_DOWN] = 0;
-            partner_setup(g);
-            g->partner.hp = g->partner.st.hp_max;
-            if (!was && g->partner.active) partner_place(g, g->px, g->py);
-        }
+        if (g->partner.active && g->partner.hp > 0) g->partner.hp = g->partner.st.hp_max;
         break;
     case SF_SCS_OP_ABSOLUTEOBJECTFLAG: { /* character, show, mean, exst: a local override */
         sobj_t *so = nargs >= 4 ? game_sobj(g, args[0]) : NULL;

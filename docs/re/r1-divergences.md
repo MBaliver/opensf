@@ -51,7 +51,7 @@ silently consumed, the item window being open is not considered.
 Impact: potions never reach the belt on pickup; mines fill the backpack; wrong
 sound.
 
-## 3. HEALLIFE and a knocked-out companion (0x430f80 op 7) - MEDIUM, checked
+## 3. HEALLIFE and a knocked-out companion (0x430f80 op 7) - MEDIUM, checked - DONE (the original's only revival is the respawn countdown, 900 / 600 ticks, `+0x15c`; `--crop-ops l0/l1/l2`)
 
 Original: sets the player's HP to max, and sets the companion's HP to max
 only when it is above 0. A knocked-out companion is not revived by it.

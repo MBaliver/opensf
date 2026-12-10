@@ -1384,6 +1384,14 @@ title_session:
                 fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
                         inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
         }
+        else if (*c == 'l') { /* l0: knock the companion out, l1: hurt it to 1 HP, l2: HEALLIFE (0x430f80 op 7) */
+            if (n == 0) { game.ps.stats[SF_PS_COMPANION_DOWN] = SF_PT_DOWN_TICKS; partner_setup(&game); }
+            else if (n == 1 && game.partner.active) game.partner.hp = 1;
+            else if (n == 2) game_command(&game, SF_SCS_OP_HEALLIFE, NULL, 0);
+            ok = 1;
+            fprintf(stderr, "companion: active %d hp %d/%d down %d\n", game.partner.active, game.partner.hp,
+                    game.partner.st.hp_max, (int)game.ps.stats[SF_PS_COMPANION_DOWN]);
+        }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */
             char t[16];
