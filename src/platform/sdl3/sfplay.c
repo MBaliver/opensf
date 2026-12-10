@@ -3829,7 +3829,7 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
         uint32_t len = sf_isqrt64((uint64_t)(dx * dx + dy * dy));
         int32_t sx = x, sy = y;
         if (len > 180) { sx = x + (int32_t)(dx * 180 / len); sy = y + (int32_t)(dy * 180 / len); }
-        int32_t speed = from_player ? 200 : look->speed;
+        int32_t speed = from_player && look->speed > 200 ? 200 : look->speed;
         if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_RANGE) != 0) return -1;
         b->kind = MS_SHOT;
         b->asset = mis;
@@ -3895,7 +3895,12 @@ static int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int d
     sf_spell_params sp;
     sf_spell_params_get(tbd, spell, lv, &sp);
     const sf_spell_look *look = sf_spell_look_of(spell);
-    if (look->shape == SF_SPELL_SELF) { /* Heal (guess: the power is a percentage) */
+    if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
+        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
+        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
+        int nbag = game_econ_items(g, kinds, eq, bag);
+        sf_econ_cmd_identify(eq, bag, nbag, NULL, 0);
+    } else if (look->shape == SF_SPELL_SELF) { /* Heal (guess: the power is a percentage) */
         *hp += max_hp * (sp.power > 0 ? sp.power : 10) / 100 + 1;
         if (*hp > max_hp) *hp = max_hp;
     } else if (game_cast(g, 1, -1, 0, spell, sp.power + g->eff[SF_PS_M_ATTACK],
@@ -5112,6 +5117,11 @@ int main(int argc, char **argv) {
         game_player_stats(&game, NULL);
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
         int spell = crop_cast >= 0 ? crop_cast : game_first_spell(&game);
+        if (spell >= 0 && spell < SF_PSTAT_NSPELLS && !game.ps.spell_flags[spell]) {
+            game.ps.spell_flags[spell] = 3; /* the test teaches it at level 1 */
+            if (game.ps.spell_level[spell] < 1) game.ps.spell_level[spell] = 1;
+            fprintf(stderr, "cast: spell %d taught for the test\n", spell);
+        }
         int best = -1;
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &world.enemies[i];

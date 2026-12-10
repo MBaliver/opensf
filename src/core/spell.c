@@ -30,9 +30,17 @@ static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
     [SF_SPELL_HELL_FIRE] = { SF_SPELL_STRIKE, 10000002, -1, 10000000, 0, 250 },
     [SF_SPELL_ICE_BLAST] = { SF_SPELL_BURST, -1, -1, 10000050, 0, 400 },
     [SF_SPELL_HEAL] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
+    [SF_SPELL_IDENTIFY] = { SF_SPELL_SELF, -1, -1, -1, 0, 0 },
     [SF_SPELL_EARTH_SPEARS] = { SF_SPELL_STRIKE, -1, -1, 10000060, 0, 200 },
     [SF_SPELL_FLAME_STRIKE] = { SF_SPELL_SHOT, 10000012, 10000010, 10000011, 250, 50 },
     [SF_SPELL_LIGHTNING_STORM] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 300 },
+    /* The folders below are the ones each handler spawns (confirmed); how
+     * they move and how far they reach is approximated with the shapes above. */
+    [SF_SPELL_DREAD_DEATHSCYTHE] = { SF_SPELL_SHOT, 10000080, 10000081, -1, 90, 50 },
+    [SF_SPELL_MEDUSA] = { SF_SPELL_STRIKE, -1, -1, 10000070, 0, 200 },
+    [SF_SPELL_SONIC_BLADE] = { SF_SPELL_SHOT, -1, 10000090, -1, 250, 80 },
+    [SF_SPELL_MUD_JAVELIN] = { SF_SPELL_SHOT, -1, 10000110, 10000111, 250, 50 },
+    [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_STRIKE, -1, -1, 10000100, 0, 300 },
 };
 
 const sf_spell_look *sf_spell_look_of(int spell) {

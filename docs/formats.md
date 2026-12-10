@@ -1029,8 +1029,12 @@ A cast plays the caster's chart 13 (players) or `7 + spell_anim[slot]`
 | 4 Hell Fire | 10000002, 10000000 | strike on the target |
 | 5 Ice Blast | 10000051, 10000050, 10000052 | burst around the caster |
 | 10 Earth Spears | 10000060 | strike on the target |
-| 12 Dread Deathscythe | 11000027, 10000080, 10000081 | not cast |
-| 21 Elemental Strike | 11000210, 10000100, … | not cast |
+| 12 Dread Deathscythe | flash 11000027; 10000080 150 ahead for the spell's time; then 10000081 blades 180 ahead at 90 | shot (10000081 at 90) |
+| 14 Medusa | 10000070, 180 ahead of the caster | strike on the target |
+| 15 Sonic Blade | a shot of 10000090 (box -80..79, a chart per facing, 7 ticks) | shot |
+| 16 Mud Javelin | 10000110, then 10000111 | shot, 10000111 on impact |
+| 17 Identify | — | identifies everything carried, as the `IDENTIFY` command |
+| 21 Elemental Strike | 11000033, 10000100, and Plasma's 10000030–32 and Earth Spears' 10000060 | strike on the target (10000100) |
 
 Enemies launch Fire Ball and Ice Bolt at 250 per tick, the player at 200.
 Damage: an enemy's spell uses the slot's `m_attack` against the player's
@@ -1042,7 +1046,7 @@ enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
 their animation, everything within 150–400 units (per spell); missiles fly
 1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
 1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
-Transport and every spell not in the table above; the elemental levels and
+Transport, Moon, Berserker, Energy Shield, Magic Shield, Counter Burst and Explosion (buffs and the like, not mapped); Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
 the special effects (freezing, stun) are not applied.
 
 ## The storage window (confirmed unless noted)
