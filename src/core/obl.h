@@ -46,7 +46,10 @@ void sf_obl_free(sf_obl *o);
 void sf_obl_world_to_pixel(int32_t wx, int32_t wy, int *px, int *py);
 /* Converts map pixel coordinates to world coordinates. */
 void sf_obl_pixel_to_world(int px, int py, int32_t *wx, int32_t *wy);
-/* Returns 8-direction index (0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW). */
+/* The facing octant of a raw WORLD delta (0x413ec0): atan2(-dy, dx) in tenths of a degree, 45-degree
+ * sectors centred on 0, 45, ... 315 degrees give 1, 2, 3, 4, 5, 6, 7, 0 (world +x = 1, +x -y = 2,
+ * -y = 3, -x -y = 4, -x = 5, -x +y = 6, +y = 7, +x +y = 0; on screen 1 = SE, 3 = NE, 5 = NW, 7 = SW).
+ * A zero delta gives 1. */
 int sf_world_dir8(int32_t dx, int32_t dy);
 /* Converts world elevation (height) to vertical pixel offset. */
 int sf_obl_height_offset(int16_t height);

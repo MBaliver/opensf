@@ -1337,6 +1337,14 @@ title_session:
         }
         e->dir = 0;
         fprintf(stderr, "sector: %s\n", bad ? "WRONG" : "ok");
+        { /* 0x413ec0 on the raw world delta: 45-degree world sectors, 226 / 676 ... tenths of a degree */
+            static const int chk[][3] = { {1,0,1}, {1,-1,2}, {0,-1,3}, {-1,-1,4}, {-1,0,5}, {-1,1,6}, {0,1,7}, {1,1,0},
+                                          {2,1,0}, {1,2,0}, {5,-2,1}, {5,-3,2}, {-3,-5,4}, {0,0,1} };
+            int bad3 = 0;
+            for (unsigned k = 0; k < sizeof chk / sizeof chk[0]; k++)
+                if (sf_world_dir8(chk[k][0], chk[k][1]) != chk[k][2]) bad3++;
+            fprintf(stderr, "facing octants (0x413ec0): %s\n", bad3 ? "WRONG" : "ok");
+        }
         if (game.partner.active) { /* the companion's blow: exactly its facing octant */
             int bad2 = 0;
             game.partner.ai.x = e->x - 60;

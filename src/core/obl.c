@@ -1,4 +1,5 @@
 #include "obl.h"
+#include <math.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -23,15 +24,22 @@ void sf_obl_pixel_to_world(int px, int py, int32_t *wx, int32_t *wy) {
 }
 
 int sf_world_dir8(int32_t dx, int32_t dy) {
-    int64_t sx = ((int64_t)dx - dy) * SF_WORLD_BASE_X;
-    int64_t sy = ((int64_t)dx + dy) * SF_WORLD_BASE_Y;
-    if (sx == 0 && sy == 0) return 0;
-    int64_t ax = sx < 0 ? -sx : sx;
-    int64_t ay = sy < 0 ? -sy : sy;
-    if (ax * 1000 < ay * 414) return sy >= 0 ? 0 : 4;
-    if (ay * 1000 < ax * 414) return sx >= 0 ? 2 : 6;
-    if (sx > 0) return sy > 0 ? 1 : 3;
-    return sy < 0 ? 5 : 7;
+    /* 0x413ec0: the angle of the raw WORLD delta (y up), in tenths of a degree, cut into
+     * 45-degree sectors centred on 0, 45, ... 315 degrees (the thresholds are 226, 676, 1126 ...). */
+    double a = atan2((double)-dy, (double)dx);
+    if (a < 0.0) a += 6.283185307179586;
+    int t = (int)(a * 57.29577951308232 * 10.0);
+    if (t < 0) t += 3600;
+    t %= 3600;
+    if (t < 226) return 1;
+    if (t < 676) return 2;
+    if (t < 1126) return 3;
+    if (t < 1576) return 4;
+    if (t < 2026) return 5;
+    if (t < 2476) return 6;
+    if (t < 2926) return 7;
+    if (t < 3376) return 0;
+    return 1;
 }
 
 int sf_obl_height_offset(int16_t height) {

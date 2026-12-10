@@ -2434,11 +2434,11 @@ ShadowFlare.exe,00413830,FUN_00413830,46,128,4,0,4,combat,companion_name_and_loo
 ShadowFlare.exe,004138b0,FUN_004138b0,214,1360,3,6,4,combat,companion_gear_and_moon,implemented,src/core/pstat.c:sf_pstat_companion_gear + play_game.c:partner_stats,"Adds the nine worn items companion options (idx 30..38) to the companion stats, floors at 1, then Moon table 200 percent, clamps."
 ShadowFlare.exe,00413e00,FUN_00413e00,19,64,12,0,5,combat,hit_roll,documented,src/core/combat.c:sf_combat_roll_hit,"rand() % 100 < clamp(hit - evasion, 20, 98)."
 ShadowFlare.exe,00413e40,FUN_00413e40,28,128,4,0,3,util,normalize_angle,documented,,"Wraps an angle in radians into [0, 2*pi)."
-ShadowFlare.exe,00413ec0,FUN_00413ec0,65,272,19,1,4,combat,octant_of_delta,documented,src/core/obl.c:sf_world_dir8 (different sectors),"8-way facing from a world delta: angle = atan2(-dy, dx) in 0.1 degree, 45 degree sectors centred on 0, 45, ... giving 1, 2, 3, 4, 5, 6, 7, 0."
+ShadowFlare.exe,00413ec0,FUN_00413ec0,65,272,19,1,4,combat,octant_of_delta,implemented,src/core/obl.c:sf_world_dir8,"8-way facing from a world delta: angle = atan2(-dy, dx) in 0.1 degree, 45 degree sectors centred on 0, 45, ... giving 1, 2, 3, 4, 5, 6, 7, 0."
 ShadowFlare.exe,00413fd0,FUN_00413fd0,27,176,3,0,3,combat,facing_to_radians,documented,,"Facing 0..7 to radians: 0 -> 315 deg, 1 -> 0, 2 -> 45, 3 -> 90, 4 -> 135, 5 -> 180, 6 -> 225, 7 -> 270."
 ShadowFlare.exe,00414080,FUN_00414080,11,32,23,0,4,combat,angle_of_delta,documented,src/platform/sdl3/play_game.c:906,"atan2(-dy, dx) in radians (world delta, y up)."
 ShadowFlare.exe,004140a0,FUN_004140a0,16,80,26,0,2,combat,point_from_angle,documented,,"out = (x + r cos a, y - r sin a), both truncated; used by the item ring (r = 200)."
-ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,combat,octant_of_angle,documented,,"Same sector table as 0x413ec0, from an angle in radians."
+ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,combat,octant_of_angle,implemented,src/core/obl.c:sf_world_dir8,"Same sector table as 0x413ec0, from an angle in radians."
 ShadowFlare.exe,004141f0,FUN_004141f0,21,160,1,1,7,combat,point_toward,documented,,Point at a given distance from p2 along p2 -> p1 (through hypot normalisation 0x468007).
 ShadowFlare.exe,00414290,FUN_00414290,20,128,1,1,7,combat,point_rotated_toward,documented,,Point at distance |p2-p1| from p1 along the direction p1->p2 rotated by an extra angle.
 ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,combat,distance,documented,src/core/aid.c:isqrt64 (partial),"int(hypot(dx, dy)), truncated."

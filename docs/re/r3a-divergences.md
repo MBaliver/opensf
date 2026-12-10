@@ -40,7 +40,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   the damage roll, and none when the element is unrelated), so spell damage numbers differ on every hit. The
   companion's spells already use the right formula (`partner_ai.c:752`), so the two are inconsistent inside OpenSF.
 
-## 3. Facing and every "direction" test use screen sectors, the original uses world sectors (0x413ec0)
+## 3. Facing and every "direction" test use screen sectors, the original uses world sectors (0x413ec0) — DONE (2026-12-10, `sf_world_dir8`; every caller passes a world delta, checked)
 
 * Original: `0x413ec0(dx, dy)` (and `0x4140f0(angle)`) classify the **world** delta: `a = atan2(-dy, dx)` in tenths of a degree,
   45-degree sectors centred on 0, 45, ..., 315 degrees returning `1, 2, 3, 4, 5, 6, 7, 0`. It sets the player's facing toward the
