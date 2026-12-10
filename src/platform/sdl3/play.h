@@ -318,6 +318,7 @@ typedef struct {
     int partner_use;     /* Mct +0xe8: TAB + click sends the companion to operate it */
     int solid;           /* the object's EXST flag: blocks walkability */
     int32_t trans;       /* SETCHARTRANS opacity, 0..1000 */
+    int32_t blend;       /* Mct tail[3]: the display object's extra status bits (0x2000 = never fades as an occluder) */
     int floor;           /* floor-layer object: drawn under everything else */
     int light;           /* Dark.njp part light + 1 lit around it, -1 = none */
     int forced;          /* ABSOLUTEOBJECTFLAG: f_show / f_mean / f_exst replace the net flags */

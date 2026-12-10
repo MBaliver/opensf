@@ -93,6 +93,7 @@ typedef struct {
     int anim, dir, frame;
     uint32_t layer_mask;   /* 0 = all layers */
     int is_player;         /* if non-zero, occluding map objects fade to 50% */
+    int fadeable;          /* a class-0 scenario object (0x4032c0): fades to 50 % in front of the player */
     int floor;             /* if non-zero, drawn with the floor layer, under everything else */
     const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
     const int16_t (*layer_tint)[3]; /* the same per layer, NULL = none */

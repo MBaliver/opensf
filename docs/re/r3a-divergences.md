@@ -119,6 +119,8 @@ enemy-on-companion, fixed damage excepted) **matches**.
 
 ## 10. Documented sounds and effects of the table are missing (0x40da90 and others)
 
+(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade".)
+
 * Original: blackjack deals play clip `0x2c`, a win `0x40`, a loss `0x41`; the occluder fade of `0x4032c0` fades class-0 objects with `+0xe0 != 1` and
   scenery by status (details in section 2 of the notes).
 * OpenSF: `docs/formats.md` states the card sounds are left out (`src/core/card.c` only does the logic). The fade-occluder option exists (`sfplay.c:531`) but its
@@ -152,7 +154,6 @@ of the target's: the `+ 1` in the r2 note was the `- 1` of the table row index. 
 
 ## Status of the rest of the list (2026-12-10, the parity branch)
 
-* **0x4032c0 occluder fade:** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
-  the translucency is **set to 500**, OpenSF halved the object's own. **Not done:** class 0 scenario objects (`+0xe0 != 1`) in front of the player are not faded (OpenSF only
-  fades the map's own objects; the actors list would need the drawn rectangle of each frame).
+* **0x4032c0 occluder fade (DONE 2026-12-10 for class-0 scenario objects too, see formats.md "The occluder fade"; `+0xe0` is the floor-layer flag):** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
+  the translucency is **set to 500**, OpenSF halved the object's own. ~~Not done: class 0 scenario objects~~ now done: the actor list carries a `fadeable` flag and the drawn rectangle of each frame is taken from its patterns.
 * **0x4145b0 / 0x414990 (free area, swept move):** compared and partly fixed 2026-12-10, see entry 11.

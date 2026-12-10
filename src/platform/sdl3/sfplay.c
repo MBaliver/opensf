@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
     int audio_test = 0, test_nav = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
-    int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0;
+    int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -426,6 +426,14 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
             test_pt_abil = argv[++i]; /* with --crop: explosion */
+        } else if (!strcmp(argv[i], "--crop-fade") && i + 1 < argc) {
+            crop_fade = atoi(argv[++i]); /* 0 / 1: the Semi-transparent Objects option, over SFlare.Cfg's */
+        } else if (!strcmp(argv[i], "--crop-occlude") && i + 1 < argc) {
+            /* ID[:DY]: the player stands DY (100) behind scenery object ID, which draws over him
+             * (the occluder fade, 0x4032c0); -1 lists the objects that could fade */
+            crop_occ = atoi(argv[++i]);
+            const char *colon = strchr(argv[i], ':');
+            if (colon) crop_occ_dy = atoi(colon + 1);
         } else if (!strcmp(argv[i], "--test-nav")) {
             test_nav = 1; /* the free-area test and the swept move on a made-up grid; no game folder needed */
         } else if (!strcmp(argv[i], "--test-order")) {
@@ -583,6 +591,7 @@ int main(int argc, char **argv) {
     if (!crop_mode) keys_load(KEYS_FILE);
     else if (crop_keys_file && keys_load(crop_keys_file) != 0)
         fprintf(stderr, "cannot read %s\n", crop_keys_file);
+    if (crop_fade >= 0) g_opt.objects = crop_fade;
     sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
 
@@ -1978,6 +1987,30 @@ title_session:
                     kills - kills0, (int)game.exp, gold0, (long)game.gold,
                     ndrops, shown, hidden,
                     world_enemy_slot(&world, hid), (int)game.level);
+        }
+    }
+    if (crop_mode && crop_occ >= -1) {
+        const sobj_t *ob = NULL;
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &world.sobjs[i];
+            if (!so->active) continue;
+            if (crop_occ < 0) {
+                if (so->shown && !so->floor && !(so->blend & 0x2000))
+                    fprintf(stderr, "occlude: object %d '%s' at %d,%d fadeable (floor %d, blend 0x%x)\n", (int)so->mct_id,
+                            so->name, (int)so->x, (int)so->y, so->floor, (unsigned)so->blend);
+            } else if (so->mct_id == crop_occ) {
+                ob = so;
+            }
+        }
+        if (ob) {
+            px = ob->x;
+            py = ob->y - crop_occ_dy;
+            game.px = px; game.py = py; px_f = px; py_f = py;
+            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            fprintf(stderr, "occlude: player at %d,%d behind object %d '%s' (%d,%d), floor %d blend 0x%x\n", px, py,
+                    (int)ob->mct_id, ob->name, (int)ob->x, (int)ob->y, ob->floor, (unsigned)ob->blend);
+        } else if (crop_occ >= 0) {
+            fprintf(stderr, "occlude: no object %d\n", crop_occ);
         }
     }
     if (crop_mode && crop_obj >= 0) { /* stand by scenery object ID, cursor on it */

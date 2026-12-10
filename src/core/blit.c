@@ -352,6 +352,43 @@ static int push_idx(int **arr, int *n, int *cap, int val) {
     return 0;
 }
 
+/* The screen rectangle an actor's current frame covers (the display object's rect 0x4032c0 meets
+ * the player's box with): the pattern's, or the union of its layers' cells' patterns. Returns 0
+ * if it has none. Offsets are relative to the pixel position (px, py). */
+static int actor_frame_rect(const sf_actor *a, int px, int py, int *l, int *t, int *r, int *b) {
+    const sf_upd *u = a->sprites;
+    if (!u) return 0;
+    int have = 0;
+    int32_t rr[4];
+    if (!a->caf) {
+        if (a->frame < 0 || a->frame >= u->npatterns) return 0;
+        memcpy(rr, u->patterns[a->frame].rect, sizeof rr);
+        *l = px + rr[0];
+        *t = py + rr[1];
+        *r = *l + rr[2] - 1;
+        *b = *t + rr[3] - 1;
+        return rr[2] > 0 && rr[3] > 0;
+    }
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    for (int k = 0; k < ch->nlayers; k++) {
+        const sf_caf_layer *ly = &ch->layers[k];
+        if (a->frame < 0 || a->frame >= ly->ncells) continue;
+        int32_t o = ly->cells[a->frame].object;
+        if (o < 0 || o >= u->npatterns || u->patterns[o].rect[2] <= 0 || u->patterns[o].rect[3] <= 0) continue;
+        int pl = px + u->patterns[o].rect[0], pt = py + u->patterns[o].rect[1];
+        int pr = pl + u->patterns[o].rect[2] - 1, pb = pt + u->patterns[o].rect[3] - 1;
+        if (!have) { *l = pl; *t = pt; *r = pr; *b = pb; have = 1; }
+        else {
+            if (pl < *l) *l = pl;
+            if (pt < *t) *t = pt;
+            if (pr > *r) *r = pr;
+            if (pb > *b) *b = pb;
+        }
+    }
+    return have;
+}
+
 static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
                                int nactors, int cam_x, int cam_y) {
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;
@@ -476,6 +513,15 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 const sf_actor *a = &actors[-id - 1];
                 int px, py;
                 sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+                int aalpha = a->alpha > 0 ? a->alpha : 1000;
+                if (g_fade_occluders && !underlay && i > player_pos && a->fadeable) {
+                    /* 0x4032c0 again, for a scenario object of class 0 (+0xe0 != 1, status bit
+                     * 0x2000 clear) drawn after the player: its translucency is set to 500 */
+                    int ol, ot, orr, ob;
+                    if (actor_frame_rect(a, px, py - sf_obl_height_offset((int16_t)a->height), &ol, &ot, &orr, &ob) &&
+                        ol <= ppx + 25 && orr >= ppx - 25 && ot <= ppy && ob >= ppy - 60)
+                        aalpha = 500;
+                }
                 if (a->caf) {
                     sf_draw_caf_frame_fx(dst, a->caf, a->sprites, a->shadow,
                                          a->anim, a->dir, a->frame,
@@ -483,7 +529,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                                          py - sf_obl_height_offset((int16_t)a->height) - cam_y,
                                          a->layer_mask, 0, a->tint,
                                          a->layer_tint, a->nlayer_tint,
-                                         a->grey ? SF_DRAW_GREY : 0, a->alpha > 0 ? a->alpha : 1000);
+                                         a->grey ? SF_DRAW_GREY : 0, aalpha);
                 } else if (a->add) {
                     sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
                                         py - sf_obl_height_offset((int16_t)a->height) - cam_y,
@@ -491,7 +537,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 } else {
                     sf_draw_pattern_tinted(dst, a->sprites, a->frame, px - cam_x,
                                            py - sf_obl_height_offset((int16_t)a->height) - cam_y,
-                                           -1, a->alpha > 0 ? a->alpha : 1000, a->tint);
+                                           -1, aalpha, a->tint);
                 }
             }
         }
