@@ -18,7 +18,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
 | Combate | ◐ faltam detalhes de magias e virotes (fase 3) |
-| Companheiro | ◐ a IA é nossa, não a do original |
+| Companheiro | ✔ IA fiel ao original (`0x45f410..0x462980`) |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; falta o portal do Transport (não estudado) |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
@@ -27,7 +27,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 ## Próximos passos, em ordem
 
-1. O resto da fase 3 (companheiro, restos de magias, virotes e portal no save)
+1. O resto da fase 3 (restos de magias, virotes e portal no save)
 2. Fase 4
 3. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
@@ -99,7 +99,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   120 / tempo`, `0x45bb20`)
 - ✔ Bloquear `Energy Shield` e `Moon` (junto com `Berserker`) no Modo de Força
   (e o Modo de Força desliga `Berserker`)
-- ☐ Companheiro: IA fiel ao `RKC_RPG_AICONTROL` / `0x45f670`
+- ✔ Companheiro: IA fiel ao original (`0x45f410..0x462980` em
+  `src/core/partner_ai.c`), tabela `800+k` corrigida, salto em área, dash,
+  busca, órbita/coleira, passivo com regeneração e reação a dano/KO
 - ✔ Áudio (`RKC_DSOUND.dll`): o original não atenua pela distância nem usa
   pan (todo efeito toca centrado no volume de efeitos); um som do mundo só
   toca a até 3000 unidades do jogador (ou se for global); cada clipe tem

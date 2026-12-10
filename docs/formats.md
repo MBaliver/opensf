@@ -1268,68 +1268,60 @@ save but not shown. `CHECKITEM` and `DELETEITEM` ignore stored items.
 
 ## The companion (`Character/PARTNER`, tables 60 and 800+)
 
-Code: `src/core/partner.c`, the AI in `sfplay`.
+Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3/play_game.c`.
 
 **Confirmed (engine and data):**
-- Table 60 has one row per companion. Column 0 is the name and column 1 the `Character/PARTNER` folder: 0 is the dog (Kerberos, Gravity, Dune and Fang), 1 Harley, 2 Hawk. Columns 2–4 are an RGB tint in permille, which tells the four dogs apart. Columns 5 and 6 are two flags of unknown use.
-- Table `800 + companion` holds the growth. Rows 0–12 are summed over columns 0 … level−1; rows 13–17 are read at column level−1.
-- Rows 3 and 5–12 land in the same nine slots as the equipment bonuses: HP, then attack, defense, hit, evasion, magic attack, magic hit, magic defense, magic evasion. Row 10 fills the magic-hit slot and row 11 the magic-defense slot.
-- The engine adds to those slots the bonuses of every item the **player** wears (nine slots, the same ones the equipment window draws). Each value is then raised to at least 1.
-- The companion is character `16000000 + player number`.
-- With the dog's own values alone (attack 30 at level 1), it barely scratches a level-1 enemy. Most of its strength is the player's gear.
-
-**Guesses in OpenSF:**
-- Which slot is which stat follows the player's own order (`SF_PS_ATTACK` …). That order is assumed, not traced.
-- Row 0 is taken as attack speed and row 1 as walking speed (OpenSF walks it at row 1 / 6 units per tick). Rows 2, 4 and 13–18 are unknown.
-- The gear bonus is taken as the player's effective sheet minus the same sheet without equipment.
-- Table 200, which the engine applies when a player flag at +0x15e4 is set, is not applied.
-- Animations of `PARTNER/00000000`:
-  - 0 idle (61 frames)
-  - 1 walk (22)
-  - 5 attack (20)
-  - 2, 3 and the rest unknown.
-- The AI is OpenSF's own:
-  - It teleports back if more than 2000 from the player.
-  - It attacks the nearest live enemy within 1000 of the player.
-  - It bites within 200, using the player's melee formulas with its own values at mid-animation.
-  - Otherwise it follows beyond 300.
-- **Damage to the companion (confirmed formula).** The engine's damage function has a case for enemy → companion (and companion → enemy): `(rand() % 3 + 9) × attack × m / 100 − defense`. Here `m` is 10, or 10–13 when the attacker's element opposes the defender's, or 7–10 when it is the same.
-- **Damage to the companion (OpenSF guesses):**
-  - An enemy goes for whichever is nearer, the player or the companion.
-  - Its blows use the hit roll against the companion's evasion and neutral elements.
-  - Shots and spells aimed at the companion do not hurt it.
-  - At 0 HP it is knocked out: it disappears and save stat 77 is set.
-  - `HEALLIFE` (the healers) brings it back at full HP.
-  - Moon also refills its HP.
-  - `GETPARTNERLIFE` reports its current and maximum HP.
-  - RKC_RPG_AICONTROL.dll (now decompiled) only stores `Control.aid`; the choice of target lives in the executable.
+- `RKC_RPG_AICONTROL.dll` only evaluates `Control.aid` lists for enemies; companion AI is hardcoded directly in `ShadowFlare.exe` (`0x45f410..0x462980`).
+- Table 60 has one row per companion. Column 0 is the name and column 1 the `Character/PARTNER` folder: 0 is the dog (Kerberos, Gravity, Dune and Fang), 1 Harley, 2 Hawk. Columns 2–4 are an RGB tint in permille, which tells the four dogs apart. Column 5 (`flags[0]`) is unused in AI; column 6 (`flags[1]`) enables voice/bark SFX (`1` for dogs and Harley, `0` for Hawk).
+- Table `800 + companion` holds its growth. Rows 0–12 are summed over columns 0 … level−1 (then scaled by Table 200 rows 1–13 when Moon is active; speeds clamped 0–255, combat stats ≥ 1), rows 13–17 are read at column level−1, and row 18 is the kill/EXP threshold per level:
+  - Row 0: attack speed (96/128/160 → `attack_speed / 128.0` CAF frames/tick).
+  - Row 1: walk speed (`walk_speed / 5` world units/tick).
+  - Row 2: run speed (`run_speed / 5` world units/tick).
+  - Row 3: HP max.
+  - Row 5: Attack; Row 6: Hit; Row 7: Defense; Row 8: Evasion.
+  - Row 9: Magic Attack; Row 10: Magic Defense; Row 11: Magic Hit; Row 12: Magic Evasion.
+  - Row 13: Attack element (`0, 3, 4, 5, 2, 2` for companions 0..5).
+  - Rows 14–16: Leap attack stagger chance, stagger time, and knockback.
+  - Row 17: Leap AoE box width/height (`900/600/800/500`).
+  - Row 18: Kills/EXP required per level (`100/150/400`).
+- The engine adds to the 9 combat slots (HP max, Attack, Defense, Hit, Evasion, M.Attack, M.Defense, M.Hit, M.Evasion) the bonuses of every item the **player** wears, clamping each ≥ 1.
+- The companion is character `16000000 + player number`, with body box `{-80, -80, 79, 79}`. All range checks use edge-to-edge axis-aligned box gap (`sf_ai_gap`).
+- Animations (`Character/PARTNER/<folder>/Animation.Caf`):
+  - `0` idle (dirs 0–7)
+  - `1` walk (dirs 0–7)
+  - `2` run (dirs 0–7)
+  - `3` hurt/stagger (dirs 0–7)
+  - `4` die (chart 8)
+  - `5` attack (dirs 0–7; `0x400` cell triggers voice SFX `0x5f`, `0x40` triggers melee strike within gap `159` + SFX `0x2c` + sparks `21000..21003`)
+  - `6` leap/explosion windup (chart 8, 15 frames)
+  - `7` leap/explosion land & respawn (chart 8, 33/38 frames; `0x40` cell triggers SFX `0x2e` + Leap AoE within `±row17 / 2`)
+  - `9` idle bark (dirs 0–7; triggered at `180` idle ticks with SFX `0x58` if `flags[1] != 0`, resets at `210`)
+- Companion AI state machine (`1`–`10`):
+  - Teleport leash: if gap to player ≥ `4000`, teleports beside the player (trying `±150` walkable spot).
+  - Follow orbit (no active order): gap `< 160` is idle; leaving `< 160` waits `5` ticks before walking (`< 600`) or running (`≥ 600`) toward the player, stopping at gap `≤ 159`.
+  - Auto-engage (`!passive`): if player-to-partner gap `< 1200` and nearest live enemy within gap `1200` exists, enters combat order (`2`), chases (`gap ≤ 150`), and attacks (`159` hit scan); breaks off if passive or player-to-partner gap ≥ `1500`.
+  - Passive mode (`SPACE` or HUD click): clears active order, disables auto-aggro, makes companion untargetable, and regenerates `hp_max / 1000` HP per 33 ms tick (with remainder).
+  - **Damage & stun (confirmed formulas)**: enemy → companion and companion → enemy use `(rand() % 3 + 9) × attack × elem_mult / 100 − defense`, where `elem_mult` is `10–13` if opposing, `7–10` if equal, else `10`. Non-lethal blows stagger (`state 5`, anim `3`) with knockback; at `0` HP (`state 6`), `SF_PS_COMPANION_DOWN` counts down `900` ticks (or `600` with misc item `98000002`) before respawning at the player in `state 8` (anim `7` chart `8`) at full HP.
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
+
+**Remaining guesses / differences in OpenSF:**
+- `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
+- Shots and spells aimed specifically at the companion do not damage it (only melee enemy blows and passive regen alter companion HP).
+- Breakable scenario objects (`+0xe8 = 1`) are not modelled, so TAB + L-click targets enemies, items, ground, or companion status.
 
 ### Orders (TAB + click; confirmed unless noted)
 
-Sources: ShadowFlare.exe 0x448aa0 (walks the pick's list for TAB + L or
-TAB + R), 0x448b50 (TAB + L), 0x4490b0 (TAB + R), 0x43fcc0, the companion's
-tick (switch on its order at +0x184), 0x4624e0, 0x462790/b0/d0, 0x4507a0.
+Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R), `0x45f670..0x4627d0`, `0x4507a0`.
 
-- The order lives at +0x184 of the companion's record (character
-  16000000 + player number), its target id at +0x18c and point at
-  +0x190/+0x194; its state (+0x164 / +0x188) is what the tick makes of it.
-- TAB + L-click, on the first object of the pick that takes it:
-  - ENEMY (kind 2): order 3, attack it. Orders 3, 5 and 6 put the companion
-    in states 7, 9 and 10 with a 45-tick timer (+0x210 = 0x2d).
-  - A scenario object (kind 0) with +0xe8 = 1 (and +0xec = -1): order 3 as
-    well, so it attacks the object (guess: a breakable one). With +0xec set,
-    the click goes to the character it names (+0xec + 14000000) instead.
-  - ITEM on the ground (kind 3): order 1, fetch it (0x4624e0: within 4000 of
-    the player it walks to the item and picks it up, else gives up).
-  - COMPANION (kind 5): the player walks up to it (reach at +0x3f4 of the
-    player); in reach, if it is the player's own and in state 2 (following,
-    no order), its status balloon (0x4507a0, the TALKPARTNERSTATUS sheet).
+- TAB + L-click:
+  - ENEMY (kind 2): order `3` (Leap Strike, `state 7`), plays windup anim `6` (chart 8, 15 frames), SFX `0x2d`, teleports to live enemy (if still alive), plays anim `7` (chart 8), and strikes all enemies within `±leap_aoe / 2` on the `0x40` cell (`45`-tick order cooldown).
+  - Ground (no pick hit): order `3` (Leap) to the clicked walkable world coordinate.
+  - ITEM on the ground (kind 3): order `1` (Fetch, `0x4624e0`), runs to the item (`run_speed / 5`) and picks it up within gap `150`, aborting if player gap ≥ `4000`.
+  - COMPANION (kind 5): if player is within reach (`300`) and companion is in `state 2` (idle, no order, no target), opens its `TALKPARTNERSTATUS` sheet (`0x4507a0`).
   - PEOPLE (kind 1): nothing.
-- No order is taken while the companion is in state 7, 9 or 10.
-- OpenSF: the status uses the talk reach (300) and "free" = no order and no
-  target. Breakable scenario objects are not modelled yet, so the object
-  order is missing.
+- TAB + R-click:
+  - Order `5` (Dash, `state 9`) toward clicked world target if player-to-partner gap `< 160` and `order_cd == 0`: runs `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
+- Orders `3`, `5`, and `6` cannot be issued while `order_cd > 0` (`45` ticks) or while already executing `state 7`, `9`, or `10`.
 
 ## Scenario effects and traps
 

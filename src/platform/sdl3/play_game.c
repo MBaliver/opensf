@@ -2926,10 +2926,10 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
 
 /* ---- the companion ---- */
 
-enum { PT_ANIM_IDLE = 0, PT_ANIM_WALK = 1, PT_ANIM_ATK = 5 };
-enum { PARTNER_FOLLOW = 300, PARTNER_ENGAGE = 1000, PARTNER_REACH = 200 };
+enum { PT_ANIM_IDLE = SF_PT_ANIM_IDLE, PT_ANIM_WALK = SF_PT_ANIM_WALK, PT_ANIM_ATK = SF_PT_ANIM_ATK };
 
-/* Table values at its level, plus the player's gear, each at least 1. */
+/* Table values at its level, plus the player's gear, each at least 1,
+ * then Moon (table 200) scaling and engine clamps (speeds 0..255). */
 static void partner_stats(sf_game *g) {
     partner_t *pt = &g->partner;
     if (!g->items->has_tbd) return;
@@ -2940,13 +2940,21 @@ static void partner_stats(sf_game *g) {
         *v[i] += pt->gear[i];
         if (*v[i] < 1) *v[i] = 1;
     }
-    if (g->buff_moon) { /* Moon: table 200 rows 1.. raise the companion by percent */
+    if (g->buff_moon) { /* Moon: table 200 rows 1..13 raise table 800 rows 0..12 by percent */
         const sf_tbd_table *t = sf_tbd_find(&g->items->tbd, 200);
-        int32_t *w[13] = { &pt->st.attack_speed, &pt->st.walk_speed, &pt->st.raw[2], &pt->st.hp_max,
-                           &pt->st.raw[4], &pt->st.attack, &pt->st.defense, &pt->st.hit, &pt->st.evasion,
-                           &pt->st.m_attack, &pt->st.m_hit, &pt->st.m_defense, &pt->st.m_evasion };
+        int32_t *w[13] = { &pt->st.attack_speed, &pt->st.walk_speed, &pt->st.run_speed, &pt->st.hp_max,
+                           &pt->st.raw[4], &pt->st.attack, &pt->st.hit, &pt->st.defense, &pt->st.evasion,
+                           &pt->st.m_attack, &pt->st.m_defense, &pt->st.m_hit, &pt->st.m_evasion };
         for (int r = 0; t && r < 13; r++)
             *w[r] += *w[r] * sf_tbd_get_int(t, r + 1, g->buff_moon - 1, 0) / 100;
+    }
+    int32_t *sp[3] = { &pt->st.attack_speed, &pt->st.walk_speed, &pt->st.run_speed };
+    for (int i = 0; i < 3; i++) {
+        if (*sp[i] < 0) *sp[i] = 0;
+        if (*sp[i] > 255) *sp[i] = 255;
+    }
+    for (int i = 0; i < 9; i++) {
+        if (*v[i] < 1) *v[i] = 1;
     }
 }
 
@@ -2962,14 +2970,106 @@ static int game_has_item(const sf_game *g, sf_item_cat cat, int32_t id) {
     return 0;
 }
 
+static void partner_sync_fields(partner_t *pt) {
+    pt->x = pt->ai.x;
+    pt->y = pt->ai.y;
+    pt->dir = pt->ai.draw_dir;
+    pt->anim = pt->ai.anim;
+    pt->anim_t = pt->ai.anim_t;
+    pt->target = pt->ai.target;
+    pt->hp_rem = pt->ai.hp_rem;
+    pt->order_x = pt->ai.order_x;
+    pt->order_y = pt->ai.order_y;
+    pt->order_idx = pt->ai.fetch_idx;
+    if (pt->ai.order == SF_PT_ORD_FETCH) {
+        pt->order = PT_ORD_FETCH;
+    } else if (pt->ai.order == SF_PT_ORD_DASH || pt->ai.state == SF_PT_ST_DASH) {
+        pt->order = PT_ORD_DASH;
+    } else if (pt->ai.order == SF_PT_ORD_LEAP || pt->ai.state == SF_PT_ST_LEAP) {
+        pt->order = pt->ai.target >= 0 ? PT_ORD_ATTACK : PT_ORD_MOVE;
+    } else {
+        pt->order = PT_ORD_NONE;
+    }
+}
+
+static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
+    const sf_game *g = (const sf_game *)user;
+    if (!g || !g->w || idx < 0 || idx >= MAX_ENEMIES) return 0;
+    const enemy_t *e = &g->w->enemies[idx];
+    if (!e->active || e->state == ST_DEAD) return 0;
+    out->alive = 1;
+    out->x = e->x;
+    out->y = e->y;
+    memcpy(out->rect, e->rect, sizeof out->rect);
+    return 1;
+}
+
+static int pt_host_find_nearest_enemy(void *user, int32_t cx, int32_t cy, int32_t max_gap) {
+    const sf_game *g = (const sf_game *)user;
+    if (!g || !g->w) return -1;
+    int best = -1;
+    int32_t best_gap = max_gap + 1;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        int32_t gap = sf_ai_gap(cx, cy, SF_PT_RECT, e->x, e->y, e->rect);
+        if (gap <= max_gap && gap < best_gap) {
+            best_gap = gap;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static int pt_host_get_drop(void *user, int idx, sf_pt_target_info *out) {
+    const sf_game *g = (const sf_game *)user;
+    if (!g || !g->w || idx < 0 || idx >= MAX_DROPS) return 0;
+    const drop_t *d = &g->w->drops[idx];
+    if (!d->active) return 0;
+    out->alive = 1;
+    out->x = d->x;
+    out->y = d->y;
+    out->rect[0] = -16;
+    out->rect[1] = -16;
+    out->rect[2] = 15;
+    out->rect[3] = 15;
+    return 1;
+}
+
+static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
+                                 int *kills, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
+    int dmg = !e->has_es ? pt->st.attack
+            : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
+                                     e->es.defense, e->es.element);
+    double dx = (double)e->x - ox, dy = (double)e->y - oy;
+    game_body_fx(g, 21000 + (int)(sf_rng_next(&g->crng) % 4), -1, 0, e->x, e->y);
+    g->kill_by_partner = 1;
+    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+    g->kill_by_partner = 0;
+    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.6f, g->px, g->py, e->x, e->y, 0);
+    if (died && kills) (*kills)++;
+}
+
+static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int32_t cy, int32_t half) {
+    (void)g;
+    int32_t bx0 = cx - half, by0 = cy - half, bx1 = cx + half, by1 = cy + half;
+    int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
+    int32_t ex1 = e->x + e->rect[2], ey1 = e->y + e->rect[3];
+    return !(bx1 < ex0 || ex1 < bx0 || by1 < ey0 || ey1 < by0);
+}
+
 /* An enemy's blow on the companion: its hit against the companion's
  * evasion; (9..11) x attack / 10 - defense, the engine's formula for this
- * pair with neutral elements. Ignored while INACTIVE. At 0 HP it is knocked
- * out for 900 ticks (30 s), or 600 ticks (20 s) with special item 98000002,
- * before auto-reviving at the player's position. Returns the damage. */
+ * pair with neutral elements. Ignored while INACTIVE or respawning. At 0 HP
+ * it is knocked out for 900 ticks (30 s), or 600 ticks (20 s) with special
+ * item 98000002, before auto-reviving at the player's position. */
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
     partner_t *pt = &g->partner;
-    if (!pt->active || pt->hp <= 0 || pt->passive || !e->has_es) return 0;
+    if (!pt->active || pt->hp <= 0 || pt->passive || !e->has_es ||
+        pt->ai.state == SF_PT_ST_RESPAWN || pt->ai.state == SF_PT_ST_DIE)
+        return 0;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
     int dmg = sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], pt->st.defense, 0);
     pt->hp -= dmg;
@@ -2980,9 +3080,22 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
         pt->active = 0;
         pt->target = -1;
         pt->order = PT_ORD_NONE;
+        sf_partner_ai_ko(&pt->ai);
         if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0)
             g->ps.stats[SF_PS_COMPANION_DOWN] =
-                game_has_item(g, SF_ITEM_MISC, 98000002) ? 600 : 900;
+                game_has_item(g, SF_ITEM_MISC, 98000002) ? SF_PT_DOWN_FAST_TICKS : SF_PT_DOWN_TICKS;
+    } else {
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        if (slot >= 0 && slot < SF_ENEMY_NATTACKS) {
+            a.chance = e->es.stagger_chance[slot];
+            a.time = e->es.stagger_time[slot];
+            a.hold = e->es.hold[slot] != 0;
+        }
+        sf_stagger stun = sf_combat_stagger_player(&g->ct, &g->crng, pt->st.hp_max, dmg,
+                                                   &a, 0, NULL, SF_FLINCH_NORMAL, 0);
+        if (stun.staggered && stun.time > 0) sf_partner_ai_hurt(&pt->ai, stun.time, stun.push, e->x, e->y);
+        partner_sync_fields(pt);
     }
     return dmg;
 }
@@ -3005,6 +3118,7 @@ void partner_setup(sf_game *g) {
         pt->hp_rem = 0;
         pt->target = -1;
         pt->order = PT_ORD_NONE;
+        sf_partner_ai_ko(&pt->ai);
         return;
     }
     sf_partner_look look;
@@ -3023,37 +3137,33 @@ void partner_setup(sf_game *g) {
     if (fresh || pt->hp > pt->st.hp_max) {
         pt->hp = pt->st.hp_max;
         pt->hp_rem = 0;
+        pt->ai.hp_rem = 0;
     }
-    pt->target = -1;
-    pt->order = PT_ORD_NONE;
+    if (fresh && pt->ai.state != SF_PT_ST_RESPAWN) {
+        sf_partner_ai_reset(&pt->ai, pt->x, pt->y);
+    }
+    partner_sync_fields(pt);
 }
 
 /* Next to the player, after a load or a warp. */
 void partner_place(sf_game *g, int32_t px, int32_t py) {
     partner_t *pt = &g->partner;
-    pt->x = px + 150;
-    pt->y = py + 150;
-    if (!sf_nav_world_walkable(&g->w->nav, pt->x, pt->y)) { pt->x = px; pt->y = py; }
-    pt->anim = PT_ANIM_IDLE;
-    pt->anim_t = 0.0f;
-    pt->target = -1;
-    pt->order = PT_ORD_NONE;
+    sf_partner_ai_place(&pt->ai, &g->w->nav, px, py);
+    partner_sync_fields(pt);
 }
 
 void partner_toggle_passive(sf_game *g) {
     partner_t *pt = &g->partner;
     pt->passive ^= 1;
-    if (pt->passive) {
-        pt->target = -1;
-        pt->order = PT_ORD_NONE;
-    }
+    sf_partner_ai_set_passive(&pt->ai, pt->passive);
+    partner_sync_fields(pt);
 }
 
 /* The engine's state 2 for the companion: following, no order, no target.
  * Only then does TAB + click on it bring up its status (0x448b50). */
 int partner_free(const sf_game *g) {
     const partner_t *pt = &g->partner;
-    return pt->present && pt->active && pt->hp > 0 && pt->order == PT_ORD_NONE && pt->target < 0;
+    return pt->present && pt->active && pt->hp > 0 && sf_partner_ai_is_free(&pt->ai);
 }
 
 /* TAB + L-click on one's own companion, once the player is in reach: its
@@ -3095,190 +3205,136 @@ void partner_order_attack(sf_game *g, int enemy_idx) {
     if (enemy_idx < 0 || enemy_idx >= MAX_ENEMIES) return;
     const enemy_t *e = &g->w->enemies[enemy_idx];
     if (!e->active || e->state == ST_DEAD) return;
-    pt->order = PT_ORD_ATTACK;
-    pt->target = enemy_idx;
+    if (sf_partner_ai_order_leap(&pt->ai, enemy_idx, e->x, e->y, NULL))
+        partner_sync_fields(pt);
 }
 
 void partner_order_move(sf_game *g, int32_t gx, int32_t gy) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp <= 0) return;
-    pt->order = PT_ORD_MOVE;
-    pt->order_x = gx;
-    pt->order_y = gy;
-    pt->target = -1;
+    if (sf_partner_ai_order_leap(&pt->ai, -1, gx, gy, &g->w->nav))
+        partner_sync_fields(pt);
 }
 
 void partner_order_fetch(sf_game *g, int drop_idx) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp <= 0) return;
     if (drop_idx < 0 || drop_idx >= MAX_DROPS || !g->w->drops[drop_idx].active) return;
-    pt->order = PT_ORD_FETCH;
-    pt->order_idx = drop_idx;
-    pt->target = -1;
+    const drop_t *d = &g->w->drops[drop_idx];
+    if (sf_partner_ai_order_fetch(&pt->ai, drop_idx, d->x, d->y))
+        partner_sync_fields(pt);
 }
 
 void partner_order_dash(sf_game *g, int32_t gx, int32_t gy) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp <= 0) return;
-    pt->order = PT_ORD_DASH;
-    pt->order_x = gx;
-    pt->order_y = gy;
-    pt->dash_ticks = 20;
-    pt->target = -1;
+    if (sf_partner_ai_order_dash(&pt->ai, g->px, g->py, gx, gy)) {
+        pt->dash_ticks = SF_PT_DASH_TICKS;
+        partner_sync_fields(pt);
+    }
 }
 
-static int partner_step(sf_game *g, int32_t tx, int32_t ty, int speed) {
-    partner_t *pt = &g->partner;
-    int32_t ox = pt->x, oy = pt->y;
-    double x = pt->x, y = pt->y;
-    step_toward(&g->w->nav, &x, &y, tx, ty, speed, &pt->dir);
-    pt->x = (int32_t)llround(x);
-    pt->y = (int32_t)llround(y);
-    if (pt->anim != PT_ANIM_WALK) { pt->anim = PT_ANIM_WALK; pt->anim_t = 0.0f; }
-    pt->anim_t += 1.0f;
-    return pt->x != ox || pt->y != oy;
-}
-
-/* One 33 ms tick: handle KO auto-revive countdown, INACTIVE HP regen,
- * explicit TAB orders, auto-engage when active, else follow. */
+/* One 33 ms tick: drives the core companion AI state machine (follow orbit,
+ * auto-aggro/leash, TAB+L leap, TAB+R dash, fetch, bark, hurt, KO/respawn,
+ * and INACTIVE HP regeneration). */
 void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     partner_t *pt = &g->partner;
-    if (g->ps.stats[SF_PS_COMPANION_DOWN] > 0) {
-        g->ps.stats[SF_PS_COMPANION_DOWN]--;
-        if (g->ps.stats[SF_PS_COMPANION_DOWN] == 0) {
-            partner_setup(g);
-            if (pt->active) {
-                pt->hp = pt->st.hp_max;
-                pt->hp_rem = 0;
-                pt->x = px;
-                pt->y = py;
-                pt->anim = PT_ANIM_IDLE;
-                pt->anim_t = 0.0f;
-                pt->target = -1;
-                pt->order = PT_ORD_NONE;
-            }
+    if (!pt->present) return;
+    if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0 && !pt->active) return;
+
+    sf_pt_host host = {
+        .user = g,
+        .nav = &g->w->nav,
+        .caf = &pt->ca.caf,
+        .get_enemy = pt_host_get_enemy,
+        .find_nearest_enemy = pt_host_find_nearest_enemy,
+        .get_drop = pt_host_get_drop,
+    };
+    sf_pt_tick_in in = {
+        .px = px,
+        .py = py,
+        .player_alive = g->php ? (*g->php > 0) : 1,
+        .passive = pt->passive,
+        .has_voice = pt->look.flags[1] != 0,
+        .hp = pt->hp,
+        .hp_max = pt->st.hp_max,
+        .attack_speed = pt->st.attack_speed,
+        .walk_speed = pt->st.walk_speed,
+        .run_speed = pt->st.run_speed,
+        .leap_aoe = pt->st.leap_aoe,
+    };
+    sf_pt_tick_out out;
+    sf_partner_ai_tick(&pt->ai, &host, &in, &g->ps.stats[SF_PS_COMPANION_DOWN], &out);
+
+    if (out.respawned) {
+        partner_setup(g);
+        if (pt->active) {
+            pt->hp = pt->st.hp_max;
+            pt->hp_rem = 0;
+            pt->ai.hp_rem = 0;
+            partner_sync_fields(pt);
         }
         return;
     }
     if (!pt->active) return;
 
-    /* INACTIVE regeneration: hp_max / 1000 per 33 ms tick with integer remainder. */
-    if (pt->passive && pt->hp > 0 && pt->hp < pt->st.hp_max) {
-        int32_t hmax = pt->st.hp_max;
-        pt->hp += hmax / 1000;
-        pt->hp_rem += hmax % 1000;
-        if (pt->hp_rem >= 1000) {
-            pt->hp += 1;
-            pt->hp_rem -= 1000;
-        }
-        if (pt->hp >= hmax) {
-            pt->hp = hmax;
-            pt->hp_rem = 0;
+    if (out.hp_delta > 0 && pt->hp > 0) {
+        pt->hp += out.hp_delta;
+        if (pt->hp >= pt->st.hp_max) {
+            pt->hp = pt->st.hp_max;
+            pt->ai.hp_rem = 0;
         }
     }
-
-    double fdx = (double)px - pt->x, fdy = (double)py - pt->y;
-    if (fdx * fdx + fdy * fdy > 2000.0 * 2000.0) partner_place(g, px, py);
-    enemy_t *tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
-    if (tg && (!tg->active || tg->state == ST_DEAD)) {
-        tg = NULL;
-        pt->target = -1;
-        if (pt->order == PT_ORD_ATTACK) pt->order = PT_ORD_NONE;
+    if (out.sfx_id >= 0 && au) {
+        if (out.sfx_positional)
+            audio_play_sfx_at(au, out.sfx_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
+        else
+            audio_play_sfx(au, out.sfx_id, 0.7f);
     }
-
-    if (pt->anim == PT_ANIM_ATK) {
-        int len = caf_len(&pt->ca.caf, PT_ANIM_ATK, pt->dir);
-        float t0 = pt->anim_t;
-        pt->anim_t += 1.0f;
-        if (caf_blow(&pt->ca.caf, PT_ANIM_ATK, pt->dir, t0, pt->anim_t, len / 2.0f)) {
-            pt->hit_done = 1;
-            double dx = tg ? (double)tg->x - pt->x : 0, dy = tg ? (double)tg->y - pt->y : 0;
-            if (tg && dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH * 2) {
-                int dmg = !tg->has_es ? pt->st.attack
-                        : sf_combat_roll_hit(&g->crng, pt->st.hit, tg->es.evasion)
-                            ? sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack, 0, tg->es.defense, 0)
-                            : 0;
-                g->kill_by_partner = 1;
-                int died = game_strike_dmg(g, tg, dmg, dx, dy, sqrt(dx * dx + dy * dy));
-                g->kill_by_partner = 0;
-                if (dmg && au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.6f, g->px, g->py, tg->x, tg->y, 0);
-                if (died && kills) (*kills)++;
-            }
+    if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
+        drop_t *d = &g->w->drops[out.pickup_drop];
+        if (d->active && game_pickup(g, d) && au)
+            audio_play_sfx(au, 0x37, 0.7f);
+    }
+    if (out.melee_hit) {
+        int hit_idx = -1;
+        if (pt->ai.target >= 0 && pt->ai.target < MAX_ENEMIES) {
+            const enemy_t *cand = &g->w->enemies[pt->ai.target];
+            if (cand->active && cand->state != ST_DEAD &&
+                sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, cand->x, cand->y, cand->rect) <= SF_PT_ATK_REACH)
+                hit_idx = pt->ai.target;
         }
-        if ((int)pt->anim_t >= len) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
-        return;
+        if (hit_idx < 0)
+            hit_idx = pt_host_find_nearest_enemy(g, pt->ai.x, pt->ai.y, SF_PT_ATK_REACH);
+        if (hit_idx >= 0)
+            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au);
     }
-
-    int run = pt->st.walk_speed > 0 ? pt->st.walk_speed / 6 : 20; /* guess: units per tick */
-
-    if (pt->order == PT_ORD_DASH) {
-        double dx = (double)pt->order_x - pt->x, dy = (double)pt->order_y - pt->y;
-        pt->dash_ticks--;
-        if (dx * dx + dy * dy <= 60.0 * 60.0 || pt->dash_ticks <= 0 ||
-            !partner_step(g, pt->order_x, pt->order_y, run * 2)) {
-            pt->order = PT_ORD_NONE;
-            pt->anim = PT_ANIM_IDLE;
-            pt->anim_t = 0.0f;
-        }
-        return;
-    }
-    if (pt->order == PT_ORD_FETCH) {
-        drop_t *d = (pt->order_idx >= 0 && pt->order_idx < MAX_DROPS)
-                        ? &g->w->drops[pt->order_idx] : NULL;
-        if (!d || !d->active || fdx * fdx + fdy * fdy >= 4000.0 * 4000.0) {
-            pt->order = PT_ORD_NONE;
-        } else {
-            double dx = (double)d->x - pt->x, dy = (double)d->y - pt->y;
-            if (dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH) {
-                if (game_pickup(g, d) && au) audio_play_sfx(au, 0x37, 0.7f);
-                pt->order = PT_ORD_NONE;
-                pt->anim = PT_ANIM_IDLE;
-                pt->anim_t = 0.0f;
-            } else if (!partner_step(g, d->x, d->y, run)) {
-                pt->order = PT_ORD_NONE;
-            }
-            return;
-        }
-    }
-    if (pt->order == PT_ORD_MOVE) {
-        double dx = (double)pt->order_x - pt->x, dy = (double)pt->order_y - pt->y;
-        if (dx * dx + dy * dy <= 80.0 * 80.0 ||
-            !partner_step(g, pt->order_x, pt->order_y, run * 3 / 2)) {
-            pt->order = PT_ORD_NONE;
-            pt->anim = PT_ANIM_IDLE;
-            pt->anim_t = 0.0f;
-        }
-        return;
-    }
-
-    if (!tg && !pt->passive) { /* the nearest live enemy close to the player */
-        double best = (double)PARTNER_ENGAGE * PARTNER_ENGAGE;
+    if (out.leap_aoe) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
-            const enemy_t *e = &g->w->enemies[i];
+            enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
-            double dx = (double)e->x - px, dy = (double)e->y - py, d2 = dx * dx + dy * dy;
-            if (d2 < best) { best = d2; pt->target = i; }
+            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
         }
-        tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
     }
-    if (tg) {
-        double dx = (double)tg->x - pt->x, dy = (double)tg->y - pt->y;
-        if (dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH) {
-            pt->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
-            pt->anim = PT_ANIM_ATK;
-            pt->anim_t = 0.0f;
-            pt->hit_done = 0;
-        } else {
-            partner_step(g, tg->x, tg->y, run);
+    if (out.dash_hit) {
+        int hit_any = 0;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
+                hit_any = 1;
+            }
         }
-        return;
+        if (hit_any) sf_partner_ai_dash_hitstop(&pt->ai);
     }
-    if (fdx * fdx + fdy * fdy > (double)PARTNER_FOLLOW * PARTNER_FOLLOW) {
-        partner_step(g, px, py, run);
-        return;
-    }
-    if (pt->anim != PT_ANIM_IDLE) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
-    pt->anim_t += 0.5f;
+    if (pt->ai.state == SF_PT_ST_DASH)
+        pt->dash_ticks = SF_PT_DASH_TICKS - pt->ai.state_ticks;
+    else
+        pt->dash_ticks = 0;
+
+    partner_sync_fields(pt);
 }
 
 /* ---- spell objects (10000 + spell): what each handler spawns and when

@@ -1,0 +1,762 @@
+#include "partner_ai.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "aid.h"
+#include "blit.h"
+#include "missile.h"
+#include "obl.h"
+
+const int32_t SF_PT_RECT[4] = { -80, -80, 79, 79 };
+
+static int caf_chart_len(const sf_caf *caf, int anim, int dir) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return 1;
+    int n = sf_caf_chart_length(&caf->anims[anim].charts[dir]);
+    return n > 0 ? n : 1;
+}
+
+static int caf_has_chart(const sf_caf *caf, int anim, int dir) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return 0;
+    return sf_caf_chart_length(&caf->anims[anim].charts[dir]) > 0;
+}
+
+/* Scans layer 0 cells in (from_frame .. to_frame] for status mask bits. */
+static int caf_scan_flags(const sf_caf *caf, int anim, int dir, int from_frame, int to_frame) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return 0;
+    const sf_caf_chart *ch = &caf->anims[anim].charts[dir];
+    if (ch->nlayers <= 0) return 0;
+    const sf_caf_layer *l = &ch->layers[0];
+    int flags = 0;
+    for (int i = from_frame + 1; i <= to_frame && i < l->ncells; i++) {
+        if (i >= 0) flags |= l->cells[i].status;
+    }
+    return flags;
+}
+
+static int caf_chart_has_event(const sf_caf *caf, int anim, int dir) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return 0;
+    const sf_caf_chart *ch = &caf->anims[anim].charts[dir];
+    if (ch->nlayers <= 0) return 0;
+    const sf_caf_layer *l = &ch->layers[0];
+    for (int i = 0; i < l->ncells; i++) {
+        if (l->cells[i].status & SF_CELL_EVENT) return 1;
+    }
+    return 0;
+}
+
+/* Normalized unit vector (ux, uy) in thousandths without <math.h>. */
+static void unit_vec_1000(int32_t dx, int32_t dy, int32_t *ux, int32_t *uy) {
+    int64_t x = dx, y = dy;
+    while (x > 1000000 || x < -1000000 || y > 1000000 || y < -1000000) {
+        x /= 2;
+        y /= 2;
+    }
+    uint32_t len = sf_isqrt64((uint64_t)(x * x + y * y));
+    if (len == 0) {
+        *ux = 1000;
+        *uy = 0;
+        return;
+    }
+    *ux = (int32_t)(x * 1000 / (int64_t)len);
+    *uy = (int32_t)(y * 1000 / (int64_t)len);
+}
+
+/* Steps toward (tx, ty) by up to `speed` world units using nav walkability
+ * with axis sliding. Returns 1 if arrived, 0 if moved, -1 if blocked. */
+static int step_toward_nav(const sf_nav *nav, int32_t *x, int32_t *y,
+                           int32_t tx, int32_t ty, int32_t speed, int *out_dir) {
+    int64_t dx = (int64_t)tx - *x;
+    int64_t dy = (int64_t)ty - *y;
+    if (dx == 0 && dy == 0) return 1;
+    if (out_dir) *out_dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+
+    int64_t sx = dx, sy = dy;
+    while (sx > 1000000 || sx < -1000000 || sy > 1000000 || sy < -1000000) {
+        sx /= 2;
+        sy /= 2;
+    }
+    uint32_t dist = sf_isqrt64((uint64_t)(sx * sx + sy * sy));
+    if (dist <= 1) return 1;
+
+    int32_t step = speed < 1 ? 1 : speed;
+    if ((uint32_t)step >= dist) {
+        if (!nav || sf_nav_world_walkable(nav, tx, ty)) {
+            *x = tx;
+            *y = ty;
+            return 1;
+        }
+    }
+
+    int32_t nx = *x + (int32_t)(sx * step / (int64_t)dist);
+    int32_t ny = *y + (int32_t)(sy * step / (int64_t)dist);
+    if (!nav || sf_nav_world_walkable(nav, nx, ny)) {
+        *x = nx;
+        *y = ny;
+    } else if (nx != *x && sf_nav_world_walkable(nav, nx, *y)) {
+        *x = nx;
+    } else if (ny != *y && sf_nav_world_walkable(nav, *x, ny)) {
+        *y = ny;
+    } else {
+        return -1;
+    }
+    return (uint32_t)step + 1 >= dist ? 1 : 0;
+}
+
+static void find_walkable_near(const sf_nav *nav, int32_t px, int32_t py,
+                               int32_t pref_dx, int32_t pref_dy,
+                               int32_t *out_x, int32_t *out_y) {
+    static const int32_t OFF[8][2] = {
+        { 150, 150 }, { 200, 0 }, { 0, 200 }, { -200, 0 },
+        { 0, -200 }, { -150, -150 }, { 150, -150 }, { -150, 150 },
+    };
+    if (!nav || sf_nav_world_walkable(nav, px + pref_dx, py + pref_dy)) {
+        *out_x = px + pref_dx;
+        *out_y = py + pref_dy;
+        return;
+    }
+    for (int i = 0; i < 8; i++) {
+        if (sf_nav_world_walkable(nav, px + OFF[i][0], py + OFF[i][1])) {
+            *out_x = px + OFF[i][0];
+            *out_y = py + OFF[i][1];
+            return;
+        }
+    }
+    *out_x = px;
+    *out_y = py;
+}
+
+void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
+    memset(ai, 0, sizeof *ai);
+    ai->x = x;
+    ai->y = y;
+    ai->state = SF_PT_ST_IDLE;
+    ai->anim = SF_PT_ANIM_IDLE;
+    ai->target = -1;
+    ai->fetch_idx = -1;
+    ai->prev_frame = -1;
+}
+
+void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py) {
+    int32_t x = px, y = py;
+    find_walkable_near(nav, px, py, 150, 150, &x, &y);
+    int32_t hp_rem = ai->hp_rem;
+    sf_partner_ai_reset(ai, x, y);
+    ai->hp_rem = hp_rem;
+}
+
+int sf_partner_ai_is_free(const sf_partner_ai *ai) {
+    return ai->state == SF_PT_ST_IDLE && ai->order == SF_PT_ORD_NONE && ai->target < 0;
+}
+
+int sf_partner_ai_order_leap(sf_partner_ai *ai, int enemy_idx, int32_t tx, int32_t ty,
+                             const sf_nav *nav) {
+    if (ai->order_cd > 0) return 0;
+    if (ai->state == SF_PT_ST_LEAP || ai->state == SF_PT_ST_DASH ||
+        ai->state == SF_PT_ST_EXPLOSION || ai->state == SF_PT_ST_DIE)
+        return 0;
+    if (nav && !sf_nav_world_walkable(nav, tx, ty)) return 0;
+    ai->order = SF_PT_ORD_LEAP;
+    ai->target = enemy_idx;
+    ai->fetch_idx = -1;
+    ai->order_x = tx;
+    ai->order_y = ty;
+    return 1;
+}
+
+int sf_partner_ai_order_fetch(sf_partner_ai *ai, int drop_idx, int32_t dx, int32_t dy) {
+    if (drop_idx < 0) return 0;
+    if (ai->state == SF_PT_ST_DIE) return 0;
+    ai->order = SF_PT_ORD_FETCH;
+    ai->fetch_idx = drop_idx;
+    ai->target = -1;
+    ai->order_x = dx;
+    ai->order_y = dy;
+    return 1;
+}
+
+int sf_partner_ai_order_dash(sf_partner_ai *ai, int32_t px, int32_t py, int32_t tx, int32_t ty) {
+    if (ai->order_cd > 0 || ai->state == SF_PT_ST_DASH || ai->state == SF_PT_ST_DIE) return 0;
+    int32_t gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, px, py, SF_PT_RECT);
+    if (gap >= SF_PT_FOLLOW_NEAR) return 0;
+    ai->order = SF_PT_ORD_DASH;
+    ai->target = -1;
+    ai->fetch_idx = -1;
+    ai->order_x = tx;
+    ai->order_y = ty;
+    return 1;
+}
+
+void sf_partner_ai_set_passive(sf_partner_ai *ai, int passive) {
+    if (passive) {
+        ai->order = SF_PT_ORD_NONE;
+        ai->target = -1;
+        ai->fetch_idx = -1;
+        if (!ai->busy) ai->pending_state = SF_PT_ST_IDLE;
+    }
+}
+
+void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk_x, int32_t atk_y) {
+    if (ai->state == SF_PT_ST_DIE || ai->state == SF_PT_ST_LEAP ||
+        ai->state == SF_PT_ST_DASH || ai->state == SF_PT_ST_EXPLOSION ||
+        ai->state == SF_PT_ST_RESPAWN)
+        return;
+    ai->state = SF_PT_ST_HURT;
+    ai->pending_state = 0;
+    ai->busy = 1;
+    ai->state_ticks = 0;
+    ai->prev_frame = -1;
+    ai->hurt_ticks = ticks > 0 ? ticks : 1;
+    ai->no_knockback = !knockback;
+    unit_vec_1000(ai->x - atk_x, ai->y - atk_y, &ai->knock_dx, &ai->knock_dy);
+    if (!knockback) ai->facing = sf_world_dir8(atk_x - ai->x, atk_y - ai->y);
+    ai->anim = SF_PT_ANIM_HURT;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = 0.0f;
+}
+
+void sf_partner_ai_ko(sf_partner_ai *ai) {
+    ai->state = SF_PT_ST_DIE;
+    ai->pending_state = 0;
+    ai->busy = 1;
+    ai->order = SF_PT_ORD_NONE;
+    ai->target = -1;
+    ai->fetch_idx = -1;
+    ai->state_ticks = 0;
+    ai->prev_frame = -1;
+    ai->anim = SF_PT_ANIM_DIE;
+    ai->draw_dir = SF_CAF_CHARTS - 1;
+    ai->anim_t = 0.0f;
+}
+
+void sf_partner_ai_dash_hitstop(sf_partner_ai *ai) {
+    if (ai->state == SF_PT_ST_DASH) ai->hitstop = SF_PT_DASH_HITSTOP;
+}
+
+/* ---- Order handlers (run when busy == 0) ---- */
+
+static void order_idle_follow(sf_partner_ai *ai, const sf_pt_host *host,
+                              const sf_pt_tick_in *in, int32_t player_gap) {
+    if (!in->passive && player_gap < SF_PT_AGGRO_RANGE && host->find_nearest_enemy) {
+        int e = host->find_nearest_enemy(host->user, ai->x, ai->y, SF_PT_AGGRO_RANGE);
+        if (e >= 0) {
+            ai->order = SF_PT_ORD_COMBAT;
+            ai->target = e;
+            ai->pending_state = SF_PT_ST_IDLE;
+            return;
+        }
+    }
+
+    if (player_gap >= SF_PT_TELEPORT_DIST) {
+        find_walkable_near(host->nav, in->px, in->py, 200, 200, &ai->x, &ai->y);
+        ai->pending_state = SF_PT_ST_IDLE;
+        return;
+    }
+
+    if (player_gap < SF_PT_FOLLOW_RUN) {
+        if (player_gap < SF_PT_FOLLOW_NEAR) {
+            if (ai->state != SF_PT_ST_IDLE) ai->pending_state = SF_PT_ST_IDLE;
+            ai->follow_delay = SF_PT_FOLLOW_DELAY;
+            return;
+        }
+        if (ai->follow_delay > 0) {
+            ai->follow_delay--;
+            return;
+        }
+        if (ai->state != SF_PT_ST_WALK && ai->state != SF_PT_ST_RUN) {
+            ai->pending_state = SF_PT_ST_WALK;
+        }
+    } else if (ai->state != SF_PT_ST_RUN) {
+        ai->pending_state = SF_PT_ST_RUN;
+    }
+}
+
+static void order_fetch(sf_partner_ai *ai, const sf_pt_host *host,
+                        int32_t player_gap, sf_pt_tick_out *out) {
+    sf_pt_target_info drop;
+    if (player_gap >= SF_PT_TELEPORT_DIST || ai->fetch_idx < 0 || !host->get_drop ||
+        !host->get_drop(host->user, ai->fetch_idx, &drop) || !drop.alive) {
+        ai->order = SF_PT_ORD_NONE;
+        ai->fetch_idx = -1;
+        ai->pending_state = SF_PT_ST_IDLE;
+        return;
+    }
+    int32_t gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, drop.x, drop.y, drop.rect);
+    if (gap > SF_PT_REACH) {
+        ai->order_x = drop.x;
+        ai->order_y = drop.y;
+        if (ai->state != SF_PT_ST_RUN) ai->pending_state = SF_PT_ST_RUN;
+        return;
+    }
+    out->pickup_drop = ai->fetch_idx;
+    ai->order = SF_PT_ORD_NONE;
+    ai->fetch_idx = -1;
+    ai->pending_state = SF_PT_ST_IDLE;
+}
+
+static void order_combat(sf_partner_ai *ai, const sf_pt_host *host,
+                         const sf_pt_tick_in *in, int32_t player_gap) {
+    if (in->passive || player_gap >= SF_PT_COMBAT_LEASH) {
+        ai->order = SF_PT_ORD_NONE;
+        ai->target = -1;
+        ai->pending_state = SF_PT_ST_IDLE;
+        return;
+    }
+    int e = host->find_nearest_enemy
+            ? host->find_nearest_enemy(host->user, ai->x, ai->y, SF_PT_AGGRO_RANGE)
+            : -1;
+    ai->target = e;
+    if (e < 0) {
+        ai->order = SF_PT_ORD_NONE;
+        ai->pending_state = SF_PT_ST_IDLE;
+        return;
+    }
+    sf_pt_target_info tg;
+    if (!host->get_enemy || !host->get_enemy(host->user, e, &tg) || !tg.alive) {
+        ai->order = SF_PT_ORD_NONE;
+        ai->target = -1;
+        ai->pending_state = SF_PT_ST_IDLE;
+        return;
+    }
+    int32_t gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, tg.x, tg.y, tg.rect);
+    if (gap <= SF_PT_REACH) {
+        ai->facing = sf_world_dir8(tg.x - ai->x, tg.y - ai->y);
+        ai->pending_state = SF_PT_ST_ATTACK;
+        return;
+    }
+    ai->order_x = tg.x;
+    ai->order_y = tg.y;
+    if (gap > SF_PT_REACH - 50 && ai->state != SF_PT_ST_RUN) {
+        ai->pending_state = SF_PT_ST_RUN;
+    }
+}
+
+/* ---- State execution ---- */
+
+static void exec_attack(sf_partner_ai *ai, const sf_pt_host *host,
+                        const sf_pt_tick_in *in, sf_pt_tick_out *out) {
+    if (ai->state != SF_PT_ST_ATTACK) {
+        ai->state = SF_PT_ST_ATTACK;
+        ai->busy = 1;
+        ai->state_ticks = 0;
+        ai->prev_frame = -1;
+        ai->atk_accum = 0.0f;
+    } else {
+        float rate = in->attack_speed > 0 ? (float)in->attack_speed / 128.0f : 1.0f;
+        if (rate < 0.25f) rate = 0.25f;
+        ai->atk_accum += rate;
+        ai->state_ticks++;
+    }
+
+    int len = caf_chart_len(host->caf, SF_PT_ANIM_ATK, ai->facing);
+    int cur = (int)ai->atk_accum;
+    if (cur < len && cur != ai->prev_frame) {
+        int flags = caf_scan_flags(host->caf, SF_PT_ANIM_ATK, ai->facing, ai->prev_frame, cur);
+        if ((flags & 0x400) && in->has_voice) {
+            out->sfx_id = 0x5f;
+            out->sfx_positional = 1;
+        }
+        int blow = (flags & SF_CELL_EVENT) != 0;
+        if (!blow && !caf_chart_has_event(host->caf, SF_PT_ANIM_ATK, ai->facing) &&
+            ai->prev_frame < len / 2 && cur >= len / 2)
+            blow = 1;
+        if (blow) {
+            out->melee_hit = 1;
+            out->sfx_id = 0x2c;
+            out->sfx_positional = 1;
+        }
+    }
+
+    ai->anim = SF_PT_ANIM_ATK;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = (float)(cur >= len ? len - 1 : cur);
+    ai->prev_frame = cur;
+
+    if (cur >= len - 1) {
+        ai->busy = 0;
+        ai->state = SF_PT_ST_IDLE;
+    }
+}
+
+static void exec_idle(sf_partner_ai *ai, const sf_pt_host *host,
+                      const sf_pt_tick_in *in, sf_pt_tick_out *out) {
+    if (ai->state != SF_PT_ST_IDLE) {
+        ai->state = SF_PT_ST_IDLE;
+        ai->state_ticks = 0;
+        ai->anim_t = 0.0f;
+    }
+    int anim = SF_PT_ANIM_IDLE;
+    if (ai->idle_ticks >= SF_PT_BARK_TICKS) {
+        if (!in->has_voice || !caf_has_chart(host->caf, SF_PT_ANIM_BARK, ai->facing)) {
+            ai->idle_ticks = 0;
+        } else {
+            if (ai->idle_ticks == SF_PT_BARK_TICKS) {
+                out->sfx_id = 0x58;
+                out->sfx_positional = 1;
+            }
+            anim = SF_PT_ANIM_BARK;
+            if (ai->idle_ticks >= SF_PT_BARK_END) ai->idle_ticks = 0;
+        }
+    }
+    ai->anim = anim;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = (float)ai->state_ticks;
+    ai->state_ticks++;
+}
+
+static void exec_move(sf_partner_ai *ai, const sf_pt_host *host,
+                      const sf_pt_tick_in *in, int target_state) {
+    if (ai->state != target_state) {
+        ai->state = target_state;
+        ai->state_ticks = 0;
+        ai->anim_t = 0.0f;
+    }
+
+    int32_t tx = in->px, ty = in->py;
+    int32_t stop_gap = SF_PT_ATK_REACH;
+    int32_t trg_rect[4] = { SF_PT_RECT[0], SF_PT_RECT[1], SF_PT_RECT[2], SF_PT_RECT[3] };
+    int valid = 1;
+
+    if (ai->order == SF_PT_ORD_COMBAT) {
+        sf_pt_target_info tg;
+        if (ai->target >= 0 && host->get_enemy && host->get_enemy(host->user, ai->target, &tg) && tg.alive) {
+            tx = tg.x;
+            ty = tg.y;
+            memcpy(trg_rect, tg.rect, sizeof trg_rect);
+            stop_gap = SF_PT_REACH;
+        } else {
+            valid = 0;
+        }
+    } else if (ai->order == SF_PT_ORD_FETCH) {
+        sf_pt_target_info drop;
+        if (ai->fetch_idx >= 0 && host->get_drop && host->get_drop(host->user, ai->fetch_idx, &drop) && drop.alive) {
+            tx = drop.x;
+            ty = drop.y;
+            memcpy(trg_rect, drop.rect, sizeof trg_rect);
+            stop_gap = SF_PT_REACH;
+        } else {
+            valid = 0;
+        }
+    }
+
+    int32_t raw_spd = target_state == SF_PT_ST_RUN ? in->run_speed : in->walk_speed;
+    int32_t spd = raw_spd > 0 ? raw_spd / 5 : (target_state == SF_PT_ST_RUN ? 45 : 25);
+    if (spd < 1) spd = 1;
+
+    int keep = 0;
+    if (valid) {
+        int32_t gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, tx, ty, trg_rect);
+        if (gap > stop_gap) {
+            int rc = step_toward_nav(host->nav, &ai->x, &ai->y, tx, ty, spd, &ai->facing);
+            keep = rc == 0;
+        }
+    }
+
+    ai->anim = target_state == SF_PT_ST_RUN ? SF_PT_ANIM_RUN : SF_PT_ANIM_WALK;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = (float)ai->state_ticks;
+    ai->state_ticks++;
+
+    if (!keep) ai->state = SF_PT_ST_IDLE;
+}
+
+static void exec_hurt(sf_partner_ai *ai, const sf_pt_host *host) {
+    int len = caf_chart_len(host->caf, SF_PT_ANIM_HURT, ai->facing);
+    int dur = ai->hurt_ticks > 0 ? ai->hurt_ticks : 1;
+    int frame = (ai->state_ticks * len) / dur;
+    if (ai->state_ticks == dur - 1) frame = len - 1;
+
+    if (!ai->no_knockback && ai->hitstop == 0) {
+        int32_t push = ((dur - ai->state_ticks) * 12) / dur;
+        if (push > 0) {
+            int32_t nx = ai->x + ai->knock_dx * push / 1000;
+            int32_t ny = ai->y + ai->knock_dy * push / 1000;
+            if (!host->nav || sf_nav_world_walkable(host->nav, nx, ny)) {
+                ai->x = nx;
+                ai->y = ny;
+            }
+        }
+    }
+
+    ai->anim = SF_PT_ANIM_HURT;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = (float)frame;
+
+    if (ai->state_ticks >= dur - 1) {
+        ai->busy = 0;
+        ai->state = SF_PT_ST_IDLE;
+    }
+    ai->state_ticks++;
+    if (ai->hitstop > 0) ai->hitstop--;
+}
+
+static void exec_leap(sf_partner_ai *ai, const sf_pt_host *host,
+                      const sf_pt_tick_in *in, int target_state, sf_pt_tick_out *out) {
+    if (ai->state != target_state) {
+        ai->state = target_state;
+        ai->busy = 1;
+        ai->state_ticks = 0;
+        ai->prev_frame = -1;
+    }
+
+    int out_len = caf_chart_len(host->caf, SF_PT_ANIM_LEAP_OUT, 8);
+    int in_len = caf_chart_len(host->caf, SF_PT_ANIM_LEAP_IN, 8);
+
+    if (ai->state_ticks == out_len) {
+        out->sfx_id = 0x2d;
+        out->sfx_positional = 1;
+        int32_t lx = ai->order_x, ly = ai->order_y;
+        sf_pt_target_info tg;
+        if (ai->target >= 0 && host->get_enemy && host->get_enemy(host->user, ai->target, &tg) &&
+            tg.alive && (!host->nav || sf_nav_world_walkable(host->nav, tg.x, tg.y))) {
+            lx = tg.x;
+            ly = tg.y;
+        }
+        if (!host->nav || sf_nav_world_walkable(host->nav, lx, ly)) {
+            ai->x = lx;
+            ai->y = ly;
+        }
+    }
+
+    if (ai->state_ticks < out_len) {
+        ai->anim = SF_PT_ANIM_LEAP_OUT;
+        ai->anim_t = (float)ai->state_ticks;
+    } else {
+        int f = ai->state_ticks - out_len;
+        ai->anim = SF_PT_ANIM_LEAP_IN;
+        ai->anim_t = (float)(f < in_len ? f : in_len - 1);
+        int flags = caf_scan_flags(host->caf, SF_PT_ANIM_LEAP_IN, 8, f - 1, f);
+        int blow = (flags & SF_CELL_EVENT) != 0;
+        if (!blow && !caf_chart_has_event(host->caf, SF_PT_ANIM_LEAP_IN, 8) && f == in_len / 2)
+            blow = 1;
+        if (blow) {
+            if (target_state == SF_PT_ST_LEAP) {
+                int32_t box = in->leap_aoe > 0 ? in->leap_aoe : 600;
+                out->leap_aoe = 1;
+                out->leap_half = box / 2;
+            }
+            out->sfx_id = 0x2e;
+            out->sfx_positional = 1;
+        }
+    }
+    ai->draw_dir = SF_CAF_CHARTS - 1;
+
+    if (ai->state_ticks >= out_len + in_len - 1) {
+        ai->busy = 0;
+        ai->state = SF_PT_ST_IDLE;
+    }
+    ai->state_ticks++;
+}
+
+static void exec_respawn(sf_partner_ai *ai, const sf_pt_host *host) {
+    if (ai->state != SF_PT_ST_RESPAWN) {
+        ai->state = SF_PT_ST_RESPAWN;
+        ai->busy = 1;
+        ai->state_ticks = 0;
+    }
+    int len = caf_chart_len(host->caf, SF_PT_ANIM_LEAP_IN, 8);
+    ai->anim = SF_PT_ANIM_LEAP_IN;
+    ai->draw_dir = SF_CAF_CHARTS - 1;
+    ai->anim_t = (float)(ai->state_ticks < len ? ai->state_ticks : len - 1);
+
+    if (ai->state_ticks >= len - 1) {
+        ai->busy = 0;
+        ai->state = SF_PT_ST_IDLE;
+        ai->order = SF_PT_ORD_NONE;
+    }
+    ai->state_ticks++;
+}
+
+static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
+                      const sf_pt_tick_in *in, sf_pt_tick_out *out) {
+    if (ai->state != SF_PT_ST_DASH) {
+        ai->state = SF_PT_ST_DASH;
+        ai->busy = 1;
+        ai->state_ticks = 0;
+        ai->dash_speed = SF_PT_DASH_SPEED0;
+        ai->dash_frame = 0;
+        ai->hitstop = 0;
+        ai->facing = sf_world_dir8(ai->order_x - ai->x, ai->order_y - ai->y);
+        unit_vec_1000(ai->order_x - ai->x, ai->order_y - ai->y, &ai->dash_dx, &ai->dash_dy);
+        if (in->has_voice && ai->state_ticks == 0) {
+            out->sfx_id = 0x5f;
+            out->sfx_positional = 1;
+        }
+    }
+
+    int frame_step = 0;
+    if (ai->hitstop == 0) {
+        if (ai->state_ticks < SF_PT_DASH_WINDUP) {
+            frame_step = ai->state_ticks / 3 + 1;
+        } else {
+            int32_t tx = ai->x + ai->dash_dx * ai->dash_speed / 1000;
+            int32_t ty = ai->y + ai->dash_dy * ai->dash_speed / 1000;
+            step_toward_nav(host->nav, &ai->x, &ai->y, tx, ty, ai->dash_speed, NULL);
+            ai->dash_speed += SF_PT_DASH_ACCEL;
+            frame_step = 5;
+
+            if ((ai->state_ticks & 3) == 0) {
+                out->dash_hit = 1;
+                out->dash_half = SF_PT_DASH_HALF;
+            }
+        }
+    }
+
+    ai->anim = SF_PT_ANIM_RUN;
+    ai->draw_dir = ai->facing;
+    ai->anim_t = (float)ai->dash_frame;
+
+    if (ai->state_ticks >= SF_PT_DASH_TICKS - 1) {
+        ai->busy = 0;
+        ai->state = SF_PT_ST_IDLE;
+    }
+    if (ai->hitstop > 0) {
+        ai->hitstop--;
+    } else {
+        ai->state_ticks++;
+        ai->dash_frame += frame_step;
+    }
+}
+
+static void exec_die(sf_partner_ai *ai, const sf_pt_host *host) {
+    if (ai->state != SF_PT_ST_DIE) {
+        ai->state = SF_PT_ST_DIE;
+        ai->busy = 1;
+        ai->state_ticks = 0;
+        ai->hitstop = 0;
+    }
+    int len = caf_chart_len(host->caf, SF_PT_ANIM_DIE, 8);
+    ai->anim = SF_PT_ANIM_DIE;
+    ai->draw_dir = SF_CAF_CHARTS - 1;
+    ai->anim_t = (float)(ai->state_ticks < len - 1 ? ai->state_ticks : len - 1);
+    ai->state_ticks++;
+}
+
+static void dispatch_state(sf_partner_ai *ai, const sf_pt_host *host,
+                           const sf_pt_tick_in *in, int st, sf_pt_tick_out *out) {
+    switch (st) {
+    case SF_PT_ST_ATTACK:    exec_attack(ai, host, in, out); break;
+    case SF_PT_ST_IDLE:      exec_idle(ai, host, in, out); break;
+    case SF_PT_ST_WALK:      exec_move(ai, host, in, SF_PT_ST_WALK); break;
+    case SF_PT_ST_RUN:       exec_move(ai, host, in, SF_PT_ST_RUN); break;
+    case SF_PT_ST_HURT:      exec_hurt(ai, host); break;
+    case SF_PT_ST_DIE:       exec_die(ai, host); break;
+    case SF_PT_ST_LEAP:      exec_leap(ai, host, in, SF_PT_ST_LEAP, out); break;
+    case SF_PT_ST_RESPAWN:   exec_respawn(ai, host); break;
+    case SF_PT_ST_DASH:      exec_dash(ai, host, in, out); break;
+    case SF_PT_ST_EXPLOSION: exec_leap(ai, host, in, SF_PT_ST_EXPLOSION, out); break;
+    default:                 exec_idle(ai, host, in, out); break;
+    }
+}
+
+void sf_partner_ai_tick(sf_partner_ai *ai, const sf_pt_host *host,
+                        const sf_pt_tick_in *in, int32_t *down_ticks,
+                        sf_pt_tick_out *out) {
+    memset(out, 0, sizeof *out);
+    out->pickup_drop = -1;
+    out->sfx_id = -1;
+
+    if (!in->player_alive) {
+        if (ai->order_cd > 0) ai->order_cd--;
+        return;
+    }
+
+    if (down_ticks && *down_ticks > 0) {
+        (*down_ticks)--;
+        if (*down_ticks == 0) {
+            ai->x = in->px;
+            ai->y = in->py;
+            ai->order = SF_PT_ORD_COMBAT;
+            ai->target = -1;
+            ai->fetch_idx = -1;
+            ai->state = SF_PT_ST_RESPAWN;
+            ai->pending_state = 0;
+            ai->busy = 1;
+            ai->state_ticks = 0;
+            ai->anim = SF_PT_ANIM_LEAP_IN;
+            ai->draw_dir = SF_CAF_CHARTS - 1;
+            ai->anim_t = 0.0f;
+            out->respawned = 1;
+        }
+        if (ai->order_cd > 0) ai->order_cd--;
+        return;
+    }
+
+    if (in->hp <= 0) {
+        if (ai->state != SF_PT_ST_DIE) {
+            sf_partner_ai_ko(ai);
+            out->ko_started = 1;
+        }
+    } else if (!ai->busy) {
+        if (in->passive && in->hp < in->hp_max) {
+            int32_t hmax = in->hp_max;
+            int32_t gain = hmax / 1000;
+            ai->hp_rem += hmax % 1000;
+            if (ai->hp_rem >= 1000) {
+                gain += 1;
+                ai->hp_rem -= 1000;
+            }
+            if (in->hp + gain >= hmax) {
+                gain = hmax - in->hp;
+                ai->hp_rem = 0;
+            }
+            out->hp_delta = gain;
+        }
+
+        int32_t player_gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, in->px, in->py, SF_PT_RECT);
+        switch (ai->order) {
+        case SF_PT_ORD_NONE:
+            order_idle_follow(ai, host, in, player_gap);
+            break;
+        case SF_PT_ORD_FETCH:
+            order_fetch(ai, host, player_gap, out);
+            break;
+        case SF_PT_ORD_COMBAT:
+            order_combat(ai, host, in, player_gap);
+            break;
+        case SF_PT_ORD_LEAP:
+            ai->pending_state = SF_PT_ST_LEAP;
+            ai->order = SF_PT_ORD_NONE;
+            ai->order_cd = SF_PT_ORDER_CD;
+            break;
+        case SF_PT_ORD_DASH:
+            ai->pending_state = SF_PT_ST_DASH;
+            ai->order = SF_PT_ORD_NONE;
+            ai->order_cd = SF_PT_ORDER_CD;
+            break;
+        case SF_PT_ORD_EXPLOSION:
+            ai->pending_state = SF_PT_ST_EXPLOSION;
+            ai->order = SF_PT_ORD_NONE;
+            ai->order_cd = SF_PT_ORDER_CD;
+            break;
+        default:
+            ai->order = SF_PT_ORD_NONE;
+            break;
+        }
+    }
+
+    if (ai->state == SF_PT_ST_IDLE) ai->idle_ticks++;
+    else ai->idle_ticks = 0;
+
+    int run_st = ai->state;
+    if (!ai->busy && ai->pending_state != 0) {
+        run_st = ai->pending_state;
+        ai->pending_state = 0;
+        ai->state = 0;
+    }
+    dispatch_state(ai, host, in, run_st, out);
+
+    if (ai->order_cd > 0) ai->order_cd--;
+}
+
+int sf_partner_calc_damage(sf_rng *rng, int32_t attack, int comp_elem,
+                           int32_t enemy_defense, int enemy_elem) {
+    int mult = 10;
+    if (comp_elem >= 0 && comp_elem <= 5 && enemy_elem >= 0 && enemy_elem <= 5) {
+        if (comp_elem == sf_combat_opposing(enemy_elem)) mult = 10 + sf_rng_next(rng) % 4;
+        else if (comp_elem == enemy_elem) mult = 7 + sf_rng_next(rng) % 4;
+    }
+    int roll = 9 + sf_rng_next(rng) % 3;
+    int dmg = (int)((int64_t)attack * roll * mult / 100 - enemy_defense);
+    return dmg < 1 ? 1 : dmg;
+}

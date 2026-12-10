@@ -28,14 +28,20 @@ int sf_partner_stats_get(const sf_tbd *tbd, int kind, int level, sf_partner_stat
     }
     out->attack_speed = out->raw[0];
     out->walk_speed = out->raw[1];
+    out->run_speed = out->raw[2];
     out->hp_max = out->raw[3];
     out->attack = out->raw[5];
-    out->defense = out->raw[6];  /* rows 3, 5..12 land in the same slots as the */
-    out->hit = out->raw[7];      /* nine equipment bonuses the engine adds next */
+    out->hit = out->raw[6];
+    out->defense = out->raw[7];
     out->evasion = out->raw[8];
     out->m_attack = out->raw[9];
-    out->m_hit = out->raw[10];
-    out->m_defense = out->raw[11];
+    out->m_defense = out->raw[10];
+    out->m_hit = out->raw[11];
     out->m_evasion = out->raw[12];
+    out->element = out->raw[13];
+    out->leap_stagger_chance = out->raw[14];
+    out->leap_stagger_time = out->raw[15];
+    out->leap_knockback = out->raw[16];
+    out->leap_aoe = out->raw[17];
     return 0;
 }

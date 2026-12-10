@@ -31,6 +31,7 @@ add_library(sfcore STATIC
   src/core/missile.c
   src/core/spell.c
   src/core/partner.c
+  src/core/partner_ai.c
   src/core/card.c
   src/core/sfcfg.c
   src/core/msk.c

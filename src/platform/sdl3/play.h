@@ -22,6 +22,7 @@
 #include "missile.h"
 #include "spell.h"
 #include "partner.h"
+#include "partner_ai.h"
 #include "card.h"
 #include "msk.h"
 #include "aid.h"
@@ -477,6 +478,7 @@ typedef struct {
     int order_idx;        /* drop index for PT_ORD_FETCH */
     int32_t order_x, order_y; /* target world point for PT_ORD_MOVE / PT_ORD_DASH */
     int dash_ticks;       /* remaining ticks for PT_ORD_DASH */
+    sf_partner_ai ai;     /* core companion AI state machine */
 } partner_t;
 
 /* Transport's portal (0x420020): one end in the field where it was cast,
