@@ -329,9 +329,10 @@ obj[nobjs]:
     i32 pattern_id, anim_id
     i32 floor                  1 = floor layer: queued before every other object and character
     i32 height
-    i32 partner_use            the partner is sent to operate it (purpose: guess)
-    i32 linked_enemy           clicking it targets enemy 14000000 + this, -1 = none
-                               (destructible scenery backed by an invisible enemy)
+    i32 partner_use            the engine's +0xe8: 1 = the companion may operate it (a lever): TAB + click
+                               sends it there, see "Destructible scenery and levers"
+    i32 linked_enemy           the engine's +0xec: clicking or striking it means enemy 14000000 + this,
+                               -1 = none (the scenery stands in for an invisible "Enemy Hole")
     i32 status_bits            extra screen-object bits (16 = another blend mode, guess)
     i32 opacity                initial SETCHARTRANS value, 0..1000
     i32 unused                 0
@@ -1308,7 +1309,7 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
 **Remaining guesses / differences in OpenSF:**
 - `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
 - Shots and spells aimed specifically at the companion do not damage it (only melee enemy blows and passive regen alter companion HP).
-- Breakable scenario objects (`+0xe8 = 1`) are not modelled, so TAB + L-click targets enemies, items, ground, or companion status.
+- Destructible scenery (the "Enemy Hole", `+0xec`) and levers (`+0xe8`) are modelled; see "Destructible scenery and levers" below. (`+0xe8` is not a "breakable" flag: it marks levers.)
 
 ### Orders (TAB + click; confirmed unless noted)
 
@@ -1320,9 +1321,93 @@ Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R
   - ITEM on the ground (kind 3): order `1` (Fetch, `0x4624e0`), runs to the item (`run_speed / 5`) and picks it up within gap `150`, aborting if player gap ≥ `4000`.
   - COMPANION (kind 5): if player is within reach (`300`) and companion is in `state 2` (idle, no order, no target), opens its `TALKPARTNERSTATUS` sheet (`0x4507a0`).
   - PEOPLE (kind 1): nothing.
+  - Scenery with `+0xec` is picked as the enemy behind it, so it is an ENEMY order (leap at the hole). Scenery with `+0xec = -1` and `+0xe8 = 1` (a lever): order `3` (Leap) to the object's position, and the landing operates it (`0x448b50`; "Destructible scenery and levers").
 - TAB + R-click:
   - Order `5` (Dash, `state 9`) toward clicked world target if player-to-partner gap `< 160` and `order_cd == 0`: runs `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
 - Orders `3`, `5`, and `6` cannot be issued while `order_cd > 0` (`45` ticks) or while already executing `state 7`, `9`, or `10`.
+
+## Destructible scenery and levers (`+0xec`, `+0xe8`) — confirmed unless noted
+
+Sources: ShadowFlare.exe `0x40ee70` (name tag), `0x416bb0` (Check Targets),
+`0x448b50` (TAB + L), `0x449240` / `0x449a40` (the click on an object, left and
+right), `0x460420` and `0x460a00` (the companion's Leap landing), `0x461c40`
+(its Explosion), `0x467590` (copies the Mct object entry), `0x467780` /
+`0x467790` (getters); `Scenario.Mct` and `Scenario.Scs` of the shipped game.
+
+**What the two fields are.** Both belong to the scenery's `Scenario.Mct` entry
+(the engine copies them verbatim at `+0xe8` and `+0xec` with the opacity and
+blend words, in file order: `tail[1]`, `tail[2]`). Neither is "breakable" and
+neither is a hit-point count: the entry has no hit points, and none of the code paths above reads any from scenery.
+
+- `+0xec` (`linked_enemy`, `-1` = none): the scenery **stands in for an enemy**.
+  Everywhere the engine looks an object up from a pick or a hit box, a kind-0
+  (OBJ.) object with `+0xec != -1` is replaced by the object numbered
+  `14000000 + value` (an enemy's number, as in scripts' `[ENEMYDEAD 14030000]`)
+  before anything else is decided: the click (`0x449240`, `0x449a40`,
+  `0x448b50`), the name tag with its HP fill (`0x40ee70`: the enemy's name and
+  HP are shown), the companion's Leap landing (`0x460420`, `0x460a00`) and
+  Explosion (`0x461c40`), and the pick box colour (`0x416bb0`: red). If that
+  enemy is not found the scenery stays what it was.
+- `+0xe8` (`partner_use`): 1 marks a **lever the companion may operate**. It
+  only matters when `+0xec == -1`.
+
+**The enemy behind it.** In every scenario that uses `+0xec` (00010003,
+00010005, 01000002, 01020001, 01030000/1, 01050000/1: 24 holes in all; the
+values 30000, 30100, ... are ids of the same file's enemies) the target is an
+"Enemy Hole": an enemy entry with `char_id = -1` (no `Character/ENEMY` folder,
+so nothing to draw), `show = 0`, `mean = 1`, a body box about
+`(-225, -286)..(245, 354)` around its position, and a normal stat block: HP
+600 (Dusty Ruins) up to 3000 (01050000/1), defense 50..120, element 0, rank 1,
+experience 50, a drop table (20 in 00010003) and gold 100%. Its `Control.aid`
+list (`敵の巣`) has one action: wait. So it never moves or attacks; it is hit
+like any enemy: the player's blows, missiles and spells (kind-2 objects with
+HP above 0 in the hit boxes, `0x45e1e0`) and the companion's blows.
+
+**What happens when it breaks.** Nothing is special in the engine: it is an
+enemy death. Experience, drops and gold come from its stat block as for any
+enemy, and the script's `[ENEMYDEAD 14030000]` block does the rest: plays the
+sound, `SETINACTIVE`s the pieces of scenery (the intact hole `30000..30004`,
+`30006..30010`) and shows the rubble (`30011..30014`) through net flags. The
+`[EXECFUNCTION]` block keeps a goblin spawner running while `ELIV30000 = 1`
+(`CHECKENEMYDEAD`, `RESSURECT`) and stops when it dies. No collision change
+is made by the engine; whatever `EXST` the scripts flip applies.
+
+**The lever.** A TAB + L-click on a kind-0 object with `+0xec == -1` and
+`+0xe8 == 1` sets the companion's order 3 (Leap) with the object's id and
+position (`0x448b50`; not while it is in state 7, 9 or 10, and only if the
+path test `0x4145b0` passes). On the Leap's landing (`0x460420`, `0x460a00`)
+every such object inside the landing box is operated: the engine runs its
+[CHECK] block (`0x4308c0`, the same call the player's click makes) as the
+player who owns the companion. The operation needs the owner's flag
+`+0x2d0` bit 0 (the local player; always true in one-player games). The
+shipped levers (model 3, ids 40000, 40002, ...: the pairs that flip with
+`[CHECKNET]`) all have `+0xe8 = 1` and `+0xec = -1`.
+
+**OpenSF** (`src/core/mct.c`: `sf_mct_enemy_find`, `sf_mct_obj_enemy`;
+`play_world.c`: `world_place_hole`; `play_ui.c`: `find_hover`):
+- bodiless enemies (`char_id < 0`) are always placed (in the last slots of
+  the 32), never drawn or ticked, take blows through their body box (the
+  distance of a blow is measured to the box's edge: guess, the engine's own
+  rule for the player's melee box was not traced) and never stagger (they have
+  no chart);
+- scenery with `+0xec` is picked as that enemy: click (player attack, walk up
+  to it), name tag, right-click spells, TAB orders, red Check Targets box;
+- the companion's Leap landing also operates levers in reach.
+
+Guesses and not done:
+- The player's blow reach (260 from the feet, 160 for the companion) is
+  OpenSF's, not the engine's judgement-box test, so a hole may be hit from a
+  slightly different place than in the game.
+- Saving: the hole's death is not stored by OpenSF (nor, as far as the format
+  shows, for any enemy): the net flags the script sets (the rubble and the
+  hidden pieces) are saved with the other flags. What the original does on
+  load for a hole whose flags say "destroyed" was not studied.
+- `mean` / `show` of the Enemy Hole entry themselves are not modelled for
+  enemies (the companion's auto-engage test in the engine looks for the
+  screen-object `100000000 + id` (SHOW) or `300000000 + id` (MEAN) of the
+  enemy, `0x4541c0`; a hole has MEAN, so it is a target).
+- The sparks (`21000 + rand % 4`) the engine plays on the enemy hit by the
+  companion's leap are played by OpenSF as well, on the hole's centre.
 
 ## Scenario effects and traps
 
@@ -2119,8 +2204,11 @@ the help page's controls list.
   its id, or the player's position for -1) on every attack/use click; nothing
   in this build reads it back.
 
-Guesses: what +0xec of a scenario object means (OpenSF has no such field yet,
-so those objects get a white box).
++0xec of a scenario object is the link to an enemy (see "Destructible scenery
+and levers"): the box is red over such scenery whether or not its enemy still
+lives (the test at 0x416bb0 only reads the field). OpenSF picks the scenery
+as that enemy (hover kind 1, red) and, if the enemy is gone, as a red box with
+nothing to act on (kind 5).
 
 ## The dye window (CHANGECOLOR) — confirmed
 

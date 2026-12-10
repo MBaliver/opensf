@@ -213,6 +213,18 @@ int sf_mct_load(sf_mct *m, const char *path) {
     return rc < 0 ? -1 : 0;
 }
 
+int sf_mct_char_bodiless(const sf_mct_char *c) { return c->char_id < 0; }
+
+int sf_mct_enemy_find(const sf_mct *m, int32_t id) {
+    for (int i = 0; i < m->nenemies; i++)
+        if (m->enemies[i].id == id) return i;
+    return -1;
+}
+
+int sf_mct_obj_enemy(const sf_mct *m, const sf_mct_obj *o) {
+    return o->linked_enemy < 0 ? -1 : sf_mct_enemy_find(m, o->linked_enemy);
+}
+
 void sf_mct_free(sf_mct *m) {
     free(m->obj_ids);
     free(m->npc_ids);

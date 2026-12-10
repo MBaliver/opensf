@@ -53,6 +53,22 @@ int get_opt_asset(sf_world *w, const char *gamedir, int32_t id) {
     return w->n_opt_cache++;
 }
 
+/* Puts the bodiless enemy `mi` of the scenario in slot `slot` (see enemy_t.hole). Its Control.aid
+ * list only waits, so it is never ticked; it takes blows through its body box. */
+void world_place_hole(sf_world *w, int slot, int mi) {
+    const sf_mct_char *src = &w->mct.enemies[mi];
+    enemy_t *e = &w->enemies[slot];
+    *e = (enemy_t){
+        .active = 1, .state = ST_IDLE, .x = src->x, .y = src->y, .dir = src->dir & 7,
+        .hp = 35, .max_hp = 35, .home_x = src->x, .home_y = src->y,
+        .asset_idx = -1, .mct_idx = mi, .has_es = 1, .hole = 1, .missile_asset = -1,
+    };
+    sf_enemy_decode(&e->es, w->mct.enemy_tails[mi]);
+    memcpy(e->rect, src->rect, sizeof src->rect);
+    if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
+    trim_name(e->name, sizeof e->name, src->name);
+}
+
 static int get_npc_asset(sf_world *w, const char *gamedir, int32_t char_id) {
     int is_partner = char_id >= 1000000;
     int32_t folder_id = is_partner ? char_id - 1000000 : char_id;
@@ -530,6 +546,9 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             so->asset_idx = ai;
             so->mct_id = src->id;
             so->shown = src->visible != 0;
+            so->mean = src->meaning != 0;
+            so->link = src->linked_enemy;
+            so->partner_use = src->partner_use == 1;
             so->solid = src->solid != 0;
             so->trans = src->opacity;
             so->floor = src->hidden != 0;
@@ -553,22 +572,28 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             nc++;
         }
 
-        /* Select up to MAX_ENEMIES enemies closest to the player spawn. */
+        /* The bodiless enemies (the "Enemy Hole" behind a piece of scenery) are always
+         * placed, in the last slots; the others are the MAX_ENEMIES - holes closest to
+         * the player spawn. */
+        int holes[MAX_ENEMIES], n_hole = 0;
+        for (int i = 0; i < nw.mct.nenemies && n_hole < MAX_ENEMIES / 2; i++)
+            if (sf_mct_char_bodiless(&nw.mct.enemies[i])) holes[n_hole++] = i;
         int picked[MAX_ENEMIES];
         double best_d2[MAX_ENEMIES];
-        int n_pick = 0;
+        int n_pick = 0, cap = MAX_ENEMIES - n_hole;
         for (int i = 0; i < nw.mct.nenemies; i++) {
             const sf_mct_char *src = &nw.mct.enemies[i];
+            if (sf_mct_char_bodiless(src)) continue;
             if (get_enemy_asset(&nw, gamedir, src->char_id) < 0) continue;
             double dx = (double)src->x - *out_px, dy = (double)src->y - *out_py;
             double d2 = dx * dx + dy * dy;
-            if (n_pick < MAX_ENEMIES) {
+            if (n_pick < cap) {
                 picked[n_pick] = i;
                 best_d2[n_pick] = d2;
                 n_pick++;
             } else {
                 int worst = 0;
-                for (int k = 1; k < MAX_ENEMIES; k++)
+                for (int k = 1; k < cap; k++)
                     if (best_d2[k] > best_d2[worst]) worst = k;
                 if (d2 < best_d2[worst]) {
                     picked[worst] = i;
@@ -594,6 +619,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             nw.enemies[k].missile_asset = nw.enemies[k].es.missile_id >= 0
                 ? get_opt_asset(&nw, gamedir, nw.enemies[k].es.missile_id) : -1;
         }
+        for (int k = 0; k < n_hole; k++)
+            world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
     } else {
