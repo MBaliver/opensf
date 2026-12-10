@@ -100,7 +100,7 @@ including the alternate set and at every bag entry of lists below
 first bag entry only, never a worn item.
 Impact: quest items in the belt or alternate slots count in OpenSF only.
 
-## 7. GETPARTNERLIFE when the companion is down (op 63) - LOW, checked
+## 7. GETPARTNERLIFE when the companion is down (op 63) - LOW, checked - DONE (`SF_SCR_NO_VALUE`; `--crop-ops n63`)
 
 Original: reports `(-1, -1)` when the companion's HP is below 1.
 OpenSF: `play_game.c:840` returns 0 for an inactive companion and the HP

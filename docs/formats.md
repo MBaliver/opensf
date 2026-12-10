@@ -667,7 +667,7 @@ inside and NPC and enemy state flags start at 1 instead of the record's
 values (effects and traps: see "Scenario effects and traps"; rain and
 pictures: "Rain and full-screen pictures").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
-experience); `GETPARTNERLIFE` reports its current and maximum HP.
+experience); `GETPARTNERLIFE` reports its current and maximum HP, or `(-1, -1)` while its HP is below 1 (a knocked-out companion; confirmed, `0x430f80` op 63); with no companion at all it writes nothing.
 
 ## Saved games, `Save/NNNN.Ssv` (container confirmed; many fields unnamed)
 

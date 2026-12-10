@@ -870,7 +870,10 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_GOLD:         return g->gold;
     case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
     case SF_SCR_Q_CARD_RESULT: return g->card_result;
-    case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
+    case SF_SCR_Q_PARTNER_LIFE:
+        if (!g->partner.present) return SF_SCR_NO_VALUE;
+        if (!g->partner.active || g->partner.hp < 1) return -1;
+        return a ? g->partner.st.hp_max : g->partner.hp;
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
         int bag, slot;
