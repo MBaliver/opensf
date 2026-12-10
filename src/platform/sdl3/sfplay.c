@@ -4735,7 +4735,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -4770,6 +4770,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
+            new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-store")) {
             crop_store = 1;
         } else if (!strcmp(argv[i], "--crop-cast") && i + 1 < argc) {
@@ -4841,10 +4843,12 @@ int main(int argc, char **argv) {
     if (cfg.lang_file[0]) sf_i18n_load_file(&i18n, cfg.lang_file);
 
     char pdir_path[1536];
-    snprintf(pdir_path, sizeof pdir_path, "%s/Player/Male", gamedir);
+    /* The save's sex picks the sprites, as the engine does (1 male, 0 female). */
+    const char *body = (has_save ? save.stats[SF_SSV_SEX] : new_sex) ? "Male" : "Female";
+    snprintf(pdir_path, sizeof pdir_path, "%s/Player/%s", gamedir, body);
     char_assets pl;
     if (load_char(pdir_path, "Animation00", &pl) != 0) {
-        fprintf(stderr, "cannot load Player/Male/Animation00\n");
+        fprintf(stderr, "cannot load Player/%s/Animation00\n", body);
         if (has_save) sf_ssv_free(&save);
         sf_i18n_free(&i18n);
         return 1;
@@ -4875,9 +4879,10 @@ int main(int argc, char **argv) {
     game.gamedir = gamedir;
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
-    /* Without a save: a new male character, as the engine creates one. */
-    if (!items.has_tbd || sf_pstat_new(&game.ps, &items.tbd, 1) != 0) {
+    /* Without a save: a new character (male unless --female), as the engine creates one. */
+    if (!items.has_tbd || sf_pstat_new(&game.ps, &items.tbd, new_sex) != 0) {
         memset(&game.ps, 0, sizeof game.ps);
+        game.ps.stats[SF_PS_SEX] = new_sex;
         game.ps.stats[SF_PS_LEVEL] = 1;
         game.ps.stats[SF_PS_HP_MAX] = 150;
         game.ps.stats[SF_PS_ATTACK] = game.ps.stats[SF_PS_DEFENSE] = 10;
@@ -4886,7 +4891,7 @@ int main(int argc, char **argv) {
     if (!items.has_tbd || !sf_combat_tables_from_tbd(&game.ct, &items.tbd))
         sf_combat_tables_neutral(&game.ct);
     sf_rng_seed(&game.crng, rng);
-    game.sex = 1;
+    game.sex = new_sex;
 
     int save_hp_max = 0;
     if (has_save) {

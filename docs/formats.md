@@ -937,7 +937,7 @@ resumes at full HP and MP).
 
 | `stats[]` | Meaning |
 |---|---|
-| 0 | sex: 1 male, 0 female |
+| 0 | sex: 1 male, 0 female (picks `Player/Male` or `Player/Female`, the growth tables 900 + 2·slot + (female), and the class names: the engine's status text calls the female wizard "Witch"; classes 5 Hunter, 6 Warrior, 9 Wizard/Witch, 16 Mercenary) |
 | 1, 2 | class, and the class offered in the status window (16 novice, 6 warrior, 9 wizard, 5 hunter; the names are guesses) |
 | 3 | level (1..100) |
 | 4, 5 | attack speed, walking speed |

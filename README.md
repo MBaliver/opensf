@@ -52,6 +52,7 @@ build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 build/sfplay "$SF" [00000001]
 build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
 build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original save
+build/sfplay --female "$SF"                          # a new game as the female character
 ```
 
 ## Status
