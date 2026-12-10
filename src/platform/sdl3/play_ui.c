@@ -160,6 +160,17 @@ const sf_upd *g_font;
 
 /* One cell of the engine's font: 6x12, its top 2 rows above the caps (which
  * fill rows 2..9, small letters 4..9, descenders to 11). */
+/* Opacity of the glyphs being drawn, per mille (draw_text_alpha). */
+static int g_text_alpha = 1000;
+
+static void glyph_px(sf_surface *s, long idx, uint32_t col) {
+    if (g_text_alpha >= 1000) { s->px[idx] = col; return; }
+    uint32_t d = s->px[idx], o = 0xFF000000u, a = (uint32_t)(g_text_alpha < 0 ? 0 : g_text_alpha);
+    for (int sh = 0; sh < 24; sh += 8)
+        o |= ((((col >> sh) & 255u) * a + ((d >> sh) & 255u) * (1000u - a)) / 1000u) << sh;
+    s->px[idx] = o;
+}
+
 static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
     const sf_part *pt = &g_font->parts[g_font->patterns[0].entries[0].part];
     int cx = (c % 16) * 6, cy = (c / 16) * 12;
@@ -169,7 +180,7 @@ static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col
         const uint8_t *src = pt->pixels + (long)(pt->h - 1 - (cy + r)) * pt->stride + cx;
         for (int k = 0; k < 6; k++) {
             int xx = x + k;
-            if (src[k] && xx >= 0 && xx < s->w) s->px[yy * s->pitch + xx] = col;
+            if (src[k] && xx >= 0 && xx < s->w) glyph_px(s, (long)yy * s->pitch + xx, col);
         }
     }
 }
@@ -203,7 +214,7 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
             int yy = top + r;
             if (yy < 0 || yy >= s->h || !m[r]) continue;
             for (int c = 0; c < 5; c++)
-                if ((m[r] & (0x10 >> c)) && x + c >= 0 && x + c < s->w) s->px[yy * s->pitch + x + c] = col;
+                if ((m[r] & (0x10 >> c)) && x + c >= 0 && x + c < s->w) glyph_px(s, (long)yy * s->pitch + x + c, col);
         }
         return;
     }
@@ -237,7 +248,7 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
         for (int c = 0; c < 5; c++) {
             if (!(rows[r] & (0x10 >> c))) continue;
             int xx = x + c;
-            if (xx >= 0 && xx < s->w) s->px[yy * s->pitch + xx] = col;
+            if (xx >= 0 && xx < s->w) glyph_px(s, (long)yy * s->pitch + xx, col);
         }
     }
 }
@@ -259,6 +270,12 @@ void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
         draw_glyph(s, x, y, next_latin1(&p), col);
         x += 6;
     }
+}
+
+void draw_text_alpha(sf_surface *s, int x, int y, const char *txt, uint32_t col, int alpha) {
+    g_text_alpha = alpha;
+    draw_text(s, x, y, txt, col);
+    g_text_alpha = 1000;
 }
 
 
@@ -3331,18 +3348,50 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     /* No bar over damaged enemies: the original only shows its HP in the hover tag
      * (FUN_0040ee70, drawn below). */
 
-    /* Script labels (MESSAGEBOX). Opacity is approximated by dimming the text. */
+    /* Script labels (MESSAGEBOX, MESSAGEBOXVALUE), as 0x430f80 ops 26 and 27 draw
+     * them: the label hangs from the character's screen position + (x, y) with its
+     * bottom there (MESSAGEBOX) and grows upward a line (12 px) per '\n'; its width
+     * is 6 px a character, the widest '\n'-ended line decides (a last line with no
+     * '\n' counts for neither width nor height). A black box with 3 px of padding
+     * at half the opacity sits behind; the text is drawn black at (+1, +1) and in
+     * its colour at (0, 0), both with the opacity. A value is centred on its
+     * own width, 12 px up, its shadow 1 px right and down, and has no box. */
     for (int i = 0; i < w->nlabels; i++) {
         const label_t *l = &w->labels[i];
         int lx, ly;
         sf_obl_world_to_pixel(l->x, l->y, &lx, &ly);
-        uint32_t r = ((l->rgb >> 16) & 255) * (uint32_t)l->alpha / 1000;
-        uint32_t gr = ((l->rgb >> 8) & 255) * (uint32_t)l->alpha / 1000;
-        uint32_t b = (l->rgb & 255) * (uint32_t)l->alpha / 1000;
-        int tw = text_px_width(l->text);
-        int tx = lx - cam_x + l->ox - tw / 2, ty = ly - cam_y + l->oy;
-        draw_text(s, tx + 1, ty + 1, l->text, 0xFF000000u);
-        draw_text(s, tx, ty, l->text, 0xFF000000u | (r << 16) | (gr << 8) | b);
+        int sx = lx - cam_x + l->ox, sy = ly - cam_y + l->oy;
+        uint32_t col = 0xFF000000u | l->rgb;
+        if (l->value) {
+            int x0 = sx - ((int)strlen(l->text) * 6 >> 1);
+            draw_text(s, x0 + 1, sy - 11, l->text, 0xFF000000u);
+            draw_text(s, x0, sy - 12, l->text, col);
+            continue;
+        }
+        int maxw = -1, lines = 0, cur = 0;
+        for (const char *p = l->text; *p;) {
+            (void)next_latin1(&p);
+            if (p[-1] == '\n') {
+                if (maxw < cur) maxw = cur;
+                if (*p == '\n') p++;
+                cur = 0;
+                lines++;
+            } else {
+                cur++;
+            }
+        }
+        int x0 = sx - maxw * 6 / 2, y0 = sy - lines * 12;
+        blend_rect_alpha(s, x0 - 3, y0 - 3, maxw * 6 + 6, lines * 12 + 6, 0xFF000000u, l->alpha * 500 / 1000);
+        int ln = 0;
+        for (const char *a = l->text; *a; ln++) {
+            char row[256];
+            size_t n = strcspn(a, "\n");
+            snprintf(row, sizeof row, "%.*s", (int)n, a);
+            draw_text_alpha(s, x0 + 1, y0 + ln * 12 + 1, row, 0xFF000000u, l->alpha);
+            draw_text_alpha(s, x0, y0 + ln * 12, row, col, l->alpha);
+            a += n;
+            if (*a == '\n') a++;
+        }
     }
 
     /* Player HP bar + Area name positioned via sf_ui_layout. */

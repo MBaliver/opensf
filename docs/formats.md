@@ -613,8 +613,18 @@ by `ELIVn` and `CHECKENEMYLIVE` / `CHECKENEMYDEAD`.
 
 Labels: `MESSAGEBOX c x y msg r g b opacity` and `MESSAGEBOXVALUE c x y
 value r g b` are issued again on every tick the text should stay up; `x`, `y`
-offset it from the character (guess: screen pixels) and `opacity` runs
-0..1000.
+offset it from the character's screen position in pixels and `opacity` runs
+0..1000 (confirmed, `0x430f80` ops 26 and 27). Only the scenario the local
+player is in draws them; a character below 4 is that player. `MESSAGEBOX` uses the
+message text as stored (no `SETMSGDEFINE` substitution; OpenSF still looks up
+its translation), 6 px a character and 12 px a line; its width is that of the
+widest `\n`-ended line and its height the count of `\n`-ended lines (a last line
+without `\n` counts for neither; every shipped message ends in `\n`). The label's
+bottom is at the anchor, centred on its width; a black box with 3 px of padding
+is drawn behind at `opacity / 2`, then the text in black at `(+1, +1)` and in
+`(r, g, b)` at `(0, 0)`, both at `opacity`. `MESSAGEBOXVALUE` prints the number
+with `%d`, centred on `6 * digits` pixels (`>> 1`), at `y - 12` in colour with a
+black copy at `(+1, +1)` from that, opacity 1000, no box.
 
 Timing (confirmed in `RKC_DBFCONTROL.dll`): the logic thread runs one tick
 every 33 ms (about 30.3 a second) with no catch-up. Each tick runs the

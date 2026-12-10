@@ -306,11 +306,13 @@ typedef struct {
     int f_show, f_mean, f_exst;
 } sobj_t;
 
-/* Floating text a script asks for with MESSAGEBOX; lives one script tick. */
+/* Floating text a script asks for with MESSAGEBOX (value = 0) or MESSAGEBOXVALUE
+ * (value = 1, a number); lives one script tick. */
 typedef struct {
     int32_t x, y;        /* world position of the character it hangs on */
     int ox, oy;          /* pixel offset */
-    char text[96];       /* UTF-8 */
+    int value;           /* 1 = MESSAGEBOXVALUE: no backing box, shadow 1 px up */
+    char text[256];      /* UTF-8, lines ended by '\n' as the script stores them */
     uint32_t rgb;
     int alpha;           /* 0..1000 */
 } label_t;
@@ -932,6 +934,8 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
 extern const sf_upd *g_font;
 int text_px_width(const char *txt);
 void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
+/* The same drawn at `alpha` per mille over what is there. */
+void draw_text_alpha(sf_surface *s, int x, int y, const char *txt, uint32_t col, int alpha);
 int ci_eq(const char *a, const char *b);
 int ci_starts_with(const char *s, const char *prefix);
 void fill_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col);

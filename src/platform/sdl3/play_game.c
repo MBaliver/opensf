@@ -1058,9 +1058,9 @@ static sobj_t *game_sobj(sf_game *g, int32_t ch) {
     return NULL;
 }
 
-/* MESSAGEBOX / MESSAGEBOXVALUE: text floating over a character for this tick. */
+/* MESSAGEBOX / MESSAGEBOXVALUE: text hanging on a character for this tick. */
 static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const char *text,
-                       int32_t r, int32_t gr, int32_t b, int32_t alpha) {
+                       int32_t r, int32_t gr, int32_t b, int32_t alpha, int value) {
     sf_world *w = g->w;
     int32_t x, y;
     if (w->nlabels >= MAX_LABELS || alpha <= 0 || !game_char_pos(g, ch, &x, &y)) return;
@@ -1068,6 +1068,7 @@ static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const cha
     l->x = x; l->y = y;
     l->ox = ox < -4000 ? -4000 : ox > 4000 ? 4000 : ox;
     l->oy = oy < -4000 ? -4000 : oy > 4000 ? 4000 : oy;
+    l->value = value;
     snprintf(l->text, sizeof l->text, "%.*s", (int)sizeof l->text - 1, text);
     l->rgb = ((uint32_t)(r & 255) << 16) | ((uint32_t)(gr & 255) << 8) | (uint32_t)(b & 255);
     l->alpha = alpha > 1000 ? 1000 : alpha;
@@ -1287,20 +1288,20 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs < 8) break;
         const char *raw = sf_scs_string(&g->w->scs, args[3]);
         if (!raw) break;
-        char key[64], fmt[512], txt[512];
+        /* the text as stored: no SETMSGDEFINE substitution (0x430f80 op 27) */
+        char key[64], txt[512];
         snprintf(key, sizeof key, "dlg.%s.%d", g->w->scenario_id, (int)args[3]);
         const char *tr = sf_tr(g->i18n, key, raw);
-        sf_scr_format(&g->vm, tr, fmt, sizeof fmt);
-        if (tr == raw) scs_text_to_ascii(txt, sizeof txt, fmt);
-        else snprintf(txt, sizeof txt, "%s", fmt);
-        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], args[7]);
+        if (tr == raw) scs_text_to_ascii(txt, sizeof txt, raw);
+        else snprintf(txt, sizeof txt, "%s", tr);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], args[7], 0);
         break;
     }
     case SF_SCS_OP_MESSAGEBOXVALUE: { /* character, x, y, number, r, g, b */
         if (nargs < 7) break;
         char txt[16];
         snprintf(txt, sizeof txt, "%d", (int)args[3]);
-        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], 1000);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], 1000, 1);
         break;
     }
     case SF_SCS_OP_REPAIR:

@@ -61,7 +61,7 @@ Impact: a healer in a town revives a companion the original would leave
 down. Either this is wrong or the original has another revival path in
 0x45xxxx; check against the companion's KO code before changing.
 
-## 4. MESSAGEBOX / MESSAGEBOXVALUE (0x430f80 ops 26, 27) - MEDIUM, checked
+## 4. MESSAGEBOX / MESSAGEBOXVALUE (0x430f80 ops 26, 27) - MEDIUM, checked - DONE (`game_label`, `draw` of `labels` in play_ui.c; `--crop-cmd MESSAGEBOX...`). Correction found on re-reading: MESSAGEBOXVALUE is centred (x minus `6 * digits / 2`), not left aligned; the shadow is (+1, +1) of the coloured text
 
 Original (MESSAGEBOX): the text is used as stored (no SETMSGDEFINE format),
 each line 6 px per single-byte character (12 per double-byte), 12 px high;
@@ -69,7 +69,7 @@ the label is anchored with its bottom at the character's screen position +
 (x, y) and grows upward by lines; centred on the widest line; a black box
 with 3 px padding at opacity `opacity * 500 / 1000` is drawn behind;
 the text is drawn black at (+1, +1) and in colour at (0, 0), both with the
-opacity. MESSAGEBOXVALUE: the number only, left aligned at (x, y - 12),
+opacity. MESSAGEBOXVALUE: the number only, centred at (x, y - 12) [the entry said left aligned: wrong],
 black shadow at (x + 1, y - 11), always opacity 1000. Both only for the local
 scenario; for a character index below 4 the position is that player's.
 OpenSF: `src/platform/sdl3/play_game.c:1059` (`game_label`) and
