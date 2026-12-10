@@ -122,7 +122,7 @@ DSOUND, `DAT_0048d4e4` the RPG_TABLE (`Table.Tbd`), `DAT_00482db0` the network m
   clear sets its translucency to **500** (permille) when: it has no character (scenery, number -1), or its character
   number is >= 10000000 and the object is gone / is class 0 with `+0xe0 != 1` / has a class outside 1..5.
   Objects of class 1..5 (the enemy / companion / people classes) and the four players are not faded. Class 0 with
-  `+0xe0 == 1` is not faded either (guess: blocks / doors). Confirmed from the code; the meaning of `+0xe0` is a guess.
+  `+0xe0 == 1` is not faded either (resolved 2026-12-10: `+0xe0` is the scenario object's floor-layer flag, Mct raw[10]; see formats.md "The occluder fade").
 * `0x4165d0(list, x, y)` builds the **pick list** for the mouse. It reads the click priority (`+0xa940` = the selected
   "click range" index 0..4 maps through `{1, 3, 0, 2, -1, 4}` to a size 0, 0xc, 0x10, 0x18, 0x30 px box around the
   cursor, here `local_40[6..10] = 0, 0xc, 0x10, 0x18, 0x30`), takes all display objects in the box, keeps those that are not

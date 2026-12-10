@@ -597,8 +597,9 @@ rechecked: both run through the same per-object resolver as the leap.
   `+0x4f8` with `+0x510`) unless the lock globals forbid; toggles `DAT_0048d7bc`.
 * `0x451a00`: true if level `+0x1550 > 49`, or if the special `0x5d75c81` is held
   and level >= 30 (guess: unlock check).
-* `0x451a40 / 0x451cb0`: the pick-up frame rectangle (`+0x155c` handle,
-  `+0x1560` timer) shrinking to the HUD over the last 10 ticks / hit test.
+* `0x451a40 / 0x451cb0`: (corrected 2026-12-10: not a pick-up frame) the tick and the
+  click test of the level-up message window (`+0x155c` window id, `+0x1560` counter
+  from 900): it slides to the top right after 60 ticks; see formats.md.
 * `0x451d60`: **death drop**: picks one of the nine worn/held item slots at
   random and throws it 200 units away (`0x4140a0`), clears the slot.
 * `0x451e60(n)`: effective skill level: `skill[n] (+0x1498)` plus 2 when

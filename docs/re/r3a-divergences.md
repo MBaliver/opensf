@@ -119,13 +119,17 @@ enemy-on-companion, fixed damage excepted) **matches**.
 
 ## 10. Documented sounds and effects of the table are missing (0x40da90 and others)
 
+(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade".)
+
 * Original: blackjack deals play clip `0x2c`, a win `0x40`, a loss `0x41`; the occluder fade of `0x4032c0` fades class-0 objects with `+0xe0 != 1` and
   scenery by status (details in section 2 of the notes).
 * OpenSF: `docs/formats.md` states the card sounds are left out (`src/core/card.c` only does the logic). The fade-occluder option exists (`sfplay.c:531`) but its
   50 x 60 box above the player's feet and the exclusion of classes 1..5 were not compared (not checked).
 * Impact: low; no script of the shipped game starts the table.
 
-## 11. `0x4145b0` / `0x414990` (the free-area test and the swept move) are only partly reproduced
+## 11. PARTLY DONE 2026-12-10: `0x4145b0` / `0x414990` (the free-area test and the swept move) were only partly reproduced
+
+**Done** (docs/formats.md, "The free-area test and the swept move"): `sf_nav_area_free` and `sf_nav_move_swept` in `nav.c` follow the decomp (exact wall rectangles, judge-cell attribute bits and modes, the start-overlap rule, the longer-axis stepping with interpolation), and are used by the companion's dash and Explosion order, option objects in flight (mine debris) and the stagger push of the player and the enemies. **Left**: the slide hints; the walkers (click-to-move, enemy and companion following) still move a point over a grid with walls rasterised to 160-unit cells, where the engine moves the body's box over exact rectangles (measured difference: the centre stops 80 units nearer a wall, and walls narrower than a cell block a whole cell); bodies do not block each other. The `+ 1` quirks above are as before.
 
 * Original: `0x4145b0` blocks on wall objects, on characters selected by a 7-bit class mask (player, class 0, 1, 2, 4, 3, 5) with a "mode 1" exception
   (`+0xf8 == 1` objects pass) and on ground cells with attribute bit 0 (bit 1 ignored in mode 1); `0x414990` steps one pixel along the dominant axis with integer interpolation and
@@ -150,7 +154,6 @@ of the target's: the `+ 1` in the r2 note was the `- 1` of the table row index. 
 
 ## Status of the rest of the list (2026-12-10, the parity branch)
 
-* **0x4032c0 occluder fade:** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
-  the translucency is **set to 500**, OpenSF halved the object's own. **Not done:** class 0 scenario objects (`+0xe0 != 1`) in front of the player are not faded (OpenSF only
-  fades the map's own objects; the actors list would need the drawn rectangle of each frame).
-* **0x4145b0 / 0x414990 (free area, swept move):** not compared with `nav.c` in this round (no time); the entry stays "unknown".
+* **0x4032c0 occluder fade (DONE 2026-12-10 for class-0 scenario objects too, see formats.md "The occluder fade"; `+0xe0` is the floor-layer flag):** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
+  the translucency is **set to 500**, OpenSF halved the object's own. ~~Not done: class 0 scenario objects~~ now done: the actor list carries a `fadeable` flag and the drawn rectangle of each frame is taken from its patterns.
+* **0x4145b0 / 0x414990 (free area, swept move):** compared and partly fixed 2026-12-10, see entry 11.

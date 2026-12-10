@@ -3479,6 +3479,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = anim, .dir = 0, .frame = fr,
             .layer_mask = 0, .is_player = 0, .floor = so->floor,
+            .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
             /* OpenSF: the usable object under the cursor is brightened */
             .tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL,
         };
@@ -3837,6 +3838,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
     g_cam_x = cam_x;
     g_cam_y = cam_y;
+    draw_levelup_msg(s, g_hud);
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
     draw_gold_prompt(s, inv);
 }
