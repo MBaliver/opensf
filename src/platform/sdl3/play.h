@@ -171,6 +171,7 @@ typedef struct {
     char name[64];
     int stopped;         /* C_STOP: held for a talk until C_MOVABLE */
     int talking;         /* shows chart 2, the pose of a stopped NPC */
+    int shown, mean;     /* its SHOW and MEAN flags: drawn, and picked / talked to */
     int act;             /* C_ACTIONREQ: the chart playing, 0 = none */
     int act_loop;        /* it repeats: from frame act_at (-1 = the last) back to act_to */
     int32_t act_at, act_to;
@@ -568,8 +569,12 @@ typedef struct {
 } win_state;
 extern win_state g_win;
 
-extern const char *const SCENARIO_LIST[];
-extern const int NUM_SCENARIOS;
+/* The scenarios PageUp / PageDown step through: every Scenario/<8 hex digits>
+ * folder of the game with a Scenario.Mct, in order (scenario_list_scan). */
+enum { MAX_SCENARIOS = 64 };
+extern const char *SCENARIO_LIST[MAX_SCENARIOS];
+extern int NUM_SCENARIOS;
+void scenario_list_scan(const char *gamedir);
 
 /* ---- Shared globals ---- */
 extern const sf_game * g_hud;

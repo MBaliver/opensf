@@ -344,11 +344,38 @@ void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, uns
 
 /* ---- Scenario & world loading ---- */
 
-const char *const SCENARIO_LIST[] = {
-    "00000000", "00000001", "00000003", "00000004", "00000005", "00000006",
-    "00010000", "00010001", "01000000", "01000001", "99000000",
-};
-const int NUM_SCENARIOS = (int)(sizeof SCENARIO_LIST / sizeof SCENARIO_LIST[0]);
+/* Until the folder is read: the shipped game's first town and field. */
+const char *SCENARIO_LIST[MAX_SCENARIOS] = { "00000000", "00000001" };
+int NUM_SCENARIOS = 2;
+static char scen_names[MAX_SCENARIOS][9];
+
+static int scen_cmp(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+static SDL_EnumerationResult SDLCALL scen_found(void *user, const char *dir, const char *name) {
+    int *n = user;
+    char path[1600], mct[1600];
+    if (*n >= MAX_SCENARIOS || strlen(name) != 8 || strspn(name, "0123456789abcdefABCDEF") != 8)
+        return SDL_ENUM_CONTINUE;
+    size_t dl = strlen(dir);
+    snprintf(path, sizeof path, "%s%s%s", dir, dl && (dir[dl - 1] == '/' || dir[dl - 1] == '\\') ? "" : "/", name);
+    if (!sf_path_ci(mct, sizeof mct, path, "Scenario.Mct")) return SDL_ENUM_CONTINUE;
+    memcpy(scen_names[*n], name, 9);
+    (*n)++;
+    return SDL_ENUM_CONTINUE;
+}
+
+void scenario_list_scan(const char *gamedir) {
+    char dir[1600], sdir[1600];
+    int n = 0;
+    snprintf(sdir, sizeof sdir, "%s/Scenario", gamedir);
+    if (!sf_path_ci(dir, sizeof dir, gamedir, "Scenario")) snprintf(dir, sizeof dir, "%s", sdir);
+    if (!SDL_EnumerateDirectory(dir, scen_found, &n) || n == 0) return;
+    for (int i = 0; i < n; i++) SCENARIO_LIST[i] = scen_names[i];
+    qsort(SCENARIO_LIST, (size_t)n, sizeof *SCENARIO_LIST, scen_cmp);
+    NUM_SCENARIOS = n;
+}
 
 void world_free(sf_world *w) {
     for (int i = 0; i < w->n_enemy_cache; i++) free_char(&w->enemy_cache[i]);
@@ -509,6 +536,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             nw.npcs[nc] = (npc_t){
                 .active = 1, .x = src->x, .y = src->y, .dir = src->dir & 7,
                 .anim_t = (float)(i * 3), .asset_idx = ai, .mct_idx = i, .mct_id = src->id,
+                .shown = src->show != 0, .mean = src->mean != 0,
             };
             trim_name(nw.npcs[nc].name, sizeof nw.npcs[nc].name, src->name);
             nc++;
@@ -820,14 +848,13 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
                 sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), o->meaning);
                 sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), o->solid);
             }
-            /* NPCs and enemies have the same three flags; their initial values
-             * are not in the fields decoded so far, so assume they start on. */
+            /* NPCs and enemies: the same three flags, from their headers */
             for (int i = 0; i < m->nnpcs + m->nenemies; i++) {
-                int32_t ch = i < m->nnpcs ? 12000000 + m->npcs[i].id
-                                          : 14000000 + m->enemies[i - m->nnpcs].id;
-                sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), 1);
-                sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), 1);
-                sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), 1);
+                const sf_mct_char *c = i < m->nnpcs ? &m->npcs[i] : &m->enemies[i - m->nnpcs];
+                int32_t ch = (i < m->nnpcs ? 12000000 : 14000000) + c->id;
+                sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
+                sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
+                sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), c->exst);
             }
             if (rc == 0) sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
             game_sync_objects(g);

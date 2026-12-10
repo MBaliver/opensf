@@ -1508,7 +1508,8 @@ int game_pickup(sf_game *g, drop_t *d) {
 
 /* The player addresses an NPC: runs its [CHECK] block. Returns 1 if it talks. */
 int game_check_npc(sf_game *g, int npc_idx) {
-    if (!g->has_vm || npc_idx < 0 || npc_idx >= MAX_NPCS || !g->w->npcs[npc_idx].active)
+    if (!g->has_vm || npc_idx < 0 || npc_idx >= MAX_NPCS || !g->w->npcs[npc_idx].active ||
+        !g->w->npcs[npc_idx].mean)
         return 0;
     g->dlg->open = 0;
     sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 12000000 + g->w->npcs[npc_idx].mct_id);
@@ -1550,6 +1551,13 @@ void game_sync_objects(sf_game *g) {
         if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])
             sf_nav_block_rect(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
                               so->x + so->rect[2], so->y + so->rect[3]);
+    }
+    for (int i = 0; i < MAX_NPCS; i++) { /* SETACTIVE / SETINACTIVE on people */
+        npc_t *n = &g->w->npcs[i];
+        if (!n->active) continue;
+        int32_t ch = 12000000 + n->mct_id;
+        n->shown = sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), n->shown) != 0;
+        n->mean = sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), n->mean) != 0;
     }
 }
 

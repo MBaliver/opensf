@@ -53,7 +53,17 @@ static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *ta
     c->y = sf_rd_i32(r);
     for (int k = 0; k < 4; k++) c->rect[k] = sf_rd_i32(r);
     c->dir = sf_rd_i32(r);
-    for (int k = 0; k < 4; k++) (void)sf_rd_i32(r);
+    /* i32 nflags, then SHOW, MEAN, EXST: as in the object records */
+    int32_t nflags = sf_rd_i32(r);
+    if (r->err || nflags < 0 || nflags > 64) return -1;
+    int32_t fl[3] = { 1, 1, 1 };
+    for (int32_t k = 0; k < nflags; k++) {
+        int32_t v = sf_rd_i32(r);
+        if (k < 3) fl[k] = v;
+    }
+    c->show = fl[0];
+    c->mean = fl[1];
+    c->exst = fl[2];
     int32_t has_layers = sf_rd_i32(r);
     if (r->err) return -1;
     if (has_layers) {

@@ -233,6 +233,7 @@ int main(int argc, char **argv) {
 
     sf_item_bank items;
     item_bank_init(&items, gamedir);
+    scenario_list_scan(gamedir);
     g_frame_art = items.has_status ? &items.status : NULL;
     g_balloon_art = items.has_balloon ? &items.balloon : NULL;
     g_game_ui = items.has_hud;
@@ -325,7 +326,7 @@ int main(int argc, char **argv) {
         /* Stand next to the NPC and run its script, answering as told. */
         int who = -1;
         for (int i = 0; i < MAX_NPCS && who < 0; i++) {
-            if (!world.npcs[i].active) continue;
+            if (!world.npcs[i].active || !world.npcs[i].mean) continue;
             if (crop_npc && !ci_eq(crop_npc, world.npcs[i].name)) continue;
             const npc_t *n = &world.npcs[i];
             int jx, jy;

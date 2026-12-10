@@ -70,8 +70,7 @@ Tudo o que a ajuda e o executável do original listam.
 - ✔ `ENABLECLASSCHANGE`, `GETCLASS`, `MEMORIZEMAGIC`, `CHECKMEMORIZEDMAGIC`
 - ✔ `GETCHARTRANS`, `DELETEWARPGATE`, `TALKPARTNERSTATUS`, `ROUTINNET`
 - ◐ `CHANGECOLOR` (stub no-op aguardando a janela de tintura na Fase 1)
-- ☐ Listar todos os 36 cenários (`SCENARIO_LIST` hoje tem 11) e decifrar os
-  flags iniciais (`SHOW/MEAN/EXST`) de NPCs e inimigos no `.Mct`
+- ☑ Os 36 cenários: lista lida da pasta `Scenario/` (todos carregam, tabela em `docs/formats.md`); flags iniciais `SHOW/MEAN/EXST` de NPCs e inimigos lidas do `.Mct` e aplicadas aos NPCs (os companheiros do canil só aparecem quando o script os ativa)
 - ☐ Jogar a campanha do início ao fim e anotar onde ela trava
 
 ## Fase 3 — Combate, personagem e áudio (auditoria do executável)

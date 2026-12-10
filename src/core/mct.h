@@ -41,6 +41,7 @@ typedef struct {
     int32_t x, y;
     int32_t rect[4];
     int32_t dir;
+    int32_t show, mean, exst; /* initial SHOW / MEAN / EXST flags (1 when the file has fewer) */
     /* Which layers of its animation are drawn and how each is tinted: what
      * tells the variants of one model apart (colours, weapon in hand). The
      * file lists 256 layers; the first SF_MCT_NLAYERS are kept. */

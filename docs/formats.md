@@ -517,7 +517,14 @@ objects on the same spot, closed (1,1,1) and open (0,0,0), and its
 `[CHECKNET]` block swaps them. `SHOW` decides whether the object is drawn
 and `MEAN` whether the mouse can pick it; `EXST` switches its judgement
 object on (guess: it then blocks movement; solid scenery is 1,0,1).
-NPC and enemy records carry the same three initial values in their header.
+NPC and enemy records carry the same three initial values in their header:
+after `dir`, `i32 nflags` (3 in every file) and `SHOW, MEAN, EXST`, the
+layout of the object records. Shipped values: 1,1,1 for every enemy and
+person except the four kennel companions of Remote Town (0,0,0: its entry
+script shows the ones the player keeps there with `SETACTIVE`) and 24
+model-less trigger enemies (char −1) in the dungeons (0,1,0). OpenSF draws an
+NPC only while its SHOW is set and lets it be picked or talked to only while
+MEAN is.
 `ABSOLUTEOBJECTFLAG c show mean exst` replaces all three with a local,
 non-networked override. The engine also keeps one alive flag per enemy, read
 by `ELIVn` and `CHECKENEMYLIVE` / `CHECKENEMYDEAD`.
@@ -2193,3 +2200,55 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
 - Menu choices in a balloon: grey 0x606060, the selected one red.
 - OpenSF: the balloon follows its speaker as the camera moves and is kept on
   screen with its rim; the engine fixes it where it opened.
+
+## The 36 scenarios of the shipped game — confirmed
+
+Every `Scenario/<id>` folder holds `Scenario.Mct`, `.Scs`, `.Njp`/`.Caf` and
+its map. Ids are 8 hex digits; the first four read as chapter + place
+(`0000` first chapter fields, `0001` Dusty Ruins, `0100` second chapter
+fields, `0102..0105` its four dungeons, `9900` the Tower of Ordeal). Area and
+map names from `Scenario.Mct`; counts are its objects, NPCs and enemies.
+Every one loads and draws in OpenSF (`--crop`, ASan clean, 2026-12-10).
+
+| id | area | map | objects | NPCs | enemies |
+|---|---|---|---|---|---|
+| `00000000` | Remote Town | f00_01 | 7 | 7 | 0 |
+| `00000001` | Near the Remote Town | f00_02 | 48 | 0 | 127 |
+| `00000003` | Wasteland of Hesitation | f00_04 | 63 | 0 | 125 |
+| `00000004` | Iron Borderline | f00_05 | 20 | 0 | 51 |
+| `00000005` | Frozen Forest | f00_06 | 34 | 0 | 98 |
+| `00000006` | Wasteland of Pillars | f00_07 | 35 | 2 | 66 |
+| `00010000` | Dusty Ruins | d01_01 | 63 | 0 | 87 |
+| `00010001` | Dusty Ruins | d01_02 | 51 | 0 | 66 |
+| `00010002` | Dusty Ruins | d01_03 | 24 | 0 | 24 |
+| `00010003` | Dusty Ruins | d01_04 | 169 | 0 | 79 |
+| `00010004` | Dusty Ruins | d01_05 | 27 | 0 | 8 |
+| `00010005` | Dusty Ruins | d01_06 | 100 | 0 | 41 |
+| `01000000` | Cold Svalt Town | f01_00 | 8 | 12 | 0 |
+| `01000001` | Cold Svalt Town | f01_01 | 52 | 0 | 108 |
+| `01000002` | Vaporous Forest | f01_02 | 107 | 0 | 48 |
+| `01000003` | Hanged Men's Forest | f01_03 | 32 | 0 | 84 |
+| `01000004` | Sea of Trees | f01_04 | 48 | 0 | 95 |
+| `01020000` | Cold Ruins | d02_00 | 95 | 0 | 50 |
+| `01020001` | Cold Ruins | d02_01 | 87 | 0 | 46 |
+| `01020002` | Cold Ruins | d02_02 | 30 | 0 | 7 |
+| `01030000` | Purgatory of Judgments | d03_00 | 124 | 0 | 48 |
+| `01030001` | Purgatory of Judgments | d03_01 | 124 | 0 | 52 |
+| `01030002` | Purgatory of Judgments | d03_02 | 30 | 0 | 7 |
+| `01040000` | Remains of Reincarnation | d04_00 | 82 | 0 | 50 |
+| `01040001` | Remains of Reincarnation | d04_01 | 52 | 0 | 64 |
+| `01040002` | Remains of Reincarnation | d04_02 | 43 | 0 | 7 |
+| `01050000` | Immortal Remains | d05_00 | 183 | 0 | 49 |
+| `01050001` | Immortal Remains | d05_01 | 163 | 0 | 57 |
+| `01050002` | Immortal Remains | d05_02 | 32 | 0 | 7 |
+| `99000000` | Road to a Tower | y00_00 | 5 | 1 | 0 |
+| `99000001` | Tower of Ordeal | y00_01 | 5 | 2 | 0 |
+| `99000002` | Tower of Ordeal | y00_02 | 14 | 0 | 32 |
+| `99000003` | Tower of Ordeal | y00_03 | 14 | 0 | 46 |
+| `99000004` | Tower of Ordeal | y00_04 | 24 | 0 | 38 |
+| `99000005` | Tower of Ordeal | y00_05 | 12 | 0 | 46 |
+| `99000006` | Tower of Ordeal | y00_06 | 33 | 1 | 81 |
+
+- The area names `SETCOMPASSES` shows end in a line break and can be more
+  precise than the `.Mct` one (`Dusty Ruins, B3F`).
+- OpenSF: PageUp / PageDown step through the folders found at start-up.

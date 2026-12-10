@@ -2022,7 +2022,7 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
     }
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
-        if (!n->active || !n->name[0]) continue;
+        if (!n->active || !n->shown || !n->mean || !n->name[0]) continue;
         int px, py;
         sf_obl_world_to_pixel(n->x, n->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
@@ -2888,7 +2888,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
-        if (!n->active) continue;
+        if (!n->active || !n->shown) continue;
         const char_assets *ca = &w->npc_cache[n->asset_idx];
         const sf_mct_char *mc = (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs &&
                                  w->mct.npcs[n->mct_idx].has_layers)
