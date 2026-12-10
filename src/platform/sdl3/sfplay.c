@@ -305,6 +305,8 @@ typedef struct {
     const sf_item_bank *bank; /* for the window's art; NULL = the text list */
     int sheet_open;           /* the STATUS window, left half */
     const int32_t *eff;       /* its values: the character's effective block */
+    const int32_t *aff;       /* the eight affinities (elemental levels) */
+    const sf_pstat *ps;       /* class, sex and mines carried */
     char hero[32];
     int exp_pm;               /* experience towards the next level, per mille */
     int store_open;           /* the storage window, left half */
@@ -2015,6 +2017,13 @@ static void draw_window(sf_surface *s, const sf_inv *inv, int mx, int my) {
     char line[96];
     snprintf(line, sizeof line, "G:%d  ATK:%d  DEF:%d", (int)inv->gold, (int)inv->atk, (int)inv->def);
     draw_text(s, WIN_X + 20, 238, line, 0xFFF0D880u);
+    if (inv->ps && inv->eff) { /* the LANDMINE box: power, and stock / most carried */
+        snprintf(line, sizeof line, "%d",
+                 (int)sf_pstat_mine_power(inv->eff, b->has_tbd ? &b->tbd : NULL));
+        draw_text(s, WIN_X + 148 - text_px_width(line), 81, line, 0xFFFFFFFFu);
+        snprintf(line, sizeof line, "%d/%d", (int)inv->ps->mines, (int)inv->eff[SF_PS_MINE_MAX]);
+        draw_text(s, WIN_X + 148 - text_px_width(line), 109, line, 0xFFFFFFFFu);
+    }
     if (hover)
         draw_text(s, WIN_X + 20, 6, item_label(hover, hover_st), item_cat_color(hover));
 }
@@ -4320,7 +4329,8 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
 
 /* ---- the game's STATUS window ----
  * Status.njp pattern 5 carries the labels; the values go at the right end of
- * each box (positions measured on the art). Affinities are not worked out yet. */
+ * each box (positions measured on the art): values, class, the eight
+ * elemental levels and the alignment point on the compass. */
 static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
     char t[16];
     snprintf(t, sizeof t, "%d", (int)v);
@@ -4356,6 +4366,31 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     sheet_value(s, 300, 222, v[SF_PS_M_DEFENSE]);
     sheet_value(s, 147, 246, v[SF_PS_M_HIT]);
     sheet_value(s, 300, 246, v[SF_PS_M_EVASION]);
+
+    /* Class, by sex as the engine names them (its status text). */
+    if (inv->ps) {
+        int cls = inv->ps->stats[SF_PS_CLASS], female = inv->ps->stats[SF_PS_SEX] == 0;
+        const char *name = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
+                         : cls == SF_CLASS_WIZARD ? (female ? "Witch" : "Wizard") : "Mercenary";
+        draw_text(s, 48 - text_px_width(name) / 2, 45, name, 0xFFFFFFFFu);
+    }
+    if (!inv->aff) return;
+    /* The eight elements: a bar for the level (-10..10, red below zero) and
+     * the number; rows in the art's order, which is the affinities' order. */
+    for (int i = 0; i < 8; i++) {
+        int a = inv->aff[i], y = 266 + 16 * i;
+        int w = (a < 0 ? -a : a) * 58 / 10;
+        if (w > 0) fill_rect(s, 172, y + 2, w, 8, a < 0 ? 0xFFB03020u : 0xFF40A0E0u);
+        snprintf(t, sizeof t, "%+d", a);
+        if (a == 0) snprintf(t, sizeof t, "0");
+        draw_text(s, 300 - text_px_width(t), y + 1, t, 0xFFFFFFFFu);
+    }
+    if (inv->ps) { /* the alignment point on the compass (poles 20000 out = 57 px) */
+        int cx = 78, cy = 328;
+        int dx = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_X] * 57 / 20000);
+        int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 57 / 20000);
+        fill_rect(s, cx + dx - 2, cy - dy - 2, 5, 5, 0xFFFFE060u);
+    }
 }
 
 static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
@@ -5327,6 +5362,8 @@ int main(int argc, char **argv) {
     int32_t cast_tx = 0, cast_ty = 0;
     float spell_note_t = 0.0f;               /* the selected spell's name shows this long */
     inv.eff = game.eff;
+    inv.aff = game.aff;
+    inv.ps = &game.ps;
     inv.store_ok = game.globals.exstrg;
     if (!inv.hero[0]) snprintf(inv.hero, sizeof inv.hero, "Player");
     inv.sheet_open = crop_sheet;
