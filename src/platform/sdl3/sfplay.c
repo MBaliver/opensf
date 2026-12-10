@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
+    int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -275,7 +275,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
-            g_opt.belt_blink = 0;
+            g_opt.belt_press = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -409,6 +409,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
+        } else if (!strcmp(argv[i], "--test-regen")) {
+            test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -681,6 +683,7 @@ title_session:
     game.w = &world;
     game.items = &items;
     game.inv = &inv;
+    inv.game = &game;
     game.dlg = &dlg;
     game.i18n = &i18n;
     game.rng = &rng;
@@ -1343,7 +1346,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1351,6 +1354,8 @@ title_session:
         if (*c == 'b') ok = shop_buy(&inv, &cfg.ui, &game.gold, n);
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
+        else if (*c == 'm') { game.eff[SF_PS_MP] = n; ok = 1; } /* m<n>: MP to n */
+        else if (*c == 'a') { for (int k = 0; k < n; k++) belt_press_tick(&inv); ok = 1; } /* a<n>: n ticks pass */
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
         else if (*c == 'w') ok = inv_swap_weapon_set(&inv, NULL, -1);
         else if (*c == 'r') { inv.run_mode ^= 1; ok = 1; }
@@ -1388,7 +1393,7 @@ title_session:
             int before = inv.bag_count, pocket = belt_item(&inv, n);
             hp = 1;
             ok = belt_use(&inv, &au_off, &hp, 100000, n);
-            fprintf(stderr, "belt %d: bag %d -> %d, hp +%d, pocket %s\n", n, before, inv.bag_count, hp - 1,
+            fprintf(stderr, "belt %d: bag %d -> %d, hp +%d, mp %d, pocket %s\n", n, before, inv.bag_count, hp - 1, (int)game.eff[SF_PS_MP],
                     pocket >= 0 && belt_item(&inv, n) >= 0 ? "still filled" : "empty");
         } else if (*c == 'p') {
             game_player_stats(&game, NULL);
@@ -1401,8 +1406,9 @@ title_session:
         }
         inv.shop = NULL;
         game_player_stats(&game, NULL);
-        fprintf(stderr, "op %c%d: %s  gold %d bag %d atk %d def %d\n", *c, n, ok ? "ok" : "refused",
-                (int)game.gold, inv.bag_count, (int)inv.atk, (int)inv.def);
+        fprintf(stderr, "op %c%d: %s  gold %d bag %d atk %d def %d  hp %d mp %d/%d\n", *c, n, ok ? "ok" : "refused",
+                (int)game.gold, inv.bag_count, (int)inv.atk, (int)inv.def, hp, (int)game.eff[SF_PS_MP],
+                (int)game.eff[SF_PS_MP_MAX]);
         while (*c && *c != ',') c++;
         if (*c == ',') c++;
     }
@@ -1437,6 +1443,10 @@ title_session:
     if (game.eff[SF_PS_HP_MAX] > 0) php = pmax_hp = game.eff[SF_PS_HP_MAX];
     game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* a load resumes at full MP */
     int sel_spell = game_first_spell(&game); /* what a right click casts */
+    if (test_regen) {
+        php = pmax_hp / 2;
+        game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX] / 2;
+    }
     int32_t cast_tx = 0, cast_ty = 0;
     inv.sheet_open = crop_sheet;
     inv.magic_open = crop_magic;
@@ -1457,7 +1467,8 @@ title_session:
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
-    float regen_t = 0.0f;
+    float test_regen_t = 0.0f;
+    int test_regen_n = 0;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
     /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
@@ -1976,7 +1987,7 @@ title_session:
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
-                    if (row == OR_BELT_BLINK) g_opt.belt_blink = !val;
+                    if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -3027,11 +3038,12 @@ title_session:
             }
         }
 
-        regen_t += dt;
-        if (regen_t >= 1.5f && !dead) {
-            regen_t = 0.0f;
-            if (php < pmax_hp) php++;
-            if (game.eff[SF_PS_MP] < game.eff[SF_PS_MP_MAX]) game.eff[SF_PS_MP]++;
+        /* The original has no regeneration of its own: HP and MP only come back from
+         * worn gear's Life/Mental Recovery and the two carried charms, in game_missiles_tick. */
+        if (test_regen && (test_regen_t += dt) >= 1.0f) {
+            test_regen_t -= 1.0f;
+            fprintf(stderr, "regen t=%ds hp %d/%d mp %d/%d\n", ++test_regen_n, php, pmax_hp,
+                    (int)game.eff[SF_PS_MP], (int)game.eff[SF_PS_MP_MAX]);
         }
 
         for (int i = 0; i < MAX_NPCS; i++)
@@ -3057,7 +3069,7 @@ title_session:
             game_power_tick(&game, &au);
             game_portal_tick(&game, &au);
             inv.tick++;
-            belt_blink_tick(&inv);
+            belt_press_tick(&inv);
             if (keys_held(KA_MINE) && !menu_open && !dlg.open && !dead) { /* the engine reads the key's state every tick */
                 game.px = px;
                 game.py = py;

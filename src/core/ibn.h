@@ -69,6 +69,9 @@ typedef struct {
     int32_t two_handed;       /* weapons, tail i32[26]: non-zero hides offhand shield */
     int32_t effect_type;
     int32_t effect_value;
+    /* Consumables, the whole 10-i32 tail: [0] level, [1] kind, [2] HP, [3] MP,
+     * [4] HP %, [5] MP %, [6] companion HP, [7] companion HP %, [8] pole, [9] step. */
+    int32_t drug[10];
     /* Consumables, tail i32[8] and [9]: the affinity pole (0..7) the alignment
      * point moves towards when used and how far; pole -1 = none, -2 = back to
      * the centre. */

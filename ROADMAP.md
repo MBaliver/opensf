@@ -83,6 +83,17 @@ múltiplos virotes da bowgun, stagger e empurrão do jogador, queda e morte,
 ritmo de golpe e conjuração, Transport completo, gelo e pedra das magias,
 efeito de impacto no corpo, regeneração e itens especiais, Identify no armazém.
 
+- ✔ Regeneração como o original (2026-12-10): não existe regeneração base de
+  HP nem de MP; só equipamento (Life/Mental Recovery), os dois amuletos +5 e o
+  dreno de Moon/Berserker, a cada 3 ticks (`0x44f2f0`). Removido o +1 HP e +1 MP
+  a cada 1,5 s que o OpenSF tinha inventado. `--test-regen` mostra os números.
+- ✔ Consumíveis como o original (`0x44a240`, 2026-12-10): Capsule e as fontes/frutas
+  de MP restauram MP (antes davam 25 de HP), porcentagens do máximo, bônus de
+  "Effect of Stamina/Mental Medicine", Meat cura o companheiro, e o item que não
+  muda nada não é gasto. Som 0x10 em todos.
+- ✔ Opção "Belt Press Effect" (OpenSF, ligada): o bolso do cinto usado desenha
+  o ícone 1 px para baixo e à direita, 35 % mais escuro, por ~150 ms; no lugar do
+  piscar. Mesmo 18º número do `opensf-video.cfg`.
 - ✔ Magias: todas as que lançam algo seguem o seu objeto no original, para
   o jogador e os inimigos: velocidade da tabela 35 (o 200/250 era a altura
   do desenho), mísseis sem alcance máximo (até parede ou corpo), caixas,

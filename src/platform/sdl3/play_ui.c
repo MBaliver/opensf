@@ -446,8 +446,10 @@ static void format_item_stat(const sf_item *it, char *buf, size_t sz, const sf_i
         snprintf(buf, sz, "%s %d", sf_tr(i18n, "ui.atk", "ATK"), it->attack);
     else if (it->cat == SF_ITEM_ARMOR)
         snprintf(buf, sz, "%s %d", sf_tr(i18n, "ui.def", "DEF"), it->defense);
-    else if (it->cat == SF_ITEM_CONSUMABLE && it->effect_type == 1 && it->effect_value > 0)
-        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.hp", "HP"), it->effect_value);
+    else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[2] > 0)
+        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.hp", "HP"), it->drug[2]);
+    else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[3] > 0)
+        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.mp", "MP"), it->drug[3]);
     else
         buf[0] = 0;
 }
@@ -681,6 +683,21 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
                   (st->durability * 100 / it->durability <= 9 && (tick & 15) < 8);
         if (low) hud_pattern(s, &b->status, 16, bx, by);
     }
+}
+
+/* The belt's pressed pocket: the icon one pixel down and right, darkened by 35 %. */
+static void draw_icon_pressed(sf_surface *s, const sf_item_bank *b, const sf_item *it,
+                              const sf_econ_state *st, int x, int y, int w, int h) {
+    (void)st;
+    if (!b || !it) return;
+    int f = it->icon_file;
+    if (f < 0 || f >= ICON_FILES || !b->has_icons[f] || it->icon_pat < 0 ||
+        it->icon_pat >= b->icons[f].npatterns)
+        return;
+    const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
+    static const int16_t DARK[3] = { 650, 650, 650 };
+    sf_draw_pattern_tinted(s, &b->icons[f], it->icon_pat, x + 1 + (w - r[2]) / 2 - r[0],
+                           y + 1 + (h - r[3]) / 2 - r[1], -1, 1000, DARK);
 }
 
 static int list_item_at(const sf_inv *inv, int list, int gx, int gy);
@@ -1220,16 +1237,39 @@ static int is_dbl_click(const sf_inv *inv, uint64_t now_ms, int mx, int my, int 
     return now_ms - inv->dbl_ms <= 350 && dx <= 6 && dy <= 6;
 }
 
-/* Uses consumable item (it, st) if applicable. Returns 1 if spent. */
+/* Uses consumable item (it, st) if applicable. Returns 1 if spent. As in the engine
+ * (0x44a240) the item restores what its table row says (HP, MP, flat and as a percentage
+ * of the maximum, plus the worn medicine-effect bonus; the companion's HP), is spent only
+ * when a gauge moved, and otherwise falls through to an attribute medicine's shift. All
+ * of them play sound 0x10. */
 static int use_consumable(sf_inv *inv, sf_audio *au, int *php, int pmax_hp,
                           const sf_item *it, const sf_econ_state *st) {
     (void)st;
     if (!it || it->cat != SF_ITEM_CONSUMABLE) return 0;
-    if (it->effect_type == 1) {
-        int heal = it->effect_value > 0 ? it->effect_value : 25;
-        *php += heal;
-        if (*php > pmax_hp) *php = pmax_hp;
-        audio_play_sfx(au, 0x38, 0.75f);
+    sf_game *g = inv->game;
+    sf_drug_state ds;
+    memset(&ds, 0, sizeof ds);
+    ds.hp = *php;
+    ds.hp_max = pmax_hp;
+    if (g) {
+        sf_pstat_drug_pct(g->eq, &ds.hp_med, &ds.mp_med);
+        ds.mp = g->eff[SF_PS_MP];
+        ds.mp_max = g->eff[SF_PS_MP_MAX];
+        if (g->partner.active) {
+            ds.comp_hp = g->partner.hp;
+            ds.comp_max = g->partner.st.hp_max;
+        }
+    } else {
+        ds.mp = ds.mp_max = 0; /* nothing to fill */
+    }
+    if (sf_drug_apply(it->drug, &ds)) {
+        *php = ds.hp;
+        if (g) {
+            g->eff[SF_PS_MP] = ds.mp;
+            if (g->partner.active) g->partner.hp = ds.comp_hp;
+            if (g->php == php) g->eff[SF_PS_HP] = ds.hp;
+        }
+        audio_play_sfx(au, 0x10, 0.7f);
         return 1;
     }
     if (it->align_pole != -1 && inv->ps) {
@@ -2189,8 +2229,8 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
 /* ---- bottom bar ---- */
 
 /* Quick-use slot i (0..7) inside the bar's 640x68 art: four over four. */
-/* OpenSF's belt blink: two flashes of BELT_BLINK_STEP ticks (33 ms) with as many dark between */
-enum { BELT_BLINK_STEP = 4, BELT_BLINK_TICKS = 4 * BELT_BLINK_STEP };
+/* OpenSF's belt press: the icon sits 1 px down and right, 35 % darker, for 5 ticks (33 ms each, ~150 ms) */
+enum { BELT_PRESS_TICKS = 5 };
 
 static void hud_belt_slot(int i, int *x, int *y) {
     *x = (i < 4 ? 361 : 409) + (i % 4) * 32;
@@ -2288,13 +2328,14 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int n = belt_item(inv, i), x, y;
         hud_belt_slot(i, &x, &y);
-        if (n >= 0)
+        int b = g_opt.belt_press ? inv->belt_press[i] : 0;
+        if (b > 0) {
+            /* OpenSF: a button pushed in. What was used is drawn even when the pocket just ran out. */
+            const sf_item *it = n >= 0 ? inv->bag[n] : inv->belt_press_it[i];
+            const sf_econ_state *st = n >= 0 ? &inv->bag_st[n] : &inv->belt_press_st[i];
+            draw_icon_pressed(s, ib, it, st, ox + x, oy + y, 24, 24);
+        } else if (n >= 0) {
             draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y, 24, 24, 1000, inv->tick);
-        /* OpenSF: the pocket whose item was just used flashes twice */
-        int b = inv->belt_blink[i];
-        if (g_opt.belt_blink && b > 0 && ((b - 1) / BELT_BLINK_STEP) % 2 == 1) {
-            blend_rect_alpha(s, ox + x, oy + y, 24, 24, 0xFFFFFFFFu, 450);
-            stroke_rect(s, ox + x - 1, oy + y - 1, 26, 26, 0xFFFFE070u);
         }
     }
 }
@@ -2863,16 +2904,22 @@ void game_show(sf_game *g, int sel_spell, int idle) {
 int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot) {
     int n = belt_item(inv, slot);
     if (n < 0) return 0;
+    const sf_item *used = inv->bag[n];
+    sf_econ_state used_st = inv->bag_st[n];
     for (int i = 0; i < inv->bag_count; i++)
         if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) { n = i; break; }
     inv_use(inv, au, php, pmax_hp, n);
-    if (g_opt.belt_blink && slot >= 0 && slot < BELT_W * BELT_H) inv->belt_blink[slot] = BELT_BLINK_TICKS;
+    if (g_opt.belt_press && slot >= 0 && slot < BELT_W * BELT_H) {
+        inv->belt_press[slot] = BELT_PRESS_TICKS;
+        inv->belt_press_it[slot] = used;
+        inv->belt_press_st[slot] = used_st;
+    }
     return 1;
 }
 
-void belt_blink_tick(sf_inv *inv) {
+void belt_press_tick(sf_inv *inv) {
     for (int i = 0; i < BELT_W * BELT_H; i++)
-        if (inv->belt_blink[i] > 0) inv->belt_blink[i]--;
+        if (inv->belt_press[i] > 0) inv->belt_press[i]--;
 }
 
 /* ---- The compass and the area's name ----
@@ -4013,7 +4060,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
-                       &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_blink);
+                       &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4025,7 +4072,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.dbl_click = n >= 15 ? o.dbl_click != 0 : g_opt.dbl_click;
             o.end_credits = n >= 16 ? o.end_credits != 0 : g_opt.end_credits;
             o.usable_hint = n >= 17 ? o.usable_hint != 0 : g_opt.usable_hint;
-            o.belt_blink = n >= 18 ? o.belt_blink != 0 : g_opt.belt_blink;
+            o.belt_press = n >= 18 ? o.belt_press != 0 : g_opt.belt_press;
             g_opt = o;
         }
     }
@@ -4041,7 +4088,7 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
-            g_opt.usable_hint, g_opt.belt_blink);
+            g_opt.usable_hint, g_opt.belt_press);
     fclose(f);
 }
 
@@ -4151,13 +4198,13 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
         { "ui.o_dbl_click", "Double Click on Items" },
         { "ui.o_end_credits", "Credits after the Last Epilogue" },
         { "ui.o_usable_hint", "Highlight Usable Objects" },
-        { "ui.o_belt_blink", "Blink the Belt Item when Used" },
+        { "ui.o_belt_press", "Belt Press Effect" },
         { "ui.o_back", "Back" },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
     const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.steady_attack, !g_opt.dbl_click,
-                                  !g_opt.end_credits, !g_opt.usable_hint, !g_opt.belt_blink };
+                                  !g_opt.end_credits, !g_opt.usable_hint, !g_opt.belt_press };
     int h = (OR_ROWS + 1) * MENU_ROW + 24;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (s) {

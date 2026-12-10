@@ -1192,8 +1192,9 @@ player. MP is taken when the click starts the cast (0x441c00: the cost
 starts the cast (`0x441c00`) for all spells, pre-checked for Heal (`hp < max_hp`),
 Transport (`parent_id != here`), and Explosion (`partner.active`); Heal plays
 effect 21020 (`11000060`) at height 200 and sound `0x11` on the blow frame
-(`0x43ca60`). Still guessed/omitted: MP comes back 1 point every 1.5 s (when
-no equip % regen applies); F1–F4 and F6–F9 pick the quick slot a right click casts.
+(`0x43ca60`). Still guessed: F1–F4 and F6–F9 pick the quick slot a right click casts.
+(The "MP comes back 1 point every 1.5 s" guess is gone: the original has no such regeneration,
+see "Regeneration" below.)
 
 ### Transport's portal (confirmed unless noted)
 
@@ -2156,7 +2157,19 @@ carries the request to the player's tick).
   companion HP, [7] companion HP %, [8] affinity pole (-1 none, -2 = centre),
   [9] distance. An attribute medicine moves the alignment point (stats 19,
   20) 4000 towards its pole, snapping onto it when nearer; the White
-  Medicine puts it back to (0, 0). (OpenSF reads only [2], [8], [9].)
+  Medicine puts it back to (0, 0). (OpenSF reads all of them since 2026-12-10.)
+- **Using a consumable (`0x44a240`, confirmed 2026-12-10).** Only for category 3. With HP != max: `HP += [2] * (100 + m) / 100`,
+  then `HP += ([4] * maxHP / 100) * (100 + m) / 100` (m = the worn "Effect of Stamina Medicine", option 22, summed over the
+  nine worn slots; clamp at max). MP the same with [3], [5], the max MP and option 23 ("Effect of Mental Medicine"). If HP
+  or MP changed the item is used up. Otherwise, with a living companion not at full HP: its HP `+= [6] + [7] * maxHP / 100`
+  (no gear bonus), used up if it moved. Otherwise the alignment shift of [8] / [9]. An item that changes nothing is
+  **not** consumed (an HP tablet at full HP stays). Every use plays sound 0x10 and nothing else (no effect object).
+  The shipped rows: Tablet 200 / 350 / 500 / 1000 HP; Capsule 200 / 350 / 600 / 1200 MP; Meat 500 / 1000 / 2000 / 3000
+  companion HP; Vitality Source 35 % HP, Mental Source 35 % MP; Apple 10 % HP, Green Apple 10 % MP, Walnut 15 % HP,
+  Chinese Matrimony Vine 15 % MP, Chico Nut 20 % HP, Smart Orange 20 % MP, Mandragora 50 % MP, Akebi Fruit 30 % HP.
+  The old OpenSF bug: only rows with kind [1] == 1 were read, as flat HP, defaulting to 25 when [2] was 0, so every
+  Capsule and Meat healed 25 HP and never restored MP, and a tablet was spent even at full HP. Guess: the companion must
+  be in the scene (`partner.active`), as the original looks it up among the scenario's objects.
 
 ## Increased-Power Mode (confirmed unless noted)
 
@@ -2539,12 +2552,14 @@ drawn for them; the only sign is the Check Targets square around the cursor, whi
 blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
 for the original's look) stands by scenery object ID with the cursor on it.
 
-**Belt blink (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
-leaves the pocket, or the next of its kind refills it). The OpenSF option **Blink the Belt Item when Used** (on by
-default, 18th number of `opensf-video.cfg`'s second line) makes the pocket flash twice (4 ticks lit, 4 dark,
-4 lit, 4 dark; a white 45 % veil and a yellow frame) after a key 1..8 or a click on the bar uses it, also when
-the last item left the pocket empty. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0 and
-renders the lit frame.
+**Belt press (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
+leaves the pocket, or the next of its kind refills it). The OpenSF option **Belt Press Effect** (on by default,
+18th number of `opensf-video.cfg`'s second line; it replaced the first "Blink the Belt Item when Used", two white
+flashes with a yellow frame, same slot) draws the pocket's icon like a pressed button after a key 1..8 or a click
+on the bar uses it: 1 px down and right and 35 % darker (tint 650) for 5 ticks (33 ms each, about 150 ms), then it
+returns. No flash, no brightening, no frame. When the last item left the pocket, the item that was used is still drawn
+pressed for those ticks over the empty pocket. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0
+and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass first (`t0,a2`, `t0,a5`).
 
 ## Parity pass: combat, companion and HUD (confirmed)
 
@@ -2564,6 +2579,21 @@ renders the lit frame.
 - **HP/MP % regen & special items (`FUN_0044f2f0`, `FUN_00443cb0`)**:
   - Every 3rd tick, sums worn `opt[17]` (HP regen) and `opt[18]` (MP regen), adds `+5` to HP regen if extra special item `4/98000003` is carried, adds `+5` to MP regen if `4/98000004` is carried, and adds Moon/Berserker MP drain (`T200[0]` / `T201[0]`). Each updates via `step = max * pct / 100` with a signed hundredths accumulator (`-99..99`), adding `step / 100` (HP clamped to `[1, max]`, MP to `[0, max]`).
   - Extra special item `4/98000000`: when HP drops `< 1`, consumes the item, restores HP and MP to maximum, plays SFX `0x11`, and cancels death.
+- **Regeneration, whole (confirmed, 2026-12-10).** The player's HP and MP regenerate only through `0x44f2f0`, called once per
+  tick for the local player (flag `+0x2d0 & 1`), and it acts only on every third tick (`DAT_0048ce98 % 3 == 0`). There is
+  **no base rate**: nothing depends on class, level, time out of combat, standing still or a spell. A bare character
+  with no regeneration gear never gains a point. The other writers of HP / MP found in the decomp are the drugs (`0x44a240`), the Heal
+  spell, the level-up and the revival item (full refill) and the scripts' heal commands (searched by the stores to
+  `+0x1a4` / `+0x1ac`, not by every indirect path). The percentages added
+  into the one per-3-ticks step are the worn gear's `opt[17]` (HP) / `opt[18]` (MP) over slots 0..8 (shield skipped
+  with a two-handed weapon), +5 each for the carried extra items 98000003 / 98000004, and for MP also the Moon and Berserker
+  drains (the player's `+0x15e4`, `+0x15dc`). Each step is `max * pct / 100`, its remainder kept in a hundredths
+  accumulator (`+0x1638` HP, `+0x163c` MP; reset to 0 when the percentage is 0); HP is clamped to `[1, max]`, MP to
+  `[0, max]`. The step is in hundredths of a point, so a percentage `p` gives `max * p / 10000` points per 3 ticks (99 ms),
+  about `p / 10` percent of the maximum per second: the +5 charm at 150 max HP is 0.75 point a second, a +1 item
+  0.15. OpenSF used to add 1 HP and 1 MP every 1.5 s on top, 0.67 a second for everyone, stronger than a +4
+  item and absent from the original
+  (an invented rule, removed). `sfplay --test-regen` starts at half HP/MP and logs both once a second of play.
 - **Player death (`FUN_00435b60`)**: Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
 
 ### Companion State, KO Countdown & HUD Gauge (`Bar.njp` 29..32)

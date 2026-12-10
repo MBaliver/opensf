@@ -203,6 +203,7 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
                 it->effect_value = ex[2];
                 it->align_pole = ex[8];
                 it->align_step = ex[9];
+                for (int j = 0; j < 10; j++) it->drug[j] = ex[j];
             }
         }
     }
