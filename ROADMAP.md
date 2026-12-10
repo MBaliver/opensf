@@ -91,6 +91,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   de MP restauram MP (antes davam 25 de HP), porcentagens do máximo, bônus de
   "Effect of Stamina/Mental Medicine", Meat cura o companheiro, e o item que não
   muda nada não é gasto. Som 0x10 em todos.
+- ✔ Opção "Belt Press Effect" (OpenSF, ligada): o bolso do cinto usado desenha
+  o ícone 1 px para baixo e à direita, 35 % mais escuro, por ~150 ms; no lugar do
+  piscar. Mesmo 18º número do `opensf-video.cfg`.
 - ✔ Magias: todas as que lançam algo seguem o seu objeto no original, para
   o jogador e os inimigos: velocidade da tabela 35 (o 200/250 era a altura
   do desenho), mísseis sem alcance máximo (até parede ou corpo), caixas,

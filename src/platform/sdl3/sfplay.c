@@ -275,7 +275,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
-            g_opt.belt_blink = 0;
+            g_opt.belt_press = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -1339,7 +1339,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1348,6 +1348,7 @@ title_session:
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
         else if (*c == 'm') { game.eff[SF_PS_MP] = n; ok = 1; } /* m<n>: MP to n */
+        else if (*c == 'a') { for (int k = 0; k < n; k++) belt_press_tick(&inv); ok = 1; } /* a<n>: n ticks pass */
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
         else if (*c == 'w') ok = inv_swap_weapon_set(&inv, NULL, -1);
         else if (*c == 'r') { inv.run_mode ^= 1; ok = 1; }
@@ -1979,7 +1980,7 @@ title_session:
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
-                    if (row == OR_BELT_BLINK) g_opt.belt_blink = !val;
+                    if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -3061,7 +3062,7 @@ title_session:
             game_power_tick(&game, &au);
             game_portal_tick(&game, &au);
             inv.tick++;
-            belt_blink_tick(&inv);
+            belt_press_tick(&inv);
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;

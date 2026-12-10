@@ -2553,12 +2553,14 @@ drawn for them; the only sign is the Check Targets square around the cursor, whi
 blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
 for the original's look) stands by scenery object ID with the cursor on it.
 
-**Belt blink (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
-leaves the pocket, or the next of its kind refills it). The OpenSF option **Blink the Belt Item when Used** (on by
-default, 18th number of `opensf-video.cfg`'s second line) makes the pocket flash twice (4 ticks lit, 4 dark,
-4 lit, 4 dark; a white 45 % veil and a yellow frame) after a key 1..8 or a click on the bar uses it, also when
-the last item left the pocket empty. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0 and
-renders the lit frame.
+**Belt press (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
+leaves the pocket, or the next of its kind refills it). The OpenSF option **Belt Press Effect** (on by default,
+18th number of `opensf-video.cfg`'s second line; it replaced the first "Blink the Belt Item when Used", two white
+flashes with a yellow frame, same slot) draws the pocket's icon like a pressed button after a key 1..8 or a click
+on the bar uses it: 1 px down and right and 35 % darker (tint 650) for 5 ticks (33 ms each, about 150 ms), then it
+returns. No flash, no brightening, no frame. When the last item left the pocket, the item that was used is still drawn
+pressed for those ticks over the empty pocket. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0
+and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass first (`t0,a2`, `t0,a5`).
 
 ## Parity pass: combat, companion and HUD (confirmed)
 
