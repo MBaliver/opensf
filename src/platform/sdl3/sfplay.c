@@ -50,6 +50,7 @@
 #include <SDL3/SDL_main.h>
 #include "play.h"
 #include "play_keys.h"
+#include "play_select.h"
 #include "play_title.h"
 
 int SCREEN_W = 640;
@@ -210,7 +211,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int use_title = 0, crop_title = 0, crop_saves = 0, crop_saves_del = -1;
+    int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
     int crop_ring = 600; /* --crop-spell's arc radius */
@@ -364,6 +365,8 @@ int main(int argc, char **argv) {
             crop_mode = 1; crop_title = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-saves") && i + 1 < argc) {
             crop_mode = 1; crop_saves = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-select") && i + 1 < argc) {
+            crop_mode = 1; crop_select = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-saves-del") && i + 1 < argc) {
             crop_saves_del = atoi(argv[++i]);
         } else if (argv[i][0] == '-') {
@@ -413,7 +416,7 @@ int main(int argc, char **argv) {
     sf_i18n_init(&i18n);
     if (cfg.lang_file[0]) sf_i18n_load_file(&i18n, cfg.lang_file);
 
-    if (crop_title || crop_saves) {
+    if (crop_title || crop_saves || crop_select) {
         SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[2];
         sf_upd font_upd;
         int has_font = 0;
@@ -430,7 +433,8 @@ int main(int argc, char **argv) {
                 sf_upd_free(&font_upd);
             }
         }
-        int rc = play_title_crop(gamedir, crop_saves, crop_saves_del, crop_out, SCREEN_W, SCREEN_H);
+        int rc = crop_select ? play_select_crop(gamedir, crop_out, SCREEN_W, SCREEN_H)
+                             : play_title_crop(gamedir, crop_saves, crop_saves_del, crop_out, SCREEN_W, SCREEN_H);
         if (has_font) {
             g_font = NULL;
             sf_upd_free(&font_upd);
@@ -503,10 +507,24 @@ int main(int argc, char **argv) {
         fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
         sdl_ready = 1;
 
-        title_action tact = play_title_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
-                                           gamedir, &items, &au, &video, cfg.target_fps,
-                                           title_save_buf, sizeof title_save_buf);
-        if (tact != TITLE_ACT_LOAD_SAVE) {
+        int menu_done = 0;
+        while (!menu_done) {
+            title_action tact = play_title_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
+                                               gamedir, &items, &au, &video, cfg.target_fps,
+                                               title_save_buf, sizeof title_save_buf);
+            if (tact == TITLE_ACT_LOAD_SAVE) {
+                menu_done = 1;
+            } else if (tact == TITLE_ACT_NEW_GAME) {
+                select_action sact = play_select_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
+                                                     gamedir, &items, &au, &video, cfg.target_fps,
+                                                     title_save_buf, sizeof title_save_buf);
+                if (sact == SELECT_ACT_CONFIRM) menu_done = 1;
+                else if (sact != SELECT_ACT_BACK) menu_done = -1;
+            } else {
+                menu_done = -1;
+            }
+        }
+        if (menu_done < 0) {
             audio_free(&au);
             free(fb);
             SDL_DestroyTexture(tex);
