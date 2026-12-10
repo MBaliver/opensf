@@ -3163,6 +3163,18 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
+    /* Laid mines (0x42bd40): a static pattern on the floor; the second palette
+     * once armed, 40 ticks after it was laid. */
+    for (int i = 0; ib && ib->has_mine_pat && i < MAX_MISSILES; i++) {
+        const missile_t *b = &w->missiles[i];
+        if (b->kind != MS_FX || b->mine != 1 || b->life <= 0) continue;
+        actors[nactors++] = (sf_actor){
+            .x = b->x, .y = b->y, .rect = { -28, -14, 26, 25 },
+            .sprites = &ib->mine_pat, .frame = SF_MINE_LIFE - b->life >= SF_MINE_ARM_TICKS ? 1 : 0,
+            .floor = 1,
+        };
+    }
+
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
         if (!d->active || !d->item || d->model_idx < 0 || !ib) continue;

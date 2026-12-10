@@ -2836,6 +2836,11 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* armed: the first enemy over it, or time */
             int boom = b->life <= 1;
+            int age = SF_MINE_LIFE - b->life;
+            if (age > 39 && age % 20 == 0 && au) { /* the armed mine's beep */
+                audio_why(au, "armed mine beeps");
+                audio_play_sfx_at(au, 0x36, 1.0f, g->px, g->py, b->x, b->y, 0);
+            }
             for (int k = 0; k < MAX_ENEMIES && !boom; k++) {
                 const enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
@@ -2960,7 +2965,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
 
 /* ---- mines ---- */
 
-enum { MINE_ARMED_TICKS = 300, MINE_TRIGGER = 150, MINE_BLAST = 600 };
+enum { MINE_ARMED_TICKS = SF_MINE_LIFE, MINE_TRIGGER = 150, MINE_BLAST = 600 };
 
 /* The blast: OPTION 1001 over a 1200-wide square, then the debris 1002 and
  * 1003 thrown around it. */
@@ -2981,7 +2986,10 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         uint32_t r = sf_rng_next(&g->crng);
         if (a >= 0) world_new_fx(g->w, a, x + (int32_t)(r % 201) - 100, y + (int32_t)(r / 201 % 201) - 100);
     }
-    if (au) audio_play_sfx_at(au, 0x17, 1.0f, g->px, g->py, x, y, 0);
+    if (au) { /* the blast's own sound, clip 0x1d (0x42bd40) */
+        audio_why(au, "mine blast");
+        audio_play_sfx_at(au, 0x1d, 1.0f, g->px, g->py, x, y, 0);
+    }
 }
 
 /* Lays one of the carried mines at the player's feet. Returns 1 if laid. */

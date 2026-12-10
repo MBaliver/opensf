@@ -212,3 +212,10 @@ diálogos, salvamento automático, mods, multijogador pela internet.
 
 Regra para os extras: o `.Ssv` continua abrindo no ShadowFlare original. O que
 o formato não comporta fica num arquivo ao lado do save.
+
+## Combate e áudio (2026-12-10, conferido no executável, falta janela)
+
+- ✔ Sons dos golpes: grunhido por golpe (combo do Warrior), som da arma no tick 6, clipe 6 quando o golpe acerta (jogador e inimigos), tabelas de sons por célula dos inimigos e grito de morte. `OPENSF_SFX_LOG=1` diz o motivo de cada som
+- ✔ Dano reconferido (0x412a40, 0x443cb0, 0x459690): fórmulas iguais às do executável; `--crop-fight N` imprime a tabela
+- ✔ Mina: desenhada (`Pattern.Njp` do 00001000, armada aos 40 ticks), bipe 0x36 e explosão 0x1d
+- ☐ Setor de frente do inimigo no golpe; dano fixo (palavra 0x25); sons de célula da animação de morte; sons de mísseis e magias de inimigos

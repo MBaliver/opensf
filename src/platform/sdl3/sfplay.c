@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0;
+    int crop_mine_show = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -292,6 +292,8 @@ int main(int argc, char **argv) {
             crop_width = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine")) { /* --crop-sim lays a mine under the first enemy */
             crop_mine = 1;
+        } else if (!strcmp(argv[i], "--crop-mine-show") && i + 1 < argc) { /* lay a mine, tick N, render */
+            crop_mine_show = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-cmd") && i + 1 < argc) {
@@ -987,6 +989,20 @@ title_session:
         }
         break;
     }
+    if (crop_mode && crop_mine_show >= 0) {
+        game_player_stats(&game, NULL);
+        game.px = px;
+        game.py = py;
+        if (game.ps.mines <= 0) game.ps.mines = 3;
+        int laid = game_lay_mine(&game);
+        for (int m = 0; m < MAX_MISSILES; m++) /* a step aside, so the player does not cover it */
+            if (world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1) { world.missiles[m].x += 200; world.missiles[m].y += 100; }
+        int mk = 0;
+        for (int t = 0; t < crop_mine_show; t++) game_missiles_tick(&game, px + 5000, py, &mk, &au);
+        int live = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) live += world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1 && world.missiles[m].life > 0;
+        fprintf(stderr, "mine-show: laid %d, ticks %d, armed mines still lying %d\n", laid, crop_mine_show, live);
+    }
     /* Headless check of the bowgun: shoot that many bolts at the nearest
      * enemy, 600 world units away, and let them fly. */
     for (int i = 0, best = -1; crop_mode && crop_bolt > 0 && i <= MAX_ENEMIES; i++) {
@@ -1261,6 +1277,25 @@ title_session:
         enemy_t *e = &world.enemies[i];
         if (!e->active || e->state == ST_DEAD) continue;
         int swings = 0, taken = 0;
+        if (e->has_es) { /* the numbers the rules give, for the table in the render notes */
+            int32_t ps[4];
+            game_player_stats(&game, ps);
+            int elv = game_elem_vs(&game, e, 0), rlv = game_elem_vs(&game, e, 1);
+            int pm = game.ct.elem_attack[elv + 10], em = game.ct.elem_defense[rlv + 10];
+            fprintf(stderr, "table %-10s lv%d hp %4d def %3d eva %3d | player atk %d hit %d (%d%%) elem %+d x%d.%d -> dmg %d..%d",
+                    e->name, (int)game.level, e->max_hp, e->es.defense, e->es.evasion, ps[0], ps[2],
+                    sf_combat_hit_chance(ps[2], e->es.evasion), elv, pm / 10, pm % 10,
+                    ps[0] * 9 * pm / 100 - e->es.defense > 0 ? ps[0] * 9 * pm / 100 - e->es.defense : 1,
+                    ps[0] * 11 * pm / 100 - e->es.defense > 0 ? ps[0] * 11 * pm / 100 - e->es.defense : 1);
+            for (int k = 0; k < SF_ENEMY_NATTACKS; k++) {
+                if (e->es.attack[k] <= 0) continue;
+                int def = ps[1] * em / 10, lo = 9 * e->es.attack[k] / 10 - def, hi = 11 * e->es.attack[k] / 10 - def;
+                fprintf(stderr, " | slot%d atk %d hit %d (%d%%) def %d x%d.%d -> dmg %d..%d", k, e->es.attack[k],
+                        e->es.hit[k], sf_combat_hit_chance(e->es.hit[k], ps[3]), ps[1], em / 10, em % 10,
+                        lo < 1 ? 1 : lo, hi < 1 ? 1 : hi);
+            }
+            fprintf(stderr, "\n");
+        }
         while (e->hp > 0 && swings < 10000) {
             int dmg = game_hit_enemy(&game, e);
             e->dealt += dmg < e->hp ? dmg : e->hp;

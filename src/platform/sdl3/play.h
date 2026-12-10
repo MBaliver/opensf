@@ -332,6 +332,8 @@ typedef struct {
     int has_status_icon;
     sf_upd balloon;                   /* Hukidasi.njp: talk balloon corners (0..3) and tails (4, 5) */
     int has_balloon;
+    sf_upd mine_pat;                  /* Character/OPTION/00001000/Pattern.Njp: the landmine (0 waiting, 1 armed) */
+    int has_mine_pat;
     sf_upd portal_pat;                /* Character/OPTION/10000020/Pattern.njp: Transport's four pieces */
     int has_portal_pat;
     sf_upd dark;                      /* Dark.njp: the darkness and its lights */
@@ -727,6 +729,8 @@ extern const sf_upd * g_frame_art;
 extern const sf_upd *g_balloon_art; /* Hukidasi.njp, NULL = drawn without corners and tail */
 extern int g_cam_x, g_cam_y;
 extern int g_game_ui;
+
+enum { SF_MINE_LIFE = 300, SF_MINE_ARM_TICKS = 40 }; /* a mine's life, and when it arms (0x42bd40) */
 
 /* ---- Cross-module functions ---- */
 void audio_load_bgm(sf_audio *au, const char *gamedir, int idx);
