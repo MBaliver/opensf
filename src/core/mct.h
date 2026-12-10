@@ -31,13 +31,21 @@ typedef struct {
     int32_t raw[11];     /* the eleven ints after the rect, as stored */
 } sf_mct_obj;
 
+enum { SF_MCT_NLAYERS = 32 };
+
 typedef struct {
     int32_t id;
-    int32_t char_id;    /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
+    int32_t char_id;   /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
     char name[64];
     int32_t x, y;
     int32_t rect[4];
     int32_t dir;
+    /* Which layers of its animation are drawn and how each is tinted: what
+     * tells the variants of one model apart (colours, weapon in hand). The
+     * file lists 256 layers; the first SF_MCT_NLAYERS are kept. */
+    int32_t has_layers;  /* 0 = no list: every layer, untinted */
+    uint32_t layer_mask; /* bit l = layer l is drawn */
+    int16_t layer_tint[SF_MCT_NLAYERS][3]; /* R, G, B per mille */
 } sf_mct_char;
 
 typedef struct {

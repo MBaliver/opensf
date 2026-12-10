@@ -130,6 +130,11 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             it->tint[1] = common[16];
             it->tint[2] = common[17];
             it->equip_layer = -1;
+            it->equip_layer2 = common[18];
+            it->equip_tint2[0] = common[19];
+            it->equip_tint2[1] = common[20];
+            it->equip_tint2[2] = common[21];
+            it->trail_tint[0] = it->trail_tint[1] = it->trail_tint[2] = 1000;
             it->align_pole = -1;
             it->equip_tint[0] = it->equip_tint[1] = it->equip_tint[2] = 1000;
 
@@ -137,9 +142,9 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             if (!tail) { free(dec); sf_ibn_free(out); return -1; }
             sf_rd tr;
             sf_rd_init(&tr, tail, TAIL_BYTES[sec]);
-            int32_t ex[24] = {0};
+            int32_t ex[27] = {0};
             int nex = TAIL_BYTES[sec] / 4;
-            if (nex > 24) nex = 24;
+            if (nex > 27) nex = 27;
             for (int j = 0; j < nex; j++) ex[j] = sf_rd_i32(&tr);
 
             /* i32 index of elem_base[8] / attr[39][3] / elem[8][3] in the tail */
@@ -168,6 +173,10 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
                 it->equip_tint[0] = ex[18];
                 it->equip_tint[1] = ex[19];
                 it->equip_tint[2] = ex[20];
+                it->trail_tint[0] = ex[14];
+                it->trail_tint[1] = ex[15];
+                it->trail_tint[2] = ex[16];
+                it->two_handed = ex[26];
             } else if (sec == SF_ITEM_ARMOR) {
                 it->durability = ex[0];
                 for (int j = 0; j < 10; j++) it->base[j] = ex[1 + j];

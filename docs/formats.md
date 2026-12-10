@@ -1753,3 +1753,158 @@ stands idle, animation 502 (one chart, 10 frames) is drawn on the player,
 chart 8, at the idle animation's frame counter. The scenarios use it while
 they count down a timed switch (e.g. 00010001: with MESSAGEBOXVALUE showing
 the count and a tick sound every 30).
+
+# HUD notes: the compass, the area name, and notices
+
+Sources: ShadowFlare.exe (routine at 0x412220, script command 0x31 in the
+interpreter's switch, bar routine at 0x404ee0 and its click routine, menu routine at
+0x4103c0), RKC_RPGSCRN.dll (`CHARANIMBLOCK::SetPacket`, `OBJECT::SetPacket`),
+`Player/Common/compasses.Caf` + `.Njp`, all 36 `Scenario.Scs`.
+
+## The compass (animation 501) — confirmed
+
+- It is **not** a permanent HUD element and has **no needle driven by the
+  game**: the "needle" is part of the art. It is the backdrop of the
+  area-name banner.
+- `SETCOMPASSES msg` (script opcode 49), run only for the local player's
+  script, copies the message text into the game object's area-name buffer
+  (+0xa804, the same string the map window prints in its title box) and sets a
+  clock (+0xa800) to 0. Every one of the 36 scenarios calls it, most of them
+  from `[ENTRYSCENARIO]`, the rest (e.g. 00010000, one map with several
+  floors) from the routines behind stairs.
+- Each frame (33 ms tick), with n = the chart's max frame count (8):
+  - clock == -1: nothing is drawn, unless the MENU (the options/system window,
+    flag +0xa068) is open; then frame n-1 and the name at full strength.
+  - otherwise frame = min(clock, n-1); opacity = 1000 while clock < n + 150,
+    else (n + 180 - clock) * 1000 / 30; the clock then advances and returns to
+    -1 at n + 180. So: 8 ticks unfolding, 150 held, 30 fading (about 6.3 s).
+- Drawn as animation 501, anim 0, chart 8, on layer 16, at screen (0, 0) (the
+  patterns carry their own offsets; the last frame's rect starts at (2, 1)),
+  then the name at (108, 32) in (224, 224, 224) over a black copy at
+  (+1, +1), both text packets with the same opacity.
+- `compasses.Caf`: 1 animation, chart 8 only, 1 layer, 8 cells, all with
+  status 16 (added to the screen) and `trans` 400, 500, 600, 700, 800, 900,
+  1000, 1000 on patterns 0..7 (the art shrinks from 170x124 to 100x73).
+- The packet's opacity multiplies the cell's: `cell.trans * opacity / 1000`
+  (RKC_RPGSCRN_OBJECT::SetPacket), and status bit 16 selects the additive
+  transfer. Colour arguments are all neutral.
+
+Guesses: that layer 16 is above the windows' layer 14 (sfplay draws the
+compass after its windows); the clock's initial value at game start.
+
+The STATUS window's compass is part of `Status.njp` pattern 5 and unrelated;
+the alignment point is still drawn on it.
+
+## Choosing a spell — confirmed
+
+- F1..F9 (VK 0x70..0x78) store a slot number; the next input pass sets the
+  player's selected spell to that quick slot's spell (F9 = slot 8 = the plain
+  attack). No sound, no text.
+- A click on a quick-slot icon of the bar selects it and plays clip 0x3a; a
+  click on the attack icon the same.
+- The only feedback is the bar itself: the selected slot is drawn with its
+  26 px MagicIcon pattern (sheet 9, spell + 2) at y 382 instead of the 16 px
+  MagicBarIcon one (sheet 10, spell + 4) at y 392; with nothing selected the
+  attack icon is the big one. There is no text notice of any kind.
+- "Magic Not Selected" / "R-click" / "SHIFT+L-click" belong to the HELP
+  window only.
+
+## Other messages — confirmed
+
+- The exe has no pick-up, "inventory full", "saved" or death strings; no
+  routine draws a full-width strip.
+- Saving: only on the way out through the MENU (return to title / exit). For
+  the frame in which it writes, the menu draws "Now saving the data" centred
+  in the 288 px span from x 176, at y 170, in (128, 128, 224) over a black
+  copy at (+1, +1).
+- The yellow text right-aligned at the top (x = 635 - 6 * len, y 4,
+  (224, 224, 0)) is the network notice ("HOST IP Address ...", 300 ticks, or
+  while the MENU is open) and only exists in network play.
+
+## Scenario script commands: confirmed semantics (executor & engine handlers)
+
+Confirmed in `ShadowFlare.exe` (`0x004310xx` executor, `0x004136f0`, `0x00414080`, `0x00419050`, `0x0041bf00`, `0x00430b30`, `0x0045a140`, `0x0045d620`–`0x0045d850`) and validated against all 36 shipped `Scenario.Scs` files:
+
+- `TALKPARTNERSTATUS kind dst` (`3`): opens window `1` at `y_offset = -65` showing companion `kind` (`Table.Tbd` 60 + `800 + kind` at `comp_level[kind]`), but prints the active companion's level, cap (`min(35, player_level / 3 + 2)`), and experience, and repeats defense (`raw[7]`) under `M Evasion Rate`. Stores `-1` into `dst` and fires `[TALKEND]` on dismiss.
+- `HEALMENTAL` (`8`): sets current MP to maximum MP.
+- `C_STOP c` (`18`), `C_MOVABLE c` (`19`), `C_ACTIONREQ c action repeat to_frame at_frame` (`20`): act on NPCs (`12xxxxxx`). `C_STOP` holds the NPC in talking pose (chart `2`, unless the last talk used window `1`); `C_MOVABLE` restores idle chart `0`. `C_ACTIONREQ` selects state `1` (stand) or `3` (talk pose), or for `action >= 4` plays chart `action - 1` once when `repeat == 0` (or omitted `-1`) or loops from `at_frame` back to `to_frame`.
+- `RESSURECT c x y dir` (`25`): respawns a dead enemy (`14xxxxxx`, HP `<= 0`) at `(x, y)` facing `dir` with full HP and sets `ELIV` back to `1`; no-op while alive.
+- `ROUTINNET n` (`29`): when `PLAYMODE == 2` (network client), sends packet `0x22` (subcommand `6`) to the server; single-player (`0`) and host (`1`) do nothing (scripts call `ROUTIN` themselves when `PLAYMODE != 2`). **Guess**: the server reply triggers `[ROUTIN n]` on clients (`0x0041bf00`).
+- `GETNEARPLAYERPOS c min max dstPlayer dstX dstY` (`33`): scans player slots `0..3` in the current scenario with HP `> 0`; if `c` exists and the nearest qualifying player's box distance is within `[min, max]` (`-1` unbounded), writes player index, X, Y, else writes `-1` to `dstPlayer` (leaving `dstX`/`dstY` unchanged). Does nothing if `c` does not exist.
+- `CALCANGLE dx dy dst` (`35`): stores `(int32_t)(atan2(-dy, dx) * 180 / pi)` (truncated toward zero; `0` east, `90` north).
+- `DELETEWARPGATE n` (`38`): closes the warp gate menu if it was opened by `WARPGATE n` (matching `-1 - n`).
+- `GETPLAYERLIFE cur max` (`42`), `GETPLAYERMENTAL cur max` (`43`): write current and maximum HP / MP.
+- `GETCHARTRANS c dst` (`47`): if `c` is a scenario object (`10xxxxxx`), writes its translucency (`0..1000`); otherwise writes nothing.
+- `DRAWQUESTNAME q` (`48`): sets the HUD quest banner timer to `600` ticks for row `q` of `Table.Tbd` `41`, drawn right-aligned in quotes at `y = 368` (`0xFFE0E0E0` over black `+1,+1` shadow).
+- `SETCOMPASSES msg` (`49`): copies `Scenario.Scs` string `msg` into the compass area-name banner buffer and resets its clock to `0` (when the player is in that scenario).
+- `MEMORIZEMAGIC spell` (`67`), `CHECKMEMORIZEDMAGIC spell dst` (`69`): set `spell_flags[spell] = 3` / test `spell_flags[spell] == 3` (`0` or `1`).
+- `GETEXPERIENCE pct` (`68`): adds `Table.Tbd` `13[level - 1][0] * pct / 100` experience (`level < 100`), leveling up at most once, clearing `exp = 0`, recalculating stats, and refilling HP/MP.
+- `ENABLECLASSCHANGE n` (`70`), `GETCLASS dst` (`71`): write/read the offered class (`stats[2]` / `SF_PS_CLASS_OFFER`): `1` Warrior (`6`), `2` Hunter (`5`), `3` Wizard (`9`), `0` Novice (`16`). For unlisted values `GETCLASS` leaves `dst` untouched.
+- `CHANGECOLOR` (`72`): opens the engine's dye window (`DAT_0048ce60 = 1`) seeded with the player's current hair/clothes/armor colors (**stubbed as no-op in OpenSF** until the dye UI is implemented).
+
+## Character animation layers and per-layer tints (confirmed)
+
+### Player animation layers (`Player/{Male,Female}/Animation00.Caf`)
+
+`ShadowFlare.exe` (`RKC_RPGSCRN_CHARANIMBLOCK::SetObject`) renders each frame by
+filtering layers through an `i32` visibility array (`1` = draw, anything else =
+skip; affects both sprites and shadows) and per-layer RGB multipliers (`i16`
+per mille, `1000` = unchanged, multiplied by the character's whole-actor RGB
+tint `/ 1000`). Shadows (`SF_CELL_SHADOW`, bit 8) are never tinted.
+
+For the player (`Male`: 24 layers, `Female`: 23 layers):
+
+| Layer | Role | When enabled | Tint source |
+|---|---|---|---|
+| `0` | Base body | Always | `1000` |
+| `1` | Shadow (`SF_CELL_SHADOW`) | Always | Untinted |
+| `2` | Slash trail (additive, attack anims only) | Melee attack states | Weapon `trail_tint` (`1000` if unarmed) |
+| `3`, `4` | Weapon elemental glow (additive: fire/ice on `3`, lightning on `4`) | Equipped weapon `equip_layer2 >= 0` | Weapon `equip_tint2` (`common[19..21]`) |
+| `5`–`8` | Body armor | `SF_EQUIP_BODY` `equip_layer` | `equip_tint` (or 16-color dye table if `tag` in `0..15`) |
+| `9`–`11` | Shield | `SF_EQUIP_SHIELD` `equip_layer`, skipped when weapon is two-handed (`subtype == 1`, `subtype == 3`, or tail `i32[26] != 0`) | `equip_tint` (or 16-color dye table if `tag` in `0..15`) |
+| `12`–`21` | Weapons (swords, rods, bows, axes, greatswords) | `SF_EQUIP_WEAPON` `equip_layer` | `equip_tint` (or 16-color dye table if `tag` in `0..15`) |
+
+- `equip_layer2` (`Item.Ibn` `common[18]`) and `equip_tint2` (`common[19..21]`) are
+  read only for the equipped weapon (some non-weapon records store uninitialized
+  `0xCDCDCDCD` there).
+- Weapon tail `i32[14..16]` is `trail_tint[3]` (slash trail RGB per mille),
+  `i32[17]` is `equip_layer`, `i32[18..20]` is `equip_tint[3]`, and `i32[26]` is
+  the two-handed flag (`two_handed`). Armor tail `i32[13]` is `equip_layer` and
+  `i32[14..16]` is `equip_tint[3]`.
+- When a weapon or armor instance's `tag` (the 50th `i32` of a 200-byte save
+  item record) is `0..15`, the engine overrides `equip_tint` with a fixed
+  16-entry RGB dye table (`0x475BF0` in `ShadowFlare.exe`, identical across all
+  36 player-equipment rows `-13..22`; index `3` is `{1000, 1000, 1000}`).
+
+### Scenario character layers (`Scenario.Mct`)
+
+Each NPC and enemy entry in `Scenario.Mct` ends its fixed header with `i32
+has_layers`. When non-zero, it is followed by `i32 nl` (`256` in all 36 shipped
+`.Mct` files) and four parallel arrays of length `nl`: `i32 shown[nl]`,
+`i16 red[nl]`, `i16 green[nl]`, `i16 blue[nl]`. Layers are drawn iff
+`shown[l] == 1` and tinted per mille by `(red[l], green[l], blue[l])` (all
+shipped character `.Caf` files use at most 7 layers).
+
+## Mouse Item Interaction, Warehouse & Tooltips (Confirmed vs. Inferred)
+
+### Confirmed (from original executable)
+
+- **Warehouse list (`lists[2]` in `.Ssv`):** The third item list in a save (`lists[2]`, 9x10 grid) is the character's single-page Warehouse (`WH_LIST`), opened by script opcode `STORAGE 0` (`0x29` with operand `0`), while `STORAGE <non-zero>` toggles the 10-tab Storage.
+- **Inventory & equipment hitboxes (640x480 base, right panel `x >= 320`):**
+  - Equipment slots: Weapon `(480..543, 16..143)`, Helmet `(560..623, 16..79)`, Body `(560..623, 88..183)`, Shield `(480..543, 160..255)`, Boots `(560..623, 192..255)`, Accessories `5..8` as 32x32 squares column-by-column at `(400, 143)`, `(400, 183)`, `(440, 143)`, `(440, 183)`.
+  - Backpack: `9x4` grid of 32x32 cells at `(336, 264)`.
+  - Transfer box: `(336..391, 140..211)` moves held items into Warehouse (or `SPEC_LIST0 + key_slot` for special items).
+  - Landmine box: `(336..381, 88..133)` withdraws/deposits `SF_ITEM_MISC` id `1` (`mines`).
+- **Grid placement & cursor holding:**
+  - Held item icon is drawn centered at `(mx - w*16, my - h*16)`. Placement center-snaps `(mx - w*16 - grid_x0) / 32`, allowing placement on 0 overlaps or swap on 1 overlap (merging gold piles up to `10000`).
+  - Equipping requires `identified != 0`, `req_level <= level`, matching slot type (and `inv_w == 1` for accessories). Unidentified items (`rarity` 1 or 2) draw `Status.njp` pattern `17`; durability `<= 9%` blinks (solid at `0`) `Status.njp` pattern `16`; a shield equipped alongside a two-handed weapon renders at 30% alpha.
+  - Dropping a held item outside UI windows/HUD spawns a ground drop `200` world units from the player in 8-way direction toward cursor.
+  - Item SFX IDs (`Voice00.Voc`): `0x55` gold, `0x5d` accessory, `0x30`/`0x2f` bag lift/place (`weight < 60` vs `>= 60`), `0x31` equip, `0x0f` drop to ground.
+- **Hover Tooltip:**
+  - Appears after cursor rests still over an item (`tip_rest > 2` ticks, `tip_rest > 1` in shops) as a 60%-alpha black box with 4 px padding, 50%-alpha 1 px white outer frame, `#E0E0E0` text with `(1, 1)` black shadow, and `#E00000` overdraw for negative stats, durability `<= max / 10`, and `req_level > level`.
+  - Lists item name, non-zero base stats (`Attack`..`Walking Speed`), `Durability`, `Weight`, `Required Level`, identified rolled options (`SF_OPT_*`, with `attr[16]` omitted), two 4-element affinity lines (`Fire..Metal`), and `Price` (shop / gold) or `Sale Price` (owned items with `key_slot == -1`).
+
+### OpenSF Additions / Inferred Choices
+
+- **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
+- **Weapon `Orbit Efficiency` line:** Omitted in OpenSF tooltips because `sf_item` in `ibn.h` does not currently parse weapon orbit/pierce fields from `Item.Ibn`.

@@ -96,6 +96,15 @@ static void host_command(sf_scr *vm, const sf_scs_cmd *cmd) {
     vm->host.command(vm->host.user, cmd->opcode, args, n);
 }
 
+static int run_routin(sf_scr *vm, int32_t id) {
+    for (int i = 0; i < vm->scs->nstatus; i++) {
+        const sf_scs_status *st = &vm->scs->status[i];
+        if (st->type != SF_SCS_ST_ROUTIN || st->target != id) continue;
+        return run_sentence(vm, st->sentence, id);
+    }
+    return 1;
+}
+
 /* Returns 0 to abort the whole run, 1 to go on. */
 static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
     const sf_scs_op *o = cmd->ops;
@@ -143,9 +152,26 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
         t.window = eval(vm, &o[2]);
         t.cancel_item = eval(vm, &o[3]);
         t.y_offset = eval(vm, &o[5]);
+        t.status_of = -1;
         t.wants_result = o[1].type != OT_INT && o[1].type != OT_CONST;
         vm->talk_result = o[1];
         vm->talk_speaker = t.speaker;
+        vm->talk_pending = 1;
+        if (vm->host.talk) vm->host.talk(vm->host.user, &t);
+        return 1;
+    }
+    case SF_SCS_OP_TALKPARTNERSTATUS: { /* companion, result: its sheet in the partner window */
+        if (n < 2) return 1;
+        sf_scr_talk t;
+        t.msg_id = -1;
+        t.status_of = eval(vm, &o[0]);
+        t.speaker = target;
+        t.window = 1;
+        t.cancel_item = -1;
+        t.y_offset = -65;
+        t.wants_result = 0;
+        vm->talk_result = o[1];
+        vm->talk_speaker = target;
         vm->talk_pending = 1;
         if (vm->host.talk) vm->host.talk(vm->host.user, &t);
         return 1;
@@ -159,15 +185,56 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
         host_command(vm, cmd);
         return 1;
     case SF_SCS_OP_ROUTIN:
-        if (n >= 1) {
-            int32_t id = eval(vm, &o[0]);
-            for (int i = 0; i < vm->scs->nstatus; i++) {
-                const sf_scs_status *st = &vm->scs->status[i];
-                if (st->type != SF_SCS_ST_ROUTIN || st->target != id) continue;
-                return run_sentence(vm, st->sentence, id);
-            }
+        return n >= 1 ? run_routin(vm, eval(vm, &o[0])) : 1;
+    case SF_SCS_OP_ROUTINNET:
+        /* The engine only sends the request to the server when PLAYMODE is 2
+         * (network client); off-line nothing runs. */
+        if (n >= 1 && query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) == 2)
+            return run_routin(vm, eval(vm, &o[0]));
+        return 1;
+    case SF_SCS_OP_GETNEARPLAYERPOS: { /* character, min, max, player, x, y */
+        /* The nearest living player whose distance to the character is
+         * within min..max (-1 = no bound): its number and position, or
+         * player -1 (x and y are then left alone). */
+        if (n < 6) return 1;
+        int32_t d = query(vm, SF_SCR_Q_PLAYER_DIST, eval(vm, &o[0]), 0);
+        if (d < 0) return 1; /* no such character: nothing is written */
+        int32_t lo = eval(vm, &o[1]), hi = eval(vm, &o[2]);
+        if (query(vm, SF_SCR_Q_PLAYER_LIFE, 0, 0) > 0 && (lo == -1 || d >= lo) &&
+            (hi == -1 || d <= hi)) {
+            store(vm, &o[3], query(vm, SF_SCR_Q_MY_PLAYER_NO, 0, 0));
+            store(vm, &o[4], query(vm, SF_SCR_Q_CHAR_X, 0, 0));
+            store(vm, &o[5], query(vm, SF_SCR_Q_CHAR_Y, 0, 0));
+        } else {
+            store(vm, &o[3], -1);
         }
         return 1;
+    }
+    case SF_SCS_OP_CALCANGLE: /* dx, dy, dst */
+        if (n >= 3) store(vm, &o[2], query(vm, SF_SCR_Q_ANGLE, eval(vm, &o[0]), eval(vm, &o[1])));
+        return 1;
+    case SF_SCS_OP_GETPLAYERLIFE: /* current, maximum */
+    case SF_SCS_OP_GETPLAYERMENTAL: {
+        sf_scr_query q = cmd->opcode == SF_SCS_OP_GETPLAYERLIFE ? SF_SCR_Q_PLAYER_LIFE
+                                                                : SF_SCR_Q_PLAYER_MENTAL;
+        if (n >= 1) store(vm, &o[0], query(vm, q, 0, 0));
+        if (n >= 2) store(vm, &o[1], query(vm, q, 1, 0));
+        return 1;
+    }
+    case SF_SCS_OP_GETCHARTRANS: /* object, dst; anything but an object writes nothing */
+        if (n >= 2) {
+            int32_t v = query(vm, SF_SCR_Q_CHAR_TRANS, eval(vm, &o[0]), 0);
+            if (v >= 0) store(vm, &o[1], v);
+        }
+        return 1;
+    case SF_SCS_OP_CHECKMEMORIZEDMAGIC: /* spell, dst */
+        if (n >= 2) store(vm, &o[1], query(vm, SF_SCR_Q_SPELL_KNOWN, eval(vm, &o[0]), 0) != 0);
+        return 1;
+    case SF_SCS_OP_GETCLASS: { /* dst; the engine leaves garbage for a class it does not list */
+        int32_t c = query(vm, SF_SCR_Q_CLASS, 0, 0);
+        if (n >= 1 && c >= 0) store(vm, &o[0], c);
+        return 1;
+    }
     case SF_SCS_OP_CHECKENEMYLIVE:
     case SF_SCS_OP_CHECKENEMYDEAD: { /* first, last, dst: the first one in that state, or -1 */
         if (n < 3) return 1;

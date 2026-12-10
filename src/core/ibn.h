@@ -47,8 +47,15 @@ typedef struct {
     int32_t base[10];
     int32_t level;
     int32_t req_level;
-    int32_t equip_layer;
+    int32_t equip_layer;      /* layer of the player's animation it shows, -1 = none */
     int32_t equip_tint[3];
+    /* common[18]: a second layer the item shows, -1 = none (the engine reads
+     * it for the weapon only), and common[19..21], that layer's tint. */
+    int32_t equip_layer2;
+    int32_t equip_tint2[3];
+    /* Weapons, tail i32[14..16]: the tint of the slash trail (layer 2). */
+    int32_t trail_tint[3];
+    int32_t two_handed;       /* weapons, tail i32[26]: non-zero hides offhand shield */
     int32_t effect_type;
     int32_t effect_value;
     /* Consumables, tail i32[8] and [9]: the affinity pole (0..7) the alignment

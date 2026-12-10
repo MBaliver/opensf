@@ -47,6 +47,12 @@ typedef enum {
     SF_SCR_Q_PARTNER_KIND,  /* row of table 60 */
     SF_SCR_Q_PARTNER_LIFE,  /* a = 0 current, 1 maximum */
     SF_SCR_Q_CARD_RESULT,   /* last card game: 0 draw, 1 won, 2 lost */
+    SF_SCR_Q_PLAYER_LIFE,   /* a = 0 current, 1 maximum */
+    SF_SCR_Q_PLAYER_MENTAL, /* a = 0 current, 1 maximum */
+    SF_SCR_Q_ANGLE,         /* CALCANGLE: a = dx, b = dy; whole degrees, 0 = east, 90 = north */
+    SF_SCR_Q_CHAR_TRANS,    /* a = object: its opacity 0..1000, -1 if it is not an object */
+    SF_SCR_Q_SPELL_KNOWN,   /* a = spell: 1 once memorized */
+    SF_SCR_Q_CLASS,         /* GETCLASS: 0 novice, 1 warrior, 2 hunter, 3 wizard, -1 other */
 } sf_scr_query;
 
 /* A TALK command: the host shows the text and later calls sf_scr_talk_end. */
@@ -56,6 +62,8 @@ typedef struct {
     int32_t window;       /* 0 = normal, 1 = partner window */
     int32_t cancel_item;  /* menu item chosen when the player backs out, -1 = none */
     int32_t y_offset;     /* -1 = default */
+    int32_t status_of;    /* TALKPARTNERSTATUS: the companion whose sheet is the text
+                           * (msg_id is unused), -1 = an ordinary TALK */
     int wants_result;     /* the script reads the chosen menu item */
 } sf_scr_talk;
 

@@ -114,6 +114,15 @@ void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *
                               const sf_upd *shadow, int anim, int dir, int frame,
                               int ax, int ay, uint32_t layer_mask, int shadow_pass,
                               const int16_t tint[3]) {
+    sf_draw_caf_frame_layers(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, layer_mask,
+                             shadow_pass, tint, NULL, 0);
+}
+
+void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                              const int16_t tint[3], const int16_t (*layer_tint)[3],
+                              int nlayer_tint) {
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
 
@@ -150,10 +159,18 @@ void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *
     }
     for (int i = 0; i < ns; i++) {
         const sf_caf_cell *c = &chart->layers[spr[i]].cells[frame];
+        /* A layer's own tint times the whole character's. */
+        int16_t mixed[3];
+        const int16_t *t = tint;
+        if (layer_tint && spr[i] < nlayer_tint) {
+            for (int k = 0; k < 3; k++)
+                mixed[k] = (int16_t)((int32_t)layer_tint[spr[i]][k] * (tint ? tint[k] : 1000) / 1000);
+            t = mixed;
+        }
         if (c->status & SF_CELL_ADD)
-            sf_draw_pattern_add(dst, sprites, c->object, ax, ay, -1, c->trans, tint);
+            sf_draw_pattern_add(dst, sprites, c->object, ax, ay, -1, c->trans, t);
         else
-            sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, c->trans, tint);
+            sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, c->trans, t);
     }
 }
 
@@ -445,9 +462,10 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 int px, py;
                 sf_obl_world_to_pixel(a->x, a->y, &px, &py);
                 if (a->caf) {
-                    sf_draw_caf_frame_tinted(dst, a->caf, a->sprites, a->shadow,
+                    sf_draw_caf_frame_layers(dst, a->caf, a->sprites, a->shadow,
                                              a->anim, a->dir, a->frame,
-                                             px - cam_x, py - cam_y, a->layer_mask, 0, a->tint);
+                                             px - cam_x, py - cam_y, a->layer_mask, 0, a->tint,
+                                             a->layer_tint, a->nlayer_tint);
                 } else {
                     sf_draw_pattern(dst, a->sprites, a->frame, px - cam_x, py - cam_y, -1);
                 }

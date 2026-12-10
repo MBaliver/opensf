@@ -57,8 +57,29 @@ static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *ta
     int32_t has_layers = sf_rd_i32(r);
     if (r->err) return -1;
     if (has_layers) {
+        /* Four arrays one after the other: i32 shown[nl], then i16 red[nl],
+         * green[nl], blue[nl]. */
         int32_t nl = sf_rd_i32(r);
-        if (r->err || nl < 0 || nl > 1024 || !sf_rd_take(r, (long)nl * 10)) return -1;
+        if (r->err || nl < 0 || nl > 1024) return -1;
+        const uint8_t *q = sf_rd_take(r, (long)nl * 10);
+        if (!q) return -1;
+        c->has_layers = 1;
+        for (int l = 0; l < SF_MCT_NLAYERS; l++) {
+            int on = 1;
+            if (l < nl) {
+                const uint8_t *m = q + 4 * l;
+                on = m[0] == 1 && !(m[1] | m[2] | m[3]); /* the engine draws on 1 only */
+            }
+            if (on) c->layer_mask |= 1u << l;
+            for (int k = 0; k < 3; k++) {
+                if (l < nl) {
+                    const uint8_t *t = q + 4 * (long)nl + 2 * ((long)k * nl + l);
+                    c->layer_tint[l][k] = (int16_t)(uint16_t)(t[0] | t[1] << 8);
+                } else {
+                    c->layer_tint[l][k] = 1000;
+                }
+            }
+        }
     }
     const uint8_t *t = sf_rd_take(r, extra_tail);
     if (!t) return -1;

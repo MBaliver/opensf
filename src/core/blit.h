@@ -66,6 +66,13 @@ void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *
                               const sf_upd *shadow, int anim, int dir, int frame,
                               int ax, int ay, uint32_t layer_mask, int shadow_pass,
                               const int16_t tint[3]);
+/* Same, with a tint of its own for each of the first `nlayer_tint` layers
+ * (NULL = none), multiplied by `tint`: the engine's per-layer strength lists. */
+void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                              const int16_t tint[3], const int16_t (*layer_tint)[3],
+                              int nlayer_tint);
 
 typedef struct {
     int32_t x, y;          /* world position */
@@ -78,6 +85,8 @@ typedef struct {
     int is_player;         /* if non-zero, occluding map objects fade to 50% */
     int floor;             /* if non-zero, drawn with the floor layer, under everything else */
     const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
+    const int16_t (*layer_tint)[3]; /* the same per layer, NULL = none */
+    int nlayer_tint;
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
