@@ -74,6 +74,7 @@ enum {
     P_ANIM_IDLE = 0,
     P_ANIM_WALK = 1,
     P_ANIM_RUN  = 2,
+    P_ANIM_HURT = 3,  /* stagger */
     P_ANIM_ATK  = 5,
     P_ANIM_CAST = 13,
 };
@@ -509,6 +510,10 @@ typedef struct {
     /* DRAWQUESTNAME: a mission's name over the bar for quest_flash ticks. */
     int quest_flash;
     int32_t quest_shown;
+    /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
+     * frame and plays a stagger when hurt_new is raised. */
+    int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int32_t hit_fx, hit_fy;   /* where the last blow on the player came from */
 } sf_game;
 
 

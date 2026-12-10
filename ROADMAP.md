@@ -82,7 +82,8 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   com avanço e tremor, golpe próprio com subtipo 1) e chart do ataque pelo
   subtipo da arma (bowgun no chart 10); ataque especial do Hunter no Modo de
   Força feito (33%: um virote em cada inimigo a até 2000 unidades)
-- ☐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`), veneno/sangramento
+- ◐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`) feito (tabela 25,
+  sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente); faltam veneno/sangramento
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)

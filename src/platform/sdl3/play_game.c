@@ -1688,6 +1688,16 @@ static int32_t game_blow_def(const sf_game *g, int32_t def) {
 
 /* What lands on the player after the shields. melee: an enemy's blow (from
  * e), else an OPTION object's (missile, spell, trap). */
+/* Rolls the player's stagger for a hit that took HP. */
+static void game_player_flinch(sf_game *g, int dmg) {
+    int hp_max = g->eff[SF_PS_HP_MAX] > 0 ? g->eff[SF_PS_HP_MAX] : 1;
+    sf_stagger st = sf_combat_stagger_player(&g->ct, &g->crng, hp_max, dmg, g->hurt_mode,
+                                             g->hit_magic);
+    if (!st.staggered) return;
+    g->hurt_new = 1;
+    g->hurt_time = st.time;
+}
+
 static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
     if (dmg <= 0) return dmg;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
@@ -1734,6 +1744,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
     }
+    game_player_flinch(g, dmg);
     return dmg;
 }
 
@@ -1743,6 +1754,9 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
+    g->hit_fx = e->x;
+    g->hit_fy = e->y;
+    g->hit_magic = 0;
     return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot],
                                                              game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
                               1, e);
@@ -2248,6 +2262,9 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
 
 /* What an enemy's missile or spell does to the player. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    g->hit_fx = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
+    g->hit_fy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
+    g->hit_magic = b->spell >= 0;
     if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
         int32_t ps[4];
         game_player_stats(g, ps);

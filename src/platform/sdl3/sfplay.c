@@ -61,6 +61,9 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
 /* A unit step in the world toward screen direction `dir` (sf_world_dir8's:
  * 0 down, 2 right, 4 up, 6 left). */
+/* Attacking or staggered: the player takes no new orders. */
+#define P_BUSY(a) ((a) == P_ANIM_ATK || (a) == P_ANIM_HURT)
+
 static void dir8_world(int dir, double *wx, double *wy) {
     static const int sxs[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sys[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
     /* screen = (0.15 (x - y), 0.10 (x + y)), as the camera follows the player */
@@ -777,6 +780,9 @@ int main(int argc, char **argv) {
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
     int patk_volley = 0; /* this shot is the Hunter's special */
     float patk_tick = 0.0f;
+    int phurt_t = 0, phurt_time = 0; /* the stagger's tick and length */
+    float phurt_acc = 0.0f;
+    double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
     float regen_t = 0.0f;
@@ -1333,7 +1339,7 @@ int main(int argc, char **argv) {
                                     talk_partner = 0;
                                     path_n = path_i = 0;
                                     if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
-                                } else if (panim != P_ANIM_ATK) {
+                                } else if (!P_BUSY(panim)) {
                                     talk_partner = 1;
                                     path_n = sf_nav_find_path(&world.nav, px, py, game.partner.x,
                                                               game.partner.y, path, MAX_PATH);
@@ -1354,7 +1360,7 @@ int main(int argc, char **argv) {
                     }
                     continue;
                 }
-                if (ev.button.button == SDL_BUTTON_LEFT && panim != P_ANIM_ATK &&
+                if (ev.button.button == SDL_BUTTON_LEFT && !P_BUSY(panim) &&
                     (kst[SDL_SCANCODE_LSHIFT] || kst[SDL_SCANCODE_RSHIFT])) {
                     /* SHIFT + left click: attack in place, toward the click */
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
@@ -1375,13 +1381,13 @@ int main(int argc, char **argv) {
                         pickup_drop_idx = -1;
                         const sobj_t *ho = &world.sobjs[hover_idx];
                         if (obj_rect_dist2(px_f, py_f, ho) <= TALK_RANGE * TALK_RANGE) {
-                            if (panim != P_ANIM_ATK && game_check_obj(&game, hover_idx)) {
+                            if (!P_BUSY(panim) && game_check_obj(&game, hover_idx)) {
                                 if (ho->x != px || ho->y != py)
                                     pdir = sf_world_dir8(ho->x - px, ho->y - py);
                                 path_n = path_i = 0;
                                 audio_play_sfx(&au, 0x37, 0.6f);
                             }
-                        } else if (panim != P_ANIM_ATK) {
+                        } else if (!P_BUSY(panim)) {
                             use_obj_idx = hover_idx;
                             path_n = sf_nav_find_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
                             path_i = 0;
@@ -1392,13 +1398,13 @@ int main(int argc, char **argv) {
                         const npc_t *hn = &world.npcs[hover_idx];
                         double dx = (double)hn->x - px_f, dy = (double)hn->y - py_f;
                         if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
-                            if (panim != P_ANIM_ATK && game_check_npc(&game, hover_idx)) {
+                            if (!P_BUSY(panim) && game_check_npc(&game, hover_idx)) {
                                 if (hn->x != px || hn->y != py)
                                     pdir = sf_world_dir8(hn->x - px, hn->y - py);
                                 path_n = path_i = 0;
                                 audio_play_sfx(&au, 0x37, 0.6f);
                             }
-                        } else if (panim != P_ANIM_ATK) {
+                        } else if (!P_BUSY(panim)) {
                             talk_npc_idx = hover_idx;
                             path_n = sf_nav_find_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
                             path_i = 0;
@@ -1410,7 +1416,7 @@ int main(int argc, char **argv) {
                         if (dx * dx + dy * dy <= 220.0 * 220.0) {
                             if (game_pickup(&game, hd)) audio_play_sfx(&au, 0x37, 0.7f);
                             pickup_drop_idx = -1;
-                        } else if (panim != P_ANIM_ATK) {
+                        } else if (!P_BUSY(panim)) {
                             pickup_drop_idx = hover_idx;
                             path_n = sf_nav_find_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
                             path_i = 0;
@@ -1421,7 +1427,7 @@ int main(int argc, char **argv) {
                         const enemy_t *he = &world.enemies[hover_idx];
                         double dx = (double)he->x - px_f, dy = (double)he->y - py_f;
                         double reach = game_has_bowgun(&game) ? SF_MISSILE_RANGE : 260.0;
-                        if (dx * dx + dy * dy <= reach * reach && panim != P_ANIM_ATK) {
+                        if (dx * dx + dy * dy <= reach * reach && !P_BUSY(panim)) {
                             aim_enemy = hover_idx;
                             if (he->x != px || he->y != py)
                                 pdir = sf_world_dir8(he->x - px, he->y - py);
@@ -1431,7 +1437,7 @@ int main(int argc, char **argv) {
                             patk_hit = 0;
                             path_n = path_i = 0;
                             audio_play_sfx(&au, 0x16, 0.7f);
-                        } else if (panim != P_ANIM_ATK) {
+                        } else if (!P_BUSY(panim)) {
                             path_n = sf_nav_find_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
@@ -1439,13 +1445,13 @@ int main(int argc, char **argv) {
                     } else {
                         pickup_drop_idx = -1;
                         lmb_down = 1;
-                        if (panim != P_ANIM_ATK) {
+                        if (!P_BUSY(panim)) {
                             path_n = sf_nav_find_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
                     }
-                } else if (ev.button.button == SDL_BUTTON_RIGHT && panim != P_ANIM_ATK &&
+                } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
                            panim != P_ANIM_CAST && sel_spell >= 0) {
                     /* The selected spell, at the enemy under the cursor or the ground. */
                     int cost = game_spell_cost(&game, sel_spell, NULL);
@@ -1466,7 +1472,7 @@ int main(int argc, char **argv) {
                         patk_hit = 0;
                         path_n = path_i = 0;
                     }
-                } else if (ev.button.button == SDL_BUTTON_RIGHT && panim != P_ANIM_ATK) {
+                } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim)) {
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                     panim = P_ANIM_ATK;
                     patk_begin = 1;
@@ -1613,7 +1619,7 @@ int main(int argc, char **argv) {
             panim = P_ANIM_IDLE;
         }
 
-        if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && panim != P_ANIM_ATK) {
+        if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
@@ -1672,7 +1678,45 @@ int main(int argc, char **argv) {
             pw_atk = (float)sf_pstat_step_permille(1, SF_POWER_STEP) /
                      (float)sf_pstat_step_permille(1, game.atk_step);
         }
-        if (panim == P_ANIM_CAST) {
+        if (game.hurt_new) { /* a blow staggered the player (engine state 4) */
+            game.hurt_new = 0;
+            if (!dead) {
+                panim = P_ANIM_HURT;
+                panim_t = 0.0f;
+                phurt_t = 0;
+                phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
+                phurt_acc = 0.0f;
+                double hx = px_f - game.hit_fx, hy = py_f - game.hit_fy;
+                double hl = sqrt(hx * hx + hy * hy);
+                phurt_ux = hl > 0.0 ? hx / hl : 0.0;
+                phurt_uy = hl > 0.0 ? hy / hl : 0.0;
+                path_n = path_i = 0;
+                patk_hit = 0;
+                patk_volley = 0;
+                patk_chart = P_ANIM_ATK;
+            }
+        }
+        if (panim == P_ANIM_HURT) {
+            /* 30 ticks a second: the body shakes 10 units either way and is
+             * pushed (time - t) * 120 / time units a tick, away from the blow. */
+            phurt_acc += dt;
+            while (phurt_acc >= 1.0f / 30.0f && panim == P_ANIM_HURT) {
+                phurt_acc -= 1.0f / 30.0f;
+                patk_shake ^= 1;
+                double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
+                double nx = px_f + phurt_ux * d, ny = py_f + phurt_uy * d;
+                if (d > 0.0 && sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
+                    px_f = nx;
+                    py_f = ny;
+                }
+                if (++phurt_t >= phurt_time - 1) {
+                    panim = P_ANIM_IDLE;
+                    panim_t = 0.0f;
+                }
+            }
+            if (panim == P_ANIM_HURT) /* the chart stretched over the time */
+                panim_t = (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
+        } else if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
             float t0 = panim_t;
             panim_t += 24.0f * dt;
@@ -1853,10 +1897,11 @@ int main(int argc, char **argv) {
         }
 
         int pchart = panim == P_ANIM_ATK ? patk_chart : panim;
+        if (pchart == P_ANIM_HURT && caf_len(&pl.caf, P_ANIM_HURT, pdir) <= 0) pchart = P_ANIM_IDLE;
         int plen = caf_len(&pl.caf, pchart, pdir);
         /* the Warrior's blows shake the body 10 units either way, a tick each */
-        int shake = panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
-                                            patk_volley)
+        int shake = (panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
+                                             patk_volley)) || panim == P_ANIM_HURT
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
 
@@ -1924,6 +1969,10 @@ int main(int argc, char **argv) {
         if (ai_ticks > 5) ai_ticks = 5;
         if (dead) { ai_ticks = 0; php = 0; }
 
+        game.hurt_mode = panim == P_ANIM_CAST ? SF_FLINCH_ALWAYS
+                         : panim == P_ANIM_ATK && patk_step <= 1 && game_attack_lunges(&game) &&
+                                   !game_has_bowgun(&game) ? SF_FLINCH_ARMOR
+                         : SF_FLINCH_NORMAL;
         for (int t = 0; t < ai_ticks; t++) {
             game_power_tick(&game, &au);
             inv.tick++;

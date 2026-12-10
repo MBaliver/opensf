@@ -181,6 +181,19 @@ sf_stagger sf_combat_stagger_enemy(const sf_combat_tables *t, sf_rng *r,
                                    int time, int time_bonus,
                                    int elem_level, int knockback);
 
+/* How the player takes a stagger, by what they are doing. */
+enum {
+    SF_FLINCH_NORMAL = 0,
+    SF_FLINCH_ALWAYS = 1, /* casting: any hit interrupts */
+    SF_FLINCH_ARMOR  = 2, /* the Warrior's chain: blows do not, spells do */
+};
+
+/* Stagger roll for a hit of `damage` on the player, whose max HP is hp_max.
+ * `magic` marks a spell's hit. The push is the default; its length runs
+ * out over the stagger. */
+sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp_max,
+                                    int damage, int mode, int magic);
+
 /* ---- life, death and rewards ------------------------------------------- */
 
 /* The part of an enemy that changes during a fight. */

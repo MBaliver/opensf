@@ -263,6 +263,27 @@ sf_stagger sf_combat_stagger_enemy(const sf_combat_tables *t, sf_rng *r,
     return out;
 }
 
+sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp_max,
+                                    int damage, int mode, int magic) {
+    sf_stagger out = { 0, 0, 0 };
+    int row = hp_max > 0 ? damage * 50 / hp_max : SF_STAGGER_ROWS - 1;
+    row = clampi(row, 0, SF_STAGGER_ROWS - 1);
+
+    int chance = t->stagger[row][0];
+    if (mode == SF_FLINCH_ALWAYS) chance = 9999;
+    else if (mode == SF_FLINCH_ARMOR && !magic) chance = 0;
+    if (sf_rng_next(r) % 100 >= chance) return out;
+
+    int time = t->stagger[row][1];
+    if (time < 1) time = 1;
+    if (magic && time > 15) time = 15;
+
+    out.staggered = 1;
+    out.time = time;
+    out.knockback = 1;
+    return out;
+}
+
 /* ---- life, death and rewards ------------------------------------------- */
 
 void sf_enemy_spawn(sf_enemy_state *s, const sf_enemy_stats *e) {

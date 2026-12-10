@@ -2335,3 +2335,23 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
 - OpenSF: the weapon's chart for every class (it used chart 5 for all), and
   the Warrior's chain, steps and shake. The unarmed (7) and subtype 4 (0x13)
   blows are not studied and keep chart 5. Not yet checked in a real window.
+
+## The player's stagger (0x443cb0, state 4 = 0x435870) — confirmed unless noted
+
+- A hit that takes HP rolls a stagger like an enemy's: row
+  `min(damage * 50 / max HP, 49)` of Table.Tbd table 25, column 0 the
+  chance (`rand() % 100 < chance`), column 1 the time in ticks. The attack
+  may give its own chance/time and bonuses, table 26 adds by element, and
+  the player's resists (0x450d90) take away — OpenSF has none of those yet
+  (guess: they are 0 for ordinary enemy blows).
+- While casting (states 0x16..0x24) the chance is 9999: a hit always
+  interrupts. During the Warrior's chain states 0xb..0xe it is 0 unless the
+  attack is a spell.
+- Time is at least 1; a spell's stagger is cut to 15.
+- State 4 plays chart 3 stretched over the time, shakes the body 10 units
+  either way by tick parity, and each tick pushes it `(time - t) * 120 /
+  time` units away from the attacker (walls stop it), unless the player
+  resists pushing (+0x1578) or the attack says not to (+0x161c). At tick
+  time - 1 it returns to idle. Frozen (+0x15f0 == 2) holds frame 0 instead.
+- OpenSF: all of the above except the resists, element bonus and
+  freeze; a missile's push comes from a point behind it along its flight.
