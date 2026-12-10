@@ -21,7 +21,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Companheiro | ◐ a IA é nossa, não a do original |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ◐ faltam alguns campos |
-| Áudio | ◐ falta posição no espaço e polifonia |
+| Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`; falta decidir os volumes por chamada |
 | Título, criar personagem, lista de saves, epílogo | ☐ |
 | Multijogador | ☐ |
 
@@ -88,13 +88,20 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   120 / tempo`); hoje é um empurrão único de 45 unidades
 - ☐ Bloquear `Energy Shield` e `Moon` no Modo de Força
 - ☐ Companheiro: IA fiel ao `RKC_RPG_AICONTROL` / `0x45f670`
-- ☐ Áudio (`RKC_DSOUND.dll`): atenuação por distância, pan estéreo, polifonia
-  por clipe, `BGM07..10` se presentes
+- ✔ Áudio (`RKC_DSOUND.dll`): o original não atenua pela distância nem usa
+  pan (todo efeito toca centrado no volume de efeitos); um som do mundo só
+  toca a até 3000 unidades do jogador (ou se for global); cada clipe tem
+  `extra + 1` cópias (5 no `Voice00.Voc`) e, com todas tocando, o som novo é
+  descartado; música `BGM00..10` (o jogo só traz 00..06) e recomeça a cada
+  troca de cenário. Conferido com `sfplay --audio-test` (driver `dummy`)
+- ☐ Áudio: os volumes por chamada do OpenSF (0,5 a 1,0) são inventados; o
+  original toca todo efeito no mesmo volume. Decidir se ficam
 - ☐ `.Ssv`: `unk_b`, `tail[5]`, slots 9..10 (armas I/II); fim dos registros
   do `Item.Ibn` (órbita/perfuração das armas)
 - ☐ Guardar o portal do Transport no save? (não estudado)
 - ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
-  queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra
+  queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, e
+  ouvir o áudio (alcance dos sons, cópias por clipe, música recomeçando)
 
 ## Fase 4 — Começo e fim do jogo
 

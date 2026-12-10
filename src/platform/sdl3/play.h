@@ -30,6 +30,7 @@
 #include "pstat.h"
 #include "scr.h"
 #include "scs.h"
+#include "sfx.h"
 #include "sfcfg.h"
 #include "ssv.h"
 #include "ssv_write.h"
@@ -351,8 +352,12 @@ typedef struct {
     sf_voc bgm;
     int bgm_index;
     sf_voc sfx;
-    SDL_AudioStream *sfx_streams[8];
-    int sfx_next;
+    /* One stream per copy of each clip, created on first use:
+     * sfx_voice[copy * sfx.count + clip], `sfx_copies` copies (the bank's
+     * extra + 1), like the DirectSound buffers RKC_DSOUND duplicates. */
+    SDL_AudioStream **sfx_voice;
+    int sfx_copies;
+    int sfx_log;              /* print every play decision to stderr (env OPENSF_SFX_LOG) */
     int muted;
     float bgm_vol;
     float sfx_vol;
@@ -623,7 +628,17 @@ void audio_open(sf_audio *au, const char *gamedir, int bgm_idx);
 void audio_set_bgm_vol(sf_audio *au, float v);
 void audio_set_sfx_vol(sf_audio *au, float v);
 void audio_update_bgm(sf_audio *au);
-void audio_play_sfx(sf_audio *au, int id, float gain);
+/* Both return the copy that plays, or -1 when the sound is dropped. */
+int audio_play_sfx(sf_audio *au, int id, float gain);
+/* A sound placed in the world at (x, y), heard by a listener (the player)
+ * at (lx, ly): dropped beyond SF_SFX_RANGE units unless `global`. */
+int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
+                      int32_t x, int32_t y, int global);
+/* F11: the next BGMnn.Voc (00..10) that exists. */
+void audio_next_bgm(sf_audio *au, const char *gamedir);
+/* sfplay --audio-test: scripted checks of the SFX rules on the dummy
+ * audio driver only, logged to stdout. Returns 0 when all pass. */
+int audio_selftest(const char *gamedir);
 void audio_toggle_mute(sf_audio *au);
 void audio_free(sf_audio *au);
 int load_char(const char *dir, const char *base, char_assets *out);

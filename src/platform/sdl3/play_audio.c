@@ -10,8 +10,20 @@ static SDL_AudioSpec audio_spec_for_clip(const sf_voc_clip *c) {
     return spec;
 }
 
+/* The game's music table lists BGM00..BGM10.Voc (the shipped game has
+ * 00..06). Loading a track starts it from the beginning; the original does
+ * that on every scenario load, even when the track stays the same. A
+ * missing file leaves the music silent. */
+enum { BGM_LAST = 10 };
+
 void audio_load_bgm(sf_audio *au, const char *gamedir, int idx) {
-    if (!au->dev || idx < 0 || idx > 6) return;
+    if (!au->dev || idx < 0 || idx > BGM_LAST) return;
+    if (idx == au->bgm_index && au->bgm_stream && au->bgm.count > 0) {
+        const sf_voc_clip *c = &au->bgm.clips[0];
+        SDL_ClearAudioStream(au->bgm_stream);
+        SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
+        return;
+    }
     if (au->bgm_stream) {
         SDL_DestroyAudioStream(au->bgm_stream);
         au->bgm_stream = NULL;
@@ -34,10 +46,32 @@ void audio_load_bgm(sf_audio *au, const char *gamedir, int idx) {
     SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
 }
 
+void audio_next_bgm(sf_audio *au, const char *gamedir) {
+    int from = au->bgm_index < 0 ? 0 : au->bgm_index;
+    for (int k = 1; k <= BGM_LAST + 1; k++) {
+        audio_load_bgm(au, gamedir, (from + k) % (BGM_LAST + 1));
+        if (au->bgm_stream) return;
+    }
+}
+
 void audio_init(sf_audio *au, float bgm_vol, float sfx_vol) {
     memset(au, 0, sizeof *au);
+    au->bgm_index = -1;
     au->bgm_vol = bgm_vol;
     au->sfx_vol = sfx_vol;
+    au->sfx_log = getenv("OPENSF_SFX_LOG") != NULL;
+}
+
+/* The copies of each clip: the bank's header word plus one (5 for
+ * Voice00.Voc), capped against a damaged file. */
+enum { SFX_COPIES_MAX = 32 };
+
+static void audio_alloc_voices(sf_audio *au) {
+    au->sfx_copies = sf_sfx_copies(au->sfx.extra);
+    if (au->sfx_copies > SFX_COPIES_MAX) au->sfx_copies = SFX_COPIES_MAX;
+    if (au->sfx.count > 0)
+        au->sfx_voice = calloc((size_t)au->sfx.count * (size_t)au->sfx_copies, sizeof *au->sfx_voice);
+    if (!au->sfx_voice) au->sfx_copies = 0;
 }
 
 void audio_open(sf_audio *au, const char *gamedir, int bgm_idx) {
@@ -46,8 +80,8 @@ void audio_open(sf_audio *au, const char *gamedir, int bgm_idx) {
 
     char dir[1536], path[2048];
     snprintf(dir, sizeof dir, "%s/System/Game/Voice", gamedir);
-    if (sf_path_ci(path, sizeof path, dir, "Voice00.Voc"))
-        sf_voc_load(&au->sfx, path);
+    if (sf_path_ci(path, sizeof path, dir, "Voice00.Voc") && sf_voc_load(&au->sfx, path) == 0)
+        audio_alloc_voices(au);
     audio_load_bgm(au, gamedir, bgm_idx);
 }
 
@@ -71,37 +105,75 @@ void audio_update_bgm(sf_audio *au) {
         SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
 }
 
-void audio_play_sfx(sf_audio *au, int id, float gain) {
-    if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count) return;
-    const sf_voc_clip *c = &au->sfx.clips[id];
-    if (!c->pcm || c->size == 0) return;
+static int voice_busy(SDL_AudioStream *st) {
+    return st && (SDL_GetAudioStreamQueued(st) > 0 || SDL_GetAudioStreamAvailable(st) > 0);
+}
 
-    int s = au->sfx_next;
-    au->sfx_next = (au->sfx_next + 1) & 7;
-    if (au->sfx_streams[s]) {
-        SDL_DestroyAudioStream(au->sfx_streams[s]);
-        au->sfx_streams[s] = NULL;
+/* RKC_DSOUND's play: the first idle copy of the clip restarts from its
+ * beginning at the effect volume, centred (no pan); with every copy busy
+ * the play is dropped and nothing playing is cut off. */
+int audio_play_sfx(sf_audio *au, int id, float gain) {
+    if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count ||
+        !au->sfx_voice)
+        return -1;
+    const sf_voc_clip *c = &au->sfx.clips[id];
+    if (!c->pcm || c->size == 0) return -1;
+
+    int busy[SFX_COPIES_MAX];
+    for (int i = 0; i < au->sfx_copies; i++)
+        busy[i] = voice_busy(au->sfx_voice[i * au->sfx.count + id]);
+    int k = sf_sfx_pick_copy(busy, au->sfx_copies);
+    if (au->sfx_log) {
+        if (k < 0) fprintf(stderr, "sfx 0x%02x: dropped, all %d copies busy\n", id, au->sfx_copies);
+        else fprintf(stderr, "sfx 0x%02x: copy %d of %d\n", id, k, au->sfx_copies);
     }
-    SDL_AudioSpec spec = audio_spec_for_clip(c);
-    SDL_AudioStream *st = SDL_CreateAudioStream(&spec, NULL);
-    if (!st) return;
-    SDL_SetAudioStreamGain(st, gain * au->sfx_vol);
-    SDL_BindAudioStream(au->dev, st);
-    SDL_PutAudioStreamData(st, c->pcm, (int)c->size);
-    SDL_FlushAudioStream(st);
-    au->sfx_streams[s] = st;
+    if (k < 0) return -1;
+
+    SDL_AudioStream **slot = &au->sfx_voice[k * au->sfx.count + id];
+    if (!*slot) {
+        SDL_AudioSpec spec = audio_spec_for_clip(c);
+        *slot = SDL_CreateAudioStream(&spec, NULL);
+        if (!*slot) return -1;
+        SDL_BindAudioStream(au->dev, *slot);
+    }
+    SDL_ClearAudioStream(*slot);
+    SDL_SetAudioStreamGain(*slot, gain * au->sfx_vol);
+    SDL_PutAudioStreamData(*slot, c->pcm, (int)c->size);
+    SDL_FlushAudioStream(*slot);
+    return k;
+}
+
+int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
+                      int32_t x, int32_t y, int global) {
+    if (!sf_sfx_audible(lx, ly, x, y, global)) {
+        if (au->sfx_log)
+            fprintf(stderr, "sfx 0x%02x: dropped, %.0f units away\n", id,
+                    sqrt((double)sf_sfx_dist2(lx, ly, x, y)));
+        return -1;
+    }
+    return audio_play_sfx(au, id, gain);
+}
+
+static void audio_stop_sfx(sf_audio *au) {
+    for (int i = 0; au->sfx_voice && i < au->sfx.count * au->sfx_copies; i++)
+        if (au->sfx_voice[i]) SDL_ClearAudioStream(au->sfx_voice[i]);
 }
 
 void audio_toggle_mute(sf_audio *au) {
     au->muted ^= 1;
     if (!au->dev) return;
-    if (au->muted) SDL_PauseAudioDevice(au->dev);
-    else SDL_ResumeAudioDevice(au->dev);
+    if (au->muted) {
+        SDL_PauseAudioDevice(au->dev);
+        audio_stop_sfx(au);
+    } else {
+        SDL_ResumeAudioDevice(au->dev);
+    }
 }
 
 void audio_free(sf_audio *au) {
-    for (int i = 0; i < 8; i++)
-        if (au->sfx_streams[i]) SDL_DestroyAudioStream(au->sfx_streams[i]);
+    for (int i = 0; au->sfx_voice && i < au->sfx.count * au->sfx_copies; i++)
+        if (au->sfx_voice[i]) SDL_DestroyAudioStream(au->sfx_voice[i]);
+    free(au->sfx_voice);
     if (au->bgm_stream) SDL_DestroyAudioStream(au->bgm_stream);
     if (au->dev) SDL_CloseAudioDevice(au->dev);
     sf_voc_free(&au->bgm);
@@ -109,3 +181,99 @@ void audio_free(sf_audio *au) {
     memset(au, 0, sizeof *au);
 }
 
+/* ---- sfplay --audio-test ---- */
+
+static int st_fail;
+
+static void st_check(const char *what, long got, long want) {
+    printf("%s %s: got %ld, want %ld\n", got == want ? "PASS" : "FAIL", what, got, want);
+    if (got != want) st_fail++;
+}
+
+int audio_selftest(const char *gamedir) {
+    if (!SDL_Init(SDL_INIT_AUDIO)) {
+        printf("FAIL SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    const char *drv = SDL_GetCurrentAudioDriver();
+    if (!drv || strcmp(drv, "dummy") != 0) { /* never make noise on a real device */
+        printf("refused: run with SDL_AUDIO_DRIVER=dummy (driver is %s)\n", drv ? drv : "none");
+        SDL_Quit();
+        return 2;
+    }
+    st_fail = 0;
+
+    /* The core rules, without a device. */
+    st_check("audible at 3000 units", sf_sfx_audible(0, 0, 3000, 0, 0), 1);
+    st_check("audible at 3000.86 units (truncated to 3000)", sf_sfx_audible(0, 0, 2122, 2122, 0), 1);
+    st_check("audible at 3001 units", sf_sfx_audible(0, 0, 3001, 0, 0), 0);
+    st_check("audible at 3001.67 units", sf_sfx_audible(0, 0, 2122, 2123, 0), 0);
+    st_check("audible far away when global", sf_sfx_audible(0, 0, 100000, -100000, 1), 1);
+    int busy[5] = { 1, 1, 0, 1, 0 };
+    st_check("first idle copy", sf_sfx_pick_copy(busy, 5), 2);
+    for (int i = 0; i < 5; i++) busy[i] = 1;
+    st_check("no idle copy", sf_sfx_pick_copy(busy, 5), -1);
+
+    sf_audio au;
+    audio_init(&au, 0.5f, 1.0f);
+    audio_open(&au, gamedir, 0);
+    if (!au.dev || au.sfx.count <= 0x17) {
+        printf("FAIL no device or no Voice00.Voc\n");
+        audio_free(&au);
+        SDL_Quit();
+        return 1;
+    }
+    au.sfx_log = 1;
+    printf("Voice00.Voc: %d clips, header word %d\n", au.sfx.count, (int)au.sfx.extra);
+    st_check("copies per clip", au.sfx_copies, 5);
+
+    /* Polyphony: seven hits at once. */
+    const int want[7] = { 0, 1, 2, 3, 4, -1, -1 };
+    for (int i = 0; i < 7; i++) {
+        char what[64];
+        snprintf(what, sizeof what, "hit 0x13 play %d", i + 1);
+        st_check(what, audio_play_sfx(&au, 0x13, 1.0f), want[i]);
+    }
+    st_check("another clip has its own copies (0x17)", audio_play_sfx(&au, 0x17, 1.0f), 0);
+
+    /* Range, with the listener at (1000, 1000). */
+    st_check("0x16 at 3000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4000, 1000, 0), 0);
+    st_check("0x16 at 3001 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4001, 1000, 0), -1);
+    st_check("0x16 at 3001.67 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 3122, 3123, 0), -1);
+    st_check("0x16 global at 9000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 10000, 1000, 1), 1);
+
+    /* The copies come free once the clip has played out. */
+    const sf_voc_clip *c = &au.sfx.clips[0x13];
+    uint32_t bps = c->sample_rate * c->channels * (c->bits / 8u);
+    uint32_t ms = bps ? (uint32_t)((uint64_t)c->size * 1000u / bps) : 0;
+    printf("clip 0x13 lasts %u ms; waiting %u ms\n", ms, ms + 600);
+    SDL_Delay(ms + 600);
+    st_check("hit 0x13 after it played out", audio_play_sfx(&au, 0x13, 1.0f), 0);
+
+    /* Music: which tracks exist, restart, missing tracks, F11. */
+    char dir[1536], file[64], path[2048];
+    snprintf(dir, sizeof dir, "%s/System/Game/Music", gamedir);
+    int last = -1;
+    for (int i = 0; i <= BGM_LAST; i++) {
+        snprintf(file, sizeof file, "BGM%02d.Voc", i);
+        int have = sf_path_ci(path, sizeof path, dir, file);
+        printf("BGM%02d.Voc: %s\n", i, have ? "present" : "absent");
+        if (have) last = i;
+    }
+    audio_load_bgm(&au, gamedir, last);
+    SDL_AudioStream *was = au.bgm_stream;
+    audio_load_bgm(&au, gamedir, last);
+    st_check("same track again restarts the same stream", au.bgm_stream == was && was != NULL, 1);
+    if (last < BGM_LAST) {
+        audio_load_bgm(&au, gamedir, last + 1);
+        st_check("a missing track is silent", au.bgm_stream == NULL, 1);
+        audio_load_bgm(&au, gamedir, last);
+        audio_next_bgm(&au, gamedir);
+        st_check("F11 past the last track wraps to BGM00", au.bgm_index, 0);
+    }
+
+    audio_free(&au);
+    SDL_Quit();
+    printf("%s: %d failure(s)\n", st_fail ? "FAILED" : "ALL PASS", st_fail);
+    return st_fail ? 1 : 0;
+}

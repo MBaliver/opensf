@@ -44,6 +44,7 @@ add_library(sfcore STATIC
   src/core/ui_layout.c
   src/core/cfg.c
   src/core/map.c
+  src/core/sfx.c
 )
 target_include_directories(sfcore PUBLIC src/core)
 

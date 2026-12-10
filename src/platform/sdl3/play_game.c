@@ -1371,9 +1371,8 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     }
     case SF_SCS_OP_PLAYSOUND: { /* clip of Voice00.Voc, global, x, y */
         if (nargs < 4 || !g->au) break;
-        double dx = (double)args[2] - g->px, dy = (double)args[3] - g->py;
-        if (args[1] != 0 || args[2] == -1 || dx * dx + dy * dy <= 3000.0 * 3000.0)
-            audio_play_sfx(g->au, args[0], 0.7f);
+        audio_play_sfx_at(g->au, args[0], 0.7f, g->px, g->py, args[2], args[3],
+                          args[1] != 0 || args[2] == -1);
         break;
     }
     case SF_SCS_OP_WARPGATE: { /* gate number, which only DELETEWARPGATE reads */
@@ -2203,7 +2202,7 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
         f->life = time > 0 ? time : 1;
         f->end_asset = end + 1;
     }
-    if (g->au) audio_play_sfx(g->au, 0x77, 0.7f);
+    if (g->au) audio_play_sfx_at(g->au, 0x77, 0.7f, g->px, g->py, x, y, 0);
 }
 
 /* Launches one player bowgun bolt from (sx, sy) along angle `ang`. */
@@ -2326,7 +2325,7 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_spell = 0;
     if (died && kills) (*kills)++;
-    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.75f);
+    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.75f, g->px, g->py, e->x, e->y, 0);
     return died;
 }
 
@@ -2497,7 +2496,8 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                     double dx = (double)e->x - px, dy = (double)e->y - py;
                     int died = game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy));
                     if (died && kills) (*kills)++;
-                    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f);
+                    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
+                                              g->px, g->py, e->x, e->y, 0);
                 }
             }
         } else if (!landed && x + b->half >= px + PLAYER_RECT[0] && x - b->half <= px + PLAYER_RECT[2] &&
@@ -2542,7 +2542,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         uint32_t r = sf_rng_next(&g->crng);
         if (a >= 0) world_new_fx(g->w, a, x + (int32_t)(r % 201) - 100, y + (int32_t)(r / 201 % 201) - 100);
     }
-    if (au) audio_play_sfx(au, 0x17, 1.0f);
+    if (au) audio_play_sfx_at(au, 0x17, 1.0f, g->px, g->py, x, y, 0);
 }
 
 /* Lays one of the carried mines at the player's feet. Returns 1 if laid. */
@@ -2701,7 +2701,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
     int dmg = sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], pt->st.defense, 0);
     pt->hp -= dmg;
-    if (au) audio_play_sfx(au, 0x15, 0.5f);
+    if (au) audio_play_sfx_at(au, 0x15, 0.5f, g->px, g->py, pt->x, pt->y, 0);
     if (pt->hp <= 0) {
         pt->hp = 0;
         pt->hp_rem = 0;
@@ -2929,7 +2929,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
                 g->kill_by_partner = 1;
                 int died = game_strike_dmg(g, tg, dmg, dx, dy, sqrt(dx * dx + dy * dy));
                 g->kill_by_partner = 0;
-                if (dmg && au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.6f);
+                if (dmg && au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.6f, g->px, g->py, tg->x, tg->y, 0);
                 if (died && kills) (*kills)++;
             }
         }
@@ -3181,7 +3181,7 @@ static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
         p->town = town;
         p->wait[0] = (int)(sf_rng_next(&g->crng) % 90) + 1;
         p->wait[1] = (int)(sf_rng_next(&g->crng) % 90) + 1;
-        if (au) audio_play_sfx(au, 0x4f, 0.8f);
+        if (au) audio_play_sfx_at(au, 0x4f, 0.8f, g->px, g->py, x, y, 0);
         return 1;
     }
     return 0;
@@ -3211,7 +3211,7 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
         int asset = get_opt_asset(g->w, g->gamedir, PORTAL_OPT);
         int len = asset >= 0 ? caf_len(&g->w->opt_cache[asset].caf, 0, 8) : 1;
         if (asset >= 0) world_new_fx(g->w, asset, x, y);
-        if (au) audio_play_sfx(au, 0x33, 0.6f);
+        if (au) audio_play_sfx_at(au, 0x33, 0.6f, g->px, g->py, x, y, 0);
         p->wait[side] = len + (int)(sf_rng_next(&g->crng) % 60) + 30;
     }
     int in = g->px + PLAYER_RECT[2] >= x - PORTAL_HALF && g->px + PLAYER_RECT[0] <= x + PORTAL_HALF &&
