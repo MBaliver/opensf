@@ -2807,7 +2807,7 @@ ShadowFlare.exe,0044b400,FUN_0044b400,62,256,1,0,5,ui,belt_slot_release,document
 ShadowFlare.exe,0044b500,FUN_0044b500,25,64,1,0,4,save,buffer_write,documented,src/core/ssv_write.c,Appends n bytes at an offset and advances the offset.
 ShadowFlare.exe,0044b540,FUN_0044b540,25,64,2,0,3,save,buffer_read,documented,src/core/ssv.c,Reads n bytes at an offset and advances the offset.
 ShadowFlare.exe,0044b580,FUN_0044b580,731,5440,2,12,3,save,ssv_write,documented,src/core/ssv_write.c sf_ssv_serialize,Writes a save file (ShadowFlare0005) with the key table.
-ShadowFlare.exe,0044cac0,FUN_0044cac0,1108,7536,1,14,2,save,ssv_load,documented,src/core/ssv.c sf_ssv_parse,Loads a save file; rebuilds the base stats from the class history and the growth tables.
+ShadowFlare.exe,0044cac0,FUN_0044cac0,1108,7536,1,14,2,save,ssv_load,verified,src/core/ssv.c sf_ssv_parse + src/core/pstat.c sf_pstat_rebuild_base (sfplay --crop-ops i0),Loads a save file; rebuilds the base stats from the class history and the growth tables.
 ShadowFlare.exe,0044e830,FUN_0044e830,101,304,2,1,1,ui,screenshot_bar_dib,documented,,Saves the 391x114 piece of the screen under the bar to a DIB file.
 ShadowFlare.exe,0044e960,FUN_0044e960,27,128,3,0,3,player,player_trail_record,documented,,"Records the position in a ring of 180 (x,y) entries (arg 1 resets it)."
 ShadowFlare.exe,0044e9e0,FUN_0044e9e0,21,128,1,0,3,player,player_trail_contains,documented,,Whether a point lies within a box of any of the 180 recorded positions.

@@ -1071,6 +1071,20 @@ engine rebuilds an effective block in memory from the base block and the
 worn items; it is never saved and it owns the current HP and MP (a load
 resumes at full HP and MP).
 
+**Loading rebuilds twelve base values** (`0x44cac0`, confirmed; `sf_pstat_rebuild_base`).
+After reading a save the engine drops the saved stats 4, 5, 6, 8, 10..14 and 15..17 and recomputes them:
+level 1 takes column 0 of the sex's novice table (900 male, 901 female, rows 0..12), then
+each level gained (history entries 1..level-1) adds that class's table (902/903 warrior,
+904/905 wizard, 906/907 hunter; male is the even number) column = how many earlier levels
+were spent in that class (the novice's level 1 counts). Row to stat: 0 attack speed, 1 walk
+speed, 2 HP max, 3 MP max, 4 strength, 5 attack, 6 defense, 7 magic attack, 8 magic
+defense, 9 hit, 10 evasion, 11 magic hit, **12 evasion again** (the level-1 row 12
+replaces row 10; later rows 10 and 12 are both added). Stat 18 (magic evasion) is never
+touched by the loader and keeps its saved value; the in-play level-up (`0x412fb0`) feeds row
+12 into stat 18 instead. Stats 7 and 9 are not set. In the shipped tables rows 10 and 12 are
+equal at column 0 and zero after, so an unmodified save loads unchanged; a hand-edited save
+or a mod's tables show the difference.
+
 | `stats[]` | Meaning |
 |---|---|
 | 0 | sex: 1 male, 0 female (picks `Player/Male` or `Player/Female`, the growth tables 900 + 2·slot + (female), and the class names: the engine's status text calls the female wizard "Witch"; classes 5 Hunter, 6 Warrior, 9 Wizard/Witch, 16 Mercenary) |

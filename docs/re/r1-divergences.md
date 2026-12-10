@@ -106,7 +106,7 @@ Original: reports `(-1, -1)` when the companion's HP is below 1.
 OpenSF: `play_game.c:840` returns 0 for an inactive companion and the HP
 (possibly 0) otherwise. Scripts that test `= -1` behave differently.
 
-## 8. Loading recomputes the base stats (0x44cac0) - LOW, checked
+## 8. Loading recomputes the base stats (0x44cac0) - LOW, checked - DONE (`sf_pstat_rebuild_base`; `--crop-ops i0`; confirmed on the real save: all twelve match; the list's stat 18 detail is right)
 
 Original: after reading a save, twelve base stats (attack speed, walking
 speed, HP max, MP max, strength, attack, defense, hit, evasion, magic

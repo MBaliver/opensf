@@ -723,6 +723,16 @@ title_session:
         game.level = save.stats[SF_SSV_LEVEL];
         game.exp = save.stats[48];
         memcpy(game.ps.stats, save.stats, sizeof game.ps.stats);
+        if (items.has_tbd) {
+            int32_t saved[SF_PSTAT_NSTATS];
+            memcpy(saved, game.ps.stats, sizeof saved);
+            if (sf_pstat_rebuild_base(game.ps.stats, &items.tbd) != 0)
+                fprintf(stderr, "save: base statistics kept as saved (no growth table for the history)\n");
+            for (int k = 0; k < SF_PSTAT_NSTATS; k++)
+                if (saved[k] != game.ps.stats[k])
+                    fprintf(stderr, "save: stat %d rebuilt from the growth tables: %d -> %d\n", k, (int)saved[k],
+                            (int)game.ps.stats[k]);
+        }
         for (int i = 0; i < save.nspells && i < SF_PSTAT_NSPELLS; i++) {
             game.ps.spell_flags[i] = save.spells[0][i];
             game.ps.spell_level[i] = save.spells[1][i];
@@ -1426,6 +1436,18 @@ title_session:
                 sf_scr_free(&vm);
                 ok = 1;
             }
+        }
+        else if (*c == 'i') { /* i0: spoil the twelve rebuilt base stats, then rebuild them as a load does (0x44cac0) */
+            static const int rebuilt[12] = { 4, 5, 6, 8, 10, 11, 12, 13, 14, 15, 16, 17 };
+            int32_t before[SF_PSTAT_NSTATS];
+            memcpy(before, game.ps.stats, sizeof before);
+            for (int k = 0; k < 12; k++) game.ps.stats[rebuilt[k]] += 777 + k;
+            game.ps.stats[SF_PS_M_EVASION] += 555; /* the loader does not touch this one */
+            ok = game.items->has_tbd && sf_pstat_rebuild_base(game.ps.stats, &game.items->tbd) == 0;
+            int back = 0;
+            for (int k = 0; k < 12; k++) back += game.ps.stats[rebuilt[k]] == before[rebuilt[k]];
+            fprintf(stderr, "rebuild: %d of 12 back to the saved value, magic evasion %d -> %d\n", back,
+                    (int)before[SF_PS_M_EVASION], (int)game.ps.stats[SF_PS_M_EVASION]);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */

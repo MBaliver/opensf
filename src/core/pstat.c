@@ -143,6 +143,36 @@ int sf_pstat_class_at(const sf_pstat *p, int level_index) {
     return history_get(p->stats, level_index);
 }
 
+/* Growth rows as the loader (0x44cac0) feeds them: row 12 goes to evasion. */
+static const int LOAD_STAT[13] = {
+    SF_PS_ATTACK_SPEED, SF_PS_WALK_SPEED, SF_PS_HP_MAX, SF_PS_MP_MAX, SF_PS_STRENGTH,
+    SF_PS_ATTACK, SF_PS_DEFENSE, SF_PS_M_ATTACK, SF_PS_M_DEFENSE,
+    SF_PS_HIT, SF_PS_EVASION, SF_PS_M_HIT, SF_PS_EVASION,
+};
+
+int sf_pstat_rebuild_base(int32_t stats[SF_PSTAT_NSTATS], const sf_tbd *tbd) {
+    int sex = stats[SF_PS_SEX], level = stats[SF_PS_LEVEL];
+    if (!tbd || (sex != 0 && sex != 1) || level < 1 || level > SF_PSTAT_LEVEL_MAX) return -1;
+    int32_t out[SF_PSTAT_NSTATS];
+    memcpy(out, stats, sizeof out);
+    const sf_tbd_table *base = sf_tbd_find(tbd, sf_pstat_growth_table(SF_CLASS_NOVICE, sex));
+    if (!base) return -1;
+    for (int r = 0; r < 13; r++) out[LOAD_STAT[r]] = sf_tbd_get_int(base, r, 0, 0);
+    int used[NCLASS_IDS] = {0};
+    used[SF_CLASS_NOVICE] = 1; /* level 1 took column 0 of the novice table */
+    for (int i = 1; i < level; i++) {
+        int cls = history_get(stats, i);
+        if (cls < 0 || cls >= NCLASS_IDS) return -1;
+        const sf_tbd_table *g = sf_tbd_find(tbd, sf_pstat_growth_table(cls, sex));
+        if (!g) return -1;
+        for (int r = 0; r < 13; r++)
+            out[LOAD_STAT[r]] = clamp32((int64_t)out[LOAD_STAT[r]] + sf_tbd_get_int(g, r, used[cls], 0));
+        used[cls]++;
+    }
+    for (int r = 0; r < 13; r++) stats[LOAD_STAT[r]] = out[LOAD_STAT[r]];
+    return 0;
+}
+
 int sf_pstat_new(sf_pstat *p, const sf_tbd *tbd, int sex) {
     memset(p, 0, sizeof *p);
     int32_t *s = p->stats;
