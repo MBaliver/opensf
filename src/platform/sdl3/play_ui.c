@@ -4401,123 +4401,214 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     fclose(f);
 }
 
-/* Draws the menu when `s` is given. Returns the row under (mx, my) or -1;
- * *value is the option index there, or a slider's position in percent. */
+/* ---- the ESC window: the original's (0x4103c0) ----
+ * Status.njp patterns 0x3b (half see-through) and 0x3a over the world, rows at the engine's own
+ * coordinates (640 x 480, centred sideways), the engine's 6 x 12 text with a black shadow, the
+ * chosen value white (0xff) and the others grey (0x80), blue (0x40, 0x40, 0xe0) under the mouse.
+ * The six toggles are kept in local copies and committed when the window closes. */
+
+typedef struct { int valid, win, objects, shadow, dark, save_image, range_box; } esc_local;
+static esc_local g_esc;
+
+static void esc_init(const video_cfg *v) {
+    g_esc = (esc_local){ 1, !v->full, g_opt.objects, g_opt.shadow, g_opt.darkness, g_opt.save_image,
+                         g_opt.range_box };
+}
+
+void esc_toggle(const video_cfg *v, int row, int val) {
+    if (!g_esc.valid) esc_init(v);
+    int flag = !val; /* the first cell (ON / WINDOW) is 1 */
+    switch (row) {
+    case MR_SCREEN: g_esc.win = flag; break;
+    case MR_OBJECTS: g_esc.objects = flag; break;
+    case MR_SHADOW: g_esc.shadow = flag; break;
+    case MR_DARK: g_esc.dark = flag; break;
+    case MR_SAVE_IMAGE: g_esc.save_image = flag; break;
+    case MR_RANGE_BOX: g_esc.range_box = flag; break;
+    default: break;
+    }
+}
+
+int esc_commit(video_cfg *v) {
+    if (!g_esc.valid) return 0;
+    int changed = v->full != !g_esc.win;
+    v->full = !g_esc.win;
+    g_opt.objects = g_esc.objects;
+    g_opt.shadow = g_esc.shadow;
+    g_opt.darkness = g_esc.dark;
+    g_opt.save_image = g_esc.save_image;
+    g_opt.range_box = g_esc.range_box;
+    g_esc.valid = 0;
+    sf_blit_options(g_opt.shadow, g_opt.objects);
+    return changed;
+}
+
+void esc_set_full(int full) {
+    if (g_esc.valid) g_esc.win = !full;
+}
+
+float esc_pos_gain(int pos) {
+    if (pos > 200) pos = 200;
+    return pos <= 0 ? 0.0f : sf_sfcfg_gain(pos * 3000 / 200 - 3000);
+}
+
+int esc_gain_pos(float gain) {
+    if (gain <= 0.0f) return 0;
+    int p = (int)((2000.0 * log10((double)gain) + 3000.0) * 200.0 / 3000.0 + 0.5);
+    return p < 0 ? 0 : p > 200 ? 200 : p;
+}
+
+static void esc_str(sf_surface *s, int ox, int x, int y, const char *txt, uint32_t col) {
+    win_text(s, ox + x, y, txt, col);
+}
+
+/* Draws the ESC window when `s` is given. Returns the row under (mx, my) or -1; *value is the cell
+ * (0 = first) of a toggle, the size or the priority row, or a slider's 0..200 position. */
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value) {
-    static const char *const keys[MR_ROWS][2] = {
-        { "ui.m_screen", "Screen Mode" }, { "ui.m_aspect", "Aspect" },
-        { "ui.m_size", "Window Size" },
-        { "ui.m_objects", "Semi-transparent Objects" },
-        { "ui.m_shadow", "Semi-transparent Shadow" },
-        { "ui.m_dark", "Display Darkness" },
-        { "ui.m_save_image", "Save Image at Game End" },
-        { "ui.m_range_box", "Click Range" },
-        { "ui.m_range", "Click Range Size" }, { "ui.m_prio", "Click Priority" },
-        { "ui.m_sfx", "EFF.VOLUME" },
-        { "ui.m_bgm", "BGM VOLUME" },
-        { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
-        { "ui.m_keys", "Key Bindings" }, { "ui.m_opensf", "OpenSF Options" },
-        { "ui.m_resume", "Return to Game" },
-        { "ui.m_save", "Save" }, { "ui.m_save_title", "Save and Return to Title" },
-        { "ui.m_save_exit", "Save and Exit" }, { "ui.m_exit", "Exit without Saving" },
-    };
+    if (!g_esc.valid) esc_init(v);
+    int ox = ((s ? s->w : SCREEN_W) - 640) / 2, hit = -1;
+    mx -= ox;
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
-    const char *kinds[5] = {
-        sf_tr(i18n, "ui.m_enemy", "ENEM"), sf_tr(i18n, "ui.m_obj", "OBJ."),
-        sf_tr(i18n, "ui.m_item", "ITEM"), sf_tr(i18n, "ui.m_people", "PEOP"),
-        sf_tr(i18n, "ui.m_comp", "COMP"),
+    static const char *const labels[6][2] = {
+        { "ui.m_screen_start", "Screen Mode at Start" }, { "ui.m_objects", "Semi-transparent Objects" },
+        { "ui.m_shadow", "Semi-transparent Shadow" }, { "ui.m_dark", "Display Darkness" },
+        { "ui.m_save_image", "Save Image at Game End" }, { "ui.m_range_box", "Click Range" },
     };
-    const char *opts[MR_SFX][5] = {
+    const char *cells[6][2] = {
         { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
-        { "4:3", "16:10", "16:9", "21:9" },
-        { "1x", "2x", "3x" },
         { on, off }, { on, off }, { on, off }, { on, off }, { on, off },
-        { sf_tr(i18n, "ui.m_mini", "MINI"), sf_tr(i18n, "ui.m_small", "SMAL"),
-          sf_tr(i18n, "ui.m_norm", "NORM"), sf_tr(i18n, "ui.m_large", "LARG"),
-          sf_tr(i18n, "ui.m_max", "MAX.") },
-        { NULL }, /* the priority row fills its own below */
     };
-    for (int k = 0; k < 5; k++) opts[MR_PRIO][4 - g_opt.prio[k]] = kinds[k]; /* first to last */
-    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 2, 2, 5, 5 };
-    const int chosen[MR_SFX] = { v->full, v->aspect, v->scale - 1, !g_opt.objects, !g_opt.shadow,
-                                 !g_opt.darkness, !g_opt.save_image, !g_opt.range_box,
-                                 g_opt.range, -1 };
-    int h = MR_ROWS * MENU_ROW + 16;
-    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
-    if (y0 < 4) y0 = 4;
-    if (s) { /* see-through dark red with a thin frame */
-        for (int y = y0; y < y0 + h; y++)
-            for (int x = x0; x < x0 + MENU_W; x++) {
-                uint32_t *p = &s->px[y * s->pitch + x];
-                *p = 0xFF000000u | (((*p & 0xFCFCFCu) >> 2) + 0x1C0804u);
-            }
-        stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
+    const int flags[6] = { g_esc.win, g_esc.objects, g_esc.shadow, g_esc.dark, g_esc.save_image,
+                           g_esc.range_box };
+    const uint32_t WHITE = 0xFFFFFFFFu, GREY = 0xFF808080u, LABEL = 0xFFE0E0E0u, HOVER = 0xFF4040E0u;
+    if (s) {
+        if (g_frame_art && g_frame_art->npatterns > 59) {
+            sf_draw_pattern_alpha(s, g_frame_art, 59, ox, 0, -1, 500);
+            sf_draw_pattern(s, g_frame_art, 58, ox, 0, -1);
+        } else {
+            blend_rect(s, ox + 176, 80, 288, 252, 0xFF280404u, 500);
+            stroke_rect(s, ox + 172, 76, 296, 260, 0xFF8A8070u);
+        }
     }
-    for (int r = 0; r < MR_ROWS; r++) {
-        int y = y0 + 8 + r * MENU_ROW;
-        const char *label = sf_tr(i18n, keys[r][0], keys[r][1]);
-        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
-        if (r >= MR_MISSIONS) {
-            if (over) hit = r;
-            if (s)
-                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 3, label,
-                          over ? 0xFFFFE070u : 0xFFFFFFFFu);
-            continue;
+    for (int r = 0; r < 6; r++) { /* the toggles: rows 0x56 + 16 r, cells at 0x178 and 0x1aa */
+        int y = 0x56 + 0x10 * r;
+        int in_row = my >= y && my < y + 0xc;
+        if (s) esc_str(s, ox, 0xb8, y, sf_tr(i18n, labels[r][0], labels[r][1]), LABEL);
+        for (int k = 0; k < 2; k++) {
+            int x = k ? 0x1aa : 0x178, x1 = k ? 0x1d0 : 0x1aa;
+            int over = in_row && mx >= x && mx < x1;
+            if (over) { hit = r; *value = k; }
+            if (s) esc_str(s, ox, x, y, cells[r][k], over ? HOVER : (flags[r] == !k ? WHITE : GREY));
         }
-        if (s) draw_text(s, x0 + 12, y + 3, label, 0xFFFFFFFFu);
-        if (r >= MR_SFX) { /* slider */
-            int sx = x0 + MENU_SLIDER_X;
-            if (over && mx >= sx - 6 && mx <= sx + MENU_SLIDER_W + 6) {
-                int pc = (mx - sx) * 100 / MENU_SLIDER_W;
-                *value = pc < 0 ? 0 : pc > 100 ? 100 : pc;
-                hit = r;
-            }
-            if (s) {
-                int knob = sx + (int)((r == MR_SFX ? sfx : bgm) * MENU_SLIDER_W);
-                fill_rect(s, sx, y + 9, MENU_SLIDER_W, 1, 0xFF8A8070u);
-                fill_rect(s, knob - 1, y + 3, 3, 13, 0xFFFFD8C0u);
-                fill_rect(s, knob - 4, y + 9, 9, 1, 0xFFFFD8C0u);
-            }
-            continue;
+    }
+    { /* Click Range: five sizes from 0x13d, 30 px apart */
+        static const char *const keys[5][2] = { { "ui.m_mini", "MINI" }, { "ui.m_small", "SMAL" },
+            { "ui.m_norm", "NORM" }, { "ui.m_large", "LARG" }, { "ui.m_max", "MAX." } };
+        if (s) esc_str(s, ox, 0xb8, 0xb6, sf_tr(i18n, "ui.m_range", "Click Range"), LABEL);
+        for (int k = 0; k < 5; k++) {
+            int x = 0x13d + 0x1e * k;
+            int over = mx >= x && mx < x + 0x18 && my >= 0xb6 && my < 0xc2;
+            if (over) { hit = MR_RANGE; *value = k; }
+            if (s) esc_str(s, ox, x - 1, 0xb6, sf_tr(i18n, keys[k][0], keys[k][1]),
+                           over ? HOVER : (g_opt.range == k ? WHITE : GREY));
         }
-        int x = x0 + MENU_W - 12;
-        for (int k = nopts[r] - 1; k >= 0; k--) { /* right aligned */
-            x -= text_px_width(opts[r][k]);
-            if (over && mx >= x - 4 && mx < x + text_px_width(opts[r][k]) + 4) {
-                hit = r;
-                *value = k;
+    }
+    { /* Click Priority: the five kinds, first ranked first, from 0x13d */
+        const char *kinds[5] = {
+            sf_tr(i18n, "ui.m_enemy", "ENEM"), sf_tr(i18n, "ui.m_obj", "OBJ."),
+            sf_tr(i18n, "ui.m_item", "ITEM"), sf_tr(i18n, "ui.m_people", "PEOP"),
+            sf_tr(i18n, "ui.m_comp", "COMP"),
+        };
+        const char *shown[5] = { "", "", "", "", "" };
+        for (int k = 0; k < 5; k++) shown[4 - g_opt.prio[k]] = kinds[k];
+        if (s) esc_str(s, ox, 0xb8, 0xc6, sf_tr(i18n, "ui.m_prio", "Click Priority"), LABEL);
+        for (int k = 0; k < 5; k++) {
+            int x = 0x13d + 0x1e * k;
+            int over = mx >= x && mx < x + 0x18 && my >= 0xc6 && my < 0xd2;
+            if (over) { hit = MR_PRIO; *value = k; }
+            if (s) esc_str(s, ox, x - 1, 0xc6, shown[k], over ? HOVER : LABEL);
+        }
+    }
+    for (int r = 0; r < 2; r++) { /* the sliders: a 200 px track from x 252 */
+        int y = r ? 0xee : 0xda;
+        const char *lbl = r ? sf_tr(i18n, "ui.m_bgm", "BGM VOLUME") : sf_tr(i18n, "ui.m_sfx", "EFF.VOLUME");
+        int x0 = 252; /* (len + 32) * 6 of the English label: the track does not move with a translation */
+        if (mx >= 0xb0 && mx < 0x1d0 && my >= y && my < y + 0x11) {
+            int p = mx - x0;
+            *value = p < 0 ? 0 : p > 200 ? 200 : p;
+            hit = r ? MR_BGM : MR_SFX;
+        }
+        if (s) {
+            esc_str(s, ox, 0xb8, y, lbl, LABEL);
+            if (g_frame_art && g_frame_art->npatterns > 0x78) {
+                int pos = esc_gain_pos(r ? bgm : sfx);
+                int k = (int)(g_win.tick % 100) * 10;
+                int alpha = k < 500 ? 1000 - k : k;
+                sf_draw_pattern(s, g_frame_art, 0x78, ox + x0, y + 5, -1);
+                sf_draw_pattern_alpha(s, g_frame_art, 0x44, ox + x0 + pos, y + 5, -1, alpha);
             }
-            if (s)
-                draw_text(s, x, y + 3, opts[r][k],
-                          k == chosen[r] || chosen[r] < 0 ? 0xFFFFFFFFu : 0xFF807870u);
-            x -= 12;
+        }
+    }
+    { /* the five buttons, centred in 288 px from x 176 */
+        static const struct { int row, y; const char *key, *def; } B[5] = {
+            { MR_MISSIONS, 0xfe, "ui.m_missions", "Mission List" }, { MR_MAP, 0x10e, "ui.m_map", "MAP" },
+            { MR_HELP, 0x11e, "ui.m_help", "HELP" },
+            { MR_SAVE_TITLE, 0x12e, "ui.m_save_title", "Save and Return to Title" },
+            { MR_SAVE_QUIT, 0x13e, "ui.m_save_exit", "Save and Exit" },
+        };
+        for (int k = 0; k < 5; k++) {
+            const char *t = sf_tr(i18n, B[k].key, B[k].def);
+            int over = mx >= 0xb0 && mx < 0x1d0 && my >= B[k].y && my < B[k].y + 0xc;
+            if (over) hit = B[k].row;
+            if (s) esc_str(s, ox, 0xb0 + (288 - text_px_width(t)) / 2, B[k].y, t, over ? HOVER : LABEL);
+        }
+    }
+    { /* OpenSF's one extra button, on its own plate under the window */
+        const char *t = sf_tr(i18n, "ui.m_opensf", "OpenSF Options");
+        int w = text_px_width(t) + 20, x = (640 - w) / 2, y = 342;
+        int over = mx >= x && mx < x + w && my >= y && my < y + 16;
+        if (over) hit = MR_OPENSF;
+        if (s) {
+            blend_rect(s, ox + x, y, w, 16, 0xFF000000u, 600);
+            stroke_rect(s, ox + x, y, w, 16, 0xFF8A8070u);
+            draw_text(s, ox + x + 10, y + 5, t, over ? 0xFFFFE070u : 0xFFE0E0E0u);
         }
     }
     return hit;
 }
 
-/* The "OpenSF Options" page, opened from the ESC menu: OpenSF's own
- * switches, kept apart from the original's. Drawn like the menu when `s` is
- * given; returns the row under (mx, my) or -1, *value = 0 (ON) or 1 (OFF). */
-int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
-    static const char *const keys[OR_ROWS][2] = {
-        { "ui.o_sfx_mix", "Per-sound Volume" },
-        { "ui.o_steady_attack", "Steady Attack (no blow shake)" },
-        { "ui.o_dbl_click", "Double Click on Items" },
-        { "ui.o_end_credits", "Credits after the Last Epilogue" },
-        { "ui.o_usable_hint", "Highlight Usable Objects" },
-        { "ui.o_belt_press", "Belt Press Effect" },
-        { "ui.o_set_buttons", "Weapon Set Buttons (click)" },
-        { "ui.o_back", "Back" },
+/* The "OpenSF" page, opened from the ESC window's one extra button: what is OpenSF's own, kept apart
+ * from the original's (screen mode, aspect, window size, the switches, Key Bindings, Save, Exit
+ * without Saving). Drawn as a dark panel when `s` is given; returns the row under (mx, my) or -1,
+ * *value = the cell (0 = first) of a row with cells. */
+int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int my, int *value) {
+    static const struct { const char *key, *def; int ncell; } R[OR_ROWS] = {
+        [OR_SCREEN] = { "ui.m_screen", "Screen Mode", 2 }, [OR_ASPECT] = { "ui.m_aspect", "Aspect", 4 },
+        [OR_SIZE] = { "ui.m_size", "Window Size", 3 },
+        [OR_SFX_MIX] = { "ui.o_sfx_mix", "Per-sound Volume", 2 },
+        [OR_STEADY_ATTACK] = { "ui.o_steady_attack", "Steady Attack (no blow shake)", 2 },
+        [OR_DBL_CLICK] = { "ui.o_dbl_click", "Double Click on Items", 2 },
+        [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2 },
+        [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2 },
+        [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2 },
+        [OR_SET_BUTTONS] = { "ui.o_set_buttons", "Weapon Set Buttons (click)", 2 },
+        [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
+        [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
-    const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.steady_attack, !g_opt.dbl_click,
-                                  !g_opt.end_credits, !g_opt.usable_hint, !g_opt.belt_press,
-                                  !g_opt.set_buttons };
-    int h = (OR_ROWS + 1) * MENU_ROW + 24;
-    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
+    const char *cells[OR_ROWS][4] = {
+        [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
+        [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
+    };
+    for (int r = OR_SFX_MIX; r <= OR_SET_BUTTONS; r++) { cells[r][0] = on; cells[r][1] = off; }
+    const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix, !g_opt.steady_attack,
+                                  !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
+                                  !g_opt.belt_press, !g_opt.set_buttons };
+    int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
+    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
+    if (y0 < 4) y0 = 4;
     if (s) {
         for (int y = y0; y < y0 + h; y++)
             for (int x = x0; x < x0 + MENU_W; x++) {
@@ -4528,10 +4619,10 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
         draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 11, title, 0xFFFFE070u);
     }
     for (int r = 0; r < OR_ROWS; r++) {
-        int y = y0 + 8 + (r + 1) * MENU_ROW + (r == OR_BACK ? 8 : 0);
-        const char *label = sf_tr(i18n, keys[r][0], keys[r][1]);
+        int y = y0 + 8 + (r + 1) * MENU_ROW + (r >= OR_KEYS ? 8 : 0);
+        const char *label = sf_tr(i18n, R[r].key, R[r].def);
         int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
-        if (r == OR_BACK) {
+        if (!R[r].ncell) {
             if (over) hit = r;
             if (s)
                 draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 3, label,
@@ -4539,15 +4630,14 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
             continue;
         }
         if (s) draw_text(s, x0 + 12, y + 3, label, 0xFFFFFFFFu);
-        const char *opts[2] = { on, off };
         int x = x0 + MENU_W - 12;
-        for (int k = 1; k >= 0; k--) {
-            x -= text_px_width(opts[k]);
-            if (over && mx >= x - 4 && mx < x + text_px_width(opts[k]) + 4) {
+        for (int k = R[r].ncell - 1; k >= 0; k--) {
+            x -= text_px_width(cells[r][k]);
+            if (over && mx >= x - 4 && mx < x + text_px_width(cells[r][k]) + 4) {
                 hit = r;
                 *value = k;
             }
-            if (s) draw_text(s, x, y + 3, opts[k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
+            if (s) draw_text(s, x, y + 3, cells[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }

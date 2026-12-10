@@ -714,15 +714,18 @@ enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
 enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
 
 enum {
-    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
+    /* the original's ESC window (0x4103c0): six toggles, the click range size and priority rows,
+     * the two volume sliders, five buttons; MR_OPENSF is OpenSF's one extra button */
+    MR_SCREEN, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
     MR_RANGE, MR_PRIO,
     MR_SFX, MR_BGM,
-    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_OPENSF, MR_RESUME, MR_SAVE, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_EXIT, MR_ROWS,
-    MENU_W = 360, MENU_ROW = 18, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_OPENSF, MR_ROWS,
+    MENU_W = 360, MENU_ROW = 18,
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT, OR_BELT_PRESS, OR_SET_BUTTONS, OR_BACK, OR_ROWS };
+enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
+       OR_BELT_PRESS, OR_SET_BUTTONS, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */
@@ -1047,7 +1050,14 @@ void video_store(const video_cfg *v, float sfx, float bgm);
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value);
 int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my);
-int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value);
+int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int my, int *value);
+/* The ESC window keeps its toggles in local copies and commits them when it closes (0x4103c0). */
+void esc_toggle(const video_cfg *v, int row, int val);       /* row MR_SCREEN..MR_RANGE_BOX, val 0 = first cell */
+int esc_commit(video_cfg *v);                                  /* applies and forgets them; 1 = the screen mode changed */
+void esc_set_full(int full);                                   /* the OpenSF page changed the screen mode at once */
+/* The volume sliders: 0..200 px, -3000..0 hundredths of a dB (0 px = silence) as the original maps them. */
+float esc_pos_gain(int pos);
+int esc_gain_pos(float gain);
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms);

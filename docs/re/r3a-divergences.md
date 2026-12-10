@@ -91,7 +91,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   the EXP bar (`exp_pm`) has no blink. (The companion gauge blink and the power-button blink are right.)
 * Impact: low (look and feel); the lag of the HP bar is the thing a player notices when taking a big hit.
 
-## 7. The ESC window is a different window (0x4103c0)
+## 7. The ESC window is a different window (0x4103c0) — DONE (2026-12-10: the original's rows and layout, the dB curve, toggles apply on close; OpenSF's rows on the OpenSF page)
 
 * Original: a fixed layout over Status.njp patterns `0x3a/0x3b` with rows at y 0x56 + 0x10 i (Screen Mode at Start, the three transparency / darkness
   toggles, Save Image, Click Range ON/OFF), a click range row (y 0xb6), a click priority row (y 0xc6), two **volume sliders drawn

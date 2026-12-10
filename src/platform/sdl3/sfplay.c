@@ -29,7 +29,8 @@
  *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
- *                       exit (Save and Exit, YES) or endgame (the finale)
+ *                       exit (Save and Exit, YES), endgame (the finale) or esc (the ESC window holds
+ *                       a toggle until it closes)
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
@@ -433,8 +434,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
             i++;
             test_flow = !strcmp(argv[i], "title") ? 1 : !strcmp(argv[i], "exit") ? 2
-                      : !strcmp(argv[i], "endgame") ? 3 : 0;
-            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit or endgame\n"); return 2; }
+                      : !strcmp(argv[i], "endgame") ? 3 : !strcmp(argv[i], "esc") ? 4 : 0;
+            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit, endgame or esc\n"); return 2; }
         } else if (!strcmp(argv[i], "--title")) {
             use_title = 1;
         } else if (!strcmp(argv[i], "--crop-title") && i + 1 < argc) {
@@ -1732,7 +1733,7 @@ title_session:
     enum { DEATH_WAIT = 120 };
     int pdie_t = -1, pdie_wait = 0;
     float pdie_acc = 0.0f;
-    int menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
+    int menu_was_open = 0, menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
     int return_to_title = 0, test_flow_frames = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
     int quit_after_shot = 0, quit_wait = 0; /* 1 = exit, 2 = return to title after shot */
@@ -2007,11 +2008,16 @@ title_session:
             confirm_walk(&s, &i18n, CONFIRM_RETURN_TITLE, crop_mx, crop_my);
         } else if (crop_osf) {
             int val = 0;
-            osf_walk(&s, &i18n, crop_mx, crop_my, &val);
+            osf_walk(&s, &i18n, &video, crop_mx, crop_my, &val);
         } else if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
             menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, crop_mx, crop_my, &val);
+            { /* the sliders' curve: p * 3000 / 200 - 3000 hundredths of a dB, 0 px = silence */
+                int ok = esc_pos_gain(0) == 0.0f && esc_pos_gain(200) == 1.0f && esc_gain_pos(esc_pos_gain(100)) == 100 &&
+                         esc_gain_pos(esc_pos_gain(37)) == 37 && esc_pos_gain(1) > 0.03f && esc_pos_gain(1) < 0.04f;
+                fprintf(stderr, "esc volume curve: %s (p=100 -> gain %.4f)\n", ok ? "ok" : "WRONG", (double)esc_pos_gain(100));
+            }
         }
         if (crop_keys >= 0) { /* the ESC menu's Key Bindings page */
             int slot = 0;
@@ -2241,7 +2247,17 @@ title_session:
                         continue;
                     float lx, ly;
                     SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                    int val = 0, row = osf_walk(NULL, &i18n, (int)lx, (int)ly, &val);
+                    int val = 0, row = osf_walk(NULL, &i18n, &video, (int)lx, (int)ly, &val);
+                    if (row == OR_SCREEN) { video.full = val; esc_set_full(val); video_dirty = 1; }
+                    if (row == OR_ASPECT) { video.aspect = val; video_dirty = 1; }
+                    if (row == OR_SIZE) { video.scale = val + 1; video.full = 0; esc_set_full(0); video_dirty = 1; }
+                    if (row == OR_KEYS) keys_page_open();
+                    if (row == OR_SAVE) { want_save = 1; menu_open = 0; osf_open = 0; }
+                    if (row == OR_EXIT) {
+                        confirm_mode = CONFIRM_EXIT_NOSAVE;
+                        audio_play_sfx(&au, 0x38, 0.7f);
+                        osf_open = 0;
+                    }
                     if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
                     if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
@@ -2262,41 +2278,30 @@ title_session:
                 int val = 0;
                 int row = menu_walk(NULL, &i18n, &video, au.sfx_vol, au.bgm_vol,
                                     (int)lx, (int)ly, &val);
-                if (row == MR_SFX) audio_set_sfx_vol(&au, val / 100.0f);
-                if (row == MR_BGM) audio_set_bgm_vol(&au, val / 100.0f);
+                if (row == MR_SFX) audio_set_sfx_vol(&au, esc_pos_gain(val));
+                if (row == MR_BGM) audio_set_bgm_vol(&au, esc_pos_gain(val));
                 if (!down) continue;
-                if (row == MR_SCREEN) { video.full = val; video_dirty = 1; }
-                if (row == MR_ASPECT) { video.aspect = val; video_dirty = 1; }
-                if (row == MR_SIZE) { video.scale = val + 1; video.full = 0; video_dirty = 1; }
-                if (row == MR_OBJECTS) g_opt.objects = !val;
-                if (row == MR_SHADOW) g_opt.shadow = !val;
-                if (row == MR_DARK) g_opt.darkness = !val;
-                if (row == MR_SAVE_IMAGE) g_opt.save_image = !val;
-                if (row == MR_RANGE_BOX) g_opt.range_box = !val;
-                if (row == MR_RANGE) g_opt.range = val;
-                if (row == MR_PRIO) opt_prio_click(&g_opt, val);
-                sf_blit_options(g_opt.shadow, g_opt.objects);
-                if (row == MR_RESUME) menu_open = 0;
-                if (row == MR_MISSIONS) { menu_open = 0; missions_open(&game); }
-                if (row == MR_HELP) { menu_open = 0; help_open(&game); }
-                if (row == MR_KEYS) keys_page_open();
+                if (row >= MR_SCREEN && row <= MR_RANGE_BOX) {
+                    audio_play_sfx(&au, 0x37, 0.7f);
+                    esc_toggle(&video, row, val); /* held in a local copy until the window closes */
+                }
+                if (row == MR_RANGE) { g_opt.range = val; audio_play_sfx(&au, 0x37, 0.7f); }
+                if (row == MR_PRIO) { opt_prio_click(&g_opt, val); audio_play_sfx(&au, 0x37, 0.7f); }
                 if (row == MR_OPENSF) osf_open = 1;
+                if (row == MR_MISSIONS) { audio_play_sfx(&au, 0x38, 0.7f); menu_open = 0; missions_open(&game); }
+                if (row == MR_HELP) { audio_play_sfx(&au, 0x38, 0.7f); menu_open = 0; help_open(&game); }
                 if (row == MR_MAP) {
+                    audio_play_sfx(&au, 0x38, 0.7f);
                     menu_open = 0;
                     game.map_open ^= 1;
                     if (game.map_open) inv.open = inv.sheet_open = 0;
                 }
-                if (row == MR_SAVE) { want_save = 1; menu_open = 0; }
                 if (row == MR_SAVE_TITLE) {
                     confirm_mode = CONFIRM_RETURN_TITLE;
                     audio_play_sfx(&au, 0x38, 0.7f);
                 }
                 if (row == MR_SAVE_QUIT) {
                     confirm_mode = CONFIRM_SAVE_QUIT;
-                    audio_play_sfx(&au, 0x38, 0.7f);
-                }
-                if (row == MR_EXIT) {
-                    confirm_mode = CONFIRM_EXIT_NOSAVE;
                     audio_play_sfx(&au, 0x38, 0.7f);
                 }
                 continue;
@@ -2796,7 +2801,24 @@ title_session:
             }
             test_levelup = 0;
         }
-        if (test_flow && ++test_flow_frames == 30) { /* --test-flow: the YES click */
+        if (test_flow == 4) { /* --test-flow esc: a toggle is held until the ESC window closes */
+            ++test_flow_frames;
+            if (test_flow_frames == 30) {
+                menu_open = 1;
+                int val = 0;
+                menu_walk(NULL, &i18n, &video, au.sfx_vol, au.bgm_vol, 0, 0, &val);
+                esc_toggle(&video, MR_OBJECTS, 1); /* the second cell: OFF */
+                fprintf(stderr, "esc flow: window open, objects %d (was on)\n", g_opt.objects);
+            } else if (test_flow_frames == 34) {
+                menu_open = 0;
+            } else if (test_flow_frames == 38) {
+                fprintf(stderr, "esc flow: window closed, objects %d (committed: %s)\n", g_opt.objects,
+                        !g_opt.objects ? "ok" : "WRONG");
+                g_opt.objects = 1;
+                test_flow = 0;
+            }
+        }
+        if (test_flow && test_flow != 4 && ++test_flow_frames == 30) { /* --test-flow: the YES click */
             if (test_flow == 3) {
                 game_trigger_endgame(&game, 0);
             } else {
@@ -3548,13 +3570,17 @@ title_session:
             if (eg == ENDGAME_RETURN_TITLE) return_to_title = 1;
             goto done;
         }
+        if (menu_was_open && !menu_open) { /* the ESC window closed: its toggles apply now (0x4103c0) */
+            if (esc_commit(&video)) video_dirty = 1;
+        }
+        menu_was_open = menu_open;
         if (menu_open) {
             float wx_m, wy_m, lx, ly;
             int val = 0;
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             if (g_kui.open) keys_page_walk(&s, &i18n, (int)lx, (int)ly, &val);
-            else if (osf_open) osf_walk(&s, &i18n, (int)lx, (int)ly, &val);
+            else if (osf_open) osf_walk(&s, &i18n, &video, (int)lx, (int)ly, &val);
             else if (confirm_mode != CONFIRM_NONE) confirm_walk(&s, &i18n, confirm_mode, (int)lx, (int)ly);
             else menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
         }
