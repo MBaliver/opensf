@@ -30,8 +30,10 @@ typedef struct {
     int32_t price;            /* base value: common[5] */
     int32_t price_fixed;      /* common[6]: non-zero = rolled attributes add nothing to the value */
     int32_t class_mask;       /* common[3]: bit mask tested by the drop/stock pickers */
-    int32_t key_slot;         /* common[22]: -1 for ordinary items; otherwise the item lives in the
-                                 key-item list and shows no sale price */
+    int32_t key_slot;         /* common[22]: -1 for ordinary items; otherwise the item lives in
+                                 that special-item list (0 scenario, 1 collect, 2 extra,
+                                 3 attribute drug) and shows no sale price */
+    int32_t key_x, key_y;     /* common[23], [24]: its fixed cell in that list */
     int32_t inv_w, inv_h;
     int32_t weight;
     int32_t icon_file, icon_pat;
@@ -49,6 +51,11 @@ typedef struct {
     int32_t equip_tint[3];
     int32_t effect_type;
     int32_t effect_value;
+    /* Consumables, tail i32[8] and [9]: the affinity pole (0..7) the alignment
+     * point moves towards when used and how far; pole -1 = none, -2 = back to
+     * the centre. */
+    int32_t align_pole;
+    int32_t align_step;
     /* Rolled properties (weapons, armor, accessories): {min, max, chance %}.
      * A new instance gets 0 when rand()%100 >= chance, else a value in
      * [min, max]. attr[16] is never rolled into a save: it always follows

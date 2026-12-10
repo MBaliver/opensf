@@ -18,12 +18,12 @@ int sf_sfcfg_parse(sf_sfcfg *c, const uint8_t *data, long len) {
     c->windowed = v[0] != 0;
     c->shadow_trans = flag(v[1]);
     c->fade_occluders = flag(v[2]);
-    c->opt_unknown1 = flag(v[3]);
+    c->darkness = flag(v[3]);
     c->hud_layout = flag(v[4]);
     c->click_scheme = 1; /* read, then overwritten */
-    c->opt_unknown2 = flag(v[6]);
+    c->save_image = flag(v[6]);
     c->click_range = v[7] < 0 || v[7] > 4 ? 2 : v[7];
-    c->opt_unknown3 = flag(v[8]);
+    c->click_range_on = flag(v[8]);
     int seen[5] = { 0 };
     for (int i = 0; i < 5; i++) {
         int32_t k = v[9 + i];

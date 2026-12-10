@@ -263,7 +263,31 @@ int sf_pstat_attack_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item
                          const sf_tbd *tbd);
 int sf_pstat_cast_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item equip[SF_PSTAT_NEQUIP],
                        const sf_tbd *tbd);
-/* Level a spell is cast at: its own level plus the effective bonus, 1..30. */
+/* How fast a speed step plays, per mille of the plain rate: the walk and run
+ * animations and strides (attack = 0) or the swing (attack = 1). */
+int sf_pstat_step_permille(int attack, int step);
+
+/* Increased-Power Mode: each kill charges it; at SF_POWER_NEED kills (or
+ * SF_POWER_NEED_STONE with item 4/SF_POWER_STONE_ID carried) it can be
+ * switched on, which empties the charge and lasts SF_POWER_TICKS ticks.
+ * While on: walk and attack steps are 9, spells cast two levels higher
+ * (`boosted` below) and the defense against blows counts 12/10. */
+enum {
+    SF_POWER_NEED = 50,
+    SF_POWER_NEED_STONE = 30,
+    SF_POWER_STONE_ID = 98000001,
+    SF_POWER_TICKS = 900,
+    SF_POWER_STEP = 9,
+};
+int sf_pstat_power_ready(int32_t charge, int has_stone);
+
+/* An attribute medicine: moves the alignment point `step` towards affinity
+ * pole `pole` (0..7), or back to the centre for pole -2. Returns 1 if the
+ * point moved. */
+int sf_pstat_align_shift(int32_t stats[SF_PSTAT_NSTATS], int pole, int32_t step);
+
+/* Level a spell is cast at: its own level (two more when `boosted`, 1..20)
+ * plus the effective bonus, 1..30. */
 int sf_pstat_spell_cast_level(const int32_t eff[SF_PSTAT_NSTATS], int spell_level, int boosted);
 /* Power of a mine laid by the character. */
 int32_t sf_pstat_mine_power(const int32_t eff[SF_PSTAT_NSTATS], const sf_tbd *tbd);

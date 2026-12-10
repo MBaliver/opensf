@@ -117,6 +117,8 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             it->price_fixed = common[6];
             it->class_mask = common[3];
             it->key_slot = common[22];
+            it->key_x = common[23];
+            it->key_y = common[24];
             it->inv_w = common[7];
             it->inv_h = common[8];
             it->weight = common[9];
@@ -128,6 +130,7 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             it->tint[1] = common[16];
             it->tint[2] = common[17];
             it->equip_layer = -1;
+            it->align_pole = -1;
             it->equip_tint[0] = it->equip_tint[1] = it->equip_tint[2] = 1000;
 
             const uint8_t *tail = sf_rd_take(&r, TAIL_BYTES[sec]);
@@ -182,6 +185,8 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
                 it->level = ex[0];
                 it->effect_type = ex[1];
                 it->effect_value = ex[2];
+                it->align_pole = ex[8];
+                it->align_step = ex[9];
             }
         }
     }

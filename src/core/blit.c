@@ -19,8 +19,26 @@ static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
     return out;
 }
 
-void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
-                            int palette, int alpha, const int16_t tint[3]) {
+static int g_shadow_trans = 1, g_fade_occluders = 1;
+
+void sf_blit_options(int shadow_trans, int fade_occluders) {
+    g_shadow_trans = shadow_trans != 0;
+    g_fade_occluders = fade_occluders != 0;
+}
+
+/* The engine's add transfer: each channel gains the source's, scaled by
+ * `alpha`, and saturates. Black adds nothing, which is how glows are keyed. */
+static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
+    uint32_t out = 0xFF000000u;
+    for (int s = 0; s < 24; s += 8) {
+        int v = (int)((dst >> s) & 0xFF) + (int)((src >> s) & 0xFF) * alpha / 1000;
+        out |= (uint32_t)(v > 255 ? 255 : v) << s;
+    }
+    return out;
+}
+
+static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                              int palette, int alpha, const int16_t tint[3], int add) {
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
@@ -42,7 +60,7 @@ void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax,
                 if (!v) continue;
                 if (p->bpp == 1) {
                     uint32_t c = row[dx];
-                    row[dx] = mix(c, (c & 0xFF000000u) | ((c >> 1) & 0x7F7F7F), alpha);
+                    row[dx] = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
                 } else if (u->npalettes) {
                     const uint8_t *c = u->palettes[pal][v];
                     int r = c[0], g = c[1], b = c[2];
@@ -52,11 +70,21 @@ void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax,
                         b = apply_tint(b, tint[2]);
                     }
                     uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
-                    row[dx] = mix(row[dx], src, alpha);
+                    row[dx] = add ? add_px(row[dx], src, alpha) : mix(row[dx], src, alpha);
                 }
             }
         }
     }
+}
+
+void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                            int palette, int alpha, const int16_t tint[3]) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0);
+}
+
+void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                         int palette, int alpha, const int16_t tint[3]) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 1);
 }
 
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
@@ -100,8 +128,7 @@ void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *
         for (int i = 0; i < n; i++) {
             const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
             if (!(c->status & SF_CELL_SHADOW)) continue;
-            int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
-            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, alpha);
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, c->trans);
         }
     }
     if (shadow_pass == 1 || !sprites) return;
@@ -123,8 +150,10 @@ void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *
     }
     for (int i = 0; i < ns; i++) {
         const sf_caf_cell *c = &chart->layers[spr[i]].cells[frame];
-        int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
-        sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, alpha, tint);
+        if (c->status & SF_CELL_ADD)
+            sf_draw_pattern_add(dst, sprites, c->object, ax, ay, -1, c->trans, tint);
+        else
+            sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, c->trans, tint);
     }
 }
 
@@ -398,7 +427,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 sf_obl_world_to_pixel(o->x, o->y, &px, &py);
                 int dy_h = sf_obl_height_offset(o->height);
                 int alpha = o->trans;
-                if (!underlay && i > player_pos && !(o->flags & SF_OBJ_NOFADE)) {
+                if (g_fade_occluders && !underlay && i > player_pos && !(o->flags & SF_OBJ_NOFADE)) {
                     const sf_upd *u = sf_map_slot(map, o->slot);
                     if (u && o->pattern >= 0 && o->pattern < u->npatterns) {
                         const sf_pattern *pt = &u->patterns[o->pattern];

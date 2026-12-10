@@ -59,6 +59,24 @@ int sf_spell_params_get(const sf_tbd *tbd, int spell, int level, sf_spell_params
 /* English name (table 600 + spell, line 0), or NULL. */
 const char *sf_spell_name(const sf_tbd *tbd, int spell);
 
+/* What the MAGIC window prints beside a spell's MP cost: nothing, its power
+ * (table 17 at the cast level) or that power as a percentage under one of
+ * four other names. */
+typedef enum {
+    SF_SPELL_SHOW_NONE,
+    SF_SPELL_SHOW_ATTACK,
+    SF_SPELL_SHOW_HEAL_PCT,
+    SF_SPELL_SHOW_DEF_PCT,
+    SF_SPELL_SHOW_ATTACK_PCT,
+    SF_SPELL_SHOW_SHIELD_PCT,
+    SF_SPELL_SHOW_REFLECT_PCT,
+} sf_spell_show;
+sf_spell_show sf_spell_show_of(int spell);
+
+/* Uses of a spell its level needs before the next (table 27, by spell and
+ * level - 1); 0 if unknown. */
+int32_t sf_spell_exp_needed(const sf_tbd *tbd, int spell, int level);
+
 typedef enum {
     SF_SPELL_NONE,   /* not implemented: cannot be cast */
     SF_SPELL_SHOT,   /* a missile flies from the caster to the target */

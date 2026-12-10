@@ -13,7 +13,7 @@
 
 typedef struct {
     int16_t status;    /* unknown */
-    int16_t trans;     /* unknown, 1000 almost everywhere */
+    int16_t trans;     /* opacity per mille (how much is added, for SF_CELL_ADD cells) */
     int32_t object;    /* pattern index in the .Njp/.Sdw */
     int16_t priority;  /* draw order among layers */
 } sf_caf_cell;

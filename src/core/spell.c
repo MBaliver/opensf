@@ -19,6 +19,25 @@ const char *sf_spell_name(const sf_tbd *tbd, int spell) {
     return sf_tbd_get_str(sf_tbd_find(tbd, 600 + spell), 0, 0);
 }
 
+sf_spell_show sf_spell_show_of(int spell) {
+    switch (spell) {
+    case 0: case SF_SPELL_MOON: case SF_SPELL_BERSERKER: case SF_SPELL_IDENTIFY:
+        return SF_SPELL_SHOW_NONE;
+    case SF_SPELL_HEAL:          return SF_SPELL_SHOW_HEAL_PCT;
+    case SF_SPELL_ENERGY_SHIELD: return SF_SPELL_SHOW_DEF_PCT;
+    case SF_SPELL_SONIC_BLADE:   return SF_SPELL_SHOW_ATTACK_PCT;
+    case SF_SPELL_MAGIC_SHIELD:  return SF_SPELL_SHOW_SHIELD_PCT;
+    case SF_SPELL_COUNTER_BURST: return SF_SPELL_SHOW_REFLECT_PCT;
+    default:
+        return spell > 0 && spell < SF_SPELL_COUNT ? SF_SPELL_SHOW_ATTACK : SF_SPELL_SHOW_NONE;
+    }
+}
+
+int32_t sf_spell_exp_needed(const sf_tbd *tbd, int spell, int level) {
+    if (!tbd || spell < 0 || spell >= SF_SPELL_COUNT || level < 1) return 0;
+    return sf_tbd_get_int(sf_tbd_find(tbd, 27), spell, level - 1, 0);
+}
+
 /* From the engine's spell handlers: the OPTION folders each one spawns
  * (flash, missile, impact), the 250 the enemies launch Fire Ball and Ice
  * Bolt with and the -50..50 box of those two missiles. The strike and burst

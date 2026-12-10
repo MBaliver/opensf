@@ -10,10 +10,15 @@
  *     --crop OUT.png    headless render and exit
  *     --crop-vol OUT.png headless render with Volume Menu open and exit
  *     --crop-inv OUT.png headless render with Inventory Panel open and exit
+ *     --crop-magic OUT.png / --crop-special OUT.png  the same with those windows open
  *     --crop-dlg OUT.png headless render talking to the first NPC whose script says something
  *     --crop-npc NAME   with --crop-dlg: talk to this NPC instead
  *     --crop-pick LIST  with --crop-dlg: then answer each box in turn, e.g. "x,x,1"
  *                       (a number picks that menu item, anything else just advances)
+ *     --crop-missions OUT.png headless render with the Mission List open
+ *     --crop-mission N  with --crop-missions: with mission N's text up
+ *     --crop-help OUT.png N headless render with page N of the Help open
+ *     --crop-staff OUT.png T headless render of the credits at tick T
  *
  * Controls:
  *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
@@ -22,6 +27,11 @@
  *   Right click / Space Attack (faces cursor on right click)
  *   Shift / R           Hold or toggle Run
  *   I / [INV]           Toggle Inventory & Equipment Panel
+ *   S / M / X           STATUS, MAGIC (drag a spell onto a slot) and SPECIAL ITEM windows
+ *   F1..F8 / F9         Pick the spell of that slot / the plain attack for the right click
+ *   1..8                Use the item in that belt pocket
+ *   P                   Increased-Power Mode, once enough enemies have fallen
+ *   Q / H / ScrollLock  Mission List / Help / the credits
  *   Tab                 Cycle weapon layer (12..18)
  *   V / [VOL]           Toggle Volume Menu (BGM/SFX sliders + Mute)
  *   M / - / =           Mute audio / BGM volume down / BGM volume up
@@ -57,6 +67,7 @@
 #include "pstat.h"
 #include "scr.h"
 #include "scs.h"
+#include "sfcfg.h"
 #include "ssv.h"
 #include "ssv_write.h"
 #include "tbd.h"
@@ -83,7 +94,8 @@ enum {
     BELT_W = 4, BELT_H = 2,          /* the quick-use belt */
     NSTORES = 10, STORE_W = 9, STORE_H = 10, /* the storage: ten tabs of 9 x 10 */
     STORE_LIST0 = 10,                /* sf_cell.list of storage tab 0 */
-    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + NSTORES * STORE_W * STORE_H,
+    SPEC_LIST0 = 4, NSPEC = 4,       /* sf_cell.list of the four special-item lists */
+    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + NSTORES * STORE_W * STORE_H + NSPEC * PACK_W * 2,
     MAX_ITEM_MODELS = 12,
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
@@ -229,6 +241,7 @@ typedef struct {
     int usable;          /* clicking it runs a [CHECK] block */
     int32_t trans;       /* SETCHARTRANS opacity, 0..1000 */
     int floor;           /* floor-layer object: drawn under everything else */
+    int light;           /* Dark.njp part light + 1 lit around it, -1 = none */
     int forced;          /* ABSOLUTEOBJECTFLAG: f_show / f_mean replace the net flags */
     int f_show, f_mean;
 } sobj_t;
@@ -271,6 +284,11 @@ typedef struct {
     int has_cursor;
     sf_upd status;                    /* Status.njp: the item window's art */
     int has_status;
+    sf_upd dark;                      /* Dark.njp: the darkness and its lights */
+    int has_dark;
+    sf_upd magic_icon, magic_bar;     /* MagicIcon.njp (26 px) and MagicBarIcon.njp (16 px) */
+    int has_magic;
+    char_assets powerup, unlock;      /* Player/Common: engine animations 500 and 502 */
     char gamedir[1536];
     char_assets models[MAX_ITEM_MODELS];
     int model_state[MAX_ITEM_MODELS]; /* 0=unloaded, 1=ok, -1=err */
@@ -285,7 +303,8 @@ typedef struct {
 
 /* Where a carried item sits, as a save stores it. */
 typedef struct {
-    int list;                /* 0 = backpack, 1 = belt, STORE_LIST0 + n = storage tab n */
+    int list;                /* 0 = backpack, 1 = belt, SPEC_LIST0 + n = special list n,
+                                STORE_LIST0 + n = storage tab n */
     int gx, gy;
 } sf_cell;
 
@@ -314,6 +333,14 @@ typedef struct {
     int store_open;           /* the storage window, left half */
     int store_tab;
     const int32_t *store_ok;  /* EXSTRGn: tab n is usable when non-zero */
+    int magic_open;           /* the MAGIC window: the STATUS window's other tab */
+    int magic_page;           /* six spells a page, four pages */
+    int magic_drag;           /* spell on the cursor, -1 = none */
+    int special_open;         /* the SPECIAL ITEM window, in the item window's place */
+    int sel_spell;            /* what a right click casts, -1 = the plain attack */
+    int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
+    int unlock_on;            /* SETUNLOCKSW: the lock animation plays on the player */
+    int tick;                 /* 33 ms ticks, for blinking and the two animations */
 } sf_inv;
 
 typedef struct {
@@ -425,6 +452,10 @@ typedef struct {
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
     int mine_cooldown;    /* ticks before another mine can be laid */
+    /* Increased-Power Mode: kills charge it, P spends the charge. */
+    int power_charge, power_ticks, power_flash;
+    int walk_step, atk_step;  /* the character's speed steps (0..9) */
+    int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
     /* Spells that stay on (their cast level; 0 = off), all paid for with MP
      * and all dropped when MP reaches 0. */
     int buff_moon, buff_berserk, buff_eshield, buff_mshield, buff_counter;
@@ -895,6 +926,8 @@ static void item_bank_init(sf_item_bank *b, const char *gamedir) {
     b->has_hud = sf_path_ci(path, sizeof path, gdir, "Bar.njp") && sf_upd_load(&b->hud, path) == 0;
     b->has_status = sf_path_ci(path, sizeof path, gdir, "Status.njp") &&
                     sf_upd_load(&b->status, path) == 0;
+    b->has_dark = sf_path_ci(path, sizeof path, gdir, "Dark.njp") &&
+                  sf_upd_load(&b->dark, path) == 0;
     char sdir[1600];
     snprintf(sdir, sizeof sdir, "%s/System/Common/Pattern", gamedir);
     b->has_cursor = sf_path_ci(path, sizeof path, sdir, "System.njp") &&
@@ -903,6 +936,16 @@ static void item_bank_init(sf_item_bank *b, const char *gamedir) {
     snprintf(cdir, sizeof cdir, "%s/Player/Common", gamedir);
     b->has_compass = sf_path_ci(path, sizeof path, cdir, "compasses.Njp") &&
                      sf_upd_load(&b->compass, path) == 0 && b->compass.npatterns > 0;
+    load_char(cdir, "Powerup", &b->powerup);
+    load_char(cdir, "UnlockSW", &b->unlock);
+    if (sf_path_ci(path, sizeof path, gdir, "MagicIcon.njp") &&
+        sf_upd_load(&b->magic_icon, path) == 0) {
+        if (sf_path_ci(path, sizeof path, gdir, "MagicBarIcon.njp") &&
+            sf_upd_load(&b->magic_bar, path) == 0)
+            b->has_magic = 1;
+        else
+            sf_upd_free(&b->magic_icon);
+    }
     for (int i = 0; i < ICON_FILES; i++) {
         char name[24];
         snprintf(name, sizeof name, "Item%04d.njp", i);
@@ -924,8 +967,12 @@ static void item_bank_free(sf_item_bank *b) {
     sf_aid_free(&b->aid);
     if (b->has_hud) sf_upd_free(&b->hud);
     if (b->has_status) sf_upd_free(&b->status);
+    if (b->has_dark) sf_upd_free(&b->dark);
     if (b->has_cursor) sf_upd_free(&b->cursor);
     if (b->has_compass) sf_upd_free(&b->compass);
+    if (b->has_magic) { sf_upd_free(&b->magic_icon); sf_upd_free(&b->magic_bar); }
+    free_char(&b->powerup);
+    free_char(&b->unlock);
     for (int i = 0; i < ICON_FILES; i++)
         if (b->has_icons[i]) sf_upd_free(&b->icons[i]);
     memset(b, 0, sizeof *b);
@@ -1048,6 +1095,7 @@ static int gold_piles(int32_t gold) {
 /* Size of a list's grid. */
 static void grid_dims(int list, int *w, int *h) {
     if (list >= STORE_LIST0) { *w = STORE_W; *h = STORE_H; }
+    else if (list >= SPEC_LIST0) { *w = PACK_W; *h = list == SPEC_LIST0 || list == SPEC_LIST0 + 3 ? 2 : 1; }
     else if (list == 1) { *w = BELT_W; *h = BELT_H; }
     else { *w = PACK_W; *h = PACK_H; }
 }
@@ -1118,9 +1166,17 @@ static int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_c
     return 1;
 }
 
-/* Puts an item in the first backpack spot it fits. */
+/* Puts an item in the first backpack spot it fits. A special item (Item.Ibn
+ * names its list and cell) goes there instead; a second one of a kind is
+ * taken and not kept (the engine's SETITEMDIRECT; a guess for pickups). */
 static int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st) {
     sf_cell at = { 0, 0, 0 };
+    if (it && it->key_slot >= 0 && it->key_slot < NSPEC) {
+        at = (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y };
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag[i] == it && inv->bag_at[i].list == at.list) return 1;
+        return inv_put(inv, it, st, at);
+    }
     if (!it || !pack_find(inv, item_w(it), item_h(it), gold_piles(inv->gold), &at.gx, &at.gy))
         return 0;
     return inv_put(inv, it, st, at);
@@ -1188,6 +1244,7 @@ static void inv_init(sf_inv *inv, const sf_item_bank *b) {
     /* What the engine hands a new character: a Leather Cloth worn, and four
      * each of the two basic potions in the backpack and again in the belt. */
     memset(inv, 0, sizeof *inv);
+    inv->magic_drag = inv->sel_spell = -1;
     inv->price_w = b->has_price_w ? b->price_w : NULL;
     inv->level = 1;
     if (!b->has_ibn) return;
@@ -1218,6 +1275,7 @@ static void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) 
     int open = inv->open;
     memset(inv, 0, sizeof *inv);
     inv->open = open;
+    inv->magic_drag = inv->sel_spell = -1;
     inv->price_w = b->has_price_w ? b->price_w : NULL;
     inv->level = sv->stats[SF_SSV_LEVEL];
     inv->gold = sf_ssv_gold(sv);
@@ -1239,6 +1297,16 @@ static void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) 
             sf_econ_state st;
             sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
             inv_put(inv, it, &st, (sf_cell){ l, e->gx, e->gy });
+        }
+    for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) /* the special-item lists */
+        for (int i = 0; i < sv->extra[l].count; i++) {
+            const sf_ssv_item *e = &sv->extra[l].items[i];
+            const sf_item *it = is_gold(e) ? NULL : save_item(b, e);
+            if (!it) continue;
+            sf_econ_kind k = item_kind(it);
+            sf_econ_state st;
+            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + l, e->gx, e->gy });
         }
     /* The storage tabs; their gold stays in the save untouched. */
     for (int t = 0; t < sv->nstores && t < NSTORES && sv->stores; t++)
@@ -1574,6 +1642,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             so->shown = src->visible != 0;
             so->trans = src->opacity;
             so->floor = src->hidden != 0;
+            so->light = src->light;
         }
 
         int nc = 0;
@@ -2036,6 +2105,9 @@ enum { NEQ_BOX = (int)(sizeof EQ_BOX / sizeof EQ_BOX[0]) };
 
 static int has_window(const sf_inv *inv) { return inv->bank && inv->bank->has_status; }
 
+/* Where the item and SPECIAL ITEM windows trade places (the engine's click box). */
+enum { SPEC_BTN_X = 55, SPEC_BTN_Y = 393, SPEC_BTN_W = 68, SPEC_BTN_H = 10 };
+
 /* Index of the bag item covering backpack cell (gx, gy), -1 = none. */
 static int pack_item_at(const sf_inv *inv, int gx, int gy) {
     for (int i = 0; i < inv->bag_count; i++) {
@@ -2087,6 +2159,9 @@ static void draw_window(sf_surface *s, const sf_inv *inv, int mx, int my) {
     }
     if (hover)
         draw_text(s, WIN_X + 20, 6, item_label(hover, hover_st), item_cat_color(hover));
+    if (!inv->shop) /* to the SPECIAL ITEM window; lit under the cursor */
+        hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
+                    WIN_X + 41, 393);
 }
 
 static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui,
@@ -2217,6 +2292,12 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
     }
     if (inv->open && has_window(inv)) {
         if (!pt_in(mx, my, WIN_X, 0, WIN_W, WIN_H)) return 0;
+        if (!inv->shop && pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H)) {
+            inv->open = 0;
+            inv->special_open = 1;
+            audio_play_sfx(au, 0x3a, 0.7f);
+            return 1;
+        }
         for (int i = 0; i < NEQ_BOX; i++)
             if (pt_in(mx, my, WIN_X + EQ_BOX[i].x, EQ_BOX[i].y, EQ_BOX[i].w, EQ_BOX[i].h)) {
                 if (!inv->shop && inv_unequip(inv, EQ_BOX[i].slot)) audio_play_sfx(au, 0x37, 0.7f);
@@ -3003,6 +3084,18 @@ static void game_command(void *user, int32_t opcode, const int32_t *args, int na
     case SF_SCS_OP_PAYGOLD:
         if (nargs >= 1) g->gold = g->gold > args[0] ? g->gold - args[0] : 0;
         break;
+    case SF_SCS_OP_SETITEMDIRECT: { /* category, id: a special item, straight to its list */
+        if (nargs < 2 || !g->items->has_ibn || args[0] < SF_ITEM_WEAPON || args[0] > SF_ITEM_MISC) break;
+        const sf_item *it = sf_ibn_find(&g->items->ibn, (sf_item_cat)args[0], args[1]);
+        sf_econ_state st;
+        if (!it || it->key_slot < 0 || it->key_slot >= NSPEC) break;
+        state_plain(it, &st);
+        inv_add(g->inv, it, &st);
+        break;
+    }
+    case SF_SCS_OP_SETUNLOCKSW: /* shown until the next script tick */
+        if (nargs >= 1) g->unlock_sw = args[0];
+        break;
     case SF_SCS_OP_DELETEITEM:
         for (int i = 0; nargs >= 2 && i < g->inv->bag_count; i++)
             if (g->inv->bag_at[i].list < STORE_LIST0 && (int32_t)g->inv->bag[i]->cat == args[0] &&
@@ -3180,6 +3273,8 @@ static void game_player_stats(sf_game *g, int32_t out[4]) {
     mods.berserk_level = g->buff_berserk;
     sf_pstat_derive(g->eff, g->ps.stats, eq, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
     sf_pstat_affinity(g->aff, g->ps.stats, eq, &mods);
+    g->walk_step = sf_pstat_walk_step(g->eff, eq);
+    g->atk_step = sf_pstat_attack_step(g->eff, eq, g->items->has_tbd ? &g->items->tbd : NULL);
     { /* the engine hands the companion the bonuses of the player's worn gear */
         static int32_t bare[SF_PSTAT_NSTATS];
         static const sf_pstat_item none[SF_PSTAT_NEQUIP];
@@ -3236,6 +3331,7 @@ static void game_buff_mp(sf_game *g, int32_t cost) {
 /* The player's physical defense against a blow: Energy Shield scales it by
  * its T17 percentage (the engine's own rule). */
 static int32_t game_blow_def(const sf_game *g, int32_t def) {
+    if (g->power_ticks) def = def * 12 / 10; /* Increased-Power Mode */
     return g->buff_eshield ? def * spell_tbl(g, 17, 9, g->buff_eshield) / 100 : def;
 }
 
@@ -3481,6 +3577,7 @@ static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y);
  * drop table and its gold. */
 static void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->kills++;
+    if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
     if (!e->has_es) {
         world_spawn_drop(g->w, g->items, pick_random_loot(g->items, g->rng), e->x, e->y);
         return;
@@ -4157,7 +4254,7 @@ static int game_first_spell(const sf_game *g) {
 /* MP the spell costs now; -1 if it cannot be cast at all. */
 static int game_spell_cost(const sf_game *g, int spell, int *level) {
     if (!game_spell_ok(g, spell)) return -1;
-    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[spell], 0);
+    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[spell], g->power_ticks > 0);
     sf_spell_params sp;
     sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, lv, &sp);
     if (level) *level = lv;
@@ -4207,6 +4304,7 @@ static int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int d
                             int *hp, int max_hp) {
     int lv = 1, cost = game_spell_cost(g, spell, &lv);
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    if (spell == SF_SPELL_BERSERKER && g->power_ticks) return 0; /* the engine refuses the pair */
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_spell_params sp;
     sf_spell_params_get(tbd, spell, lv, &sp);
@@ -4501,6 +4599,7 @@ static void game_script_tick(sf_game *g) {
     game_rain_tick(g);
     if (!g->has_vm) return;
     g->w->nlabels = 0;
+    g->unlock_sw = 0;
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
     for (int i = 0; g->zone_muted && i < g->nzones && i < g->w->mct.nobjs; i++) {
         if (g->warp_pending) break;
@@ -4565,12 +4664,13 @@ static int save_gold_record(sf_ssv_item *e, int32_t amount, int gx, int gy) {
     return 0;
 }
 
-/* Rebuilds backpack (0), belt (1) or a storage tab (STORE_LIST0 + n) from
- * the game. Records the item bank does not know are carried over from the
+/* Rebuilds backpack (0), belt (1), a special list (SPEC_LIST0 + n) or a
+ * storage tab (STORE_LIST0 + n) from the game. Records the item bank does not know are carried over from the
  * base save, and so is the gold of a storage tab. Returns 0 on success. */
 static int save_list(const sf_game *g, sf_ssv *sv, int l) {
     const sf_inv *inv = g->inv;
-    sf_ssv_list *list = l >= STORE_LIST0 ? &sv->stores[l - STORE_LIST0] : &sv->lists[l];
+    sf_ssv_list *list = l >= STORE_LIST0 ? &sv->stores[l - STORE_LIST0]
+                      : l >= SPEC_LIST0 ? &sv->extra[l - SPEC_LIST0] : &sv->lists[l];
     int cap = list->count + inv->bag_count + PACK_W * PACK_H, n = 0, rc = 0;
     sf_ssv_item *items = calloc((size_t)cap, sizeof *items);
     if (!items) return -1;
@@ -4623,6 +4723,7 @@ static int game_save(const sf_game *g, const char *base, const char *out) {
     if (!out || !g->items->has_ibn) return -1;
     if (base ? sf_ssv_load(&sv, base) != 0 : sf_ssv_new(&sv, "Player") != 0) return -1;
     int bad = save_list(g, &sv, 0) | save_list(g, &sv, 1);
+    for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) bad |= save_list(g, &sv, SPEC_LIST0 + l);
     for (int t = 0; t < sv.nstores && t < NSTORES && sv.stores; t++)
         bad |= save_list(g, &sv, STORE_LIST0 + t);
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
@@ -4816,11 +4917,51 @@ static int game_load_world(sf_game *g, const char *gamedir, const char *target, 
 
 /* ---- Hover picking & scene rendering ---- */
 
+/* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
+ * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
+ * half-size of the engine's pick box around the cursor: 0, 12, 16, 24, 48. */
+typedef struct { int objects, shadow, darkness, range, prio[5]; } play_opt;
+static play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 } };
+enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
+
+static int opt_prio_ok(const int *p) {
+    int seen = 0;
+    for (int i = 0; i < 5; i++) {
+        if (p[i] < 0 || p[i] > 4) return 0;
+        seen |= 1 << p[i];
+    }
+    return seen == 31;
+}
+
+/* A click on the label in place `pos` (0 = first) sends that kind to the back. */
+static void opt_prio_click(play_opt *o, int pos) {
+    int k = 0;
+    while (k < 5 && o->prio[k] != 4 - pos) k++;
+    if (k == 5) return;
+    for (int i = 0; i < 5; i++)
+        if (o->prio[i] < o->prio[k]) o->prio[i]++;
+    o->prio[k] = 0;
+}
+
+/* The pick: of what the cursor's box touches, the kind ranked first wins and,
+ * within a kind, the nearest. OpenSF's own boxes stand for NORMAL; the other
+ * ranges grow or shrink them by the difference of the engine's pick boxes. */
+static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, int *best_d2,
+                      int *out_kind, int *out_idx) {
+    if (kind_rank < *best_rank || (kind_rank == *best_rank && d2 >= *best_d2)) return;
+    *best_rank = kind_rank;
+    *best_d2 = d2;
+    *out_kind = kind;
+    *out_idx = idx;
+}
+
 static void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
                        int *out_kind, int *out_idx) {
+    static const int PICK[5] = { 0, 12, 16, 24, 48 };
     *out_kind = 0;
     *out_idx = -1;
-    int best_d2 = 999999;
+    int best_d2 = 999999, best_rank = -1;
+    int gr = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range] - 16;
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
@@ -4828,20 +4969,21 @@ static void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
         int px, py;
         sf_obl_world_to_pixel(d->x, d->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 18 || mx > sx + 18 || my < sy - 24 || my > sy + 14) continue;
+        if (mx < sx - 18 - gr || mx > sx + 18 + gr || my < sy - 24 - gr || my > sy + 14 + gr)
+            continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 4)) * (my - (sy - 4));
-        if (d2 < best_d2) { best_d2 = d2; *out_kind = 4; *out_idx = i; }
+        hover_try(g_opt.prio[PK_ITEM], d2, 4, i, &best_rank, &best_d2, out_kind, out_idx);
     }
-
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->state == ST_DEAD) continue;
         int px, py;
         sf_obl_world_to_pixel(e->x, e->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 26 || mx > sx + 26 || my < sy - 58 || my > sy + 10) continue;
+        if (mx < sx - 26 - gr || mx > sx + 26 + gr || my < sy - 58 - gr || my > sy + 10 + gr)
+            continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 24)) * (my - (sy - 24));
-        if (d2 < best_d2) { best_d2 = d2; *out_kind = 1; *out_idx = i; }
+        hover_try(g_opt.prio[PK_ENEMY], d2, 1, i, &best_rank, &best_d2, out_kind, out_idx);
     }
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
@@ -4849,9 +4991,10 @@ static void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
         int px, py;
         sf_obl_world_to_pixel(n->x, n->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 24 || mx > sx + 24 || my < sy - 58 || my > sy + 10) continue;
+        if (mx < sx - 24 - gr || mx > sx + 24 + gr || my < sy - 58 - gr || my > sy + 10 + gr)
+            continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 24)) * (my - (sy - 24));
-        if (d2 < best_d2) { best_d2 = d2; *out_kind = 2; *out_idx = i; }
+        hover_try(g_opt.prio[PK_PEOPLE], d2, 2, i, &best_rank, &best_d2, out_kind, out_idx);
     }
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
@@ -4859,9 +5002,10 @@ static void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
         int px, py;
         sf_obl_world_to_pixel(so->x, so->y, &px, &py);
         int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 32 || mx > sx + 32 || my < sy - 56 || my > sy + 14) continue;
+        if (mx < sx - 32 - gr || mx > sx + 32 + gr || my < sy - 56 - gr || my > sy + 14 + gr)
+            continue;
         int d2 = (mx - sx) * (mx - sx) + (my - (sy - 20)) * (my - (sy - 20));
-        if (d2 < best_d2) { best_d2 = d2; *out_kind = 3; *out_idx = i; }
+        hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
     }
 }
 
@@ -4921,6 +5065,12 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     cut.w = ox + 530 + 109 * (inv->exp_pm < 0 ? 0 : inv->exp_pm > 1000 ? 1000 : inv->exp_pm) / 1000;
     if (cut.w > s->w) cut.w = s->w;
     hud_pattern(&cut, &ib->hud, 14, ox + 530, oy - 17);
+    if (inv->power_ready && ib->hud.npatterns > 13) { /* the power button, blinking */
+        int16_t lit = (inv->tick & 3) > 1 ? 800 : 1000, tint[3] = { lit, lit, lit };
+        sf_draw_pattern_tinted(s, &ib->hud, 12, ox, s->h - 480, -1, 1000, tint);
+    } else if (inv->power_flash) { /* just pressed */
+        hud_pattern(s, &ib->hud, 13, ox + 25, s->h - 72);
+    }
     char lv[16];
     snprintf(lv, sizeof lv, "%d", inv->level > 0 ? inv->level : 1);
     draw_text(s, ox + 50, oy + 53, lv, 0xFFF0E0B0u);
@@ -4996,6 +5146,431 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 57 / 20000);
         fill_rect(s, cx + dx - 2, cy - dy - 2, 5, 5, 0xFFFFE060u);
     }
+}
+
+/* ---- The darkness ----
+ * Every frame the engine fills an 8-bit sheet the size of the view with
+ * Dark.njp part 0 (640x420, a soft ellipse: 251 in the middle, 0 from the rim
+ * out), adds part 3 around each player and part light + 1 around each shown
+ * scenario object that has a light, the sums stopping at 255, and multiplies
+ * the picture of the world by it (x * v / 255 per channel). It does so on
+ * every map, the towns too, under the name tags and the windows. The sheet
+ * is laid with the player at (320, 240), where the engine's scroll keeps him;
+ * here it follows him when the camera lags or stops at the map's edge.
+ * Guess: on a view wider than 640 part 0 is stretched sideways to span it
+ * (the lights keep their size); past its edges the edge value goes on. */
+enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3,
+       DARK_MAX_W = 1920 };
+
+/* The engine's level, 1000 when it starts and never set again: below 1000
+ * the sheet is scaled down (darker), above it pulled towards white, and
+ * 2000 skips the pass. */
+static int g_dark_level = 1000;
+
+static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, int cy) {
+    if (p->bpp != 8 || !p->pixels) return;
+    int x0 = cx - p->w / 2, y0 = cy - p->h / 2;
+    for (int y = y0 < 0 ? -y0 : 0; y < p->h && y0 + y < bh; y++) {
+        const uint8_t *src = p->pixels + (long)(p->h - 1 - y) * p->stride;
+        uint8_t *dst = buf + (long)(y0 + y) * bw + x0;
+        for (int x = x0 < 0 ? -x0 : 0; x < p->w && x0 + x < bw; x++) {
+            int v = dst[x] + src[x];
+            dst[x] = (uint8_t)(v > 255 ? 255 : v);
+        }
+    }
+}
+
+static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w,
+                          int32_t px, int32_t py, int cam_x, int cam_y) {
+    static uint8_t buf[DARK_MAX_W * SCREEN_H];
+    static int col[DARK_MAX_W];
+    if (g_dark_level == 2000 || dk->nparts < 1 || s->w > DARK_MAX_W || s->h > SCREEN_H) return;
+    const sf_part *amb = &dk->parts[0];
+    if (amb->bpp != 8 || amb->w != DARK_W || amb->h != DARK_H || !amb->pixels) return;
+    int psx, psy;
+    sf_obl_world_to_pixel(px, py, &psx, &psy);
+    psx -= cam_x;
+    psy -= cam_y;
+    int span = s->w > DARK_W ? s->w : DARK_W;
+    for (int x = 0; x < s->w; x++) {
+        long n = (long)(x - psx) * DARK_W + (long)DARK_PX * span;
+        col[x] = n < 0 ? 0 : n / span >= DARK_W ? DARK_W - 1 : (int)(n / span);
+    }
+    for (int y = 0; y < s->h; y++) {
+        int by = y - psy + DARK_PY;
+        if (by < 0) by = 0;
+        if (by >= DARK_H) by = DARK_H - 1;
+        const uint8_t *src = amb->pixels + (long)(DARK_H - 1 - by) * amb->stride;
+        uint8_t *dst = buf + (long)y * s->w;
+        for (int x = 0; x < s->w; x++) dst[x] = src[col[x]];
+    }
+    if (dk->nparts > DARK_PLAYER) dark_light(buf, s->w, s->h, &dk->parts[DARK_PLAYER], psx, psy);
+    for (int i = 0; i < MAX_SOBJS; i++) {
+        const sobj_t *so = &w->sobjs[i];
+        if (!so->active || !so->shown || so->light < 0 || so->light + 1 >= dk->nparts) continue;
+        int lx, ly;
+        sf_obl_world_to_pixel(so->x, so->y, &lx, &ly);
+        dark_light(buf, s->w, s->h, &dk->parts[so->light + 1], lx - cam_x, ly - cam_y);
+    }
+    uint8_t lut[256]; /* the sheet's grey palette, bent by the level */
+    for (int i = 0; i < 256; i++) {
+        int d = g_dark_level - 1000;
+        lut[i] = (uint8_t)(i + (d > 0 ? (255 - i) * d : i * d) / 1000);
+    }
+    for (int y = 0; y < s->h; y++) {
+        uint32_t *row = s->px + (long)y * s->pitch;
+        const uint8_t *b = buf + (long)y * s->w;
+        for (int x = 0; x < s->w; x++) {
+            uint32_t c = row[x], v = lut[b[x]];
+            if (v == 255) continue;
+            row[x] = (c & 0xFF000000u) | ((c >> 16 & 255) * v / 255) << 16 |
+                     ((c >> 8 & 255) * v / 255) << 8 | (c & 255) * v / 255;
+        }
+    }
+}
+
+/* ---- the MAGIC window (Status.njp 6, the STATUS window's other tab) ----
+ * From the engine's draw and click code: six spells a page from y 59, 48
+ * apart, each a 32 px frame (pattern 32) at x 24 with the 26 px icon inside
+ * and its name and numbers beside it; the page arrows (patterns 69 and 70)
+ * below, then the eight quick slots, 32 px apart from x 29. A usable spell
+ * (flag 3) is picked up with the left button, from the list or from a slot,
+ * and dropped on a slot; another slot holding it is emptied. Flag 1 shows
+ * the icon at 30 %. The engine prints in fixed 6 px columns from x 60; the
+ * line pitch here is a guess. */
+enum {
+    MAGIC_PER = 6, MAGIC_PAGES = 4, MAGIC_Y0 = 59, MAGIC_ROW = 48, MAGIC_COL0 = 60,
+    MAGIC_SLOT_X = 29, MAGIC_SLOT_Y = 356, MAGIC_ARROW_Y = 335,
+};
+
+static void magic_icon(sf_surface *s, const sf_item_bank *b, int pat, int x, int y, int alpha) {
+    if (b->has_magic && pat >= 0 && pat < b->magic_icon.npatterns)
+        sf_draw_pattern_alpha(s, &b->magic_icon, pat, x, y, -1, alpha);
+}
+
+/* Text with the engine's black shadow; right > 0 ends it at that column. */
+static void magic_text(sf_surface *s, int col, int y, const char *t, uint32_t rgb, int right) {
+    int x = MAGIC_COL0 + col * 6 - (right ? (text_px_width(t) + 1) : 0);
+    draw_text(s, x + 1, y + 1, t, 0xFF000000u);
+    draw_text(s, x, y, t, rgb);
+}
+
+static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    const sf_item_bank *b = inv->bank;
+    const sf_pstat *ps = inv->ps;
+    const sf_tbd *tbd = b->has_tbd ? &b->tbd : NULL;
+    const uint32_t gold = 0xFFE0C080u, olive = 0xFFA0A040u, white = 0xFFE0E0E0u, red = 0xFFE04040u;
+    char t[32];
+    int tip = -1;
+    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
+    hud_pattern(s, &b->status, 6, 0, 0);
+    for (int r = 0; r < MAGIC_PER; r++) {
+        int sp = inv->magic_page * MAGIC_PER + r, y = MAGIC_Y0 + MAGIC_ROW * r;
+        if (sp >= SF_PSTAT_NSPELLS) break;
+        hud_pattern(s, &b->status, 32, 24, y - 3);
+        int flag = ps->spell_flags[sp];
+        if (!(flag & 1)) continue;
+        magic_icon(s, b, sp + 2, 27, y, flag == 3 ? 1000 : 300);
+        int base = ps->spell_level[sp];
+        int lv = sf_pstat_spell_cast_level(inv->eff, base, inv->power_on);
+        sf_spell_params par;
+        sf_spell_params_get(tbd, sp, lv, &par);
+        /* The name: the table's first line up to its " - <element>" tail
+         * (the engine prints names of its own, which are just that). */
+        const char *full = sf_spell_name(tbd, sp), *cut = full ? strstr(full, " - ") : NULL;
+        char nm[40];
+        snprintf(nm, sizeof nm, "%.*s", cut ? (int)(cut - full) : 39, full ? full : "?");
+        draw_text(s, 59, y + 9, nm, 0xFF000000u);
+        draw_text(s, 58, y + 8, nm, gold);
+        /* line 1: the level (gold when raised, red when lowered) and its experience */
+        magic_text(s, 22, y + 1, sf_tr(i18n, "ui.mg_lv", "Lv."), olive, 0);
+        snprintf(t, sizeof t, "%d", lv);
+        magic_text(s, 27, y + 1, t, base < lv ? gold : base > lv ? red : white, 1);
+        magic_text(s, 29, y + 1, sf_tr(i18n, "ui.mg_exp", "Exp."), olive, 0);
+        if (base >= SF_PSTAT_SPELL_LEVEL_MAX) {
+            magic_text(s, 34, y + 1, sf_tr(i18n, "ui.mg_max", "Max"), gold, 0);
+        } else {
+            snprintf(t, sizeof t, "%d", (int)ps->spell_exp[sp]);
+            magic_text(s, 36, y + 1, t, white, 1);
+            magic_text(s, 36, y + 1, "/", olive, 0);
+            snprintf(t, sizeof t, "%d", (int)sf_spell_exp_needed(tbd, sp, base));
+            magic_text(s, 40, y + 1, t, white, 1);
+        }
+        /* line 2: the MP it costs and what it does at that level */
+        magic_text(s, 22, y + 15, sf_tr(i18n, "ui.mg_mp", "MP."), olive, 0);
+        snprintf(t, sizeof t, "%d", (int)par.mp);
+        magic_text(s, 28, y + 15, t, white, 1);
+        sf_spell_show show = sf_spell_show_of(sp);
+        const char *lbl = show == SF_SPELL_SHOW_HEAL_PCT ? sf_tr(i18n, "ui.mg_heal", "Heal.")
+                        : show == SF_SPELL_SHOW_DEF_PCT ? sf_tr(i18n, "ui.mg_def", "Def.")
+                        : show == SF_SPELL_SHOW_SHIELD_PCT ? sf_tr(i18n, "ui.mg_shield", "Shield.")
+                        : show == SF_SPELL_SHOW_REFLECT_PCT ? sf_tr(i18n, "ui.mg_refper", "RefPer.")
+                        : sf_tr(i18n, "ui.mg_attack", "Attack.");
+        if (show != SF_SPELL_SHOW_NONE) {
+            magic_text(s, 29, y + 15, lbl, olive, 0);
+            snprintf(t, sizeof t, "%d", (int)par.power);
+            magic_text(s, show == SF_SPELL_SHOW_ATTACK ? 40 : 39, y + 15, t, white, 1);
+            if (show != SF_SPELL_SHOW_ATTACK) magic_text(s, 39, y + 15, "%", olive, 0);
+        }
+        if (flag == 3 && mx > 60 && mx < 228 && my >= y + 7 && my < y + 19) tip = sp;
+    }
+    if (inv->magic_page > 0) hud_pattern(s, &b->status, 69, 17, 336);
+    if (inv->magic_page < MAGIC_PAGES - 1) hud_pattern(s, &b->status, 70, 272, 336);
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++) {
+        int sp = ps->quick[q];
+        if (sp >= 0 && sp < SF_PSTAT_NSPELLS && ps->spell_flags[sp] == 3)
+            magic_icon(s, b, sp + 2, MAGIC_SLOT_X + 3 + 32 * q, MAGIC_SLOT_Y + 3, 1000);
+    }
+    /* Over a spell's name: its description, the lines of table 600 + spell. */
+    const sf_tbd_table *txt = tip >= 0 && tbd && inv->magic_drag < 0 ? sf_tbd_find(tbd, 600 + tip) : NULL;
+    if (txt && txt->rows > 0) {
+        int n = txt->rows > 30 ? 30 : txt->rows, w = 0;
+        for (int i = 0; i < n; i++) {
+            const char *ln = sf_tbd_get_str(txt, i, 0);
+            int lw = ln ? text_px_width(ln) : 0;
+            if (lw > w) w = lw;
+        }
+        int bw = w + 10, bh = n * 10 + 8, bx = mx - bw / 2, by = my + 10;
+        if (bx + bw > s->w - 1) bx = s->w - 1 - bw;
+        if (bx < 1) bx = 1;
+        if (by + bh > s->h - 1) by = s->h - 1 - bh;
+        fill_rect(s, bx, by, bw, bh, 0xE0000000u);
+        stroke_rect(s, bx, by, bw, bh, 0xFFFFFFFFu);
+        for (int i = 0; i < n; i++) {
+            const char *ln = sf_tbd_get_str(txt, i, 0);
+            if (ln) draw_text(s, bx + 5, by + 5 + 10 * i, ln, white);
+        }
+    }
+}
+
+/* A left press on the MAGIC window: the STATUS tab, a spell or a slot to
+ * pick up, a page arrow. Returns 1 if the press was the window's. */
+static int handle_magic_click(sf_inv *inv, sf_audio *au, int mx, int my) {
+    const sf_pstat *ps = inv->ps;
+    if (!inv->magic_open || inv->store_open || !has_window(inv) || !ps || mx >= 320 || my >= 412)
+        return 0;
+    if (my < 37 && mx < 160) { /* the other tab */
+        inv->magic_open = 0;
+        inv->sheet_open = 1;
+        audio_play_sfx(au, 0x3a, 0.7f);
+        return 1;
+    }
+    for (int r = 0; r < MAGIC_PER; r++) {
+        int sp = inv->magic_page * MAGIC_PER + r;
+        if (sp >= SF_PSTAT_NSPELLS) break;
+        if (ps->spell_flags[sp] == 3 && pt_in(mx, my, 24, MAGIC_Y0 - 3 + MAGIC_ROW * r, 32, 32)) {
+            inv->magic_drag = sp;
+            audio_play_sfx(au, 0x39, 0.7f);
+        }
+    }
+    int turn = pt_in(mx, my, 16, MAGIC_ARROW_Y, 33, 16) ? -1 : pt_in(mx, my, 271, MAGIC_ARROW_Y, 33, 16) ? 1 : 0;
+    if (turn && inv->magic_page + turn >= 0 && inv->magic_page + turn < MAGIC_PAGES) {
+        inv->magic_page += turn;
+        audio_play_sfx(au, 0x3a, 0.7f);
+    }
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++)
+        if (ps->quick[q] != -1 && pt_in(mx, my, MAGIC_SLOT_X + 32 * q, MAGIC_SLOT_Y, 32, 32)) {
+            inv->magic_drag = ps->quick[q];
+            audio_play_sfx(au, 0x39, 0.7f);
+        }
+    return 1;
+}
+
+/* Spell `sp` into quick slot `q` (F1 + q); no spell sits in two slots. */
+static void magic_assign(sf_pstat *ps, int q, int sp) {
+    if (q < 0 || q >= SF_PSTAT_NQUICK || sp < 0 || sp >= SF_PSTAT_NSPELLS) return;
+    for (int k = 0; k < SF_PSTAT_NQUICK; k++)
+        if (ps->quick[k] == sp) ps->quick[k] = -1;
+    ps->quick[q] = sp;
+}
+
+/* The left button comes up: the spell on the cursor lands on the slot under it. */
+static void magic_drop(sf_inv *inv, sf_pstat *ps, sf_audio *au, int mx, int my) {
+    int sp = inv->magic_drag;
+    inv->magic_drag = -1;
+    if (sp < 0 || !inv->magic_open) return;
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++)
+        if (pt_in(mx, my, MAGIC_SLOT_X + 32 * q, MAGIC_SLOT_Y, 32, 32)) {
+            magic_assign(ps, q, sp);
+            audio_play_sfx(au, 0x3a, 0.7f);
+        }
+}
+
+/* The STATUS window's MAGIC tab. */
+static int handle_sheet_tab(sf_inv *inv, sf_audio *au, int mx, int my) {
+    if (!inv->sheet_open || inv->store_open || !has_window(inv) || my >= 37 || mx < 160 || mx >= 320)
+        return 0;
+    inv->sheet_open = 0;
+    inv->magic_open = 1;
+    audio_play_sfx(au, 0x3a, 0.7f);
+    return 1;
+}
+
+/* ---- the SPECIAL ITEM window (Status.njp 101, in the item window's place) ----
+ * Four lists of 32 px cells, 9 wide, from x 16 (the engine's hit tests):
+ * scenario items (2 rows from y 72), collector's items (1 row, y 168),
+ * extra items (1 row, y 232) and attribute medicines (2 rows, y 296). An
+ * item always sits in the cell Item.Ibn gives it. Only the medicines can be
+ * used. The button at the bottom goes back to the item window. */
+static const int SPEC_Y[NSPEC] = { 72, 168, 232, 296 };
+
+static int special_item_at(const sf_inv *inv, int mx, int my) {
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list < SPEC_LIST0 || c->list >= SPEC_LIST0 + NSPEC) continue;
+        if (pt_in(mx, my, WIN_X + GRID_X + c->gx * CELL, SPEC_Y[c->list - SPEC_LIST0] + c->gy * CELL,
+                  item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL))
+            return i;
+    }
+    return -1;
+}
+
+static void draw_special(sf_surface *s, const sf_inv *inv, int mx, int my) {
+    const sf_item_bank *b = inv->bank;
+    fill_rect(s, WIN_X + 8, 8, WIN_W - 16, WIN_H - 16, 0xFF0C0808u);
+    hud_pattern(s, &b->status, 101, WIN_X, 0);
+    hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 115 : 114,
+                WIN_X + 41, 393);
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list < SPEC_LIST0 || c->list >= SPEC_LIST0 + NSPEC) continue;
+        draw_icon(s, b, inv->bag[i], WIN_X + GRID_X + c->gx * CELL,
+                  SPEC_Y[c->list - SPEC_LIST0] + c->gy * CELL, item_w(inv->bag[i]) * CELL,
+                  item_h(inv->bag[i]) * CELL);
+    }
+    int hover = special_item_at(inv, mx, my);
+    if (hover >= 0) { /* its name, tagged under the item as the game does */
+        char tag[96];
+        const sf_cell *c = &inv->bag_at[hover];
+        snprintf(tag, sizeof tag, "[%s]", inv->bag[hover]->name ? inv->bag[hover]->name : "?");
+        int tw = text_px_width(tag) + 6, tx = WIN_X + GRID_X + c->gx * CELL - 6;
+        int ty = SPEC_Y[c->list - SPEC_LIST0] + (c->gy + item_h(inv->bag[hover])) * CELL;
+        if (tx + tw > s->w - 2) tx = s->w - 2 - tw;
+        fill_rect(s, tx, ty, tw, 13, 0xE0101010u);
+        stroke_rect(s, tx, ty, tw, 13, 0xFFC04030u);
+        draw_text(s, tx + 3, ty + 3, tag, 0xFFE0D0A0u);
+    }
+}
+
+/* The window's own button: back to the item window. */
+static int handle_special_click(sf_inv *inv, sf_audio *au, int mx, int my) {
+    if (!inv->special_open || inv->open || !has_window(inv) ||
+        !pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H))
+        return 0;
+    inv->special_open = 0;
+    inv->open = 1;
+    audio_play_sfx(au, 0x3a, 0.7f);
+    return 1;
+}
+
+/* An attribute medicine: the alignment point moves a step towards the
+ * medicine's pole (the white one: back to the centre). As in the engine it
+ * is used up only when the point moved. Returns 1 if it was. */
+static int game_use_drug(sf_game *g, int i) {
+    sf_inv *inv = g->inv;
+    if (i < 0 || i >= inv->bag_count || inv->bag[i]->cat != SF_ITEM_CONSUMABLE) return 0;
+    if (!sf_pstat_align_shift(g->ps.stats, inv->bag[i]->align_pole, inv->bag[i]->align_step)) return 0;
+    inv_remove(inv, i);
+    game_player_stats(g, NULL);
+    return 1;
+}
+
+/* ---- the bar's Magic/Attack menu ----
+ * The engine's layout: the eight quick slots as 16 px icons at y 392, a
+ * 4 px gap before each group of four; the slot picked for the right button
+ * shows its 26 px icon from y 382 instead; then the attack icon the same
+ * way. It starts at x 224, at 344 beside a window on the left and at 124
+ * beside one on the right, and is hidden when both halves are covered
+ * (OpenSF: kept between the two when a wide screen leaves room).
+ * Draws the menu (s != NULL) and returns what (mx, my) is on: 0..7 a slot
+ * with a usable spell, 8 the attack icon, -2 an empty slot, -1 nothing. */
+static int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
+    const sf_item_bank *b = inv->bank;
+    if (!b || !b->has_magic || !inv->ps || inv->shop) return -1;
+    int left = inv->sheet_open || inv->magic_open || inv->store_open;
+    int right = inv->open || inv->special_open;
+    int x = left && right ? (WIN_X - 320 >= 184 ? 324 : -1) : left ? 344 : right ? WIN_X - 196
+          : (SCREEN_W - 640) / 2 + 224;
+    int hit = -1;
+    if (x < 0) return -1;
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++) {
+        int sp = inv->ps->quick[q], w = 16;
+        if (q % 4 == 0) x += 4;
+        if (sp < 0 || sp >= SF_PSTAT_NSPELLS || inv->ps->spell_flags[sp] != 3) {
+            if (s) hud_pattern(s, &b->magic_bar, 3, x, 392);
+            if (pt_in(mx, my, x, 392, 16, 16)) hit = -2;
+        } else if (sp == inv->sel_spell) {
+            w = 26;
+            if (s) magic_icon(s, b, sp + 2, x, 382, 1000);
+            if (pt_in(mx, my, x, 382, 26, 26)) hit = q;
+        } else {
+            if (s) hud_pattern(s, &b->magic_bar, sp + 4, x, 392);
+            if (pt_in(mx, my, x, 392, 16, 16)) hit = q;
+        }
+        x += w;
+    }
+    if (inv->sel_spell < 0) {
+        if (s) magic_icon(s, b, 0, x + 4, 382, 1000);
+        if (pt_in(mx, my, x + 4, 382, 26, 26)) hit = 8;
+    } else {
+        if (s) hud_pattern(s, &b->magic_bar, 2, x + 4, 392);
+        if (pt_in(mx, my, x + 4, 392, 16, 16)) hit = 8;
+    }
+    return hit;
+}
+
+/* ---- Increased-Power Mode ----
+ * The engine counts the player's kills; at 50 (30 with the extra item
+ * "Sprit Stone" carried) the bar's button blinks and P or a click on it
+ * spends the count for 900 ticks of: walk and attack speed at their top
+ * step, spells cast two levels higher, defense against blows 12/10, a hum
+ * (clip 0x4c) every 15 ticks and animation 500 (Powerup.caf) on the
+ * player. Berserker cannot be cast meanwhile. Not done here: a hunter's
+ * one-in-three special attack. */
+static int game_power_ready(const sf_game *g) {
+    const sf_inv *inv = g->inv;
+    int stone = 0;
+    for (int i = 0; i < inv->bag_count; i++)
+        stone |= inv->bag_at[i].list == SPEC_LIST0 + 2 && inv->bag[i]->cat == SF_ITEM_MISC &&
+                 inv->bag[i]->id == SF_POWER_STONE_ID;
+    return sf_pstat_power_ready(g->power_charge, stone);
+}
+
+static int game_power_on(sf_game *g) {
+    if (!game_power_ready(g)) return 0;
+    g->power_charge = 0;
+    g->power_ticks = SF_POWER_TICKS;
+    g->power_flash = 5;
+    return 1;
+}
+
+static void game_power_tick(sf_game *g, sf_audio *au) {
+    if (g->power_flash) g->power_flash--;
+    if (!g->power_ticks) return;
+    if (g->power_ticks % 15 == 0 && au) audio_play_sfx(au, 0x4c, 0.5f);
+    g->power_ticks--;
+}
+
+/* What the bar and the windows show of the game's state. */
+static void game_show(sf_game *g, int sel_spell, int idle) {
+    sf_inv *inv = g->inv;
+    inv->sel_spell = sel_spell;
+    inv->power_ready = game_power_ready(g);
+    inv->power_on = g->power_ticks > 0;
+    inv->power_flash = g->power_flash;
+    inv->unlock_on = g->unlock_sw != 0 && idle;
+}
+
+/* Key 1..8 or a click on the bar: uses the item in that belt pocket. As in
+ * the engine, one of the same kind in the backpack is spent first, so the
+ * pocket stays filled. Returns 1 if the pocket held something. */
+static int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot) {
+    int n = belt_item(inv, slot);
+    if (n < 0) return 0;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) { n = i; break; }
+    inv_use(inv, au, php, pmax_hp, n);
+    return 1;
 }
 
 static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
@@ -5158,6 +5733,18 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
                 sf_draw_pattern(s, a->sprites, a->frame, ax - cam_x, ay - cam_y, -1);
             }
         }
+    }
+
+    if (g_opt.darkness && ib->has_dark) draw_darkness(s, &ib->dark, w, px, py, cam_x, cam_y);
+
+    /* Engine animations 500 and 502, played on the player's spot (chart 8). */
+    for (int k = 0; k < 2; k++) {
+        const char_assets *fx = k ? &ib->unlock : &ib->powerup;
+        if (!fx->loaded || !(k ? inv->unlock_on : inv->power_on) || fx->caf.nanims < 1) continue;
+        int ax, ay;
+        sf_obl_world_to_pixel(px, py, &ax, &ay);
+        sf_draw_caf_frame(s, &fx->caf, &fx->sprites, NULL, 0, 8, inv->tick % caf_len(&fx->caf, 0, 8),
+                          ax - cam_x, ay - cam_y);
     }
 
     if (show_judge) {
@@ -5323,16 +5910,422 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
         if (ib->has_compass) /* the last frame of its unfolding animation */
             hud_pattern(s, &ib->compass, ib->compass.npatterns - 1, 2, 2);
         draw_hud(s, ib, inv, php, pmax_hp);
+        magic_bar_walk(s, inv, -1, -1);
         if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
             draw_sheet(s, inv, php, pmax_hp);
+        else if (inv->magic_open && !inv->shop && ib->has_status && inv->eff && inv->ps)
+            draw_magic(s, inv, i18n, mx, my);
     }
     draw_inv_ui(s, inv, ui, i18n, mx, my);
+    if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     draw_volume_ui(s, au, ui, i18n);
+    if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     g_cam_x = cam_x;
     g_cam_y = cam_y;
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
+}
+
+/* ---- the game's Mission List (Q), Help (H) and Producers (ScrollLock) ----
+ * The two windows are Status.njp 10, the whole 640x412 above the bar; text is
+ * the engine's: black at +1,+1 under the colour. Positions are the engine's
+ * own, in its 640 wide screen. */
+enum {
+    MIS_PER_PAGE = 24, MIS_PER_COL = 12, MIS_COL_W = 294, MIS_ROW_H = 27, MIS_X = 52, MIS_Y = 48,
+    MIS_ROW_W = 294, WIN_BOTTOM = 412, HELP_PAGES = 2,
+    STAFF_MAX = 40, STAFF_LEN = 64, STAFF_HOLD = 800, STAFF_FADE = 30, STAFF_END = 1400,
+};
+
+static struct {
+    int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
+    int help, help_page, tick;
+    float acc;                       /* time owed to the 33 ms tick */
+    int staff_t;                     /* the credits' clock, -1 = not rolling */
+    int staff_loaded, staff_n;
+    char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
+} g_win = { .mis_sel = -1, .staff_t = -1 };
+
+static void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
+    draw_text(s, x + 1, y + 3, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
+    draw_text(s, x, y + 2, txt, col);
+}
+
+/* A game string: its translation when the language file has `key`. */
+static void win_game_text(sf_surface *s, const sf_i18n *i18n, const char *key, int x, int y,
+                          const char *raw, const char *fmt, uint32_t col) {
+    char plain[160], out[176];
+    const char *tr = sf_tr(i18n, key, raw);
+    if (tr == raw) scs_text_to_ascii(plain, sizeof plain, raw);
+    else snprintf(plain, sizeof plain, "%s", tr);
+    snprintf(out, sizeof out, fmt, plain);
+    win_text(s, x, y, out, col);
+}
+
+static void blend_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col, int alpha) {
+    for (int yy = y < 0 ? 0 : y; yy < y + h && yy < s->h; yy++)
+        for (int xx = x < 0 ? 0 : x; xx < x + w && xx < s->w; xx++) {
+            uint32_t *p = &s->px[(long)yy * s->pitch + xx], d = *p, o = 0xFF000000u;
+            for (int sh = 0; sh < 24; sh += 8)
+                o |= ((((col >> sh) & 255) * (uint32_t)alpha +
+                       ((d >> sh) & 255) * (uint32_t)(1000 - alpha)) / 1000) << sh;
+            *p = o;
+        }
+}
+
+/* Closes every window, as the engine does before it opens one of these. */
+static void win_close_others(sf_game *g) {
+    g->inv->open = g->inv->sheet_open = g->inv->store_open = 0;
+    g->map_open = 0;
+    if (g->au) g->au->vol_open = g->au->vol_drag = 0;
+    g_win.missions = g_win.help = 0;
+}
+
+static int win_blocked(const sf_game *g) {
+    return g->dlg->open || g->inv->shop || g->vis_len >= 0 || g->card_on;
+}
+
+/* Q and the menu's "Mission List": opens the list, or closes it. */
+static void missions_open(sf_game *g) {
+    int was = g_win.missions;
+    if (win_blocked(g)) return;
+    win_close_others(g);
+    g_win.missions = !was;
+    g_win.mis_sel = -1;
+}
+
+/* H and the menu's "HELP": the same for the help. */
+static void help_open(sf_game *g) {
+    int was = g_win.help;
+    if (win_blocked(g)) return;
+    win_close_others(g);
+    g_win.help = !was;
+    g_win.help_page = 0;
+}
+
+/* Anything else that opened since takes their place. */
+static void win_yield(const sf_game *g, int dead) {
+    if (!g_win.missions && !g_win.help) return;
+    if (win_blocked(g) || dead || g->inv->open || g->inv->sheet_open || g->inv->store_open ||
+        g->map_open || (g->au && g->au->vol_open))
+        g_win.missions = g_win.help = 0;
+}
+
+static const sf_tbd_table *mission_table(const sf_game *g, int no) {
+    return g->items->has_tbd ? sf_tbd_find(&g->items->tbd, no) : NULL;
+}
+
+/* Row n of Table.Tbd 41 names QUESTn; 1 = taken, 2 = done, 0 = not listed. */
+static int mission_state(const sf_game *g, int n) {
+    int v = n >= 0 && n < SF_SCR_NQUEST ? g->globals.quest[n] : 0;
+    return v == 1 || v == 2 ? v : 0;
+}
+
+/* The list: 24 to a page in two columns, the page picked by the I and II
+ * buttons (Status.njp 110..113). A click on a mission puts its text
+ * (Table.Tbd 700 + n, a line per row) on the panel, Status.njp 58 over 59. */
+static void draw_missions(sf_surface *s, const sf_game *g) {
+    const sf_item_bank *ib = g->items;
+    const sf_tbd_table *t = mission_table(g, 41);
+    int ox = (s->w - 640) / 2;
+    if (!ib->has_status || ib->status.npatterns <= 113) return;
+    sf_draw_pattern(s, &ib->status, 10, ox, 0, -1);
+    sf_draw_pattern(s, &ib->status, g_win.mis_page == 0 ? 112 : 110, ox, 0, -1);
+    sf_draw_pattern(s, &ib->status, g_win.mis_page == 1 ? 113 : 111, ox, 0, -1);
+    if (!t) return;
+    for (int n = g_win.mis_page * MIS_PER_PAGE; n < t->rows && n < (g_win.mis_page + 1) * MIS_PER_PAGE; n++) {
+        int st = mission_state(g, n), k = n % MIS_PER_PAGE;
+        const char *name = sf_tbd_get_str(t, n, 0);
+        if (!st) continue;
+        int x = ox + MIS_X + (k / MIS_PER_COL) * MIS_COL_W, y = MIS_Y + (k % MIS_PER_COL) * MIS_ROW_H;
+        char key[32];
+        sf_draw_pattern(s, &ib->status, st == 1 ? 25 : 26, x, y, -1);
+        snprintf(key, sizeof key, "quest.%d", n);
+        if (name) win_game_text(s, g->i18n, key, x + 27, y + 6, name, "%s", st == 1 ? 0xFFE0E0E0u : 0xFF808080u);
+    }
+    int sel = g_win.mis_sel;
+    const sf_tbd_table *text = sel >= 0 ? mission_table(g, 700 + sel) : NULL;
+    if (sel < 0) return;
+    static const int16_t cool[3] = { 800, 1000, 1200 };
+    char key[32];
+    sf_draw_pattern_tinted(s, &ib->status, 59, ox, 0, -1, 1000, cool);
+    sf_draw_pattern(s, &ib->status, 58, ox, 0, -1);
+    if (!text) return;
+    snprintf(key, sizeof key, "quest.%d", sel);
+    if (sf_tbd_get_str(t, sel, 0))
+        win_game_text(s, g->i18n, key, ox + 190, 96, sf_tbd_get_str(t, sel, 0), "[%s]", 0xFFE0C000u);
+    for (int i = 0; i < text->rows; i++) {
+        const char *line = sf_tbd_get_str(text, i, 0);
+        snprintf(key, sizeof key, "quest.%d.%d", sel, i);
+        if (line) win_game_text(s, g->i18n, key, ox + 190, 120 + 16 * i, line, "%s", 0xFFE0E0E0u);
+    }
+}
+
+/* The help. Page 0 is laid out as the engine's only page (the mouse over
+ * the keyboard, the player and the companion on Status.njp 66); the words
+ * are OpenSF's, for the keys it has. Page 1 is OpenSF's own keys. */
+typedef struct { const char *lbl, *key, *def; } help_row;
+
+static void help_rows(sf_surface *s, const sf_i18n *i18n, const help_row *r, int n,
+                      int x, int y, int desc_x, int pitch, int tr_lbl) {
+    for (int i = 0; i < n; i++) {
+        char key[40];
+        snprintf(key, sizeof key, "%s.k", r[i].key);
+        win_text(s, x, y + i * pitch, tr_lbl ? sf_tr(i18n, key, r[i].lbl) : r[i].lbl, 0xFF8BA9C9u);
+        win_text(s, desc_x, y + i * pitch, sf_tr(i18n, r[i].key, r[i].def), 0xFFC0C0C0u);
+    }
+}
+
+static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
+    static const help_row MOUSE[] = { /* what is done, then how */
+        { "Walk, talk, pick up", "help.m_walk", "L-click" },
+        { "Keep walking", "help.m_hold", "Hold L-button" },
+        { "Attack", "help.m_attack", "L-click on Enemy" },
+        { "Attack in place", "help.m_stand", "SHIFT+L-click" },
+        { "Magic, or attack", "help.m_magic", "R-click" },
+        { "Use a belt item", "help.m_belt", "L-click on Belt" },
+        { "Close this window", "help.m_close", "R-click" },
+    };
+    static const help_row KEYS_L[] = {
+        { "[F1]-[F8]", "help.k_spell", "Magic for R-clicking" },
+        { "[F9]", "help.k_attack", "Attack with R-clicking" },
+        { "[N]", "help.k_map", "Open the Map Window" },
+        { "[B]", "help.k_mine", "Lay a Land Mine" },
+        { "[CTRL]", "help.k_run", "Run" },
+        { "[SHIFT]", "help.k_stand", "Attack without Moving" },
+        { "[SPACE]", "help.k_partner", "Companion Active/Inactive" },
+        { "[H]", "help.k_help", "Open Help Window" },
+    };
+    static const help_row KEYS_R[] = {
+        { "[S]", "help.k_status", "Open Status Window" },
+        { "[I]", "help.k_item", "Open Item Window" },
+        { "[Q]", "help.k_mission", "Open Mission List Window" },
+        { "[R]", "help.k_walk", "Switch Walk/Run" },
+        { "[ScrollLock]", "help.k_staff", "Producers" },
+        { "[ESC]", "help.k_menu", "Open the Settings Menu" },
+    };
+    static const help_row EXTRA_L[] = {
+        { "[Arrows]", "help.x_arrows", "Walk, or scroll the Map" },
+        { "[ENTER]", "help.x_enter", "Centre the Map on you" },
+        { "[F12]", "help.x_save", "Save" },
+        { "[V]", "help.x_vol", "Open the Volume Menu" },
+        { "[F10]", "help.x_mute", "Sound On/Off" },
+        { "[-] [+]","help.x_bgm", "Music Volume" },
+        { "[F11]", "help.x_track", "Next Music" },
+    };
+    static const help_row EXTRA_R[] = {
+        { "[PgUp][PgDn]", "help.x_scen", "Previous/Next Scenario" },
+        { "[Home]", "help.x_weapon", "Weapon Layer (debug)" },
+        { "[J]", "help.x_nav", "Walkable Ground (debug)" },
+        { "[O]", "help.x_objs", "Map Objects On/Off" },
+        { "[Left][Right]", "help.x_page", "Mission List: page" },
+        { "[Up][Down]", "help.x_pick", "Dialogue: choose" },
+    };
+    const sf_item_bank *ib = g->items;
+    const sf_i18n *i18n = g->i18n;
+    int ox = (s->w - 640) / 2;
+    if (!ib->has_status || ib->status.npatterns <= 66) return;
+    sf_draw_pattern(s, &ib->status, 10, ox, 0, -1);
+    const char *hint = sf_tr(i18n, "help.hint", "Click or any key: other page - ESC: close"); /* OpenSF's */
+    win_text(s, ox + 320 - text_px_width(hint) / 2, 362, hint, 0xFF808080u);
+    if (g_win.help_page == 1) {
+        win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_extra", "OPENSF  \" EXTRA KEYS \""), 0xFFE0E040u);
+        help_rows(s, i18n, EXTRA_L, (int)(sizeof EXTRA_L / sizeof *EXTRA_L), ox + 58, 72, ox + 142, 14, 0);
+        help_rows(s, i18n, EXTRA_R, (int)(sizeof EXTRA_R / sizeof *EXTRA_R), ox + 322, 72, ox + 406, 14, 0);
+        return;
+    }
+    win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_mouse", "SHADOW FLARE  \" MOUSE ACTION HELP \""), 0xFFE0E040u);
+    sf_draw_pattern(s, &ib->status, 66, ox + 64, 70, -1);
+    blend_rect(s, ox + 63, 69, 232, 1, 0xFFFFFFFFu, 500); /* a pale frame (guess: the engine's */
+    blend_rect(s, ox + 63, 198, 232, 1, 0xFFFFFFFFu, 500); /* packet is a box at half strength) */
+    blend_rect(s, ox + 63, 70, 1, 128, 0xFFFFFFFFu, 500);
+    blend_rect(s, ox + 294, 70, 1, 128, 0xFFFFFFFFu, 500);
+    if (pl && pl->loaded) /* standing, facing 7, as the engine shows them */
+        sf_draw_caf_frame_masked(s, &pl->caf, &pl->sprites, pl->has_shadow ? &pl->shadow : NULL,
+                                 P_ANIM_IDLE, 7, g_win.tick % caf_len(&pl->caf, P_ANIM_IDLE, 7),
+                                 ox + 152, 148, player_layer_mask(g->inv, P_ANIM_IDLE, weapon_layer), -1);
+    const partner_t *pt = &g->partner;
+    if (pt->active && pt->ca.caf.nanims > 0)
+        sf_draw_caf_frame_tinted(s, &pt->ca.caf, &pt->ca.sprites, pt->ca.has_shadow ? &pt->ca.shadow : NULL,
+                                 0, 7, g_win.tick % caf_len(&pt->ca.caf, 0, 7), ox + 212, 158, 0, -1,
+                                 pt->look.tint);
+    help_rows(s, i18n, MOUSE, (int)(sizeof MOUSE / sizeof *MOUSE), ox + 310, 68, ox + 460, 20, 1);
+    win_text(s, ox + 42, 211, sf_tr(i18n, "help.t_keys", "SHADOW FLARE  \" KEYBOARD HELP \""), 0xFFE0E040u);
+    help_rows(s, i18n, KEYS_L, (int)(sizeof KEYS_L / sizeof *KEYS_L), ox + 58, 232, ox + 124, 14, 0);
+    help_rows(s, i18n, KEYS_R, (int)(sizeof KEYS_R / sizeof *KEYS_R), ox + 322, 232, ox + 406, 14, 0);
+}
+
+static void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
+    if (g_win.missions) draw_missions(s, g);
+    if (g_win.help) draw_help(s, g, pl, weapon_layer);
+}
+
+/* A click with one of the two open. Returns 1 when the window took it: the
+ * bar below stays live. Right button: closes (the engine's routines that
+ * close on a click above the bar; which button is a guess). */
+static int win_click(sf_game *g, int mx, int my, int left) {
+    int x = mx - (SCREEN_W - 640) / 2;
+    if ((!g_win.missions && !g_win.help) || my >= WIN_BOTTOM) return 0;
+    if (!left) {
+        g_win.missions = g_win.help = 0;
+        return 1;
+    }
+    if (g_win.help) {
+        g_win.help_page = (g_win.help_page + 1) % HELP_PAGES;
+        return 1;
+    }
+    if (g_win.mis_sel >= 0) { /* any click puts the text away */
+        g_win.mis_sel = -1;
+        return 1;
+    }
+    const sf_tbd_table *t = mission_table(g, 41);
+    int page = my > 9 && my < 33 ? (x > 275 && x < 296 ? 0 : x > 343 && x < 364 ? 1 : -1) : -1;
+    if (page >= 0) {
+        g_win.mis_page = page;
+        if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+        return 1;
+    }
+    for (int k = 0; t && k < MIS_PER_PAGE; k++) {
+        int n = g_win.mis_page * MIS_PER_PAGE + k;
+        int rx = MIS_X + (k / MIS_PER_COL) * MIS_COL_W, ry = MIS_Y + (k % MIS_PER_COL) * MIS_ROW_H;
+        if (n < t->rows && mission_state(g, n) && x >= rx && x < rx + MIS_ROW_W &&
+            my >= ry && my < ry + MIS_ROW_H)
+            g_win.mis_sel = n;
+    }
+    return 1;
+}
+
+/* A key with one of the two open: they take them all. */
+static void win_key(sf_game *g, SDL_Keycode key) {
+    if (key == SDLK_LSHIFT || key == SDLK_RSHIFT || key == SDLK_LCTRL || key == SDLK_RCTRL ||
+        key == SDLK_LALT || key == SDLK_RALT || key == SDLK_LGUI || key == SDLK_RGUI)
+        return;
+    if (g_win.help) {
+        if (key == SDLK_ESCAPE || key == SDLK_H) g_win.help = 0;
+        else if (key == SDLK_Q) missions_open(g);
+        else g_win.help_page = (g_win.help_page + 1) % HELP_PAGES;
+        return;
+    }
+    if (key == SDLK_H) help_open(g);
+    else if (key == SDLK_Q) g_win.missions = 0;
+    else if (g_win.mis_sel >= 0) g_win.mis_sel = -1;
+    else if (key == SDLK_ESCAPE) g_win.missions = 0;
+    else if (key == SDLK_LEFT || key == SDLK_PAGEUP) g_win.mis_page = 0;
+    else if (key == SDLK_RIGHT || key == SDLK_PAGEDOWN) g_win.mis_page = 1;
+    else if (key == SDLK_TAB) g_win.mis_page ^= 1;
+}
+
+/* The credits are a table of strings in the game's ShadowFlare.exe, each led
+ * by a style digit; the routine that rolls them lists them in its own order
+ * (ORDER: 0 = the title line, n = the n-th string before it in the file, 22
+ * = the one after it, -1 = a gap). Anything unexpected and nothing is shown. */
+static int staff_line_ok(const unsigned char *p, long n) {
+    if (n < 2 || n >= STAFF_LEN || p[0] < '0' || p[0] > '3') return 0;
+    for (long i = 0; i < n; i++)
+        if (p[i] < 0x20 || p[i] > 0x7e) return 0;
+    return 1;
+}
+
+static void staff_load(const char *gamedir) {
+    static const char ANCHOR[] = "SHADOW FLARE STAFF";
+    static const signed char ORDER[] = {
+        0, 1, 2, -1, 3, 22, -1, 4, 5, -1, 6, 7, -1, 8, 22, -1, 9, 10, -1, 11, 12, -1,
+        13, 14, 15, 16, -1, 17, 18, 19, 20, -1, 21,
+    };
+    enum { BACK = 21, NSTR = BACK + 2, ALEN = (int)sizeof ANCHOR - 1 };
+    char path[2048];
+    long at[NSTR], len[NSTR], size = 0, hit = -1;
+    unsigned char *buf = NULL;
+    g_win.staff_loaded = 1;
+    g_win.staff_n = 0;
+    if (!gamedir || !sf_path_ci(path, sizeof path, gamedir, "ShadowFlare.exe")) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    if (fseek(f, 0, SEEK_END) == 0) size = ftell(f);
+    if (size > 4096 && size < (16L << 20) && fseek(f, 0, SEEK_SET) == 0 && (buf = malloc((size_t)size + 1))) {
+        if (fread(buf, 1, (size_t)size, f) != (size_t)size) { free(buf); buf = NULL; }
+    }
+    fclose(f);
+    if (!buf) return;
+    buf[size] = 0;
+    for (long i = 1; i + ALEN < size && hit < 0; i++)
+        if (buf[i] == (unsigned char)ANCHOR[0] && !memcmp(buf + i, ANCHOR, ALEN)) hit = i;
+    int ok = hit > 0;
+    if (ok) { /* the title: back to its style digit, on to its end */
+        long a = hit, e = hit;
+        while (a > 0 && buf[a - 1] && hit - a < STAFF_LEN) a--;
+        while (e < size && buf[e]) e++;
+        at[0] = a;
+        len[0] = e - a;
+        ok = staff_line_ok(buf + a, e - a);
+        long q = e; /* the one string after it, past the padding */
+        while (q < size && !buf[q] && q - e <= 4) q++;
+        long qe = q;
+        while (qe < size && buf[qe] && qe - q < STAFF_LEN) qe++;
+        at[NSTR - 1] = q;
+        len[NSTR - 1] = qe - q;
+        ok = ok && q > e && q - e <= 4 && staff_line_ok(buf + q, qe - q);
+    }
+    for (int k = 1; ok && k <= BACK; k++) { /* and the ones before it */
+        long p = at[k - 1], e = p;
+        while (e > 0 && !buf[e - 1] && p - e <= 4) e--;
+        long a = e;
+        while (a > 0 && buf[a - 1] && e - a < STAFF_LEN) a--;
+        at[k] = a;
+        len[k] = e - a;
+        ok = e < p && p - e <= 4 && staff_line_ok(buf + a, e - a);
+    }
+    if (ok) {
+        int n = (int)(sizeof ORDER / sizeof *ORDER);
+        for (int i = 0; i < n && i < STAFF_MAX; i++) {
+            g_win.staff[i][0] = 0;
+            if (ORDER[i] < 0) continue;
+            memcpy(g_win.staff[i], buf + at[ORDER[i]], (size_t)len[ORDER[i]]);
+            g_win.staff[i][len[ORDER[i]]] = 0;
+        }
+        g_win.staff_n = n < STAFF_MAX ? n : STAFF_MAX;
+    }
+    free(buf);
+}
+
+/* ScrollLock: rolls the credits, unless they are rolling. */
+static void staff_start(const char *gamedir) {
+    if (!g_win.staff_loaded) staff_load(gamedir);
+    if (g_win.staff_n > 0 && g_win.staff_t < 0) g_win.staff_t = 0;
+}
+
+/* One 33 ms tick of the windows' clocks. */
+static void win_tick(void) {
+    g_win.tick++;
+    if (g_win.staff_t >= 0 && ++g_win.staff_t >= STAFF_END) g_win.staff_t = -1;
+}
+
+/* The credits: up the right side at 2 px a tick to y = 8, held there until
+ * tick 800, gone in 30 more; the clock runs on to 1400 before ScrollLock
+ * works again. Under the bar, as the engine's low layer is. */
+static void draw_staff(sf_surface *s, int bar_h) {
+    int t = g_win.staff_t;
+    if (t < 0) return;
+    int alpha = t < STAFF_HOLD ? 1000 : (STAFF_HOLD + STAFF_FADE - t) * 1000 / STAFF_FADE;
+    int y = (240 - t) * 2 < 8 ? 8 : (240 - t) * 2, x = s->w - 220;
+    sf_surface clip = { s->px, s->w, s->h - bar_h, s->pitch };
+    if (alpha <= 0 || clip.h <= 0) return;
+    for (int i = 0; i < g_win.staff_n; i++) {
+        const char *ln = g_win.staff[i];
+        if (!ln[0]) { y += 8; continue; }
+        uint32_t col = ln[0] == '0' ? 0xFFC0C040u : ln[0] == '1' ? 0xFFC0C0C0u
+                     : ln[0] == '2' ? 0xFFE0E040u : 0xFFB0B0B0u;
+        uint32_t cell[12 * STAFF_LEN * 6]; /* the line by itself, to blend it */
+        int w = (int)strlen(ln + 1) * 6 + 1;
+        sf_surface ts = { cell, w, 12, w };
+        memset(cell, 0, sizeof(uint32_t) * (size_t)w * 12);
+        win_text(&ts, 0, 0, ln + 1, col);
+        for (int yy = 0; yy < 12; yy++)
+            for (int xx = 0; xx < w; xx++)
+                if (cell[yy * w + xx])
+                    blend_rect(&clip, x + xx, y + yy, 1, 1, cell[yy * w + xx], alpha);
+        y += 13;
+    }
 }
 
 /* Debug builds link AddressSanitizer, whose exit-time leak report is mostly
@@ -5343,16 +6336,18 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
 /* ---- ESC menu ----
  * After the game's own: a dark box, the chosen value white and the others
- * grey. Its options are the ones OpenSF has. */
+ * grey. OpenSF's video rows, then the original's: semi-transparent objects
+ * and shadows, darkness, click range and click priority. */
 typedef struct { int full, aspect, scale; } video_cfg;
 
 static const int ASPECT_W[4] = { 640, 768, 854, 1138 };
 static const char *const VIDEO_FILE = "opensf-video.cfg";
 
 enum {
-    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_SFX, MR_BGM,
-    MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
-    MENU_W = 320, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_RANGE, MR_PRIO,
+    MR_SFX, MR_BGM,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
+    MENU_W = 360, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
 };
 
 static void video_load(video_cfg *v, float *sfx, float *bgm) {
@@ -5364,6 +6359,15 @@ static void video_load(video_cfg *v, float *sfx, float *bgm) {
         *v = (video_cfg){ full != 0, aspect, scale };
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
+        play_opt o; /* second line: the original's options */
+        if (fscanf(f, "%d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow, &o.darkness, &o.range,
+                   &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3], &o.prio[4]) == 9 &&
+            o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
+            o.objects = o.objects != 0;
+            o.shadow = o.shadow != 0;
+            o.darkness = o.darkness != 0;
+            g_opt = o;
+        }
     }
     fclose(f);
 }
@@ -5373,6 +6377,8 @@ static void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
+    fprintf(f, "%d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow, g_opt.darkness,
+            g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2], g_opt.prio[3], g_opt.prio[4]);
     fclose(f);
 }
 
@@ -5382,17 +6388,37 @@ static int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value) {
     static const char *const keys[MR_ROWS][2] = {
         { "ui.m_screen", "Screen Mode" }, { "ui.m_aspect", "Aspect" },
-        { "ui.m_size", "Window Size" }, { "ui.m_sfx", "EFF.VOLUME" },
-        { "ui.m_bgm", "BGM VOLUME" }, { "ui.m_resume", "Return to Game" },
+        { "ui.m_size", "Window Size" },
+        { "ui.m_objects", "Semi-transparent Objects" },
+        { "ui.m_shadow", "Semi-transparent Shadow" },
+        { "ui.m_dark", "Display Darkness" },
+        { "ui.m_range", "Click Range" }, { "ui.m_prio", "Click Priority" },
+        { "ui.m_sfx", "EFF.VOLUME" },
+        { "ui.m_bgm", "BGM VOLUME" },
+        { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
+        { "ui.m_resume", "Return to Game" },
         { "ui.m_save", "Save" }, { "ui.m_save_exit", "Save and Exit" },
         { "ui.m_exit", "Exit without Saving" },
     };
-    const char *opts[3][4] = {
+    const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
+    const char *kinds[5] = {
+        sf_tr(i18n, "ui.m_enemy", "ENEM"), sf_tr(i18n, "ui.m_obj", "OBJ."),
+        sf_tr(i18n, "ui.m_item", "ITEM"), sf_tr(i18n, "ui.m_people", "PEOP"),
+        sf_tr(i18n, "ui.m_comp", "COMP"),
+    };
+    const char *opts[MR_SFX][5] = {
         { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         { "4:3", "16:10", "16:9", "21:9" },
         { "1x", "2x", "3x" },
+        { on, off }, { on, off }, { on, off },
+        { sf_tr(i18n, "ui.m_mini", "MINI"), sf_tr(i18n, "ui.m_small", "SMAL"),
+          sf_tr(i18n, "ui.m_norm", "NORM"), sf_tr(i18n, "ui.m_large", "LARG"),
+          sf_tr(i18n, "ui.m_max", "MAX.") },
     };
-    const int nopts[3] = { 2, 4, 3 }, chosen[3] = { v->full, v->aspect, v->scale - 1 };
+    for (int k = 0; k < 5; k++) opts[MR_PRIO][4 - g_opt.prio[k]] = kinds[k]; /* first to last */
+    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 5, 5 };
+    const int chosen[MR_SFX] = { v->full, v->aspect, v->scale - 1, !g_opt.objects, !g_opt.shadow,
+                                 !g_opt.darkness, g_opt.range, -1 };
     int h = MR_ROWS * MENU_ROW + 16;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (s) { /* see-through dark red with a thin frame */
@@ -5407,7 +6433,7 @@ static int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         int y = y0 + 8 + r * MENU_ROW;
         const char *label = sf_tr(i18n, keys[r][0], keys[r][1]);
         int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
-        if (r >= MR_RESUME) {
+        if (r >= MR_MISSIONS) {
             if (over) hit = r;
             if (s)
                 draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 7, label,
@@ -5438,7 +6464,8 @@ static int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                 *value = k;
             }
             if (s)
-                draw_text(s, x, y + 7, opts[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
+                draw_text(s, x, y + 7, opts[r][k],
+                          k == chosen[r] || chosen[r] < 0 ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }
@@ -5453,6 +6480,8 @@ int main(int argc, char **argv) {
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
+    int crop_magic = 0, crop_special = 0;
+    int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -5479,10 +6508,22 @@ int main(int argc, char **argv) {
             crop_fight = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
             crop_mode = 1; crop_sheet = crop_inv = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-magic") && i + 1 < argc) {
+            crop_mode = crop_magic = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-special") && i + 1 < argc) {
+            crop_mode = crop_special = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-menu") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-missions") && i + 1 < argc) {
+            crop_mode = crop_missions = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-mission") && i + 1 < argc) {
+            crop_mission = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-help") && i + 2 < argc) {
+            crop_mode = 1; crop_out = argv[++i]; crop_help = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-staff") && i + 2 < argc) {
+            crop_mode = 1; crop_out = argv[++i]; crop_staff = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine")) { /* --crop-sim lays a mine under the first enemy */
@@ -5970,7 +7011,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "\n");
     }
     /* Headless check of the inventory: b<n> buys stock entry n of shop 0,
-     * s<n> sells bag entry n, e<n> uses (wears) it, u<slot> takes gear off. */
+     * s<n> sells bag entry n, e<n> uses (wears) it, u<slot> takes gear off,
+     * g<id> hands over special item id (SETITEMDIRECT), d<id> takes that
+     * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
+     * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         inv.gold = game.gold;
@@ -5983,6 +7027,33 @@ int main(int argc, char **argv) {
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
             if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+        }
+        else if (*c == 'g') {
+            int32_t a[2] = { n >= 30000000 && n < 31000000 ? SF_ITEM_CONSUMABLE : SF_ITEM_MISC, n };
+            int before = inv.bag_count;
+            game_command(&game, SF_SCS_OP_SETITEMDIRECT, a, 2);
+            ok = inv.bag_count > before;
+        } else if (*c == 'd') {
+            for (int i = 0; i < inv.bag_count && !ok; i++)
+                if (inv.bag_at[i].list == SPEC_LIST0 + 3 && inv.bag[i]->id == n) ok = game_use_drug(&game, i);
+            fprintf(stderr, "alignment %d,%d\n", (int)game.ps.stats[SF_PS_ALIGN_X], (int)game.ps.stats[SF_PS_ALIGN_Y]);
+        } else if (*c == 'q') {
+            magic_assign(&game.ps, n / 100, n % 100);
+            ok = n / 100 < SF_PSTAT_NQUICK && game.ps.quick[n / 100] == n % 100;
+        } else if (*c == 't') {
+            int before = inv.bag_count, pocket = belt_item(&inv, n);
+            hp = 1;
+            ok = belt_use(&inv, &au_off, &hp, 100000, n);
+            fprintf(stderr, "belt %d: bag %d -> %d, hp +%d, pocket %s\n", n, before, inv.bag_count, hp - 1,
+                    pocket >= 0 && belt_item(&inv, n) >= 0 ? "still filled" : "empty");
+        } else if (*c == 'p') {
+            game_player_stats(&game, NULL);
+            game.power_charge += n;
+            int ready = game_power_ready(&game);
+            ok = game_power_on(&game);
+            fprintf(stderr, "power: ready %d, on for %d ticks, steps walk %d attack %d, fire ball level %d\n",
+                    ready, game.power_ticks, game.walk_step, game.atk_step,
+                    sf_pstat_spell_cast_level(game.eff, game.ps.spell_level[SF_SPELL_FIRE_BALL], game.power_ticks > 0));
         }
         inv.shop = NULL;
         game_player_stats(&game, NULL);
@@ -6022,6 +7093,9 @@ int main(int argc, char **argv) {
     inv.store_ok = game.globals.exstrg;
     if (!inv.hero[0]) snprintf(inv.hero, sizeof inv.hero, "Player");
     inv.sheet_open = crop_sheet;
+    inv.magic_open = crop_magic;
+    inv.special_open = crop_special;
+    inv.magic_drag = -1;
     int patk_hit = 0;
     uint32_t weapon_layer = 12;
     float regen_t = 0.0f;
@@ -6046,7 +7120,24 @@ int main(int argc, char **argv) {
 
     sf_camera cam;
     video_cfg video = { 0, 0, 2 };
+    { /* the original's own settings first; OpenSF's file, when there, overrides them */
+        char cfgp[1024];
+        sf_sfcfg sc;
+        if (sf_path_ci(cfgp, sizeof cfgp, gamedir, "SFlare.Cfg") && sf_sfcfg_load(&sc, cfgp) == 0) {
+            g_opt.objects = sc.fade_occluders;
+            g_opt.shadow = sc.shadow_trans;
+            g_opt.darkness = sc.darkness;
+            g_opt.range = sc.click_range;
+            if (opt_prio_ok(sc.click_priority))
+                for (int i = 0; i < 5; i++) g_opt.prio[i] = sc.click_priority[i];
+            if (!crop_mode) {
+                au.sfx_vol = sf_sfcfg_gain(sc.sfx_volume);
+                au.bgm_vol = sf_sfcfg_gain(sc.bgm_volume);
+            }
+        }
+    }
     if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
     sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
     int map_pw0 = world.map.gnd.w * world.map.gnd.chip_w;
@@ -6058,6 +7149,7 @@ int main(int argc, char **argv) {
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         inv.gold = game.gold;
         inv.exp_pm = game_exp_pm(&game);
+        game_show(&game, sel_spell, 1);
         if (crop_gate) {
             for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
             game_open_gate(&game);
@@ -6073,6 +7165,25 @@ int main(int argc, char **argv) {
                     game.mask.w, game.mask.h, game.vanilla_masks ? "game masks" : "own masks",
                     game.has_map_pic ? "yes" : "no");
         }
+        if (crop_staff >= 0) {
+            staff_start(gamedir);
+            if (g_win.staff_t >= 0) g_win.staff_t = crop_staff;
+            fprintf(stderr, "staff: %d lines\n", g_win.staff_n);
+            draw_staff(&s, items.has_hud ? HUD_H : 0);
+        }
+        if (crop_missions) {
+            int shown = 0;
+            missions_open(&game);
+            g_win.mis_page = crop_mission >= MIS_PER_PAGE;
+            if (mission_state(&game, crop_mission)) g_win.mis_sel = crop_mission;
+            for (int i = 0; i < SF_SCR_NQUEST; i++) shown += mission_state(&game, i) != 0;
+            fprintf(stderr, "missions: %d listed\n", shown);
+        }
+        if (crop_help >= 0) {
+            help_open(&game);
+            g_win.help_page = crop_help % HELP_PAGES;
+        }
+        draw_windows(&s, &game, &pl, weapon_layer);
         draw_rain(&s, &game);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
@@ -6184,7 +7295,20 @@ int main(int argc, char **argv) {
                 if (row == MR_SCREEN) { video.full = val; video_dirty = 1; }
                 if (row == MR_ASPECT) { video.aspect = val; video_dirty = 1; }
                 if (row == MR_SIZE) { video.scale = val + 1; video.full = 0; video_dirty = 1; }
+                if (row == MR_OBJECTS) g_opt.objects = !val;
+                if (row == MR_SHADOW) g_opt.shadow = !val;
+                if (row == MR_DARK) g_opt.darkness = !val;
+                if (row == MR_RANGE) g_opt.range = val;
+                if (row == MR_PRIO) opt_prio_click(&g_opt, val);
+                sf_blit_options(g_opt.shadow, g_opt.objects);
                 if (row == MR_RESUME) menu_open = 0;
+                if (row == MR_MISSIONS) { menu_open = 0; missions_open(&game); }
+                if (row == MR_HELP) { menu_open = 0; help_open(&game); }
+                if (row == MR_MAP) {
+                    menu_open = 0;
+                    game.map_open ^= 1;
+                    if (game.map_open) inv.open = inv.sheet_open = 0;
+                }
                 if (row == MR_SAVE) { want_save = 1; menu_open = 0; }
                 if (row == MR_SAVE_EXIT) want_save = 2;
                 if (row == MR_EXIT) goto done;
@@ -6198,6 +7322,18 @@ int main(int argc, char **argv) {
                     respawn = 1;
                 continue;
             }
+            if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
+                if (ev.type == SDL_EVENT_KEY_DOWN) {
+                    if (!ev.key.repeat) win_key(&game, ev.key.key);
+                    continue;
+                }
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
+                        continue;
+                }
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 SDL_Keycode key = ev.key.key;
                 if (key == SDLK_ESCAPE) {
@@ -6207,6 +7343,8 @@ int main(int argc, char **argv) {
                     if (inv.store_open) { inv.store_open = 0; continue; }
                     if (inv.open) { inv.open = 0; continue; }
                     if (inv.sheet_open) { inv.sheet_open = 0; continue; }
+                    if (inv.magic_open) { inv.magic_open = 0; continue; }
+                    if (inv.special_open) { inv.special_open = 0; continue; }
                     menu_open = 1;
                     continue;
                 }
@@ -6229,11 +7367,29 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
-                if (key == SDLK_S && !ev.key.repeat) inv.sheet_open ^= 1; /* the manual's keys */
+                if (key == SDLK_S && !ev.key.repeat) { /* the manual's keys */
+                    inv.sheet_open ^= 1;
+                    inv.magic_open = 0;
+                }
+                if (key == SDLK_M && !ev.key.repeat && !inv.shop) { /* STATUS's other tab */
+                    inv.magic_open ^= 1;
+                    inv.sheet_open = 0;
+                    if (inv.magic_open) game.map_open = 0;
+                }
+                if (key == SDLK_X && !ev.key.repeat && !inv.shop) { /* in the item window's place */
+                    inv.special_open ^= 1;
+                    inv.open = 0;
+                }
+                if (key == SDLK_P && !ev.key.repeat) game_power_on(&game);
+                for (int k = 0; k < BELT_W * BELT_H && !ev.key.repeat && !inv.shop; k++)
+                    if (key == (SDL_Keycode)(SDLK_1 + k)) belt_use(&inv, &au, &php, pmax_hp, k);
                 if (key == SDLK_N && !ev.key.repeat) {
                     game.map_open ^= 1;
-                    if (game.map_open) inv.open = inv.sheet_open = 0;
+                    if (game.map_open) inv.open = inv.sheet_open = inv.magic_open = inv.special_open = 0;
                 }
+                if (key == SDLK_Q && !ev.key.repeat) missions_open(&game);
+                if (key == SDLK_H && !ev.key.repeat) help_open(&game);
+                if (key == SDLK_SCROLLLOCK && !ev.key.repeat) staff_start(gamedir);
                 if (game.map_open && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
                     game.map_sx = game.map_sy = 0; /* back over the player */
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
@@ -6337,6 +7493,32 @@ int main(int argc, char **argv) {
                     menu_open = 1; /* the bar's MENU */
                     continue;
                 }
+                if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT) {
+                    /* the bar's Magic/Attack menu, then its power button */
+                    int pick = magic_bar_walk(NULL, &inv, mx, my);
+                    if (pick >= 0) {
+                        int to = pick == SF_PSTAT_NQUICK ? -1 : game.ps.quick[pick];
+                        if (to != sel_spell) audio_play_sfx(&au, 0x3a, 0.7f);
+                        sel_spell = inv.sel_spell = to;
+                        if (to >= 0) spell_note_t = 2.0f;
+                    }
+                    if (pick != -1) continue;
+                    if (pt_in(mx - (SCREEN_W - 640) / 2, my, 25, 408, 34, 23) && game_power_on(&game)) {
+                        audio_play_sfx(&au, 0x3a, 0.7f);
+                        continue;
+                    }
+                }
+                if (ev.button.button == SDL_BUTTON_LEFT &&
+                    (handle_magic_click(&inv, &au, mx, my) || handle_sheet_tab(&inv, &au, mx, my) ||
+                     handle_special_click(&inv, &au, mx, my)))
+                    continue;
+                if (inv.special_open && !inv.open && has_window(&inv) && pt_in(mx, my, WIN_X, 0, WIN_W, 412)) {
+                    /* a medicine is taken with either button (the engine: the right one) */
+                    int n = special_item_at(&inv, mx, my);
+                    if (n >= 0 && inv.bag_at[n].list == SPEC_LIST0 + 3 && game_use_drug(&game, n))
+                        audio_play_sfx(&au, 0x10, 0.7f);
+                    continue;
+                }
                 if (ev.button.button == SDL_BUTTON_LEFT && handle_store_click(&inv, &au, mx, my))
                     continue;
                 if (inv.store_open && mx < 320 && my < 412) continue;
@@ -6344,17 +7526,18 @@ int main(int argc, char **argv) {
                     (handle_volume_click(&au, &cfg.ui, &i18n, mx, my) ||
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
                     continue;
-                if (inv.sheet_open && mx < 320 && my < 416) continue;
+                if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 416) continue;
                 if (game.map_open && mx < 320 && my < 416) continue;
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
                     sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
                     int slot = hud_belt_at(&screen, mx, my);
-                    int n = slot >= 0 ? belt_item(&inv, slot) : -1;
-                    if (n >= 0) inv_use(&inv, &au, &php, pmax_hp, n);
-                    else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 590, SCREEN_H - HUD_H + 16, 46, 22))
+                    if (slot >= 0 && belt_use(&inv, &au, &php, pmax_hp, slot)) continue;
+                    if (pt_in(mx - (SCREEN_W - 640) / 2, my, 590, SCREEN_H - HUD_H + 16, 46, 22)) {
                         inv.open ^= 1; /* the bar's ITEM */
-                    else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 530, SCREEN_H - HUD_H + 2, 56, 18))
+                    } else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 530, SCREEN_H - HUD_H + 2, 56, 18)) {
                         inv.sheet_open ^= 1; /* the bar's STATUS */
+                        inv.magic_open = 0;
+                    }
                     continue;
                 }
                 int32_t gx, gy;
@@ -6499,10 +7682,15 @@ int main(int argc, char **argv) {
                 else if (au.vol_drag == 2) audio_set_sfx_vol(&au, v);
             }
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
+                float lx = ev.button.x, ly = ev.button.y;
+                SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                magic_drop(&inv, &game.ps, &au, (int)lx, (int)ly);
                 lmb_down = 0;
                 au.vol_drag = 0;
             }
         }
+        if (inv.open) inv.special_open = 0; /* one window a side */
+        if (!inv.magic_open) inv.magic_drag = -1;
 
         const bool *ks = SDL_GetKeyboardState(NULL);
         /* R switches walk/run; CTRL held runs while walking (the manual). */
@@ -6615,6 +7803,12 @@ int main(int argc, char **argv) {
         }
 
         int sx_in = 0, sy_in = 0;
+        win_yield(&game, dead);
+        g_win.acc += dt;
+        for (int n = 0; g_win.acc >= 0.033f && n < 4; n++) {
+            g_win.acc -= 0.033f;
+            win_tick();
+        }
         game.map_acc += dt; /* the map window's clock: blink and scroll per 33 ms */
         for (int n = 0; game.map_acc >= 0.033f && n < 4; n++) {
             game.map_acc -= 0.033f;
@@ -6629,6 +7823,16 @@ int main(int argc, char **argv) {
             sy_in = ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP];
         }
 
+        /* Increased-Power Mode puts walking and swinging on their top speed
+         * step. OpenSF moves at one pace whatever the character's own steps
+         * are, so the mode counts as the ratio between the two. */
+        float pw_walk = 1.0f, pw_atk = 1.0f;
+        if (game.power_ticks) {
+            pw_walk = (float)sf_pstat_step_permille(0, SF_POWER_STEP) /
+                      (float)sf_pstat_step_permille(0, game.walk_step);
+            pw_atk = (float)sf_pstat_step_permille(1, SF_POWER_STEP) /
+                     (float)sf_pstat_step_permille(1, game.atk_step);
+        }
         if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
             float t0 = panim_t;
@@ -6645,7 +7849,7 @@ int main(int argc, char **argv) {
         } else if (panim == P_ANIM_ATK) {
             int atk_len = caf_len(&pl.caf, P_ANIM_ATK, pdir);
             float t0 = panim_t;
-            panim_t += 24.0f * dt;
+            panim_t += 24.0f * dt * pw_atk;
             if (caf_blow(&pl.caf, P_ANIM_ATK, pdir, t0, panim_t, 5.0f)) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
@@ -6676,13 +7880,13 @@ int main(int argc, char **argv) {
             use_obj_idx = -1;
             double wdx = sy_in * 150.0 + sx_in * 100.0;
             double wdy = sy_in * 150.0 - sx_in * 100.0;
-            double spd = running ? 720.0 : 420.0;
+            double spd = (running ? 720.0 : 420.0) * pw_walk;
             step_toward(&world.nav, &px_f, &py_f, px_f + wdx, py_f + wdy, spd * dt, &pdir);
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? 24.0f : 22.0f) * dt;
+            panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;
         } else if (path_i < path_n) {
-            double spd = running ? 720.0 : 420.0;
+            double spd = (running ? 720.0 : 420.0) * pw_walk;
             int rc = step_toward(&world.nav, &px_f, &py_f,
                                  (double)path[path_i].x, (double)path[path_i].y,
                                  spd * dt, &pdir);
@@ -6690,7 +7894,7 @@ int main(int argc, char **argv) {
             else if (rc < 0) path_n = path_i = 0;
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? 24.0f : 22.0f) * dt;
+            panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
             panim_t += 20.0f * dt;
@@ -6823,6 +8027,8 @@ int main(int argc, char **argv) {
         if (dead) { ai_ticks = 0; php = 0; }
 
         for (int t = 0; t < ai_ticks; t++) {
+            game_power_tick(&game, &au);
+            inv.tick++;
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
             if (!dead) php -= hurt;
@@ -6952,12 +8158,15 @@ int main(int argc, char **argv) {
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         inv.gold = game.gold;
         inv.exp_pm = game_exp_pm(&game);
+        game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
         game_map_reveal(&game, px, py);
         draw_automap(&s, &game, px, py);
+        draw_staff(&s, items.has_hud ? HUD_H : 0);
+        draw_windows(&s, &game, &pl, weapon_layer);
         draw_rain(&s, &game);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);

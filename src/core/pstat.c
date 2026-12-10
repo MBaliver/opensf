@@ -448,14 +448,45 @@ void sf_pstat_bag_affinity(int32_t sum[SF_PSTAT_NAFFINITY], const sf_pstat_item 
     for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) sum[i] = clamp32((int64_t)sum[i] + it->affinity[i]);
 }
 
+/* Eight poles on a circle of radius 20000; the closer the character's
+ * alignment point is to a pole, the larger that pole's percentage. */
+static const int32_t POLE[SF_PSTAT_NAFFINITY][2] = {
+    { 0, 20000 }, { 0, -20000 }, { -20000, 0 }, { 20000, 0 },
+    { 14140, -14140 }, { -14140, 14140 }, { -14140, -14140 }, { 14140, 14140 },
+};
+
+int sf_pstat_align_shift(int32_t stats[SF_PSTAT_NSTATS], int pole, int32_t step) {
+    int32_t x0 = stats[SF_PS_ALIGN_X], y0 = stats[SF_PS_ALIGN_Y];
+    if (pole == -2) {
+        stats[SF_PS_ALIGN_X] = stats[SF_PS_ALIGN_Y] = 0;
+    } else if (pole >= 0 && pole < SF_PSTAT_NAFFINITY && step > 0) {
+        int64_t dx = (int64_t)POLE[pole][0] - x0, dy = (int64_t)POLE[pole][1] - y0;
+        int64_t dist = (int64_t)isqrt64((uint64_t)(dx * dx) + (uint64_t)(dy * dy));
+        if (dist <= step) { /* close enough: onto the pole */
+            stats[SF_PS_ALIGN_X] = POLE[pole][0];
+            stats[SF_PS_ALIGN_Y] = POLE[pole][1];
+        } else {
+            stats[SF_PS_ALIGN_X] = clamp32(x0 + dx * step / dist);
+            stats[SF_PS_ALIGN_Y] = clamp32(y0 + dy * step / dist);
+        }
+    }
+    return stats[SF_PS_ALIGN_X] != x0 || stats[SF_PS_ALIGN_Y] != y0;
+}
+
+int sf_pstat_step_permille(int attack, int step) {
+    /* The engine's two tables of doubles: 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6,
+     * 6/5, 5/4, 4/3 for walking and 0.6 .. 1.5 for swings. */
+    static const int WALK[10] = { 667, 750, 800, 833, 857, 1000, 1167, 1200, 1250, 1333 };
+    step = step < 0 ? 0 : step > 9 ? 9 : step;
+    return attack ? 600 + 100 * step : WALK[step];
+}
+
+int sf_pstat_power_ready(int32_t charge, int has_stone) {
+    return charge >= SF_POWER_NEED || (has_stone && charge >= SF_POWER_NEED_STONE);
+}
+
 void sf_pstat_affinity(int32_t out[SF_PSTAT_NAFFINITY], const int32_t stats[SF_PSTAT_NSTATS],
                        const sf_pstat_item equip[SF_PSTAT_NEQUIP], const sf_pstat_mods *mods) {
-    /* Eight poles on a circle of radius 20000; the closer the character's
-     * alignment point is to a pole, the larger that pole's percentage. */
-    static const int32_t POLE[SF_PSTAT_NAFFINITY][2] = {
-        { 0, 20000 }, { 0, -20000 }, { -20000, 0 }, { 20000, 0 },
-        { 14140, -14140 }, { -14140, 14140 }, { -14140, -14140 }, { 14140, 14140 },
-    };
     for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) {
         int64_t dx = (int64_t)POLE[i][0] - stats[SF_PS_ALIGN_X];
         int64_t dy = (int64_t)POLE[i][1] - stats[SF_PS_ALIGN_Y];

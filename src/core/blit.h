@@ -28,10 +28,21 @@ void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, 
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]);
 
-/* Cell status bits seen in .Caf files. */
+/* The original's two drawing options, both on by default. Shadows: a 50%
+ * darkening when translucent, solid black otherwise. Occluders: map objects in
+ * front of the player fade to 50%. */
+void sf_blit_options(int shadow_trans, int fade_occluders);
+
+/* Same, added to what is there instead of blended (the engine's transfer for
+ * status bit 16); `alpha` scales what is added. */
+void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                         int palette, int alpha, const int16_t tint[3]);
+
+/* Cell status bits seen in .Caf files. A cell's `trans` is its opacity per
+ * mille whatever the bits. */
 enum {
     SF_CELL_SHADOW = 8,   /* object indexes the shadow file */
-    SF_CELL_BLEND = 16,   /* drawn translucent, `trans` = opacity per mille */
+    SF_CELL_ADD = 16,     /* added to the screen (glows, fire, magic); black adds nothing */
     SF_CELL_EVENT = 64,   /* layer 0: the blow lands on this frame */
 };
 

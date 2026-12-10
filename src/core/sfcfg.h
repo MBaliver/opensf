@@ -12,12 +12,12 @@ typedef struct {
     int32_t windowed;        /* 1 = window, 0 = full screen */
     int32_t shadow_trans;    /* shadows drawn translucent */
     int32_t fade_occluders;  /* objects in front of the player turn translucent */
-    int32_t opt_unknown1;    /* an options checkbox with no other use found */
+    int32_t darkness;        /* "Display Darkness": kept, but this build always draws it */
     int32_t hud_layout;      /* moves the bottom bar's hot spots by 20 px (meaning guessed) */
     int32_t click_scheme;    /* 1: L-click attacks, SHIFT+L-click casts; forced to 1 on load */
-    int32_t opt_unknown2;    /* the options checkbox tied to saving on exit (guess) */
-    int32_t click_range;     /* 0 MAX., 1 LARGE, 2 NORMAL, 3 SMALL, 4 MINI */
-    int32_t opt_unknown3;    /* an options checkbox with no other use found */
+    int32_t save_image;      /* "Save Image at Game End": the picture of the load screen */
+    int32_t click_range;     /* 0 MINI, 1 SMALL, 2 NORMAL, 3 LARGE, 4 MAX. */
+    int32_t click_range_on;  /* the ON/OFF beside "Click Range"; nothing reads it */
     int32_t click_priority[5]; /* order of 0 ENEMY, 1 OBJECT, 2 ITEM, 3 PEOPLE, 4 COMPANION */
     int32_t sfx_volume;      /* DirectSound attenuation, 1/100 dB: -10000 .. 0 */
     int32_t bgm_volume;

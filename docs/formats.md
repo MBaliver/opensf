@@ -1294,12 +1294,12 @@ checks.
 | 0 | windowed | non-zero = window |
 | 1 | shadows drawn translucent | 0/1 |
 | 2 | objects in front of the player fade to 50 % | 0/1 |
-| 3 | options checkbox, no other use found | 0/1 |
+| 3 | Display Darkness (only the options window reads it: this build always draws the darkness) | 0/1 |
 | 4 | bottom-bar layout: shifts its hot spots by 20 px (meaning guessed) | 0/1 |
 | 5 | click scheme (1: L-click attacks, SHIFT+L-click casts; 0: R-click casts) | read, then forced to 1 |
-| 6 | options checkbox tied to the exit-and-save prompt (guess) | 0/1 |
-| 7 | Click Range: 0 MAX., 1 LARGE, 2 NORMAL, 3 SMALL, 4 MINI | default 2 |
-| 8 | options checkbox, no other use found | 0/1 |
+| 6 | Save Image at Game End (the load screen's picture) | 0/1 |
+| 7 | Click Range: 0 MINI, 1 SMALL, 2 NORMAL, 3 LARGE, 4 MAX. | default 2 |
+| 8 | the ON/OFF on the options window's "Click Range" row; nothing else reads it | 0/1 |
 | 9–13 | Click Priority: a permutation of 0 ENEMY, 1 OBJ., 2 ITEM, 3 PEOPLE, 4 COMPANION | |
 | 14, 15 | effect and music volume, DirectSound attenuation in 1/100 dB | −10000 … 0 |
 
@@ -1308,6 +1308,42 @@ checks.
 - A click range outside 0–4 reads as 2.
 - The volumes are clamped.
 - A priority that is not a permutation rejects the whole file.
+
+### The options window (ESC; confirmed unless noted)
+
+Rows of the original, top to bottom, 16 px apart from y = 86, label at
+x = 184, the two choices at x = 376 and x = 426:
+
+| row | choices | settings field |
+|---|---|---|
+| Screen Mode at Start | WINDOW / FULL | 0 |
+| Semi-transparent Objects | ON / OFF | 2 |
+| Semi-transparent Shadow | ON / OFF | 1 |
+| Display Darkness | ON / OFF | 3 |
+| Save Image at Game End | ON / OFF | 6 |
+| Click Range | ON / OFF | 8 |
+
+Then Click Range (MINI, SMAL, NORM, LARG, MAX. = field 7 values 0–4),
+Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
+"Save and Return to Title" and "Save and Exit".
+
+- **Shadows.** Translucent shadows are drawn at 50 %; with the option off
+  they are solid black.
+- **Objects.** With the option on, objects sorted in front of the player
+  are faded.
+- **Click range.** The pick collects the objects inside a box around the
+  cursor whose half-size is 0, 12, 16, 24 or 48 px for MINI … MAX. In this
+  build the game object keeps its own copy, fixed at NORMAL, and nothing
+  copies the option into it: the row has no effect in the original. OpenSF
+  applies it.
+- **Click priority.** Fields 9–13 hold a rank per kind (ENEMY, OBJ., ITEM,
+  PEOPLE, COMPANION), 4 = first; the default is 4, 2, 3, 1, 0, shown as
+  ENEM ITEM OBJ. PEOP COMP. Clicking a label sends that kind to the back
+  (rank 0) and moves up the ones that were behind it. Among the objects
+  under the cursor's box the kind ranked first wins.
+- OpenSF's menu has these rows after its own video rows and keeps them in the
+  second line of `opensf-video.cfg`; `SFlare.Cfg` gives the starting values
+  and is never written.
 
 ## `Save/M<id><nn>.msk` (explored-map masks; format confirmed)
 
@@ -1347,3 +1383,373 @@ game's saves.
 
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`
 tail fields, the `Scenario.Scs` commands without a ✔.
+
+## The darkness (System/Game/Pattern/Dark.njp)
+
+An NJudgeUniPat file, version 3: 7 parts, 7 patterns (pattern n is just part n
+at 0,0), 7 palettes that are all the same grey ramp (entry i = i,i,i). The
+engine loads it as sheet 7 and reads the parts' raw 8-bit pixels directly; the
+patterns and palettes are not used.
+
+    part  size      peak   use
+    0     640x420   251    the ambient sheet: a soft ellipse, brightest at
+                           (320,210), falling about linearly to 0 some 300 px
+                           left/right and 200 px up/down; 0 in all four corners
+    1      90x60    245    light 0
+    2     120x80    247    light 1 (torches and braziers, object models 5 and 6)
+    3     160x110   249    light 2; also the light around every player
+    4     200x130   250    light 3 (model 16, Tower of Ordeal)
+    5     240x160   251    light 4 (model 8, the warp gate)
+    6     280x200   252    light 5
+
+Parts 1..6 are the same kind of ellipse, 0 at their rim. The shipped scenarios
+use only light values 1, 3 and 4 (Scenario.Mct object field `light`).
+
+### What the engine does each frame (confirmed from the code)
+
+In the game's draw routine, after the world has been queued and unless the
+view is wholly covered by windows (view mode 0x11):
+
+1. An 8-bit DIB of 640x420 (two are kept and used in turn) is filled with a
+   copy of part 0.
+2. If the player is on a map: for each of the 4 player slots that is in use
+   and on the local player's map, part 3 is added, centred on that player.
+3. For each entity in the map's list whose SHOW flag is not 0 and whose `light`
+   is not -1, part `light + 1` is added, centred on its position. Entities of
+   kind 20000000 are skipped when their field +0xD4 is below 1, and of kind
+   40000000 when +0xFC is not above 0 (dead enemies / spent things, guess).
+   Only scenario objects get a `light` from the data; everything else is
+   created with -1.
+4. Positions: the sheet's (320,240) is the local player's map pixel
+   (`CalcRealPos` of his world position); another point lands at its map pixel
+   less the player's, plus (320,240). A sprite's top-left is its centre less
+   w/2, h/2.
+5. "Added" is RKC_DIB::TransferToDIBEx 8-bit to 8-bit with mode 4, no colour
+   key, level 1000: dst = min(255, dst + src), through the saturating-add
+   table of RKC_DIBHISPEEDMODE (at +0xFA300; the multiply table a*b/255
+   follows at +0x10A300).
+6. The DIB's palette is set to greys from the level L at game+0xA9F8:
+   entry i = i + (255 - i) * (L - 1000) / 1000 for L > 1000, else
+   i + i * (L - 1000) / 1000 (truncating division). L is 1000 when the game
+   object is built and nothing else writes it, so the palette is the identity.
+   L = 2000 skips the whole pass.
+7. The DIB is queued with RKC_UPDIB::SetPacket on virtual screen 0x12, flags
+   0x1009, at x = 0 (or -160 / +160 when a half-screen window shifts the
+   view), y = 0, clipped to the view (640x412). 0x1000 = "draw this DIB",
+   1 = no colour key, 8 = TransferToDIBEx mode 0x10, which on a 24-bit
+   target is a multiply: dst.c = dst.c * palette[src].c / 255 for each of
+   the three channels.
+
+So the picture of the world is multiplied by the sheet; where ambient plus
+lights reach 255 the world shows unchanged, and outside every ellipse it is
+black. This happens on every map, towns included (Remote Town itself has one
+light-4 object, the warp gate): the game always shows a lit ellipse around the
+player with black screen corners. No per-map field, script command or map flag
+takes part.
+
+Draw order: a block's virtual screens are rendered from the highest number
+down, so the darkness (0x12) lies over the world and the rain streaks (0x13)
+and under the name tags and message labels (0x11), the HUD and all windows.
+
+The switch at game+0xA744 that guards the pass is set to 1 with the game
+object and never written again. The options window's "Display Darkness" box
+(DAT_0048d538) is read and written only by that window: in this build it
+changes nothing.
+
+### Guesses and open points
+
+- What kinds 20000000 / 40000000 and their fields +0xD4 / +0xFC are exactly
+  (hit points of an enemy, uses left of an object: guess).
+- Whether anything outside ShadowFlare.exe (a network message) could set the
+  level: no writer was found in the exe.
+- The render order of virtual screens (high to low) is read from
+  RKC_UPDIB_VSBLOCK::Render's default branch, not checked against a capture.
+
+### sfplay
+
+`draw_darkness` in sfplay.c composes the same sheet at the size of the view
+and multiplies the frame by it right after the scene, before the markers,
+tags, HUD and windows. `g_opt_darkness` (default 1) turns it off;
+`g_dark_level` is the engine's level (1000).
+
+Differences from the engine, all sfplay's own choices:
+
+- The sheet is anchored on the player's position on screen, not on the screen
+  centre, so it follows him when the smoothed camera lags or stops at a map
+  edge (the engine's scroll always keeps the player at 320,240).
+- On a view wider than 640, part 0 is stretched sideways about the player's
+  column to span the view (lights keep their size). At 640 this is the
+  engine's sheet pixel for pixel.
+- Past the sheet's edges (rows below 420, the part the engine hides under the
+  bar) the edge value repeats; it is 0 or nearly so.
+- Only the local player and scenario objects cast light (no other players).
+- Rain is still drawn after the HUD in sfplay, hence over the darkness; in the
+  engine it lies under it.
+
+## The Mission List, Help and Producers (confirmed unless noted)
+
+Read from the engine's routines at 0x40cea0 (mission list), 0x40e710 (help)
+and 0x412380 (credits); the window flags and how they are toggled from the
+options window (0x4103c0) and the key handlers. Coordinates are the engine's
+640x480 screen. Every text is drawn twice: black at (+1,+1), then the colour.
+
+### Window flags
+
+The options window's rows are, in order, "Mission List" (y 0xfe), "MAP"
+(y 0x10e), "HELP" (y 0x11e), "Save and Return to Title", "Save and Exit"; x
+0xb0..0x1cf, 12 px high each, sound 0x38 on a click. Each toggles a flag:
+
+    0x48ce54  Mission List   opening calls the close-every-window routine
+                             (0x4170f0) and sets the selected mission to -1
+    0x48ce64  MAP            (the automap; closes the left-half windows only)
+    0x48ce58  HELP           opening calls 0x4170f0 and zeroes the help's
+                             frame counter
+    0x48ce5c, 0x48ce60, ...  other windows (not mapped here)
+
+Mission List and Help put the view in mode 0x11 (the whole area above the
+bar, y < 0x19c = 412, belongs to the window); MAP is a left-half window
+(x < 0x140). A click above the bar with one open closes it (routines
+0x44ad10 / 0x44ad80; **guess**: which mouse button, sfplay uses the right
+one). None of them is opened while flags 0x48ce44 or 0x48ce6c are set
+(guess: a dialogue / a trade).
+
+The bar also shows an icon (StatusIcon pattern 0 at x 0x280-0x30, y 0x168)
+while any mission has state 1, which opens the list on a click, and for a
+while the name of a mission just taken in Japanese quotes at the right end of
+y 0x170 (counter at +0xa90c, row at +0xa908). Not implemented in sfplay.
+
+### Mission List
+
+- Names: `Table.Tbd` table 41 (0x29), one string per row; 48 rows, row n is
+  the scripts' `QUESTn`. Text: table 700 + n, one string per line (a row
+  holding only a full-width space is an empty line).
+- State: an int per row (engine +0xa0c4, count +0xa0c0 = the table's rows):
+  0 not listed, 1 taken, 2 done. sfplay uses its `QUESTn` values, which the
+  save stores as its first variable array (48 entries). That the engine's
+  array is exactly QUESTn is a **guess** (same count, same three values; the
+  writer was not traced).
+- Background: Status.njp 10 at (0,0), 640x415.
+- Page buttons: Status.njp 110/111 (I, II) and 112/113 (the same, lit), at
+  their own rects (276,10) and (344,10), 20x23. Page 0 draws 112 + 111, page
+  1 draws 110 + 113. Clicks: x 0x114..0x127 or 0x158..0x16b, y 10..0x20;
+  sound 0x3a. Only two pages exist (24 rows each).
+- Rows: 24 to a page, two columns of 12. For row n, k = n mod 24, column
+  c = k / 12, line r = k mod 12: icon Status.njp 25 (state 1) or 26 (state 2)
+  at (c*0x126 + 0x34, r*0x1b + 0x30) (the patterns carry their own (5,3)
+  offset), name at (c*0x126 + 0x4f, r*0x1b + 0x36), grey 0xe0 for state 1 and
+  0x80 for state 2. Rows of state 0 leave their place empty.
+- A click inside (c*0x126 + 0x34 .. +0x15a, r*0x1b + 0x30 .. +0x4b) of a
+  listed row selects it (+0xa97c). With one selected: Status.njp 59 tinted
+  (800, 1000, 1200 per mille) and Status.njp 58 over it (the panel at
+  (172,76), 296x260), the name as `[%s]` at (0xbe, 0x60) in (0xe0,0xc0,0),
+  and the text lines at (0xbe, 0x78 + 16*i) in grey 0xe0. Any click above
+  the bar puts the panel away.
+- The text lines use font 0 of `SetStringsPacket`, everything else font 1
+  (**guess**: what differs between the two).
+
+### Help
+
+One page, not two: the mouse actions over the keyboard table.
+
+- Status.njp 10; title at (0x2a, 0x30) and the keyboard title at (0x2a,
+  0xd3), both (0xe0,0xe0,0x40).
+- Status.njp 66 (a 230x128 piece of ground) at (0x40, 0x46), then a packet of
+  sheet 0 with mode 0x404, (0x3f,0x45)-(0x126,0xc6), strength 500, white
+  (**guess**: a frame around the ground at half strength; sfplay draws that).
+  On it the player's sprite at (0x98, 0x94), facing 7, animation 0 (0x18 or
+  0x19 by the kind of the weapon in hand, **guess**), and the companion's at
+  (0xd4, 0x9e), animation 0; both advance one frame per engine frame.
+- Mouse actions: two multi-line strings at (0x136, 0x44), line pitch 20
+  (the packet's spacing argument 8 over the 12 px line), names in
+  (0x8b,0xa9,0xc9) and gestures in grey 0xc0 from column 25 (x 0x1cc). Rows
+  0..2 are picked at run time (attack by left click or N/A, SHIFT+left click
+  or right click, right click or "magic not selected") from the attack mode
+  setting (0x48d540) and whether a spell is selected (player +0x1288).
+- Keyboard: two strings of 10 lines at (0x3a, 0xe8), line pitch 14 (spacing
+  2): the key names in (0x8b,0xa9,0xc9) at columns 0 and 44, what they do in
+  grey 0xc0 at columns 11 and 58 (6 px a column).
+- sfplay keeps this layout as page 0 with its own words and only the keys it
+  has, and adds a page 1 for OpenSF's own keys (not the engine's).
+
+### Producers (ScrollLock, VK 0x91)
+
+- Starts a counter (+0xa96c) at 0 if it is -1; it runs to 0x578 (1400)
+  frames and goes back to -1.
+- Lines are drawn at x 0x1a4 from y = max(8, (0xf0 - t) * 2): they come up
+  from the bottom at 2 px a frame and stop. A text line takes 13 px, an empty
+  one 8. Full strength until t = 800, then (0x33e - t) * 1000 / 30 per mille
+  (gone at 830); nothing is drawn after that but the counter keeps running.
+- Drawn on layer 1 (under the bar and the windows).
+- The lines are a pointer list built on the stack: up to 100, ending at a
+  null; a pointer to an empty string is the 8 px gap. Each string starts with
+  a style digit: '0' (0xc0,0xc0,0x40), '1' grey 0xc0, '2' (0xe0,0xe0,0x40),
+  '3' grey 0xb0; the text follows it.
+- The strings sit in the .exe's data at file offsets 0x7f3bc..0x7f6c4 (23 of
+  them, 4-byte aligned, NUL padded). With the title line (the one holding
+  "SHADOW FLARE STAFF", at 0x7f6a0) as 0, the n-th string before it as n and
+  the one after it as 22, the list is: 0 1 2 - 3 22 - 4 5 - 6 7 - 8 22 - 9 10
+  - 11 12 - 13 14 15 16 - 17 18 19 20 - 21 ('-' = gap). sfplay finds the
+  title by its text, walks the neighbours and shows nothing unless all 23 are
+  there and well formed (tested on the Steam install's patched .exe, which
+  differs from the original but still yields all 23).
+- sfplay's 33 ms tick stands in for the engine's frame (**guess**: the pace).
+
+# Notes for docs/formats.md: MAGIC window, SPECIAL ITEM window, Increased-Power Mode, belt keys, UnlockSW
+
+Sources: ShadowFlare.exe (the UI object at 0x482df4, whose fields the code
+reaches as globals: `ui + off` = `0x482df4 + off`), Item.Ibn, Table.Tbd,
+Status.njp / Bar.njp / MagicIcon.njp / MagicBarIcon.njp. "Confirmed" = read
+in the executable or checked against the game files; "guess" is marked.
+
+## Window flags and keys (confirmed)
+
+The key table holds one 0x1c-byte record per key; letters are `0x1d0 + 0x1c *
+(letter - 'A')`, the digits 1..8 follow at `0x4c4 + 0x1c * n`.
+
+| global | window | key | art (Status.njp) |
+|---|---|---|---|
+| 0x48ce38 | STATUS | S | pattern 5 |
+| 0x48ce40 | MAGIC | M | pattern 6 |
+| 0x48ce3c | item window | I | 2, 3 and 0/1 |
+| 0x48ce68 | SPECIAL ITEM | X | 101; button 114/115 |
+| 0x48ce64 | map | N | |
+| 0x48ce54 | mission list | Q | |
+| 0x48ce58 | help | H | |
+| 0x48ce44 | trade (blocks all of the above) | | 7, 8, 9 |
+
+S and M each close the other (they are two tabs of one window) and the
+map, mission list and help. Clicking x 160..319, y 0..36 of STATUS opens
+MAGIC; x 0..159, y 0..36 of MAGIC goes back (clip 0x3a).
+
+## MAGIC window (confirmed unless noted)
+
+- 22 spells, six a page, four pages (`ui+0xa93c`). Row `r` of a page is at
+  `y = 59 + 48 r`: Status.njp pattern 32 (the 32 px frame) at (24, y - 3) and
+  MagicIcon.njp pattern `spell + 2` at (27, y).
+- Spell flag (save: first of the three per-spell arrays) 3 = usable: icon
+  opaque. Flag 1: icon at 30 % and not draggable. Text is printed when bit 0
+  is set.
+- Text, 6 px fixed-width font, columns counted from x 60, black shadow at
+  (+1, +1):
+  - name at (58, y + 7), colour (224, 192, 128). The names are hard-coded in
+    the executable (they equal the first line of table 600 + spell up to its
+    " - element" tail; OpenSF prints that).
+  - labels in (160, 160, 64): `Lv.` col 22, `Exp.` col 29, `MP.` col 22 of
+    the second line, then at col 29 one of `Attack.` (spells 1-5, 10-14, 16,
+    20, 21), `Heal. %` (6), `Def. %` (9), `Attack. %` (15), `Shield. %` (18),
+    `RefPer. %` (19); nothing for 0, 7, 8, 17.
+  - level: the cast level (own level, +2 in Increased-Power Mode, 1..20,
+    plus the sheet's spell-level bonus, 1..30), `%3d` at col 24; gold when
+    above the own level, red when below, white when equal.
+  - experience `%3d/%3d` at cols 33 and 37: uses so far / table 27
+    [spell][level - 1]; `Max` at col 34 at level 20.
+  - MP: table 16 [spell][cast level - 1], `%3d` at col 25, passed through the
+    gear's MP-cost modifier (shown red when that raised it, gold when it
+    lowered it). OpenSF has no such modifier.
+  - the value at col 36: table 17 [spell][cast level - 1] (`%4d`, or `%3d`
+    before a `%`).
+  - The line pitch is a guess (OpenSF: lines at y + 1 and y + 15).
+- Cursor over x 60..227, y + 7..y + 18 of a usable spell: a white-framed box
+  with all rows of table 600 + spell, centred under the cursor.
+- Page arrows: Status.njp 69 (previous; shown when page > 0; click x 16..48,
+  y 335..350) and 70 (next; page < 3; x 271..303).
+- Quick slots (F1..F8; `ui+0xa714`, eight i32, -1 = empty; the save's quick
+  array): icon at (32 + 32 q, 359), hit box x 29 + 32 q .. +32, y 356..387.
+- Assigning: a left press on a usable spell's frame (x 24..55, y 56 + 48 r ..
+  +32) or on a filled slot puts the spell on the cursor (`ui+0xa710`, clip
+  0x39; drawn at cursor - 3). Releasing the button over a slot clears every
+  slot holding that spell and stores it there (clip 0x3a). Releasing anywhere
+  else changes nothing; a slot cannot be emptied by hand.
+
+## Magic/Attack menu on the bar (confirmed)
+
+Drawn at y 392 from x 224 (x 344 with a left window open, x 124 with a right
+one, hidden with both or during a trade). For each quick slot, 4 px gap
+before slots 0 and 4:
+
+- empty or not usable: MagicBarIcon.njp pattern 3, 16 px wide;
+- the selected spell (`player+0x127c`): MagicIcon.njp `spell + 2` at y 382,
+  26 px wide;
+- otherwise MagicBarIcon.njp `spell + 4`, 16 px wide; a click selects it
+  (clip 0x3a).
+
+After the eight, 4 px further: the attack icon, MagicIcon.njp pattern 0 at
+y 382 when the plain attack is selected (`player+0x1288`), else
+MagicBarIcon.njp pattern 2 at y 392. Clicking it toggles attack mode and
+unselects the spell. F1..F8 select a slot, F9 the attack (`ui+0xa738`
+carries the request to the player's tick).
+
+## SPECIAL ITEM window (confirmed)
+
+- In the item window's place (right half). Status.njp 101; the button at
+  screen x 375..442, y 393..402 (pattern 114, 115 under the cursor) returns
+  to the item window, whose own button there (116/117) opens this one.
+- Four lists at `player+0x548`, `+0x54c`, `+0x550`, `+0x554` — the four
+  lists after the ten storage tabs in a save (`extra[0..3]`). 32 px cells, 9
+  wide, from window x 16:
+
+| list | y | rows | holds |
+|---|---|---|---|
+| 0 | 72 | 2 | scenario items (misc 99000000..) |
+| 1 | 168 | 1 | collector's items (misc 100000..100008) |
+| 2 | 232 | 1 | extra items (misc 98000000..98000004, the four cards 99000015..18) |
+| 3 | 296 | 2 | attribute medicines (consumables 30000000..30000008, 1 x 2 cells) |
+
+- Item.Ibn common[22] is the list (-1 = an ordinary item), common[23] and
+  [24] the item's fixed cell in it (checked on every such record; weapon
+  80000098 carries 250 there, meaning unknown).
+- `SETITEMDIRECT cat id` (opcode 75) creates the item and puts it in its list
+  at its cell unless one is already there. `CHECKITEMEXIST` looks in these
+  lists too (`DELETEITEM`: likely, not followed to the end).
+- Only list 3 reacts to the use click (the manual: the right button): the
+  consumable is used and removed if it changed something. The same handler
+  closes the window when the click is outside the four grids.
+- Consumable tail (10 i32): [2] HP, [3] MP, [4] HP %, [5] MP %, [6]
+  companion HP, [7] companion HP %, [8] affinity pole (-1 none, -2 = centre),
+  [9] distance. An attribute medicine moves the alignment point (stats 19,
+  20) 4000 towards its pole, snapping onto it when nearer; the White
+  Medicine puts it back to (0, 0). (OpenSF reads only [2], [8], [9].)
+
+## Increased-Power Mode (confirmed unless noted)
+
+- `player+0x1550` counts the local player's kills (also spell kills); it is
+  not saved. The mode is available at 50, or at 30 while list 2 holds misc
+  item 98000001 ("Sprit Stone").
+- When available Bar.njp pattern 12 (the button at 25..58 x 408..430) blinks:
+  drawn at brightness 1000, 1000, 800, 800 per frame. P or a click on it:
+  count = 0, `player+0x1554` = 900 ticks (30 s), pattern 13 for 5 frames,
+  net message 0x30.
+- While the timer runs:
+  - the walk/run and attack speed steps are forced to 9. Step factors: walk
+    2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3 (step = (walk speed + 32)
+    / 32); attack 0.6 .. 1.5 in tenths (step = table 4 [attack speed / 32] +
+    1); both 0 when overweight;
+  - spells are cast two levels higher (before the 1..20 clamp);
+  - the defense used when a blow lands is x 12/10 (before Energy Shield's
+    percentage);
+  - a hunter (class 5) starting an attack has a 33 % chance of a special
+    attack instead (FUN_00438a90, not studied);
+  - Berserker cannot be cast (a second code path also refuses Moon and
+    Energy Shield; which input path that is was not followed);
+  - clip 0x4c every 15 ticks; the Powerup animation (anim table entry 500,
+    sheet 503: one chart, 30 frames, opacity 1000 -> 250 -> 950) is drawn on
+    the player, chart 8, one frame a tick. That the id held in the player
+    object is 500 is inferred from the table and the counter, not traced.
+- OpenSF: movement has one pace, so the mode multiplies it by factor[9] /
+  factor[own step] (approximation); the hunter's special attack is missing.
+
+## Belt keys (confirmed)
+
+Keys 1..8 use belt cell (n % 4, n / 4). After a successful use the engine
+removes an identical item (same category and id) from the backpack if there
+is one, else the belt's own: the pocket stays filled while the backpack has
+spares. A click on the belt does the same.
+
+## UnlockSW.caf (anim 502, sheet 511) (confirmed)
+
+`SETUNLOCKSW a` stores `a` in `player+0x159c`; the player's tick clears it,
+so a script must repeat it every tick. While it is non-zero and the player
+stands idle, animation 502 (one chart, 10 frames) is drawn on the player,
+chart 8, at the idle animation's frame counter. The scenarios use it while
+they count down a timed switch (e.g. 00010001: with MESSAGEBOXVALUE showing
+the count and a tick sound every 30).
