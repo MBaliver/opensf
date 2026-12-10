@@ -83,7 +83,9 @@ All integer, C division (truncation toward zero), `base` = the screen's +0x18/+0
   negative numerator ends one cell low. The exe uses this for the mouse (`0x4165d0`, the click pick, calls `CalcWorldPos` right after its pick).
 * Judge grid (`GROUNDBLOCK::CalcGroundPos`, `0x10003500`): `a = base_x * mag_x / 100`, `b = base_y * mag_y / 100`
   (integer division first; 15 * 160 / 100 = 24, 10 * 160 / 100 = 16), `jx = (a*py + b*px) / (2ab)`,
-  `jy = (a*py - b*px) / (2ab)` (truncated), minus 1 each when its numerator is negative. So "(15, 10) is not stored
+  `jy = (a*py - b*px) / (2ab)`. A negative numerator `n` is replaced by `n + 1` before the truncating division and
+  the result is then decremented, which is an exact floor (checked: the floor reproduces the judge block size of
+  all 165 shipped `.Gnd` files; the `CalcWorldPos` rule above does not). So "(15, 10) is not stored
   in the data" (`formats.md`) is explained: they are the screen's constructor defaults times the map's mag.
   `CalcRealPos` of a judge cell (`0x10003580`) is `((jx - jy) * a, (jx + jy) * b)` (no division by 100).
 * The judge grid's size: `CalcAreaJudgeFromMap` (`0x10004b00`) maps the four map corners
@@ -222,8 +224,10 @@ or `status & 0x100 and mask & 8`. Each draw is `OBJECT::SetPacket` with the cell
 The exe's frame draw (`0x4030f0`, confirmed by its calls) is: ground; shadows of both object lists (map objects
 and the per-frame dynamic list) into one list; sort; the display objects of both lists into another; sort; then
 `SetPacket(shadows, mask 0xe)`, `SetPacket(objects, 0xe)`, `SetPacket(shadows, 1)`, `SetPacket(objects, 1)`: the
-four passes of `formats.md`. The dynamic list is double-buffered: after drawing, the two are swapped and the old
-one emptied, so objects created during a tick are drawn in the next draw call.
+four passes of `formats.md`. The dynamic list is double-buffered: the draw reads the frame object's current dynamic list (`param_1[3].right`, filled by
+this frame's world tick) and, after drawing, swaps it with the spare (`param_1[3].bottom`) and empties the new
+current one. The list just drawn therefore stays available until the next swap (guess: this is the list the click
+pick `0x4165d0` reads).
 
 `InsertSortObjectNo` (`0x10006c90`) orders cells by the object's index in its block instead (and refuses
 duplicates); `CheckExistStatus` asks whether any listed object has one of the given status bits.

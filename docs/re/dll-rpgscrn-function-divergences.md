@@ -1,0 +1,142 @@
+# RE round 5: where OpenSF differs from `RKC_RPGSCRN.dll` and `RK_FUNCTION.dll`
+
+Sorted by impact on what the player sees or does, highest first. Each entry: the original (function, address;
+details in `dll-rpgscrn-function.md`), what OpenSF does (file:line, worktree of 2026-12-10, master 6375da3), the
+impact. "Not checked" means OpenSF's behaviour was not traced. The darkness, the virtual screens (`SetParam`'s
+packets are rendered by `RKC_UPDIB`) and the camera are not in these two DLLs: the camera and the darkness are the
+exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already shown to agree are at the end.
+
+## 1. The camera clamps to the map, lags and rounds (the exe's scroll; `RPGSCRN` only subtracts it)
+
+* Original: the scroll handed to every `SetPacket` is the player's pixel minus (320, 240) (minus (160, 240) with a
+  half-screen window open, plus the shake), integers from `CalcRealPos`; **no clamp to the map, no smoothing**
+  (`r4-effects-tick.md` 17; `formats.md` says "the engine's scroll always keeps the player at 320,240").
+  `GroundBlock::SetPacket` and `SetDisplayObject` accept any scroll (negative columns count as 0).
+* OpenSF: `sf_cam_follow` (`src/core/cam.c:23-46`, called at `src/platform/sdl3/sfplay.c:3543-3546`) clamps the
+  camera into `[0, map - view]` (`cam.c:3-10`) and, with the default `camera_smooth = 12.0` (`src/core/cfg.c:26`),
+  eases toward the target (`cam.c:41-45`). The scroll is a double built from the float player position
+  (`px_f - py_f) * 0.15`) and rounded to nearest (`cam.h:16-21`), not the original's truncated integers.
+* Impact: visible on every frame. Near a map edge the original keeps the player centred and shows the cleared
+  background beyond the map; OpenSF stops scrolling and moves the player off centre. While walking, the original
+  has no lag; OpenSF's world trails the player. Setting `camera_smooth <= 0` removes the lag but not the clamp (no
+  switch restores the original). `sf_draw_ground` (`blit.c:~190`) divides a negative `cam_x` with C truncation, so an
+  unclamped camera also needs that loop changed.
+
+## 2. Mouse picking uses hand-made boxes, the original tests sprite pixels
+
+* Original: `OBJECTBLOCK::SetDisplayObject` pick form (`0x10006350`, called by the click handler `0x4165d0`) puts
+  into a list every object (map objects and the frame's dynamic objects, one entry per id unless asked otherwise)
+  that has a **non-transparent pattern pixel** inside the Click Range box around the cursor (1, 4 and 8 bpp part
+  bitmaps, `CheckDisplayObject` `0x100050f0` for one point); the list is then sorted like the draw list (2.6).
+* OpenSF: `find_hover` (`src/platform/sdl3/play_ui.c:2216-2290`) tests the cursor against a fixed rectangle around
+  each actor's feet (items +-18 x -24..+14, enemies +-26 x -58..+10, NPCs +-24, scenery +-32 ...) widened by
+  `PICK[range] - 16`, then ranks by distance and a priority option (`hover_try`).
+* Impact: gameplay. Which enemy, NPC, item or scenery the cursor hovers, and which one a click acts on, differs:
+  OpenSF accepts the empty corners of the boxes and cannot pick through transparent pixels the way the original
+  does (e.g. a click beside a thin tree trunk or a ghost). Overlap order follows the draw order in the original.
+  (`r3b-world-effects.md` section on the click pick describes the exe half; this entry is the pixel test that
+  half relies on.)
+
+## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` (not verified)
+
+* Original: `CHARANIMBLOCK::SetObject` (`0x10001e50`) gives each layer object the palette
+  `trailer2 * animation + bucket` when the `.Caf`'s first trailer int is non-zero, else -1. Eight shipped files have
+  the trailer `(1, 2)` or `(1, 1)`: `Character/ITEM/00000000..00000006` and `Character/OPTION/11000031`.
+* OpenSF: `sf_caf_parse` keeps the trailer (`src/core/caf.c:48-49`) but nothing reads `extra[]`; ground drops and the
+  option draw with palette -1 (`blit.c:162-176`, `play_world.c:240-262`).
+* Impact: possibly the wrong colours for dropped items (palette per animation = item look), if the exe's item
+  drawing goes through `SetObject`; not checked (the exe's item-drawing call sites were not read).
+
+## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect
+
+* Original: each layer is queued only if `CheckClip` passes: the pattern's build rect (and the shadow pattern's)
+  placed at the object's pixel position, lifted by its height, must overlap the view (`0x100055e0`); the same test
+  with the strict right and bottom edges selects map objects (`0x10005a00`).
+* OpenSF: actors are dropped when their **anchor** is more than 200 px outside the view (`blit.c:405-408`); map
+  objects use their build rect (`blit.c:371-380`).
+* Impact: an actor whose sprite is wider or taller than 200 px from its anchor (large spell effects, big
+  bosses) pops in or out at the view edge in OpenSF while the original still shows part of it; because the sort is
+  topological, the set of queued objects also changes the order of its neighbours slightly at the edge.
+
+## 5. Sort tie-break between actors and map objects
+
+* Original: the pre-order is built by `InsertSort` (`0x10006a40`): a new cell goes **after** every cell with the
+  same class and the same key, and the frame queues the map objects first, then the dynamic list. So on an exact key
+  tie a map object is earlier (drawn behind) and an actor later (in front), and `SortDisplayObject` keeps that order
+  when neither blocks the other.
+* OpenSF: `obj_cmp_initial` breaks the tie by id (`blit.c:247`); actor ids are negative, so on a tie the **actor
+  comes first** (behind the object).
+* Impact: rare (the key `((x + l) + (y + t)) * 10 / 100` has 10-unit bins, so ties are not uncommon, but they only
+  matter when the two rects neither overlap nor block): an actor drawn behind an object it should cover. The order
+  among actors on a tie also differs (original: block order, newest first because `SetObject` inserts at the head;
+  OpenSF: higher slot first); the exe's creation order was not traced.
+
+## 6. Map loading is lenient where the original aborts, and counts `.Lst` lines differently
+
+* Original: `ReadUpdList` (`0x10002c90`) numbers a pattern by the **index of its token**, counts entries by LF
+  (so a last line without LF is never loaded, blank lines do not take a slot), and a pattern file that fails to load
+  shows a message box and **fails the whole map**; `ReadMapFile` fails the whole map when any announced layer
+  (`.Obl`, `.Gnd`) fails (`0x10002790`); `.Gnd` needs both blocks, and its LZ output size is not checked.
+* OpenSF: `load_lst` numbers by line and counts an unterminated last line (`src/core/map.c:11-47`); a missing
+  pattern file only logs and leaves the slot empty (`map.c:36-40`); a missing `.Obl`/`.Gnd` just leaves the layer
+  off (`map.c:74`, `:79`); `sf_gnd_parse` refuses `w`/`h` of 0 or above 4096 and wants an exact LZ size
+  (`gnd.c:81`, `:84`), tolerates a missing judge block (`gnd.c:96-104`).
+* Impact: none on the shipped data (all 165 `.Lst` end in LF, have no blank line; all maps parse). Only modified or
+  damaged data behaves differently: the original refuses to enter the map, OpenSF enters it with holes.
+
+## 7. `.Obl` pattern index is signed in OpenSF, unsigned in the original
+
+* Original: the record's pattern is read as 16 bits into a zero-initialised 32-bit field (`0x100060d0`), so
+  0xFFFF is pattern 65535 (a missing pattern, nothing drawn).
+* OpenSF reads an `int16_t` (`src/core/obl.c:74`) and tests `pattern >= 0` (`blit.c:371`, `:386`).
+* Impact: none on the shipped data (no `.Obl` object has a negative pattern; 381 have slot -1, which both treat as
+  invisible). Mentioned because a pattern of 32768..65535 would differ.
+
+## 8. Frame wrap of looping animations (not checked)
+
+* Original: `SetObject`/`SetPacket` take `frame % frame_count` when the animation's status bit 0 is set and the
+  facing's frame count is non-zero (`0x10001e50`, `0x10002260`); otherwise a frame past a layer's cells draws that
+  layer as nothing (no clamp).
+* OpenSF's `sf_draw_caf_frame_fx` does no wrap (`blit.c:146-151` skips layers with `frame >= ncells`); the wrap is
+  whatever each caller does. The shipped files have frame count = longest layer in all 3149 non-empty facings, so a
+  caller that wraps by the longest layer is equivalent; the callers were not audited.
+
+## 9. Priority-bucket corner cases are not reproduced (no effect on shipped data)
+
+* Original: two layers with the same priority in one frame draw as one (the later layer wins); a priority at or
+  above the layer count draws nothing; drawing order is bucket `L-1` down to 0 (`0x10001e50`, `0x10002260`).
+* OpenSF sorts by priority descending with ties kept in layer order (`blit.c:160-171`), so both layers would draw
+  and an out-of-range priority would draw. In all 170 shipped `.Caf`, in all 76,841 frames, priorities are unique
+  and in `0..L-1`, so the two agree on shipped data.
+
+## 10. Smaller differences (no visible effect found)
+
+* The original culls ground chips by the pattern's build rect against the screen clip and by chip columns/rows
+  derived from the visible map rect (`0x100035c0`); OpenSF draws a one-chip margin around the view and clips at
+  the surface (`blit.c:182-199`). Same pixels.
+* Edge inclusivity of map-object culling (original: `build.left + px < clip.right` strict, `clip.left <=` last
+  column) versus `blit.c:371-380`: at most an object that touches the view by one pixel.
+* `RK_CheckSJIS` treats 0x80 and 0xfd..0xff as lead bytes; OpenSF has no Shift-JIS lead-byte walk of its own
+  (names are copied as bytes). This cannot show: Shift-JIS trail bytes start at 0x40, so a trail byte is never
+  mistaken for a newline or a control byte.
+
+## Checked and equal (so nobody repeats the work)
+
+* World <-> pixel: `CalcRealPos` truncation and `CalcWorldPos`'s "truncate then -1" (not a floor) are exactly
+  `sf_obl_world_to_pixel` / `sf_obl_pixel_to_world` (`obl.c:12-23`); the sprite lift `trunc(height * 10 / 100)`
+  equals `sf_obl_height_offset` (`obl.c:45-47`).
+* Judge grid: `CalcGroundPos` is an exact floor; `sf_gnd_pixel_to_judge` (`gnd.c:44-50`) is too, and the size and
+  origin formulas (`gnd.c:52-61`) are the original's (verified against the block size of all 165 shipped `.Gnd`).
+  `15 * mag / 100` is the original's `GetBaseParam` with the screen's constructor defaults.
+* `.Map` / `.Gnd` / `.Obl` layouts, the slot-base arithmetic (irrelevant to OpenSF because it keeps slots as
+  `.Lst` indexes), `.Caf` layout and the trailer; the RCLIB-L decoder (`lz.c:26-55`) matches `0x10004960`
+  (ring 0xFEE, token layout, length `(b1 & 15) + 3`); the 17-byte minimum and the unused packed-size field are the
+  only extras.
+* Sorting: pre-order key, class order 3, 2, 1, 0, the blocking rule and the "first unblocked candidate" pick
+  (`blit.c:237-345`) are the original's `InsertSort` + `SortDisplayObject`; the four passes (underlay shadows,
+  underlay objects, shadows, objects) are the exe's `SetPacket` masks `0xe, 0xe, 1, 1`.
+* Shadow strength: original 500 when the shadow flag is 1, else 1000, tint ignored, no lift; OpenSF's 1 bpp
+  halving or black (`blit.c:56-57`) is the same look. Actor shadows ignore the actor's own fade in the original
+  and OpenSF's shadow pass uses alpha 1000 (`blit.c:157-159` via `sf_draw_caf_frame_masked`): equal, because every
+  shadow cell in the shipped `.Caf` has opacity 1000.
+* Tint: layer tint times actor tint over 1000, per channel, truncating (`blit.c:172-176`).
