@@ -3181,14 +3181,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
-    /* Laid mines (0x42bd40): a static pattern on the floor; the second palette
-     * once armed, 40 ticks after it was laid. */
+    /* Laid mines (0x42bd40): the child object is a static pattern (status
+     * 0x100: floor layer, opaque, no shadow) sorted by its -150..150 trigger
+     * box; pattern 0 until the mine arms at tick 40, then pattern 1 (the
+     * legs out). Pattern.Njp has nothing else: no frame is animated. */
     for (int i = 0; ib && ib->has_mine_pat && i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
         if (b->kind != MS_FX || b->mine != 1 || b->life <= 0) continue;
         actors[nactors++] = (sf_actor){
-            .x = b->x, .y = b->y, .rect = { -28, -14, 26, 25 },
-            .sprites = &ib->mine_pat, .frame = SF_MINE_LIFE - b->life >= SF_MINE_ARM_TICKS ? 1 : 0,
+            .x = b->x, .y = b->y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
+            .sprites = &ib->mine_pat, .frame = sf_mine_pattern(b->mine_age),
             .floor = 1,
         };
     }

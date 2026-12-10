@@ -20,6 +20,7 @@
 #include "map.h"
 #include "mct.h"
 #include "missile.h"
+#include "mine.h"
 #include "spell.h"
 #include "partner.h"
 #include "partner_ai.h"
@@ -68,6 +69,7 @@ enum {
     MAX_MISSILES = 128,
     MAX_OPT_CACHE = 64,
     MAX_RUNS = 16,       /* spell objects at work */
+    MAX_MINE_RUNS = 16,  /* blasted mines still throwing debris */
     MAX_ORBS = 8,
     DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
     DLG_MAX_LINES = 64,
@@ -172,7 +174,14 @@ typedef struct {
     int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
     int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
-    int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
+    int mine;            /* 1: a mine lying (its child object), 2: its blast (never misses) */
+    int mine_age;        /* mine 1: ticks since it was laid (the mine object's int 0x18) */
+    int mine_gone;       /* mine 1: the child ended (touched or out of life), the blast follows */
+    uint32_t serial;     /* unique per object made, so a slot reused is not mistaken for it */
+    int fx_speed;        /* MS_FX: units a tick along fx_ang from (fx_x0, fx_y0), 0 = stands */
+    int32_t fx_x0, fx_y0;
+    int fx_n;            /* ticks it has moved */
+    double fx_ang;       /* radians, (cos, -sin) */
     int32_t box[4];
     int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k],
                           * FOLLOW_PARTNER = on the companion */
@@ -224,6 +233,14 @@ typedef struct {
     int stage[MAX_ORBS];      /* 0 flying, 1..4 the next blast at its end, 5 done */
     int count[MAX_ORBS];      /* ticks since it ended */
 } spellrun_t;
+
+/* A blasted mine keeps its clock and throws debris (src/core/mine.c). */
+typedef struct {
+    int active;
+    sf_mine_tail tail;
+    int slot[2 * SF_MINE_CHUNKS];       /* missiles[] of each chunk and of its companion */
+    uint32_t serial[2 * SF_MINE_CHUNKS];
+} minerun_t;
 
 typedef struct {
     int active;
@@ -458,6 +475,8 @@ typedef struct {
     int n_opt_cache;
     missile_t missiles[MAX_MISSILES];
     spellrun_t runs[MAX_RUNS];
+    minerun_t mruns[MAX_MINE_RUNS];
+    uint32_t missile_serial;
     int arrow_asset;     /* opt_cache entry of the Hunter volley arrow (00000003), -1 = none */
     int bolt_asset;      /* opt_cache entry of the layered bowgun bolt (00000000), -1 = none */
     int stone_asset;     /* opt_cache entry of the sling stone (00000001), -1 = none */
@@ -739,7 +758,6 @@ extern const sf_upd *g_balloon_art; /* Hukidasi.njp, NULL = drawn without corner
 extern int g_cam_x, g_cam_y;
 extern int g_game_ui;
 
-enum { SF_MINE_LIFE = 300, SF_MINE_ARM_TICKS = 40 }; /* a mine's life, and when it arms (0x42bd40) */
 
 /* ---- Cross-module functions ---- */
 void audio_load_bgm(sf_audio *au, const char *gamedir, int idx);

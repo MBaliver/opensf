@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -294,6 +294,8 @@ int main(int argc, char **argv) {
             crop_width = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine")) { /* --crop-sim lays a mine under the first enemy */
             crop_mine = 1;
+        } else if (!strcmp(argv[i], "--mine-boom") && i + 1 < argc) { /* with --crop-mine-show: a body touches it at tick T */
+            crop_mine_boom = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine-show") && i + 1 < argc) { /* lay a mine, tick N, render */
             crop_mine_show = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
@@ -953,7 +955,7 @@ title_session:
             int laid = game_lay_mine(&game);
             fprintf(stderr, "mine: carried %d, laid %d, power %d, %s hp %d\n", (int)carried, laid, (int)sf_pstat_mine_power(game.eff, items.has_tbd ? &items.tbd : NULL),
                     first->name, (int)hp0);
-            for (int t = 0; t < 40; t++) game_missiles_tick(&game, px, py, &mkills, NULL);
+            for (int t = 0; t < 60; t++) game_missiles_tick(&game, px, py, &mkills, NULL); /* armed at 45, blast next tick */
             fprintf(stderr, "mine: %s hp %d after the blast, %d killed, %d mines left\n", first->name,
                     (int)first->hp, mkills, (int)game.ps.mines);
         }
@@ -1004,9 +1006,14 @@ title_session:
         if (game.ps.mines <= 0) game.ps.mines = 3;
         int laid = game_lay_mine(&game);
         for (int m = 0; m < MAX_MISSILES; m++) /* a step aside, so the player does not cover it */
-            if (world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1) { world.missiles[m].x += 200; world.missiles[m].y += 100; }
+            if (world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1) { world.missiles[m].x += 700; world.missiles[m].y += 300; }
         int mk = 0;
-        for (int t = 0; t < crop_mine_show; t++) game_missiles_tick(&game, px + 5000, py, &mk, &au);
+        for (int t = 0; t < crop_mine_show; t++) {
+            if (t == crop_mine_boom) /* the child's touch: it ends, and the mine blasts on the next tick */
+                for (int m = 0; m < MAX_MISSILES; m++)
+                    if (world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1) world.missiles[m].mine_gone = 1;
+            game_missiles_tick(&game, px + 5000, py, &mk, &au);
+        }
         int live = 0;
         for (int m = 0; m < MAX_MISSILES; m++) live += world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1 && world.missiles[m].life > 0;
         fprintf(stderr, "mine-show: laid %d, ticks %d, armed mines still lying %d\n", laid, crop_mine_show, live);
@@ -2194,7 +2201,7 @@ title_session:
                 if (hit[KA_MINE] && !rep) { /* lay a mine */
                     game.px = px;
                     game.py = py;
-                    if (game_lay_mine(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                    game_lay_mine(&game); /* the key lays it in silence; only the bar's button clicks (0x3a) */
                 }
                 if (hit[KA_WEAPON_SET] && !rep) { /* swap weapon/shield set I <-> II */
                     if (inv_swap_weapon_set(&inv, &au, -1)) game_player_stats(&game, NULL);
@@ -3051,6 +3058,11 @@ title_session:
             game_portal_tick(&game, &au);
             inv.tick++;
             belt_blink_tick(&inv);
+            if (keys_held(KA_MINE) && !menu_open && !dlg.open && !dead) { /* the engine reads the key's state every tick */
+                game.px = px;
+                game.py = py;
+                game_lay_mine(&game);
+            }
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
