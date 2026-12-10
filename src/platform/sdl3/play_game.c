@@ -2063,9 +2063,10 @@ int game_has_bowgun(const sf_game *g) {
 }
 
 /* The engine picks the attack by the weapon's subtype (0x450630): 0 swings
- * chart 5, 3 chart 15, 1 chart 19. A Warrior (class 6) chains three blows
- * with subtypes 0 and 3 (0x4364e0, 0x436c20, 0x4372b0: charts 5, 7, 8 or
- * 15, 17, 18) and has a blow of its own with subtype 1 (0x437910, chart 21).
+ * chart 5, 3 chart 15, 1 chart 19, and the bowgun (5) aims chart 10
+ * (0x437fe0). A Warrior (class 6) chains three blows with subtypes 0 and 3
+ * (0x4364e0, 0x436c20, 0x4372b0: charts 5, 7, 8 or 15, 17, 18) and has a
+ * blow of its own with subtype 1 (0x437910, chart 21).
  * Returns the chart of blow `step`, or -1 when there is none. */
 int game_attack_chart(const sf_game *g, int step) {
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
@@ -2073,6 +2074,7 @@ int game_attack_chart(const sf_game *g, int step) {
     if (step == 0) {
         if (sub == 3) return 15;
         if (sub == 1) return warrior ? 21 : 19;
+        if (sub == 5) return 10; /* the bowgun (0x437fe0), and the Hunter's special */
         return P_ANIM_ATK; /* subtype 0; the unarmed and subtype 4 blows are not studied */
     }
     if (!warrior || step > 2 || (sub != 0 && sub != 3)) return -1;
@@ -2088,7 +2090,7 @@ int game_attack_lunges(const sf_game *g) {
 
 int is_attack_chart(int chart) {
     return chart == 5 || chart == 7 || chart == 8 || chart == 15 || chart == 17 || chart == 18 ||
-           chart == 19 || chart == 21;
+           chart == 19 || chart == 21 || chart == 10;
 }
 
 int missile_live(const missile_t *b) {
@@ -2182,6 +2184,32 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     else if (pat == 7 || pat == 8) { angs = SPREAD7; n = 7; }
     for (int i = 0; i < n; i++)
         spawn_player_bolt(g, g->px, g->py, base_ang + angs[i] * DEG, dir);
+}
+
+/* The Hunter's special shot (0x438a90): in Increased-Power Mode a hunter's
+ * bowgun shot is, one time in three (rand % 100 < 33), a bolt at every live
+ * enemy within 2000 units (at most 100) instead. */
+int game_volley_roll(sf_game *g) {
+    if (!game_has_bowgun(g) || !g->power_ticks || g->ps.stats[SF_PS_CLASS] != 5) return 0;
+    *g->rng = *g->rng * 1664525u + 1013904223u;
+    return (int)((*g->rng >> 8) % 100u) < 33;
+}
+
+/* Returns the bolts loosed; none when no enemy is near (then the shot is the
+ * ordinary one). The engine's bolts (missile 9000) are given their target;
+ * OpenSF's fly straight at where it stood. */
+int game_fire_volley(sf_game *g, int dir) {
+    int n = 0;
+    if (g->w->arrow_asset < 0) return 0;
+    for (int i = 0; i < MAX_ENEMIES && n < 100; i++) {
+        const enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+        if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
+        spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir);
+        n++;
+    }
+    return n;
 }
 
 /* An enemy's missile slot lets fly at the player. */

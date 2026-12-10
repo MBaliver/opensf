@@ -1765,8 +1765,14 @@ carries the request to the player's tick).
   - spells are cast two levels higher (before the 1..20 clamp);
   - the defense used when a blow lands is x 12/10 (before Energy Shield's
     percentage);
-  - a hunter (class 5) starting an attack has a 33 % chance of a special
-    attack instead (FUN_00438a90, not studied);
+  - a hunter (class 5) starting a bowgun shot (state 0x14) has a 33 %
+    chance (`rand() % 100 < 33`, in 0x437fe0) of the special shot instead
+    (state 0x15, 0x438a90): it gathers up to 100 live enemies (kind 2, hp
+    above 0) whose judgement objects lie within ±2000 units of the player —
+    with none it is the ordinary shot — plays chart 10 with the blows' shake,
+    and at the blow frame looses missile 9000 at each of them (speed/args
+    400, 350, 20, damage kind 20006), then wears the bowgun by 1; frame
+    tick 6 plays sound 3;
   - Berserker cannot be cast (a second code path also refuses Moon and
     Energy Shield; which input path that is was not followed);
   - clip 0x4c every 15 ticks; the Powerup animation (anim table entry 500,
@@ -1774,7 +1780,9 @@ carries the request to the player's tick).
     the player, chart 8, one frame a tick. That the id held in the player
     object is 500 is inferred from the table and the counter, not traced.
 - OpenSF: movement has one pace, so the mode multiplies it by factor[9] /
-  factor[own step] (approximation); the hunter's special attack is missing.
+  factor[own step] (approximation). The hunter's special looses one of its
+  own bolts at each enemy, flying straight at where the enemy stood (the
+  engine's missile 9000 is given its target).
 
 ## Belt keys (confirmed)
 

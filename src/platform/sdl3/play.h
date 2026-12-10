@@ -673,6 +673,8 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
 int game_has_bowgun(const sf_game *g);
 int game_attack_chart(const sf_game *g, int step);
 int game_attack_lunges(const sf_game *g);
+int game_volley_roll(sf_game *g);
+int game_fire_volley(sf_game *g, int dir);
 int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
 void game_fire_bolt(sf_game *g, int aim, int dir);

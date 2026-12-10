@@ -775,6 +775,7 @@ int main(int argc, char **argv) {
     /* the blow being swung: its chart, its place in a Warrior's three, and
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
+    int patk_volley = 0; /* this shot is the Hunter's special */
     float patk_tick = 0.0f;
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
@@ -1693,8 +1694,14 @@ int main(int argc, char **argv) {
                 patk_lunge = 0;
                 patk_tick = 0.0f;
                 dir8_world(pdir, &patk_lx, &patk_ly);
+                patk_volley = game_volley_roll(&game);
+                if (patk_volley && caf_len(&pl.caf, 10, pdir) > 1) patk_chart = 10;
             }
             int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
+            if (patk_volley) { /* the special shot shakes too, without stepping */
+                patk_tick += dt * pw_atk;
+                while (patk_tick >= 1.0f / 30.0f) { patk_tick -= 1.0f / 30.0f; patk_shake ^= 1; }
+            }
             int atk_len = caf_len(&pl.caf, patk_chart, pdir);
             float t0 = panim_t;
             panim_t += 24.0f * dt * pw_atk;
@@ -1716,7 +1723,8 @@ int main(int argc, char **argv) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
                 if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
-                    game_fire_bolt(&game, aim_enemy, pdir);
+                    if (!patk_volley || game_fire_volley(&game, pdir) == 0)
+                        game_fire_bolt(&game, aim_enemy, pdir);
                     audio_play_sfx(&au, 0x16, 0.6f);
                 }
                 for (int i = 0; i < MAX_ENEMIES && !game_has_bowgun(&game); i++) {
@@ -1744,6 +1752,7 @@ int main(int argc, char **argv) {
                     panim = P_ANIM_IDLE;
                     panim_t = 0.0f;
                     patk_chart = P_ANIM_ATK;
+                    patk_volley = 0;
                 }
             }
         } else if (sx_in != 0 || sy_in != 0) {
@@ -1846,7 +1855,8 @@ int main(int argc, char **argv) {
         int pchart = panim == P_ANIM_ATK ? patk_chart : panim;
         int plen = caf_len(&pl.caf, pchart, pdir);
         /* the Warrior's blows shake the body 10 units either way, a tick each */
-        int shake = panim == P_ANIM_ATK && game_attack_lunges(&game) && !game_has_bowgun(&game)
+        int shake = panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
+                                            patk_volley)
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
 

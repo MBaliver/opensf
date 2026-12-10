@@ -77,10 +77,11 @@ Tudo o que a ajuda e o executável do original listam.
 
 Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
 
-- ◐ Combate: penalidade de bowgun para não-Hunter (`40%..90%`) e múltiplos
+- ☑ Combate: penalidade de bowgun para não-Hunter (`40%..90%`) e múltiplos
   projéteis feitos; Triple Attack do Warrior feito (três golpes 5→7→8 / 15→17→18
   com avanço e tremor, golpe próprio com subtipo 1) e chart do ataque pelo
-  subtipo da arma; falta o ataque especial do Hunter no Modo de Força (`0x00438a90`)
+  subtipo da arma (bowgun no chart 10); ataque especial do Hunter no Modo de
+  Força feito (33%: um virote em cada inimigo a até 2000 unidades)
 - ☐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`), veneno/sangramento
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
