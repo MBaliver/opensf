@@ -3475,6 +3475,7 @@ int main(int argc, char **argv) {
     uint32_t weapon_layer = 12;
     float regen_t = 0.0f;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
+    int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
 
     sf_audio au;
     audio_init(&au, cfg.bgm_vol, cfg.sfx_vol);
@@ -3559,6 +3560,14 @@ int main(int argc, char **argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
+            if (dead) {
+                if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) goto done;
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                    (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
+                     (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE)))
+                    respawn = 1;
+                continue;
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 SDL_Keycode key = ev.key.key;
                 if (key == SDLK_ESCAPE) {
@@ -3794,6 +3803,33 @@ int main(int argc, char **argv) {
         const bool *ks = SDL_GetKeyboardState(NULL);
         int running = run_toggle ^ (ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT]);
 
+        /* Stand-in for the game's death sequence, which is not studied yet:
+         * back to this scenario's entrance with full HP. */
+        if (respawn) {
+            char here[sizeof world.scenario_id];
+            int nbgm = au.bgm_index;
+            memcpy(here, world.scenario_id, sizeof here);
+            respawn = 0;
+            dead = 0;
+            php = pmax_hp;
+            if (game_load_world(&game, gamedir, here, 0, &px, &py, &pdir, &nbgm) == 0) {
+                px_f = (double)px; py_f = (double)py;
+                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+                            world.map.gnd.w * world.map.gnd.chip_w,
+                            world.map.gnd.h * world.map.gnd.chip_h);
+            }
+            path_n = path_i = 0;
+            pickup_drop_idx = -1;
+            talk_npc_idx = -1;
+            use_obj_idx = -1;
+        }
+        if (dead) {
+            lmb_down = 0;
+            path_n = path_i = 0;
+            talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
+            panim = P_ANIM_IDLE;
+        }
+
         if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && panim != P_ANIM_ATK) {
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);
@@ -3806,7 +3842,7 @@ int main(int argc, char **argv) {
         }
 
         int sx_in = 0, sy_in = 0;
-        if (!au.vol_open && !dlg.open) {
+        if (!au.vol_open && !dlg.open && !dead) {
             sx_in = (ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D]) -
                     (ks[SDL_SCANCODE_LEFT]  || ks[SDL_SCANCODE_A]);
             sy_in = (ks[SDL_SCANCODE_DOWN]  || ks[SDL_SCANCODE_S]) -
@@ -3999,7 +4035,7 @@ int main(int argc, char **argv) {
         }
 
         regen_t += dt;
-        if (regen_t >= 1.5f) {
+        if (regen_t >= 1.5f && !dead) {
             regen_t = 0.0f;
             if (php < pmax_hp) php++;
         }
@@ -4017,6 +4053,7 @@ int main(int argc, char **argv) {
         int ai_ticks = (int)(ai_acc * 1000.0f / SF_AI_TICK_MS);
         ai_acc -= (float)ai_ticks * SF_AI_TICK_MS / 1000.0f;
         if (ai_ticks > 5) ai_ticks = 5;
+        if (dead) { ai_ticks = 0; php = 0; }
 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &world.enemies[i];
@@ -4024,8 +4061,9 @@ int main(int argc, char **argv) {
             const char_assets *ca = &world.enemy_cache[e->asset_idx];
             if (e->brain && e->state != ST_DEAD) {
                 for (int t = 0; t < ai_ticks; t++) {
-                    php -= enemy_tick(&game, e, &ca->caf, px, py, &au);
-                    if (php <= 0) php = pmax_hp;
+                    int hurt = enemy_tick(&game, e, &ca->caf, px, py, &au);
+                    if (!dead) php -= hurt;
+                    if (php <= 0) { php = 0; dead = 1; }
                 }
                 continue;
             }
@@ -4065,7 +4103,7 @@ int main(int argc, char **argv) {
                         int edmg = game_enemy_hits(&game, e, 0);
                         php -= edmg;
                         audio_play_sfx(&au, 0x15, 0.7f);
-                        if (php <= 0) php = pmax_hp;
+                        if (php <= 0) { php = 0; dead = 1; }
                     }
                 }
                 if ((int)e->anim_t >= caf_len(&ca->caf, E_ANIM_ATK, e->dir)) {
@@ -4143,6 +4181,13 @@ int main(int argc, char **argv) {
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my);
+        if (dead) {
+            const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
+            const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
+            fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
+            draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 14, t1, 0xFFE05050u);
+            draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
+        }
         SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
 
         const char *bgm_name = au.bgm.count > 0 ? au.bgm.clips[0].name : "none";

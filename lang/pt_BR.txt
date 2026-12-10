@@ -29,4 +29,6 @@ ui.gold = OURO
 ui.shop = LOJA
 ui.gate = PORTAL
 ui.gate_close = (ficar aqui)
+ui.fallen = VOCÊ CAIU
+ui.fallen_hint = CLIQUE OU APERTE ENTER
 ui.shop_hint = CLIQUE: COMPRAR - BOLSA: VENDER
