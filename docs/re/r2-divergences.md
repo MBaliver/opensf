@@ -30,6 +30,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 2. The enemy blow needs the target in front of it (0x45a2f0, 0x453d50, 0x453fa0)
 
+**DONE** (`sf_enemy_blow_target`, `sf_blow_sector`, test `--test-sector`).
+
 * Original: at the strike frame the enemy searches the player with `0x453d50`:
   nearest player within `range[slot]` whose octant from the enemy is its facing
   or facing +-1 (mod 8); and the companion with `0x453fa0`: **exactly** the
@@ -46,6 +48,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 3. Enemies prefer players over the companion (0x4593f0, 0x459500)
 
+**DONE** (`enemy_tick` no longer swaps the target; the companion is only found by the blow search of item 2).
+
 * Original: every "who is my target" search (chooser distance conditions, the
   retreat/approach target, the spell target, the facing at the start of a
   melee blow) takes the nearest living **player** at any distance; the companion
@@ -61,6 +65,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   dies more often (900-tick KO).
 
 ## 4. Fixed-damage attacks (word 0x25 = 1) (0x412a40 via 0x459690)
+
+**CORRECTED 2026-12-10**: the enemy's own blow, missile and spell records set word `0x25` to 0 explicitly (`0x45a2f0`, `0x45ac90`), so no enemy attack is fixed. The creators that set it to 1 (found by scanning every attack-record builder): the player's hurt routine `0x443cb0` (the reflected hit, player side, not in this round); the companion's blow and dash (`0x45fff0`, `0x460420`) set it to 0. So nothing in this round's range is fixed damage: item 4 needs no code here. `0x417180` sets "word 0x25 = 1" on the *option creation* record (a different struct whose attack record sits at word 41 of it), not on an attack.
 
 * Original: an attack record whose word `0x25` is 1 deals its word 4 (attack
   power) as damage, with no rand, no defense, no elemental factor.

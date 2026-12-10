@@ -410,3 +410,8 @@ int sf_corpse_opacity(int counter, int anim_len) {
     int o = ((len - counter) + 119) * 1000 / 120;
     return o < 0 ? 0 : o > 1000 ? 1000 : o;
 }
+
+int sf_blow_sector(int facing, int octant, int slack) {
+    int d = ((facing - octant) % 8 + 8) % 8;
+    return d == 0 || (slack > 0 && (d == 1 || d == 7));
+}

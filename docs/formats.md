@@ -931,6 +931,13 @@ Rules:
   33 ms tick, the body fades over the last 120 ticks, then `0x430750(id, 0)` and `0x4309a0(-1, id)`. Effect 21010 on the first tick.
   `--crop X --test-corpse` checks the count headless.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+* Targets and the blow (✔ 2026-12-10, `0x4593f0`, `0x459500`, `0x45a2f0`, `0x453d50`, `0x453fa0`): every
+  "who is my target" search (the chooser's distance conditions, approach, retreat, spells, the facing at
+  the start of a blow) takes the nearest living **player** at any distance; the companion only when no
+  player qualifies. The blow itself is found at the strike frame: the player within `range[slot]` whose
+  octant from the enemy is its facing or one off (±1 mod 8); else the companion within range in
+  **exactly** the facing octant (not an INACTIVE one). The facing is fixed when the attack starts. No
+  sector, no hit. `--crop X --test-sector` prints the sectors.
   **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
   list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
   entry of the list exists from the moment the scenario loads, at its `x, y`

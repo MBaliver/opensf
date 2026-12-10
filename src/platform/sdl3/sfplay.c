@@ -230,7 +230,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
-    int test_corpse = 0;
+    int test_corpse = 0, test_sector = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -409,6 +409,8 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
+        } else if (!strcmp(argv[i], "--test-sector")) {
+            test_sector = 1; /* with --crop: which octants around an enemy its blow reaches, per facing */
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
@@ -1236,6 +1238,27 @@ title_session:
         fprintf(stderr, "corpse %s: animation %d frames, scenario told at tick %d (expected %d), told before the corpse ticked: %d\n",
                 e->name, len, told, len + 119, early);
         fprintf(stderr, "corpse: %s\n", early == 0 && told == len + 119 ? "ok" : "WRONG");
+        break;
+    }
+    for (int i = 0; crop_mode && test_sector && i < MAX_ENEMIES; i++) {
+        enemy_t *e = &world.enemies[i];
+        if (!e->active || !e->has_es) continue;
+        static const int32_t ring[8][2] = { {70, 70}, {100, 0}, {70, -70}, {0, -100},
+                                            {-70, -70}, {-100, 0}, {-70, 70}, {0, 100} };
+        int bad = 0;
+        for (int f = 0; f < 8; f++) {
+            e->dir = f;
+            fprintf(stderr, "sector facing %d reaches octants:", f);
+            for (int k = 0; k < 8; k++) {
+                int o = sf_world_dir8(ring[k][0], ring[k][1]);
+                int hit = sf_enemy_blow_target(&game, e, 5000, e->x + ring[k][0], e->y + ring[k][1]) == 1;
+                if (hit) fprintf(stderr, " %d", o);
+                if (hit != (o == f || o == (f + 1) % 8 || o == (f + 7) % 8)) bad++;
+            }
+            fprintf(stderr, "\n");
+        }
+        e->dir = 0;
+        fprintf(stderr, "sector: %s\n", bad ? "WRONG" : "ok");
         break;
     }
     if (crop_mode && test_pt_hit) {

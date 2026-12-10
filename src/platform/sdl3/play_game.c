@@ -1969,20 +1969,30 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
 static int partner_targetable(const sf_game *g);
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
+/* Who an enemy's melee blow reaches at the strike frame (0x45a2f0): the nearest player within
+ * `range` whose octant from the enemy is its facing or one off it (0x453d50), else the companion
+ * within `range` in exactly the facing octant (0x453fa0, not an INACTIVE one). The facing was set
+ * when the attack began and does not follow the target. Returns 1 player, 2 companion, 0 nobody. */
+int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py) {
+    int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+    if (gap <= range) {
+        if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
+    }
+    if (partner_targetable(g) && !g->partner.passive) {
+        int32_t pg = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
+        if (pg <= range &&
+            sf_blow_sector(e->dir, sf_world_dir8(g->partner.x - e->x, g->partner.y - e->y), 0))
+            return 2;
+    }
+    return 0;
+}
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
-    /* An enemy goes for whichever of the two is nearer, the player or the
-     * companion, unless the companion is INACTIVE (untargetable). */
-    int on_partner = 0;
-    if (g->partner.active && g->partner.hp > 0 && !g->partner.passive) {
-        double ax = (double)px - e->x, ay = (double)py - e->y;
-        double bx = (double)g->partner.x - e->x, by = (double)g->partner.y - e->y;
-        if (bx * bx + by * by < ax * ax + ay * ay) {
-            px = g->partner.x;
-            py = g->partner.y;
-            on_partner = 1;
-        }
-    }
+    /* Every "who is my target" search takes the nearest living player at any distance and looks
+     * at the companion only when no player qualifies (0x4593f0); the player of this single-player
+     * game is alive whenever the enemies think. The companion is hit only by the blow search
+     * below, when it stands in the exact facing octant and the player is not in the sector. */
     double dx = (double)px - e->x, dy = (double)py - e->y;
     double far = sqrt(dx * dx + dy * dy);
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
@@ -2039,16 +2049,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 e->missile_asset >= 0) {
                 game_enemy_throw(g, e, px, py); /* the blow is the throw */
                 sf_ai_attack_landed(&e->ai);
-            } else if (gap <= e->es.range[e->slot] && on_partner) {
-                game_enemy_hits_partner(g, e, e->slot, au);
-                sf_ai_attack_landed(&e->ai);
-            } else if (gap <= e->es.range[e->slot]) {
+            } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 1) {
                 g->enemy_landed = 0;
                 dmg = game_enemy_hits(g, e, e->slot);
                 if (au && g->enemy_landed) { /* clip 6 when the blow lands (0x45a2f0) */
                     audio_why(au, "enemy blow lands");
                     audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
                 }
+                sf_ai_attack_landed(&e->ai);
+            } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
+                game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
             }
         }

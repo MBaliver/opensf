@@ -2885,9 +2885,9 @@ ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,world,object_gap_to_object,do
 ShadowFlare.exe,00453aa0,FUN_00453aa0,95,448,4,4,3,world,object_init,documented,,"Base object init: class by id range, creates the screen object and the per-cell tint buffers."
 ShadowFlare.exe,00453c60,FUN_00453c60,12,64,10,2,-1,world,object_play_sound,documented,,Plays a sound clip at the object's position.
 ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,world,object_nearest_player,documented,,Nearest living player within a gap.
-ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,documented,,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
+ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,verified,sf_enemy_blow_target + sf_blow_sector,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
 ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_class,documented,,"Nearest object of a class (enemy/companion) with HP, SHOW/MEAN and INACTIVE filters."
-ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,documented,,"Same, but the target must be in the exact facing octant with bit 31 set."
+ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,verified,"sf_enemy_blow_target (companion, exact octant)","Same, but the target must be in the exact facing octant with bit 31 set."
 ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,documented,,Replaces the object's name string.
 ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,documented,,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
 ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,documented,,"Initialises the goal controller (mode, speed, range, rect, jitter)."
@@ -2972,8 +2972,8 @@ ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,rea
 ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
 ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
 ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
-ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,documented,,"Nearest living player at any distance, else the nearest companion."
-ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,documented,,"Nearest player in a gap window, else the nearest companion."
+ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
+ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,implemented,enemy_tick (player only: single player),"Nearest player in a gap window, else the nearest companion."
 ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
 ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
 ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
@@ -2981,7 +2981,7 @@ ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,docum
 ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,documented,,"Script RESSURECT: full HP, idle state, new position."
 ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,documented,,"Client apply of an enemy state packet (position, dead state)."
 ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,documented,,Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
-ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,documented,,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
+ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,enemy_tick blow branch,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
 ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
 ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documented,,Idle state: anim 0 and cell sounds.
 ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,documented,,"Walk state: walker move, anim 1 or 9, facing from slide."

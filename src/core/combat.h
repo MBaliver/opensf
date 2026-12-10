@@ -273,6 +273,11 @@ int sf_combat_add_exp(const sf_combat_tables *t, int32_t *level, int32_t *exp, i
  * bonus_percent is the killer's equipment gold bonus (0 without any). */
 int sf_combat_gold_drop(sf_rng *r, const sf_enemy_stats *e, int bonus_percent);
 
+/* Whether a target in octant `octant` (0..7) is in the blow's sector of an attacker facing
+ * `facing`: `slack` 1 = the facing or one off it (an enemy against a player, 0x453d50), 0 = the
+ * facing exactly (against the companion, 0x453fa0). */
+int sf_blow_sector(int facing, int octant, int slack);
+
 /* The corpse of a dead enemy (state 11, 0x45bec0): its counter runs from 0, one a tick. The
  * death animation plays one frame per tick; after its last frame the body fades over 120 ticks;
  * the scenario is told of the death (ELIVn = 0, [ENEMYDEAD]) once the counter reaches
