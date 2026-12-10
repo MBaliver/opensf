@@ -275,6 +275,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
+            g_opt.belt_blink = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -1930,6 +1931,7 @@ title_session:
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
+                    if (row == OR_BELT_BLINK) g_opt.belt_blink = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -2994,6 +2996,7 @@ title_session:
             game_power_tick(&game, &au);
             game_portal_tick(&game, &au);
             inv.tick++;
+            belt_blink_tick(&inv);
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;

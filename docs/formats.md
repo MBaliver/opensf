@@ -1698,7 +1698,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   objects, shadow, darkness, range, the five ranks, save image, range box,
   then OpenSF's own switches: per-sound volume, a retired number (written 0,
   ignored when read), steady attack, double click, end credits, highlight
-  usable objects
+  usable objects, belt blink (18th number; 16-number and 17-number files still load)
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is never written.
 - OpenSF's own switches, which the original does not have, live on the ESC
@@ -2530,6 +2530,13 @@ drawn for them; the only sign is the Check Targets square around the cursor, whi
 `opensf-video.cfg`): the usable object under the cursor is drawn 18 % brighter and an unnamed one gets the
 blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
 for the original's look) stands by scenery object ID with the cursor on it.
+
+**Belt blink (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
+leaves the pocket, or the next of its kind refills it). The OpenSF option **Blink the Belt Item when Used** (on by
+default, 18th number of `opensf-video.cfg`'s second line) makes the pocket flash twice (4 ticks lit, 4 dark,
+4 lit, 4 dark; a white 45 % veil and a yellow frame) after a key 1..8 or a click on the bar uses it, also when
+the last item left the pocket empty. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0 and
+renders the lit frame.
 
 ## Parity pass: combat, companion and HUD (confirmed)
 
