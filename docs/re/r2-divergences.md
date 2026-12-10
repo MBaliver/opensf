@@ -9,6 +9,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 1. `[ENEMYDEAD]` and ELIV fire at the hit, not after the corpse (0x459690 / 0x45bec0)
 
+**DONE** (re-read: `0x4309a0` runs the status-block type 4 sentence, i.e. `[ENEMYDEAD]`; `ELIVn` flips in the same `0x430750(id, 0)` call, so ELIV stays 1 until then, not 0 as the entry said). `game_corpse_tick`, `sf_corpse_*`, test `--test-corpse`. The corpse fades (alpha), plays chart 8 when it has one, effect 21010 on the first tick. The loot, experience and the death cry stay at the hit (a tick early at most).
+
 * Original: the killing hit starts the death state (11). The corpse plays the
   death animation (anim 3), then fades over 120 ticks; **the scenario is told of
   the death only when the counter reaches `anim length + 119`** (`0x430750(id,
@@ -28,6 +30,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 2. The enemy blow needs the target in front of it (0x45a2f0, 0x453d50, 0x453fa0)
 
+**DONE** (`sf_enemy_blow_target`, `sf_blow_sector`, test `--test-sector`).
+
 * Original: at the strike frame the enemy searches the player with `0x453d50`:
   nearest player within `range[slot]` whose octant from the enemy is its facing
   or facing +-1 (mod 8); and the companion with `0x453fa0`: **exactly** the
@@ -43,6 +47,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   moved behind it misses completely. OpenSF is much more generous.
 
 ## 3. Enemies prefer players over the companion (0x4593f0, 0x459500)
+
+**DONE** (`enemy_tick` no longer swaps the target; the companion is only found by the blow search of item 2).
 
 * Original: every "who is my target" search (chooser distance conditions, the
   retreat/approach target, the spell target, the facing at the start of a
@@ -60,6 +66,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 4. Fixed-damage attacks (word 0x25 = 1) (0x412a40 via 0x459690)
 
+**CORRECTED 2026-12-10**: the enemy's own blow, missile and spell records set word `0x25` to 0 explicitly (`0x45a2f0`, `0x45ac90`), so no enemy attack is fixed. The creators that set it to 1 (found by scanning every attack-record builder): the player's hurt routine `0x443cb0` (the reflected hit, player side, not in this round); the companion's blow and dash (`0x45fff0`, `0x460420`) set it to 0. So nothing in this round's range is fixed damage: item 4 needs no code here. `0x417180` sets "word 0x25 = 1" on the *option creation* record (a different struct whose attack record sits at word 41 of it), not on an attack.
+
 * Original: an attack record whose word `0x25` is 1 deals its word 4 (attack
   power) as damage, with no rand, no defense, no elemental factor.
 * OpenSF: not modelled (also noted in formats.md); all hits go through the
@@ -68,6 +76,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   range; likely some scripted traps and special spells).
 
 ## 5. Wander rectangle is anchored where the wander begins (0x45c3c0)
+
+**DONE** (`enemy_t.wander_x/y`, set when a wander starts and the previous action was not a wander: `0x45c3c0` only re-anchors when `+0x1fc != 1`, so a wander that follows a wander, or a stagger, keeps its anchor).
 
 * Original: on entering action 1 the rect is words 2..5 of the stat block
   **plus the enemy's position at that moment**, a random point in it is picked at
@@ -83,6 +93,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 6. Approach and retreat jitter (params 7, 8 of `Control.aid`) (0x454310)
 
+**DONE** (`sf_walker_goal` in src/core/aid.c, test `--test-walker`). Detail found on re-reading: the roll also happens whenever the walker has reached its last goal, and the companion retreat mode (2) always returns "arrived" (never relevant: players come first).
+
 * Original: while approaching or retreating, every `param[7]` ticks the walker
   rolls `rand % 100 < param[8]` and then aims at a point rotated by a random
   angle in **-60..+60 degrees** from the straight line to the target; between
@@ -94,6 +106,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 7. Run animation of walking enemies (0x45b7c0)
 
+**DONE** (`E_ANIM_RUN` when the entry's `param[6]` is set; wander, approach and retreat all use it when their entry has it; the walk home keeps anim 1).
+
 * Original: the walk state draws anim 1, **or anim 9 (run) when the current
   `Control.aid` entry's `param[6]` is non-zero**. The frame step uses the walk
   speed index, the facing comes from the walker's slide direction.
@@ -101,6 +115,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * Impact: low to medium; visual only, affects enemies whose list uses param 6.
 
 ## 8. The landmine's arming window and trigger (0x45e1e0; creator 0x42bd40 is outside this round)
+
+**DONE / CHECKED against master `31a4c72`** (2026-12-10): the option tick tests `[+0x15c, +0x160]` against the age *before* the increment (`+0xc8`, first tick = age 0) and treats start -1 as "never". `0x42bd40` builds the child with start `0x2d` (45) and end -1 (open) for the local player's mine, and -1/-1 for a mine owned by another player (network only). That is what master does (`sf_mine_can_strike` = age >= 45 on the pre-increment age, blast one tick later, 300-tick life); now written as `sf_mine_window`. The entry text below describes the code before that fix.
 
 * Original: the option object tests touches only while its age is in
   `[+0x15c, +0x160]` (`+0x160 == -1` = open end). The mine is an ordinary
@@ -120,6 +136,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 9. The companion's blow: facing octant, sound, reach (0x45fff0)
 
+**DONE except the drawing of the miss effect** (`partner_blow_target`, `sf_blow_sector`, clip 0x2c on a hit only, the 0x13/0x17 removed; the miss does nothing visible yet: effect 20012 is `OPTION 11000011`, a static `Pattern.Njp` text with its own rising handler in `0x429ec0` case `0x4e2c`, not ported). Test: `--test-sector`.
+
 * Original: on cell 0x40 the target is `0x453fa0(2, +0xf4 = 159, 1)`: the
   nearest enemy within gap 159 **in exactly the companion's facing octant** and
   with bit 31 set; a miss plays the miss effect `0x417a60`; a hit plays clip
@@ -134,6 +152,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 10. Companion auto-engage filter (0x453e50 + 0x4541c0)
 
+**DONE** (`enemy_shown_or_mean`; the fallback of a missing net entry is the character record's initial SHOW/MEAN, and the original gives a missing entry -1, which passes).
+
 * Original: the nearest enemy within 1200 with HP > 0 that passes the SHOW /
   MEAN test: it is skipped only when both screen-object entries
   (`100000000 + id` and `300000000 + id`) exist and hold 0. (The helper returns
@@ -147,6 +167,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 11. Gold drop position and loot position (0x45a030, 0x45a000)
 
+**DONE** (`game_enemy_killed`: position `(x + box right, y + box bottom + 100)`; the bonus was a literal 0 in OpenSF and is now the worn items' option 26, as `0x44f8b0` sums it; the formula itself was right). Test `--test-loot`.
+
 * Original: gold appears at `(x + box_right, y + box_bottom + 100)` of the
   enemy; the table loot at the corpse position (`0x417550`); gold amount
   `(rand % (max - min + 1) + min) * (100 + gold bonus) / 100`, min 1, and
@@ -156,6 +178,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * Impact: low (placement of the coin).
 
 ## 12. Enemy ice/stone mark side effects and extra effects (0x459690)
+
+**PARTLY DONE**: the 20 % extra spark (`game_extra_spark`, word 0x48 per attack kind, test `--test-loot`) is in. **The 5x blood burst 20013 + sound 0x3d is not**: only attacks with word `0x27` != 0 trigger it, and the only builders that set it do so from `0x44f990`, the option 24/25 absorption roll of the player's weapon blows (`0x435e60`, `0x437fe0`, `0x438a90`, `0x439140`); no enemy, companion, mine or spell sets it. Absorption is not implemented in OpenSF (player/items round), so there is nothing to trigger it; when it is, call a blood burst from the hit (effect 20013 = `OPTION 11000012`, own handler `0x429ec0` case `0x4e2d`).
 
 * Original: on a staggering hit the attack's words add: five blood effects
   20013 around the body (word 0x27), 20 % extra spark 21011/21012 (word 0x48),

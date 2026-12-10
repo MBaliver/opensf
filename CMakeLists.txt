@@ -50,6 +50,9 @@ add_library(sfcore STATIC
   src/core/sfx.c
 )
 target_include_directories(sfcore PUBLIC src/core)
+if(UNIX)
+  target_link_libraries(sfcore PUBLIC m)
+endif()
 
 if(NINTENDO_3DS)
   # devkitPro: cmake -B build3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake

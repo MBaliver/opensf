@@ -1969,20 +1969,40 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
 static int partner_targetable(const sf_game *g);
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
+/* The goal of an approach or retreat: sf_walker_goal (src/core/aid.c), restarted by a new action. */
+static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int fresh, double tx,
+                            double ty, int32_t *gx, int32_t *gy) {
+    if (fresh) sf_walker_start(&e->walker, e->x, e->y);
+    sf_walker_goal(&e->walker, &g->crng, a->param[SF_AIP_JITTER_EVERY], a->param[SF_AIP_JITTER_CHANCE],
+                   e->x, e->y, tx, ty);
+    *gx = e->walker.gx;
+    *gy = e->walker.gy;
+}
+
+/* Who an enemy's melee blow reaches at the strike frame (0x45a2f0): the nearest player within
+ * `range` whose octant from the enemy is its facing or one off it (0x453d50), else the companion
+ * within `range` in exactly the facing octant (0x453fa0, not an INACTIVE one). The facing was set
+ * when the attack began and does not follow the target. Returns 1 player, 2 companion, 0 nobody. */
+int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py) {
+    int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+    if (gap <= range) {
+        if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
+    }
+    if (partner_targetable(g) && !g->partner.passive) {
+        int32_t pg = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
+        if (pg <= range &&
+            sf_blow_sector(e->dir, sf_world_dir8(g->partner.x - e->x, g->partner.y - e->y), 0))
+            return 2;
+    }
+    return 0;
+}
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
-    /* An enemy goes for whichever of the two is nearer, the player or the
-     * companion, unless the companion is INACTIVE (untargetable). */
-    int on_partner = 0;
-    if (g->partner.active && g->partner.hp > 0 && !g->partner.passive) {
-        double ax = (double)px - e->x, ay = (double)py - e->y;
-        double bx = (double)g->partner.x - e->x, by = (double)g->partner.y - e->y;
-        if (bx * bx + by * by < ax * ax + ay * ay) {
-            px = g->partner.x;
-            py = g->partner.y;
-            on_partner = 1;
-        }
-    }
+    /* Every "who is my target" search takes the nearest living player at any distance and looks
+     * at the companion only when no player qualifies (0x4593f0); the player of this single-player
+     * game is alive whenever the enemies think. The companion is hit only by the blow search
+     * below, when it stands in the exact facing octant and the player is not in the sector. */
     double dx = (double)px - e->x, dy = (double)py - e->y;
     double far = sqrt(dx * dx + dy * dy);
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
@@ -2039,16 +2059,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 e->missile_asset >= 0) {
                 game_enemy_throw(g, e, px, py); /* the blow is the throw */
                 sf_ai_attack_landed(&e->ai);
-            } else if (gap <= e->es.range[e->slot] && on_partner) {
-                game_enemy_hits_partner(g, e, e->slot, au);
-                sf_ai_attack_landed(&e->ai);
-            } else if (gap <= e->es.range[e->slot]) {
+            } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 1) {
                 g->enemy_landed = 0;
                 dmg = game_enemy_hits(g, e, e->slot);
                 if (au && g->enemy_landed) { /* clip 6 when the blow lands (0x45a2f0) */
                     audio_why(au, "enemy blow lands");
                     audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
                 }
+                sf_ai_attack_landed(&e->ai);
+            } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
+                game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
             }
         }
@@ -2063,6 +2083,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
         double home = sqrt(hx * hx + hy * hy);
         memset(&e->ai, 0, sizeof e->ai);
+        e->cur_action = 11; /* the walk-home action */
         if (home >= 1800.0) {
             e->x = e->home_x; e->y = e->home_y;
         } else if (home >= 300.0 &&
@@ -2092,6 +2113,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
+    int prev_action = e->cur_action;
+    if (a && fresh) e->cur_action = a->action;
 
     if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
         if (fresh) {
@@ -2121,23 +2144,33 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
     } else if (a && a->action == SF_AI_APPROACH) {
         if (fresh) e->moving = 1;
-        if (e->moving && gap > 0)
-            walking = enemy_step(g, e, px, py, speed);
+        if (e->moving && gap > 0) {
+            int32_t gx, gy;
+            enemy_walk_goal(g, e, a, fresh, px, py, &gx, &gy);
+            walking = enemy_step(g, e, gx, gy, speed);
+        }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
         if (fresh) e->moving = 1;
-        if (e->moving && far > 1.0)
-            walking = enemy_step(g, e, e->x - dx / far * 1000.0, e->y - dy / far * 1000.0, speed);
+        if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
+            int32_t gx, gy;
+            enemy_walk_goal(g, e, a, fresh, px - dx / far * 10001.0, py - dy / far * 10001.0, &gx, &gy);
+            walking = enemy_step(g, e, gx, gy, speed);
+        }
         e->moving = walking;
     } else if (a && a->action == SF_AI_WANDER) {
         int pace = a->param[SF_AIP_WALK] + a->param[SF_AIP_PAUSE];
         int t = e->ai.ticks - 1;
         int phase = pace > 0 ? t % pace : t;
+        if (fresh && prev_action != SF_AI_WANDER) { /* the rect is anchored where the wander begins */
+            e->wander_x = e->x;
+            e->wander_y = e->y;
+        }
         if (phase == 0) {
             const int32_t *r = e->es.roam;
             int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
-            e->goal_x = e->home_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
-            e->goal_y = e->home_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
+            e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
+            e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
             e->has_goal = 1;
         }
         if (e->has_goal && (pace <= 0 || phase < a->param[SF_AIP_WALK])) {
@@ -2148,7 +2181,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 
     float c0 = e->anim_t;
     if (walking) {
-        enemy_anim(e, ST_MOVE, E_ANIM_WALK);
+        /* the walk state draws the run animation when the entry's param 6 is set (0x45b7c0) */
+        enemy_anim(e, ST_MOVE, a && a->param[SF_AIP_RUN] && caf->nanims > E_ANIM_RUN ? E_ANIM_RUN : E_ANIM_WALK);
         if (e->anim_t == 0.0f) c0 = 0.0f;
         e->anim_t += walk / 1000.0f;
     } else {
@@ -2161,6 +2195,14 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 }
 
 static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y);
+
+/* Option 26 ("Amount of Gold") summed over the worn items (0x44f8b0). */
+static int game_gold_bonus(const sf_game *g) {
+    int sum = 0;
+    for (int k = 0; k < SF_PSTAT_NEQUIP; k++)
+        if (g->inv->eq[k]) sum += g->inv->eq_st[k].attr[26];
+    return sum;
+}
 
 /* Spoils of a kill: experience by the share of damage dealt, the enemy's
  * drop table and its gold. */
@@ -2187,10 +2229,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
     if (e->es.drop_table > 0) game_drop_table(g, e->es.drop_table, e->x, e->y);
-    int gold = sf_combat_gold_drop(&g->crng, &e->es, 0);
+    /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
+     * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
+    int gold = sf_combat_gold_drop(&g->crng, &e->es, game_gold_bonus(g));
     if (gold > 0 && g->items->has_ibn) {
         int slot = world_spawn_drop(g->w, g->items, sf_ibn_find(&g->items->ibn, SF_ITEM_MISC, 0),
-                                    e->x + 60, e->y + 60);
+                                    e->x + e->rect[2], e->y + e->rect[3] + 100);
         if (slot >= 0) g->w->drops[slot].amount = gold;
     }
 }
@@ -2208,6 +2252,41 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
     g->enemy_dead[e->mct_idx] = (uint8_t)dead;
     if (dead && g->has_vm)
         sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
+}
+
+/* The kill itself: the loot and the experience come with the hit, the scenario is told when the
+ * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
+ * one of the fallback stray enemies is told at once. */
+void game_enemy_dies(sf_game *g, enemy_t *e) {
+    game_enemy_killed(g, e);
+    e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    e->fade = 0;
+    if (e->death_t < 0) game_enemy_state(g, e, 1);
+}
+
+/* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
+ * next 120, and at anim length + 119 the scenario is told of the death. */
+int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
+    if (e->death_t < 0) return 0;
+    if (e->death_t == 0) {
+        e->state = ST_DEAD;
+        e->anim = E_ANIM_DIE;
+        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&g->crng) % 8u));
+    }
+    /* A chart 8 of the death animation, when there is one, is what plays. */
+    if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)
+        e->dir = 8;
+    int len = caf_len(caf, E_ANIM_DIE, e->dir);
+    e->anim_t = (float)sf_corpse_frame(e->death_t, len);
+    e->fade = sf_corpse_opacity(e->death_t, len);
+    if (sf_corpse_over(e->death_t, len)) {
+        e->death_t = -1;
+        e->dir = 0;
+        game_enemy_state(g, e, 1);
+        return 1;
+    }
+    e->death_t++;
+    return 0;
 }
 
 /* ---- strikes and missiles ---- */
@@ -2244,8 +2323,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
             audio_why(g->au, "enemy death cry");
             if (clip >= 0) audio_play_sfx_at(g->au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
         }
-        game_enemy_killed(g, e);
-        game_enemy_state(g, e, 1);
+        game_enemy_dies(g, e);
         return 1;
     }
     if (st.staggered) {
@@ -2285,6 +2363,15 @@ static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon
     if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
 }
 
+/* A blow whose attack has word 0x48 set (the player's weapon blows and bolts, the companion's blow
+ * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
+ * (0x5213 + rand % 2), on the body (0x459690). */
+void game_extra_spark(sf_game *g, enemy_t *e) {
+    if (!e->has_es || (int)(sf_rng_next(&g->crng) % 100u) >= 20) return;
+    int32_t id = 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u);
+    game_body_fx(g, id, -1, 2 + (int)(e - g->w->enemies), e->x, e->y);
+}
+
 /* The slot of the live enemy whose Scenario.Mct id is `id`, -1 if none (dead, or not placed). */
 int world_enemy_slot(const sf_world *w, int32_t id) {
     if (!w->has_mct) return -1;
@@ -2318,7 +2405,9 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     }
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
-    return game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    if (dmg > 0 && !died) game_extra_spark(g, e);
+    return died;
 }
 
 int game_has_bowgun(const sf_game *g) {
@@ -2938,6 +3027,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                     player_blow_stagger(g, &a);
                     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
                                                   &a, game_elem_vs(g, e, 0));
+                    if (dmg > 0 && !died) game_extra_spark(g, e);
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
                                               g->px, g->py, e->x, e->y, 0);
@@ -3082,7 +3172,8 @@ static int32_t effect_folder(int32_t id) {
         { 21023, 11000090 }, { 21024, 11000200 }, { 21025, 11000100 },
         { 21007, 11000020 }, { 21008, 11000021 }, { 21009, 11000022 }, /* bolt sparks */
         { 22000, 12000000 }, /* a weapon's hit effect (Item.Ibn tail[13]) */
-        { 21010, 11000023 }, /* the player falls */
+        { 21010, 11000023 }, /* the player falls; also the corpse of an enemy */
+        { 21011, 11000024 }, { 21012, 11000025 }, /* the extra spark of a blow (word 0x48) */
         { 21020, 11000060 }, /* revived by the special item */
     };
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
@@ -3249,6 +3340,22 @@ static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
+/* The scenario's SHOW (index 0) or MEAN (index 1) flag of an enemy as 0x4541c0 reads it: its
+ * entry's value, -1 when there is none (and callers test != 0, so none passes). */
+static int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
+    if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return -1;
+    const sf_mct_char *c = &g->w->mct.enemies[e->mct_idx];
+    int32_t ch = 14000000 + c->id;
+    if (index == 0) return sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
+    return sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
+}
+
+/* The companion's auto-engage filter (0x453e50 with filter 1): an enemy is skipped only when its
+ * SHOW and its MEAN entries both exist and hold 0. */
+static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e) {
+    return enemy_flag(g, e, 0) != 0 || enemy_flag(g, e, 1) != 0;
+}
+
 static int pt_host_find_nearest_enemy(void *user, int32_t cx, int32_t cy, int32_t max_gap) {
     const sf_game *g = (const sf_game *)user;
     if (!g || !g->w) return -1;
@@ -3256,7 +3363,7 @@ static int pt_host_find_nearest_enemy(void *user, int32_t cx, int32_t cy, int32_
     int32_t best_gap = max_gap + 1;
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0 || !enemy_shown_or_mean(g, e)) continue;
         int32_t gap = sf_ai_gap(cx, cy, SF_PT_RECT, e->x, e->y, e->rect);
         if (gap <= max_gap && gap < best_gap) {
             best_gap = gap;
@@ -3281,8 +3388,35 @@ static int pt_host_get_drop(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
+/* The enemy the companion's blow reaches at its strike cell (0x453fa0 with kind 2): the nearest
+ * within SF_PT_ATK_REACH whose octant from the companion is exactly its facing, alive, passing
+ * the SHOW/MEAN filter, and targetable (bit 31: MEAN not 0 and its ELIV entry not 0). */
+int partner_blow_target(const sf_game *g) {
+    const partner_t *pt = &g->partner;
+    int best = -1;
+    int32_t best_gap = 0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        if (!enemy_shown_or_mean(g, e) || enemy_flag(g, e, 1) == 0) continue;
+        if (e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx])
+            continue;
+        int32_t gap = sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, e->x, e->y, e->rect);
+        if (gap > SF_PT_ATK_REACH ||
+            !sf_blow_sector(pt->ai.facing, sf_world_dir8(e->x - pt->ai.x, e->y - pt->ai.y), 0))
+            continue;
+        if (best < 0 || gap < best_gap) {
+            best = i;
+            best_gap = gap;
+        }
+    }
+    return best;
+}
+
+/* `blow`: the companion's own melee blow (0x45fff0): a hit plays clip 0x2c at the companion, a
+ * miss shows the miss effect on the enemy; the leap and the dash play their own sounds. */
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
-                                 int *kills, sf_audio *au) {
+                                 int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
     if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
     int dmg = !e->has_es ? pt->st.attack
@@ -3293,7 +3427,8 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
-    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, 0.6f, g->px, g->py, e->x, e->y, 0);
+    if (spark && !died) game_extra_spark(g, e);
+    if (blow && au) audio_play_sfx_at(au, 0x2c, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (died && kills) (*kills)++;
 }
 
@@ -3629,24 +3764,16 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             audio_play_sfx(au, 0x37, 0.7f);
     }
     if (out.melee_hit) {
-        int hit_idx = -1;
-        if (pt->ai.target >= 0 && pt->ai.target < MAX_ENEMIES) {
-            const enemy_t *cand = &g->w->enemies[pt->ai.target];
-            if (cand->active && cand->state != ST_DEAD &&
-                sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, cand->x, cand->y, cand->rect) <= SF_PT_ATK_REACH)
-                hit_idx = pt->ai.target;
-        }
-        if (hit_idx < 0)
-            hit_idx = pt_host_find_nearest_enemy(g, pt->ai.x, pt->ai.y, SF_PT_ATK_REACH);
+        int hit_idx = partner_blow_target(g);
         if (hit_idx >= 0)
-            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au);
+            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1, 1);
     }
     if (out.leap_aoe) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 0);
         }
         /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
          * the player would (0x4604xx: the check of its [CHECK] block). */
@@ -3666,7 +3793,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 1);
                 hit_any = 1;
             }
         }

@@ -6,7 +6,9 @@ int sf_mine_pattern(int age) { return age >= SF_MINE_ARM_AGE; }
 
 int sf_mine_beeps(int age) { return age >= SF_MINE_ARM_AGE && age % SF_MINE_BEEP_EVERY == 0; }
 
-int sf_mine_can_strike(int age) { return age >= SF_MINE_STRIKE_AGE; }
+int sf_mine_window(int age, int start, int end) { return start != -1 && start <= age && (end == -1 || age <= end); }
+
+int sf_mine_can_strike(int age) { return sf_mine_window(age, SF_MINE_STRIKE_AGE, -1); }
 
 void sf_mine_tail_init(sf_mine_tail *t, int32_t x, int32_t y) {
     t->x = x;

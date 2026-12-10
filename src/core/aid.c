@@ -1,5 +1,6 @@
 #include "aid.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -238,4 +239,30 @@ void sf_ai_stagger_end(sf_ai *ai)
 {
     ai->event = SF_AI_EV_STAGGER_END;
     ai->act = NULL;
+}
+
+void sf_walker_start(sf_walker *w, int32_t x, int32_t y)
+{
+    w->tick = 0;
+    w->gx = x;
+    w->gy = y;
+}
+
+void sf_walker_goal(sf_walker *w, sf_rng *rng, int every, int chance_percent, int32_t x,
+                    int32_t y, double tx, double ty)
+{
+    if (every == 0) every = 1;
+    if (w->tick % every != 0 && !(w->gx == x && w->gy == y)) {
+        /* keeps walking to its last goal */
+    } else if ((int)(sf_rng_next(rng) % 100u) < chance_percent) {
+        double ang = atan2(ty - y, tx - x);
+        double d = hypot(tx - x, ty - y);
+        double th = (double)((int)(sf_rng_next(rng) % 2001u) - 1000) * 0.0010472;
+        w->gx = (int32_t)(d * cos(ang + th)) + x;
+        w->gy = (int32_t)(d * sin(ang + th)) + y;
+    } else {
+        w->gx = (int32_t)tx;
+        w->gy = (int32_t)ty;
+    }
+    w->tick++;
 }

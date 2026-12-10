@@ -926,8 +926,18 @@ Rules:
   values; combat uses them plus the equipment.
 * Death: the drop table at the enemy's position, then gold
   `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
-  chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
+  chance (✔ `0x45a030`, 2026-12-10: the bonus is the killer's option 26 ("Amount of Gold") summed over the worn items; the coin lies at `(x + box right, y + box bottom + 100)` of the corpse; `--crop X --test-loot` checks both). `[ENEMYDEAD]` fires, and `ELIVn` turns 0, when the corpse's counter reaches
+  `anim length + 119` (✔ `0x45bec0`, re-read 2026-12-10): the death animation (anim 3, chart 8 when it has one) plays one frame per
+  33 ms tick, the body fades over the last 120 ticks, then `0x430750(id, 0)` and `0x4309a0(-1, id)`. Effect 21010 on the first tick.
+  `--crop X --test-corpse` checks the count headless.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+* Targets and the blow (✔ 2026-12-10, `0x4593f0`, `0x459500`, `0x45a2f0`, `0x453d50`, `0x453fa0`): every
+  "who is my target" search (the chooser's distance conditions, approach, retreat, spells, the facing at
+  the start of a blow) takes the nearest living **player** at any distance; the companion only when no
+  player qualifies. The blow itself is found at the strike frame: the player within `range[slot]` whose
+  octant from the enemy is its facing or one off (±1 mod 8); else the companion within range in
+  **exactly** the facing octant (not an INACTIVE one). The facing is fixed when the attack starts. No
+  sector, no hit. `--crop X --test-sector` prints the sectors.
   **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
   list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
   entry of the list exists from the moment the scenario loads, at its `x, y`
@@ -989,7 +999,14 @@ list * nlists
 
 `cond` = use hit points?, minimum %, maximum %, use distance?, minimum,
 maximum (-1 = open). `param` = priority, ticks, weight, speed, walk ticks,
-pause ticks, 3 unknown.
+pause ticks, then (✔ `0x45b7c0`, `0x454310`, 2026-12-10) `param[6]` non-zero = the walk
+state draws the run animation 9 instead of 1, `param[7]` = approach/retreat jitter interval in ticks (0 = 1),
+`param[8]` = its chance in percent. Every `param[7]` ticks (or when the last goal is reached) the walker rolls
+`rand % 100 < param[8]` and aims at the target turned by `(rand % 2001 - 1000) * 0.0010472` rad (-60..+60
+degrees) about itself, keeping the distance; between rolls it keeps its goal. A retreat aims at the point
+10001 away from the target. A wander picks its random point in the stat block's rect plus the position where the
+wander action **began** (the enemy's position then, re-anchored whenever the previous action was not a wander;
+not the spawn point). `--crop X --test-walker` checks the jitter numbers.
 
 Each tick (33 ms) the enemy picks, from the list of its current event, an
 entry whose conditions hold: only the highest priority competes (entries of
@@ -1380,6 +1397,8 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
 **Remaining guesses / differences in OpenSF:**
 - `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
 - Destructible scenery (the "Enemy Hole", `+0xec`) and levers (`+0xe8`) are modelled; see "Destructible scenery and levers" below. (`+0xe8` is not a "breakable" flag: it marks levers.)
+- **The companion's own blow (✔ 2026-12-10, `0x45fff0`, `0x453fa0`, `0x4541c0`):** at the strike cell (0x40) it takes the nearest enemy within gap 159 whose octant from it is **exactly its facing**, alive, whose SHOW (`100000000 + id`) and MEAN (`300000000 + id`) entries are not both 0 (a missing entry counts as non-zero), and targetable (bit 31 of `+8`: MEAN not 0 and its ELIV entry not 0). A cell with 0x400 plays clip 0x5f. A hit plays clip **0x2c** (nothing else: the 0x13/0x17 of the player's blow are not the companion's); a miss shows the miss effect 20012 (`OPTION 11000011`, a rising text; **not drawn yet**) and plays nothing. The companion's auto-engage (`0x453e50`) uses the same SHOW/MEAN filter. `--crop X --test-sector` checks the sector.
+- **Extra spark (✔ 2026-12-10, `0x459690`):** a hit on an enemy with a character, from an attack whose word `0x48` is set (the player's weapon blows, bolts, Hunter shot and unarmed blow, Earth Spears, Sonic Blade, an enemy's melee blow, the companion's blow and dash; not the other spells, the leap or the explosion), adds 20 % of the time an effect `0x5213 + rand % 2` (21011 / 21012, `OPTION 11000024` / `11000025`) on the body. The five blood effects 20013 (`OPTION 11000012`, own handler in `0x429ec0`) and sound 0x3d need the attack's word `0x27`, which only the player's weapon blows set, from the option 24/25 "absorption" roll (`0x44f990`); the absorption itself is not in OpenSF, so the blood is not drawn either.
 - Not done for the companion: the miss effect `20012`, the 20 % extra spark of word `0x48`, the second body effect (word `0x4a`) of enemy missiles, the stone mark's frozen frame and grey draw (a Medusa hit staggers and pushes it like any other), a stagger that interrupts the dash (OpenSF ignores it in state 9; the engine lets it through), the push delay of word `0x4c` (always 0 in the data), and the engine's `+0x228` flag set after a hit (unknown use). The partner's 'hit' sound is OpenSF's usual `0x15` (melee), or the object's own (`+0x1dc`).
 - Found while reading and fixed for the player too: enemy missiles use the physical evasion (not the magic one), and a trap's 9999 hit rate rolls (98 %) instead of never missing. Not touched: for a trap or any attack of element −1, the original's player formula (`0x412a40`, attacker 2 on target 0) indexes the elemental-resistance table with the player's magic defense (`param_2[element + 5]` with element −1); OpenSF keeps the plain defense (guess).
 

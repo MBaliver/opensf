@@ -131,14 +131,14 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
                               const int16_t tint[3], const int16_t (*layer_tint)[3],
                               int nlayer_tint) {
     sf_draw_caf_frame_fx(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, layer_mask,
-                         shadow_pass, tint, layer_tint, nlayer_tint, 0);
+                         shadow_pass, tint, layer_tint, nlayer_tint, 0, 1000);
 }
 
 void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                           const sf_upd *shadow, int anim, int dir, int frame,
                           int ax, int ay, uint32_t layer_mask, int shadow_pass,
                           const int16_t tint[3], const int16_t (*layer_tint)[3],
-                          int nlayer_tint, int flags) {
+                          int nlayer_tint, int flags, int alpha) {
     int grey = flags & SF_DRAW_GREY ? MODE_GREY : 0;
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
@@ -154,7 +154,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
         for (int i = 0; i < n; i++) {
             const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
             if (!(c->status & SF_CELL_SHADOW)) continue;
-            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, c->trans);
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, c->trans * alpha / 1000);
         }
     }
     if (shadow_pass == 1 || !sprites) return;
@@ -184,7 +184,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
                 mixed[k] = (int16_t)((int32_t)layer_tint[spr[i]][k] * (tint ? tint[k] : 1000) / 1000);
             t = mixed;
         }
-        draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans, t,
+        draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans * alpha / 1000, t,
                           (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey);
     }
 }
@@ -483,7 +483,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                                          py - sf_obl_height_offset((int16_t)a->height) - cam_y,
                                          a->layer_mask, 0, a->tint,
                                          a->layer_tint, a->nlayer_tint,
-                                         a->grey ? SF_DRAW_GREY : 0);
+                                         a->grey ? SF_DRAW_GREY : 0, a->alpha > 0 ? a->alpha : 1000);
                 } else if (a->add) {
                     sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
                                         py - sf_obl_height_offset((int16_t)a->height) - cam_y,

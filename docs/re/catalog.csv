@@ -2627,7 +2627,7 @@ ShadowFlare.exe,0042b1c0,FUN_0042b1c0,192,896,1,12,4,,,documented,,
 ShadowFlare.exe,0042b540,FUN_0042b540,139,800,1,11,4,,,documented,,
 ShadowFlare.exe,0042b860,FUN_0042b860,105,384,1,8,4,,,unread,,
 ShadowFlare.exe,0042b9e0,FUN_0042b9e0,182,864,1,6,4,,,unread,,
-ShadowFlare.exe,0042bd40,FUN_0042bd40,455,3680,1,14,4,,,documented,,
+ShadowFlare.exe,0042bd40,FUN_0042bd40,455,3680,1,14,4,,,implemented,game_lay_mine + sf_mine_window (mine.c),
 ShadowFlare.exe,0042cba0,FUN_0042cba0,118,464,1,7,4,,,unread,,
 ShadowFlare.exe,0042cd70,FUN_0042cd70,275,1552,1,13,4,,,documented,,
 ShadowFlare.exe,0042d380,FUN_0042d380,181,864,1,8,4,,,documented,,
@@ -2665,7 +2665,7 @@ ShadowFlare.exe,004308a0,FUN_004308a0,8,16,14,0,2,script,get_dword_0x20,document
 ShadowFlare.exe,004308b0,FUN_004308b0,8,16,9,0,2,script,get_dword_0x24,documented,,"Returns the dword at +0x24; on an item it is the height in cells, on the runner the talk window kind."
 ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
 ShadowFlare.exe,00430940,FUN_00430940,25,96,1,2,4,script,script_run_talkend,documented,src/core/scr.c sf_scr_talk_end,"Stores the talk result into the TALK result operand, then runs [TALKEND c]."
-ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,documented,,Runs the [ENEMYDEAD c] block (status type 4).
+ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,verified,game_corpse_tick,Runs the [ENEMYDEAD c] block (status type 4).
 ShadowFlare.exe,004309f0,FUN_004309f0,25,80,2,1,4,script,script_run_routin,documented,,Runs the [ROUTIN n] block (status type 6).
 ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,documented,,Network only (mode 2): stores a received net flag and runs [RECVNETFLAG f].
 ShadowFlare.exe,00430ab0,FUN_00430ab0,31,128,9,1,3,script,script_run_sentence,documented,src/core/scr.c sf_scr_run,Runs the commands of one sentence in order; stops at the first command that returns 0.
@@ -2816,7 +2816,7 @@ ShadowFlare.exe,0044f2f0,FUN_0044f2f0,140,800,1,6,3,items,player_regen_tick,docu
 ShadowFlare.exe,0044f610,FUN_0044f610,54,224,4,5,3,items,spell_mp_cost,documented,src/core/pstat.c sf_pstat_mp_cost,"MP cost of a cast: base minus the sum of option 19 of worn items, at least 1."
 ShadowFlare.exe,0044f6f0,FUN_0044f6f0,37,176,7,1,4,spells,spell_use_counter,documented,src/core/pstat.c sf_pstat_spell_use,Counts a cast; when the counter reaches table 27 the spell level rises.
 ShadowFlare.exe,0044f7a0,FUN_0044f7a0,55,272,1,5,-1,items,equip_proc_roll_a,documented,,Rolls the chance (option 20) of the worn items; returns the sum of option 21 when it fires.
-ShadowFlare.exe,0044f8b0,FUN_0044f8b0,52,224,1,5,-1,items,equip_sum_opt26,documented,,Sum of option 26 over the worn items.
+ShadowFlare.exe,0044f8b0,FUN_0044f8b0,52,224,1,5,-1,items,equip_sum_opt26,implemented,game_gold_bonus,Sum of option 26 over the worn items.
 ShadowFlare.exe,0044f990,FUN_0044f990,55,272,8,5,5,items,equip_proc_roll_b,documented,,Rolls the chance (option 24) of the worn items; returns the sum of option 25 when it fires.
 ShadowFlare.exe,0044faa0,FUN_0044faa0,42,256,1,4,3,items,equip_worn_down,documented,,True when a worn weapon or armor is at or below percent of its maximum durability.
 ShadowFlare.exe,0044fba0,FUN_0044fba0,47,256,1,1,4,items,affinity_from_alignment,documented,src/core/pstat.c sf_pstat_affinity,"Per element, (20000 - distance of the alignment point to its pole) / 2000, optionally + 10."
@@ -2885,14 +2885,14 @@ ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,world,object_gap_to_object,do
 ShadowFlare.exe,00453aa0,FUN_00453aa0,95,448,4,4,3,world,object_init,documented,,"Base object init: class by id range, creates the screen object and the per-cell tint buffers."
 ShadowFlare.exe,00453c60,FUN_00453c60,12,64,10,2,-1,world,object_play_sound,documented,,Plays a sound clip at the object's position.
 ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,world,object_nearest_player,documented,,Nearest living player within a gap.
-ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,documented,,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
-ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_class,documented,,"Nearest object of a class (enemy/companion) with HP, SHOW/MEAN and INACTIVE filters."
-ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,documented,,"Same, but the target must be in the exact facing octant with bit 31 set."
+ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,verified,sf_enemy_blow_target + sf_blow_sector,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
+ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_class,implemented,"enemy_shown_or_mean, pt_host_find_nearest_enemy","Nearest object of a class (enemy/companion) with HP, SHOW/MEAN and INACTIVE filters."
+ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,verified,"partner_blow_target, sf_blow_sector","Same, but the target must be in the exact facing octant with bit 31 set."
 ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,documented,,Replaces the object's name string.
-ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,documented,,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
+ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,implemented,enemy_flag,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
 ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,documented,,"Initialises the goal controller (mode, speed, range, rect, jitter)."
 ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,ai,walker_reset,documented,,Resets the walker's mode field and position.
-ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,documented,,"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
+ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,verified,sf_walker_goal (modes 4 and 5),"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
 ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,documented,,Wall-checked step toward the goal with 4-axis wall following.
 ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,documented,,Frees the character list.
 ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,,,documented,,
@@ -2972,24 +2972,24 @@ ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,rea
 ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
 ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
 ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
-ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,documented,,"Nearest living player at any distance, else the nearest companion."
-ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,documented,,"Nearest player in a gap window, else the nearest companion."
-ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
+ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
+ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,implemented,enemy_tick (player only: single player),"Nearest player in a gap window, else the nearest companion."
+ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,game_strike_dmg_ex + game_extra_spark (blood burst not: needs absorption),"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
 ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
 ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
-ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,documented,,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
+ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,verified,game_enemy_killed + game_gold_bonus,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
 ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,documented,,"Script RESSURECT: full HP, idle state, new position."
 ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,documented,,"Client apply of an enemy state packet (position, dead state)."
 ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,documented,,Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
-ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,documented,,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
+ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,enemy_tick blow branch,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
 ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
 ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documented,,Idle state: anim 0 and cell sounds.
-ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,documented,,"Walk state: walker move, anim 1 or 9, facing from slide."
+ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,implemented,enemy_tick (E_ANIM_RUN),"Walk state: walker move, anim 1 or 9, facing from slide."
 ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,documented,,State 9: does nothing.
 ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,documented,,"Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
-ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,documented,,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
+ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,verified,game_corpse_tick + sf_corpse_*,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
 ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
-ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,documented,,Action 1: wander in a rect anchored at the current position; events 12/1.
+ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,implemented,enemy_tick wander branch (wander_x/y anchor),Action 1: wander in a rect anchored at the current position; events 12/1.
 ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,documented,,Actions 2..4: request melee state for slot.
 ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,ai,ai_action_spell,documented,,Actions 5..7: request spell state for slot.
 ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,documented,,Action 8: only resets the timer.
@@ -3016,7 +3016,7 @@ ShadowFlare.exe,0045e100,FUN_0045e100,10,32,1,0,3,world,option_init_pos,document
 ShadowFlare.exe,0045e120,FUN_0045e120,23,80,1,1,5,world,option_ctor,documented,,Option object constructor (touched-id list cleared).
 ShadowFlare.exe,0045e170,FUN_0045e170,12,32,0,2,-1,world,option_deleting_dtor,documented,,Option object deleting destructor.
 ShadowFlare.exe,0045e190,FUN_0045e190,10,80,1,1,-1,world,option_dtor,documented,,Option object destructor.
-ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,,"Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
+ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,game_missiles_tick (window: sf_mine_window),"Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
 ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,documented,,Companion constructor.
 ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,read,,Companion deleting destructor.
 ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,read,,Companion destructor.
@@ -3025,7 +3025,7 @@ ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,partner,companion_hp_bar,doc
 ShadowFlare.exe,0045f670,FUN_0045f670,118,752,0,12,-1,partner,companion_tick,documented,,"Companion per-tick driver: regen, KO/respawn, orders, state function."
 ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_dispatch,documented,,Runs the companion state function (1..10).
 ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,partner,companion_flags_update,documented,,Sets the companion's targetable bit and copies the cell tints.
-ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,partner,companion_state_attack,documented,,"Companion blow: anim 5, clip 0x5f, strike on cell 0x40 in the facing octant, clip 0x2c."
+ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,partner,companion_state_attack,implemented,partner_blow_target + partner_strike_enemy (blow=1); miss effect not drawn,"Companion blow: anim 5, clip 0x5f, strike on cell 0x40 in the facing octant, clip 0x2c."
 ShadowFlare.exe,00460420,FUN_00460420,280,1504,1,15,-1,partner,companion_state_leap,documented,,"Leap: windup anim 6, teleport, anim 7 strike in a +-half box, levers and enemies."
 ShadowFlare.exe,00460a00,FUN_00460a00,301,1712,1,18,-1,partner,companion_state_dash,documented,,"Dash state (numbers in formats.md: 29 ticks, charge 30+8*(t-10))."
 ShadowFlare.exe,004610b0,FUN_004610b0,92,384,1,3,-1,partner,companion_state_respawn,documented,,"Respawn state: anim 7 chart 8 at the owner, then idle."

@@ -92,6 +92,7 @@ enum {
     E_ANIM_HIT  = 2,
     E_ANIM_DIE  = 3,
     E_ANIM_ATK  = 4,
+    E_ANIM_RUN  = 9,
 };
 
 /* World units within which the player can talk to an NPC. */
@@ -146,6 +147,12 @@ typedef struct {
      * from the attacker (unit vector) and the ticks the push still waits. */
     int hit_t, hit_time, hit_push, hit_delay;
     double hit_ux, hit_uy;
+    int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
+                          * another action is anchored where the enemy stands (0x45c3c0) */
+    int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
+    sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
+    int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
+    int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
 } enemy_t;
 
@@ -873,6 +880,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
+/* A kill: state, spoils, and the corpse's clock (or the scenario told at once). */
+void game_enemy_dies(sf_game *g, enemy_t *e);
+/* The enemy the companion's melee blow reaches now (0x453fa0 kind 2), -1 = none. */
+int partner_blow_target(const sf_game *g);
+/* The extra spark of a blow (attack word 0x48): 20 % of the time (0x459690). */
+void game_extra_spark(sf_game *g, enemy_t *e);
+/* 1 player, 2 companion, 0 nobody: who an enemy's melee blow reaches now (0x45a2f0). */
+int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py);
+/* One engine tick of a corpse (state 11). Returns 1 once the scenario has been told. */
+int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf);
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
 int game_has_bowgun(const sf_game *g);
 int game_attack_chart(const sf_game *g, int step);
