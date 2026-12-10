@@ -148,6 +148,7 @@ typedef struct {
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
+enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
  * (MS_FX), which may hurt what stands within `half` of it once. */
@@ -171,7 +172,8 @@ typedef struct {
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
     int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
     int32_t box[4];
-    int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k] */
+    int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k],
+                          * FOLLOW_PARTNER = on the companion */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
     int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
     int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
@@ -184,6 +186,7 @@ typedef struct {
     int pierce;          /* each body once and fly on (table 21), else end on the first touch */
     uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
+    int struck_partner;  /* pierce: the companion already hit */
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
     int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
@@ -396,6 +399,9 @@ typedef struct {
     sf_econ_state held_st;
     sf_shop *held_shop;       /* lifted off this shop's shelf and not paid for yet */
     int store_wh;             /* the storage window shows the warehouse, not the tabs */
+    /* The amount box a right click on a gold pile opens (0x441ab0): where it
+     * sits, the typed text, the caret, and the pile (bag entry and its list). */
+    struct { int open, x, y, len, cur, idx, list; char text[8]; } gprompt;
     int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
     uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
     int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
@@ -564,6 +570,7 @@ typedef struct {
     int32_t mp_drain_acc; /* fractional MP regen/drain accumulator (-99..99 hundredths) */
     int drain_tick;
     int kill_by_partner;   /* the blow being settled is the companion's */
+    int partner_struck;    /* an enemy's shot or spell hurt the companion since this was last cleared */
     partner_t partner;
     /* SETTINGRAIN: a batch starts on the next tick, then falls off screen. */
     int rain_batch;
@@ -849,6 +856,8 @@ int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
+/* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */
+void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au);
 /* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */
 int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
 int game_cast_spend_mp(sf_game *g, int spell);
@@ -896,6 +905,10 @@ void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
 int item_move_sfx(const sf_item *it, int mode);
 void shop_return_held(sf_inv *inv);
 int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);
+/* The gold amount box: open it on bag entry i, feed it text and keys, draw it. */
+int gold_prompt_open(sf_inv *inv, int i, int mx, int my);
+void gold_prompt_text(sf_inv *inv, const char *txt);
+void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key);
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);

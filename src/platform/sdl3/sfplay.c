@@ -228,7 +228,8 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1;
+    int test_flow = 0, test_slot = -1, test_pt_trials = 0;
+    const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -392,6 +393,10 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
+        } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
+            /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
+            test_pt_hit = argv[++i];
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -1173,6 +1178,10 @@ title_session:
                         (int)(sf_missile_y(&b->m) - py), b->m.dir);
         }
     }
+    if (crop_mode && test_pt_hit) {
+        game_player_stats(&game, NULL);
+        game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
+    }
     if (crop_mode && crop_cast >= -1) {
         game_player_stats(&game, NULL);
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
@@ -1281,7 +1290,8 @@ title_session:
      * g<id> hands over special item id (SETITEMDIRECT), d<id> takes that
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
-     * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK. */
+     * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
+     * gold pile n (the amount box), z<amount> types into the box, j0 / j1 Enter / Esc. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1296,6 +1306,19 @@ title_session:
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
             if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+        }
+        else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
+        else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */
+            char t[16];
+            inv.gprompt.len = inv.gprompt.cur = 0;
+            inv.gprompt.text[0] = '\0';
+            snprintf(t, sizeof t, "%d", n);
+            gold_prompt_text(&inv, t);
+            ok = 1;
+        } else if (*c == 'j' && inv.gprompt.open) { /* j0: Enter, j1: Esc */
+            gold_prompt_key(&inv, &au_off, n ? SDLK_ESCAPE : SDLK_RETURN);
+            ok = inv.held != NULL;
+            fprintf(stderr, "hand: %s %d\n", inv.held ? "gold" : "empty", inv.held ? (int)inv.held_st.amount : 0);
         }
         else if (*c == 'g') {
             int32_t a[2] = { n >= 30000000 && n < 31000000 ? SF_ITEM_CONSUMABLE : SF_ITEM_MISC, n };
@@ -1723,6 +1746,10 @@ title_session:
 
         int cam_x = sf_cam_ix(&cam), cam_y = sf_cam_iy(&cam);
 
+        if (win && SDL_TextInputActive(win) != (inv.gprompt.open != 0)) {
+            if (inv.gprompt.open) SDL_StartTextInput(win);
+            else SDL_StopTextInput(win);
+        }
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
@@ -1747,6 +1774,11 @@ title_session:
                  ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
                 want_shot = 1; /* in any state */
             if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
+            if (inv.gprompt.open) { /* the gold amount box takes the keys; clicks do nothing */
+                if (ev.type == SDL_EVENT_KEY_DOWN) gold_prompt_key(&inv, &au, ev.key.key);
+                else if (ev.type == SDL_EVENT_TEXT_INPUT) gold_prompt_text(&inv, ev.text.text);
+                continue;
+            }
             if (game.vis_len >= 0) { /* a full-screen picture takes every input */
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat))

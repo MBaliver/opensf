@@ -1589,6 +1589,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             int gx = (mx - WIN_X - GRID_X) / CELL, gy = (my - GRID_Y) / CELL;
             if (button == SDL_BUTTON_RIGHT && !inv->held) {
                 int n = pack_item_at(inv, gx, gy);
+                if (n >= 0 && gold_prompt_open(inv, n, mx, my)) return 1;
                 if (n >= 0) return inv_use(inv, au, php, pmax_hp, n);
                 return 1;
             }
@@ -1738,10 +1739,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
                 } else {
                     int bx, by;
                     if (inv->bag[n]->cat == SF_ITEM_MISC && inv->bag[n]->id == 0) {
-                        if (inv_add_gold(inv, gold, inv->bag_st[n].amount)) {
-                            audio_play_sfx(au, 0x55, 0.7f);
-                            inv_remove(inv, n);
-                        }
+                        gold_prompt_open(inv, n, mx, my);
                     } else if (pack_find(inv, item_w(inv->bag[n]), item_h(inv->bag[n]),
                                          0, &bx, &by)) {
                         inv->bag_at[n] = (sf_cell){ 0, bx, by };
@@ -1778,6 +1776,121 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         return 1;
     }
     return 1;
+}
+
+/* ---- The gold amount box (confirmed: 0x441ab0 opens it, 0x456550 / 0x456bb0 /
+ * 0x4581c0 are the text box, 0x4429b0 takes the answer) ----
+ * A right click on a gold pile of the backpack (0x44a6f0), the warehouse
+ * (0x44a9f0) or a storage tab (0x44ab60), with the hand empty, opens a small
+ * text box 48 wide and font height + 8 (20) high at the cursor - 24 px both
+ * ways, holding the pile's amount with the caret at its end. The box is a
+ * black fill at opacity 800; the text, font 1 (6 x 12), is (224, 224, 128) at
+ * the box + 4, with no shadow; the caret is a 6 x 12 cell of (128, 128, 128) at
+ * opacity 500. It takes any character from 0x20 up while it holds fewer than
+ * (48 - 8) / 6 - 1 = 5, Backspace, Delete, Left, Right, Home and End. While it
+ * is open every click is ignored. Enter, with text, answers: all digits and a
+ * value above 0 splits that many off the pile into the hand (the whole pile
+ * when it is equal; nothing when it is more) and plays sound 0x55. Esc, or
+ * anything else typed, takes nothing. */
+enum { GP_W = 48, GP_H = 20, GP_MAX = 5 };
+
+int gold_prompt_open(sf_inv *inv, int i, int mx, int my) {
+    if (inv->held || i < 0 || i >= inv->bag_count || !inv->bag[i] ||
+        inv->bag[i]->cat != SF_ITEM_MISC || inv->bag[i]->id != 0)
+        return 0;
+    inv->gprompt.open = 1;
+    inv->gprompt.x = mx - 24;
+    inv->gprompt.y = my - 24;
+    inv->gprompt.idx = i;
+    inv->gprompt.list = inv->bag_at[i].list;
+    snprintf(inv->gprompt.text, sizeof inv->gprompt.text, "%d", (int)inv->bag_st[i].amount);
+    inv->gprompt.len = inv->gprompt.cur = (int)strlen(inv->gprompt.text);
+    return 1;
+}
+
+void gold_prompt_text(sf_inv *inv, const char *txt) {
+    if (!inv->gprompt.open || !txt) return;
+    for (const unsigned char *p = (const unsigned char *)txt; *p; p++) {
+        if (*p < 0x20 || *p > 0x7e || inv->gprompt.len >= GP_MAX) continue;
+        char *t = inv->gprompt.text;
+        memmove(t + inv->gprompt.cur + 1, t + inv->gprompt.cur,
+                (size_t)(inv->gprompt.len - inv->gprompt.cur + 1));
+        t[inv->gprompt.cur++] = (char)*p;
+        inv->gprompt.len++;
+    }
+}
+
+/* Enter: the answer. Returns 1 when the hand took gold. */
+static int gold_prompt_answer(sf_inv *inv, sf_audio *au) {
+    int i = inv->gprompt.idx, got = 0;
+    int ok = i >= 0 && i < inv->bag_count && !inv->held && inv->bag[i]->cat == SF_ITEM_MISC &&
+             inv->bag[i]->id == 0 && inv->bag_at[i].list == inv->gprompt.list;
+    int digits = inv->gprompt.len > 0;
+    for (int k = 0; k < inv->gprompt.len; k++)
+        digits &= inv->gprompt.text[k] >= '0' && inv->gprompt.text[k] <= '9';
+    int n = digits ? atoi(inv->gprompt.text) : 0;
+    if (ok && n > 0) {
+        if (n < inv->bag_st[i].amount) {
+            inv->held = inv->bag[i];
+            inv->held_st = inv->bag_st[i];
+            inv->held_st.amount = n;
+            inv->held_shop = NULL;
+            inv->bag_st[i].amount -= n;
+            got = 1;
+        } else if (n == inv->bag_st[i].amount) {
+            inv->held = inv->bag[i];
+            inv->held_st = inv->bag_st[i];
+            inv->held_shop = NULL;
+            inv_remove(inv, i);
+            got = 1;
+        }
+    }
+    if (got) audio_play_sfx(au, 0x55, 0.7f);
+    inv->gprompt.open = 0;
+    return got;
+}
+
+void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key) {
+    sf_inv *p = inv;
+    char *t = p->gprompt.text;
+    if (!p->gprompt.open) return;
+    switch (key) {
+    case SDLK_ESCAPE:
+        p->gprompt.open = 0;
+        break;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+        if (p->gprompt.len > 0) gold_prompt_answer(inv, au);
+        break;
+    case SDLK_BACKSPACE:
+        if (p->gprompt.cur > 0) {
+            memmove(t + p->gprompt.cur - 1, t + p->gprompt.cur, (size_t)(p->gprompt.len - p->gprompt.cur + 1));
+            p->gprompt.cur--;
+            p->gprompt.len--;
+        }
+        break;
+    case SDLK_DELETE:
+        if (p->gprompt.cur < p->gprompt.len) {
+            memmove(t + p->gprompt.cur, t + p->gprompt.cur + 1, (size_t)(p->gprompt.len - p->gprompt.cur));
+            p->gprompt.len--;
+        }
+        break;
+    case SDLK_LEFT:  if (p->gprompt.cur > 0) p->gprompt.cur--; break;
+    case SDLK_RIGHT: if (p->gprompt.cur < p->gprompt.len) p->gprompt.cur++; break;
+    case SDLK_HOME:  p->gprompt.cur = 0; break;
+    case SDLK_END:   p->gprompt.cur = p->gprompt.len; break;
+    default: break;
+    }
+}
+
+static void draw_gold_prompt(sf_surface *s, const sf_inv *inv) {
+    if (!inv->gprompt.open) return;
+    int x = inv->gprompt.x, y = inv->gprompt.y;
+    blend_rect_alpha(s, x, y, GP_W, GP_H, 0xFF000000u, 800);
+    /* the caret blinks as the character-select name box's does (a guess) */
+    if ((inv->tick / 15) % 2 == 0)
+        blend_rect_alpha(s, x + 4 + inv->gprompt.cur * 6, y + 4, 6, 12, 0xFF808080u, 500);
+    draw_text(s, x + 4, y + 6, inv->gprompt.text, 0xFFE0E080u);
 }
 
 /* Handles mouse clicks on the shop window (left half / fallback panel). */
@@ -3307,7 +3420,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
-    if (!au->vol_open && !dlg->open) {
+    if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
         if (inv->held) {
             int hw = item_w(inv->held) * CELL, hh = item_h(inv->held) * CELL;
             draw_icon_ex(s, ib, inv->held, &inv->held_st, mx - hw / 2, my - hh / 2, hw, hh,
@@ -3325,6 +3438,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     g_cam_x = cam_x;
     g_cam_y = cam_y;
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
+    draw_gold_prompt(s, inv);
 }
 
 /* ---- the game's Mission List (Q), Help (H) and Producers (ScrollLock) ----

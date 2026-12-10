@@ -18,7 +18,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
 | Combate | ✔ paridade de combate, magias e virotes (falta conferir em janela) |
-| Companheiro | ✔ IA fiel ao original (`0x45f410..0x462980`) |
+| Companheiro | ✔ IA fiel ao original (`0x45f410..0x462980`); dano de tiros, magias e armadilhas |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; confirmado que não grava o portal do Transport |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
@@ -111,6 +111,27 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 - ✔ Companheiro: IA fiel ao original (`0x45f410..0x462980` em
   `src/core/partner_ai.c`), tabela `800+k` corrigida, salto em área, dash,
   busca, órbita/coleira, passivo com regeneração e reação a dano/KO
+- ✔ Companheiro ferido por tiros, magias e armadilhas (`0x45e1e0`, `0x45f9f0`,
+  `0x412a40`): o companheiro é alvo de tudo o que os inimigos lançam (máscara
+  `0x13`), não só do que mira nele; um tiro que toca os dois acerta o mais
+  próximo; rolagem de acerto na evasão física (golpe, flecha, armadilha) ou
+  mágica (magia); dano `(rand%3+9) × ataque × mult/100 − defesa` com o
+  elemento do ataque contra o dele; stagger pela tabela 25 ou pelas tabelas
+  70..78 no elemento dele (+ tabela 24 linha 5 se o elemento for o oposto),
+  gelo, nocaute de 900/600 ticks. Também corrigido: flechas inimigas usam a
+  evasão física e a armadilha rola 9999 (98 %) também no jogador; o
+  companheiro encara o atacante quando é empurrado. `sfplay --crop OUT
+  --test-partner-hit melee|bolt|spell:N|trap [N]` confere sem janela. Faltam
+  o efeito de erro (`20012`), a pedra de Medusa (quadro 0 e cinza) e o stagger
+  durante o dash
+- ✔ Ouro no armazém: o clique direito num monte de ouro (mochila, depósito ou
+  aba do armazém, mão vazia) abre a caixa de quantidade do original
+  (`0x441ab0`; texto de 48 x 20 no cursor − 24, fonte 1, até 5 caracteres,
+  Enter responde, Esc fecha). Valor menor que o monte separa essa quantidade
+  para a mão, igual leva o monte todo, maior não faz nada; toca o som `0x55`.
+  O ouro guardado continua sendo montes (ícone e dica), sem contador nem
+  botão de depósito, como no original. `--crop-ops "y16,z300,j0"` confere sem
+  janela (`y` clique, `z` teclar o valor, `j0` Enter, `j1` Esc)
 - ✔ Áudio (`RKC_DSOUND.dll`): o original não atenua pela distância nem usa
   pan (todo efeito toca centrado no volume de efeitos); um som do mundo só
   toca a até 3000 unidades do jogador (ou se for global); cada clipe tem

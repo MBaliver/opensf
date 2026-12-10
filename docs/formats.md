@@ -944,7 +944,7 @@ stats. The six elements are the first six poles; opposite poles are the
 opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
 `T7[aff[enemy.element ^ 1] + 10]`; enemy blows, missiles and spells use
 `T11[aff[enemy.element] + 10]`; the stagger roll gets the attacking level.
-Traps carry element -1 and the companion has none of its own in OpenSF.
+Traps carry element -1; the companion's own element (table `800 + k` row 13) is used against it, see "The companion" below.
 
 OpenSF applies the hit, damage, experience, gold and drop rules (with the
 elemental levels above), follows `Control.aid` (below) with spells, and
@@ -1034,8 +1034,12 @@ The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
 act in units per 33 ms tick. Enemy thrown missiles still use `SF_MISSILE_RANGE`
 = 1800 units (slot range + 200) and stop on the projectile wall grid (`judge & 1`
 excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
-missile is dodged with the player's **magical** evasion and hurts like that
-slot's melee blow. `missile_arg[1]` and `[2]` (50 / 60, 200) are not used.
+missile is a blow of kind 0 like a melee one (only a spell's kind is 3), so the
+object tick (0x45e1e0) rolls its hit rate against the **physical** evasion
+(the engine's `+0x1c0` on the player, `+0x10c` on the companion; the magic
+one, `+0x1d0` / `+0x11c`, is only for kind 3) and it hurts like that slot's
+melee blow (corrected 2026-12-10; earlier versions used the magical evasion).
+`missile_arg[1]` and `[2]` (50 / 60, 200) are not used.
 
 ## The character sheet (confirmed against the engine and one save)
 
@@ -1260,13 +1264,59 @@ The drain is computed every third tick. Each step adds `max MP × row 0 / 100` t
 engine's click handler: ten tabs 24 px wide from x 24, y 41–64; CLOSE at
 272–295 × 40–55; the grid of 32 px cells from (16, 72), 9 × 10. A tab can be
 picked only when its `EXSTRGn` is set; clicking outside the window closes it.
-Clicking a gold pile in it asks for an amount (not done in OpenSF).
+A left click lifts or puts down an item like the backpack's (gold piles merge
+up to 10000; the handler is 0x447ca0). A **right click on a gold pile** with
+the hand empty opens the amount box (below); on any other item it sends it to
+the backpack (0x44ab60). Gold is never a number here: the stored gold is the
+piles in the list, shown as icons, with the pile's tooltip (`Amount of Gold`).
+There is no deposit or withdraw button and no stored-gold counter; the
+player's gold stays the backpack's piles alone.
+
+### The gold amount box (confirmed unless noted)
+
+One routine (0x441ab0) opens it for the three lists a pile can sit in: the
+backpack (right click in the item window, 0x44a6f0), the warehouse (0x44a9f0)
+and the open storage tab (0x44ab60). It only opens with the hand empty; it
+remembers the pile and which list it came from.
+
+- Box: the engine's text box (0x456550, drawn by 0x456bb0, keys 0x4581c0) at
+  the cursor - 24 px both ways, 48 wide and font height + 8 = 20 high, font
+  1 (6 x 12). Black fill at opacity 800 (no frame, no shadow); the text at
+  box + 4 in (224, 224, 128); a 6 x 12 caret cell of (128, 128, 128) at
+  opacity 500 at box + 4 + 6 x caret. It starts holding the pile's amount
+  (`%d`), the caret after the last digit.
+- Input: any character from 0x20 while the text is shorter than
+  `(48 - 8) / 6 - 1 = 5` (so up to 99999; a full pile, "10000", has to lose a
+  digit before it takes another), Backspace, Delete, Left, Right, Home, End.
+  Enter with text answers; Esc closes it with no answer. While it is open the
+  clicks of the game are skipped (0x4429b0 returns before any of them).
+- Answer (0x4429b0): the text must be all digits (an empty text does not even
+  answer) and its value above 0. A value **below the pile** makes a new gold
+  item (category 4, id 0) with that amount, in the hand, and takes it off
+  the pile; a value **equal** to the pile takes the whole pile out of its list
+  into the hand; a value **above** it does nothing. Sound `0x55` plays when
+  the hand took gold. The hand's gold is then placed like any held item
+  (backpack, warehouse or storage cell; cells that hold gold merge). The
+  box closes in every case.
+- Not known / guessed in OpenSF: whether the caret blinks (OpenSF uses the
+  character-select name box's 15-tick blink); whether the box closes when
+  the window under it does or the game state changes (OpenSF checks the pile
+  is still there when Enter comes, and Esc cancels); the `0x403` / `0x405`
+  messages it posts on opening and closing (they look like the IME's).
+- OpenSF: `src/platform/sdl3/play_ui.c` (`gold_prompt_*`), the loop in
+  `sfplay.c` routes keys and text to it. Headless: `--crop-ops` takes
+  `y<n>` (right click gold pile n), `z<amount>` (type it), `j0` / `j1` (Enter,
+  Esc), e.g. `--crop-store --crop-ops "k16,y16,z300"` draws the box over the
+  storage window.
 
 **OpenSF (guesses):** tab icons 22 (usable), 23 (selected), 25 (locked);
-CLOSE is 27, 28 under the cursor. A click on a stored item moves it to the
-first backpack spot it fits; a click on a backpack item, while the storage
-is open, to the first free spot of the open tab. Stored gold is kept in the
-save but not shown. `CHECKITEM` and `DELETEITEM` ignore stored items.
+CLOSE is 27, 28 under the cursor. A right click on a stored item that is not
+gold moves it to the first backpack spot it fits (the engine's 0x44a240 does
+this, or uses it; its rules are not read). Stored gold is kept in the
+save and shown as piles with their tooltip. `CHECKITEM` and `DELETEITEM`
+ignore stored items. Double-left-click on a held pile in the storage window
+deposits it into the backpack gold (an OpenSF addition; the engine has no
+such click).
 
 ## The companion (`Character/PARTNER`, tables 60 and 800+)
 
@@ -1304,12 +1354,22 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
   - Auto-engage (`!passive`): if player-to-partner gap `< 1200` and nearest live enemy within gap `1200` exists, enters combat order (`2`), chases (`gap ≤ 150`), and attacks (`159` hit scan); breaks off if passive or player-to-partner gap ≥ `1500`.
   - Passive mode (`SPACE` or HUD click): clears active order, disables auto-aggro, makes companion untargetable, and regenerates `hp_max / 1000` HP per 33 ms tick (with remainder).
   - **Damage & stun (confirmed formulas)**: enemy → companion and companion → enemy use `(rand() % 3 + 9) × attack × elem_mult / 100 − defense`, where `elem_mult` is `10–13` if opposing, `7–10` if equal, else `10`. Non-lethal blows stagger (`state 5`, anim `3`) with knockback; at `0` HP (`state 6`), `SF_PS_COMPANION_DOWN` counts down `900` ticks (or `600` with misc item `98000002`) before respawning at the player in `state 8` (anim `7` chart `8`) at full HP.
+  - **What hits it (2026-12-10, from `0x45e1e0`, `0x45f9f0`, `0x412a40`, `0x413e00`; confirmed)**:
+    - *Who can be hit.* Every option object (missile, spell effect, trap jet) carries target flags (creation struct `+0x10`): bit 1 players, bit 2 kind 5 = the companion, 4 enemies, `0x10` breakable objects. An enemy's blow, missile and spell (`0x45a2f0` for a blow and a missile, `0x45ac90` for a spell) and a script trap (`CREATEOPTIONANGLE`) all pass `0x13` (players, the companion, breakables), so the companion is a target of everything enemies throw, not only of what is aimed at it. A body counts when its HP (`+0xfc`) is above 0 and its owner's INACTIVE flag (`+0x15a0`) is 0; an INACTIVE companion is invisible to shots as well as to enemy AI. When a shot's box touches several bodies, a strike-all object (`+0x98 = 1`) hits each and the others hit only the **nearest** to the shot's own position (player or companion); a piercing one notes each body once.
+    - *Hit roll.* `0x413e00(hit, evasion)`: `rand() % 100 < clamp(hit − evasion, 20, 98)`. Against the companion the evasion is `+0x10c` (table row 8) for blows of kind 0 (melee, enemy missiles, traps) and `+0x11c` (row 12, magic evasion) for kind 3 (spells). A trap's hit rate is 9999 (so 98 %); a spell's is table 18 + the slot's `m_hit`; a melee blow's or a missile's is the slot's `hit`.
+    - *Damage* (`0x412a40`, attacker kind 2 on target kind 1): `(rand() % 3 + 9) × attack × mult / 100 − defense`, at least 1, where `mult` is rolled first: `10 + rand() % 4` if the attack's element is the opposite (`^ 1`) of the companion's (table `800+k` row 13), `7 + rand() % 4` if it is the same, else 10. The defense is row 7 (`+0x108`) for kind 0 and row 10 (`+0x118`, magic defense) for a spell. The attack's element (`+0x80`) is the enemy's own for a melee blow or missile, the spell's table-19 element for a spell, and −1 for a trap. An attack of 0 or less deals nothing. No shield, armour or reflect applies to the companion.
+    - *Ignored states.* In states 7 (leap), 8 (respawn) and 10 (explosion), or at 0 HP, `0x45f9f0` returns at once: a missile still ends on it (the touch is counted before) but nothing is dealt. During the dash (state 9) it does hurt it.
+    - *Result.* The HP lowers (only on the machine that owns it); at 0 it becomes state 6 (knocked out, see above). Else the stagger (table 25 at `damage × 50 / hp_max`, row cap 49, or the attack's own chance/time words `+0xa4`/`+0xac`; `+0xa8`/`+0xb0` bonuses): `rand() % 100 < chance`, time at least 1, cut to 15 unless the attack holds (`+0xa0`). A spell reads chance, time and hold from its tables 70..78 **at the companion's element** (`+0x...` arrays indexed by it), where the player's slot depends on its affinity. When the attack's element is the opposite of the companion's, table 24 row 5 (a fixed level 6) adds to chance and time. The push starts after the attack's delay (word `0x4c`) and runs `(time − t) × 120 / time` a tick unless the attack holds. A pushing stagger (no hold) turns the companion to face the attacker (so it is pushed away backwards); a held one keeps its facing (OpenSF had it the other way round until 2026-12-10). It has no worn-item resistances (`0x450d90` does not apply). Ice spells (attack word 3 = 1) put the ice effects 21015..21018 on it and play sound `0x77`; Medusa's stone (word 3 = 2) freezes the stagger on frame 0 and blocks a second stagger.
+    - *Effects and sounds.* After a landed hit the attack's body effects play on the companion: word `0x22` (a melee blow's sparks `21000 + rand() % 4`, rolled when the blow object is made; a missile's by its kind, `21007 + rand() % 3` for the arrow `OPTION 0`; a spell's hit effect) and word `0x4a`; with word `0x48` set, a 20 % extra spark. A miss spawns effect `0x4e2c` (20012) on it.
+    - *Enemy blows on it (the melee state, 0x45a2f0).* The enemy picks player or companion as its target; a blow that reaches the companion rolls `0x413e00(hit[slot], +0x10c)` and then calls the same hit function, then plays sound 6 of its own bank.
+  - **OpenSF** (`game_partner_struck`, `game_shot_on_partner`, `game_enemy_hits_partner`, core `sf_combat_stagger_partner`): all of the above except what is listed under "Remaining guesses". `sfplay --test-partner-hit melee|bolt|spell:N|trap [TRIALS]` (with `--crop OUT`, offscreen) lets an enemy hit the companion TRIALS times and prints HP, stagger and knock-out; the last trial starts at 1 HP.
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
 
 **Remaining guesses / differences in OpenSF:**
 - `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
-- Shots and spells aimed specifically at the companion do not damage it (only melee enemy blows and passive regen alter companion HP).
 - Destructible scenery (the "Enemy Hole", `+0xec`) and levers (`+0xe8`) are modelled; see "Destructible scenery and levers" below. (`+0xe8` is not a "breakable" flag: it marks levers.)
+- Not done for the companion: the miss effect `20012`, the 20 % extra spark of word `0x48`, the second body effect (word `0x4a`) of enemy missiles, the stone mark's frozen frame and grey draw (a Medusa hit staggers and pushes it like any other), a stagger that interrupts the dash (OpenSF ignores it in state 9; the engine lets it through), the push delay of word `0x4c` (always 0 in the data), and the engine's `+0x228` flag set after a hit (unknown use). The partner's 'hit' sound is OpenSF's usual `0x15` (melee), or the object's own (`+0x1dc`).
+- Found while reading and fixed for the player too: enemy missiles use the physical evasion (not the magic one), and a trap's 9999 hit rate rolls (98 %) instead of never missing. Not touched: for a trap or any attack of element −1, the original's player formula (`0x412a40`, attacker 2 on target 0) indexes the elemental-resistance table with the player's magic defense (`param_2[element + 5]` with element −1); OpenSF keeps the plain defense (guess).
 
 ### Orders (TAB + click; confirmed unless noted)
 
@@ -2401,7 +2461,8 @@ shipped character `.Caf` files use at most 7 layers).
   up to 10000 each). The player's gold is the sum of the piles in the
   backpack list alone (0x466d70 over +0x514; spending takes from those
   piles, 0x466da0); piles left in the warehouse are kept but not counted.
-  There is no separate gold counter or deposit dialog.
+  There is no separate gold counter; the only dialog is the amount box that
+  splits a pile into the hand (see "The gold amount box").
 
 ### OpenSF Additions / Inferred Choices
 

@@ -237,6 +237,16 @@ sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp
                                     int damage, const sf_stagger_attack *a, int elem_level,
                                     const sf_stagger_resist *res, int mode, int magic);
 
+/* Stagger roll for a hit of `damage` on the companion, whose max HP is
+ * hp_max (one random number; the engine's 0x45f9f0). It has no worn items
+ * to resist with and never refuses a flinch; a spell's chance, time and hold
+ * are the caller's, read from tables 70..78 at the companion's element
+ * (sf_combat_spell_stagger with that slot).
+ *   opposing  the attack's element is the opposite of the companion's: table
+ *             24's row 5 (a fixed level 6) adds to the chance and the time */
+sf_stagger sf_combat_stagger_partner(const sf_combat_tables *t, sf_rng *r, int hp_max,
+                                     int damage, const sf_stagger_attack *a, int opposing);
+
 /* ---- life, death and rewards ------------------------------------------- */
 
 /* The part of an enemy that changes during a fight. */
