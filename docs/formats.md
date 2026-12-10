@@ -1315,8 +1315,8 @@ gold moves it to the first backpack spot it fits (the engine's 0x44a240 does
 this, or uses it; its rules are not read). Stored gold is kept in the
 save and shown as piles with their tooltip. `CHECKITEM` and `DELETEITEM`
 ignore stored items. Double-left-click on a held pile in the storage window
-deposits it into the backpack gold (an OpenSF addition; the engine has no
-such click).
+deposits it into the backpack gold (an OpenSF addition behind "Double Click
+on Items", off by default; the engine has no such click).
 
 ## The companion (`Character/PARTNER`, tables 60 and 800+)
 
@@ -1682,13 +1682,17 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   Range Size") and keeps them in the second line of `opensf-video.cfg`:
   objects, shadow, darkness, range, the five ranks, save image, range box,
   then OpenSF's own switches: per-sound volume, a retired number (written 0,
-  ignored when read), steady attack
+  ignored when read), steady attack, double click, end credits
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is never written.
 - OpenSF's own switches, which the original does not have, live on the ESC
   menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
-  "Per-sound Volume" (off) and "Steady Attack" (on: no 10-unit side shake on
-  the Warrior's blows).
+  "Per-sound Volume" (off), "Steady Attack" (on: no 10-unit side shake on
+  the Warrior's blows), "Double Click on Items" (off) and "Credits after the
+  Last Epilogue" (off). The rule: with every OpenSF switch off the game plays
+  as the original, only on the new engine (window, resolution, widescreen).
+  The second line of `opensf-video.cfg` gains a 15th and 16th number for the
+  last two.
 - The quick spell bar slides beside an open window (344 / 124, hidden with
   both) only when that window would cover its resting place: on a 640 or 768
   wide screen as the original, while from 854 (16:9) up both windows leave
@@ -2466,7 +2470,7 @@ shipped character `.Caf` files use at most 7 layers).
 
 ### OpenSF Additions / Inferred Choices
 
-- **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
+- **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports, with "Double Click on Items" on the OpenSF Options page (off by default), double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
 - **Weapon `Orbit Efficiency` line:** shown like the original's (see the weapon tail table in the `Item.Ibn` section), with a space between the pattern and "Pierce" and English/Portuguese names for the homing patterns.
 
 ## Inventory text layout & world hover tags (confirmed)
@@ -3125,6 +3129,6 @@ Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `
   - `Visual01..06.njp`: Episode 2 intro (`01`), Episode 2 epilogue (`02`, 2 pages), Episode 3 intro (`03`), Episode 3 epilogue (`04`), Episode 4 intro (`05`), Episode 4 epilogue (`06`).
 - **Campaign-end trigger**: in `Scenario/01050002/Scenario.Scs`, defeating the Gargoyles sets `QUEST10 = 2`. Returning to `Scenario/01000000/Scenario.Scs` and speaking to Captain (`12000000`) sets `SAVE11 = 2`, delivers `MSG1000030`–`MSG1000031`, and `[TALKEND 12000000]` executes `STARTVISUAL 0` (the only `STARTVISUAL` call across all 36 shipped `Scenario.Scs` files).
 - **Epilogue playback (`0x417bd0`)**: fades in from black over 120 ticks, locks input until tick `300`, then bobs `WaitIcon.njp` pattern `0` at `(590 + 0/8/16, 440)` and advances on click / Enter / Escape.
-- **Credits (`0x412380`)**: triggered in the original by `ScrollLock` (`VK_SCROLL` = `0x91`, `0x48d760 = 0`). OpenSF (`play_endgame.{c,h}`) follows the triggered epilogue with a black screen holding the `391×114` final world photo (captured, and saved beside the `.Ssv`, as the finale starts) and the `SHADOW FLARE STAFF` roll, then returns to the Title Screen. The original does not roll the credits at the end of the campaign: that is an OpenSF addition. `--crop-epilogue` / `--crop-endgame` render both screens headlessly; `--test-flow endgame` triggers the finale one second into a live session.
+- **Credits (`0x412380`)**: triggered in the original by `ScrollLock` (`VK_SCROLL` = `0x91`, `0x48d760 = 0`). With "Credits after the Last Epilogue" on (OpenSF Options, off by default) OpenSF (`play_endgame.{c,h}`) follows the triggered epilogue with a black screen holding the `391×114` final world photo (captured, and saved beside the `.Ssv`, as the finale starts) and the `SHADOW FLARE STAFF` roll, then returns to the Title Screen. The original does not roll the credits at the end of the campaign: that is an OpenSF addition. `--crop-epilogue` / `--crop-endgame` render both screens headlessly; `--test-flow endgame` triggers the finale one second into a live session.
 
 

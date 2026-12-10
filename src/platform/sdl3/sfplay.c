@@ -327,6 +327,7 @@ int main(int argc, char **argv) {
             crop_hold = 1;
         } else if (!strcmp(argv[i], "--crop-dbl")) {
             crop_dbl = 1;
+            g_opt.dbl_click = 1; /* the test needs the OpenSF switch on */
         } else if (!strcmp(argv[i], "--crop-cast") && i + 1 < argc) {
             crop_cast = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--spawn") && i + 1 < argc) {
@@ -1840,6 +1841,8 @@ title_session:
                     int val = 0, row = osf_walk(NULL, &i18n, (int)lx, (int)ly, &val);
                     if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
                     if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
+                    if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
+                    if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

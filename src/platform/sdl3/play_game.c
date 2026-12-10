@@ -1464,8 +1464,11 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         g->vis_acc = 0.0f;
         /* Campaign finale: Ep1 epilogue (STARTVISUAL 0 after Quest 10 / Save 11 clear)
          * or Ep4 epilogue (STARTVISUAL 6). */
-        if ((args[0] == 0 && (g->globals.quest[10] == 2 || g->globals.save[11] == 2)) ||
-            args[0] == 6)
+        /* OpenSF's "Credits after the Last Epilogue" (off by default): the original
+         * just shows the picture and the game goes on */
+        if (g_opt.end_credits &&
+            ((args[0] == 0 && (g->globals.quest[10] == 2 || g->globals.save[11] == 2)) ||
+             args[0] == 6))
             game_trigger_endgame(g, args[0]);
         break;
     case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */

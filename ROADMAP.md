@@ -55,7 +55,7 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
     `SFlare.Cfg`
   - fixos: clique esquerdo e direito, ESC e as teclas dentro de diálogos e
     janelas
-- ✔ Página "OpenSF Options" no menu ESC, com as opções que não existem no original: "Per-sound Volume" (desligada) e "Steady Attack" (ligada: sem o tremor de ±10 unidades nos golpes do Warrior). Gravadas em `opensf-video.cfg` (`--crop-osf`, `--crop-orig`). A barra de magias só desliza quando uma janela aberta a cobriria: em 4:3 e 16:10 como no original, e de 16:9 para cima fica parada
+- ✔ Página "OpenSF Options" no menu ESC, com as opções que não existem no original: "Per-sound Volume" (desligada), "Steady Attack" (ligada: sem o tremor de ±10 unidades nos golpes do Warrior), "Double Click on Items" (desligada) e "Credits after the Last Epilogue" (desligada). Regra: com tudo desligado, o jogo é o original, só que na engine nova. Gravadas em `opensf-video.cfg` (`--crop-osf`, `--crop-orig`). A barra de magias só desliza quando uma janela aberta a cobriria: em 4:3 e 16:10 como no original, e de 16:9 para cima fica parada
 - ✔ Ordens ao companheiro: TAB + clique num objeto com `+0xec` manda o
   companheiro atacar o inimigo por trás dele; TAB + clique numa alavanca
   (`+0xe8 = 1`) o faz saltar até ela e acioná-la. Conferido no executável

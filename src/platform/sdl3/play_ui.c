@@ -1212,6 +1212,7 @@ static void record_dbl(sf_inv *inv, uint64_t now_ms, int mx, int my, int src, in
 }
 
 static int is_dbl_click(const sf_inv *inv, uint64_t now_ms, int mx, int my, int src) {
+    if (!g_opt.dbl_click) return 0; /* OpenSF's "Double Click on Items" */
     if (!inv->dbl_ms || inv->dbl_src != src) return 0;
     int dx = mx - inv->dbl_x, dy = my - inv->dbl_y;
     if (dx < 0) dx = -dx;
@@ -2006,7 +2007,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -3975,10 +3976,10 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow,
-                       &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3],
-                       &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
-                       &o.steady_attack);
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+                       &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
+                       &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
+                       &o.steady_attack, &o.dbl_click, &o.end_credits);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -3987,6 +3988,8 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.range_box = n >= 11 ? o.range_box != 0 : g_opt.range_box;
             o.sfx_mix = n >= 12 ? o.sfx_mix != 0 : g_opt.sfx_mix;
             o.steady_attack = n >= 14 ? o.steady_attack != 0 : g_opt.steady_attack;
+            o.dbl_click = n >= 15 ? o.dbl_click != 0 : g_opt.dbl_click;
+            o.end_credits = n >= 16 ? o.end_credits != 0 : g_opt.end_credits;
             g_opt = o;
         }
     }
@@ -3998,10 +4001,10 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow,
-            g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2],
-            g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box, g_opt.sfx_mix,
-            0, g_opt.steady_attack);
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+            g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
+            g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
+            g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits);
     fclose(f);
 }
 
@@ -4108,11 +4111,14 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
     static const char *const keys[OR_ROWS][2] = {
         { "ui.o_sfx_mix", "Per-sound Volume" },
         { "ui.o_steady_attack", "Steady Attack (no blow shake)" },
+        { "ui.o_dbl_click", "Double Click on Items" },
+        { "ui.o_end_credits", "Credits after the Last Epilogue" },
         { "ui.o_back", "Back" },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
-    const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.steady_attack };
+    const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.steady_attack, !g_opt.dbl_click,
+                                  !g_opt.end_credits };
     int h = (OR_ROWS + 1) * MENU_ROW + 24;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (s) {
