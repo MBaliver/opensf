@@ -63,8 +63,10 @@ enum {
     MAX_ITEM_MODELS = 12,
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
-    MAX_MISSILES = 64,
-    MAX_OPT_CACHE = 40,
+    MAX_MISSILES = 128,
+    MAX_OPT_CACHE = 64,
+    MAX_RUNS = 8,        /* spells still at work after the cast (Dread Deathscythe, Elemental Strike) */
+    MAX_ORBS = 8,
     DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
     DLG_MAX_LINES = 64,
     DLG_LINE_H = 11,     /* 7 px glyph + room for diacritics above and a cedilla below */
@@ -164,7 +166,40 @@ typedef struct {
     int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k] */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
     int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
+    int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
+    int hit_chart;       /* chart of both hit effects + 1 (words 0x23/0x4b); 0 = the shared one */
+    int hit_sfx;         /* sound of a hit that lands (the object's +0x1dc), 0 = the usual */
+    /* The engine's option-object rules (tick 0x45e1e0), used by spells 12, 15
+     * and 21: `opt` switches them on. */
+    int opt;
+    int hit_all;         /* every body in the box on the tick it touches, else the nearest */
+    int pierce;          /* each body once and fly on (table 21), else end on the first touch */
+    uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
+    int struck_player;   /* pierce: the player already hit */
+    int home;            /* MS_SHOT: enemies[home - 1] it turns toward, 20 degrees a tick; 0 = none */
+    int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
+    double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
+    int run, orb;        /* an Elemental Strike orb: runs[run - 1], its orb'th */
 } missile_t;
+
+/* A spell object that goes on after the cast (0x42db10 Dread Deathscythe,
+ * 0x42eeb0 Elemental Strike): its own clock, then what it spawns. */
+typedef struct {
+    int active;
+    int spell;
+    int age;             /* ticks since the cast */
+    int delay;           /* ticks until its main part (the spell object's +0x44) */
+    int from_player, shooter, slot, level;
+    int32_t attack, hit, hit_fx;
+    int32_t x, y;        /* the caster's spot at the cast (it follows a caster still there) */
+    double aim;          /* radians, (cos, -sin) */
+    int target;          /* enemies[target - 1] the orbs seek; 0 = none */
+    int n;               /* blades or orbs */
+    int orb_slot[MAX_ORBS];   /* missiles[] of each orb */
+    int32_t orb_x[MAX_ORBS], orb_y[MAX_ORBS]; /* where each orb is, or ended */
+    int stage[MAX_ORBS];      /* 0 flying, 1..4 the next blast at its end, 5 done */
+    int count[MAX_ORBS];      /* ticks since it ended */
+} spellrun_t;
 
 typedef struct {
     int active;
@@ -383,6 +418,7 @@ typedef struct {
     char_assets opt_cache[MAX_OPT_CACHE]; /* Character/Option: missiles and effects */
     int n_opt_cache;
     missile_t missiles[MAX_MISSILES];
+    spellrun_t runs[MAX_RUNS];
     int arrow_asset;     /* opt_cache entry of the player's bowgun bolt, -1 = none */
 
     enemy_t enemies[MAX_ENEMIES];
@@ -735,6 +771,8 @@ void partner_order_dash(sf_game *g, int32_t gx, int32_t gy);
 int game_spell_ok(const sf_game *g, int spell);
 int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
+/* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
+void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
 int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
                             int *hp, int max_hp);
 void draw_rain(sf_surface *s, const sf_game *g);

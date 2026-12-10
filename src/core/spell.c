@@ -64,11 +64,15 @@ static const sf_spell_look LOOKS[SF_SPELL_COUNT] = {
     [SF_SPELL_LIGHTNING_STORM] = { SF_SPELL_STRIKE, -1, -1, 10000030, 0, 300 },
     /* The folders below are the ones each handler spawns (confirmed); how
      * they move and how far they reach is approximated with the shapes above. */
-    [SF_SPELL_DREAD_DEATHSCYTHE] = { SF_SPELL_SHOT, 10000080, 10000081, -1, 90, 50 },
     [SF_SPELL_MEDUSA] = { SF_SPELL_STRIKE, -1, -1, 10000070, 0, 200 },
-    [SF_SPELL_SONIC_BLADE] = { SF_SPELL_SHOT, -1, 10000090, -1, 250, 80 },
     [SF_SPELL_MUD_JAVELIN] = { SF_SPELL_SHOT, -1, 10000110, 10000111, 250, 50 },
-    [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_STRIKE, -1, -1, 10000100, 0, 300 },
+    /* Their own handlers (0x42db10, 0x42a300, 0x42eeb0), as the engine has
+     * them: speeds from table 35, the box half sides here. Dread Deathscythe
+     * also stands scythes 10000080; Elemental Strike blasts where each orb
+     * ends. Sonic Blade's flash is the player's cast (effect 21025). */
+    [SF_SPELL_DREAD_DEATHSCYTHE] = { SF_SPELL_SHOT, 11000027, 10000081, -1, 0, 50 },
+    [SF_SPELL_SONIC_BLADE] = { SF_SPELL_SHOT, 11000100, 10000090, -1, 0, 80 },
+    [SF_SPELL_ELEMENTAL_STRIKE] = { SF_SPELL_SHOT, 11000210, 10000100, -1, 0, 80 },
 };
 
 int sf_spell_mark(int spell) {
@@ -117,4 +121,41 @@ const sf_spell_look *sf_spell_look_of(int spell) {
     static const sf_spell_look none = { SF_SPELL_NONE, -1, -1, -1, 0, 0 };
     if (spell < 0 || spell >= SF_SPELL_COUNT || LOOKS[spell].shape == SF_SPELL_NONE) return &none;
     return &LOOKS[spell];
+}
+
+static int spell_level_col(int level) {
+    if (level < 1) level = 1;
+    if (level > SF_SPELL_LEVELS) level = SF_SPELL_LEVELS;
+    return level - 1;
+}
+
+int32_t sf_spell_speed(const sf_tbd *tbd, int spell, int level) {
+    if (!tbd || spell < 0 || spell >= SF_SPELL_COUNT) return 0;
+    return sf_tbd_get_int(sf_tbd_find(tbd, 35), spell, spell_level_col(level), 0);
+}
+
+int sf_spell_pierce(const sf_tbd *tbd, int spell, int level) {
+    if (!tbd || spell < 0 || spell >= SF_SPELL_COUNT) return 0;
+    return sf_tbd_get_int(sf_tbd_find(tbd, 21), spell, spell_level_col(level), 0) == 1;
+}
+
+int sf_spell_count(const sf_tbd *tbd, int spell, int level) {
+    int table;
+    switch (spell) {
+    case SF_SPELL_FLAME_STRIKE:
+    case SF_SPELL_DREAD_DEATHSCYTHE:
+    case SF_SPELL_LIGHTNING_STORM: table = 204; break;
+    case SF_SPELL_PLASMA:          table = 205; break;
+    case SF_SPELL_EARTH_SPEARS:    table = 206; break;
+    case SF_SPELL_ELEMENTAL_STRIKE: table = 207; break;
+    default: return 1;
+    }
+    int32_t n = tbd ? sf_tbd_get_int(sf_tbd_find(tbd, table), 0, spell_level_col(level), 1) : 1;
+    return n > 0 ? (int)n : 1;
+}
+
+double sf_spell_fan_angle(int n, int i, int32_t div) {
+    if (n <= 1) return 0.0;
+    double span = (double)n * 2.5132736 / (double)(div > 0 ? div : 8);
+    return -span * 0.5 + span / n * (double)(1 - n % 2) * 0.5 + (double)i * span / (double)(n - 1);
 }
