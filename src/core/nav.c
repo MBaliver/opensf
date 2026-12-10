@@ -86,11 +86,20 @@ void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t 
     if (!nav) return;
     block_rect_grid(nav, nav->blocked, x0, y0, x1, y1);
     block_rect_grid(nav, nav->proj_blocked, x0, y0, x1, y1);
+    if (nav->ndyn == nav->dyn_cap) {
+        int cap = nav->dyn_cap ? nav->dyn_cap * 2 : 64;
+        sf_nav_rect *n = realloc(nav->dyn, (size_t)cap * sizeof *n);
+        if (!n) return;
+        nav->dyn = n;
+        nav->dyn_cap = cap;
+    }
+    nav->dyn[nav->ndyn++] = (sf_nav_rect){ x0, y0, x1, y1, 0 };
 }
 
 void sf_nav_reset_dynamic(sf_nav *nav) {
     if (!nav || !nav->blocked || !nav->base_blocked) return;
     memcpy(nav->blocked, nav->base_blocked, (size_t)nav->w * nav->h);
+    nav->ndyn = 0;
     if (nav->proj_blocked && nav->proj_base_blocked)
         memcpy(nav->proj_blocked, nav->proj_base_blocked, (size_t)nav->w * nav->h);
 }
@@ -112,20 +121,33 @@ int sf_nav_build(sf_nav *nav, const sf_map *map) {
     nav->base_blocked = calloc(n, 1);
     nav->proj_blocked = calloc(n, 1);
     nav->proj_base_blocked = calloc(n, 1);
-    if (!nav->blocked || !nav->base_blocked || !nav->proj_blocked || !nav->proj_base_blocked) {
+    nav->attr = calloc(n, 1);
+    if (!nav->blocked || !nav->base_blocked || !nav->proj_blocked || !nav->proj_base_blocked || !nav->attr) {
         sf_nav_free(nav);
         return -1;
     }
 
     for (size_t i = 0; i < n; i++) {
+        nav->attr[i] = (uint8_t)(g->judge[i] & 3);
         nav->blocked[i] = (g->judge[i] & 1) ? 1 : 0;
         nav->proj_blocked[i] = ((g->judge[i] & 1) && !(g->judge[i] & 2)) ? 1 : 0;
     }
 
     if (map->has_obl) {
+        int nw = 0;
+        for (int i = 0; i < map->obl.count; i++)
+            if (map->obl.objs[i].flags & SF_OBJ_JUDGE) nw++;
+        nav->walls = nw ? calloc((size_t)nw, sizeof *nav->walls) : NULL;
+        if (nw && !nav->walls) {
+            sf_nav_free(nav);
+            return -1;
+        }
         for (int i = 0; i < map->obl.count; i++) {
             const sf_obj *o = &map->obl.objs[i];
             if (!(o->flags & SF_OBJ_JUDGE)) continue;
+            nav->walls[nav->nwalls++] = (sf_nav_rect){ o->x + o->rect[0], o->y + o->rect[1],
+                                                       o->x + o->rect[2], o->y + o->rect[3],
+                                                       (o->flags & SF_OBJ_PASSABLE) != 0 };
             block_rect_grid(nav, nav->blocked, o->x + o->rect[0], o->y + o->rect[1],
                             o->x + o->rect[2], o->y + o->rect[3]);
             if (!(o->flags & SF_OBJ_PASSABLE))
@@ -143,6 +165,9 @@ void sf_nav_free(sf_nav *nav) {
     free(nav->base_blocked);
     free(nav->proj_blocked);
     free(nav->proj_base_blocked);
+    free(nav->attr);
+    free(nav->walls);
+    free(nav->dyn);
     memset(nav, 0, sizeof *nav);
 }
 
@@ -395,4 +420,114 @@ int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int3
     free(closed);
     free(heap);
     return count;
+}
+
+/* ---- the engine's free-area test and swept move (0x4145b0, 0x414990) ---- */
+
+static int rect_hits(int32_t al, int32_t at, int32_t ar, int32_t ab, const sf_nav_rect *r) {
+    return !(ar < r->l || r->r < al || ab < r->t || r->b < at);
+}
+
+/* Does a judge cell block in this mode? (attribute bit 0, and in mode 1 bit 1 clear) */
+static int cell_blocks(const sf_nav *nav, int cx, int cy, int mode, sf_nav_rect *out) {
+    int lx = cx - nav->x0, ly = cy - nav->y0;
+    int outside = lx < 0 || ly < 0 || lx >= nav->w || ly >= nav->h;
+    uint8_t a = outside ? 1 : nav->attr[(size_t)ly * nav->w + lx];
+    if (!(a & 1) || (mode == 1 && (a & 2))) return 0;
+    out->l = (int32_t)((int64_t)cx * nav->mag_x);
+    out->t = (int32_t)((int64_t)cy * nav->mag_y);
+    out->r = out->l + nav->mag_x - 1;
+    out->b = out->t + nav->mag_y - 1;
+    out->passable = 0;
+    return 1;
+}
+
+int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                     const sf_nav_rect *chars, int nchars, int mode) {
+    if (!nav || !nav->attr) return 0;
+    int32_t l = pos[0] + box[0], t = pos[1] + box[1], r = pos[0] + box[2], b = pos[1] + box[3];
+    for (int i = 0; i < nav->nwalls; i++)
+        if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i])) return 0;
+    for (int i = 0; i < nav->ndyn; i++)
+        if (rect_hits(l, t, r, b, &nav->dyn[i])) return 0;
+    if (!walls_only)
+        for (int i = 0; i < nchars; i++)
+            if (rect_hits(l, t, r, b, &chars[i])) return 0;
+    int cx0, cy0, cx1, cy1;
+    sf_nav_world_to_cell(nav, l, t, &cx0, &cy0);
+    sf_nav_world_to_cell(nav, r, b, &cx1, &cy1);
+    for (int cy = cy0; cy <= cy1; cy++)
+        for (int cx = cx0; cx <= cx1; cx++) {
+            sf_nav_rect c;
+            if (cell_blocks(nav, cx, cy, mode, &c) && rect_hits(l, t, r, b, &c)) return 0;
+        }
+    return 1;
+}
+
+/* One blocker against the path: the last free position before the box first meets it. */
+static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t to[2], int xdom,
+                      const sf_nav_rect *R, int32_t out[2]) {
+    /* a blocker the box already overlaps at the start is ignored */
+    if (rect_hits(from[0] + box[0], from[1] + box[1], from[0] + box[2], from[1] + box[3], R)) return;
+    int32_t px = from[0], py = from[1];
+    int32_t a0 = xdom ? from[0] : from[1], a1 = xdom ? to[0] : to[1];
+    int32_t b0 = xdom ? from[1] : from[0], b1 = xdom ? to[1] : to[0];
+    int step = a1 < a0 ? -1 : 1;
+    for (int64_t a = a0;; a += step) {
+        int64_t bb;
+        if (a == a0) bb = b0;
+        else if (a == a1) bb = b1;
+        else {
+            bb = a1 - a0 == 0 ? b0 : ((a - a0) * (int64_t)(b1 - b0)) / (a1 - a0) + b0;
+            int64_t lo = b0 < b1 ? b0 : b1, hi = b0 < b1 ? b1 : b0;
+            if (bb < lo) bb = lo;
+            if (bb > hi) bb = hi;
+        }
+        int32_t x = xdom ? (int32_t)a : (int32_t)bb, y = xdom ? (int32_t)bb : (int32_t)a;
+        if (rect_hits(x + box[0], y + box[1], x + box[2], y + box[3], R)) {
+            if (abs(px - from[0]) < abs(out[0] - from[0]) || abs(py - from[1]) < abs(out[1] - from[1])) {
+                out[0] = px;
+                out[1] = py;
+            }
+            return;
+        }
+        px = x;
+        py = y;
+        if (a == a1) return;
+    }
+}
+
+int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                      int mode, int32_t out[2]) {
+    out[0] = to[0];
+    out[1] = to[1];
+    if (!nav || !nav->attr) {
+        out[0] = from[0];
+        out[1] = from[1];
+        return from[0] != to[0] || from[1] != to[1];
+    }
+    int32_t l = (from[0] < to[0] ? from[0] : to[0]) + box[0];
+    int32_t r = (from[0] < to[0] ? to[0] : from[0]) + box[2];
+    int32_t t = (from[1] < to[1] ? from[1] : to[1]) + box[1];
+    int32_t b = (from[1] < to[1] ? to[1] : from[1]) + box[3];
+    int xdom = abs(to[1] - from[1]) < abs(to[0] - from[0]);
+    for (int i = 0; i < nav->nwalls; i++)
+        if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i]))
+            sweep_one(from, box, to, xdom, &nav->walls[i], out);
+    for (int i = 0; i < nav->ndyn; i++)
+        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out);
+    if (!walls_only)
+        for (int i = 0; i < nchars; i++)
+            if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out);
+    int cx0, cy0, cx1, cy1;
+    sf_nav_world_to_cell(nav, l, t, &cx0, &cy0);
+    sf_nav_world_to_cell(nav, r, b, &cx1, &cy1);
+    for (int cy = cy0; cy <= cy1; cy++)
+        for (int cx = cx0; cx <= cx1; cx++) {
+            sf_nav_rect c;
+            if (cell_blocks(nav, cx, cy, mode, &c) && rect_hits(l, t, r, b, &c))
+                sweep_one(from, box, to, xdom, &c, out);
+        }
+    return out[0] != to[0] || out[1] != to[1];
 }

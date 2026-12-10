@@ -55,7 +55,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: high visually on every flagged blow (the blood burst and its sound). Which attacks set `[0x27]`
   was not traced (guess: weapon blows).
 
-## 4. The Explosion spell is an instant area hit, not the companion's state 10 (0x461c40)
+## 4. DONE 2026-12-10: The Explosion spell is an instant area hit, not the companion's state 10 (0x461c40)
+
+**Done** (docs/formats.md, "The companion's Explosion"). Corrections to the entry: the level slot 0x15 is real (a quirk, kept: the table row 0x14 is read at the Elemental Strike's level); the order goes to the click's ground point, not the enemy nearest the player; the record's power is the literal 1, so every enemy in the box takes 1 damage (and the stagger of the spell tables), not a "magical attack built from T17 columns": `0x417410` returns table 19 for every column >= 5.
 
 * Original [13]: the companion enters state 10: windup anim 6, jumps to the order target at the blast
   frame (clip 0x2d), blasts at the anim-7 cell whose status has bit 0x40 (clip 0x2e, effect 21031 with the shake):
@@ -91,7 +93,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * OpenSF: sfplay.c:2700-2716 aims every spell at the hovered enemy's position (`cast_tx = world.enemies[hover_idx].x`).
 * Impact: low (the target point differs by the enemy's offset from the click for ground spells).
 
-## 7. Companion dash: fixed 152 box, no [CHECK] of partner-usable scenery (0x460a00)
+## 7. DONE 2026-12-10: Companion dash: fixed 152 box, no [CHECK] of partner-usable scenery (0x460a00)
+
+**Done** (docs/formats.md, "The companion's dash"). Corrections to the entry: the box is (-152, -152, 150, 150) (79 * 19 / 10 = 150, not 152); the dash record has stagger chance 100, time 10, push delay 3 and word `0x48` = 0, so **no extra spark** (formats.md said it had one: wrong); a miss shows no miss text; the attacker point is 100 behind the enemy along the dash.
 
 * Original [12]: the hit box is the companion's own attack box (`+0x138..+0x144`, each x1.9); on every
   4th tick from counter 10 it also runs the `[CHECK]` block (`0x4308c0`) of every in-box scenery object with `+0xe8 == 1`
@@ -114,7 +118,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: low (visual and sound), plus an ordering difference: a reflect that would have run at the player's last HP
   point does not run in the original.
 
-## 9. No level-up / equipment-change message (0x450fb0)
+## 9. DONE 2026-12-10: No level-up message (0x450fb0; not an equipment-change message)
+
+**Done** (docs/formats.md, "The level-up message"). Corrections to the entry: only the level-up routine `0x412fb0` calls it, **no equipment change makes one**; the lines are `+%4d` with a literal `+` (not `%+4d`), `Acquired [%s]` and the occupation lines have square brackets, spells 6 and 7 are `Heal` and `Moon`; the window is black at 25 % with grey text, centred in 640 x 416, slides to the top right after 60 ticks and a click in it (after 30 ticks) closes it. `0x451a40` / `0x451cb0` were catalogued as a pick-up frame: they are this window's tick and click.
 
 * Original [8]: after a level-up or an equipment change the stat difference is listed in a balloon for 900 ticks:
   `Level %d`, `HP %+4d`, `MP`, `Attack Speed`, `Walking Speed`, `Strength`, `Attack`, `Defense`, `Hit Rate`, `Evasion Rate`,
@@ -133,7 +139,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 ## 11. Not compared (read, OpenSF not traced)
 
-* World tick order [4]: objects, then effects, then the script (0x4274f0). OpenSF's order inside a tick was not traced.
+* DONE 2026-12-10: World tick order [4] (objects, effects, script) and the effect list's order [6] (newest first) were traced and fixed: see docs/formats.md, "The tick's order". They differed: OpenSF ticked the spell objects and mine tails before the missiles and the enemies and companion after them (an enemy's missile first moved a tick late), the script at the start of the frame, and the effects oldest first.
 * The map slot's next id `+0x14` = 40000000 and the sorted object list [5] have no counterpart; OpenSF keeps arrays.
   The effect list [6] ticks newest first (inserted at the head, 0x42fbb0(0, 0)); OpenSF's order of simultaneous effects was not traced.
 * New character [14] (5 mines, companion inactive, 4 + 4 potions in both lists, Leather Cloth): src/core/newchar.c and

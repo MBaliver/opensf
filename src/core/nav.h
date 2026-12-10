@@ -6,6 +6,12 @@
 
 #include "map.h"
 
+/* A world rectangle, edges inclusive. */
+typedef struct sf_nav_rect {
+    int32_t l, t, r, b;
+    int passable;       /* walls: the conditional flag (mode 1 lets it through) */
+} sf_nav_rect;
+
 typedef struct {
     int w, h;           /* judge_w, judge_h */
     int x0, y0;         /* judge_x0, judge_y0 */
@@ -14,6 +20,13 @@ typedef struct {
     uint8_t *base_blocked; /* w*h: static map + .Obl blockers before dynamic objects */
     uint8_t *proj_blocked;      /* w*h: projectile wall grid (excludes judge&2 and SF_OBJ_PASSABLE) */
     uint8_t *proj_base_blocked; /* w*h: static projectile grid before dynamic objects */
+    /* What the engine's own tests read (0x4145b0, 0x414990): the judge cells' own attribute bits
+     * and the wall objects as exact rectangles, not rasterised into cells. */
+    uint8_t *attr;             /* w*h: the judge word's bits 0 (blocks) and 1 (conditional) */
+    struct sf_nav_rect *walls; /* the map's judging objects; `passable` = the conditional flag */
+    int nwalls;
+    struct sf_nav_rect *dyn;   /* scenery a script made solid (sf_nav_block_rect) */
+    int ndyn, dyn_cap;
 } sf_nav;
 
 typedef struct {
@@ -38,6 +51,22 @@ int sf_nav_world_walkable(const sf_nav *nav, int32_t wx, int32_t wy);
 int sf_nav_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
 /* Same box test using the flying-projectile grid (skips low/passable obstacles). */
 int sf_nav_proj_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
+
+/* The engine's free-area test (0x4145b0): is the box `box` (l, t, r, b relative to `pos`) clear of
+ * every wall object (exact rectangles), of the `nchars` character rectangles given (the caller
+ * picks them with the engine's kind mask and leaves out its own; ignored when `walls_only`), and
+ * of every judge cell whose attribute has bit 0 (and, in mode 1, bit 1 clear)? Edges inclusive.
+ * Mode 1 also lets the walls flagged conditional through. A cell outside the grid blocks. */
+int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                     const sf_nav_rect *chars, int nchars, int mode);
+/* The engine's swept move (0x414990), slide hints left out: the box goes from `from` to `to` one
+ * unit at a time along the longer axis (the other interpolated, truncating toward zero, clamped),
+ * and `out` is the last position before the first overlap with anything the box did not already
+ * overlap at `from` (the walls, the characters unless `walls_only`, the judge cells as above).
+ * Returns 1 if the move was cut short (out != to), else 0. */
+int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                      int mode, int32_t out[2]);
 
 /* Finds nearest walkable cell to (jx, jy) within `max_radius` cells.
  * Returns 1 if found (writing *out_jx, *out_jy), 0 otherwise. */

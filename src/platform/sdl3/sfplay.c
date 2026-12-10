@@ -249,9 +249,10 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
-    int audio_test = 0;
+    int audio_test = 0, test_nav = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
-    const char *test_pt_hit = NULL;
+    const char *test_pt_hit = NULL, *test_pt_abil = NULL;
+    int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -437,6 +438,20 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
+            test_pt_abil = argv[++i]; /* with --crop: explosion */
+        } else if (!strcmp(argv[i], "--crop-fade") && i + 1 < argc) {
+            crop_fade = atoi(argv[++i]); /* 0 / 1: the Semi-transparent Objects option, over SFlare.Cfg's */
+        } else if (!strcmp(argv[i], "--crop-occlude") && i + 1 < argc) {
+            /* ID[:DY]: the player stands DY (100) behind scenery object ID, which draws over him
+             * (the occluder fade, 0x4032c0); -1 lists the objects that could fade */
+            crop_occ = atoi(argv[++i]);
+            const char *colon = strchr(argv[i], ':');
+            if (colon) crop_occ_dy = atoi(colon + 1);
+        } else if (!strcmp(argv[i], "--test-nav")) {
+            test_nav = 1; /* the free-area test and the swept move on a made-up grid; no game folder needed */
+        } else if (!strcmp(argv[i], "--test-order")) {
+            test_order = 1; /* with --crop: the tick's order and the effect list's */
         } else if (!strcmp(argv[i], "--test-shield")) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
         } else if (!strcmp(argv[i], "--test-click")) {
@@ -454,6 +469,11 @@ int main(int argc, char **argv) {
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
         } else if (!strcmp(argv[i], "--crop-bar") && i + 3 < argc) {
             crop_bar_ticks = atoi(argv[++i]); crop_bar_pct = atoi(argv[++i]); crop_bar_pop = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-levelup") && i + 1 < argc) {
+            /* T[:L]: gain L levels (default 1), then T ticks of the level-up message, rendered */
+            crop_lvup = atoi(argv[++i]);
+            const char *colon = strchr(argv[i], ':');
+            if (colon) crop_lvup_levels = atoi(colon + 1);
         } else if (!strcmp(argv[i], "--test-levelup")) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
@@ -500,6 +520,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: sfplay [--config FILE] [--lang FILE] [--fps N] [--save FILE.Ssv] GAMEDIR [SCENARIO_OR_MAP]\n");
         return 2;
     }
+    if (test_nav) return game_nav_test() ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
@@ -590,6 +611,7 @@ int main(int argc, char **argv) {
     if (!crop_mode) keys_load(KEYS_FILE);
     else if (crop_keys_file && keys_load(crop_keys_file) != 0)
         fprintf(stderr, "cannot read %s\n", crop_keys_file);
+    if (crop_fade >= 0) g_opt.objects = crop_fade;
     sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
 
@@ -1445,6 +1467,33 @@ title_session:
     }
     if (crop_mode && test_shield) game_shield_test(&game);
     if (crop_mode && test_click) game_click_rules_test(&game);
+    if (crop_mode && test_order) {
+        game.px = px;
+        game.py = py;
+        game_order_test(&game);
+    }
+    if (crop_mode && crop_lvup >= 0) {
+        game_player_stats(&game, NULL);
+        const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
+        for (int k = 0; ltbd && k < crop_lvup_levels; k++) {
+            sf_pstat before = game.ps;
+            sf_pstat_levelup lu;
+            if (sf_pstat_level_up(&game.ps, ltbd, &lu) && lu.leveled) game_levelup_msg(&game, &before);
+        }
+        for (int t = 0; t < crop_lvup; t++) game_lvmsg_tick(&game);
+        fprintf(stderr, "levelup: level %d, message %dx%d at %d,%d, %d ticks left\n", (int)game.ps.stats[SF_PS_LEVEL],
+                game.lvmsg_w, game.lvmsg_h, game.lvmsg_x, game.lvmsg_y, game.lvmsg_ticks);
+        fputs(game.lvmsg, stderr);
+        int ate = game_lvmsg_click(&game, (SCREEN_W - 640) / 2 + game.lvmsg_x + 2, game.lvmsg_y + 2);
+        fprintf(stderr, "levelup: a click in it %s\n", ate ? "closed it" : "did nothing");
+        if (ate) game.lvmsg_ticks = 1; /* keep it for the picture */
+    }
+    if (crop_mode && test_pt_abil) {
+        game_player_stats(&game, NULL);
+        game.px = px;
+        game.py = py;
+        game_partner_ability_test(&game, test_pt_abil);
+    }
     if (crop_mode && test_pt_hit) {
         game_player_stats(&game, NULL);
         game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
@@ -1957,6 +2006,30 @@ title_session:
                     kills - kills0, (int)game.exp, gold0, (long)game.gold,
                     ndrops, shown, hidden,
                     world_enemy_slot(&world, hid), (int)game.level);
+        }
+    }
+    if (crop_mode && crop_occ >= -1) {
+        const sobj_t *ob = NULL;
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &world.sobjs[i];
+            if (!so->active) continue;
+            if (crop_occ < 0) {
+                if (so->shown && !so->floor && !(so->blend & 0x2000))
+                    fprintf(stderr, "occlude: object %d '%s' at %d,%d fadeable (floor %d, blend 0x%x)\n", (int)so->mct_id,
+                            so->name, (int)so->x, (int)so->y, so->floor, (unsigned)so->blend);
+            } else if (so->mct_id == crop_occ) {
+                ob = so;
+            }
+        }
+        if (ob) {
+            px = ob->x;
+            py = ob->y - crop_occ_dy;
+            game.px = px; game.py = py; px_f = px; py_f = py;
+            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            fprintf(stderr, "occlude: player at %d,%d behind object %d '%s' (%d,%d), floor %d blend 0x%x\n", px, py,
+                    (int)ob->mct_id, ob->name, (int)ob->x, (int)ob->y, ob->floor, (unsigned)ob->blend);
+        } else if (crop_occ >= 0) {
+            fprintf(stderr, "occlude: no object %d\n", crop_occ);
         }
     }
     if (crop_mode && crop_obj >= 0) { /* stand by scenery object ID, cursor on it */
@@ -2607,6 +2680,9 @@ title_session:
                 float lx = ev.button.x, ly = ev.button.y;
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                 int mx = (int)lx, my = (int)ly;
+                if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
+                    game_lvmsg_click(&game, mx, my))
+                    continue; /* the level-up message takes the click first (0x4458c0, 0x445a40) */
                 if (dlg.open) {
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
@@ -2906,9 +2982,11 @@ title_session:
         if (test_levelup && ++test_flow_frames == 30) {
             sf_pstat_levelup lu;
             const sf_tbd *ltbd = game.items->has_tbd ? &game.items->tbd : NULL;
+            sf_pstat before = game.ps;
             if (ltbd && sf_pstat_level_up(&game.ps, ltbd, &lu) && lu.leveled) {
                 game.level_up = 1;
                 if (lu.class_changed) game.level_up_class = 1;
+                game_levelup_msg(&game, &before);
                 fprintf(stderr, "test-levelup: level %d class_changed %d\n", lu.new_level, lu.class_changed);
             }
             test_levelup = 0;
@@ -3163,10 +3241,13 @@ title_session:
             patk_shake ^= 1;
             if (phurt_push && phurt_delay == 0 && !game.frozen) {
                 double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
-                double nx = px_f + phurt_ux * d, ny = py_f + phurt_uy * d;
-                if (d > 0.0 && sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
-                    px_f = nx;
-                    py_f = ny;
+                if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
+                    const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
+                    const int32_t to[2] = { (int32_t)(px_f + phurt_ux * d), (int32_t)(py_f + phurt_uy * d) };
+                    int32_t out[2];
+                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                    px_f = out[0];
+                    py_f = out[1];
                 }
             }
             if (++phurt_t >= phurt_time) {
@@ -3395,7 +3476,6 @@ title_session:
          * (or a talk) asked for. Destinations the game does not ship are ignored. */
         game.px = px;
         game.py = py;
-        game_update_scripts(&game, wtick);
         game_player_stats(&game, NULL); /* gear may have changed */
         if (game.eff[SF_PS_HP_MAX] > 0) pmax_hp = game.eff[SF_PS_HP_MAX];
         if (php > pmax_hp) php = pmax_hp;
@@ -3489,8 +3569,27 @@ title_session:
                 game.py = py;
                 game_lay_mine(&game);
             }
-            int hurt = game_missiles_tick(&game, px, py, &kills, &au);
+            /* One engine tick (0x4274f0): the objects in the order of their numbers (the player's
+             * own upkeep, the enemies, the companion, then the options and missiles), then the
+             * effect list newest first, then the script (below, once the frame's ticks are done). */
+            game_tick_begin(&game);
+            for (int i = 0; i < MAX_ENEMIES; i++) {
+                enemy_t *e = &world.enemies[i];
+                if (!e->active || e->hole) continue;
+                const char_assets *ca = &world.enemy_cache[e->asset_idx];
+                if (e->brain && e->state != ST_DEAD) {
+                    int eh = enemy_tick(&game, e, &ca->caf, dead ? px + 1000000 : px, py, &au);
+                    test_enemy_ticks++;
+                    if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
+                } else if (e->state == ST_DEAD && e->has_es) {
+                    /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
+                    if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
+                }
+            }
             partner_tick(&game, px, py, &kills, &au);
+            int hurt = game_tick_objects(&game, px, py, &kills, &au);
+            game_tick_effects(&game);
+            game_lvmsg_tick(&game);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
         }
 
@@ -3502,22 +3601,13 @@ title_session:
                 continue;
             }
             const char_assets *ca = &world.enemy_cache[e->asset_idx];
-            if (e->brain && e->state != ST_DEAD) {
-                for (int t = 0; t < ai_ticks; t++) {
-                    int hurt = enemy_tick(&game, e, &ca->caf, dead ? px + 1000000 : px, py, &au);
-                    test_enemy_ticks++;
-                    if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
-                }
-                continue;
-            }
+            if (e->brain && e->state != ST_DEAD) continue; /* ticked with the objects above */
             if (e->cooldown > 0.0f) e->cooldown -= wdt;
             double dx = px_f - e->x, dy = py_f - e->y;
             double dist = sqrt(dx * dx + dy * dy);
 
             if (e->state == ST_DEAD && e->has_es) {
-                /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
-                for (int t = 0; t < ai_ticks && e->active; t++)
-                    if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
+                /* the corpse is ticked with the objects above */
             } else if (e->state == ST_DEAD) {
                 e->anim_t += 20.0f * wdt;
                 e->state_timer -= wdt;
@@ -3599,6 +3689,12 @@ title_session:
                 }
             }
         }
+
+        /* The script's tick comes last in the engine's (0x4274f0: objects, effects, script): what it
+         * sets (a warp, a level, a talk) is taken up at the start of the next frame. */
+        game.px = px;
+        game.py = py;
+        game_update_scripts(&game, wtick);
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;

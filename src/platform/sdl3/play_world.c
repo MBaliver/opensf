@@ -584,6 +584,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             so->partner_use = src->partner_use == 1;
             so->solid = src->solid != 0;
             so->trans = src->opacity;
+            so->blend = src->blend;
             so->floor = src->hidden != 0;
             so->light = src->light;
             if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])

@@ -824,9 +824,10 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 }
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
+static void game_blast_fx(sf_game *g, int32_t x, int32_t y);
+static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au);
 static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
-static void game_mine_tails_tick(sf_game *g);
 static sobj_t *game_sobj(sf_game *g, int32_t ch);
 /* Where CHECKITEMEXIST and DELETEITEM look (0x430f80 ops 58, 59), in the engine's
  * order: the four special lists, the backpack, then the nine worn slots (weapon,
@@ -1297,11 +1298,13 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs < 1 || !tbd || lv < 1 || lv >= SF_PSTAT_LEVEL_MAX) break;
         int64_t gain = (int64_t)sf_pstat_exp_needed(tbd, lv) * args[0] / 100;
         sf_pstat_levelup lu;
+        sf_pstat before = g->ps;
         if (gain > INT32_MAX) gain = INT32_MAX;
         if (gain < INT32_MIN) gain = INT32_MIN;
         if (sf_pstat_add_exp(&g->ps, tbd, (int32_t)gain, &lu) && lu.leveled) {
             g->level_up = 1;
             if (lu.class_changed) g->level_up_class = 1;
+            game_levelup_msg(g, &before);
             game_player_stats(g, NULL);
         }
         g->level = g->ps.stats[SF_PS_LEVEL];
@@ -1868,7 +1871,6 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
 static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
-static void game_runs_tick(sf_game *g);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
     return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
@@ -2196,16 +2198,14 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
             double pd = (double)(e->hit_time - e->hit_t) * 120.0 / e->hit_time;
             if (pd > 0.0) {
-                double ex = e->x, ey = e->y, rem = pd;
-                while (rem > 0.0) {
-                    double step = rem > 16.0 ? 16.0 : rem;
-                    if (step_toward(&g->w->nav, &ex, &ey, ex + e->hit_ux * step,
-                                    ey + e->hit_uy * step, step, NULL) < 0)
-                        break;
-                    rem -= step;
-                }
-                e->x = (int32_t)llround(ex);
-                e->y = (int32_t)llround(ey);
+                /* 0x45bb20: the point the push reaches (0x4140a0), then the swept mover with the
+                 * body's box; the other bodies it would meet are not modelled */
+                const int32_t from[2] = { e->x, e->y };
+                const int32_t to[2] = { e->x + (int32_t)(pd * e->hit_ux), e->y + (int32_t)(pd * e->hit_uy) };
+                int32_t out[2];
+                sf_nav_move_swept(&g->w->nav, from, e->rect, to, 1, NULL, 0, 0, out);
+                e->x = out[0];
+                e->y = out[1];
             }
         }
         int hlen = caf_len(caf, e->anim, e->dir);
@@ -2403,10 +2403,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     /* The killer here is always this player or his companion (kills by the player's own mines and
      * spells count as his); the companion trains only while it is alive (its HP above 0). */
     if (tbd && g->partner.active && g->partner.hp > 0 && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
+    sf_pstat before = g->ps;
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
         lu.leveled) {
         g->level_up = 1;
         if (lu.class_changed) g->level_up_class = 1;
+        game_levelup_msg(g, &before);
     }
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
@@ -2696,6 +2698,7 @@ void game_miss_fx(sf_game *g, int32_t x, int32_t y) {
     missile_t *f = world_new_fx(g->w, -1, x, y);
     if (!f) return;
     f->miss = 1;
+    f->eff_serial = ++g->w->effect_serial;
     f->life = 35;
     f->height = 400;
     f->miss_speed = 500;
@@ -3149,8 +3152,12 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
  * missiles stop at walls and at the first body they touch; effects strike
  * once. Returns the damage dealt to the player; *kills counts the enemies
  * killed. */
-int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
-    int hurt = 0;
+static void game_mine_tail_one(sf_game *g, minerun_t *r);
+static void run_step(sf_game *g, spellrun_t *r);
+
+/* The player's own upkeep of a tick: the mine timer, the buffs without MP, the regeneration and
+ * drain every third tick, the camera shake. */
+void game_tick_begin(sf_game *g) {
     if (g->mine_cooldown > 0) g->mine_cooldown--;
     if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
                                   g->buff_counter))
@@ -3188,15 +3195,17 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     } else {
         g->shake_t = -1;
     }
-    game_runs_tick(g);
-    game_mine_tails_tick(g);
+}
+
+/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order of
+ * its slot. Returns the damage dealt to the player. The effects (the spell objects, the mines'
+ * tails, the miss texts) come after, in game_tick_effects. */
+int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    int hurt = 0;
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
-        if (b->miss) {
-            game_miss_tick(b);
-            continue;
-        }
+        if (b->miss) continue; /* an effect: ticked with the others */
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
@@ -3238,10 +3247,19 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             if (b->fx_speed) { /* flies on a line: its start plus heading x speed x ticks (0x45e1e0) */
                 int32_t d = b->fx_speed * b->fx_n++;
                 int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
-                /* Guess: a wall stops it where it stands (the engine slides it along the wall). */
-                if (b->fx_free || sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
+                if (b->fx_free) {
                     b->x = nx;
                     b->y = ny;
+                } else {
+                    /* 0x45e1e0: the swept mover (0x414990, walls only, mode 1) from where it stands to
+                     * the point its line has reached; it stops before a wall and tries again from
+                     * there next tick, so it creeps along the wall as its target runs on. */
+                    static const int32_t box[4] = { -1, -1, 1, 1 };
+                    const int32_t from[2] = { b->x, b->y }, to[2] = { nx, ny };
+                    int32_t out[2];
+                    sf_nav_move_swept(&g->w->nav, from, box, to, 1, NULL, 0, 1, out);
+                    b->x = out[0];
+                    b->y = out[1];
                 }
             }
             if (b->strike_in > 0) {
@@ -3341,6 +3359,50 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     return hurt;
 }
 
+/* The effects' part of a tick (0x42fd60): the effect list, newest first (every new effect is put
+ * at the head, 0x42fbb0), so the spell objects, the blasted mines and the miss texts run in
+ * the opposite order to their making. One made during this pass starts at the next tick. */
+void (*g_effect_trace)(uint32_t serial); /* test hook: told each effect the pass visits */
+void game_tick_effects(sf_game *g) {
+    enum { MAXE = MAX_RUNS + MAX_MINE_RUNS + MAX_MISSILES };
+    struct eff_ent { uint32_t serial; int kind, idx; } e[MAXE];
+    int n = 0;
+    sf_world *w = g->w;
+    for (int i = 0; i < MAX_RUNS; i++)
+        if (w->runs[i].active) { e[n].serial = w->runs[i].eff_serial; e[n].kind = 0; e[n++].idx = i; }
+    for (int i = 0; i < MAX_MINE_RUNS; i++)
+        if (w->mruns[i].active) { e[n].serial = w->mruns[i].eff_serial; e[n].kind = 1; e[n++].idx = i; }
+    for (int i = 0; i < MAX_MISSILES; i++)
+        if (missile_live(&w->missiles[i]) && w->missiles[i].miss) {
+            e[n].serial = w->missiles[i].eff_serial;
+            e[n].kind = 2;
+            e[n++].idx = i;
+        }
+    for (int i = 1; i < n; i++) { /* insertion sort, newest (largest serial) first */
+        struct eff_ent k = e[i];
+        int j = i - 1;
+        while (j >= 0 && e[j].serial < k.serial) { e[j + 1] = e[j]; j--; }
+        e[j + 1] = k;
+    }
+    for (int i = 0; i < n; i++) {
+        if (g_effect_trace) g_effect_trace(e[i].serial);
+        if (e[i].kind == 0) {
+            if (w->runs[e[i].idx].active) run_step(g, &w->runs[e[i].idx]);
+        } else if (e[i].kind == 1) {
+            game_mine_tail_one(g, &w->mruns[e[i].idx]);
+        } else if (missile_live(&w->missiles[e[i].idx])) {
+            game_miss_tick(&w->missiles[e[i].idx]);
+        }
+    }
+}
+
+int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    game_tick_begin(g);
+    int hurt = game_tick_objects(g, px, py, kills, au);
+    game_tick_effects(g);
+    return hurt;
+}
+
 /* ---- mines ---- */
 
 static int mine_rnd(void *ctx) { return sf_rng_next((sf_rng *)ctx); }
@@ -3367,6 +3429,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         if (r->active) continue;
         memset(r, 0, sizeof *r);
         r->active = 1;
+        r->eff_serial = ++g->w->effect_serial;
         sf_mine_tail_init(&r->tail, x, y);
         for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) r->slot[k] = -1;
         break;
@@ -3377,37 +3440,34 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
     }
 }
 
-/* One tick of every blasted mine's tail: debris on the ground and the four
- * chunks thrown into the air, whose heights it steers while they live. */
-static void game_mine_tails_tick(sf_game *g) {
-    for (int i = 0; i < MAX_MINE_RUNS; i++) {
-        minerun_t *r = &g->w->mruns[i];
-        if (!r->active) continue;
-        sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
-        int n = 0;
-        if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
-        for (int k = 0; k < n; k++) {
-            int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
-            missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
-            if (!f) continue;
-            if (sp[k].life > 0) f->life = sp[k].life;
-            if (sp[k].speed) {
-                f->fx_speed = sp[k].speed;
-                f->fx_ang = sp[k].heading;
-                f->fx_x0 = sp[k].x;
-                f->fx_y0 = sp[k].y;
-            }
-            if (sp[k].chunk >= 0) {
-                r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
-                r->serial[sp[k].chunk] = f->serial;
-            }
+/* One tick of a blasted mine's tail: debris on the ground and the four chunks thrown into the
+ * air, whose heights it steers while they live. */
+static void game_mine_tail_one(sf_game *g, minerun_t *r) {
+    if (!r->active) return;
+    sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
+    int n = 0;
+    if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
+    for (int k = 0; k < n; k++) {
+        int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
+        missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
+        if (!f) continue;
+        if (sp[k].life > 0) f->life = sp[k].life;
+        if (sp[k].speed) {
+            f->fx_speed = sp[k].speed;
+            f->fx_ang = sp[k].heading;
+            f->fx_x0 = sp[k].x;
+            f->fx_y0 = sp[k].y;
         }
-        for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
-            if (r->slot[k] < 0) continue;
-            missile_t *f = &g->w->missiles[r->slot[k]];
-            if (!missile_live(f) || f->serial != r->serial[k]) continue;
-            f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
+        if (sp[k].chunk >= 0) {
+            r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
+            r->serial[sp[k].chunk] = f->serial;
         }
+    }
+    for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
+        if (r->slot[k] < 0) continue;
+        missile_t *f = &g->w->missiles[r->slot[k]];
+        if (!missile_live(f) || f->serial != r->serial[k]) continue;
+        f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
     }
 }
 
@@ -3454,7 +3514,10 @@ static int32_t effect_folder(int32_t id) {
 
 /* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
-    if (id == 21031) game_shake(g, 0, 8, 6, x, y);
+    if (id == 21031) {
+        game_blast_fx(g, x, y);
+        return;
+    }
     int32_t folder = effect_folder(id);
     int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
     if (asset < 0) return;
@@ -3731,12 +3794,41 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     if (died && kills) (*kills)++;
 }
 
-static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int32_t cy, int32_t half) {
-    (void)g;
-    int32_t bx0 = cx - half, by0 = cy - half, bx1 = cx + half, by1 = cy + half;
+/* The dash's blow on one enemy (0x460a00): the companion's hit roll (no miss text: the dash never
+ * calls 0x417a60), its blow damage, one effect 21000 + rand % 4, and a record of its own: stagger
+ * chance 100, time 10, push delay 3, no extra spark. The attacker point is 100 units behind the
+ * enemy along the dash, so the push goes the way the companion runs. Returns 1 if it landed. */
+static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t dir_y, int *kills) {
+    partner_t *pt = &g->partner;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
+    int dmg = !e->has_es ? pt->st.attack
+            : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
+                                     e->es.defense, e->es.element);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    a.chance = 100;
+    a.time = 10;
+    a.push_delay = 3;
+    double dx = dir_x * 0.1, dy = dir_y * 0.1; /* 100 units along the dash, from thousandths */
+    game_body_fx(g, 21000 + (int)(sf_rng_next(&g->crng) % 4), -1, 0, e->x, e->y);
+    g->kill_by_partner = 1;
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, 100.0, &a, 0);
+    g->kill_by_partner = 0;
+    if (died && kills) (*kills)++;
+    return 1;
+}
+
+static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
+    int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
     int32_t ex1 = e->x + e->rect[2], ey1 = e->y + e->rect[3];
     return !(bx1 < ex0 || ex1 < bx0 || by1 < ey0 || ey1 < by0);
+}
+
+static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int32_t cy, int32_t half) {
+    (void)g;
+    const int32_t r[4] = { -half, -half, half, half };
+    return partner_rect_hits(e, cx, cy, r);
 }
 
 /* What can still be hit: out, alive and not INACTIVE (the engine's mask
@@ -4091,17 +4183,39 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
         }
     }
+    if (out.explosion) game_explosion_blast(g, out.explosion_half, kills, au);
     if (out.dash_hit) {
+        /* Everything the box meets (0x460a00): a scenery object with +0xe8 = 1 and no link runs its
+         * [CHECK] (the owner is the local player); one with a link stands in for its enemy; an
+         * enemy with HP and a passing hit roll is struck. One strike per enemy; the first one
+         * stops the dash for 5 ticks and plays clip 6 once. */
+        const int32_t *bx = out.dash_box;
         int hit_any = 0;
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->state == ST_DEAD) continue;
-            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 1);
-                hit_any = 1;
+        unsigned char struck[MAX_ENEMIES] = { 0 };
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &g->w->sobjs[i];
+            if (!so->active) continue;
+            if (pt->ai.x + bx[2] < so->x + so->rect[0] || pt->ai.x + bx[0] > so->x + so->rect[2] ||
+                pt->ai.y + bx[3] < so->y + so->rect[1] || pt->ai.y + bx[1] > so->y + so->rect[3])
+                continue;
+            if (so->link >= 0) {
+                int slot = world_enemy_slot(g->w, so->link);
+                if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
+            } else if (so->partner_use && so->usable) {
+                int r = game_check_obj(g, i);
+                if (getenv("PTCHECK")) fprintf(stderr, "dash: [CHECK] of scenery %d (id %d) ran: %d\n", i, (int)so->mct_id, r);
             }
         }
-        if (hit_any) sf_partner_ai_dash_hitstop(&pt->ai);
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+            if (!struck[i] && !partner_rect_hits(e, pt->ai.x, pt->ai.y, bx)) continue;
+            if (partner_dash_strike(g, e, out.dash_dx, out.dash_dy, kills)) hit_any = 1;
+        }
+        if (hit_any) {
+            sf_partner_ai_dash_hitstop(&pt->ai);
+            if (au) audio_play_sfx_at(au, 6, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
+        }
     }
     if (pt->ai.state == SF_PT_ST_DASH)
         pt->dash_ticks = SF_PT_DASH_TICKS - pt->ai.state_ticks;
@@ -4552,10 +4666,6 @@ static void run_step(sf_game *g, spellrun_t *r) {
     r->age++;
 }
 
-static void game_runs_tick(sf_game *g) {
-    for (int i = 0; i < MAX_RUNS; i++)
-        if (g->w->runs[i].active) run_step(g, &g->w->runs[i]);
-}
 
 /* The spell object of a cast c: Sonic Blade's blade at once (the swing's
  * blow), every other one a run that waits c->delay ticks. Returns 0 if
@@ -4586,6 +4696,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
     if (!r) return -1;
     *r = *c;
     r->active = 1;
+    r->eff_serial = ++w->effect_serial;
     r->n = sf_spell_count(tbd, c->spell, c->level);
     if (r->n > MAX_ORBS) r->n = MAX_ORBS;
     r->ox = c->x; /* the object's own spot (ints 0x12/0x13): the caster's at the cast */
@@ -4676,44 +4787,66 @@ int game_spell_cost(const sf_game *g, int spell, int *level) {
     return (int)sf_pstat_mp_cost(g->eq, sp.mp > 0 ? sp.mp : 1);
 }
 
-/* Explosion: the companion leaps on the enemy nearest the player (within
- * 1000) and kicks everything within 300 of it. Damage (guess): its attack
- * doubled plus the spell's power, through the player's formula. */
-static int game_explosion(sf_game *g, int32_t power) {
+/* The effect 21031 (0x5227, handled inline by 0x429ec0): the fire 10000000 twice (animations 1
+ * and 0, height 200), the screen shake, clips 0x1d and 0x17. */
+static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
+    const int32_t fire = 10000000;
+    int a = get_opt_asset(g->w, g->gamedir, fire);
+    int len = a >= 0 ? caf_len(&g->w->opt_cache[a].caf, 1, 8) : 0;
+    missile_t *f1 = opt_fx_anim(g, fire, x, y, 1, 8, len);
+    missile_t *f0 = opt_fx_anim(g, fire, x, y, 0, 8, len);
+    if (f1) f1->height = SF_MISSILE_SPELL_HEIGHT;
+    if (f0) f0->height = SF_MISSILE_SPELL_HEIGHT;
+    game_shake(g, 0, 8, 6, x, y);
+    run_sfx(g, 0x1d, x, y);
+    run_sfx(g, 0x17, x, y);
+}
+
+/* The Explosion's cast frame (the cell with status 0x40 of the player's cast): the companion is
+ * ordered to jump to the click's ground point and blast there (order 6, 0x44xxxx). Refused, with
+ * the cast still played and its MP spent, during the order cooldown, in state 7, 9 or 10, or
+ * when its box does not fit on the point. */
+static int game_explosion(sf_game *g, int32_t tx, int32_t ty) {
     partner_t *pt = &g->partner;
-    if (!pt->active) return 0;
-    enemy_t *best = NULL;
-    double bd = 1000.0 * 1000.0;
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
-        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = e; }
-    }
-    if (!best) return 0;
-    int32_t tx = best->x, ty = best->y;
-    pt->x = tx - 100;
-    pt->y = ty;
-    pt->dir = sf_world_dir8(100, 0);
-    pt->anim = PT_ANIM_ATK;
-    pt->anim_t = 0.0f;
-    pt->hit_done = 1;
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        enemy_t *e = &g->w->enemies[i];
-        if (!e->active || e->state == ST_DEAD) continue;
-        double dx = (double)e->x - tx, dy = (double)e->y - ty;
-        if (dx * dx + dy * dy > 300.0 * 300.0) continue;
-        int dmg = !e->has_es ? pt->st.attack * 2
-                : sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack * 2 + power, 0, e->es.defense, 0);
-        sf_stagger_attack a;
-        sf_stagger_attack_plain(&a);
-        a.chance = 100;
-        a.time = 10;
-        g->kill_by_partner = 1;
-        game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
-        g->kill_by_partner = 0;
-    }
+    if (!pt->active || pt->hp <= 0) return 0;
+    if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) partner_sync_fields(pt);
     return 1;
+}
+
+/* The blast of state 10 (0x461c40, at the anim-7 cell with status 0x40): effect 21031 on the
+ * companion, then every enemy in the 640 x 640 box that the companion's hit roll (its own hit
+ * against the enemy's evasion) reaches is hurt by a magical record of the owner's: power 1 (so
+ * 1 damage after the magic defense, whatever the table says: T17[20] is 0 and the record's
+ * word 4 is the literal 1), the element of table 19 row 20, the stagger of tables 70.. row 20 at
+ * the level of the *Elemental Strike* slot (0x451e60(owner, 0x15) beside the table row 0x14:
+ * the original's quirk, kept), and the hit effect 21000 + rand % 4. */
+static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    int32_t cx = pt->ai.x, cy = pt->ai.y;
+    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[SF_SPELL_ELEMENTAL_STRIKE],
+                                       g->power_ticks > 0);
+    game_blast_fx(g, cx, cy);
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u);
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        if (!partner_box_hits(g, e, cx, cy, half)) continue;
+        if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) continue;
+        sf_stagger_attack a;
+        int spell_elem = sf_combat_spell_stagger(tbd, SF_SPELL_EXPLOSION, lv,
+                                                 e->has_es ? e->es.element : 0, &a);
+        int dmg = e->has_es ? sf_combat_spell_hits_enemy(&g->crng, 1, spell_elem, e->es.element,
+                                                         e->es.m_defense)
+                            : 1;
+        double dx = (double)e->x - cx, dy = (double)e->y - cy;
+        game_body_fx(g, fx, -1, 0, e->x, e->y);
+        g->kill_by_partner = 1;
+        int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
+        g->kill_by_partner = 0;
+        if (died && kills) (*kills)++;
+    }
+    (void)au;
 }
 
 /* The player's cast lands: MP spent, the spell spawned (or the heal
@@ -4887,7 +5020,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
             if (g->buff_moon) g->partner.hp = g->partner.st.hp_max; /* "restores ... entirely" (guess: HP too) */
         }
     } else if (spell == SF_SPELL_EXPLOSION) {
-        if (!game_explosion(g, sp.power)) return 0;
+        if (!game_explosion(g, tx, ty)) return 0;
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
@@ -5044,6 +5177,229 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
     }
 }
 
+/* --test-partner explosion|dash: casts the Explosion at a point 700 east of the player with three
+ * enemies set around it (inside the box, at its edge, outside), then ticks the companion and
+ * reports its states, where it lands, and each enemy's HP. */
+void game_partner_ability_test(sf_game *g, const char *what) {
+    partner_t *pt = &g->partner;
+    if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
+    if (!pt->active) partner_setup(g);
+    if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
+    int dash = !strcmp(what, "dash");
+    if (strcmp(what, "explosion") && !dash) { fprintf(stderr, "--test-partner: explosion or dash\n"); return; }
+    int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
+    int cx, cy;
+    sf_nav_world_to_cell(&g->w->nav, tx, ty, &cx, &cy);
+    if (sf_nav_nearest_walkable(&g->w->nav, cx, cy, 12, &cx, &cy)) sf_nav_cell_center(&g->w->nav, cx, cy, &tx, &ty);
+    partner_place(g, px, py);
+    pt->hp = pt->st.hp_max;
+    static const int32_t off[3][2] = { { 100, 0 }, { 380, 0 }, { 1000, 0 } };
+    int idx[3] = { -1, -1, -1 }, n = 0;
+    for (int i = 0; i < MAX_ENEMIES && n < 3; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        e->x = tx + off[n][0];
+        e->y = ty + off[n][1];
+        e->state = ST_IDLE;
+        if (e->hp < 1000) e->hp = 1000;
+        idx[n++] = i;
+    }
+    int cast = 0;
+    if (dash) {
+        int npu = 0;
+        for (int i = 0; i < MAX_SOBJS; i++)
+            if (g->w->sobjs[i].active && g->w->sobjs[i].partner_use) npu++;
+        fprintf(stderr, "partner-test dash: %d scenery objects the companion can operate\n", npu); /* the enemies stand on the dash's line: 400, 560 east of the companion, and 300 aside */
+        static const int32_t doff[3][2] = { { 400, 0 }, { 560, 120 }, { 700, 400 } };
+        for (int j = 0; j < n; j++) {
+            g->w->enemies[idx[j]].x = px + doff[j][0];
+            g->w->enemies[idx[j]].y = py + doff[j][1];
+        }
+        tx = px + 1200;
+        ty = py;
+        if (getenv("PTCHECK")) { /* the companion on the first operable scenery object, looking at it */
+            for (int i = 0; i < MAX_SOBJS; i++) {
+                const sobj_t *so = &g->w->sobjs[i];
+                if (!so->active || !so->partner_use) continue;
+                pt->ai.x = so->x - 100;
+                pt->ai.y = so->y;
+                px = pt->ai.x - 50;
+                py = pt->ai.y;
+                g->px = px;
+                g->py = py;
+                tx = so->x + 400;
+                ty = so->y;
+                break;
+            }
+        }
+        cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
+        partner_sync_fields(pt);
+    } else {
+        g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
+        if (g->ps.spell_level[SF_SPELL_EXPLOSION] < 1) g->ps.spell_level[SF_SPELL_EXPLOSION] = 1;
+        int hp = 100;
+        cast = game_player_cast_blow(g, SF_SPELL_EXPLOSION, tx, ty, 2, 0, &hp, 100);
+    }
+    fprintf(stderr, "partner-test %s: target %d,%d cast=%d order %d (5 dash, 6 explosion), companion at %d,%d\n", what, tx, ty,
+            cast, pt->ai.order, (int)pt->ai.x, (int)pt->ai.y);
+    int last = -1, hp0[3] = { 0, 0, 0 };
+    for (int j = 0; j < n; j++) hp0[j] = g->w->enemies[idx[j]].hp;
+    int k = 0, hits = 0, ticks = getenv("PTTICKS") ? atoi(getenv("PTTICKS")) : 200; /* PTTICKS: stop early, for a picture */
+    for (int t = 0; t < ticks; t++) {
+        int before[3] = { 0, 0, 0 };
+        for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
+        partner_tick(g, px, py, &k, NULL);
+        game_missiles_tick(g, px, py, &k, NULL);
+        if (pt->ai.state != last) {
+            last = pt->ai.state;
+            fprintf(stderr, "  tick %3d: state %d at %d,%d\n", t, last, (int)pt->ai.x, (int)pt->ai.y);
+        }
+        for (int j = 0; j < n; j++) {
+            enemy_t *e = &g->w->enemies[idx[j]];
+            if (e->hp != before[j]) {
+                fprintf(stderr, "  tick %3d: enemy %d (at %+d,%+d from the target) hp %d -> %d\n", t, j, (int)(e->x - tx),
+                        (int)(e->y - ty), before[j], e->hp);
+                hits++;
+            }
+            if (e->state == ST_HIT) e->state = ST_IDLE;
+        }
+    }
+    for (int j = 0; j < n; j++)
+        fprintf(stderr, "partner-test %s: enemy %d hp %d -> %d\n", what, j, hp0[j], g->w->enemies[idx[j]].hp);
+    fprintf(stderr, "partner-test %s: %d hits\n", what, hits);
+}
+
+/* --test-order (with --crop): the tick's parts (0x4274f0) and the effect list's order. Effects of
+ * every kind are made oldest to newest (miss texts, a blasted mine's tail, a spell object); the
+ * effects pass must visit them newest first, whatever the kind. A mine is blasted: the debris its
+ * tail spawns in the effects pass must not be ticked by the objects pass of the same tick. */
+static uint32_t g_trace[32];
+static int g_ntrace;
+static void order_trace(uint32_t serial) {
+    if (g_ntrace < 32) g_trace[g_ntrace++] = serial;
+}
+
+void game_order_test(sf_game *g) {
+    int32_t x = g->px, y = g->py;
+    int kk = 0;
+    game_miss_fx(g, x, y);                       /* oldest */
+    game_mine_blast(g, x + 300, y, 1, NULL);     /* a mine tail */
+    game_miss_fx(g, x + 100, y);                 /* a miss text between */
+    spellrun_t *r = &g->w->runs[0];              /* a spell object, newest */
+    memset(r, 0, sizeof *r);
+    r->active = 1;
+    r->spell = SF_SPELL_FIRE_BALL;
+    r->age = -1000; /* waits: does nothing visible */
+    r->delay = 100000;
+    r->eff_serial = ++g->w->effect_serial;
+    g_ntrace = 0;
+    g_effect_trace = order_trace;
+    game_tick_effects(g);
+    g_effect_trace = NULL;
+    int ok = g_ntrace == 4;
+    fprintf(stderr, "order: effects visited (serials, expect newest first):");
+    for (int i = 0; i < g_ntrace; i++) {
+        fprintf(stderr, " %u", (unsigned)g_trace[i]);
+        if (i > 0 && g_trace[i] >= g_trace[i - 1]) ok = 0;
+    }
+    fprintf(stderr, "\norder: %d effects, newest first: %s\n", g_ntrace, ok ? "yes" : "NO");
+    r->active = 0;
+    for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].life = 0;
+    for (int i = 0; i < MAX_MINE_RUNS; i++) g->w->mruns[i].active = 0;
+    game_mine_blast(g, x, y, 1, NULL);
+    int made = 0, ticked = 0;
+    for (int t = 0; t < 60 && !made; t++) {
+        game_tick_objects(g, x, y, &kk, NULL);
+        game_tick_effects(g);
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            const missile_t *b = &g->w->missiles[i];
+            if (missile_live(b) && b->kind == MS_FX && !b->mine && !b->miss) {
+                made = t + 1;
+                if (b->anim_t > 0.0f) ticked++;
+            }
+        }
+    }
+    fprintf(stderr, "order: debris first seen after tick %d; %d pieces already ticked by that tick's objects pass (expect 0)\n",
+            made, ticked);
+}
+
+/* --test-nav: the engine's free-area test and swept move (0x4145b0, 0x414990) on a made-up grid:
+ * a wall object 800..899 wide and a blocked judge cell, with the numbers the original's rules give.
+ * Returns the number of wrong answers. */
+int game_nav_test(void) {
+    enum { N = 12 };
+    sf_nav nav;
+    memset(&nav, 0, sizeof nav);
+    nav.w = nav.h = N;
+    nav.mag_x = nav.mag_y = 160;
+    nav.attr = calloc(N * N, 1);
+    nav.walls = calloc(2, sizeof *nav.walls);
+    nav.attr[0 * N + 7] = 1;              /* cell (7, 0): x 1120..1279, y 0..159 */
+    nav.attr[3 * N + 9] = 3;              /* cell (9, 3): blocks, but conditional (bit 1) */
+    nav.walls[nav.nwalls++] = (sf_nav_rect){ 800, 0, 899, 1599, 0 };
+    nav.walls[nav.nwalls++] = (sf_nav_rect){ 0, 1200, 400, 1300, 1 }; /* a conditional wall */
+    static const int32_t big[4] = { -80, -80, 79, 79 }, tiny[4] = { -10, -10, 10, 10 };
+    int bad = 0;
+#define CHECK(what, cond) do { int ok_ = (cond); fprintf(stderr, "nav: %-58s %s\n", what, ok_ ? "ok" : "WRONG"); bad += !ok_; } while (0)
+    int32_t out[2];
+    {
+        const int32_t a[2] = { 500, 500 }, b[2] = { 1000, 500 };
+        int cut = sf_nav_move_swept(&nav, a, big, b, 0, NULL, 0, 0, out);
+        CHECK("160-wide box east at a wall stops at x = 720", cut == 1 && out[0] == 720 && out[1] == 500);
+    }
+    {
+        const int32_t a[2] = { 500, 500 }, b[2] = { 1000, 700 };
+        int cut = sf_nav_move_swept(&nav, a, big, b, 0, NULL, 0, 0, out);
+        CHECK("diagonal: the other axis interpolated, (720, 588)", cut == 1 && out[0] == 720 && out[1] == 588);
+    }
+    {
+        const int32_t a[2] = { 850, 500 }, b[2] = { 950, 500 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, NULL, 0, 0, out);
+        CHECK("already inside the wall at the start: it is ignored", cut == 0 && out[0] == 950);
+    }
+    {
+        const int32_t a[2] = { 1000, 80 }, b[2] = { 1400, 80 }, c[2] = { 1000, 80 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, NULL, 0, 0, out);
+        CHECK("a blocked judge cell stops it at x = 1109", cut == 1 && out[0] == 1109);
+        CHECK("the same cell as a free-area test, box on it", !sf_nav_area_free(&nav, (const int32_t[2]){ 1200, 80 }, tiny, 0, NULL, 0, 0));
+        CHECK("... and beside it", sf_nav_area_free(&nav, (const int32_t[2]){ 1100, 80 }, tiny, 0, NULL, 0, 0));
+        (void)c;
+    }
+    CHECK("mode 1: a conditional cell lets a mover through", sf_nav_area_free(&nav, (const int32_t[2]){ 1500, 520 }, tiny, 0, NULL, 0, 1));
+    CHECK("mode 0: the same cell blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ 1500, 520 }, tiny, 0, NULL, 0, 0));
+    CHECK("mode 1: a conditional wall object lets a mover through", sf_nav_area_free(&nav, (const int32_t[2]){ 200, 1250 }, tiny, 0, NULL, 0, 1));
+    CHECK("mode 0: the same wall blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ 200, 1250 }, tiny, 0, NULL, 0, 0));
+    {
+        const sf_nav_rect body = { 300, 480, 340, 520, 0 };
+        const int32_t a[2] = { 100, 500 }, b[2] = { 600, 500 };
+        int cut = sf_nav_move_swept(&nav, a, tiny, b, 0, &body, 1, 0, out);
+        CHECK("a character in the way stops it at x = 289", cut == 1 && out[0] == 289);
+        cut = sf_nav_move_swept(&nav, a, tiny, b, 1, &body, 1, 0, out);
+        CHECK("walls only: the character is not in the way", cut == 0 && out[0] == 600);
+    }
+    CHECK("outside the grid blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ -500, -500 }, tiny, 0, NULL, 0, 0));
+    /* a debris chunk's flight (0x45e1e0): each tick the line's next point, swept from where it stands:
+     * a wall stops it where it stands, and each tick tries again from there */
+    {
+        int32_t x = 700, y = 300, minx = x;
+        static const int32_t one[4] = { -1, -1, 1, 1 };
+        for (int n = 1; n <= 12; n++) {
+            const int32_t from[2] = { x, y };
+            const int32_t to[2] = { 700 + (int32_t)(60 * n * 0.866), 300 + (int32_t)(60 * n * 0.5) };
+            sf_nav_move_swept(&nav, from, one, to, 1, NULL, 0, 1, out);
+            x = out[0];
+            y = out[1];
+            if (x > minx) minx = x;
+        }
+        CHECK("a chunk meeting a wall stops before it (x 798) and never crosses it", x == 798 && minx == 798);
+    }
+#undef CHECK
+    free(nav.attr);
+    free(nav.walls);
+    fprintf(stderr, "nav: %d wrong\n", bad);
+    return bad;
+}
+
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
  * for each zone the player stands in. Zones the player arrived inside stay
  * quiet until left, so a portal does not bounce back. */
@@ -5083,6 +5439,170 @@ static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
         o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
     }
     *p = 0xFF000000u | o;
+}
+
+/* ---- the level-up message (0x450fb0, shown by 0x451a40, closed by 0x451cb0) ----
+ * Built by the level-up routine 0x412fb0 (its only caller: no equipment change makes one) from
+ * the base block before and after, as a text window of flags 0xa1 (a filled box, sized to its
+ * text, centred in 640 x 416): black at 25 %, light-grey text, a white frame at 50 % one pixel
+ * outside it. 900 ticks; the first 60 it stands, then it slides to the top right corner in 10
+ * ticks and stays; a click inside it after the first 30 ticks closes it and is eaten. */
+
+enum { LVMSG_TICKS = 900, LVMSG_STAND = 840, LVMSG_CLICKABLE = 870, LVMSG_COLW = 6, LVMSG_LINEH = 12 };
+
+static void lvmsg_add(char *buf, size_t cap, const char *s) {
+    size_t n = strlen(buf);
+    if (n + 1 < cap) snprintf(buf + n, cap - n, "%s", s);
+}
+
+static void lvmsg_fmt(char *buf, size_t cap, const char *fmt, int v) {
+    char tmp[96];
+    snprintf(tmp, sizeof tmp, fmt, v);
+    lvmsg_add(buf, cap, tmp);
+}
+
+static void lvmsg_class_name(int cls, int sex, char *out, size_t cap) {
+    const char *n = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
+                  : cls == SF_CLASS_WIZARD ? (sex ? "Wizard" : "Witch")
+                  : cls == SF_CLASS_NOVICE ? "Mercenary" : "";
+    snprintf(out, cap, "%s", n);
+}
+
+/* The window's rect on a 640 x 480 screen, from its text. */
+static void lvmsg_layout(sf_game *g) {
+    int lines = 0, widest = 0, cur = 0, any = 0;
+    for (const char *c = g->lvmsg; *c; c++) {
+        any = 1;
+        if (*c == '\n') {
+            lines++;
+            if (cur > widest) widest = cur;
+            cur = 0;
+            any = 0;
+        } else {
+            cur++;
+        }
+    }
+    if (any) {
+        lines++;
+        if (cur > widest) widest = cur;
+    }
+    if (lines < 1) lines = 1;
+    g->lvmsg_w = widest * LVMSG_COLW + 8;
+    g->lvmsg_h = lines * LVMSG_LINEH + 8;
+    g->lvmsg_x0 = (640 - g->lvmsg_w) / 2;
+    g->lvmsg_y0 = (416 - g->lvmsg_h) / 2;
+}
+
+/* One tick of the window (0x451a40): after the first 60 ticks it slides to the top right in 10,
+ * then the counter runs down and the window goes at 0. */
+void game_lvmsg_tick(sf_game *g) {
+    if (g->lvmsg_ticks <= 0) return;
+    g->lvmsg_x = g->lvmsg_x0;
+    g->lvmsg_y = g->lvmsg_y0;
+    if (g->lvmsg_ticks < LVMSG_STAND) {
+        int k = LVMSG_STAND - g->lvmsg_ticks;
+        int x = ((640 - g->lvmsg_x0 - g->lvmsg_w) * k) / 10 + g->lvmsg_x0;
+        int y = g->lvmsg_y0 - (g->lvmsg_y0 * k) / 10;
+        if (x > 640 - g->lvmsg_w) x = 640 - g->lvmsg_w;
+        if (y < 1) y = 1;
+        g->lvmsg_x = x;
+        g->lvmsg_y = y;
+    }
+    g->lvmsg_ticks--;
+}
+
+/* A click on the window (0x451cb0): after 30 ticks, inside it, it closes and the click is spent.
+ * (mx, my) are screen pixels. Returns 1 if it ate the click. */
+int game_lvmsg_click(sf_game *g, int mx, int my) {
+    if (g->lvmsg_ticks <= 0 || g->lvmsg_ticks >= LVMSG_CLICKABLE) return 0;
+    int x = mx - (SCREEN_W - 640) / 2;
+    if (x < g->lvmsg_x || x >= g->lvmsg_x + g->lvmsg_w || my < g->lvmsg_y || my >= g->lvmsg_y + g->lvmsg_h)
+        return 0;
+    g->lvmsg_ticks = 0;
+    return 1;
+}
+
+/* Builds the message from the base block before (`old`) and now, and shows it. */
+void game_levelup_msg(sf_game *g, const sf_pstat *old) {
+    static const struct { int stat; const char *fmt; } rows[13] = {
+        { SF_PS_HP_MAX, "  HP                    +%4d    \n" },
+        { SF_PS_MP_MAX, "  MP                    +%4d    \n" },
+        { SF_PS_ATTACK_SPEED, "  Attack Speed          +%4d    \n" },
+        { SF_PS_WALK_SPEED, "  Walking Speed         +%4d    \n" },
+        { SF_PS_STRENGTH, "  Strength              +%4d    \n" },
+        { SF_PS_ATTACK, "  Attack                +%4d    \n" },
+        { SF_PS_DEFENSE, "  Defense               +%4d    \n" },
+        { SF_PS_HIT, "  Hit Rate              +%4d    \n" },
+        { SF_PS_EVASION, "  Evasion Rate          +%4d    \n" },
+        { SF_PS_M_ATTACK, "  Magical Attack        +%4d    \n" },
+        { SF_PS_M_DEFENSE, "  Magical Defense       +%4d    \n" },
+        { SF_PS_M_HIT, "  Magical Hit Rate      +%4d    \n" },
+        { SF_PS_M_EVASION, "  Magical Evasion Rate  +%4d    \n" },
+    };
+    /* the engine's own literals; the sheet's own names (table 600) say "Earth Spears" */
+    static const char *const spell[SF_PSTAT_NSPELLS] = {
+        "Transport", "Fire Ball", "Ice Bolt", "Plasma", "Hell Fire", "Ice Blast", "Heal", "Moon",
+        "Berserker", "Energy Shield", "Earth Spear", "Flame Strike", "Dread Deathscythe",
+        "Lightning Storm", "Medusa", "Sonic Blade", "Mud Javelin", "Identify", "Magic Shield ",
+        "Counter Burst", "Explosion", "Elemental Strike",
+    };
+    const int32_t *o = old->stats, *n = g->ps.stats;
+    char *t = g->lvmsg;
+    const size_t cap = sizeof g->lvmsg;
+    t[0] = 0;
+    if (o[SF_PS_LEVEL] != n[SF_PS_LEVEL]) lvmsg_fmt(t, cap, "Level %d\n", n[SF_PS_LEVEL]);
+    lvmsg_add(t, cap, "\n");
+    for (int i = 0; i < 13; i++)
+        if (o[rows[i].stat] != n[rows[i].stat]) lvmsg_fmt(t, cap, rows[i].fmt, n[rows[i].stat] - o[rows[i].stat]);
+    lvmsg_add(t, cap, "\n");
+    int got = 0;
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++)
+        if (old->spell_flags[i] == 0 && g->ps.spell_flags[i] != 0) {
+            char line[64];
+            snprintf(line, sizeof line, "Acquired [%s]\n", spell[i]);
+            lvmsg_add(t, cap, line);
+            got = 1;
+        }
+    if (got) lvmsg_add(t, cap, "\n");
+    char name[16], line[96];
+    lvmsg_class_name(n[SF_PS_CLASS_OFFER], n[SF_PS_SEX], name, sizeof name);
+    if (n[SF_PS_LEVEL] == 5) {
+        snprintf(line, sizeof line, "Changed your occupation to [%s]\n\n", name);
+        lvmsg_add(t, cap, line);
+    } else if (n[SF_PS_CLASS] != n[SF_PS_CLASS_OFFER]) {
+        snprintf(line, sizeof line, "It is possible to change your occupation to [%s]\n\n", name);
+        lvmsg_add(t, cap, line);
+    }
+    lvmsg_layout(g);
+    g->lvmsg_ticks = LVMSG_TICKS;
+    game_lvmsg_tick(g); /* the creation draws once, as 0x451a40 is called at the end of 0x450fb0 */
+}
+
+/* The window: the box, its frame and its text (what the window list and 0x451a40's four lines
+ * draw each frame). */
+void draw_levelup_msg(sf_surface *s, const sf_game *g) {
+    if (!g || g->lvmsg_ticks <= 0 || g->lvmsg[0] == 0) return;
+    int ox = (SCREEN_W - 640) / 2, x = ox + g->lvmsg_x, y = g->lvmsg_y, w = g->lvmsg_w, h = g->lvmsg_h;
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) blend_px(s, xx, yy, 0x000000u, 250);
+    for (int i = 0; i <= w; i++) {
+        blend_px(s, x - 1 + i, y - 1, 0xFFFFFFu, 500);
+        blend_px(s, x - 1 + i, y - 1 + h, 0xFFFFFFu, 500);
+    }
+    for (int i = 0; i <= h; i++) {
+        blend_px(s, x - 1, y - 1 + i, 0xFFFFFFu, 500);
+        blend_px(s, x - 1 + w, y - 1 + i, 0xFFFFFFu, 500);
+    }
+    int row = 0, col = 0;
+    for (const char *c = g->lvmsg; *c; c++) {
+        if (*c == '\n') {
+            row++;
+            col = 0;
+            continue;
+        }
+        draw_glyph(s, x + 4 + col * LVMSG_COLW, y + 6 + row * LVMSG_LINEH, (unsigned char)*c, 0xFFE0E0E0u);
+        col++;
+    }
 }
 
 void draw_rain(sf_surface *s, const sf_game *g) {
