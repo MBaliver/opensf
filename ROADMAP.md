@@ -17,7 +17,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | IA dos inimigos (`Control.aid`) | ✔ |
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
-| Combate | ◐ falta o multi-acerto de 3 magias, resistências e alguns detalhes (fase 3) |
+| Combate | ◐ faltam resistências e alguns detalhes (fase 3) |
 | Companheiro | ◐ a IA é nossa, não a do original |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ◐ faltam alguns campos |
@@ -27,13 +27,13 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 ## Próximos passos, em ordem
 
-1. Multi-acerto de `Dread Deathscythe`, `Sonic Blade` e `Elemental Strike`
-   (pesquisa em andamento; ver "Spell objects and their hits" em `docs/formats.md`)
-2. O resto da fase 3
-3. Fase 4
-4. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
+1. O resto da fase 3 (a começar pela velocidade de `Fire Ball`: é a tabela
+   35, não 200/250, e talvez o mesmo em `Ice Bolt` e `Mud Javelin`; ver
+   "Spell objects and their hits" em `docs/formats.md`)
+2. Fase 4
+3. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
-5. Fases 5 e 6, depois os extras
+4. Fases 5 e 6, depois os extras
 
 ## Fase 1 — Interface e teclas
 
@@ -79,9 +79,15 @@ múltiplos virotes da bowgun, stagger e empurrão do jogador, queda e morte,
 ritmo de golpe e conjuração, Transport completo, gelo e pedra das magias,
 efeito de impacto no corpo, regeneração e itens especiais, Identify no armazém.
 
-- ◐ Magias: multi-acerto de `Dread Deathscythe` (leque de N lâminas, tabela
-  204), `Sonic Blade` e `Elemental Strike`; falta achar no tick dos objetos
-  (`0x45e1e0`) a regra de perfurar e de acertar de novo
+- ◐ Magias: `Dread Deathscythe` (leque de N lâminas, tabela 204),
+  `Sonic Blade` (atinge todos na caixa; perfura a partir do nível 15, tabela
+  21) e `Elemental Strike` (N orbes teleguiados, tabela 207, e as quatro
+  explosões onde cada um acaba) seguem o original, para o jogador e os
+  inimigos; regras do tick `0x45e1e0` documentadas. Faltam: as foices do
+  jogador durante a preparação (o OpenSF lança no golpe), o tremor de tela,
+  o ritmo de quadros `+0x70`, e levar a velocidade da tabela 35 a `Fire
+  Ball` (hoje 200/250, que é a altura do desenho; conferir `Ice Bolt` e
+  `Mud Javelin`)
 - ☐ Stagger: resistências do personagem (`0x450d90`: chance, tempo e
   imunidade ao empurrão) e o bônus por elemento da tabela 26
 - ☐ Inimigos: empurrão do stagger tick a tick como o original (`(tempo − t) ×

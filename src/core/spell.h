@@ -5,8 +5,8 @@
  *   table 17  power: added to the caster's magic attack (players only)
  *   table 18  hit rate: added to the caster's magic hit
  *   table 16  MP cost
- *   table 35  a value handed to the missile (91..111; meaning unknown)
- *   table 21  a 0/1 switch that turns on at higher levels (unknown)
+ *   table 35  the speed of what the spell launches, units per tick
+ *   table 21  1 = it pierces: each body once, flying on (0x45e1e0's hit list)
  *   table 19  one value per spell, column 0 (unknown; 0..7)
  * The names are the first line of tables 600 + spell.
  *
@@ -91,7 +91,7 @@ typedef struct {
     int32_t flash;    /* Character/OPTION id played on the caster, -1 = none */
     int32_t missile;  /* OPTION id of the missile (SHOT), -1 = none */
     int32_t impact;   /* OPTION id played where it lands, -1 = none */
-    int32_t speed;    /* missile units per tick: the enemies' cast (players: 200) */
+    int32_t speed;    /* missile units per tick: the enemies' cast (players: 200); 0 = table 35 */
     int32_t half;     /* half side of the missile box, or the strike's radius */
 } sf_spell_look;
 
@@ -111,5 +111,23 @@ int sf_spell_mark(int spell);
  * attack's word 0x22; 0 = none. Earth Spears, and for players Mud Javelin
  * and Elemental Strike, pick one of 21000..21003 per cast: `r` picks it. */
 int32_t sf_spell_hit_effect(int spell, int by_player, uint32_t r);
+
+/* Units per tick its missiles fly (table 35) and whether they pierce
+ * (table 21) at cast level `level`: the spell object's +0x20 and +0x3a4,
+ * filled by both casters (0x43c490.., 0x45ac90). 0 if unknown. */
+int32_t sf_spell_speed(const sf_tbd *tbd, int spell, int level);
+int sf_spell_pierce(const sf_tbd *tbd, int spell, int level);
+
+/* How many blades, bolts or orbs a cast throws: row 0 of table 204 (Flame
+ * Strike, Dread Deathscythe, Lightning Storm), 205 (Plasma), 206 (Earth
+ * Spears) or 207 (Elemental Strike) at column level - 1; 1 for the others
+ * or a missing table. */
+int sf_spell_count(const sf_tbd *tbd, int spell, int level);
+
+/* Dread Deathscythe's fan (0x42db10): the angle (radians) of blade i of n
+ * relative to the aim. The fan spans n * 2.5132736 / div, div being table
+ * 204 [0][29] (8); an even n is shifted by half a blade's share, so its
+ * fan leans to one side, as the engine has it. */
+double sf_spell_fan_angle(int n, int i, int32_t div);
 
 #endif

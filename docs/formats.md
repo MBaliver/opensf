@@ -1021,8 +1021,8 @@ cast level (own level + bonus):
 | 17 | power | players: added to the magic attack |
 | 18 | hit rate | added to the caster's magic hit (players) or the slot's `m_hit` (enemies) |
 | 16 | MP cost (guess from the values: Transport 10 falling to 1, Explosion 100) | players |
-| 35 | handed to the missile (91..111) | unknown |
-| 21 | 0/1, switches on at higher levels | unknown |
+| 35 | speed of what it launches, units a tick | both casters (spell object int 8) |
+| 21 | 1 = its missiles pierce | both casters (int 0xe9; option struct +0x1f0) |
 | 19 | one value per spell (0..7) | unknown |
 | 70–78 | three values per level each | unknown |
 
@@ -1045,12 +1045,12 @@ A cast plays the caster's chart 13 (players) or `7 + spell_anim[slot]`
 | 4 Hell Fire | 10000002, 10000000 | strike on the target |
 | 5 Ice Blast | 10000051, 10000050, 10000052 | burst around the caster |
 | 10 Earth Spears | 10000060 | strike on the target |
-| 12 Dread Deathscythe | flash 11000027; 10000080 150 ahead for the spell's time; then 10000081 blades 180 ahead at 90 | shot (10000081 at 90) |
+| 12 Dread Deathscythe | flash 11000027; N scythes 10000080 150 ahead for the spell's wait; then N blades 10000081 180 ahead | as the original ("Spell objects and their hits") |
 | 14 Medusa | 10000070, 180 ahead of the caster | strike on the target |
-| 15 Sonic Blade | a shot of 10000090 (box -80..79, a chart per facing, 7 ticks) | shot |
+| 15 Sonic Blade | a shot of 10000090 (box -80..79, a chart per facing, 7 ticks) | as the original |
 | 16 Mud Javelin | 10000110, then 10000111 | shot, 10000111 on impact |
 | 17 Identify | — | identifies everything carried, as the `IDENTIFY` command |
-| 21 Elemental Strike | 11000033, 10000100, and Plasma's 10000030–32 and Earth Spears' 10000060 | strike on the target (10000100) |
+| 21 Elemental Strike | flash 11000210; N homing orbs 10000100; where each ends 12000000, 11000033, 10000030–32, 10000060 | as the original |
 
 Enemies launch Fire Ball and Ice Bolt at 250 per tick, the player at 200.
 Damage: an enemy's spell uses the slot's `m_attack` against the player's
@@ -1061,9 +1061,10 @@ enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
 **Guesses in OpenSF:** strikes and bursts hurt once, a third of the way into
 their animation, everything within 150–400 units (per spell); missiles fly
 1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
-1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
-Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels
-are not applied. The ice and stone marks are (see "Spell marks").
+1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Dread
+Deathscythe, Sonic Blade and Elemental Strike follow their handlers (see
+"Spell objects and their hits"); the elemental levels are not applied. The
+ice and stone marks are (see "Spell marks").
 
 ### Transport's portal (confirmed unless noted)
 
@@ -2493,34 +2494,136 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   (+0x15f0 = 1), 2 = petrified (+0x15f0 = 2). An enemy's melee blow builds
   its attack with word 3 = 0 (0x45a9xx). See "Spell marks" below.
 
-### Spell objects and their hits (research in progress)
+### Spell objects and their hits (confirmed unless noted)
 
-- Object 10000 + spell is dispatched by kind in 0x429ec0: 10012 → 0x42db10
-  (Dread Deathscythe), 10015 → 0x42a300(obj, 10000090) (Sonic Blade),
-  10021 → 0x42eeb0 (Elemental Strike); kinds 0..7 → 0x42a300(obj, kind).
-- Option objects are class 50000000 (0x45e120, vtable 0x476e10: init
-  0x45e1a0, tick 0x45e1e0). The init copies the creation struct (0x7e
-  ints) whole to object + 0xd0, so struct field X is at object + 0xd0 + X.
-- Creation struct (from 0x42a300 and 0x42db10; confirmed by use, meaning
-  noted where known): +0x00 owner kind (0 a spot, 1 player, else enemy),
-  +0x04 owner id, +0x1c life in ticks (-1 = its chart), +0x20..+0x2c hit
-  box, +0x34 chart, +0x38 angle (double), +0x4c/+0x50 position, +0xa4 the
-  attack (0x4d ints; word 0x22/0x23 hit effect and chart, 0x4a/0x4b a
-  second effect), +0x1dc a speed-like value (Sonic Blade 155, Deathscythe
-  blades 20). Unknown yet: +0x44, +0x8c/+0x90 (the standing jet, kind 2,
-  has 5 and 30: a guess, re-hit every 5 ticks up to 30), +0x94, +0x98,
-  +0x1d8, +0x1e8 — the pierce / re-hit rules are among them, read by the
-  tick 0x45e1e0 (not yet traced).
-- Dread Deathscythe (0x42db10): N = table 204 [0][level - 1] (2..8), fan
-  S = N × 0.8π / T204[0][29] (8), angle_i = aim − S/2 + (1 − N%2)·S/(2N)
-  + i·S/(N − 1) (checked in the disassembly: lopsided for even N). First N
-  scythes 10000080 150 ahead along each angle for the spell's time
-  (object +0x44), then N blades 10000081 from 180 ahead, life 90, box
-  −50..50, hit effects 21021 and 21022 on the blade's facing chart, the
-  cast sound 0x5e. Tables 205/206 hold the same counts (likely Sonic Blade
-  and Elemental Strike), 207 holds 1/3/5.
-- Sonic Blade's object (0x42a300 with 10015): box −80..79, life 7, chart
-  from the angle, +0x1dc 155.
+**The spell object.** A cast creates object `10000 + spell` through
+0x42fdc0, whose arguments land in these ints of the object (int index):
+3 kind, 4 owner kind (0 a spot, 1 player, 4 enemy), 5 owner id, 6 target
+flags, 7 target id, 8 speed (table 35 at the cast level), 9 a drawing
+height (players 200; enemies 0 or 250 by spell), 10–11 the aim (double,
+radians, direction (cos, −sin)), 0x11 its wait in ticks, 0x19.. the attack
+(0x4d ints), 0xe7 the start distance (200), 0xe8 the cast level, 0xe9 the
+pierce switch (table 21 at the cast level). Int 0x18 counts its ticks.
+0x417410(spell, level, k) reads tables 17, 18, 16, 35, 21 for k = 0..4.
+
+- Players create it on the first tick of the cast state with the wait =
+  the index of chart 13's first blow frame (cell status 0x40) / the
+  animation's pace, i.e. the ticks until the blow (seen in 0x43c490 and
+  0x43f2e0). Sonic Blade is a weapon swing instead (0x43e5e0, charts 5/6,
+  15/16 or 19/20 by weapon): it creates effect 21025 on the player at the
+  start and the spell object at the swing's blow frame, with sound 0x9a.
+- Enemies (0x45ac90) give target flags 0x13 and target id −1, except Dread
+  Deathscythe (target the player or the companion); the wait is 10 for
+  Dread Deathscythe and 0 for Elemental Strike.
+- Count tables (row 0, column level − 1): 204 is read by Flame Strike
+  (0x42d6e0), Dread Deathscythe (0x42db10) and Lightning Storm (0x42e240);
+  205 by Plasma (0x42b540); 206 by Earth Spears (0x42e7e0); 207 (1/3/5) by
+  Elemental Strike (0x42eeb0). Table 21 is 1 for Sonic Blade from level 15
+  (and Fire Ball from 15), 0 for Dread Deathscythe and Elemental Strike at
+  every level. Table 35: Dread Deathscythe 91..113, Sonic Blade 70..128 (2
+  a level), Elemental Strike 30..59.
+- The 200/250 that the casters pass for Fire Ball is int 9, the height;
+  Fire Ball's handler 0x42ae40 also takes its speed from int 8 (table 35,
+  91..113). OpenSF still launches Fire Ball at 200/250, and Ice Bolt and
+  Mud Javelin too (guess: the same mistake; their handlers 0x42b1c0.. not
+  read): to fix with the rest of those handlers.
+
+**Option objects** (class 50000000, 0x45e120, vtable 0x476e10: init
+0x45e1a0, tick 0x45e1e0). The init copies the creation struct (0x7e ints,
+filled from 0x417180's defaults) to object + 0xd0. Struct fields:
+
+| off | meaning | default |
+|---|---|---|
+| +0x00/+0x04 | owner kind / id | 0 |
+| +0x08 | 1 = homing (see below) | 0 |
+| +0x0c | homing turn, degrees a tick (× 0.0174532889) | 0 |
+| +0x10 | target flags: 1 players, 2 kind 5, 4 enemies (kind 2), 8 kind 1, 0x10 kind 0 | 0 |
+| +0x14/+0x18 | target id / 1 = only that one | 0 |
+| +0x1c | life in ticks (−1 = for ever) | −1 |
+| +0x20..+0x2c | box | 0 |
+| +0x30 | 1 = facing follows the heading each tick | 0 |
+| +0x34 | chart (8 = from the angle, in the handlers) | 8 |
+| +0x38 | heading (double) | 0 |
+| +0x40 | 1 = walls stop it | 1 |
+| +0x44 | 1 = it ends on a wall (and plays +0x1e0) | 0 |
+| +0x48 | speed, units a tick | 0 |
+| +0x4c/+0x50 | start | — |
+| +0x54 | drawing height | 0 |
+| +0x58 | animation | 0 |
+| +0x70 | frames a tick × 1000 (the chart holds its last frame unless it loops) | 1000 |
+| +0x8c/+0x90 | it strikes on ticks +0x8c..+0x90 (−1 = no end); +0x8c −1 = never | −1, −1 |
+| +0x94 | drawn | 1 |
+| +0x98 | 1 = strike every body the box overlaps; 0 = only the nearest | 0 |
+| +0x9c | 1 = rides its owner | 0 |
+| +0xa0 | 1 = deal damage | 1 |
+| +0xa4 | the attack (0x4d ints) | — |
+| +0x1d8/+0x1dc | sound (bank, id) when a blow lands | −1 |
+| +0x1e0/+0x1e4 | sound on a wall or kind-0 object | −1 |
+| +0x1e8 | 1 = it ends on the tick it touches a body | 0 |
+| +0x1f0 | 1 = pierce: a list of the bodies struck (up to 500), each struck once, and it does not end on a touch | 0 |
+
+The tick 0x45e1e0: (1) moves it — homing (+0x08 = 1) steps `speed` from
+where it is along the heading, after turning it toward the target (by up to
++0x0c a tick; it snaps when within that) while the target is not yet behind
+it on both axes as seen from the start, after which it never turns again;
+otherwise its spot is start + heading × speed × n (n = 0 on its first
+tick), or its owner's spot (+0x9c). (2) Within the strike window it lists
+the bodies in its box (`SetJudgementObject`) and, for each one the target
+flags allow (alive, not on the pierce list), marks a touch (+0x1e8 and not
++0x1f0 → it ends this tick) and, with +0x98 = 1, deals the blow at once
+(hit roll 0x413e00 on magic or physical evasion by attack word 1; a landed
+blow plays +0x1d8 once per tick); with +0x98 = 0 only the nearest touched
+body gets it. (3) Walls (+0x40/+0x44). (4) Life.
+
+**Dread Deathscythe** (0x42db10). N = table 204 [0][level − 1] (2..8), fan
+S = N × 2.5132736 / T204[0][29] (8); blade i's angle = aim − S/2 +
+(1 − N%2)·S/(2N) + i·S/(N − 1) (one blade: the aim; checked in the
+disassembly: an even N leans by half a share toward +angle). On its first
+tick: flash 11000027 on the caster's spot (shared chart, its length) and N
+scythes 10000080 150 ahead of the caster along each angle, on the facing
+chart, standing (no strike window) for the wait. When the wait is over:
+N blades 10000081 from 180 ahead of the caster's spot then, facing chart,
+speed int 8, life 90, box −50..50, strike window 0..∞, nearest body only,
+ends on a touch unless it pierces (never: table 21 is 0), ends on walls,
+hit effect 21021 (OPTION 11000080) and second effect 21022 (OPTION
+11000081), both on the blade's facing chart, hit sound 20; the cast's mark
+(ice) stays. Then the sound 0x5e.
+
+**Sonic Blade** (0x42a300 for kind 10015, OPTION 10000090). One blade 200
+ahead of the caster, facing chart, speed int 8 (table 35, 70..128), life
+7, box −80..79, strike window 0..∞, every body in the box, ends on the
+tick it touches unless it pierces (table 21: from level 15), ends on
+walls, hit sound 155; word 0x23 = its facing, so the players' hit effect
+21024 (OPTION 11000200, which has only facing charts) plays on it.
+Effect 21025 is OPTION 11000100 (the swing's flash on the player).
+
+**Elemental Strike** (0x42eeb0). N = table 207 [0][level − 1] (1, 3, 5).
+On its first tick, flash 11000210 on the caster's spot. When the wait is
+over: N orbs 10000100, orb i at angle aim − i·6.283184/N, 180 ahead of
+the caster, homing on the target id at 20° a tick (players: the enemy
+clicked; enemies give −1, so theirs fly straight), speed int 8, life =
+its chart's length (25), box −80..79, nearest body only, ends on a touch
+(pierce never: table 21 is 0) and on walls, animation 1000 × speed / 30
+per mille, hit sound 20; sound 0x13. The handler keeps each orb's last
+spot; once it is gone, there, every 4 ticks: 12000000 (fire), 11000033
+(ice), 10000030 with 10000031 and 10000032 (lightning), 10000060 (earth,
+with the screen shake 0x412690 and sound 0x16); sound 0x13 with each; box
+−240..239, every body, shared chart and its length. Only the even ones,
+ice (hit effect 21013) and earth (21000), have a strike window (tick 0
+only; checked in the disassembly at 0x42f5d9); fire (20000) and lightning
+(20005) never strike. Their attack's word 0x20 is the stage − 1
+(element?). The object ends when every orb's four are out.
+
+**In OpenSF** (`game_cast_own`, `run_step`, `game_opt_shot_hits` in
+play_game.c): all of the above for both casters, except:
+- OpenSF fires the player's cast at the blow frame, so the player's wait is
+  0: the blades and orbs go at once and the scythes stand for their chart
+  (11 ticks) beside the blades (in the original they stand during the
+  wind-up). Enemies wait as the original (10 / 0).
+- The players' orbs seek the enemy nearest the click (within 200).
+- Not done: the screen shake, the frame pace +0x70 (charts loop), the
+  elements of the blasts, the kind-0/1/5 targets, the wall box (the centre
+  is tested).
 
 ### Spell marks (confirmed)
 

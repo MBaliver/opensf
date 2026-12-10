@@ -209,6 +209,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
+    int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -277,6 +278,17 @@ int main(int argc, char **argv) {
             crop_my = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mark") && i + 1 < argc) {
             crop_mode = 1; crop_sure = 1; crop_mark = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-spell") && i + 1 < argc) { /* N[:level[:ticks]] */
+            crop_mode = 1;
+            crop_spell = atoi(argv[++i]);
+            const char *c1 = strchr(argv[i], ':');
+            if (c1) crop_spell_lv = atoi(c1 + 1);
+            const char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+            if (c2) crop_spell_ticks = atoi(c2 + 1);
+        } else if (!strcmp(argv[i], "--crop-row")) { /* --crop-spell's enemies in a row, not a fan */
+            crop_row = 1;
+        } else if (!strcmp(argv[i], "--crop-foe")) { /* --crop-spell cast by the middle enemy instead */
+            crop_by_foe = 1;
         } else if (!strcmp(argv[i], "--crop-stone")) { /* the player drawn petrified */
             crop_stone = 1;
         } else if (!strcmp(argv[i], "--crop-sure")) { /* every hit staggers (table 25 at 100%) */
@@ -839,6 +851,72 @@ int main(int argc, char **argv) {
             for (int t = 0; t < 6; t++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
             fprintf(stderr, "mark: %s after %d casts: state hit=%d mark=%d\n", e->name, tries,
                     e->state == ST_HIT, e->mark);
+        }
+    }
+    /* Spell N at a level, cast once east at up to five enemies brought in
+     * front of the player (on an arc 600 away, or in a row with --crop-row),
+     * then `ticks` ticks: who it struck and how often, for the picture. */
+    if (crop_mode && crop_spell >= 0 && crop_spell < SF_PSTAT_NSPELLS) {
+        game_player_stats(&game, NULL);
+        game.ps.spell_flags[crop_spell] = 3;
+        game.ps.spell_level[crop_spell] = crop_spell_lv;
+        game.px = px;
+        game.py = py;
+        int idx[5], n = 0;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &world.enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            if (n >= 5) {
+                e->x = px - 3000; /* the rest out of the way */
+                e->y = py - 3000;
+                continue;
+            }
+            double a = (n - 2) * 0.35;
+            e->x = crop_row ? px + 350 + 160 * n : px + (int32_t)(cos(a) * 600.0);
+            e->y = crop_row ? py : py - (int32_t)(sin(a) * 600.0);
+            e->state = ST_IDLE;
+            idx[n++] = i;
+        }
+        int hp0[5], hits[5] = { 0 }, k = 0, hp = 50, lv = 0;
+        for (int j = 0; j < n; j++) hp0[j] = world.enemies[idx[j]].hp;
+        int cost = game_spell_cost(&game, crop_spell, &lv);
+        game.eff[SF_PS_MP] = cost > game.eff[SF_PS_MP_MAX] ? cost : game.eff[SF_PS_MP_MAX];
+        int ok = 0, hurt = 0;
+        if (crop_by_foe && n > 2) {
+            game_enemy_cast_test(&game, idx[2], crop_spell, crop_spell_lv);
+            ok = 1;
+        } else {
+            ok = game_player_cast(&game, crop_spell, px + 600, py, 1, &hp, 100);
+        }
+        for (int t = 0; t < crop_spell_ticks; t++) {
+            int before[5];
+            for (int j = 0; j < n; j++) before[j] = world.enemies[idx[j]].hp;
+            hurt += game_missiles_tick(&game, game.px, game.py, &k, NULL);
+            for (int j = 0; j < n; j++) {
+                enemy_t *e = &world.enemies[idx[j]];
+                if (e->hp != before[j]) hits[j]++;
+                if (e->state == ST_HIT) e->state = ST_IDLE; /* stand still for the next hit */
+            }
+            int shots = 0, fx = 0;
+            for (int m = 0; m < MAX_MISSILES; m++)
+                if (missile_live(&world.missiles[m])) {
+                    if (world.missiles[m].kind == MS_SHOT) shots++;
+                    else fx++;
+                }
+            fprintf(stderr, "spell tick %d: %d shots, %d effects, player hurt %d\n", t, shots, fx, hurt);
+        }
+        fprintf(stderr, "spell %d at level %d (cast level %d): ok=%d; player hurt %d\n", crop_spell,
+                crop_spell_lv, lv, ok, hurt);
+        for (int j = 0; j < n; j++) {
+            const enemy_t *e = &world.enemies[idx[j]];
+            fprintf(stderr, "  %s at %+d,%+d: hp %d -> %d, hit on %d ticks\n", e->name, (int)(e->x - px),
+                    (int)(e->y - py), hp0[j], e->hp, hits[j]);
+        }
+        for (int m = 0; m < MAX_MISSILES; m++) {
+            const missile_t *b = &world.missiles[m];
+            if (missile_live(b) && b->kind == MS_SHOT)
+                fprintf(stderr, "  shot at %+d,%+d facing %d\n", (int)(sf_missile_x(&b->m) - px),
+                        (int)(sf_missile_y(&b->m) - py), b->m.dir);
         }
     }
     if (crop_mode && crop_cast >= -1) {
