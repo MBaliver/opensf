@@ -494,9 +494,82 @@ client side line 1; 7/8/9/0xd/0xf/0x10/0x11 line 2.
 
 ---
 
-## 9. Rows still thin
+## 9. The thin rows (accessors, destructors, list helpers) - read in full, confirmed
 
-The 132 rows with status `read` are one-line accessors, destructors and list helpers
-(msglog, strlist, choice list, window, item list, char list, cell block). Their summaries in the
-catalog are what the decompile shows; no struct is hidden in them beyond the offsets
-`r3b-structs.md` and `r4-structs.md` list. They are not re-read here.
+All of these are 8..40 instruction functions. Facts they show, by family (struct offsets are
+also in `r4-structs.md`):
+
+* **Message log** (`0x4532a0..0x4534b0`): the header `+0 period`, `+4 capacity (400)`, `+8`
+  first argument of init, `+0xc` head, `+0x10` third argument of init; a **line node** is 0x14
+  bytes: `+0 age` (`0x453330` adds 1), `+4 length`, `+8 text` (a `GlobalAlloc` copy, set by
+  `0x4532b0`, freed by `0x4532a0` / `0x453300`), `+0xc colour` (`0x453340` copies one dword),
+  `+0x10 next`. `0x453390(index)` inserts a new node at an index (0 = head), `0x453420(index)`
+  unlinks and frees one (returns 1, 0 when empty), `0x453470` get, `0x453490` count, `0x4534b0`
+  / `0x453380` remove from the head until empty.
+* **Player manager** (12 bytes: `+0` count, `+4` array of player pointers, `+8` local index;
+  `0x434a90` / `0x434a80` free every player with `0x440b20` and set count 0, local index -1);
+  `0x434c10(manager, object block, index)` deletes the player's screen object (`+0x374`) from the
+  object block when the player is a human (`+0x2d8 == 1`); `0x4452b0` stores the player's map
+  slot at `+0x458`; `0x439120` / `0x439130` are states 0x14 (bowgun) / 0x13 (bow) calling the
+  shared bolt state `0x437fe0`.
+* **Window release handlers** (`0x44a8c0..0x44ade0`; the pointer is `+0x3fc` of the player,
+  x then y): STATUS (`DAT_0048ce38`), the warp gate list (`0x48ce50`) and window `0x48ce64` close
+  when the pointer is left of x 320 and above y 412; the ESC window (`0x48ce5c`) and the producers
+  window (`0x48ce60`, also `0x410360(0x482df4)`) when above y 412. `0x44a8f0` clears a quick slot
+  when the MAGIC window (`0x48ce40`) is open and a click lands on a 32-wide cell from x 29 at
+  y 356..387 (the eight cells at `DAT_0048d508`). `0x44a9b0` is true on the bar area
+  (x 589..639, y 402..413) or below y 411.
+* **Character list** (`0x455e60..0x456270`): a node is 0x2c bytes: `+0` folder path (alloc),
+  `+4` loaded, `+8` number, `+0x10` anim block, `+0x14..+0x20` four UPDIB pages (the `+0x14`,
+  `+0x18`, `+0x1c`, `+0x20` of a type-0..2 node are 5000 + 4k + 0..3), `+0x24` type, `+0x28`
+  next; `0x455f50` init (all -1), `0x455ee0(type, number)` find (22 callers), `0x455e60` append
+  at the tail, `0x455f10` free all, `0x455f90` / `0x455f80` free a node. `0x455fe0` stores the
+  folder and loads `<folder>\Animation.Caf` into the node's anim (returns 0 when missing);
+  `0x456080(node, 1)` loads `Animation.Caf` or the patterns, `0x456180(node, 0)` deletes the four
+  UPDIB pages of a node of type 0, 1, 2 (types 3, 4, 5 are never unloaded); `0x456220` /
+  `0x458820` / `0x458850` / `0x457a30` are field setters (offsets 8, 8, 0xc, 0x10).
+* **Cell block** (`0x456240..0x456410`): count `+0`, array `+4` of 0x1c-byte cells; init sets
+  four ints to -1; `0x456410(i)` is bounds-checked (0 outside). It backs the 57-key input table.
+* **Window and list of windows** (`0x456460..0x457f60`, `0x4587d0`): a window has `+4` id, `+8`
+  flags (0x201 = a balloon, `0xc0000000` = modal), `+0x10..+0x1c` rectangle, `+0x3c` string
+  list, `+0x40` font, `+0x44` / `+0x48` caret column / row, `+0x50` next (`+0x14 * 4` in the
+  decompile); `0x456500` resets fields (colour bytes `0xe0` at `+0x25`, `+0x26`); `0x457590`
+  posts WM `0x401` with the caret pixel; `0x4575f0` anchors a balloon at `(x - w / 2 - 12,
+  y - h + 16)`; `0x457630` adds a line and returns its length; `0x457660` sets the first line;
+  `0x457690` / `0x4576b0` get / set the rectangle. The window list (`+4` head, `+0x1c` choice
+  list): `0x457e60(id)` remove (13 callers), `0x457f10(id)` find, `0x457d10` delete all,
+  `0x457ce0` destructor, `0x457f60` per-tick update of each window, `0x4587d0` true when a
+  modal window exists. All take the global lock `0x482770`.
+* **String list / choice list** (`0x4576e0..0x457b90`): a string node is 12 bytes (`+0`
+  length, `+4` text, `+8` next), insert / remove / get / count / clear by index; a choice node
+  is 0x14 bytes (`+4`, `+8` position, `+0x10` next; the init colours `0xc0`, `0x80`, `0x80`,
+  `0x80`), `0x457b60(x, y)` finds the choice at a position.
+* **Object classes' destructors** (`0x4539b0`, `0x4539d0`, `0x4539e0`, `0x4588e0`, `0x458900`,
+  `0x458eb0`, `0x45d0a0`, `0x45d0c0`, `0x45dcd0`, `0x45f470`, `0x45f490`): the base object
+  frees its tint buffers (`+0x30`, `+0x3c`, `+0x40`, `+0x44`, ..) and each class resets its vtable
+  (`0x476d30` object, `0x476d70` talk object, `0x476dc0` world item, `0x476e38` companion);
+  the deleting forms free `this` when bit 0 of the argument is set. `0x458da0` copies a linked
+  map object's spot (`+0xcc`) into the object's `+0x18/+0x1c` and clears `+8`.
+* **Item classes**: base ctor `0x4659e0` (vtable `0x476e64`, tints at `+0x50..` = 1000), the
+  per-kind vtables `0x476e60` (kind 2), `0x476e68` (1), `0x476e6c` (3), `0x476e70` (4),
+  `0x476e74` (0); each destructor ends in `0x465a90` -> `0x465aa0` which frees the two name
+  strings at `+4` and `+8`. `0x465e60(kind, sub, number)`
+  matches `+0xc`, `+0x10`, `+0x14` (-1 = any). Exports `0x4658a0` (kind 2), `0x466720` (1),
+  `0x4674d0` (0): copy the first dword of each of the 39 attribute triples to `out[0..38]` and
+  of the 8 element triples after them, return 1 (1 and nothing when `out` is null).
+  `0x466a90` reads a coin stack's count (`+0x40`). Item lists (a singly linked list through
+  `+0x8c`): `0x466ac0` / `0x466ab0` free all, `0x466cb0` get, `0x466d50` count,
+  `0x466cd0` the **fullest** coin stack that is not full (kind 4, number 0, count != 10000),
+  `0x466d10` the **emptiest** coin stack (kind 4, number 0, count < 10001), `0x467110` returns 1
+  when **some** item has flag `0x427b40` (+0x1c) equal to 0 and 0 when all are non-zero or the
+  list is empty (the catalog said "every item"; guess: the flag is "identified", so this is "any
+  item is unidentified"). Field getters: `0x4663b0` (`+0x48` address), `0x466400` (`+0x50`),
+  `0x466410` (`+0x58`: the map's text/flag holder), `0x466420` (`+0x5c`: the effect list),
+  `0x466430` (`+0x60`: parent id), `0x466450` (`+0x68`), `0x466470` (`+0x74`), `0x465990`
+  (`+0x2c8`), `0x466940` / `0x466950` (`+0x320` get / set), `0x467810` (`+0x348` set),
+  `0x467730` (`+0xc4`), `0x467750` (`+0xc8 + 4i`), `0x4677b0` (`+0xf0` address), `0x4677c0` /
+  `0x4677d0` / `0x4677e0` / `0x4677f0` (`+0xfc`, `+0x100`, `+0x104`, `+0x108`). They are the
+  same machine code folded across the player, item and map classes, so one name serves several
+  structs.
+* `0x430090` script_runner_free_flags frees the three flag tables at runner `+0xc`, `+0x14`,
+  `+0x1c` and zeroes them; `0x462a50` frees an item factory's five lists.
