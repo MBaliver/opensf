@@ -1,58 +1,58 @@
 bin,addr,ghidra,lines,bytes,callers,callees,depth,subsystem,name,status,opensf,summary
-RKC_DBFCONTROL.dll,10001000,RKC_DBF,14,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001020,~RKC_DBF,23,80,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001070,Release,14,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001090,GetDIBitmap,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100010a0,Draw,13,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100010c0,Flush,12,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100010d0,GetVSBlockNo,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100010e0,SetClipRect,15,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001100,GetClipRect,15,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001120,operator=,20,32,0,0,-1,crt,,library,,
-RKC_DBFCONTROL.dll,10001140,operator=,21,32,0,0,-1,crt,,library,,
-RKC_DBFCONTROL.dll,10001160,RKC_DBFCONTROL,34,144,0,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,100011f0,Release,37,144,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001280,~RKC_DBFCONTROL,24,112,0,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,100012f0,Initialize,98,560,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001520,GetCurrentDBF,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001530,GetDrawingFlag,16,48,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001560,Redraw,22,112,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100015d0,Draw,16,112,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001640,DrawEnd,17,64,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001680,FlushDrawCount,12,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001690,GetDrawCount,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100016a0,Paint,66,432,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001850,SetPaintFunction,12,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001860,GetStyle,14,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001880,GetExStyle,14,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100018a0,GetPosition,23,64,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,100018e0,SetClipRect,19,64,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001920,GetClipRect,18,48,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001950,DisableDraw,19,48,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001980,EnableDraw,12,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001990,StopAll,34,128,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001a10,StartAll,36,160,0,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001ab0,GetFramePerSecond,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001ac0,Clear,18,112,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001b30,SetScreenClear,17,48,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001b60,GetSurface,14,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001b80,GetDrawThreadHandle,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001b90,DrawFunction,15,32,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001bb0,GetWindowHandle,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001bc0,GetThreadDrawFlag,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001bd0,FUN_10001bd0,37,224,1,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001cb0,DirectDrawCreate,11,16,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001cc0,FUN_10001cc0,25,106,1,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001d2a,FUN_10001d2a,14,24,1,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001d42,FUN_10001d42,26,104,2,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001daa,FUN_10001daa,14,24,1,1,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001dc2,FUN_10001dc2,24,94,2,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001e20,FUN_10001e20,12,22,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001e36,FUN_10001e36,47,171,1,0,-1,,,unread,,
+RKC_DBFCONTROL.dll,10001000,RKC_DBF,14,32,0,0,-1,boot,dbf_ctor,documented,,"RKC_DBF: constructs its 24-bit DIB, packet block id and updib pointer = 0"
+RKC_DBFCONTROL.dll,10001020,~RKC_DBF,23,80,0,0,-1,boot,dbf_dtor,documented,,RKC_DBF: Release then the DIB destructor
+RKC_DBFCONTROL.dll,10001070,Release,14,32,0,0,-1,boot,dbf_release,documented,,"RKC_DBF: frees the DIB, clears updib and block id"
+RKC_DBFCONTROL.dll,10001090,GetDIBitmap,11,16,0,0,-1,ui,dbf_get_dibitmap,documented,,RKC_DBF: returns its DIB (+8)
+RKC_DBFCONTROL.dll,100010a0,Draw,13,32,0,0,-1,ui,dbf_draw,documented,,RKC_DBF: RKC_UPDIB::Render of its packet block into its DIB with its clip rectangle
+RKC_DBFCONTROL.dll,100010c0,Flush,12,16,0,0,-1,ui,dbf_flush,documented,,RKC_DBF: RKC_UPDIB::FlushVSBlock of its packet block (empties the queue)
+RKC_DBFCONTROL.dll,100010d0,GetVSBlockNo,11,16,0,0,-1,ui,dbf_get_vsblock_no,documented,,RKC_DBF: returns the packet block id (+4)
+RKC_DBFCONTROL.dll,100010e0,SetClipRect,15,32,0,0,-1,ui,dbf_set_clip_rect,documented,,RKC_DBF: stores the clip rectangle (+0x14)
+RKC_DBFCONTROL.dll,10001100,GetClipRect,15,32,0,0,-1,ui,dbf_get_clip_rect,documented,,RKC_DBF: reads the clip rectangle
+RKC_DBFCONTROL.dll,10001120,operator=,20,32,0,0,-1,crt,dbf_operator_assign,library,,compiler copy of an RKC_DBF (9 dwords)
+RKC_DBFCONTROL.dll,10001140,operator=,21,32,0,0,-1,crt,dbfcontrol_operator_assign,library,,compiler copy of the control object (0x51 dwords)
+RKC_DBFCONTROL.dll,10001160,RKC_DBFCONTROL,34,144,0,1,-1,boot,dbfcontrol_ctor,documented,,"builds the two RKC_DBF, default 640x480, creates the mutex"
+RKC_DBFCONTROL.dll,100011f0,Release,37,144,0,0,-1,boot,dbfcontrol_release,documented,,"closes thread handles, kills the 1 ms timer, releases the DirectDraw surfaces and the window bitmap"
+RKC_DBFCONTROL.dll,10001280,~RKC_DBFCONTROL,24,112,0,1,-1,boot,dbfcontrol_dtor,documented,,"Release, close the mutex, destroy the two RKC_DBF"
+RKC_DBFCONTROL.dll,100012f0,Initialize,98,560,0,0,-1,boot,dbfcontrol_initialize,documented,,"stores window, packet source, tick and clip; two 24-bit DIBs; windowed = compatible bitmap, else DirectDraw exclusive 640x480x16 with a flip chain; the fps argument (30) is never used"
+RKC_DBFCONTROL.dll,10001520,GetCurrentDBF,11,16,0,0,-1,boot,dbfcontrol_get_current_dbf,documented,,the buffer the tick is building (index at +0xc)
+RKC_DBFCONTROL.dll,10001530,GetDrawingFlag,16,48,0,0,-1,boot,dbfcontrol_get_drawing_flag,documented,,reads the drawing flag under the mutex
+RKC_DBFCONTROL.dll,10001560,Redraw,22,112,0,0,-1,boot,dbfcontrol_redraw,documented,,"end of a tick: flips the buffers and requests a draw unless the previous frame is still drawing (then the new frame is dropped), then flushes the current packet block"
+RKC_DBFCONTROL.dll,100015d0,Draw,16,112,0,0,-1,ui,dbfcontrol_draw,documented,,"optional clear to the clear colour, then renders the other buffer (the one the tick just built)"
+RKC_DBFCONTROL.dll,10001640,DrawEnd,17,64,0,0,-1,ui,dbfcontrol_draw_end,documented,,"frames painted += 1, drawing flag = 0 (under the mutex)"
+RKC_DBFCONTROL.dll,10001680,FlushDrawCount,12,16,0,0,-1,boot,dbfcontrol_flush_draw_count,documented,,frames painted = 0
+RKC_DBFCONTROL.dll,10001690,GetDrawCount,11,16,0,0,-1,boot,dbfcontrol_get_draw_count,documented,,returns frames painted
+RKC_DBFCONTROL.dll,100016a0,Paint,66,432,0,0,-1,ui,dbfcontrol_paint,documented,,"presents the frame: windowed BitBlt of the back bitmap; full screen restore if lost, GetDC, TransferToDDB, paint callback, Flip(DDFLIP_WAIT); ends in DrawEnd"
+RKC_DBFCONTROL.dll,10001850,SetPaintFunction,12,16,0,0,-1,ui,dbfcontrol_set_paint_function,documented,,stores the paint callback (+0x138)
+RKC_DBFCONTROL.dll,10001860,GetStyle,14,32,0,0,-1,boot,dbfcontrol_get_style,documented,,windowed: WS_CAPTION|SYSMENU|MINIMIZEBOX (0xca0000); else WS_POPUP
+RKC_DBFCONTROL.dll,10001880,GetExStyle,14,32,0,0,-1,boot,dbfcontrol_get_ex_style,documented,,windowed: WS_EX_ACCEPTFILES (0x10); else WS_EX_TOPMOST (8)
+RKC_DBFCONTROL.dll,100018a0,GetPosition,23,64,0,0,-1,boot,dbfcontrol_get_position,documented,,"windowed: CW_USEDEFAULT both ways; else (0, 0)"
+RKC_DBFCONTROL.dll,100018e0,SetClipRect,19,64,0,0,-1,ui,dbfcontrol_set_clip_rect,documented,,sets the clip rectangle of both buffers
+RKC_DBFCONTROL.dll,10001920,GetClipRect,18,48,0,0,-1,ui,dbfcontrol_get_clip_rect,documented,,reads the clip rectangle of buffer i
+RKC_DBFCONTROL.dll,10001950,DisableDraw,19,48,0,0,-1,boot,dbfcontrol_disable_draw,documented,,"draw enabled = 0, waits until the drawing flag is 0"
+RKC_DBFCONTROL.dll,10001980,EnableDraw,12,16,0,0,-1,boot,dbfcontrol_enable_draw,documented,,draw enabled = 1
+RKC_DBFCONTROL.dll,10001990,StopAll,34,128,0,0,-1,boot,dbfcontrol_stop_all,documented,,"stops the logic and draw threads (acknowledged handshake, SuspendThread) and DisableDraw"
+RKC_DBFCONTROL.dll,10001a10,StartAll,36,160,0,1,-1,boot,dbfcontrol_start_all,documented,,"creates the logic thread (priority HIGHEST), the draw thread and the 1 ms periodic multimedia timer that is the frame clock, EnableDraw"
+RKC_DBFCONTROL.dll,10001ab0,GetFramePerSecond,11,16,0,0,-1,boot,dbfcontrol_get_fps,documented,,returns frames painted per second as last measured (used by the bottom bar sparks)
+RKC_DBFCONTROL.dll,10001ac0,Clear,18,112,0,0,-1,ui,dbfcontrol_clear,documented,,"fills both buffers with a colour, or zero when null"
+RKC_DBFCONTROL.dll,10001b30,SetScreenClear,17,48,0,0,-1,ui,dbfcontrol_set_screen_clear,documented,,turns the per-frame clear and its colour on or off
+RKC_DBFCONTROL.dll,10001b60,GetSurface,14,32,0,0,-1,boot,dbfcontrol_get_surface,documented,,"0 = DirectDraw back buffer, else the primary surface"
+RKC_DBFCONTROL.dll,10001b80,GetDrawThreadHandle,11,16,0,0,-1,boot,dbfcontrol_get_draw_thread_handle,documented,,returns the draw thread handle
+RKC_DBFCONTROL.dll,10001b90,DrawFunction,15,32,0,0,-1,ui,dbfcontrol_draw_function,documented,,"body of the draw thread step: Draw if enabled, then clears the has-work flag"
+RKC_DBFCONTROL.dll,10001bb0,GetWindowHandle,11,16,0,0,-1,boot,dbfcontrol_get_window_handle,documented,,returns the HWND
+RKC_DBFCONTROL.dll,10001bc0,GetThreadDrawFlag,11,16,0,0,-1,boot,dbfcontrol_get_thread_draw_flag,documented,,returns the has-work flag
+RKC_DBFCONTROL.dll,10001bd0,FUN_10001bd0,37,224,1,0,-1,boot,dbfcontrol_logic_thread,documented,,"the game clock: calls the tick callback, counts fps, Redraw, waits until 33 ms of the 1 kHz counter passed, no catch-up"
+RKC_DBFCONTROL.dll,10001cb0,DirectDrawCreate,11,16,0,0,-1,crt,directdraw_create,library,,import thunk: ddraw.dll DirectDrawCreate
+RKC_DBFCONTROL.dll,10001cc0,FUN_10001cc0,25,106,1,1,-1,crt,vector_constructor_iterator,library,,MSVC array new: constructs RKC_DBF[2]
+RKC_DBFCONTROL.dll,10001d2a,FUN_10001d2a,14,24,1,1,-1,crt,vector_constructor_cleanup,library,,SEH cleanup of the vector constructor loop
+RKC_DBFCONTROL.dll,10001d42,FUN_10001d42,26,104,2,1,-1,crt,vector_destructor_iterator,library,,"MSVC array delete: destroys RKC_DBF[2], last to first"
+RKC_DBFCONTROL.dll,10001daa,FUN_10001daa,14,24,1,1,-1,crt,vector_destructor_cleanup,library,,SEH cleanup of the vector destructor loop
+RKC_DBFCONTROL.dll,10001dc2,FUN_10001dc2,24,94,2,0,-1,crt,crt_eh_vector_helper,library,,helper of the array iterators
+RKC_DBFCONTROL.dll,10001e20,FUN_10001e20,12,22,0,0,-1,crt,crt_eh_terminate_filter,library,,C++ exception filter: calls terminate for a Microsoft C++ exception code
+RKC_DBFCONTROL.dll,10001e36,FUN_10001e36,47,171,1,0,-1,crt,crt_dll_init,library,,CRT DllMain helper: allocates the atexit table and runs initterm
 RKC_DBFCONTROL.dll,10001ee1,entry,47,163,0,2,-1,crt,,library,,
-RKC_DBFCONTROL.dll,10001f84,terminate,12,6,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001f8a,initterm,11,6,0,0,-1,,,unread,,
-RKC_DBFCONTROL.dll,10001f90,FUN_10001f90,11,32,1,0,-1,,,unread,,
+RKC_DBFCONTROL.dll,10001f84,terminate,12,6,0,0,-1,crt,crt_terminate,library,,import thunk: msvcrt terminate
+RKC_DBFCONTROL.dll,10001f8a,initterm,11,6,0,0,-1,crt,crt_initterm,library,,import thunk: msvcrt _initterm
+RKC_DBFCONTROL.dll,10001f90,FUN_10001f90,11,32,1,0,-1,crt,crt_dll_thread_calls,library,,DisableThreadLibraryCalls on attach
 RKC_DBFCONTROL.dll,10001fb0,Unwind@10001fb0,13,32,0,0,-1,crt,,library,,
 RKC_DBFCONTROL.dll,10001fd0,Unwind@10001fd0,11,0,0,1,-1,crt,,library,,
 RKC_DIB.dll,10001000,Fill,88,448,0,0,-1,gfx,dib_fill,documented,fill_rect,"Fills the whole DIB with a colour value per bpp (1: 0/0xff, 4: nibble, 8: byte, 16, 24 as COLORREF)."
@@ -366,272 +366,272 @@ RKC_DSOUND.dll,10006550,Unwind@10006550,11,32,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,10006570,Unwind@10006570,13,12,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,1000657c,Unwind@1000657c,11,14,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,1000658a,Unwind@1000658a,11,0,0,1,-1,crt,,library,,
-RKC_FILE.dll,10001000,Create,34,256,0,0,-1,,,unread,,
-RKC_FILE.dll,10001100,Close,20,48,0,0,-1,,,unread,,
-RKC_FILE.dll,10001130,Write,19,48,0,0,-1,,,unread,,
-RKC_FILE.dll,10001160,Read,19,48,0,0,-1,,,unread,,
-RKC_FILE.dll,10001190,Seek,26,80,0,0,-1,,,unread,,
-RKC_FILE.dll,100011e0,GetSize,19,32,0,0,-1,,,unread,,
-RKC_FILE.dll,10001200,operator=,12,16,0,0,-1,crt,,library,,
-RKC_FILE.dll,10001210,GetHandle,11,16,0,0,-1,,,unread,,
-RKC_FILE.dll,10001220,RKC_FILE,12,16,0,0,-1,,,unread,,
-RKC_FILE.dll,10001230,~RKC_FILE,15,32,0,0,-1,,,unread,,
-RKC_FILE.dll,10001250,FUN_10001250,54,217,1,12,-1,,,unread,,
+RKC_FILE.dll,10001000,Create,34,256,0,0,-1,util,file_create,documented,sf_read_file (read mode only),"CreateFileA by mode: 0 read (open existing), 1 write (CREATE_ALWAYS, truncates), 2 read/write open-or-create, 3 as 2 + seek to end"
+RKC_FILE.dll,10001100,Close,20,48,0,0,-1,util,file_close,documented,,"CloseHandle if open, handle = 0"
+RKC_FILE.dll,10001130,Write,19,48,0,0,-1,util,file_write,documented,,WriteFile; a short write counts as failure
+RKC_FILE.dll,10001160,Read,19,48,0,0,-1,util,file_read,documented,sf_rd_bytes,ReadFile; a short read counts as failure (the whole load fails)
+RKC_FILE.dll,10001190,Seek,26,80,0,0,-1,util,file_seek,documented,,"SetFilePointer, whence 0/1/2 = begin/current/end, else fails (never called)"
+RKC_FILE.dll,100011e0,GetSize,19,32,0,0,-1,util,file_get_size,documented,,"GetFileSize (low dword), -1 when closed (never called)"
+RKC_FILE.dll,10001200,operator=,12,16,0,0,-1,crt,file_operator_assign,library,,compiler copy of the handle (never called)
+RKC_FILE.dll,10001210,GetHandle,11,16,0,0,-1,util,file_get_handle,documented,,returns the HANDLE (never called)
+RKC_FILE.dll,10001220,RKC_FILE,12,16,0,0,-1,util,file_ctor,documented,,handle = 0
+RKC_FILE.dll,10001230,~RKC_FILE,15,32,0,0,-1,util,file_dtor,documented,,closes the handle if open
+RKC_FILE.dll,10001250,FUN_10001250,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_FILE.dll,10001329,entry,47,157,0,2,-1,crt,,library,,
 RKC_FILE.dll,100013c6,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_FILE.dll,100013f9,FUN_100013f9,13,45,1,1,-1,,,unread,,
+RKC_FILE.dll,100013f9,FUN_100013f9,13,45,1,1,-1,crt,crt_exit_100013f9,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_FILE.dll,10001426,__exit,14,17,0,1,-1,crt,,library,,
-RKC_FILE.dll,10001437,FUN_10001437,9,15,1,1,-1,,,unread,,
-RKC_FILE.dll,10001446,FUN_10001446,39,165,2,3,-1,,,unread,,
-RKC_FILE.dll,100014eb,FUN_100014eb,9,9,1,1,-1,,,unread,,
-RKC_FILE.dll,100014f4,FUN_100014f4,9,9,1,1,-1,,,unread,,
-RKC_FILE.dll,100014fd,FUN_100014fd,13,26,2,0,-1,,,unread,,
-RKC_FILE.dll,10001517,FUN_10001517,27,84,1,3,-1,,,unread,,
-RKC_FILE.dll,1000156b,FUN_1000156b,13,30,1,1,-1,,,unread,,
-RKC_FILE.dll,10001589,FUN_10001589,10,19,1,0,-1,,,unread,,
-RKC_FILE.dll,1000159c,FUN_1000159c,36,160,1,1,-1,,,unread,,
-RKC_FILE.dll,1000163c,FUN_1000163c,108,444,1,0,-1,,,unread,,
-RKC_FILE.dll,100017f8,FUN_100017f8,31,84,1,1,-1,,,unread,,
-RKC_FILE.dll,1000184c,FUN_1000184c,52,185,1,3,-1,,,unread,,
-RKC_FILE.dll,10001905,FUN_10001905,32,153,1,2,-1,,,unread,,
-RKC_FILE.dll,1000199e,FUN_1000199e,151,436,1,0,-1,,,unread,,
-RKC_FILE.dll,10001b52,FUN_10001b52,91,306,1,2,-1,,,unread,,
-RKC_FILE.dll,10001c84,FUN_10001c84,18,60,1,1,-1,,,unread,,
-RKC_FILE.dll,10001cc0,FUN_10001cc0,24,117,1,0,-1,,,unread,,
-RKC_FILE.dll,10001d35,FUN_10001d35,8,6,1,0,-1,,,unread,,
-RKC_FILE.dll,10001d3b,FUN_10001d3b,15,57,1,1,-1,,,unread,,
-RKC_FILE.dll,10001d74,FUN_10001d74,58,339,2,3,-1,,,unread,,
-RKC_FILE.dll,10001ec7,FUN_10001ec7,12,41,1,0,-1,,,unread,,
-RKC_FILE.dll,10001ef0,FUN_10001ef0,24,108,1,1,-1,,,unread,,
-RKC_FILE.dll,10001f5c,FUN_10001f5c,28,97,5,2,-1,,,unread,,
-RKC_FILE.dll,10001fbd,FUN_10001fbd,9,21,6,0,-1,,,unread,,
-RKC_FILE.dll,10001fd2,FUN_10001fd2,42,141,1,4,-1,,,unread,,
-RKC_FILE.dll,1000205f,FUN_1000205f,21,72,6,4,-1,,,unread,,
+RKC_FILE.dll,10001437,FUN_10001437,9,15,1,1,-1,crt,crt_exit_10001437,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FILE.dll,10001446,FUN_10001446,39,165,2,3,-1,crt,crt_exit_10001446,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FILE.dll,100014eb,FUN_100014eb,9,9,1,1,-1,crt,crt_exit_100014eb,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FILE.dll,100014f4,FUN_100014f4,9,9,1,1,-1,crt,crt_exit_100014f4,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FILE.dll,100014fd,FUN_100014fd,13,26,2,0,-1,crt,crt_exit_100014fd,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FILE.dll,10001517,FUN_10001517,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_FILE.dll,1000156b,FUN_1000156b,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_FILE.dll,10001589,FUN_10001589,10,19,1,0,-1,crt,crt_eh_10001589,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FILE.dll,1000159c,FUN_1000159c,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_FILE.dll,1000163c,FUN_1000163c,108,444,1,0,-1,crt,crt_init_1000163c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,100017f8,FUN_100017f8,31,84,1,1,-1,crt,crt_init_100017f8,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,1000184c,FUN_1000184c,52,185,1,3,-1,crt,crt_init_1000184c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,10001905,FUN_10001905,32,153,1,2,-1,crt,crt_init_10001905,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,1000199e,FUN_1000199e,151,436,1,0,-1,crt,crt_init_1000199e,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,10001b52,FUN_10001b52,91,306,1,2,-1,crt,crt_init_10001b52,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FILE.dll,10001c84,FUN_10001c84,18,60,1,1,-1,crt,crt_heap_init_10001c84,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FILE.dll,10001cc0,FUN_10001cc0,24,117,1,0,-1,crt,crt_heap_init_10001cc0,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FILE.dll,10001d35,FUN_10001d35,8,6,1,0,-1,crt,crt_heap_init_10001d35,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FILE.dll,10001d3b,FUN_10001d3b,15,57,1,1,-1,crt,crt_heap_init_10001d3b,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FILE.dll,10001d74,FUN_10001d74,58,339,2,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_FILE.dll,10001ec7,FUN_10001ec7,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_FILE.dll,10001ef0,FUN_10001ef0,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_FILE.dll,10001f5c,FUN_10001f5c,28,97,5,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_FILE.dll,10001fbd,FUN_10001fbd,9,21,6,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_FILE.dll,10001fd2,FUN_10001fd2,42,141,1,4,-1,crt,crt_misc_10001fd2,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FILE.dll,1000205f,FUN_1000205f,21,72,6,4,-1,crt,free,library,,C free
 RKC_FILE.dll,100020a7,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_FILE.dll,100020b9,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_FILE.dll,100020e5,FUN_100020e5,22,91,1,3,-1,,,unread,,
-RKC_FILE.dll,10002140,FUN_10002140,48,16,2,0,-1,,,unread,,
-RKC_FILE.dll,10002150,FUN_10002150,78,224,1,0,-1,,,unread,,
+RKC_FILE.dll,100020e5,FUN_100020e5,22,91,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_FILE.dll,10002140,FUN_10002140,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_FILE.dll,10002150,FUN_10002150,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
 RKC_FILE.dll,10002230,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_FILE.dll,100022ab,FUN_100022ab,137,429,1,6,-1,,,unread,,
-RKC_FILE.dll,10002458,FUN_10002458,30,74,1,0,-1,,,unread,,
-RKC_FILE.dll,100024a2,FUN_100024a2,20,51,1,0,-1,,,unread,,
-RKC_FILE.dll,100024d5,FUN_100024d5,25,41,1,0,-1,,,unread,,
-RKC_FILE.dll,100024fe,FUN_100024fe,102,389,1,2,-1,,,unread,,
-RKC_FILE.dll,10002683,FUN_10002683,12,29,2,1,-1,,,unread,,
-RKC_FILE.dll,100026a0,FUN_100026a0,305,821,1,0,-1,,,unread,,
-RKC_FILE.dll,100029d5,FUN_100029d5,16,62,1,0,-1,,,unread,,
-RKC_FILE.dll,10002a13,FUN_10002a13,18,43,1,0,-1,,,unread,,
-RKC_FILE.dll,10002a3e,FUN_10002a3e,161,811,1,1,-1,,,unread,,
-RKC_FILE.dll,10002d69,FUN_10002d69,156,777,2,2,-1,,,unread,,
-RKC_FILE.dll,10003072,FUN_10003072,35,177,1,0,-1,,,unread,,
-RKC_FILE.dll,10003123,FUN_10003123,65,251,1,0,-1,,,unread,,
-RKC_FILE.dll,1000321e,FUN_1000321e,34,146,1,0,-1,,,unread,,
+RKC_FILE.dll,100022ab,FUN_100022ab,137,429,1,6,-1,crt,crt_ctype_100022ab,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,10002458,FUN_10002458,30,74,1,0,-1,crt,crt_ctype_10002458,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,100024a2,FUN_100024a2,20,51,1,0,-1,crt,crt_ctype_100024a2,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,100024d5,FUN_100024d5,25,41,1,0,-1,crt,crt_ctype_100024d5,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,100024fe,FUN_100024fe,102,389,1,2,-1,crt,crt_ctype_100024fe,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,10002683,FUN_10002683,12,29,2,1,-1,crt,crt_ctype_10002683,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,100026a0,FUN_100026a0,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_FILE.dll,100029d5,FUN_100029d5,16,62,1,0,-1,crt,crt_heap_100029d5,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10002a13,FUN_10002a13,18,43,1,0,-1,crt,crt_heap_10002a13,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10002a3e,FUN_10002a3e,161,811,1,1,-1,crt,crt_heap_10002a3e,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10002d69,FUN_10002d69,156,777,2,2,-1,crt,crt_heap_10002d69,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10003072,FUN_10003072,35,177,1,0,-1,crt,crt_heap_10003072,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10003123,FUN_10003123,65,251,1,0,-1,crt,crt_heap_10003123,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,1000321e,FUN_1000321e,34,146,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_FILE.dll,100032b0,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_FILE.dll,100033b0,_memset,52,88,0,0,-1,crt,,library,,
-RKC_FILE.dll,10003408,FUN_10003408,16,27,2,0,-1,,,unread,,
-RKC_FILE.dll,10003423,FUN_10003423,113,548,1,2,-1,,,unread,,
-RKC_FILE.dll,10003647,FUN_10003647,18,43,1,0,-1,,,unread,,
-RKC_FILE.dll,10003672,FUN_10003672,76,334,1,1,-1,,,unread,,
-RKC_FILE.dll,100037c0,FUN_100037c0,305,824,1,0,-1,,,unread,,
+RKC_FILE.dll,10003408,FUN_10003408,16,27,2,0,-1,crt,crt_misc_10003408,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FILE.dll,10003423,FUN_10003423,113,548,1,2,-1,crt,crt_fatal_10003423,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,10003647,FUN_10003647,18,43,1,0,-1,crt,crt_heap_10003647,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FILE.dll,10003672,FUN_10003672,76,334,1,1,-1,crt,crt_ctype_10003672,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FILE.dll,100037c0,FUN_100037c0,305,824,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
 RKC_FILE.dll,10003af8,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_FILE.dll,10003b3a,__local_unwind2,37,148,0,1,-1,crt,,library,,
-RKC_FILE.dll,10003bce,FUN_10003bce,14,223,1,0,-1,,,unread,,
-RKC_FILE.dll,10003cad,FUN_10003cad,9,35,0,0,-1,,,unread,,
-RKC_FILE.dll,10003cd0,FUN_10003cd0,19,48,2,0,-1,,,unread,,
+RKC_FILE.dll,10003bce,FUN_10003bce,14,223,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_FILE.dll,10003cad,FUN_10003cad,9,35,0,0,-1,crt,crt_ctype_10003cad,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_FILE.dll,10003cd0,FUN_10003cd0,19,48,2,0,-1,crt,crt_fatal_10003cd0,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_FILE.dll,10003d00,RtlUnwind,11,0,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10001000,RKC_FONTMAKER,18,32,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001020,~RKC_FONTMAKER,31,16,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001030,DrawNormalFont,55,192,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100010f0,DrawDoubleFont,62,256,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100011f0,Release,31,96,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001250,Initialize,22,96,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100012b0,CreateDIB,94,528,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100014c0,operator=,20,32,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,100014e0,SaveNJPFile,296,1808,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001bf0,GetNormalDDBitmap,11,16,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c00,GetDoubleDDBitmap,11,16,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c10,GetNormalDIBitmap,11,16,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c20,GetDoubleDIBitmap,11,16,0,0,-1,,,unread,,
+RKC_FONTMAKER.dll,10001000,RKC_FONTMAKER,18,32,0,0,-1,ui,fontmaker_ctor,documented,,zeroes the pointers of the font generator object (cell 6x12 is set by Initialize)
+RKC_FONTMAKER.dll,10001020,~RKC_FONTMAKER,31,16,0,0,-1,ui,fontmaker_dtor,documented,,"frees the two DIB sections, the two BITMAPINFO blocks and the HFONT"
+RKC_FONTMAKER.dll,10001030,DrawNormalFont,55,192,0,0,-1,ui,fontmaker_draw_normal_font,documented,,"TextOutA of one byte into the 8bpp DIB, then every non-zero pixel (except 0x7b) becomes 1: a 1-bit 6x12 glyph"
+RKC_FONTMAKER.dll,100010f0,DrawDoubleFont,62,256,0,0,-1,ui,fontmaker_draw_double_font,documented,,"same for a Shift-JIS pair (lead 81-9f/e0-fc, trail 40-7e/80-fc, else returns 0) into a 12x12 cell"
+RKC_FONTMAKER.dll,100011f0,Release,31,96,0,0,-1,ui,fontmaker_release,documented,,"frees the bitmaps, info blocks and font; leaves the object reusable"
+RKC_FONTMAKER.dll,10001250,Initialize,22,96,0,0,-1,ui,fontmaker_initialize,documented,,"stores the cell size and CreateFontA(height 12, weight 400, default charset, fixed pitch, face) then CreateDIB"
+RKC_FONTMAKER.dll,100012b0,CreateDIB,94,528,0,0,-1,ui,fontmaker_create_dib,documented,,"two 8bpp bottom-up DIB sections (w x h and 2w x h); palette 0 = 0x408040, 1 = white, rest black"
+RKC_FONTMAKER.dll,100014c0,operator=,20,32,0,0,-1,crt,fontmaker_operator_assign,library,,compiler copy of the 11-dword object (never called)
+RKC_FONTMAKER.dll,100014e0,SaveNJPFile,296,1808,0,0,-1,ui,fontmaker_save_njp,documented,,"writes NJudgeUniPat002: part 0 = 96x192 grid of 256 glyphs, parts 1..64 = 192x192 Shift-JIS pages (lead 80-9f, e0-ff), LZ-packed; 65 patterns, 1 palette"
+RKC_FONTMAKER.dll,10001bf0,GetNormalDDBitmap,11,16,0,0,-1,ui,fontmaker_get_normal_ddbitmap,documented,,returns the single-byte HBITMAP (+0x14)
+RKC_FONTMAKER.dll,10001c00,GetDoubleDDBitmap,11,16,0,0,-1,ui,fontmaker_get_double_ddbitmap,documented,,returns the double-byte HBITMAP (+0x24)
+RKC_FONTMAKER.dll,10001c10,GetNormalDIBitmap,11,16,0,0,-1,ui,fontmaker_get_normal_dibitmap,documented,,returns the single-byte pixel pointer (+0x10)
+RKC_FONTMAKER.dll,10001c20,GetDoubleDIBitmap,11,16,0,0,-1,ui,fontmaker_get_double_dibitmap,documented,,returns the double-byte pixel pointer (+0x20)
 RKC_FONTMAKER.dll,10001c30,RK_LzEncodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10001c36,FUN_10001c36,12,52,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c6a,FUN_10001c6a,13,7,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c71,FUN_10001c71,13,7,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001c78,FUN_10001c78,15,79,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10001cc7,FUN_10001cc7,13,54,0,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10001cfd,FUN_10001cfd,24,84,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10001d51,FUN_10001d51,10,37,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10001d76,FUN_10001d76,48,182,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10001e2c,FUN_10001e2c,22,117,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10001ea1,FUN_10001ea1,38,123,2,1,-1,,,unread,,
+RKC_FONTMAKER.dll,10001c36,FUN_10001c36,12,52,1,0,-1,crt,crt_eh_10001c36,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001c6a,FUN_10001c6a,13,7,2,0,-1,crt,crt_eh_10001c6a,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001c71,FUN_10001c71,13,7,1,0,-1,crt,crt_eh_10001c71,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001c78,FUN_10001c78,15,79,2,0,-1,crt,crt_eh_10001c78,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001cc7,FUN_10001cc7,13,54,0,1,-1,crt,crt_eh_10001cc7,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001cfd,FUN_10001cfd,24,84,1,1,-1,crt,crt_eh_10001cfd,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001d51,FUN_10001d51,10,37,1,1,-1,crt,crt_eh_10001d51,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001d76,FUN_10001d76,48,182,1,2,-1,crt,crt_eh_10001d76,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001e2c,FUN_10001e2c,22,117,1,2,-1,crt,crt_eh_10001e2c,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10001ea1,FUN_10001ea1,38,123,2,1,-1,crt,crt_eh_10001ea1,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,10001f1c,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10001f5e,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_FONTMAKER.dll,10001fc6,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10001fe9,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10001ff2,FUN_10001ff2,14,24,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,1000200a,FUN_1000200a,54,217,1,12,-1,,,unread,,
+RKC_FONTMAKER.dll,10001ff2,FUN_10001ff2,14,24,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_FONTMAKER.dll,1000200a,FUN_1000200a,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_FONTMAKER.dll,100020e3,entry,47,157,0,2,-1,crt,,library,,
 RKC_FONTMAKER.dll,10002180,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_FONTMAKER.dll,100021b3,FUN_100021b3,29,155,3,3,-1,,,unread,,
-RKC_FONTMAKER.dll,1000224e,FUN_1000224e,92,435,1,9,-1,,,unread,,
-RKC_FONTMAKER.dll,10002401,FUN_10002401,35,170,1,4,-1,,,unread,,
-RKC_FONTMAKER.dll,100024ab,FUN_100024ab,29,93,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10002508,FUN_10002508,32,158,2,1,-1,,,unread,,
-RKC_FONTMAKER.dll,100025a6,FUN_100025a6,14,22,0,1,-1,,,unread,,
-RKC_FONTMAKER.dll,100025bc,FUN_100025bc,30,123,2,5,-1,,,unread,,
-RKC_FONTMAKER.dll,10002637,FUN_10002637,33,205,1,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10002704,FUN_10002704,23,78,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10002752,FUN_10002752,15,42,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,1000277c,FUN_1000277c,110,452,1,8,-1,,,unread,,
-RKC_FONTMAKER.dll,10002940,FUN_10002940,25,103,2,1,-1,,,unread,,
-RKC_FONTMAKER.dll,100029a7,FUN_100029a7,16,41,1,0,-1,,,unread,,
+RKC_FONTMAKER.dll,100021b3,FUN_100021b3,29,155,3,3,-1,crt,crt_eh_100021b3,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,1000224e,FUN_1000224e,92,435,1,9,-1,crt,crt_eh_1000224e,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002401,FUN_10002401,35,170,1,4,-1,crt,crt_eh_10002401,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100024ab,FUN_100024ab,29,93,1,0,-1,crt,crt_eh_type_match,library,,strcmp of type names for the C++ exception handler
+RKC_FONTMAKER.dll,10002508,FUN_10002508,32,158,2,1,-1,crt,crt_eh_10002508,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100025a6,FUN_100025a6,14,22,0,1,-1,crt,crt_eh_100025a6,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100025bc,FUN_100025bc,30,123,2,5,-1,crt,crt_eh_100025bc,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002637,FUN_10002637,33,205,1,3,-1,crt,crt_eh_10002637,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002704,FUN_10002704,23,78,1,2,-1,crt,crt_eh_10002704,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002752,FUN_10002752,15,42,0,0,-1,crt,crt_eh_10002752,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,1000277c,FUN_1000277c,110,452,1,8,-1,crt,crt_eh_1000277c,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002940,FUN_10002940,25,103,2,1,-1,crt,crt_eh_10002940,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100029a7,FUN_100029a7,16,41,1,0,-1,crt,crt_eh_100029a7,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,100029d0,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10002a1c,FUN_10002a1c,27,84,1,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10002a70,FUN_10002a70,13,30,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002a8e,FUN_10002a8e,10,19,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10002aa1,FUN_10002aa1,31,103,7,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10002b08,FUN_10002b08,36,160,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002ba8,FUN_10002ba8,27,97,4,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10002c09,FUN_10002c09,24,86,5,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002c5f,FUN_10002c5f,13,45,1,1,-1,,,unread,,
+RKC_FONTMAKER.dll,10002a1c,FUN_10002a1c,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_FONTMAKER.dll,10002a70,FUN_10002a70,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_FONTMAKER.dll,10002a8e,FUN_10002a8e,10,19,2,0,-1,crt,crt_eh_10002a8e,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002aa1,FUN_10002aa1,31,103,7,2,-1,crt,crt_getptd,library,,per-thread data pointer (TlsGetValue / allocate)
+RKC_FONTMAKER.dll,10002b08,FUN_10002b08,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_FONTMAKER.dll,10002ba8,FUN_10002ba8,27,97,4,2,-1,crt,crt_getptd_10002ba8,library,,"MSVC CRT (per-thread data helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002c09,FUN_10002c09,24,86,5,1,-1,crt,crt_getptd_10002c09,library,,"MSVC CRT (per-thread data helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002c5f,FUN_10002c5f,13,45,1,1,-1,crt,crt_exit_10002c5f,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,10002c8c,__exit,14,17,0,1,-1,crt,,library,,
-RKC_FONTMAKER.dll,10002c9d,FUN_10002c9d,9,15,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002cac,FUN_10002cac,39,165,2,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10002d51,FUN_10002d51,9,9,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002d5a,FUN_10002d5a,9,9,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002d63,FUN_10002d63,13,26,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10002d7d,FUN_10002d7d,108,444,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10002f39,FUN_10002f39,31,84,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10002f8d,FUN_10002f8d,52,185,1,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10003046,FUN_10003046,32,153,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,100030df,FUN_100030df,151,436,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003293,FUN_10003293,91,306,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,100033c5,FUN_100033c5,18,60,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10003401,FUN_10003401,24,117,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003476,FUN_10003476,8,6,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,1000347c,FUN_1000347c,15,57,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,100034b5,FUN_100034b5,58,339,3,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10003608,FUN_10003608,23,100,0,2,-1,,,unread,,
-RKC_FONTMAKER.dll,1000366c,FUN_1000366c,11,28,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003688,FUN_10003688,11,28,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100036a4,FUN_100036a4,11,28,2,0,-1,,,unread,,
+RKC_FONTMAKER.dll,10002c9d,FUN_10002c9d,9,15,1,1,-1,crt,crt_exit_10002c9d,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002cac,FUN_10002cac,39,165,2,3,-1,crt,crt_exit_10002cac,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002d51,FUN_10002d51,9,9,1,1,-1,crt,crt_exit_10002d51,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002d5a,FUN_10002d5a,9,9,1,1,-1,crt,crt_exit_10002d5a,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002d63,FUN_10002d63,13,26,2,0,-1,crt,crt_exit_10002d63,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002d7d,FUN_10002d7d,108,444,1,0,-1,crt,crt_init_10002d7d,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002f39,FUN_10002f39,31,84,1,1,-1,crt,crt_init_10002f39,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10002f8d,FUN_10002f8d,52,185,1,3,-1,crt,crt_init_10002f8d,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003046,FUN_10003046,32,153,1,2,-1,crt,crt_init_10003046,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100030df,FUN_100030df,151,436,1,0,-1,crt,crt_init_100030df,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003293,FUN_10003293,91,306,1,2,-1,crt,crt_init_10003293,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100033c5,FUN_100033c5,18,60,1,1,-1,crt,crt_heap_init_100033c5,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003401,FUN_10003401,24,117,1,0,-1,crt,crt_heap_init_10003401,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003476,FUN_10003476,8,6,1,0,-1,crt,crt_heap_init_10003476,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,1000347c,FUN_1000347c,15,57,1,1,-1,crt,crt_heap_init_1000347c,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100034b5,FUN_100034b5,58,339,3,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_FONTMAKER.dll,10003608,FUN_10003608,23,100,0,2,-1,crt,crt_misc_10003608,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,1000366c,FUN_1000366c,11,28,2,0,-1,crt,crt_misc_1000366c,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003688,FUN_10003688,11,28,1,0,-1,crt,crt_misc_10003688,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100036a4,FUN_100036a4,11,28,2,0,-1,crt,crt_misc_100036a4,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,100036c0,_strcmp,77,329,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10003809,FUN_10003809,9,39,0,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003830,FUN_10003830,305,821,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003b65,FUN_10003b65,42,141,2,4,-1,,,unread,,
-RKC_FONTMAKER.dll,10003bf2,FUN_10003bf2,12,41,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003c1b,FUN_10003c1b,24,108,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10003c87,FUN_10003c87,28,97,6,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10003ce8,FUN_10003ce8,9,21,7,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003cfd,FUN_10003cfd,21,72,6,4,-1,,,unread,,
-RKC_FONTMAKER.dll,10003d45,FUN_10003d45,11,23,1,2,-1,,,unread,,
+RKC_FONTMAKER.dll,10003809,FUN_10003809,9,39,0,0,-1,crt,crt_ctype_10003809,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003830,FUN_10003830,305,821,2,0,-1,crt,crt_memcpy,library,,"memcpy/memmove (inferred, 305 lines)"
+RKC_FONTMAKER.dll,10003b65,FUN_10003b65,42,141,2,4,-1,crt,crt_misc_10003b65,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10003bf2,FUN_10003bf2,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_FONTMAKER.dll,10003c1b,FUN_10003c1b,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_FONTMAKER.dll,10003c87,FUN_10003c87,28,97,6,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_FONTMAKER.dll,10003ce8,FUN_10003ce8,9,21,7,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_FONTMAKER.dll,10003cfd,FUN_10003cfd,21,72,6,4,-1,crt,free,library,,C free
+RKC_FONTMAKER.dll,10003d45,FUN_10003d45,11,23,1,2,-1,crt,crt_misc_10003d45,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,10003d5c,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10003d6e,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_FONTMAKER.dll,10003d9a,FUN_10003d9a,22,86,1,3,-1,,,unread,,
-RKC_FONTMAKER.dll,10003df0,FUN_10003df0,48,16,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10003e00,FUN_10003e00,78,224,1,0,-1,,,unread,,
+RKC_FONTMAKER.dll,10003d9a,FUN_10003d9a,22,86,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_FONTMAKER.dll,10003df0,FUN_10003df0,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_FONTMAKER.dll,10003e00,FUN_10003e00,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
 RKC_FONTMAKER.dll,10003ee0,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,10003f5b,FUN_10003f5b,137,429,1,6,-1,,,unread,,
-RKC_FONTMAKER.dll,10004108,FUN_10004108,30,74,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10004152,FUN_10004152,20,51,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10004185,FUN_10004185,25,41,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100041ae,FUN_100041ae,102,389,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10004333,FUN_10004333,12,29,2,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10004350,FUN_10004350,305,821,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10004685,FUN_10004685,16,62,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100046c3,FUN_100046c3,18,43,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100046ee,FUN_100046ee,161,811,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10004a19,FUN_10004a19,156,777,2,2,-1,,,unread,,
-RKC_FONTMAKER.dll,10004d22,FUN_10004d22,35,177,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10004dd3,FUN_10004dd3,65,251,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10004ece,FUN_10004ece,34,146,1,0,-1,,,unread,,
+RKC_FONTMAKER.dll,10003f5b,FUN_10003f5b,137,429,1,6,-1,crt,crt_ctype_10003f5b,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004108,FUN_10004108,30,74,1,0,-1,crt,crt_ctype_10004108,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004152,FUN_10004152,20,51,1,0,-1,crt,crt_ctype_10004152,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004185,FUN_10004185,25,41,1,0,-1,crt,crt_ctype_10004185,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100041ae,FUN_100041ae,102,389,1,2,-1,crt,crt_ctype_100041ae,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004333,FUN_10004333,12,29,2,1,-1,crt,crt_ctype_10004333,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004350,FUN_10004350,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_FONTMAKER.dll,10004685,FUN_10004685,16,62,1,0,-1,crt,crt_heap_10004685,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100046c3,FUN_100046c3,18,43,1,0,-1,crt,crt_heap_100046c3,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100046ee,FUN_100046ee,161,811,1,1,-1,crt,crt_heap_100046ee,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004a19,FUN_10004a19,156,777,2,2,-1,crt,crt_heap_10004a19,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004d22,FUN_10004d22,35,177,1,0,-1,crt,crt_heap_10004d22,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004dd3,FUN_10004dd3,65,251,1,0,-1,crt,crt_heap_10004dd3,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10004ece,FUN_10004ece,34,146,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_FONTMAKER.dll,10004f60,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005060,_memset,52,88,0,0,-1,crt,,library,,
-RKC_FONTMAKER.dll,100050b8,FUN_100050b8,16,27,2,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100050d3,FUN_100050d3,107,386,1,4,-1,,,unread,,
-RKC_FONTMAKER.dll,10005255,FUN_10005255,25,61,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,10005292,FUN_10005292,113,548,1,2,-1,,,unread,,
-RKC_FONTMAKER.dll,100054b6,FUN_100054b6,18,43,1,0,-1,,,unread,,
-RKC_FONTMAKER.dll,100054e1,FUN_100054e1,76,335,1,1,-1,,,unread,,
-RKC_FONTMAKER.dll,10005630,FUN_10005630,19,48,2,0,-1,,,unread,,
+RKC_FONTMAKER.dll,100050b8,FUN_100050b8,16,27,2,0,-1,crt,crt_misc_100050b8,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100050d3,FUN_100050d3,107,386,1,4,-1,crt,crt_fatal_100050d3,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10005255,FUN_10005255,25,61,1,0,-1,crt,crt_locale_10005255,library,,"MSVC CRT (locale / code-page tables); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10005292,FUN_10005292,113,548,1,2,-1,crt,crt_fatal_10005292,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100054b6,FUN_100054b6,18,43,1,0,-1,crt,crt_heap_100054b6,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,100054e1,FUN_100054e1,76,335,1,1,-1,crt,crt_ctype_100054e1,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_FONTMAKER.dll,10005630,FUN_10005630,19,48,2,0,-1,crt,crt_fatal_10005630,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_FONTMAKER.dll,10005660,RtlUnwind,11,16,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005670,Unwind@10005670,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,1000567c,Unwind@1000567c,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005688,Unwind@10005688,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005694,Unwind@10005694,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,100056a0,Unwind@100056a0,13,0,0,0,-1,crt,,library,,
-RKC_MEMORY.dll,10001000,RKC_MEMORY,13,16,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001010,~RKC_MEMORY,16,16,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001020,Release,16,32,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001040,Allocation,30,80,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001090,Copy,31,80,0,0,-1,,,unread,,
-RKC_MEMORY.dll,100010e0,Clear,32,96,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001140,GetSize,11,16,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001150,Get,11,16,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10001160,operator=,13,32,0,0,-1,crt,,library,,
-RKC_MEMORY.dll,10001180,FUN_10001180,54,217,1,12,-1,,,unread,,
+RKC_MEMORY.dll,10001000,RKC_MEMORY,13,16,0,0,-1,util,memory_ctor,documented,,size = pointer = 0
+RKC_MEMORY.dll,10001010,~RKC_MEMORY,16,16,0,0,-1,util,memory_dtor,documented,,GlobalFree the block
+RKC_MEMORY.dll,10001020,Release,16,32,0,0,-1,util,memory_release,documented,,"GlobalFree the block, size = 0"
+RKC_MEMORY.dll,10001040,Allocation,30,80,0,0,-1,util,memory_allocation,documented,,"Release then GlobalAlloc(n): zero-filled (GPTR) when the flag is 1, uninitialised otherwise; n < 1 gives null"
+RKC_MEMORY.dll,10001090,Copy,31,80,0,0,-1,util,memory_copy,documented,,bounds-checked copy into the block (never called)
+RKC_MEMORY.dll,100010e0,Clear,32,96,0,0,-1,util,memory_clear,documented,,"bounds-checked fill of the block, n < 0 = whole block (never called)"
+RKC_MEMORY.dll,10001140,GetSize,11,16,0,0,-1,util,memory_get_size,documented,,returns the size
+RKC_MEMORY.dll,10001150,Get,11,16,0,0,-1,util,memory_get,documented,,returns the pointer
+RKC_MEMORY.dll,10001160,operator=,13,32,0,0,-1,crt,memory_operator_assign,library,,shallow copy of size and pointer (never called)
+RKC_MEMORY.dll,10001180,FUN_10001180,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_MEMORY.dll,10001259,entry,47,157,0,2,-1,crt,,library,,
 RKC_MEMORY.dll,100012f6,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_MEMORY.dll,10001329,FUN_10001329,13,45,1,1,-1,,,unread,,
+RKC_MEMORY.dll,10001329,FUN_10001329,13,45,1,1,-1,crt,crt_exit_10001329,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_MEMORY.dll,10001356,__exit,14,17,0,1,-1,crt,,library,,
-RKC_MEMORY.dll,10001367,FUN_10001367,9,15,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10001376,FUN_10001376,39,165,2,3,-1,,,unread,,
-RKC_MEMORY.dll,1000141b,FUN_1000141b,9,9,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10001424,FUN_10001424,9,9,1,1,-1,,,unread,,
-RKC_MEMORY.dll,1000142d,FUN_1000142d,13,26,2,0,-1,,,unread,,
-RKC_MEMORY.dll,10001447,FUN_10001447,27,84,1,3,-1,,,unread,,
-RKC_MEMORY.dll,1000149b,FUN_1000149b,13,30,1,1,-1,,,unread,,
-RKC_MEMORY.dll,100014b9,FUN_100014b9,10,19,1,0,-1,,,unread,,
-RKC_MEMORY.dll,100014cc,FUN_100014cc,36,160,1,1,-1,,,unread,,
-RKC_MEMORY.dll,1000156c,FUN_1000156c,108,444,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10001728,FUN_10001728,31,84,1,1,-1,,,unread,,
-RKC_MEMORY.dll,1000177c,FUN_1000177c,52,185,1,3,-1,,,unread,,
-RKC_MEMORY.dll,10001835,FUN_10001835,32,153,1,2,-1,,,unread,,
-RKC_MEMORY.dll,100018ce,FUN_100018ce,151,436,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10001a82,FUN_10001a82,91,306,1,2,-1,,,unread,,
-RKC_MEMORY.dll,10001bb4,FUN_10001bb4,18,60,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10001bf0,FUN_10001bf0,24,117,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10001c65,FUN_10001c65,8,6,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10001c6b,FUN_10001c6b,15,57,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10001ca4,FUN_10001ca4,58,339,2,3,-1,,,unread,,
-RKC_MEMORY.dll,10001df7,FUN_10001df7,12,41,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10001e20,FUN_10001e20,24,108,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10001e8c,FUN_10001e8c,28,97,5,2,-1,,,unread,,
-RKC_MEMORY.dll,10001eed,FUN_10001eed,9,21,6,0,-1,,,unread,,
-RKC_MEMORY.dll,10001f02,FUN_10001f02,42,141,1,4,-1,,,unread,,
-RKC_MEMORY.dll,10001f8f,FUN_10001f8f,21,72,6,4,-1,,,unread,,
+RKC_MEMORY.dll,10001367,FUN_10001367,9,15,1,1,-1,crt,crt_exit_10001367,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001376,FUN_10001376,39,165,2,3,-1,crt,crt_exit_10001376,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000141b,FUN_1000141b,9,9,1,1,-1,crt,crt_exit_1000141b,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001424,FUN_10001424,9,9,1,1,-1,crt,crt_exit_10001424,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000142d,FUN_1000142d,13,26,2,0,-1,crt,crt_exit_1000142d,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001447,FUN_10001447,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_MEMORY.dll,1000149b,FUN_1000149b,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_MEMORY.dll,100014b9,FUN_100014b9,10,19,1,0,-1,crt,crt_eh_100014b9,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_MEMORY.dll,100014cc,FUN_100014cc,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_MEMORY.dll,1000156c,FUN_1000156c,108,444,1,0,-1,crt,crt_init_1000156c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001728,FUN_10001728,31,84,1,1,-1,crt,crt_init_10001728,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000177c,FUN_1000177c,52,185,1,3,-1,crt,crt_init_1000177c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001835,FUN_10001835,32,153,1,2,-1,crt,crt_init_10001835,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,100018ce,FUN_100018ce,151,436,1,0,-1,crt,crt_init_100018ce,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001a82,FUN_10001a82,91,306,1,2,-1,crt,crt_init_10001a82,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001bb4,FUN_10001bb4,18,60,1,1,-1,crt,crt_heap_init_10001bb4,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001bf0,FUN_10001bf0,24,117,1,0,-1,crt,crt_heap_init_10001bf0,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001c65,FUN_10001c65,8,6,1,0,-1,crt,crt_heap_init_10001c65,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001c6b,FUN_10001c6b,15,57,1,1,-1,crt,crt_heap_init_10001c6b,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001ca4,FUN_10001ca4,58,339,2,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_MEMORY.dll,10001df7,FUN_10001df7,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_MEMORY.dll,10001e20,FUN_10001e20,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_MEMORY.dll,10001e8c,FUN_10001e8c,28,97,5,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_MEMORY.dll,10001eed,FUN_10001eed,9,21,6,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_MEMORY.dll,10001f02,FUN_10001f02,42,141,1,4,-1,crt,crt_misc_10001f02,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_MEMORY.dll,10001f8f,FUN_10001f8f,21,72,6,4,-1,crt,free,library,,C free
 RKC_MEMORY.dll,10001fd7,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_MEMORY.dll,10001fe9,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_MEMORY.dll,10002015,FUN_10002015,22,91,1,3,-1,,,unread,,
-RKC_MEMORY.dll,10002070,FUN_10002070,48,16,2,0,-1,,,unread,,
-RKC_MEMORY.dll,10002080,FUN_10002080,78,224,1,0,-1,,,unread,,
+RKC_MEMORY.dll,10002015,FUN_10002015,22,91,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_MEMORY.dll,10002070,FUN_10002070,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_MEMORY.dll,10002080,FUN_10002080,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
 RKC_MEMORY.dll,10002160,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_MEMORY.dll,100021db,FUN_100021db,137,429,1,6,-1,,,unread,,
-RKC_MEMORY.dll,10002388,FUN_10002388,30,74,1,0,-1,,,unread,,
-RKC_MEMORY.dll,100023d2,FUN_100023d2,20,51,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10002405,FUN_10002405,25,41,1,0,-1,,,unread,,
-RKC_MEMORY.dll,1000242e,FUN_1000242e,102,389,1,2,-1,,,unread,,
-RKC_MEMORY.dll,100025b3,FUN_100025b3,12,29,2,1,-1,,,unread,,
-RKC_MEMORY.dll,100025d0,FUN_100025d0,305,821,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10002905,FUN_10002905,16,62,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10002943,FUN_10002943,18,43,1,0,-1,,,unread,,
-RKC_MEMORY.dll,1000296e,FUN_1000296e,161,811,1,1,-1,,,unread,,
-RKC_MEMORY.dll,10002c99,FUN_10002c99,156,777,2,2,-1,,,unread,,
-RKC_MEMORY.dll,10002fa2,FUN_10002fa2,35,177,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10003053,FUN_10003053,65,251,1,0,-1,,,unread,,
-RKC_MEMORY.dll,1000314e,FUN_1000314e,34,146,1,0,-1,,,unread,,
+RKC_MEMORY.dll,100021db,FUN_100021db,137,429,1,6,-1,crt,crt_ctype_100021db,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,10002388,FUN_10002388,30,74,1,0,-1,crt,crt_ctype_10002388,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,100023d2,FUN_100023d2,20,51,1,0,-1,crt,crt_ctype_100023d2,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,10002405,FUN_10002405,25,41,1,0,-1,crt,crt_ctype_10002405,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000242e,FUN_1000242e,102,389,1,2,-1,crt,crt_ctype_1000242e,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,100025b3,FUN_100025b3,12,29,2,1,-1,crt,crt_ctype_100025b3,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,100025d0,FUN_100025d0,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_MEMORY.dll,10002905,FUN_10002905,16,62,1,0,-1,crt,crt_heap_10002905,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,10002943,FUN_10002943,18,43,1,0,-1,crt,crt_heap_10002943,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000296e,FUN_1000296e,161,811,1,1,-1,crt,crt_heap_1000296e,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,10002c99,FUN_10002c99,156,777,2,2,-1,crt,crt_heap_10002c99,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,10002fa2,FUN_10002fa2,35,177,1,0,-1,crt,crt_heap_10002fa2,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,10003053,FUN_10003053,65,251,1,0,-1,crt,crt_heap_10003053,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,1000314e,FUN_1000314e,34,146,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_MEMORY.dll,100031e0,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_MEMORY.dll,100032e0,_memset,52,88,0,0,-1,crt,,library,,
-RKC_MEMORY.dll,10003338,FUN_10003338,16,27,2,0,-1,,,unread,,
-RKC_MEMORY.dll,10003353,FUN_10003353,113,548,1,2,-1,,,unread,,
-RKC_MEMORY.dll,10003577,FUN_10003577,18,43,1,0,-1,,,unread,,
-RKC_MEMORY.dll,100035a2,FUN_100035a2,76,334,1,1,-1,,,unread,,
-RKC_MEMORY.dll,100036f0,FUN_100036f0,305,824,1,0,-1,,,unread,,
+RKC_MEMORY.dll,10003338,FUN_10003338,16,27,2,0,-1,crt,crt_misc_10003338,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_MEMORY.dll,10003353,FUN_10003353,113,548,1,2,-1,crt,crt_fatal_10003353,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,10003577,FUN_10003577,18,43,1,0,-1,crt,crt_heap_10003577,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_MEMORY.dll,100035a2,FUN_100035a2,76,334,1,1,-1,crt,crt_ctype_100035a2,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,100036f0,FUN_100036f0,305,824,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
 RKC_MEMORY.dll,10003a28,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_MEMORY.dll,10003a6a,__local_unwind2,37,148,0,1,-1,crt,,library,,
-RKC_MEMORY.dll,10003afe,FUN_10003afe,14,223,1,0,-1,,,unread,,
-RKC_MEMORY.dll,10003bdd,FUN_10003bdd,9,35,0,0,-1,,,unread,,
-RKC_MEMORY.dll,10003c00,FUN_10003c00,19,48,2,0,-1,,,unread,,
+RKC_MEMORY.dll,10003afe,FUN_10003afe,14,223,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_MEMORY.dll,10003bdd,FUN_10003bdd,9,35,0,0,-1,crt,crt_ctype_10003bdd,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_MEMORY.dll,10003c00,FUN_10003c00,19,48,2,0,-1,crt,crt_fatal_10003c00,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_MEMORY.dll,10003c30,RtlUnwind,11,0,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10001000,RKC_NETWORK,43,176,0,0,-1,,,unread,,
 RKC_NETWORK.dll,100010b0,~RKC_NETWORK,25,64,0,1,-1,,,unread,,
@@ -2052,76 +2052,76 @@ RKC_UPDIB.dll,1000808a,Unwind@1000808a,11,11,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,10008095,Unwind@10008095,11,27,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,100080b0,Unwind@100080b0,11,32,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,100080d0,Unwind@100080d0,11,0,0,1,-1,crt,,library,,
-RKC_WINDOW.dll,10001000,RKC_WINDOW,31,96,0,0,-1,,,unread,,
-RKC_WINDOW.dll,10001060,~RKC_WINDOW,11,16,0,0,-1,,,unread,,
-RKC_WINDOW.dll,10001070,Show,26,96,0,0,-1,,,unread,,
-RKC_WINDOW.dll,100010d0,Resize,69,368,0,0,-1,,,unread,,
-RKC_WINDOW.dll,10001240,VScroll,71,368,0,0,-1,,,unread,,
-RKC_WINDOW.dll,100013b0,HScroll,71,368,0,0,-1,,,unread,,
-RKC_WINDOW.dll,10001520,operator=,20,32,0,0,-1,crt,,library,,
-RKC_WINDOW.dll,10001540,FUN_10001540,54,217,1,12,-1,,,unread,,
+RKC_WINDOW.dll,10001000,RKC_WINDOW,31,96,0,0,-1,ui,window_ctor,documented,,"zeroes the window object (hwnd, menu, class and title strings, WNDCLASS block, scroll state); the exe fills it itself"
+RKC_WINDOW.dll,10001060,~RKC_WINDOW,11,16,0,0,-1,ui,window_dtor,documented,,does nothing
+RKC_WINDOW.dll,10001070,Show,26,96,0,0,-1,ui,window_show,documented,,"SetWindowPos SHOWWINDOW / HIDEWINDOW, then Resize if scroll bars are in use (never called)"
+RKC_WINDOW.dll,100010d0,Resize,69,368,0,0,-1,ui,window_resize,documented,,sets or clears the scroll bars for the content size (never called)
+RKC_WINDOW.dll,10001240,VScroll,71,368,0,0,-1,ui,window_vscroll,documented,,"handles an SB_* code for the vertical bar, clamps and SetScrollInfo (never called)"
+RKC_WINDOW.dll,100013b0,HScroll,71,368,0,0,-1,ui,window_hscroll,documented,,same for the horizontal bar (never called)
+RKC_WINDOW.dll,10001520,operator=,20,32,0,0,-1,crt,window_operator_assign,library,,compiler copy of the 0x550-byte object (never called)
+RKC_WINDOW.dll,10001540,FUN_10001540,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_WINDOW.dll,10001619,entry,47,157,0,2,-1,crt,,library,,
 RKC_WINDOW.dll,100016b6,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_WINDOW.dll,100016e9,FUN_100016e9,13,45,1,1,-1,,,unread,,
+RKC_WINDOW.dll,100016e9,FUN_100016e9,13,45,1,1,-1,crt,crt_exit_100016e9,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
 RKC_WINDOW.dll,10001716,__exit,14,17,0,1,-1,crt,,library,,
-RKC_WINDOW.dll,10001727,FUN_10001727,9,15,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10001736,FUN_10001736,39,165,2,3,-1,,,unread,,
-RKC_WINDOW.dll,100017db,FUN_100017db,9,9,1,1,-1,,,unread,,
-RKC_WINDOW.dll,100017e4,FUN_100017e4,9,9,1,1,-1,,,unread,,
-RKC_WINDOW.dll,100017ed,FUN_100017ed,13,26,2,0,-1,,,unread,,
-RKC_WINDOW.dll,10001807,FUN_10001807,27,84,1,3,-1,,,unread,,
-RKC_WINDOW.dll,1000185b,FUN_1000185b,13,30,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10001879,FUN_10001879,10,19,1,0,-1,,,unread,,
-RKC_WINDOW.dll,1000188c,FUN_1000188c,36,160,1,1,-1,,,unread,,
-RKC_WINDOW.dll,1000192c,FUN_1000192c,108,444,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10001ae8,FUN_10001ae8,31,84,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10001b3c,FUN_10001b3c,52,185,1,3,-1,,,unread,,
-RKC_WINDOW.dll,10001bf5,FUN_10001bf5,32,153,1,2,-1,,,unread,,
-RKC_WINDOW.dll,10001c8e,FUN_10001c8e,151,436,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10001e42,FUN_10001e42,91,306,1,2,-1,,,unread,,
-RKC_WINDOW.dll,10001f74,FUN_10001f74,18,60,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10001fb0,FUN_10001fb0,24,117,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10002025,FUN_10002025,8,6,1,0,-1,,,unread,,
-RKC_WINDOW.dll,1000202b,FUN_1000202b,15,57,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10002064,FUN_10002064,58,339,2,3,-1,,,unread,,
-RKC_WINDOW.dll,100021b7,FUN_100021b7,12,41,1,0,-1,,,unread,,
-RKC_WINDOW.dll,100021e0,FUN_100021e0,24,108,1,1,-1,,,unread,,
-RKC_WINDOW.dll,1000224c,FUN_1000224c,28,97,5,2,-1,,,unread,,
-RKC_WINDOW.dll,100022ad,FUN_100022ad,9,21,6,0,-1,,,unread,,
-RKC_WINDOW.dll,100022c2,FUN_100022c2,42,141,1,4,-1,,,unread,,
-RKC_WINDOW.dll,1000234f,FUN_1000234f,21,72,6,4,-1,,,unread,,
+RKC_WINDOW.dll,10001727,FUN_10001727,9,15,1,1,-1,crt,crt_exit_10001727,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001736,FUN_10001736,39,165,2,3,-1,crt,crt_exit_10001736,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_WINDOW.dll,100017db,FUN_100017db,9,9,1,1,-1,crt,crt_exit_100017db,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_WINDOW.dll,100017e4,FUN_100017e4,9,9,1,1,-1,crt,crt_exit_100017e4,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_WINDOW.dll,100017ed,FUN_100017ed,13,26,2,0,-1,crt,crt_exit_100017ed,library,,"MSVC CRT (exit / termination); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001807,FUN_10001807,27,84,1,3,-1,crt,crt_tls_init,library,,TLS allocation at start-up
+RKC_WINDOW.dll,1000185b,FUN_1000185b,13,30,1,1,-1,crt,crt_tls_free,library,,TLS release
+RKC_WINDOW.dll,10001879,FUN_10001879,10,19,1,0,-1,crt,crt_eh_10001879,library,,"MSVC CRT (C++ exception / SEH frame handling); inferred from its calls, not game code"
+RKC_WINDOW.dll,1000188c,FUN_1000188c,36,160,1,1,-1,crt,crt_freeptd,library,,frees the per-thread data
+RKC_WINDOW.dll,1000192c,FUN_1000192c,108,444,1,0,-1,crt,crt_init_1000192c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001ae8,FUN_10001ae8,31,84,1,1,-1,crt,crt_init_10001ae8,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001b3c,FUN_10001b3c,52,185,1,3,-1,crt,crt_init_10001b3c,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001bf5,FUN_10001bf5,32,153,1,2,-1,crt,crt_init_10001bf5,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001c8e,FUN_10001c8e,151,436,1,0,-1,crt,crt_init_10001c8e,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001e42,FUN_10001e42,91,306,1,2,-1,crt,crt_init_10001e42,library,,"MSVC CRT (stdio, argv and environment start-up); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001f74,FUN_10001f74,18,60,1,1,-1,crt,crt_heap_init_10001f74,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_WINDOW.dll,10001fb0,FUN_10001fb0,24,117,1,0,-1,crt,crt_heap_init_10001fb0,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002025,FUN_10002025,8,6,1,0,-1,crt,crt_heap_init_10002025,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_WINDOW.dll,1000202b,FUN_1000202b,15,57,1,1,-1,crt,crt_heap_init_1000202b,library,,"MSVC CRT (heap creation and fatal-error plumbing); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002064,FUN_10002064,58,339,2,3,-1,crt,crt_fatal_message,library,,runtime-error text and message box
+RKC_WINDOW.dll,100021b7,FUN_100021b7,12,41,1,0,-1,crt,crt_init_lock,library,,InitializeCriticalSection wrapper
+RKC_WINDOW.dll,100021e0,FUN_100021e0,24,108,1,1,-1,crt,crt_delete_lock,library,,DeleteCriticalSection wrapper
+RKC_WINDOW.dll,1000224c,FUN_1000224c,28,97,5,2,-1,crt,crt_lock,library,,enter a CRT critical section (allocated on first use)
+RKC_WINDOW.dll,100022ad,FUN_100022ad,9,21,6,0,-1,crt,crt_unlock,library,,leave a CRT critical section
+RKC_WINDOW.dll,100022c2,FUN_100022c2,42,141,1,4,-1,crt,crt_misc_100022c2,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_WINDOW.dll,1000234f,FUN_1000234f,21,72,6,4,-1,crt,free,library,,C free
 RKC_WINDOW.dll,10002397,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_WINDOW.dll,100023a9,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_WINDOW.dll,100023d5,FUN_100023d5,22,91,1,3,-1,,,unread,,
-RKC_WINDOW.dll,10002430,FUN_10002430,48,16,2,0,-1,,,unread,,
-RKC_WINDOW.dll,10002440,FUN_10002440,78,224,1,0,-1,,,unread,,
+RKC_WINDOW.dll,100023d5,FUN_100023d5,22,91,1,3,-1,crt,crt_heap_alloc_block,library,,malloc core (small-block heap or HeapAlloc)
+RKC_WINDOW.dll,10002430,FUN_10002430,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (inferred)
+RKC_WINDOW.dll,10002440,FUN_10002440,78,224,1,0,-1,crt,crt_strcat,library,,strcat (inferred)
 RKC_WINDOW.dll,10002520,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_WINDOW.dll,1000259b,FUN_1000259b,137,429,1,6,-1,,,unread,,
-RKC_WINDOW.dll,10002748,FUN_10002748,30,74,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10002792,FUN_10002792,20,51,1,0,-1,,,unread,,
-RKC_WINDOW.dll,100027c5,FUN_100027c5,25,41,1,0,-1,,,unread,,
-RKC_WINDOW.dll,100027ee,FUN_100027ee,102,389,1,2,-1,,,unread,,
-RKC_WINDOW.dll,10002973,FUN_10002973,12,29,2,1,-1,,,unread,,
-RKC_WINDOW.dll,10002990,FUN_10002990,305,821,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10002cc5,FUN_10002cc5,16,62,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10002d03,FUN_10002d03,18,43,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10002d2e,FUN_10002d2e,161,811,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10003059,FUN_10003059,156,777,2,2,-1,,,unread,,
-RKC_WINDOW.dll,10003362,FUN_10003362,35,177,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10003413,FUN_10003413,65,251,1,0,-1,,,unread,,
-RKC_WINDOW.dll,1000350e,FUN_1000350e,34,146,1,0,-1,,,unread,,
+RKC_WINDOW.dll,1000259b,FUN_1000259b,137,429,1,6,-1,crt,crt_ctype_1000259b,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002748,FUN_10002748,30,74,1,0,-1,crt,crt_ctype_10002748,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002792,FUN_10002792,20,51,1,0,-1,crt,crt_ctype_10002792,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,100027c5,FUN_100027c5,25,41,1,0,-1,crt,crt_ctype_100027c5,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,100027ee,FUN_100027ee,102,389,1,2,-1,crt,crt_ctype_100027ee,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002973,FUN_10002973,12,29,2,1,-1,crt,crt_ctype_10002973,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002990,FUN_10002990,305,821,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
+RKC_WINDOW.dll,10002cc5,FUN_10002cc5,16,62,1,0,-1,crt,crt_heap_10002cc5,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002d03,FUN_10002d03,18,43,1,0,-1,crt,crt_heap_10002d03,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10002d2e,FUN_10002d2e,161,811,1,1,-1,crt,crt_heap_10002d2e,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003059,FUN_10003059,156,777,2,2,-1,crt,crt_heap_10003059,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003362,FUN_10003362,35,177,1,0,-1,crt,crt_heap_10003362,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003413,FUN_10003413,65,251,1,0,-1,crt,crt_heap_10003413,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,1000350e,FUN_1000350e,34,146,1,0,-1,crt,crt_message_box,library,,LoadLibrary user32 + MessageBoxA
 RKC_WINDOW.dll,100035a0,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_WINDOW.dll,100036a0,_memset,52,88,0,0,-1,crt,,library,,
-RKC_WINDOW.dll,100036f8,FUN_100036f8,16,27,2,0,-1,,,unread,,
-RKC_WINDOW.dll,10003713,FUN_10003713,113,548,1,2,-1,,,unread,,
-RKC_WINDOW.dll,10003937,FUN_10003937,18,43,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10003962,FUN_10003962,76,334,1,1,-1,,,unread,,
-RKC_WINDOW.dll,10003ab0,FUN_10003ab0,305,824,1,0,-1,,,unread,,
+RKC_WINDOW.dll,100036f8,FUN_100036f8,16,27,2,0,-1,crt,crt_misc_100036f8,library,,"MSVC CRT (pointer checks and heap helpers); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003713,FUN_10003713,113,548,1,2,-1,crt,crt_fatal_10003713,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003937,FUN_10003937,18,43,1,0,-1,crt,crt_heap_10003937,library,,"MSVC CRT (heap, small-block heap and locks); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003962,FUN_10003962,76,334,1,1,-1,crt,crt_ctype_10003962,library,,"MSVC CRT (ctype / locale helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003ab0,FUN_10003ab0,305,824,1,0,-1,crt,crt_memcpy_b,library,,memcpy/memmove copy used by the environment setup (inferred)
 RKC_WINDOW.dll,10003de8,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_WINDOW.dll,10003e2a,__local_unwind2,37,148,0,1,-1,crt,,library,,
-RKC_WINDOW.dll,10003ebe,FUN_10003ebe,14,223,1,0,-1,,,unread,,
-RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,,,unread,,
-RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,,,unread,,
+RKC_WINDOW.dll,10003ebe,FUN_10003ebe,14,223,1,0,-1,crt,crt_local_unwind_step,library,,helper of __local_unwind2
+RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,crt,crt_ctype_10003f9d,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
+RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,crt,crt_fatal_10003fc0,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,util,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
 RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,read,,"FindFirstFileA after cutting a trailing backslash; true when found, optionally copies the WIN32_FIND_DATA out"
