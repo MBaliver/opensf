@@ -2425,6 +2425,18 @@ Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
   (ESC, another window) cancels.
 - OpenSF: right click does nothing; ESC is Cancel.
 
+## The bottom bar's animation — confirmed except the sparks' look (`0x4039f0`, `0x403950`, 2026-12-10)
+
+The engine keeps the widths on show between draws (constructor values: HP 206, MP 206, level counter -1) and moves them once per draw (30 a second):
+
+- **HP bar** (Bar pattern 0, 206 px at x 81): target `w = hp * 206 / hpmax`, 1 if hp > 0 and it computes 0. The width on show `D` moves **2 px a tick** toward `w` without overshooting. Pattern 0 is drawn over `[0, w)`; while `D > w` the part `[w, D)` comes from pattern 2 (the dark trail of what was lost), while `D < w` the part `[D, w)` from pattern 1 (the bright part not yet reached).
+- **MP bar** (pattern 3, 206 px at x 106): the same target, **4 px a tick**, drawn up to `D`, no trail. (OpenSF drew this bar at most 100 px long: it took the pattern's `rect` width as `right - left`; `rect` is `x, y, w, h`.)
+- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. OpenSF draws it as an additive grey dot; the engine's brightness argument `(22 - 7 (s & 1)) * s` is not understood, so the look is a **guess**. OpenSF's spark randomness is its own (the game's random numbers are untouched).
+- **Level**: Bar patterns `0x13 + d` (6 x 9) at y 0x1dd; x (+8, then minus `scale * 8 / 1000`) one digit 0x3c; two 0x38 and 0x41; three 0x33, 0x3c, 0x45; y also minus `scale * 12 / 1000`. A level counter takes the level; a different level starts a pop: counter 10000, then +1 a tick, and at 10008 it snaps to the level. Ones digit scale 1500 at 10000, `0x195ae2 - 166 c` at 10001..10003, else 1000; tens 1500 at 10004, `0x195cd4 - 166 c` at 10005..10007; hundreds 1500 at 10008. (OpenSF drew the level with its 7 px text font at x 50.)
+- **EXP bar** (pattern 14): none at level 100; `w = exp * 109 / need` (109 when `exp >= need`), nothing at 0; tint 1500 on ticks 0 and 1 of every 4 when `w * 100 / 109 > 89`.
+
+`sfplay --crop-bar T PCT POP` renders the bar T ticks after HP fell to PCT % (POP >= 0: the level digits at that tick of the pop).
+
 ## The STATUS window's tooltips — confirmed (ten of them, `0x405750`)
 
 Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),

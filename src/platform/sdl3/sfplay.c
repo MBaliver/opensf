@@ -30,6 +30,8 @@
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
+ *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
+ *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-compass T  with a crop: the compass at tick T of its clock
@@ -229,7 +231,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
+    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
@@ -420,6 +422,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
+        } else if (!strcmp(argv[i], "--crop-bar") && i + 3 < argc) {
+            crop_bar_ticks = atoi(argv[++i]); crop_bar_pct = atoi(argv[++i]); crop_bar_pop = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-levelup")) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
@@ -1915,6 +1919,10 @@ title_session:
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         game.gold = inv.gold = inv_gold_total(&inv);
         inv.exp_pm = game_exp_pm(&game);
+        if (crop_bar_ticks >= 0) {
+            php = pmax_hp * crop_bar_pct / 100;
+            hud_bar_simulate(&inv, php, pmax_hp, crop_bar_ticks, crop_bar_pop);
+        }
         if (crop_mx >= 0 && crop_my >= 0) {
             if (crop_hold) {
                 ui_mouse_click(&game, &inv, &au_off, &cfg.ui, &i18n, &s, items.has_hud,

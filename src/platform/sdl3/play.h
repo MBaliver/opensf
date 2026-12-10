@@ -889,6 +889,9 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                       sf_audio *au);
 void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
+/* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start
+ * full), then, if pop_at >= 0, puts the level digits at tick pop_at of their 8-tick pop. */
+void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int pop_at);
 void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
 /* A kill: state, spoils, and the corpse's clock (or the scenario told at once). */
 void game_enemy_dies(sf_game *g, enemy_t *e);

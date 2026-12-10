@@ -2303,6 +2303,126 @@ static int hud_belt_at(const sf_surface *s, int mx, int my) {
     return -1;
 }
 
+/* ---- the bar's animation (0x4039f0, 0x403950) ----
+ * The engine keeps these between draws: the HP and MP widths shown (both start full, 206), the
+ * level counter (-1 until the first draw) and 2 x fps spark slots per bar. They move once per
+ * tick (inv->tick, 30 a second); the spark's look is a guess, the rest is read from the engine. */
+enum { BAR_FULL = 206, BAR_SLOTS = 60 };
+typedef struct {
+    int init;
+    int tick;
+    int hp_d, mp_d;        /* the widths on show */
+    int lvl_ctr;           /* the level counter: -1, the level, or 10000..10008 while the digits pop */
+    struct { int n, s, off, x, y; } sp[2][BAR_SLOTS];
+    uint32_t rng;          /* only the sparks' look: the game's random numbers are never touched */
+} bar_anim;
+static bar_anim g_bar = { .hp_d = BAR_FULL, .mp_d = BAR_FULL, .lvl_ctr = -1 };
+
+static int bar_rand(void) {
+    g_bar.rng = g_bar.rng * 1103515245u + 12345u;
+    return (int)((g_bar.rng >> 16) & 0x7fff);
+}
+
+static int bar_target(int cur, int max) {
+    if (max <= 0) return 0;
+    int w = (int)((int64_t)cur * BAR_FULL / max);
+    if (cur > 0 && w == 0) w = 1;
+    if (w > BAR_FULL) w = BAR_FULL;
+    return w < 0 ? 0 : w;
+}
+
+/* One tick of a bar's sparks (HP: any non-zero draw starts one, MP: exactly 1; both 1 in 16). */
+static void bar_sparks(int bar, int w) {
+    for (int i = 0; i < BAR_SLOTS; i++) {
+        int *n = &g_bar.sp[bar][i].n;
+        if (*n == 0) {
+            *n = (bar_rand() & 0x7f) / 0x78;
+            if (*n != 0 && (bar == 0 || *n == 1)) {
+                g_bar.sp[bar][i].s = (bar_rand() & 7) + 5;
+                g_bar.sp[bar][i].off = bar_rand() & 7;
+            } else {
+                *n = 0;
+            }
+        } else {
+            int x = *n * *n * g_bar.sp[bar][i].s / 200;
+            if (x < w - 3) {
+                g_bar.sp[bar][i].x = x;
+                g_bar.sp[bar][i].y = (bar_rand() & 1) + g_bar.sp[bar][i].off;
+                (*n)++;
+            } else {
+                *n = 0;
+            }
+        }
+    }
+}
+
+static void bar_step(const sf_inv *inv, int php, int pmax_hp) {
+    /* the level counter: -1 takes the level; a different level pops over 8 ticks, then snaps */
+    int lv = inv->level > 0 ? inv->level : 1;
+    if (g_bar.lvl_ctr == -1) g_bar.lvl_ctr = lv;
+    if (g_bar.lvl_ctr != lv) {
+        if (g_bar.lvl_ctr >= 10008) g_bar.lvl_ctr = lv;
+        else if (g_bar.lvl_ctr < 10000) g_bar.lvl_ctr = 10000;
+        else g_bar.lvl_ctr++;
+    }
+    int w = bar_target(php, pmax_hp);
+    if (g_bar.hp_d > w) { g_bar.hp_d -= 2; if (g_bar.hp_d < w) g_bar.hp_d = w; }
+    else if (g_bar.hp_d < w) { g_bar.hp_d += 2; if (g_bar.hp_d > w) g_bar.hp_d = w; }
+    bar_sparks(0, w);
+    int mw = inv->eff ? bar_target(inv->eff[SF_PS_MP], inv->eff[SF_PS_MP_MAX]) : 0;
+    if (g_bar.mp_d > mw) { g_bar.mp_d -= 4; if (g_bar.mp_d < mw) g_bar.mp_d = mw; }
+    else if (g_bar.mp_d < mw) { g_bar.mp_d += 4; if (g_bar.mp_d > mw) g_bar.mp_d = mw; }
+    bar_sparks(1, mw);
+}
+
+/* Runs the ticks since the last draw (a test hook may run them ahead of the first). */
+static void bar_advance(const sf_inv *inv, int php, int pmax_hp) {
+    if (!g_bar.init) { g_bar.init = 1; g_bar.tick = inv->tick; g_bar.rng = 12345u; }
+    int dt = inv->tick - g_bar.tick;
+    g_bar.tick = inv->tick;
+    if (dt < 0) dt = 0;
+    if (dt > 90) dt = 90;
+    for (int i = 0; i < dt; i++) bar_step(inv, php, pmax_hp);
+}
+
+void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int pop_at) {
+    bar_advance(inv, php, pmax_hp);
+    for (int i = 0; i < ticks; i++) bar_step(inv, php, pmax_hp);
+    if (pop_at >= 0) g_bar.lvl_ctr = 10000 + pop_at;
+}
+
+/* The pattern's columns a..b-1 only, its top-left at (x0, y0). */
+static void bar_range(sf_surface *s, const sf_upd *u, int pat, int x0, int y0, int a, int b, int16_t tint) {
+    if (b > s->w - x0) b = s->w - x0;
+    if (a < 0) a = 0;
+    if (b <= a || x0 + a >= s->w || y0 >= s->h || pat >= u->npatterns) return;
+    sf_surface c = *s;
+    c.px = s->px + x0 + a;
+    c.w = b - a;
+    int16_t t3[3] = { tint, tint, tint };
+    sf_draw_pattern_tinted(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3);
+}
+
+/* A digit of the level (Bar pattern 0x13 + d, 6 x 9) scaled by `scale` permille: drawn at
+ * (x + 8 - scale * 8 / 1000, 477 - scale * 12 / 1000) of the 640 x 480 bar (0x403950). */
+static void bar_digit(sf_surface *s, const sf_upd *u, int ox, int base_y, int x, int d, int scale) {
+    int pat = 0x13 + d;
+    if (pat >= u->npatterns) return;
+    int dx = ox + x + 8 - scale * 8 / 1000, dy = base_y + 0x1dd - scale * 12 / 1000;
+    int tw = 6 * scale / 1000, th = 9 * scale / 1000;
+    if (scale == 1000) { sf_draw_pattern(s, u, pat, dx, dy, -1); return; }
+    uint32_t tmp[6 * 9];
+    memset(tmp, 0, sizeof tmp);
+    sf_surface t = { tmp, 6, 9, 6 };
+    sf_draw_pattern(&t, u, pat, 0, 0, -1);
+    for (int y = 0; y < th; y++)
+        for (int xx = 0; xx < tw; xx++) {
+            uint32_t p = tmp[(y * 9 / th) * 6 + xx * 6 / tw];
+            int px = dx + xx, py = dy + y;
+            if ((p >> 24) && px >= 0 && py >= 0 && px < s->w && py < s->h) s->px[py * s->pitch + px] = p;
+        }
+}
+
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
  * positions were measured on the art, not read from the engine. */
 static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
@@ -2346,34 +2466,66 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
         sf_draw_pattern(s, &ib->hud, inv->running ? 10 : 11, ox, s->h - 480, -1);
     if (inv->ps && inv->ps->mines > 0 && ib->hud.npatterns > 9) /* pat 9: lit MINE button */
         sf_draw_pattern(s, &ib->hud, 9, ox, s->h - 480, -1);
-    /* A shorter surface clips the fill to what is left. */
-    sf_surface cut = *s;
-    cut.w = ox + 81 + (pmax_hp > 0 && php > 0 ? 206 * php / pmax_hp : 0);
-    if (cut.w > s->w) cut.w = s->w;
-    hud_pattern(&cut, &ib->hud, 0, ox + 81, oy + 13);
-    cut = *s;
-    if (inv->eff && inv->eff[SF_PS_MP_MAX] > 0 && ib->hud.npatterns > 3) {
-        const int32_t *r = ib->hud.patterns[3].rect;
-        int32_t mp = inv->eff[SF_PS_MP] < 0 ? 0 : inv->eff[SF_PS_MP];
-        if (mp > inv->eff[SF_PS_MP_MAX]) mp = inv->eff[SF_PS_MP_MAX];
-        cut.w = ox + 106 + (int)((int64_t)(r[2] - r[0]) * mp / inv->eff[SF_PS_MP_MAX]);
-        if (cut.w > s->w) cut.w = s->w;
+    bar_advance(inv, php, pmax_hp);
+    {
+        /* HP: pattern 0 up to the target width, the part between the width on show and the target
+         * from pattern 2 while it falls (the trail) or pattern 1 while it rises; 2 px a tick */
+        int w = bar_target(php, pmax_hp), d = g_bar.hp_d;
+        int lo = w < d ? w : d, hi = w < d ? d : w;
+        bar_range(s, &ib->hud, 0, ox + 81, oy + 13, 0, lo, 1000);
+        bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 13, lo, hi, 1000);
+        /* MP: pattern 3 at the width on show, 4 px a tick, no trail */
+        bar_range(s, &ib->hud, 3, ox + 106, oy + 40, 0, g_bar.mp_d, 1000);
+        /* sparks over the filled parts (pattern 6, a dot; guessed look: additive, 1 or 2 px) */
+        for (int bar = 0; bar < 2 && ib->hud.npatterns > 6; bar++)
+            for (int k = 0; k < BAR_SLOTS; k++) {
+                if (g_bar.sp[bar][k].n == 0) continue;
+                int big = g_bar.sp[bar][k].s & 1;
+                int sx = ox + (bar ? 0x6c : 0x53) + g_bar.sp[bar][k].x, sy = base_y + (bar ? 0x1c6 : 0x1ab) + g_bar.sp[bar][k].y;
+                for (int yy = 0; yy <= big; yy++)
+                    for (int xx = 0; xx <= big; xx++)
+                        if (sx + xx >= 0 && sx + xx < s->w && sy + yy >= 0 && sy + yy < s->h) {
+                            uint32_t *p = &s->px[(sy + yy) * s->pitch + sx + xx];
+                            uint32_t r = ((*p >> 16) & 255) + 160, g = ((*p >> 8) & 255) + 160, b = (*p & 255) + 160;
+                            *p = 0xFF000000u | ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
+                        }
+            }
     }
-    hud_pattern(&cut, &ib->hud, 3, ox + 106, oy + 40);
     hud_pattern(s, &ib->hud, 15, ox + 515, oy - 19); /* EXP, over the MENU tab */
-    cut = *s;
-    cut.w = ox + 530 + 109 * (inv->exp_pm < 0 ? 0 : inv->exp_pm > 1000 ? 1000 : inv->exp_pm) / 1000;
-    if (cut.w > s->w) cut.w = s->w;
-    hud_pattern(&cut, &ib->hud, 14, ox + 530, oy - 17);
+    if (inv->level != 100 && inv->eff && ib->has_tbd && ib->hud.npatterns > 14) {
+        /* exp * 109 / need (64-bit), 109 once it is enough, nothing at 0; blinks (tint 1500, ticks
+         * 0 and 1 of 4) above 89 % */
+        const sf_tbd_table *need = sf_tbd_find(&ib->tbd, 13);
+        int lvl = inv->level > 0 ? inv->level : 1;
+        if (need && lvl <= need->rows) {
+            uint32_t nd = (uint32_t)sf_tbd_get_int(need, lvl - 1, 0, 0), ex = (uint32_t)inv->eff[SF_PS_EXP];
+            int w = ex >= nd ? 109 : nd ? (int)((uint64_t)ex * 109 / nd) : 0;
+            if (w > 0)
+                bar_range(s, &ib->hud, 14, ox + 530, oy - 17, 0, w, w * 100 / 109 > 89 && (inv->tick & 3) < 2 ? 1500 : 1000);
+        }
+    } else if (inv->level != 100) {
+        sf_surface cut = *s;
+        cut.w = ox + 530 + 109 * (inv->exp_pm < 0 ? 0 : inv->exp_pm > 1000 ? 1000 : inv->exp_pm) / 1000;
+        if (cut.w > s->w) cut.w = s->w;
+        hud_pattern(&cut, &ib->hud, 14, ox + 530, oy - 17);
+    }
     if (inv->power_ready && ib->hud.npatterns > 13) { /* the power button, blinking */
         int16_t lit = (inv->tick & 3) > 1 ? 800 : 1000, tint[3] = { lit, lit, lit };
         sf_draw_pattern_tinted(s, &ib->hud, 12, ox, s->h - 480, -1, 1000, tint);
     } else if (inv->power_flash) { /* just pressed */
         hud_pattern(s, &ib->hud, 13, ox + 25, s->h - 72);
     }
-    char lv[16];
-    snprintf(lv, sizeof lv, "%d", inv->level > 0 ? inv->level : 1);
-    draw_text(s, ox + 50, oy + 53, lv, 0xFFF0E0B0u);
+    {   /* the level as Bar digits, popping for 8 ticks after a level-up */
+        int lv = inv->level > 0 ? inv->level : 1, c = g_bar.lvl_ctr;
+        int ndig = lv > 99 ? 3 : lv > 9 ? 2 : 1;
+        static const int X[3][3] = { { 0x3c, 0, 0 }, { 0x38, 0x41, 0 }, { 0x33, 0x3c, 0x45 } };
+        int s1 = c == 10000 ? 1500 : c >= 10001 && c <= 10003 ? 0x195ae2 - 166 * c : 1000;
+        int s10 = c == 10004 ? 1500 : c >= 10005 && c <= 10007 ? 0x195cd4 - 166 * c : 1000;
+        int s100 = c == 10008 ? 1500 : c >= 10009 && c <= 10011 ? 0x195f6c - 166 * c : 1000;
+        bar_digit(s, &ib->hud, ox, base_y, X[ndig - 1][ndig - 1], lv % 10, s1);
+        if (lv > 9) bar_digit(s, &ib->hud, ox, base_y, X[ndig - 1][ndig - 2], (lv / 10) % 10, s10);
+        if (lv > 99) bar_digit(s, &ib->hud, ox, base_y, X[2][0], (lv / 100) % 10, s100);
+    }
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int n = belt_item(inv, i), x, y;
         hud_belt_slot(i, &x, &y);
