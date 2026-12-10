@@ -8,7 +8,7 @@ combat formulas of `0x412a40` / `0x413e00` were compared side by side with `src/
 that table (hit roll, enemy-on-player, physical player-on-enemy, companion-on-enemy and
 enemy-on-companion, fixed damage excepted) **matches**.
 
-## 1. The companion's gear bonus comes from the wrong place (0x4138b0, 0x40aed0)
+## 1. The companion's gear bonus comes from the wrong place (0x4138b0, 0x40aed0) — DONE (2026-12-10, `sf_pstat_companion_gear`)
 
 * Original: the companion's stats are `T(800 + kind)` summed over its levels, **plus the nine worn items'
   "Companion ..." options** (item option triples 30..38: Companion HP, Attack, Hit Rate, Defense,

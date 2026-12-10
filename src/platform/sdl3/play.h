@@ -523,8 +523,8 @@ typedef struct {
     int kind;            /* row of table 60 */
     char_assets ca;      /* Character/PARTNER/<folder> */
     sf_partner_look look;
-    sf_partner_stats st;  /* its table values plus the player's gear */
-    int32_t gear[9];      /* what the player's worn gear adds: HP, then the eight combat values */
+    sf_partner_stats st;  /* its table values plus the worn items' companion options */
+    int32_t gear[9];      /* what the worn items' companion options (30..38) add, in the order of partner_stats */
     int32_t hp;           /* 0 = knocked out (save stat 77 holds respawn ticks) */
     int32_t hp_rem;       /* fractional HP regen remainder (thousandths) in INACTIVE mode */
     int32_t x, y;

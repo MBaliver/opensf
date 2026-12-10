@@ -156,6 +156,11 @@ typedef struct {
     int32_t affinity[SF_PSTAT_NAFFINITY];
 } sf_pstat_item;
 
+/* What the worn items' "Companion ..." options (triples 30..38, 0x4138b0) add to the companion:
+ * out = HP, attack, defense, hit, evasion, magic attack, magic defense, magic hit, magic
+ * evasion (the order of partner_stats). The player's own bonuses play no part. */
+void sf_pstat_companion_gear(int32_t out[9], const sf_pstat_item equip[SF_PSTAT_NEQUIP]);
+
 /* Things outside the worn items that change the effective statistics. */
 typedef struct {
     int32_t bag_affinity[SF_PSTAT_NAFFINITY]; /* summed over charms lying in the backpack */

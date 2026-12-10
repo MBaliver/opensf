@@ -1795,12 +1795,8 @@ void game_player_stats(sf_game *g, int32_t out[4]) {
     g->walk_step = sf_pstat_walk_step(g->eff, g->eq);
     g->atk_step = sf_pstat_attack_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
     g->cast_step = sf_pstat_cast_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
-    { /* the engine hands the companion the bonuses of the player's worn gear */
-        static int32_t bare[SF_PSTAT_NSTATS];
-        static const sf_pstat_item none[SF_PSTAT_NEQUIP];
-        sf_pstat_derive(bare, g->ps.stats, none, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
-        g->partner.gear[0] = g->eff[SF_PS_HP_MAX] - bare[SF_PS_HP_MAX];
-        for (int i = 0; i < 8; i++) g->partner.gear[1 + i] = g->eff[SF_PS_ATTACK + i] - bare[SF_PS_ATTACK + i];
+    { /* the companion's gear: the worn items' "Companion ..." options (0x4138b0), not the player's bonuses */
+        sf_pstat_companion_gear(g->partner.gear, g->eq);
         if (g->partner.active) partner_stats(g);
     }
     if (out)
@@ -3430,7 +3426,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
 
 enum { PT_ANIM_IDLE = SF_PT_ANIM_IDLE, PT_ANIM_WALK = SF_PT_ANIM_WALK, PT_ANIM_ATK = SF_PT_ANIM_ATK };
 
-/* Table values at its level, plus the player's gear, each at least 1,
+/* Table values at its level, plus the worn items' companion options, each at least 1,
  * then Moon (table 200) scaling and engine clamps (speeds 0..255). */
 static void partner_stats(sf_game *g) {
     partner_t *pt = &g->partner;

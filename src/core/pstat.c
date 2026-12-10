@@ -669,6 +669,20 @@ static void clamp_block(int32_t *e) {
     e[SF_PS_WALK_SPEED] = clampi(e[SF_PS_WALK_SPEED], 0, 255);
 }
 
+void sf_pstat_companion_gear(int32_t out[9], const sf_pstat_item equip[SF_PSTAT_NEQUIP]) {
+    /* Option triples 30..38 (Companion HP, Attack, Hit, Defense, Evasion, Magical Attack,
+     * Magical Hit, Magical Defense, Magical Evasion) land in the companion's fields in
+     * this order: HP, attack, defense, hit, evasion, m.attack, m.defense, m.hit, m.evasion. */
+    static const int OPT_OF[9] = { 30, 31, 33, 32, 34, 35, 37, 36, 38 };
+    memset(out, 0, 9 * sizeof out[0]);
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        const sf_pstat_item *it = &equip[slot];
+        if (it->cat != 2 && it->durability == 0) continue; /* a broken weapon / armour gives nothing */
+        for (int i = 0; i < 9; i++) out[i] = clamp32((int64_t)out[i] + it->opt[OPT_OF[i]]);
+    }
+}
+
 void sf_pstat_derive(int32_t eff[SF_PSTAT_NSTATS], const int32_t base[SF_PSTAT_NSTATS],
                      const sf_pstat_item equip[SF_PSTAT_NEQUIP], const sf_pstat_mods *mods,
                      const sf_tbd *tbd) {
