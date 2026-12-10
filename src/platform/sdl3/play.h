@@ -254,6 +254,8 @@ typedef struct {
     sf_caf compass_caf;               /* ... and compasses.Caf: how it unfolds */
     int has_compass;
     sf_upd cursor;                    /* System/Common/Pattern/System.njp */
+    sf_upd font;                      /* System/Common/Pattern/Font01.njp: the engine's font 1 */
+    int has_font;
     int has_cursor;
     sf_upd status;                    /* Status.njp: the item window's art */
     int has_status;
@@ -686,6 +688,8 @@ void game_update_scripts(sf_game *g, float dt);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
+/* The engine's font (Font01.njp pattern 0), once loaded; NULL = OpenSF's own. */
+extern const sf_upd *g_font;
 int text_px_width(const char *txt);
 void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
 int ci_eq(const char *a, const char *b);

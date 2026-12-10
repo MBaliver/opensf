@@ -52,7 +52,7 @@ Tudo o que a ajuda e o executável do original listam.
   `JobIcon.njp` é carregado mas nunca desenhado
 - ☑ Botão "Change Career" e o tooltip da janela `STATUS` (corte do Attack com bowgun fora do Hunter; é o único do original)
 - ☑ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`): abas arma/escudo/armadura, 16 tintas, prévia girável, Restore, OK/Cancel
-- ☐ Fonte original (`Font00/01.njp`, `RKC_FONTMAKER.dll`) no lugar da nossa
+- ☑ Fonte original: `Font01.njp` (padrão 0, células 6×12 por código de byte) no lugar da nossa 5×7; acentos Latin-1 nossos por cima; a 5×7 fica de reserva sem o arquivo
 - ☐ Balões de fala com a arte original (`Hukidasi.njp` / `.Sdw`)
 - ✔ Chuva por baixo da escuridão e das janelas
 - ☐ Ler/gravar `SFlare.Cfg` e opção "Save Image at Game End" / círculo de

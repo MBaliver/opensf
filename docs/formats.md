@@ -2137,3 +2137,22 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
 ### `Bar.njp` Mine Button
 - Pattern `9` (`rect=(496, 424, 16, 16)`) lights up the bar's `MINE` button when carried mines > 0; clicking `(496..511, 424..439)` relative to the 640×480 bar origin lays a mine and plays SFX `0x3a`.
 
+
+## The engine's font: Font01.njp — confirmed (layout), inferred (generation)
+
+- `System/Common/Pattern/Font00.njp` and `Font01.njp` are the engine's two
+  fonts. Almost every string (`SetStringsPacket` font 1, the text box, tags,
+  windows) uses Font01; Font00 draws small capitals in place of lowercase.
+- Pattern 0 is one 8bpp part, 96×192, rows stored bottom-up: a 16×16 grid of
+  6×12 cells indexed by the byte code (cell at `(c%16)*6, (c/16)*12`). Any
+  non-zero pixel is ink; the colour comes from the packet.
+- Inside a cell: capitals on rows 2..9, small letters 4..9, descenders to
+  row 11; the digits are bold. The advance is a fixed 6 px.
+- Patterns 1..64 are the Shift-JIS full-width pages (not used by OpenSF).
+- Inferred: the files are written at first run by `RKC_FONTMAKER.dll` (6×12)
+  when missing, so their look can follow the system font of that machine.
+- OpenSF: the cell top goes 2 px above the text's cap row, so 8 px capitals in
+  the 14 px boxes leave 3 px above and below. Latin-1 letters (pt_BR) are the
+  font's base letter plus OpenSF's own two-row marks (y−3/y−2 over capitals,
+  y/y+1 over small letters, cedilla at y+8/y+9). Without the file the old
+  5×7 font is used.

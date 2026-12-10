@@ -119,6 +119,20 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
     snprintf(sdir, sizeof sdir, "%s/System/Common/Pattern", gamedir);
     b->has_cursor = sf_path_ci(path, sizeof path, sdir, "System.njp") &&
                     sf_upd_load(&b->cursor, path) == 0 && b->cursor.npatterns > 0;
+    /* Font 1, the one nearly all of the engine's text uses: pattern 0 holds
+     * the single-byte glyphs, 6x12 cells in a 16x16 grid by code. */
+    b->has_font = sf_path_ci(path, sizeof path, sdir, "Font01.njp") && sf_upd_load(&b->font, path) == 0;
+    if (b->has_font) {
+        const sf_pattern *fp = b->font.npatterns > 0 ? &b->font.patterns[0] : NULL;
+        const sf_part *pt = fp && fp->nentries > 0 && fp->entries[0].part >= 0 &&
+                            fp->entries[0].part < b->font.nparts ? &b->font.parts[fp->entries[0].part] : NULL;
+        if (pt && pt->bpp == 8 && pt->w >= 96 && pt->h >= 192 && pt->pixels) {
+            g_font = &b->font;
+        } else {
+            sf_upd_free(&b->font);
+            b->has_font = 0;
+        }
+    }
     char cdir[1600];
     snprintf(cdir, sizeof cdir, "%s/Player/Common", gamedir);
     b->has_compass = sf_path_ci(path, sizeof path, cdir, "compasses.Njp") &&
@@ -162,6 +176,10 @@ void item_bank_free(sf_item_bank *b) {
     if (b->has_status_icon) sf_upd_free(&b->status_icon);
     if (b->has_dark) sf_upd_free(&b->dark);
     if (b->has_cursor) sf_upd_free(&b->cursor);
+    if (b->has_font) {
+        if (g_font == &b->font) g_font = NULL;
+        sf_upd_free(&b->font);
+    }
     if (b->has_compass) { sf_upd_free(&b->compass); sf_caf_free(&b->compass_caf); }
     if (b->has_magic) { sf_upd_free(&b->magic_icon); sf_upd_free(&b->magic_bar); }
     free_char(&b->powerup);

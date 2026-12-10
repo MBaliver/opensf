@@ -156,8 +156,56 @@ static const uint8_t LOWER[26][7] = {
     {0x11,0x11,0x11,0x11,0x0F,0x01,0x0E}, {0,0,0x1F,0x02,0x04,0x08,0x1F},
 };
 
+const sf_upd *g_font;
+
+/* One cell of the engine's font: 6x12, its top 2 rows above the caps (which
+ * fill rows 2..9, small letters 4..9, descenders to 11). */
+static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
+    const sf_part *pt = &g_font->parts[g_font->patterns[0].entries[0].part];
+    int cx = (c % 16) * 6, cy = (c / 16) * 12;
+    for (int r = 0; r < 12; r++) {
+        int yy = y - 2 + r;
+        if (yy < 0 || yy >= s->h) continue;
+        const uint8_t *src = pt->pixels + (long)(pt->h - 1 - (cy + r)) * pt->stride + cx;
+        for (int k = 0; k < 6; k++) {
+            int xx = x + k;
+            if (src[k] && xx >= 0 && xx < s->w) s->px[yy * s->pitch + xx] = col;
+        }
+    }
+}
+
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
     char accent;
+    if (g_font) { /* the engine's letter, with OpenSF's marks for Latin-1 */
+        unsigned char b = code < 0x80 ? code : (unsigned char)latin1_base(code, &accent);
+        if (code < 0x80) accent = 0;
+        if (code >= 0xE0 && code != 0xF7 && b >= 'A' && b <= 'Z') b = (unsigned char)(b + 32); /* small letter */
+        font_cell(s, x, y, b >= 0x20 && b < 0x7f ? b : '?', col);
+        if (!accent) return;
+        uint8_t m[2] = { 0, 0 };
+        switch (accent) {
+        case '`':  m[0] = 0x08; m[1] = 0x04; break;
+        case '\'': m[0] = 0x02; m[1] = 0x04; break;
+        case '^':  m[0] = 0x04; m[1] = 0x0A; break;
+        case '~':  m[0] = 0x0D; m[1] = 0x16; break;
+        case ':':  m[1] = 0x0A; break;
+        case 'o':  m[0] = 0x0E; m[1] = 0x0A; break;
+        case ',':  m[0] = 0x04; m[1] = 0x08; break;
+        default: break;
+        }
+        int lower = code >= 0xE0 && code != 0xF7;
+        /* marks: two rows over the caps with a clear row between (y-3, y-2),
+         * right over the small letters (y, y+1); the cedilla under the
+         * baseline (y+8, y+9) */
+        int top = accent == ',' ? y + 8 : lower ? y : y - 3;
+        for (int r = 0; r < 2; r++) {
+            int yy = top + r;
+            if (yy < 0 || yy >= s->h || !m[r]) continue;
+            for (int c = 0; c < 5; c++)
+                if ((m[r] & (0x10 >> c)) && x + c >= 0 && x + c < s->w) s->px[yy * s->pitch + x + c] = col;
+        }
+        return;
+    }
     const uint8_t *g = glyph5x7(latin1_base(code, &accent));
     uint8_t rows[11] = {0}; /* rows[0..1] above the glyph, [2..8] glyph, [9..10] below */
     int lower = (code >= 'a' && code <= 'z') || (code >= 0xE0 && code != 0xF7);
