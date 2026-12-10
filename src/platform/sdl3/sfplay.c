@@ -277,6 +277,7 @@ int main(int argc, char **argv) {
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
+            g_opt.set_buttons = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -732,6 +733,16 @@ title_session:
         game.level = save.stats[SF_SSV_LEVEL];
         game.exp = save.stats[48];
         memcpy(game.ps.stats, save.stats, sizeof game.ps.stats);
+        if (items.has_tbd) {
+            int32_t saved[SF_PSTAT_NSTATS];
+            memcpy(saved, game.ps.stats, sizeof saved);
+            if (sf_pstat_rebuild_base(game.ps.stats, &items.tbd) != 0)
+                fprintf(stderr, "save: base statistics kept as saved (no growth table for the history)\n");
+            for (int k = 0; k < SF_PSTAT_NSTATS; k++)
+                if (saved[k] != game.ps.stats[k])
+                    fprintf(stderr, "save: stat %d rebuilt from the growth tables: %d -> %d\n", k, (int)saved[k],
+                            (int)game.ps.stats[k]);
+        }
         for (int i = 0; i < save.nspells && i < SF_PSTAT_NSPELLS; i++) {
             game.ps.spell_flags[i] = save.spells[0][i];
             game.ps.spell_level[i] = save.spells[1][i];
@@ -934,6 +945,11 @@ title_session:
             } else {
                 fprintf(stderr, "--crop-cmd: no command %s\n", name);
             }
+        }
+        for (int i = 0; crop_cmd && i < MAX_DROPS; i++) { /* what CREATEITEM and the drop tables put down */
+            const drop_t *d = &world.drops[i];
+            if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0)
+                fprintf(stderr, "drop %d: gold %d at (%d, %d)\n", i, (int)d->amount, (int)d->x, (int)d->y);
         }
         game_sync_objects(&game);
         for (int i = 0; crop_use >= 0 && i < MAX_SOBJS; i++)
@@ -1468,7 +1484,8 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, T<attack> a trap jet on the player (negative: fixed damage), P<cat*1e8+id> prints its value and sale prices, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+    int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1485,6 +1502,108 @@ title_session:
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
             if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+        }
+        else if (*c == 'x') { ops_amount = n; ok = 1; } /* x<n>: gold in the next pickup */
+        else if (*c == 'h') { inv.open = n != 0; ok = 1; } /* h<0|1>: the item window */
+        else if (*c == 'v' && game.items->has_ibn) { /* v<cat*1e8+id>: picks up a drop of that item (0x449ef0) */
+            drop_t d;
+            memset(&d, 0, sizeof d);
+            d.item = sf_ibn_find(&game.items->ibn, (sf_item_cat)(n / 100000000), n % 100000000);
+            d.active = d.item != NULL;
+            d.amount = ops_amount;
+            if (d.item) state_plain(d.item, &d.st);
+            int bag0 = inv.bag_count, mines0 = game.ps.mines, left0 = d.amount;
+            game_player_stats(&game, NULL);
+            ok = game_pickup(&game, &d, &au_off);
+            fprintf(stderr, "pickup %d: %s, bag %d -> %d, mines %d -> %d/%d, hand %s, gold on ground %d -> %d\n", n,
+                    ok ? "taken" : "left on the ground", bag0, inv.bag_count, mines0, (int)game.ps.mines,
+                    (int)game.eff[SF_PS_MINE_MAX], inv.held ? "full" : "empty", left0, (int)d.amount);
+            for (int i = bag0; i < inv.bag_count; i++)
+                fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
+                        inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
+        }
+        else if (*c == 'l') { /* l0: knock the companion out, l1: hurt it to 1 HP, l2: HEALLIFE (0x430f80 op 7) */
+            if (n == 0) { game.ps.stats[SF_PS_COMPANION_DOWN] = SF_PT_DOWN_TICKS; partner_setup(&game); }
+            else if (n == 1 && game.partner.active) game.partner.hp = 1;
+            else if (n == 2) game_command(&game, SF_SCS_OP_HEALLIFE, NULL, 0);
+            ok = 1;
+            fprintf(stderr, "companion: active %d hp %d/%d down %d\n", game.partner.active, game.partner.hp,
+                    game.partner.st.hp_max, (int)game.ps.stats[SF_PS_COMPANION_DOWN]);
+        }
+        else if (*c == 'c') { /* c<cat*1e8+id>: CHECKITEMEXIST (0x430f80 op 58) */
+            ok = game_query(&game, SF_SCR_Q_ITEM_EXISTS, n / 100000000, n % 100000000);
+            fprintf(stderr, "exists %d: %d\n", n, ok);
+        } else if (*c == 'f') { /* f<cat*1e8+id>: DELETEITEM (op 59) */
+            int32_t a[2] = { n / 100000000, n % 100000000 }, before = inv.bag_count;
+            game_command(&game, SF_SCS_OP_DELETEITEM, a, 2);
+            ok = inv.bag_count != before;
+            fprintf(stderr, "deleted %d: bag %d -> %d\n", n, before, inv.bag_count);
+        }
+        else if (*c == 'n') { /* n<op>: a one-command script of opcode op (63 GETPARTNERLIFE, ...) whose two
+                               * operands are the NET flags 1 and 2, both starting at -7777 */
+            sf_scs_op ops[2] = { { 5, 1 }, { 5, 2 } };
+            sf_scs_cmd cmd = { n, 2, ops };
+            sf_scs_sent sent = { 1, &cmd };
+            sf_scs_status stt = { 0, SF_SCS_ST_ROUTIN, 0, 0 };
+            sf_scs scs;
+            memset(&scs, 0, sizeof scs);
+            scs.nstatus = 1; scs.status = &stt;
+            scs.nsentences = 1; scs.sentences = &sent;
+            sf_scr vm;
+            if (sf_scr_init(&vm, &scs, &game.globals, &game.vm.host, 1) == 0) {
+                sf_scr_add_net_flag(&vm, 1, -7777);
+                sf_scr_add_net_flag(&vm, 2, -7777);
+                sf_scr_run(&vm, SF_SCS_ST_ROUTIN, 0);
+                fprintf(stderr, "script op %d: flags %d, %d\n", n, (int)sf_scr_net_flag(&vm, 1, 0),
+                        (int)sf_scr_net_flag(&vm, 2, 0));
+                sf_scr_free(&vm);
+                ok = 1;
+            }
+        }
+        else if (*c == 'i') { /* i0: spoil the twelve rebuilt base stats, then rebuild them as a load does (0x44cac0) */
+            static const int rebuilt[12] = { 4, 5, 6, 8, 10, 11, 12, 13, 14, 15, 16, 17 };
+            int32_t before[SF_PSTAT_NSTATS];
+            memcpy(before, game.ps.stats, sizeof before);
+            for (int k = 0; k < 12; k++) game.ps.stats[rebuilt[k]] += 777 + k;
+            game.ps.stats[SF_PS_M_EVASION] += 555; /* the loader does not touch this one */
+            ok = game.items->has_tbd && sf_pstat_rebuild_base(game.ps.stats, &game.items->tbd) == 0;
+            int back = 0;
+            for (int k = 0; k < 12; k++) back += game.ps.stats[rebuilt[k]] == before[rebuilt[k]];
+            fprintf(stderr, "rebuild: %d of 12 back to the saved value, magic evasion %d -> %d\n", back,
+                    (int)before[SF_PS_M_EVASION], (int)game.ps.stats[SF_PS_M_EVASION]);
+        }
+        else if (*c == 'L') { /* L<mask>: the saved set locks (bit 0 weapon I .. bit 3 shield II), as a save would hold them */
+            for (int k = 0; k < 4; k++) inv.alt_lock[k] = (n >> k) & 1;
+            ok = 1;
+            fprintf(stderr, "locks: weapon %d locked %d, shield %d locked %d (set %d in use)\n", inv.eq[SF_EQUIP_WEAPON] ? 1 : 0,
+                    slot_locked(&inv, SF_EQUIP_WEAPON), inv.eq[SF_EQUIP_SHIELD] ? 1 : 0, slot_locked(&inv, SF_EQUIP_SHIELD),
+                    inv.alt_set + 1);
+        }
+        else if (*c == 'P' && game.items->has_ibn) { /* P<cat*1e8+id>: value and sale price of a fresh copy (0x4661c0) */
+            const sf_item *it = sf_ibn_find(&game.items->ibn, (sf_item_cat)(n / 100000000), n % 100000000);
+            ok = it != NULL;
+            if (it) {
+                sf_econ_state st;
+                state_plain(it, &st);
+                int32_t buy = item_buy_price(it, &st, inv.price_w), sell = item_sell_price(it, &st, inv.price_w);
+                int32_t dmax = it->durability;
+                st.durability = dmax / 2;
+                int32_t half = item_sell_price(it, &st, inv.price_w);
+                st.durability = 0;
+                int32_t broken = item_sell_price(it, &st, inv.price_w);
+                fprintf(stderr, "price %d (%s): value %d, sells %d, at half durability %d, broken %d (base %d)\n", n,
+                        it->name, (int)buy, (int)sell, (int)half, (int)broken, (int)it->price);
+            }
+        }
+        else if (*c == 'T') { /* T<attack>: a jet (CREATEOPTIONANGLE kind 2, facing 1) on the player; fixed damage when
+                               * T<attack> is given as negative, else the formula; reports the damage over 40 ticks */
+            game_player_stats(&game, NULL);
+            int32_t a[14] = { game.px, game.py, 2, 0, 0, n < 0 ? -n : n, 350, 0, 1, n < 0, -1, -1, 0, 0 };
+            game_command(&game, SF_SCS_OP_CREATEOPTIONANGLE, a, 14);
+            int hurt = 0, kills = 0;
+            for (int k = 0; k < 40; k++) hurt += game_missiles_tick(&game, game.px, game.py, &kills, NULL);
+            ok = hurt > 0;
+            fprintf(stderr, "trap: attack %d (%s): %d damage to the player\n", a[5], a[9] ? "fixed" : "against the defense", hurt);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */
@@ -2110,6 +2229,7 @@ title_session:
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
+                    if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -2539,7 +2659,7 @@ title_session:
                         drop_t *hd = &world.drops[hover_idx];
                         double dx = (double)hd->x - px_f, dy = (double)hd->y - py_f;
                         if (dx * dx + dy * dy <= 220.0 * 220.0) {
-                            if (game_pickup(&game, hd)) audio_play_sfx(&au, 0x37, 0.7f);
+                            game_pickup(&game, hd, &au);
                             pickup_drop_idx = -1;
                         } else if (!P_BUSY(panim)) {
                             pickup_drop_idx = hover_idx;
@@ -3026,7 +3146,7 @@ title_session:
             } else {
                 double dx = (double)td->x - px_f, dy = (double)td->y - py_f;
                 if (dx * dx + dy * dy <= 220.0 * 220.0) {
-                    if (game_pickup(&game, td)) audio_play_sfx(&au, 0x37, 0.7f);
+                    game_pickup(&game, td, &au);
                     pickup_drop_idx = -1;
                     path_n = path_i = 0;
                 }

@@ -160,6 +160,17 @@ const sf_upd *g_font;
 
 /* One cell of the engine's font: 6x12, its top 2 rows above the caps (which
  * fill rows 2..9, small letters 4..9, descenders to 11). */
+/* Opacity of the glyphs being drawn, per mille (draw_text_alpha). */
+static int g_text_alpha = 1000;
+
+static void glyph_px(sf_surface *s, long idx, uint32_t col) {
+    if (g_text_alpha >= 1000) { s->px[idx] = col; return; }
+    uint32_t d = s->px[idx], o = 0xFF000000u, a = (uint32_t)(g_text_alpha < 0 ? 0 : g_text_alpha);
+    for (int sh = 0; sh < 24; sh += 8)
+        o |= ((((col >> sh) & 255u) * a + ((d >> sh) & 255u) * (1000u - a)) / 1000u) << sh;
+    s->px[idx] = o;
+}
+
 static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
     const sf_part *pt = &g_font->parts[g_font->patterns[0].entries[0].part];
     int cx = (c % 16) * 6, cy = (c / 16) * 12;
@@ -169,7 +180,7 @@ static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col
         const uint8_t *src = pt->pixels + (long)(pt->h - 1 - (cy + r)) * pt->stride + cx;
         for (int k = 0; k < 6; k++) {
             int xx = x + k;
-            if (src[k] && xx >= 0 && xx < s->w) s->px[yy * s->pitch + xx] = col;
+            if (src[k] && xx >= 0 && xx < s->w) glyph_px(s, (long)yy * s->pitch + xx, col);
         }
     }
 }
@@ -203,7 +214,7 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
             int yy = top + r;
             if (yy < 0 || yy >= s->h || !m[r]) continue;
             for (int c = 0; c < 5; c++)
-                if ((m[r] & (0x10 >> c)) && x + c >= 0 && x + c < s->w) s->px[yy * s->pitch + x + c] = col;
+                if ((m[r] & (0x10 >> c)) && x + c >= 0 && x + c < s->w) glyph_px(s, (long)yy * s->pitch + x + c, col);
         }
         return;
     }
@@ -237,7 +248,7 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
         for (int c = 0; c < 5; c++) {
             if (!(rows[r] & (0x10 >> c))) continue;
             int xx = x + c;
-            if (xx >= 0 && xx < s->w) s->px[yy * s->pitch + xx] = col;
+            if (xx >= 0 && xx < s->w) glyph_px(s, (long)yy * s->pitch + xx, col);
         }
     }
 }
@@ -259,6 +270,12 @@ void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
         draw_glyph(s, x, y, next_latin1(&p), col);
         x += 6;
     }
+}
+
+void draw_text_alpha(sf_surface *s, int x, int y, const char *txt, uint32_t col, int alpha) {
+    g_text_alpha = alpha;
+    draw_text(s, x, y, txt, col);
+    g_text_alpha = 1000;
 }
 
 
@@ -1425,6 +1442,15 @@ static void dbl_restore_cell(sf_inv *inv, int list, int gx, int gy) {
     inv->held_shop = NULL;
 }
 
+/* A weapon or shield slot whose lock for the set in use is on: the item window
+ * puts nothing into it and takes nothing out (0x446320, the flags at 0x48d7c0 /
+ * 0x48d7c8 indexed by the set). Only a save can switch the flags on. */
+int slot_locked(const sf_inv *inv, int slot) {
+    if (slot == SF_EQUIP_WEAPON) return inv->alt_lock[inv->alt_set ? 1 : 0] != 0;
+    if (slot == SF_EQUIP_SHIELD) return inv->alt_lock[inv->alt_set ? 3 : 2] != 0;
+    return 0;
+}
+
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set) {
     if (!inv) return 0;
     int next = target_set < 0 ? (inv->alt_set ^ 1) : (target_set ? 1 : 0);
@@ -1451,6 +1477,7 @@ int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set) {
 }
 
 static int handle_alt_set_click(sf_inv *inv, sf_audio *au, int mx, int my, int button) {
+    if (!g_opt.set_buttons) return 0; /* the original has the CapsLock key only */
     static const struct { int x, y, set, is_shield, lock_idx; } BTNS[4] = {
         { 170, 145, 0, 0, 0 },
         { 193, 145, 1, 0, 1 },
@@ -1579,6 +1606,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             if (!pt_in(mx, my, WIN_X + EQ_BOX[i].x, EQ_BOX[i].y, EQ_BOX[i].w, EQ_BOX[i].h))
                 continue;
             int slot = EQ_BOX[i].slot;
+            if (slot_locked(inv, slot)) return 1;
             if (button == SDL_BUTTON_RIGHT && !inv->held && !inv->shop) {
                 const sf_item *old = inv->eq[slot];
                 if (inv_unequip(inv, slot)) audio_play_sfx(au, item_move_sfx(old, 0), 0.7f);
@@ -1651,7 +1679,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                     }
                     if (h->cat <= SF_ITEM_ACCESSORY) {
                         int slot = equip_slot_of(inv, h);
-                        if (slot >= 0 && equip_slot_accepts(inv, slot, h, &h_st)) {
+                        if (slot >= 0 && !slot_locked(inv, slot) && equip_slot_accepts(inv, slot, h, &h_st)) {
                             const sf_item *old = inv->eq[slot];
                             sf_econ_state old_st = inv->eq_st[slot];
                             inv->eq[slot] = h;
@@ -2047,7 +2075,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -3332,18 +3360,50 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     /* No bar over damaged enemies: the original only shows its HP in the hover tag
      * (FUN_0040ee70, drawn below). */
 
-    /* Script labels (MESSAGEBOX). Opacity is approximated by dimming the text. */
+    /* Script labels (MESSAGEBOX, MESSAGEBOXVALUE), as 0x430f80 ops 26 and 27 draw
+     * them: the label hangs from the character's screen position + (x, y) with its
+     * bottom there (MESSAGEBOX) and grows upward a line (12 px) per '\n'; its width
+     * is 6 px a character, the widest '\n'-ended line decides (a last line with no
+     * '\n' counts for neither width nor height). A black box with 3 px of padding
+     * at half the opacity sits behind; the text is drawn black at (+1, +1) and in
+     * its colour at (0, 0), both with the opacity. A value is centred on its
+     * own width, 12 px up, its shadow 1 px right and down, and has no box. */
     for (int i = 0; i < w->nlabels; i++) {
         const label_t *l = &w->labels[i];
         int lx, ly;
         sf_obl_world_to_pixel(l->x, l->y, &lx, &ly);
-        uint32_t r = ((l->rgb >> 16) & 255) * (uint32_t)l->alpha / 1000;
-        uint32_t gr = ((l->rgb >> 8) & 255) * (uint32_t)l->alpha / 1000;
-        uint32_t b = (l->rgb & 255) * (uint32_t)l->alpha / 1000;
-        int tw = text_px_width(l->text);
-        int tx = lx - cam_x + l->ox - tw / 2, ty = ly - cam_y + l->oy;
-        draw_text(s, tx + 1, ty + 1, l->text, 0xFF000000u);
-        draw_text(s, tx, ty, l->text, 0xFF000000u | (r << 16) | (gr << 8) | b);
+        int sx = lx - cam_x + l->ox, sy = ly - cam_y + l->oy;
+        uint32_t col = 0xFF000000u | l->rgb;
+        if (l->value) {
+            int x0 = sx - ((int)strlen(l->text) * 6 >> 1);
+            draw_text(s, x0 + 1, sy - 11, l->text, 0xFF000000u);
+            draw_text(s, x0, sy - 12, l->text, col);
+            continue;
+        }
+        int maxw = -1, lines = 0, cur = 0;
+        for (const char *p = l->text; *p;) {
+            (void)next_latin1(&p);
+            if (p[-1] == '\n') {
+                if (maxw < cur) maxw = cur;
+                if (*p == '\n') p++;
+                cur = 0;
+                lines++;
+            } else {
+                cur++;
+            }
+        }
+        int x0 = sx - maxw * 6 / 2, y0 = sy - lines * 12;
+        blend_rect_alpha(s, x0 - 3, y0 - 3, maxw * 6 + 6, lines * 12 + 6, 0xFF000000u, l->alpha * 500 / 1000);
+        int ln = 0;
+        for (const char *a = l->text; *a; ln++) {
+            char row[256];
+            size_t n = strcspn(a, "\n");
+            snprintf(row, sizeof row, "%.*s", (int)n, a);
+            draw_text_alpha(s, x0 + 1, y0 + ln * 12 + 1, row, 0xFF000000u, l->alpha);
+            draw_text_alpha(s, x0, y0 + ln * 12, row, col, l->alpha);
+            a += n;
+            if (*a == '\n') a++;
+        }
     }
 
     /* Player HP bar + Area name positioned via sf_ui_layout. */
@@ -4058,10 +4118,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
-                       &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press);
+                       &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
+                       &o.set_buttons);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4074,6 +4135,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.end_credits = n >= 16 ? o.end_credits != 0 : g_opt.end_credits;
             o.usable_hint = n >= 17 ? o.usable_hint != 0 : g_opt.usable_hint;
             o.belt_press = n >= 18 ? o.belt_press != 0 : g_opt.belt_press;
+            o.set_buttons = n >= 19 ? o.set_buttons != 0 : g_opt.set_buttons;
             g_opt = o;
         }
     }
@@ -4085,11 +4147,11 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
-            g_opt.usable_hint, g_opt.belt_press);
+            g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons);
     fclose(f);
 }
 
@@ -4200,12 +4262,14 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
         { "ui.o_end_credits", "Credits after the Last Epilogue" },
         { "ui.o_usable_hint", "Highlight Usable Objects" },
         { "ui.o_belt_press", "Belt Press Effect" },
+        { "ui.o_set_buttons", "Weapon Set Buttons (click)" },
         { "ui.o_back", "Back" },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
     const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.steady_attack, !g_opt.dbl_click,
-                                  !g_opt.end_credits, !g_opt.usable_hint, !g_opt.belt_press };
+                                  !g_opt.end_credits, !g_opt.usable_hint, !g_opt.belt_press,
+                                  !g_opt.set_buttons };
     int h = (OR_ROWS + 1) * MENU_ROW + 24;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (s) {

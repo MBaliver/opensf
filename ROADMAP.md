@@ -91,6 +91,17 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   de MP restauram MP (antes davam 25 de HP), porcentagens do máximo, bônus de
   "Effect of Stamina/Mental Medicine", Meat cura o companheiro, e o item que não
   muda nada não é gasto. Som 0x10 em todos.
+- ✔ Paridade da rodada R1 (2026-12-10, `docs/re/r1-divergences.md`): pegar item
+  como `0x449ef0` (minas no contador, cinto primeiro, mão com a janela aberta, som
+  0x30); HEALLIFE não revive o companheiro caído; MESSAGEBOX/MESSAGEBOXVALUE como o
+  original desenha (centrado, caixa de 3 px a meia opacidade, sombra +1,+1, texto
+  como gravado); CREATEITEM de ouro em pilhas de até 10000; CHECKITEMEXIST/DELETEITEM
+  nos conjuntos do motor; GETPARTNERLIFE devolve (-1, -1) com o companheiro caído;
+  carregar recalcula os doze atributos-base; as travas dos conjuntos de arma
+  bloqueiam a janela de itens (os cliques I/II viraram a opção "Weapon Set Buttons",
+  desligada); preço de compra sem piso; CREATEOPTIONANGLE com todos os operandos
+  mapeados (dano fixo, stagger, efeito no corpo). Testes: `--crop-ops v/x/h l n c f i L P T`
+  e `--crop-cmd`.
 - ✔ Opção "Belt Press Effect" (OpenSF, ligada): o bolso do cinto usado desenha
   o ícone 1 px para baixo e à direita, 35 % mais escuro, por ~150 ms; no lugar do
   piscar. Mesmo 18º número do `opensf-video.cfg`.

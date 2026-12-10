@@ -2671,7 +2671,7 @@ ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,d
 ShadowFlare.exe,00430ab0,FUN_00430ab0,31,128,9,1,3,script,script_run_sentence,documented,src/core/scr.c sf_scr_run,Runs the commands of one sentence in order; stops at the first command that returns 0.
 ShadowFlare.exe,00430b30,FUN_00430b30,44,224,1,2,5,script,script_find_nearest_player,documented,,Nearest active player of this scenario within min/max distance (optionally only with HP > 0); used by GETNEARPLAYERPOS.
 ShadowFlare.exe,00430c10,FUN_00430c10,174,880,1,11,5,items,shop_stock_generate,documented,src/platform/sdl3/play_game.c shop_fill,INITTRADE: builds one shop list from Table 32 row and the item groups of Table 33.
-ShadowFlare.exe,00430f80,FUN_00430f80,2279,14128,1,65,4,script,script_exec_command,documented,src/core/scr.c + play_game.c game_command,The command executor: a switch over the 76 opcodes; returns 0 only to stop the sentence.
+ShadowFlare.exe,00430f80,FUN_00430f80,2279,14128,1,65,4,script,script_exec_command,implemented,src/core/scr.c + play_game.c game_command; src/core/scr.c + play_game.c game_command (ops 7 10 26 27 30 58 59 63 verified headless: sfplay --crop-ops / --crop-cmd),The command executor: a switch over the 76 opcodes; returns 0 only to stop the sentence.
 ShadowFlare.exe,004346b0,FUN_004346b0,112,624,1,9,5,script,script_eval_operand,documented,src/core/scr.c eval,"Reads an operand: literal, ELIV, TEMP, NET, CPOSX/Y, PLAYMODE, CCHECK, WARP, SAVE, QUEST, EXSTRG."
 ShadowFlare.exe,00434920,FUN_00434920,53,320,2,6,5,script,script_store_operand,documented,src/core/scr.c store,"Writes an operand: ELIV, TEMP, NET (also broadcast in network mode 1), WARP, SAVE, EXSTRG."
 ShadowFlare.exe,00434a60,FUN_00434a60,11,32,1,0,-1,player,player_manager_reset_fields,documented,,"Zeroes count and array, current index -1 (never called)."
@@ -2763,7 +2763,7 @@ ShadowFlare.exe,004458c0,FUN_004458c0,97,384,1,20,4,ui,player_click_down_dispatc
 ShadowFlare.exe,00445a40,FUN_00445a40,81,272,1,17,4,ui,player_click_up_dispatch,documented,,Right-button / release chain over the same windows.
 ShadowFlare.exe,00445b50,FUN_00445b50,21,128,1,1,5,ui,special_item_window_click,documented,,Moves the HUD state 2 -> 3 when the CLOSE spot of the special-item window is hit.
 ShadowFlare.exe,00445bd0,FUN_00445bd0,299,1872,1,19,5,ui,bar_click,documented,,"Left click on the bottom bar: companion toggle, Increased-Power, mine, belt slots, window buttons."
-ShadowFlare.exe,00446320,FUN_00446320,617,3952,1,32,5,items,item_window_click,documented,src/platform/sdl3/play_ui.c (inventory click),"Left click in the item window: lift or place an item among the worn slots, backpack, belt and mines box."
+ShadowFlare.exe,00446320,FUN_00446320,617,3952,1,32,5,items,item_window_click,verified,src/platform/sdl3/play_ui.c (inventory click); src/platform/sdl3/play_ui.c (inventory click; slot_locked; sfplay --crop-ops L),"Left click in the item window: lift or place an item among the worn slots, backpack, belt and mines box."
 ShadowFlare.exe,00447290,FUN_00447290,67,544,3,0,3,ui,item_window_hit_test,documented,src/platform/sdl3/play_ui.c,"Maps a mouse point to a region of the item window (0..4 slots, 5..8 accessories, 9 grid, 10 transfer box, 11 mines box)."
 ShadowFlare.exe,004474b0,FUN_004474b0,34,192,1,3,5,ui,status_window_click,documented,,"Status window: toggles to the next page, applies the class offered with a click at (16..112, 64..80)."
 ShadowFlare.exe,00447570,FUN_00447570,110,544,1,2,5,ui,bar_spell_strip_click,documented,,"Left click on the bar strip of the 8 quick spells (0x48d508): selects the spell at +0x127c, or toggles the strip mode at +0x1288; sound 0x3a."
@@ -2786,7 +2786,7 @@ ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,
 ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click order for the companion.
 ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: attack an enemy, talk to an NPC, open a chest, or pick up."
 ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,documented,,Right click on an object.
-ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,documented,src/platform/sdl3/play_game.c game_pickup,"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."
+ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,verified,src/platform/sdl3/play_game.c game_pickup; src/platform/sdl3/play_game.c game_pickup (sfplay --crop-ops v/x/h),"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."
 ShadowFlare.exe,0044a240,FUN_0044a240,142,944,6,13,4,items,player_use_consumable,documented,src/platform/sdl3/play_ui.c use_consumable,"Uses a consumable: HP, MP, percent heals, companion heal, alignment pole move."
 ShadowFlare.exe,0044a5f0,FUN_0044a5f0,51,256,1,6,5,items,belt_right_click,documented,,"Right click on a belt pocket (bar, 4x2 cells of 32 px): uses its item and spends a matching backpack item first, else the belt item."
 ShadowFlare.exe,0044a6f0,FUN_0044a6f0,68,464,1,9,5,items,item_window_right_click,documented,src/platform/sdl3/play_ui.c,Right click in the item window: gold amount box or use the item.
@@ -2807,7 +2807,7 @@ ShadowFlare.exe,0044b400,FUN_0044b400,62,256,1,0,5,ui,belt_slot_release,document
 ShadowFlare.exe,0044b500,FUN_0044b500,25,64,1,0,4,save,buffer_write,documented,src/core/ssv_write.c,Appends n bytes at an offset and advances the offset.
 ShadowFlare.exe,0044b540,FUN_0044b540,25,64,2,0,3,save,buffer_read,documented,src/core/ssv.c,Reads n bytes at an offset and advances the offset.
 ShadowFlare.exe,0044b580,FUN_0044b580,731,5440,2,12,3,save,ssv_write,documented,src/core/ssv_write.c sf_ssv_serialize,Writes a save file (ShadowFlare0005) with the key table.
-ShadowFlare.exe,0044cac0,FUN_0044cac0,1108,7536,1,14,2,save,ssv_load,documented,src/core/ssv.c sf_ssv_parse,Loads a save file; rebuilds the base stats from the class history and the growth tables.
+ShadowFlare.exe,0044cac0,FUN_0044cac0,1108,7536,1,14,2,save,ssv_load,verified,src/core/ssv.c sf_ssv_parse; src/core/ssv.c sf_ssv_parse + src/core/pstat.c sf_pstat_rebuild_base (sfplay --crop-ops i0),Loads a save file; rebuilds the base stats from the class history and the growth tables.
 ShadowFlare.exe,0044e830,FUN_0044e830,101,304,2,1,1,ui,screenshot_bar_dib,documented,,Saves the 391x114 piece of the screen under the bar to a DIB file.
 ShadowFlare.exe,0044e960,FUN_0044e960,27,128,3,0,3,player,player_trail_record,documented,,"Records the position in a ring of 180 (x,y) entries (arg 1 resets it)."
 ShadowFlare.exe,0044e9e0,FUN_0044e9e0,21,128,1,0,3,player,player_trail_contains,documented,,Whether a point lies within a box of any of the 180 recorded positions.
@@ -2838,7 +2838,7 @@ ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,docume
 ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,combat,equipment_resist_sum,documented,,Sums stagger-related item fields (+0xe/+0xf/+0x10) over worn gear and belt slots.
 ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,items,count_slots_equal,documented,,Counts entries equal to a value in the player's byte slot array.
 ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,,,unread,,
-ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,items,weapon_set_swap,documented,,Swaps weapon set I/II (weapon and shield) unless locked.
+ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,items,weapon_set_swap,verified,src/platform/sdl3/play_ui.c inv_swap_weapon_set (sfplay --crop-ops w/L),Swaps weapon set I/II (weapon and shield) unless locked.
 ShadowFlare.exe,00451a00,FUN_00451a00,17,64,4,1,2,items,special_use_unlocked,documented,,"True at level > 49, or level >= 30 with special item flag 0x5d75c81."
 ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,documented,,Draws and shrinks the pick-up popup frame toward the HUD; clears it at the end.
 ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,ui,pickup_frame_hit,documented,,Hit test of a click on the pick-up popup frame.
@@ -3073,7 +3073,7 @@ ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,read,,
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,read,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,,,unread,,
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,,,documented,,
-ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,documented,,"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
+ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
 ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
 ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
 ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,util,ptr_field_48,read,,Returns a pointer to the field at +0x48 (identical code folded across classes).

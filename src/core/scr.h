@@ -28,6 +28,9 @@ typedef struct {
     int32_t exstrg[SF_SCR_NEXSTRG];    /* EXSTRGn */
 } sf_scr_globals;
 
+/* A query answer meaning "nothing to report": the command leaves its operands as they are. */
+#define SF_SCR_NO_VALUE INT32_MIN
+
 /* Values the host reports through sf_scr_host.query. */
 typedef enum {
     SF_SCR_Q_PLAYER_LEVEL,
@@ -45,7 +48,7 @@ typedef enum {
     SF_SCR_Q_UNIDENTIFIED,  /* 1 if the player carries an unidentified item */
     SF_SCR_Q_PLAYER_DIST,   /* a = character: 0 inside its zone, else the distance; -1 unknown */
     SF_SCR_Q_PARTNER_KIND,  /* row of table 60 */
-    SF_SCR_Q_PARTNER_LIFE,  /* a = 0 current, 1 maximum */
+    SF_SCR_Q_PARTNER_LIFE,  /* a = 0 current, 1 maximum; -1 while the companion is down, SF_SCR_NO_VALUE with none */
     SF_SCR_Q_CARD_RESULT,   /* last card game: 0 draw, 1 won, 2 lost */
     SF_SCR_Q_PLAYER_LIFE,   /* a = 0 current, 1 maximum */
     SF_SCR_Q_PLAYER_MENTAL, /* a = 0 current, 1 maximum */

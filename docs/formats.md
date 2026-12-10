@@ -540,7 +540,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 2 | `TALK msg result window cancel speaker y` (`TALKPARTNER`: window 1) | ✔ see below |
 | 3 | `TALKPARTNERSTATUS a b` | |
 | 4–9 | `IDENTIFY`, `TRADE a`, `INITTRADE a b`, `HEALLIFE`, `HEALMENTAL`, `REPAIR a` | |
-| 10 | `CREATEITEM cat id x y lo hi` | ✔ drops an item; category 4 id 0 is gold, amount random in `lo..hi` |
+| 10 | `CREATEITEM cat id x y lo hi` | ✔ drops an item; category 4 id 0 is gold, amount `lo + rand() % (hi - lo + 1)` (the C runtime `rand`) split into piles of at most 10000: pile k at angle `k * 0.3141592` and radius 200 from (x, y), y up on screen, the first too (confirmed, `0x430f80` op 10) |
 | 11–15 | `ADD`, `SUB`, `MUL`, `DIV`, `REM dst src` | ✔ `dst = dst op src` |
 | 16 | `PLAYSOUND a b x y` | |
 | 17 | `CHANGESCENARIO scenario spawn` | ✔ |
@@ -613,8 +613,18 @@ by `ELIVn` and `CHECKENEMYLIVE` / `CHECKENEMYDEAD`.
 
 Labels: `MESSAGEBOX c x y msg r g b opacity` and `MESSAGEBOXVALUE c x y
 value r g b` are issued again on every tick the text should stay up; `x`, `y`
-offset it from the character (guess: screen pixels) and `opacity` runs
-0..1000.
+offset it from the character's screen position in pixels and `opacity` runs
+0..1000 (confirmed, `0x430f80` ops 26 and 27). Only the scenario the local
+player is in draws them; a character below 4 is that player. `MESSAGEBOX` uses the
+message text as stored (no `SETMSGDEFINE` substitution; OpenSF still looks up
+its translation), 6 px a character and 12 px a line; its width is that of the
+widest `\n`-ended line and its height the count of `\n`-ended lines (a last line
+without `\n` counts for neither; every shipped message ends in `\n`). The label's
+bottom is at the anchor, centred on its width; a black box with 3 px of padding
+is drawn behind at `opacity / 2`, then the text in black at `(+1, +1)` and in
+`(r, g, b)` at `(0, 0)`, both at `opacity`. `MESSAGEBOXVALUE` prints the number
+with `%d`, centred on `6 * digits` pixels (`>> 1`), at `y - 12` in colour with a
+black copy at `(+1, +1)` from that, opacity 1000, no box.
 
 Timing (confirmed in `RKC_DBFCONTROL.dll`): the logic thread runs one tick
 every 33 ms (about 30.3 a second) with no catch-up. Each tick runs the
@@ -657,7 +667,7 @@ inside and NPC and enemy state flags start at 1 instead of the record's
 values (effects and traps: see "Scenario effects and traps"; rain and
 pictures: "Rain and full-screen pictures").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
-experience); `GETPARTNERLIFE` reports its current and maximum HP.
+experience); `GETPARTNERLIFE` reports its current and maximum HP, or `(-1, -1)` while its HP is below 1 (a knocked-out companion; confirmed, `0x430f80` op 63); with no companion at all it writes nothing.
 
 ## Saved games, `Save/NNNN.Ssv` (container confirmed; many fields unnamed)
 
@@ -736,10 +746,17 @@ item:
   (weapon) or `lock[2 + weapon_set]` (shield) is set, the item window refuses
   to put anything into or take anything out of that slot. The original
   writes the five words only from a save (load, write, reset to 0 for a new
-  game and for an older save version without them); nothing in the executable sets a
-  lock. OpenSF's right click on the I/II buttons does (its own addition): a
-  save holding a lock still loads in the original, but there that slot stays
-  fixed for the set until the lock is cleared by OpenSF again.
+  game and for an older save version without them); re-read in full: no code in
+  the executable sets a lock, the item window's region map (`0x447290`) has no
+  region for the I / II buttons, and the swap's only caller is the CapsLock key.
+  So the original's locks can only come from a save, and OpenSF refuses to put
+  an item in or take one out of a locked weapon or shield slot (the right and
+  left clicks, the double click and the equip helpers). The I / II buttons'
+  left click (swap) and right click (lock) are OpenSF's own: they sit behind the
+  "Weapon Set Buttons" switch of the OpenSF Options page, off by default; a save
+  holding a lock still loads in the original, where that slot stays fixed for
+  the set. Whether the original draws the I / II indicator at all is not
+  confirmed (no code reads the set index to draw it); OpenSF still draws it.
 * **`run` (confirmed):** the engine's global at 0x48ce80. The RUN/WALK
   buttons on the bar set it to 1/0 and the run key toggles it; a walking
   order runs (chart 3, the run speed) when it or the held run key is 1. It
@@ -863,7 +880,15 @@ repair = (max - durability) * (value / 10) / max, never below 1; 0 when full
 ```
 
 All divisions truncate. Gold cannot be sold, nor anything whose value is not
-positive; sold items are destroyed.
+positive; sold items are destroyed. Re-read against `0x4661c0` (item value; its
+second argument 0 = value, 1 = sale price) and its callers: the formula above is
+confirmed, including the weapons' `1 - attr[16]`, the table-0x22 row `0x18` for it, the
+durability scaling for weapons and armor only (accessories, consumables and
+misc go straight to `/ 4`), `1` for a broken weapon or armor, and the final `/ 4`
+with a floor of 1 for the sale price only. The value itself (the buy price) has
+no floor: the engine compares it with the gold carried; OpenSF used to show and
+charge at least 1 (the shipped data has no price at or under 0, so nothing
+changed in play).
 
 | Command | Behaviour |
 |---|---|
@@ -1077,6 +1102,20 @@ character's **base** block: what level-ups built, without equipment. The
 engine rebuilds an effective block in memory from the base block and the
 worn items; it is never saved and it owns the current HP and MP (a load
 resumes at full HP and MP).
+
+**Loading rebuilds twelve base values** (`0x44cac0`, confirmed; `sf_pstat_rebuild_base`).
+After reading a save the engine drops the saved stats 4, 5, 6, 8, 10..14 and 15..17 and recomputes them:
+level 1 takes column 0 of the sex's novice table (900 male, 901 female, rows 0..12), then
+each level gained (history entries 1..level-1) adds that class's table (902/903 warrior,
+904/905 wizard, 906/907 hunter; male is the even number) column = how many earlier levels
+were spent in that class (the novice's level 1 counts). Row to stat: 0 attack speed, 1 walk
+speed, 2 HP max, 3 MP max, 4 strength, 5 attack, 6 defense, 7 magic attack, 8 magic
+defense, 9 hit, 10 evasion, 11 magic hit, **12 evasion again** (the level-1 row 12
+replaces row 10; later rows 10 and 12 are both added). Stat 18 (magic evasion) is never
+touched by the loader and keeps its saved value; the in-play level-up (`0x412fb0`) feeds row
+12 into stat 18 instead. Stats 7 and 9 are not set. In the shipped tables rows 10 and 12 are
+equal at column 0 and zero after, so an unmodified save loads unchanged; a hand-edited save
+or a mod's tables show the difference.
 
 | `stats[]` | Meaning |
 |---|---|
@@ -1395,7 +1434,7 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
 
 **Remaining guesses / differences in OpenSF:**
-- `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
+- `HEALLIFE` (healers, `0x430f80` op 7; confirmed) sets the player's HP to maximum and the companion's HP to maximum only while it is above 0: a knocked-out companion is not revived by it, only by the respawn countdown (`SF_PS_COMPANION_DOWN`, `0x45xxxx` AI); Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
 - Destructible scenery (the "Enemy Hole", `+0xec`) and levers (`+0xe8`) are modelled; see "Destructible scenery and levers" below. (`+0xe8` is not a "breakable" flag: it marks levers.)
 - **The companion's own blow (✔ 2026-12-10, `0x45fff0`, `0x453fa0`, `0x4541c0`):** at the strike cell (0x40) it takes the nearest enemy within gap 159 whose octant from it is **exactly its facing**, alive, whose SHOW (`100000000 + id`) and MEAN (`300000000 + id`) entries are not both 0 (a missing entry counts as non-zero), and targetable (bit 31 of `+8`: MEAN not 0 and its ELIV entry not 0). A cell with 0x400 plays clip 0x5f. A hit plays clip **0x2c** (nothing else: the 0x13/0x17 of the player's blow are not the companion's); a miss shows the miss effect 20012 (`OPTION 11000011`, a rising text; **not drawn yet**) and plays nothing. The companion's auto-engage (`0x453e50`) uses the same SHOW/MEAN filter. `--crop X --test-sector` checks the sector.
 - **Extra spark (✔ 2026-12-10, `0x459690`):** a hit on an enemy with a character, from an attack whose word `0x48` is set (the player's weapon blows, bolts, Hunter shot and unarmed blow, Earth Spears, Sonic Blade, an enemy's melee blow, the companion's blow and dash; not the other spells, the leap or the explosion), adds 20 % of the time an effect `0x5213 + rand % 2` (21011 / 21012, `OPTION 11000024` / `11000025`) on the body. The five blood effects 20013 (`OPTION 11000012`, own handler in `0x429ec0`) and sound 0x3d need the attack's word `0x27`, which only the player's weapon blows set, from the option 24/25 "absorption" roll (`0x44f990`); the absorption itself is not in OpenSF, so the blood is not drawn either.
@@ -1520,15 +1559,29 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
   | 20017 | 11000016 | 20018 | 10000020 | 21000 | 11000000 |
 
   20002–20004, 20012, 20013 and 10000+ have handlers of their own.
-- `CREATEOPTIONANGLE` (14 operands) queues an `OPTION` object:
-  - 0, 1: x, y.
-  - 2: shot kind.
-  - 3: angle in degrees. The spawn point is moved by op 7 along it.
-  - 5: placed in the attack block.
-  - 6: speed (350 for every shooter, the bowgun's constant).
-  - 8: facing (−1 → 8).
-  - 4 and 9–13: other fields of the block.
-  - The attack's effect id is 21000 + rand%4 (kind ≠ 0) or 21007 + rand%3.
+- `CREATEEFFECT effect x y height dir a b` (`0x430f80` op 36, operands read in full): the creation record
+  gets effect = op 0, position (op 1, op 2), height = op 3 (record dword 9), facing = op 4 (below 0 → 8,
+  the shared chart) and the rectangle `(0, 0, op 5, op 6)` (dwords `0x14..0x17`); no attack record. The
+  consumers of the height and of the rectangle are not read: OpenSF plays the effect at (x, y) on chart
+  `dir` and ignores both (the shipped scripts pass 150 and `(1, 1)` / `(-1, -1)` with facing 1/3/5/7 for
+  effect 20009).
+- `CREATEOPTIONANGLE` (14 operands, op 30, every operand now mapped) queues an `OPTION` object through
+  `0x42fdc0` with a 37-word attack record (docs/re/r2-structs.md) of attacker class 2, life field 9999:
+
+  | operand | goes to |
+  |---|---|
+  | 0, 1 | x, y |
+  | 2 | the OPTION object (shot kind); 0 also means the hit effect is `21007 + rand % 3`, else `21000 + rand % 4` (record word `0x22`) |
+  | 3 | angle in degrees, times `0.01745328888888889` (not exactly pi/180) |
+  | 4, 6 | object creation arguments (6 is the speed, 350 for every shooter) |
+  | 5 | attack power (word 4) |
+  | 7 | distance of the start point from (x, y) along the angle, each component truncated, y up on screen |
+  | 8 | facing (below 0 → 8) |
+  | 9 | non-zero: word `0x25`, the power is the damage as it stands (no roll, no defense) |
+  | 10, 11, 12 | stagger chance (word `0x29`), time (`0x2b`), hold (`0x28`); -1 = table 25 |
+  | 13 | word `0x48` (20 % extra spark; not modelled) |
+
+  The record's hit rate (word `0x24`) is 9999 and the target flags are `0x13`.
 - Kind 2, used by 363 of 372 commands, is a jet that stays on its spot:
   - Its box is a 120-wide, 360-long strip toward facing 1 (+x), 3 (−y), 5 (−x) or 7 (+y).
   - It lives for the frame count of its chart (`OPTION/00000002`, 40).
@@ -1537,7 +1590,7 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 - Op 5 resolves to 1–3 for jets (rising with dungeon depth) and to 10–40 for shooters.
 
 **Guesses in OpenSF:**
-- Op 5 is used as the attack. It never misses (the block's hit field is 9999), and the damage is the enemy formula against the player's physical defense. As a result, jets deal about 1 damage.
+- Op 5 is the attack power; the block's hit rate is 9999 (98 % after the evasion). With op 9 non-zero the damage is the power itself, otherwise the enemy formula against the physical defense (jets deal about 1 damage). The hit lands the stagger of ops 10..12 and the hit effect on the player's body. (On the companion a trap still uses the formula and no stagger words: that part is the companion's code.)
 - A jet strikes once, the first tick between its 5th and 30th that the player overlaps the strip.
 - Effects play their chart once at x, y. The height operand is ignored.
 - Kinds other than 2 fly in a straight line up to 1800, stopped by walls or the player. Nothing but the player is hurt.
@@ -2167,8 +2220,12 @@ carries the request to the player's tick).
   [24] the item's fixed cell in it (checked on every such record; weapon
   80000098 carries 250 there, meaning unknown).
 - `SETITEMDIRECT cat id` (opcode 75) creates the item and puts it in its list
-  at its cell unless one is already there. `CHECKITEMEXIST` looks in these
-  lists too (`DELETEITEM`: likely, not followed to the end).
+  at its cell unless one is already there. `CHECKITEMEXIST` and `DELETEITEM`
+  (`0x430f80` ops 58, 59, confirmed) look in the four special lists (in order), then the
+  backpack, then the nine worn slots (weapon, body, shield, helmet, boots, accessories
+  1..4), never the alternate weapon and shield, the belt, the warehouse or the storage
+  tabs. `DELETEITEM` removes the first match in that order, a worn item included, and
+  recomputes the stats.
 - Only list 3 reacts to the use click (the manual: the right button): the
   consumable is used and removed if it changed something. The same handler
   closes the window when the click is outside the four grids.
@@ -2524,6 +2581,15 @@ shipped character `.Caf` files use at most 7 layers).
   There is no separate gold counter; the only dialog is the amount box that
   splits a pile into the hand (see "The gold amount box").
 
+- **Picking up a ground drop (`0x449ef0`, confirmed; `game_pickup`):** the drop is handled by kind, in this order.
+  1. A special item (`common[22] >= 0`): refused when its list already holds one of that category and id (the drop stays); else it goes to its fixed cell (`common[23..24]`), even with the item window open. Clip: the item's own (below).
+  2. Item window open (`0x48ce3c == 1`): the item goes to the hand, gold included, with no merging; refused when the hand is full. Clip: the item's own.
+  3. Gold: the fullest backpack pile below 10000 is topped up (`pile + amount - 10000` is carried on to the next fullest pile); what is left goes in a new pile at the first free backpack spot (clip `0x30`); if nothing fits the drop stays with the reduced amount. Topped up completely: no clip.
+  4. Landmine (4/1): consumed and the carried mines (`+0x328`) go up by one while below the maximum (`+0x2c0`, option 28); at the maximum the drop stays. No clip, and a mine never enters the backpack.
+  5. Consumable whose tail `[0]` is non-zero (every potion and food; the data's value is a level): the first free spot of the belt, row by row. Clip `0x30`.
+  6. Everything else (and a consumable that did not fit the belt): the first free backpack spot, column by column. Clip `0x30`. No room: the drop stays.
+  The item's own clip (`0x466110` with `k = 0`): `0x5d` for an accessory, `0x55` for gold, else `0x30` below weight 60 and `0x2f` from 60 on. OpenSF's earlier fixed `0x37` was a guess.
+
 ### OpenSF Additions / Inferred Choices
 
 - **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports, with "Double Click on Items" on the OpenSF Options page (off by default), double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
@@ -2643,7 +2709,7 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
 
 ### `Status.njp` Interactive Buttons
 - **Change Career (`STATUS` window)**: patterns `60` (male Wizard), `61` (Hunter), `62` (female Witch), `64` (Warrior), all with baked-in `rect=(16, 64, 104, 16)`. Shown when `SF_PS_CLASS_OFFER != SF_PS_CLASS`; click hitbox `(17..112, 64..79)` accepts the offered class and plays SFX `0x40`.
-- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). Left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
+- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). With "Weapon Set Buttons" on (OpenSF's own, off by default; the original has the CapsLock key only), left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
 
 ### `Bar.njp` Mine Button
 - Pattern `9` (`rect=(496, 424, 16, 16)`) lights up the bar's `MINE` button when carried mines > 0; clicking `(496..511, 424..439)` relative to the 640×480 bar origin lays a mine and plays SFX `0x3a`.

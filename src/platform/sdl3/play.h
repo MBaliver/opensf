@@ -178,6 +178,9 @@ typedef struct {
     int strike_in;       /* MS_FX: ticks before it hurts, -1 = never */
     int impact_asset;    /* MS_SHOT: effect played where it lands, -1 = none */
     int trap;            /* a scenario trap's: `attack` against the defense, never misses */
+    int trap_fixed;      /* a trap's attack record word 0x25: `attack` is the damage, no roll against the defense */
+    int trap_hold;       /* its word 0x28 */
+    int32_t trap_chance, trap_time; /* its words 0x29 and 0x2b: the stagger, -1 = table 25 */
     int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
     int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
@@ -313,11 +316,13 @@ typedef struct {
     int f_show, f_mean, f_exst;
 } sobj_t;
 
-/* Floating text a script asks for with MESSAGEBOX; lives one script tick. */
+/* Floating text a script asks for with MESSAGEBOX (value = 0) or MESSAGEBOXVALUE
+ * (value = 1, a number); lives one script tick. */
 typedef struct {
     int32_t x, y;        /* world position of the character it hangs on */
     int ox, oy;          /* pixel offset */
-    char text[96];       /* UTF-8 */
+    int value;           /* 1 = MESSAGEBOXVALUE: no backing box, shadow 1 px up */
+    char text[256];      /* UTF-8, lines ended by '\n' as the script stores them */
     uint32_t rgb;
     int alpha;           /* 0..1000 */
 } label_t;
@@ -682,10 +687,13 @@ typedef struct sf_game {
  * usable scenery object (a chest, a lever) under the cursor is brightened and
  * tagged "Use" when it has no name of its own (the original shows only the
  * pick box). belt_press, on by default: a belt pocket's icon is drawn pressed (1 px down and
- * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). */
+ * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). set_buttons,
+ * off by default: the I / II buttons of the item window swap the weapon set on a left click and lock
+ * the slots on a right click (the original has the CapsLock key only, and nothing but a save
+ * can set a lock). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits, usable_hint, belt_press;
+    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -713,7 +721,7 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT, OR_BELT_PRESS, OR_BACK, OR_ROWS };
+enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT, OR_BELT_PRESS, OR_SET_BUTTONS, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */
@@ -842,6 +850,7 @@ int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at)
 int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st);
 void inv_remove(sf_inv *inv, int idx);
 int equip_slot_of(const sf_inv *inv, const sf_item *it);
+int slot_locked(const sf_inv *inv, int slot);
 int inv_equip(sf_inv *inv, int i);
 int inv_unequip(sf_inv *inv, int slot);
 void state_plain(const sf_item *it, sf_econ_state *st);
@@ -864,7 +873,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
 void dlg_finish(sf_game *g, int32_t choice);
 void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
-int game_pickup(sf_game *g, drop_t *d);
+int game_pickup(sf_game *g, drop_t *d, sf_audio *au);
 int game_check_npc(sf_game *g, int npc_idx);
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
 int game_check_obj(sf_game *g, int obj_idx);
@@ -949,6 +958,8 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
 extern const sf_upd *g_font;
 int text_px_width(const char *txt);
 void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
+/* The same drawn at `alpha` per mille over what is there. */
+void draw_text_alpha(sf_surface *s, int x, int y, const char *txt, uint32_t col, int alpha);
 int ci_eq(const char *a, const char *b);
 int ci_starts_with(const char *s, const char *prefix);
 void fill_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col);

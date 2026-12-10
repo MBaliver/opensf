@@ -30,7 +30,7 @@ Impact: mana potions do nothing, every percentage potion and any potion with
 a companion part is wrong, and a potion used at full health is wasted. This
 is the most visible difference in the range.
 
-## 2. Picking items up (0x449ef0) - MEDIUM-HIGH, checked
+## 2. Picking items up (0x449ef0) - MEDIUM-HIGH, checked - DONE (`game_pickup`; `--crop-ops v/x/h`; docs/formats.md "Picking up a ground drop")
 
 Original: the drop is taken by kind. Gold merges into the backpack's piles
 (up to 10000 each). A landmine (4/1) is consumed and raises the carried
@@ -51,7 +51,7 @@ silently consumed, the item window being open is not considered.
 Impact: potions never reach the belt on pickup; mines fill the backpack; wrong
 sound.
 
-## 3. HEALLIFE and a knocked-out companion (0x430f80 op 7) - MEDIUM, checked
+## 3. HEALLIFE and a knocked-out companion (0x430f80 op 7) - MEDIUM, checked - DONE (the original's only revival is the respawn countdown, 900 / 600 ticks, `+0x15c`; `--crop-ops l0/l1/l2`)
 
 Original: sets the player's HP to max, and sets the companion's HP to max
 only when it is above 0. A knocked-out companion is not revived by it.
@@ -61,7 +61,7 @@ Impact: a healer in a town revives a companion the original would leave
 down. Either this is wrong or the original has another revival path in
 0x45xxxx; check against the companion's KO code before changing.
 
-## 4. MESSAGEBOX / MESSAGEBOXVALUE (0x430f80 ops 26, 27) - MEDIUM, checked
+## 4. MESSAGEBOX / MESSAGEBOXVALUE (0x430f80 ops 26, 27) - MEDIUM, checked - DONE (`game_label`, `draw` of `labels` in play_ui.c; `--crop-cmd MESSAGEBOX...`). Correction found on re-reading: MESSAGEBOXVALUE is centred (x minus `6 * digits / 2`), not left aligned; the shadow is (+1, +1) of the coloured text
 
 Original (MESSAGEBOX): the text is used as stored (no SETMSGDEFINE format),
 each line 6 px per single-byte character (12 per double-byte), 12 px high;
@@ -69,7 +69,7 @@ the label is anchored with its bottom at the character's screen position +
 (x, y) and grows upward by lines; centred on the widest line; a black box
 with 3 px padding at opacity `opacity * 500 / 1000` is drawn behind;
 the text is drawn black at (+1, +1) and in colour at (0, 0), both with the
-opacity. MESSAGEBOXVALUE: the number only, left aligned at (x, y - 12),
+opacity. MESSAGEBOXVALUE: the number only, centred at (x, y - 12) [the entry said left aligned: wrong],
 black shadow at (x + 1, y - 11), always opacity 1000. Both only for the local
 scenario; for a character index below 4 the position is that player's.
 OpenSF: `src/platform/sdl3/play_game.c:1059` (`game_label`) and
@@ -79,7 +79,7 @@ colours instead of using opacity.
 Impact: floating labels sit lower, have no box and may show `%d` values that
 the original shows literally. Visible wherever a script prints a label.
 
-## 5. CREATEITEM of gold (0x430f80 op 10) - LOW-MEDIUM, checked
+## 5. CREATEITEM of gold (0x430f80 op 10) - LOW-MEDIUM, checked - DONE (`game_command`; `--crop-cmd CREATEITEM,4,0,x,y,lo,hi` lists the piles). Detail added: the angle step is the double 0.3141592, not pi / 10
 
 Original: amount `lo + rand() % (hi - lo + 1)` is split into piles of
 at most 10000; pile k is placed at angle `k * pi / 10` and radius 200 from
@@ -89,7 +89,7 @@ LCG instead of the C `rand`).
 Impact: only with amounts above 10000 (the original shows several piles,
 OpenSF one oversized pile, which also breaks the 10000 per pile rule).
 
-## 6. CHECKITEMEXIST and DELETEITEM sets (ops 58, 59) - LOW, checked
+## 6. CHECKITEMEXIST and DELETEITEM sets (ops 58, 59) - LOW, checked - DONE (`game_script_find_item`; `--crop-ops c/f`)
 
 Original: both look at the four special lists, the backpack and the nine
 worn slots (not the alternate weapon and shield, not the belt, warehouse or
@@ -100,13 +100,13 @@ including the alternate set and at every bag entry of lists below
 first bag entry only, never a worn item.
 Impact: quest items in the belt or alternate slots count in OpenSF only.
 
-## 7. GETPARTNERLIFE when the companion is down (op 63) - LOW, checked
+## 7. GETPARTNERLIFE when the companion is down (op 63) - LOW, checked - DONE (`SF_SCR_NO_VALUE`; `--crop-ops n63`)
 
 Original: reports `(-1, -1)` when the companion's HP is below 1.
 OpenSF: `play_game.c:840` returns 0 for an inactive companion and the HP
 (possibly 0) otherwise. Scripts that test `= -1` behave differently.
 
-## 8. Loading recomputes the base stats (0x44cac0) - LOW, checked
+## 8. Loading recomputes the base stats (0x44cac0) - LOW, checked - DONE (`sf_pstat_rebuild_base`; `--crop-ops i0`; confirmed on the real save: all twelve match; the list's stat 18 detail is right)
 
 Original: after reading a save, twelve base stats (attack speed, walking
 speed, HP max, MP max, strength, attack, defense, hit, evasion, magic
@@ -126,7 +126,7 @@ regeneration, if any, lives in 0x451eb0 or 0x4506b0 (called by the player tick
 at 0x443490 with HP above 0, in the next range). Check there before keeping
 the fixed 1.5 s rule.
 
-## 10. Unverified: equip restrictions in the item window - open
+## 10. Equip restrictions in the item window - DONE (`slot_locked`; `--crop-ops L`). Finding: nothing in the executable writes the flags except the load; they are the saved weapon / shield set locks (c0, c4 weapon I, II; c8, cc shield I, II; 0x48d7bc the set in use). They block placing into and taking out of the set's weapon / shield slot. OpenSF's I / II button clicks, which set them, are now behind a switch, off by default
 
 0x446320 refuses placing a weapon or a shield when a flag in the tables
 0x48d7c0 / 0x48d7c8 (indexed by 0x48d7bc, cleared on load by 0x44cac0) is set.
@@ -134,7 +134,7 @@ OpenSF decides the shield with `player_two_handed` only
 (`play_ui.c:1198`). The tables' writer is outside this range; if they encode
 "the other hand is busy" or the alternate set, behaviour can differ.
 
-## 11. Open: script commands with decoded shape only
+## 11. Script commands with decoded shape only - DONE for the operand mapping (formats.md "Scenario effects and traps"; `--crop-ops T<attack>`). Correction found on re-reading: op 4 of CREATEOPTIONANGLE is not a count and op 8 alone is negative-to-8; the attack record fields are fully mapped (power 5, fixed-damage flag 9, stagger 10..12, spark 13). Left open: the consumers of CREATEEFFECT's height and rectangle, and the companion's side of fixed damage
 
 CREATEOPTIONANGLE (op 30, 14 operands) and CREATEEFFECT (op 36) build an
 attack or effect record through 0x42fdc0 with operand to field mappings that

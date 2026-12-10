@@ -220,7 +220,16 @@ int sf_pstat_level_up(sf_pstat *p, const sf_tbd *tbd, sf_pstat_levelup *out);
 int sf_pstat_accept_class(sf_pstat *p);
 /* Growth table number for a class and sex, or -1 for an unknown class. */
 int sf_pstat_growth_table(int cls, int sex);
-int sf_pstat_class_at(const sf_pstat *p, int level_index);
+int sf_pstat_class_at(const sf_pstat *p, int level_index);/* What the engine does after reading a save (0x44cac0): twelve base statistics
+ * (attack speed, walking speed, HP max, MP max, strength, attack, defense, hit,
+ * evasion, magic attack, defense and hit) are rebuilt from the level-1 table of
+ * the sex plus, for every level gained, the growth column of the class held
+ * then; the saved values are dropped. Row 12 of a growth table feeds evasion
+ * (stat 14) here, not magic evasion: the engine's loader adds rows 10 and 12 to
+ * stat 14 and never touches stat 18 (its level-up uses row 12 for stat 18).
+ * `stats` is the base block of a save. Returns 0, or -1 (nothing changed) when
+ * a table, the sex or a class in the history is missing or unknown. */
+int sf_pstat_rebuild_base(int32_t stats[SF_PSTAT_NSTATS], const sf_tbd *tbd);
 
 /* --- spells and companions ---------------------------------------------- */
 

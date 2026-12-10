@@ -18,8 +18,7 @@ void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st) {
 
 int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
     sf_econ_kind k = item_kind(it);
-    int32_t v = sf_econ_buy_price(&k, st, w);
-    return v > 0 ? v : 1;
+    return sf_econ_buy_price(&k, st, w); /* 0x4661c0 with k = 0, no floor: the engine just compares it with the gold */
 }
 
 int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
@@ -246,7 +245,7 @@ int equip_slot_of(const sf_inv *inv, const sf_item *it) {
 int inv_equip(sf_inv *inv, int i) {
     const sf_item *it = inv->bag[i];
     int slot = equip_slot_of(inv, it);
-    if (slot < 0 || !inv->bag_st[i].identified || it->req_level > inv->level) return 0;
+    if (slot < 0 || slot_locked(inv, slot) || !inv->bag_st[i].identified || it->req_level > inv->level) return 0;
     sf_econ_state st = inv->bag_st[i], old_st = inv->eq_st[slot];
     sf_cell at = inv->bag_at[i];
     const sf_item *old = inv->eq[slot];
@@ -261,7 +260,7 @@ int inv_equip(sf_inv *inv, int i) {
 }
 
 int inv_unequip(sf_inv *inv, int slot) {
-    if (!inv->eq[slot] || !inv_add(inv, inv->eq[slot], &inv->eq_st[slot])) return 0;
+    if (!inv->eq[slot] || slot_locked(inv, slot) || !inv_add(inv, inv->eq[slot], &inv->eq_st[slot])) return 0;
     inv->eq[slot] = NULL;
     return 1;
 }
@@ -829,6 +828,38 @@ static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
 static void game_mine_tails_tick(sf_game *g);
 static sobj_t *game_sobj(sf_game *g, int32_t ch);
+/* Where CHECKITEMEXIST and DELETEITEM look (0x430f80 ops 58, 59), in the engine's
+ * order: the four special lists, the backpack, then the nine worn slots (weapon,
+ * body, shield, helmet, boots, accessories 1..4). Not the alternate weapon and
+ * shield, the belt, the warehouse or the storage tabs. Returns 1 and the bag
+ * entry (or -1 and the worn slot) of the first match. */
+static int game_script_find_item(const sf_game *g, int32_t cat, int32_t id, int *bag, int *slot) {
+    const sf_inv *inv = g->inv;
+    *bag = *slot = -1;
+    for (int l = SPEC_LIST0; l < SPEC_LIST0 + NSPEC; l++)
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == l && (int32_t)inv->bag[i]->cat == cat && inv->bag[i]->id == id) {
+                *bag = i;
+                return 1;
+            }
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && (int32_t)inv->bag[i]->cat == cat && inv->bag[i]->id == id) {
+            *bag = i;
+            return 1;
+        }
+    static const int order[9] = { SF_EQUIP_WEAPON, SF_EQUIP_BODY, SF_EQUIP_SHIELD, SF_EQUIP_HEAD,
+                                  SF_EQUIP_FEET, SF_EQUIP_ACCESSORY, SF_EQUIP_ACCESSORY + 1,
+                                  SF_EQUIP_ACCESSORY + 2, SF_EQUIP_ACCESSORY + 3 };
+    for (int k = 0; k < 9; k++) {
+        const sf_item *it = inv->eq[order[k]];
+        if (it && (int32_t)it->cat == cat && it->id == id) {
+            *slot = order[k];
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
     int32_t x = 0, y = 0;
@@ -838,17 +869,14 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_GOLD:         return g->gold;
     case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
     case SF_SCR_Q_CARD_RESULT: return g->card_result;
-    case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
+    case SF_SCR_Q_PARTNER_LIFE:
+        if (!g->partner.present) return SF_SCR_NO_VALUE;
+        if (!g->partner.active || g->partner.hp < 1) return -1;
+        return a ? g->partner.st.hp_max : g->partner.hp;
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
-        const sf_inv *inv = g->inv;
-        for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
-            if (inv->eq[i] && (int32_t)inv->eq[i]->cat == a && inv->eq[i]->id == b) return 1;
-        for (int i = 0; i < inv->bag_count; i++)
-            if (inv->bag_at[i].list < STORE_LIST0 && (int32_t)inv->bag[i]->cat == a &&
-                inv->bag[i]->id == b)
-                return 1;
-        return 0;
+        int bag, slot;
+        return game_script_find_item(g, a, b, &bag, &slot);
     }
     case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
     case SF_SCR_Q_CHAR_Y: game_char_pos(g, a, &x, &y); return y;
@@ -1008,13 +1036,17 @@ void game_talk(void *user, const sf_scr_talk *t) {
     g->talk_serial++;
 }
 
+/* The engine's C runtime generator, seeded on first use. */
+static void game_loot_seed(sf_game *g) {
+    if (g->loot_seeded) return;
+    *g->rng = *g->rng * 1664525u + 1013904223u;
+    sf_loot_seed(&g->loot_rng, *g->rng);
+    g->loot_seeded = 1;
+}
+
 static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
     if (!g->items->has_ibn || !g->items->has_tbd) return 0;
-    if (!g->loot_seeded) {
-        *g->rng = *g->rng * 1664525u + 1013904223u;
-        sf_loot_seed(&g->loot_rng, *g->rng);
-        g->loot_seeded = 1;
-    }
+    game_loot_seed(g);
     memset(ctx, 0, sizeof *ctx);
     ctx->tbd = &g->items->tbd;
     ctx->ibn = &g->items->ibn;
@@ -1058,9 +1090,9 @@ static sobj_t *game_sobj(sf_game *g, int32_t ch) {
     return NULL;
 }
 
-/* MESSAGEBOX / MESSAGEBOXVALUE: text floating over a character for this tick. */
+/* MESSAGEBOX / MESSAGEBOXVALUE: text hanging on a character for this tick. */
 static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const char *text,
-                       int32_t r, int32_t gr, int32_t b, int32_t alpha) {
+                       int32_t r, int32_t gr, int32_t b, int32_t alpha, int value) {
     sf_world *w = g->w;
     int32_t x, y;
     if (w->nlabels >= MAX_LABELS || alpha <= 0 || !game_char_pos(g, ch, &x, &y)) return;
@@ -1068,6 +1100,7 @@ static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const cha
     l->x = x; l->y = y;
     l->ox = ox < -4000 ? -4000 : ox > 4000 ? 4000 : ox;
     l->oy = oy < -4000 ? -4000 : oy > 4000 ? 4000 : oy;
+    l->value = value;
     snprintf(l->text, sizeof l->text, "%.*s", (int)sizeof l->text - 1, text);
     l->rgb = ((uint32_t)(r & 255) << 16) | ((uint32_t)(gr & 255) << 8) | (uint32_t)(b & 255);
     l->alpha = alpha > 1000 ? 1000 : alpha;
@@ -1287,20 +1320,20 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs < 8) break;
         const char *raw = sf_scs_string(&g->w->scs, args[3]);
         if (!raw) break;
-        char key[64], fmt[512], txt[512];
+        /* the text as stored: no SETMSGDEFINE substitution (0x430f80 op 27) */
+        char key[64], txt[512];
         snprintf(key, sizeof key, "dlg.%s.%d", g->w->scenario_id, (int)args[3]);
         const char *tr = sf_tr(g->i18n, key, raw);
-        sf_scr_format(&g->vm, tr, fmt, sizeof fmt);
-        if (tr == raw) scs_text_to_ascii(txt, sizeof txt, fmt);
-        else snprintf(txt, sizeof txt, "%s", fmt);
-        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], args[7]);
+        if (tr == raw) scs_text_to_ascii(txt, sizeof txt, raw);
+        else snprintf(txt, sizeof txt, "%s", tr);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], args[7], 0);
         break;
     }
     case SF_SCS_OP_MESSAGEBOXVALUE: { /* character, x, y, number, r, g, b */
         if (nargs < 7) break;
         char txt[16];
         snprintf(txt, sizeof txt, "%d", (int)args[3]);
-        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], 1000);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], 1000, 1);
         break;
     }
     case SF_SCS_OP_REPAIR:
@@ -1361,15 +1394,9 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             }
         }
         break;
-    case SF_SCS_OP_HEALLIFE: /* the healer also brings a knocked-out companion back */
+    case SF_SCS_OP_HEALLIFE: /* the player's HP to max; the companion's only if it is up (0x430f80, op 7) */
         g->heal_pending = 1;
-        if (g->ps.stats[SF_PS_COMPANION_DOWN] || (g->partner.active && g->partner.hp < g->partner.st.hp_max)) {
-            int was = g->partner.active;
-            g->ps.stats[SF_PS_COMPANION_DOWN] = 0;
-            partner_setup(g);
-            g->partner.hp = g->partner.st.hp_max;
-            if (!was && g->partner.active) partner_place(g, g->px, g->py);
-        }
+        if (g->partner.active && g->partner.hp > 0) g->partner.hp = g->partner.st.hp_max;
         break;
     case SF_SCS_OP_ABSOLUTEOBJECTFLAG: { /* character, show, mean, exst: a local override */
         sobj_t *so = nargs >= 4 ? game_sobj(g, args[0]) : NULL;
@@ -1408,16 +1435,30 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             g->warp_spawn = args[1];
         }
         break;
-    case SF_SCS_OP_CREATEITEM: { /* category, id, x, y, then the gold range */
+    case SF_SCS_OP_CREATEITEM: { /* category, id, x, y, then the gold range (0x430f80 op 10) */
         if (nargs < 6 || !g->items->has_ibn) break;
         if (args[0] < SF_ITEM_WEAPON || args[0] > SF_ITEM_MISC) break;
         const sf_item *it = sf_ibn_find(&g->items->ibn, (sf_item_cat)args[0], args[1]);
-        int slot = world_spawn_drop(g->w, g->items, it, args[2], args[3]);
-        if (slot >= 0 && args[0] == SF_ITEM_MISC && args[1] == 0) {
+        if (args[0] == SF_ITEM_MISC && args[1] == 0) {
+            /* gold: lo + rand() % (hi - lo + 1), in piles of at most 10000; pile k
+             * lies at angle k * 0.3141592 and radius 200 from the point (the first
+             * one too), y upward on screen */
+            game_loot_seed(g);
             int32_t lo = args[4], hi = args[5];
-            *g->rng = *g->rng * 1664525u + 1013904223u;
-            g->w->drops[slot].amount =
-                hi > lo ? lo + (int32_t)((*g->rng >> 8) % (uint32_t)(hi - lo + 1)) : lo;
+            int32_t span = hi - lo + 1;
+            int32_t amount = lo + (span > 0 ? (int32_t)(sf_loot_rand(&g->loot_rng) % span) : 0);
+            double angle = 0.0;
+            for (int piles = (amount + 9999) / 10000; piles > 0; piles--) {
+                int32_t x = args[2] + (int32_t)(cos(angle) * SF_LOOT_DROP_RING_RADIUS);
+                int32_t y = args[3] - (int32_t)(sin(angle) * SF_LOOT_DROP_RING_RADIUS);
+                int slot = world_spawn_drop(g->w, g->items, it, x, y);
+                if (slot < 0) continue;
+                g->w->drops[slot].amount = amount < 10001 ? amount : 10000;
+                amount -= 10000;
+                angle += 0.3141592;
+            }
+        } else {
+            world_spawn_drop(g->w, g->items, it, args[2], args[3]);
         }
         break;
     }
@@ -1439,14 +1480,14 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     case SF_SCS_OP_SETUNLOCKSW: /* shown until the next script tick */
         if (nargs >= 1) g->unlock_sw = args[0];
         break;
-    case SF_SCS_OP_DELETEITEM:
-        for (int i = 0; nargs >= 2 && i < g->inv->bag_count; i++)
-            if (g->inv->bag_at[i].list < STORE_LIST0 && (int32_t)g->inv->bag[i]->cat == args[0] &&
-                g->inv->bag[i]->id == args[1]) {
-                inv_remove(g->inv, i);
-                break;
-            }
+    case SF_SCS_OP_DELETEITEM: { /* the first match of game_script_find_item goes (0x430f80 op 59) */
+        int bag, slot;
+        if (nargs < 2 || !game_script_find_item(g, args[0], args[1], &bag, &slot)) break;
+        if (bag >= 0) inv_remove(g->inv, bag);
+        else g->inv->eq[slot] = NULL;
+        game_player_stats(g, NULL);
         break;
+    }
     case SF_SCS_OP_SETTINGRAIN: /* r, g, b, drops */
         if (nargs < 4) break;
         for (int i = 0; i < 3; i++)
@@ -1531,15 +1572,108 @@ void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item) {
     else dlg_finish(g, -1);
 }
 
-/* Gold goes to the purse, everything else to the bag. Returns 1 if taken. */
-int game_pickup(sf_game *g, drop_t *d) {
-    if (!d->active || !d->item) return 0;
-    if (d->item->cat == SF_ITEM_MISC && d->item->id == 0) {
-        if (!inv_add_gold(g->inv, &g->gold, d->amount)) return 0;
-    } else if (!inv_add(g->inv, d->item, &d->st)) {
-        return 0;
+/* The clip an item's pickup plays (0x466110 with k = 0): gold 0x55, an accessory 0x5d,
+ * else 0x30 for a light item and 0x2f from weight 60 on. */
+static int item_pickup_clip(const sf_item *it) {
+    if (it->cat == SF_ITEM_ACCESSORY) return 0x5d;
+    if (it->cat == SF_ITEM_MISC && it->id == 0) return 0x55;
+    return it->weight < 60 ? 0x30 : 0x2f;
+}
+
+/* Puts as much of a gold drop as fits into the backpack's piles the way 0x449ef0
+ * does: the fullest pile below 10000 is topped up first, one pile at a time; what
+ * is left goes in a new pile at the first free spot. Returns the amount left. */
+static int32_t pickup_gold(sf_game *g, const sf_item *git, int32_t amount, int *new_pile) {
+    sf_inv *inv = g->inv;
+    while (amount > 0) {
+        int best = -1;
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == 0 && inv->bag[i]->cat == SF_ITEM_MISC && inv->bag[i]->id == 0 &&
+                inv->bag_st[i].amount != SF_ECON_GOLD_PILE &&
+                (best < 0 || inv->bag_st[i].amount > inv->bag_st[best].amount))
+                best = i;
+        if (best < 0) break;
+        if (amount < SF_ECON_GOLD_PILE - inv->bag_st[best].amount) {
+            inv->bag_st[best].amount += amount;
+            amount = 0;
+            break;
+        }
+        amount = inv->bag_st[best].amount - SF_ECON_GOLD_PILE + amount;
+        inv->bag_st[best].amount = SF_ECON_GOLD_PILE;
     }
+    int gx, gy;
+    if (amount > 0 && pack_find(inv, item_w(git), item_h(git), 0, &gx, &gy)) {
+        sf_econ_state st;
+        memset(&st, 0, sizeof st);
+        st.identified = 1;
+        st.amount = amount;
+        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy });
+        *new_pile = 1;
+        amount = 0;
+    }
+    inv->gold = g->gold = inv_gold_total(inv);
+    return amount;
+}
+
+/* The player takes a drop (0x449ef0), by kind:
+ *  - a special item goes to its fixed cell, a second of a kind is refused;
+ *  - with the item window open it goes to the hand (refused if the hand is full);
+ *  - gold tops up the backpack's piles, what is left a new pile;
+ *  - a mine raises the carried count while it is below the maximum;
+ *  - a consumable made for the belt goes to the belt first;
+ *  - the rest goes to the first free backpack spot.
+ * Returns 1 if the drop is gone. The clip: 0x30 for a belt or backpack spot, the
+ * item's own for the hand and special lists, none for gold topped up or a mine. */
+int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
+    if (!d->active || !d->item) return 0;
+    sf_inv *inv = g->inv;
+    const sf_item *it = d->item;
+    int clip = -1, gone = 0;
+    int is_gold = it->cat == SF_ITEM_MISC && it->id == 0;
+    sf_econ_state st = d->st;
+    if (is_gold) st.amount = d->amount;
+    if (it->key_slot >= 0 && it->key_slot < NSPEC) {
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == SPEC_LIST0 + it->key_slot && inv->bag[i]->cat == it->cat &&
+                inv->bag[i]->id == it->id)
+                return 0;
+        inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y });
+        clip = item_pickup_clip(it);
+        gone = 1;
+    } else if (inv->open) {
+        if (inv->held) return 0;
+        inv->held = it;
+        inv->held_st = st;
+        inv->held_shop = NULL;
+        clip = item_pickup_clip(it);
+        gone = 1;
+    } else {
+        int gx, gy;
+        if (is_gold) {
+            int piles = 0;
+            d->amount = pickup_gold(g, it, d->amount, &piles);
+            if (d->amount > 0) return 0; /* what did not fit stays, lighter */
+            clip = piles ? 0x30 : -1;
+            gone = 1;
+        } else if (it->cat == SF_ITEM_MISC && it->id == 1) {
+            if (g->ps.mines >= g->eff[SF_PS_MINE_MAX]) return 0;
+            g->ps.mines++;
+            gone = 1;
+        } else {
+            if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 &&
+                grid_find(inv, 1, item_w(it), item_h(it), &gx, &gy) && inv_put(inv, it, &st, (sf_cell){ 1, gx, gy })) {
+                clip = 0x30;
+                gone = 1;
+            } else if (pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy) &&
+                       inv_put(inv, it, &st, (sf_cell){ 0, gx, gy })) {
+                clip = 0x30;
+                gone = 1;
+            }
+        }
+    }
+    if (!gone) return 0;
     d->active = 0;
+    if (clip >= 0 && au) audio_play_sfx(au, clip, 0.7f);
     return 1;
 }
 
@@ -2692,6 +2826,7 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : SF_MARK_NONE;
     int dmg = game_shot_roll(g, b);
     g->hit_mark = SF_MARK_NONE;
+    if (b->trap && dmg > 0) game_hit_fx(g, b, 1, g->px, g->py); /* the record's word 0x22 */
     return dmg;
 }
 
@@ -2703,8 +2838,14 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         int32_t ps[4];
         game_player_stats(g, ps);
         if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) return 0;
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0),
-                                  0, NULL, NULL, 0);
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        a.chance = b->trap_chance;
+        a.time = b->trap_time;
+        a.hold = b->trap_hold;
+        int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
+                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+        return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -3215,15 +3356,30 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
     }
 }
 
-/* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is
- * a jet standing on its spot, hurting a 360-long strip toward `dir` (1, 3,
- * 5, 7) for as long as its chart plays; the other kinds fly from `offset`
- * along `angle` (degrees, counter-clockwise from east, y down) at `speed`. */
+/* CREATEOPTIONANGLE (0x430f80 op 30), operand by operand as the engine reads them:
+ *   0, 1  x, y            2  the OPTION object (0: a random trap shot, its hit effect
+ *                            21007 + rand % 3, else 21000 + rand % 4)
+ *   3     angle, degrees (times 0.01745328888888889), counter-clockwise from east, y down
+ *   4, 6  handed to the object (6 is its speed, 350 for every shooter)
+ *   5     the attack's power (record word 4)
+ *   7     the start point's distance from (x, y) along the angle, truncated
+ *   8     facing, below 0 = 8 (a jet's strip direction 1, 3, 5, 7)
+ *   9     non-zero: the power is the damage as it stands (word 0x25)
+ *   10, 11, 12  the stagger: chance (word 0x29), time (0x2b), hold (0x28); -1 = table 25
+ *   13    word 0x48, "20 % extra spark" (not modelled)
+ * The record's hit rate is 9999 and its attacker class an enemy's. Kind 2 is a jet
+ * standing on its spot, hurting a 360-long strip toward `dir` for as long as its
+ * chart plays; the other kinds fly from the start point at `speed`. */
 static void game_trap(sf_game *g, const int32_t *a, int n) {
     if (n < 9) return;
     int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
     int asset = get_opt_asset(g->w, g->gamedir, kind);
     if (asset < 0) return;
+    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    int32_t spark = kind == 0 ? 21007 + (int32_t)(r % 3) : 21000 + (int32_t)(r % 4);
+    int fixed = n >= 10 && a[9] != 0;
+    int32_t chance = n >= 11 ? a[10] : -1, time = n >= 12 ? a[11] : -1;
+    int hold = n >= 13 && a[12] != 0;
     if (kind == 2) {
         static const int32_t strip[8][4] = {
             { 0 }, { 0, -60, 360, 60 }, { 0 }, { -60, -360, 60, 0 },
@@ -3236,14 +3392,19 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
         f->trap = 1;
         f->attack = attack;
+        f->trap_fixed = fixed;
+        f->trap_chance = chance;
+        f->trap_time = time;
+        f->trap_hold = hold;
+        f->hit_fx = spark;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);
         f->strike_in = 5;   /* guess: the engine's 5 and 30 */
         f->strike_for = 25;
         return;
     }
-    double rad = a[3] * 3.14159265358979 / 180.0, c = cos(rad), s = -sin(rad);
-    int32_t sx = x + (int32_t)lround(c * off), sy = y + (int32_t)lround(s * off);
+    double rad = a[3] * 0.01745328888888889, c = cos(rad), s = -sin(rad);
+    int32_t sx = x + (int32_t)(c * off), sy = y + (int32_t)(s * off); /* truncated, as the engine's */
     missile_t *b = world_new_missile(g->w);
     if (!b) return;
     if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
@@ -3252,6 +3413,11 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         return;
     b->kind = MS_SHOT;
     b->trap = 1;
+    b->trap_fixed = fixed;
+    b->trap_chance = chance;
+    b->trap_time = time;
+    b->trap_hold = hold;
+    b->hit_fx = spark;
     b->shooter = -1;
     b->asset = asset;
     b->spell = -1;
@@ -3760,8 +3926,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     }
     if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
         drop_t *d = &g->w->drops[out.pickup_drop];
-        if (d->active && game_pickup(g, d) && au)
-            audio_play_sfx(au, 0x37, 0.7f);
+        if (d->active) game_pickup(g, d, au);
     }
     if (out.melee_hit) {
         int hit_idx = partner_blow_target(g);
