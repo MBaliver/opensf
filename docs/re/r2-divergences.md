@@ -167,6 +167,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 11. Gold drop position and loot position (0x45a030, 0x45a000)
 
+**DONE** (`game_enemy_killed`: position `(x + box right, y + box bottom + 100)`; the bonus was a literal 0 in OpenSF and is now the worn items' option 26, as `0x44f8b0` sums it; the formula itself was right). Test `--test-loot`.
+
 * Original: gold appears at `(x + box_right, y + box_bottom + 100)` of the
   enemy; the table loot at the corpse position (`0x417550`); gold amount
   `(rand % (max - min + 1) + min) * (100 + gold bonus) / 100`, min 1, and
@@ -176,6 +178,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * Impact: low (placement of the coin).
 
 ## 12. Enemy ice/stone mark side effects and extra effects (0x459690)
+
+**PARTLY DONE**: the 20 % extra spark (`game_extra_spark`, word 0x48 per attack kind, test `--test-loot`) is in. **The 5x blood burst 20013 + sound 0x3d is not**: only attacks with word `0x27` != 0 trigger it, and the only builders that set it do so from `0x44f990`, the option 24/25 absorption roll of the player's weapon blows (`0x435e60`, `0x437fe0`, `0x438a90`, `0x439140`); no enemy, companion, mine or spell sets it. Absorption is not implemented in OpenSF (player/items round), so there is nothing to trigger it; when it is, call a blood burst from the hit (effect 20013 = `OPTION 11000012`, own handler `0x429ec0` case `0x4e2d`).
 
 * Original: on a staggering hit the attack's words add: five blood effects
   20013 around the body (word 0x27), 20 % extra spark 21011/21012 (word 0x48),

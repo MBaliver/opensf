@@ -2196,6 +2196,14 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 
 static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y);
 
+/* Option 26 ("Amount of Gold") summed over the worn items (0x44f8b0). */
+static int game_gold_bonus(const sf_game *g) {
+    int sum = 0;
+    for (int k = 0; k < SF_PSTAT_NEQUIP; k++)
+        if (g->inv->eq[k]) sum += g->inv->eq_st[k].attr[26];
+    return sum;
+}
+
 /* Spoils of a kill: experience by the share of damage dealt, the enemy's
  * drop table and its gold. */
 void game_enemy_killed(sf_game *g, const enemy_t *e) {
@@ -2221,10 +2229,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
     if (e->es.drop_table > 0) game_drop_table(g, e->es.drop_table, e->x, e->y);
-    int gold = sf_combat_gold_drop(&g->crng, &e->es, 0);
+    /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
+     * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
+    int gold = sf_combat_gold_drop(&g->crng, &e->es, game_gold_bonus(g));
     if (gold > 0 && g->items->has_ibn) {
         int slot = world_spawn_drop(g->w, g->items, sf_ibn_find(&g->items->ibn, SF_ITEM_MISC, 0),
-                                    e->x + 60, e->y + 60);
+                                    e->x + e->rect[2], e->y + e->rect[3] + 100);
         if (slot >= 0) g->w->drops[slot].amount = gold;
     }
 }
@@ -2353,6 +2363,15 @@ static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon
     if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
 }
 
+/* A blow whose attack has word 0x48 set (the player's weapon blows and bolts, the companion's blow
+ * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
+ * (0x5213 + rand % 2), on the body (0x459690). */
+void game_extra_spark(sf_game *g, enemy_t *e) {
+    if (!e->has_es || (int)(sf_rng_next(&g->crng) % 100u) >= 20) return;
+    int32_t id = 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u);
+    game_body_fx(g, id, -1, 2 + (int)(e - g->w->enemies), e->x, e->y);
+}
+
 /* The slot of the live enemy whose Scenario.Mct id is `id`, -1 if none (dead, or not placed). */
 int world_enemy_slot(const sf_world *w, int32_t id) {
     if (!w->has_mct) return -1;
@@ -2386,7 +2405,9 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     }
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
-    return game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    if (dmg > 0 && !died) game_extra_spark(g, e);
+    return died;
 }
 
 int game_has_bowgun(const sf_game *g) {
@@ -3006,6 +3027,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                     player_blow_stagger(g, &a);
                     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
                                                   &a, game_elem_vs(g, e, 0));
+                    if (dmg > 0 && !died) game_extra_spark(g, e);
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
                                               g->px, g->py, e->x, e->y, 0);
@@ -3150,7 +3172,8 @@ static int32_t effect_folder(int32_t id) {
         { 21023, 11000090 }, { 21024, 11000200 }, { 21025, 11000100 },
         { 21007, 11000020 }, { 21008, 11000021 }, { 21009, 11000022 }, /* bolt sparks */
         { 22000, 12000000 }, /* a weapon's hit effect (Item.Ibn tail[13]) */
-        { 21010, 11000023 }, /* the player falls */
+        { 21010, 11000023 }, /* the player falls; also the corpse of an enemy */
+        { 21011, 11000024 }, { 21012, 11000025 }, /* the extra spark of a blow (word 0x48) */
         { 21020, 11000060 }, /* revived by the special item */
     };
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
@@ -3393,7 +3416,7 @@ int partner_blow_target(const sf_game *g) {
 /* `blow`: the companion's own melee blow (0x45fff0): a hit plays clip 0x2c at the companion, a
  * miss shows the miss effect on the enemy; the leap and the dash play their own sounds. */
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
-                                 int *kills, sf_audio *au, int blow) {
+                                 int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
     if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
     int dmg = !e->has_es ? pt->st.attack
@@ -3404,6 +3427,7 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
+    if (spark && !died) game_extra_spark(g, e);
     if (blow && au) audio_play_sfx_at(au, 0x2c, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (died && kills) (*kills)++;
 }
@@ -3742,14 +3766,14 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     if (out.melee_hit) {
         int hit_idx = partner_blow_target(g);
         if (hit_idx >= 0)
-            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1);
+            partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1, 1);
     }
     if (out.leap_aoe) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 0);
         }
         /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
          * the player would (0x4604xx: the check of its [CHECK] block). */
@@ -3769,7 +3793,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD) continue;
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.dash_half)) {
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0);
+                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 1);
                 hit_any = 1;
             }
         }
