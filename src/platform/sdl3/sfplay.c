@@ -28,27 +28,28 @@
  *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
  *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
  *     --crop-bowgun     with a crop: wield the item bank's first bowgun
+ *     --crop-keys OUT.png N  headless render of the ESC menu's Key Bindings page N (from 0)
+ *     --crop-keys-cap ACTION with --crop-keys: that action's first cell waiting for an input
+ *     --crop-bind ACTION INPUT  with a crop: bind INPUT (opensf-keys.cfg's syntax) to ACTION
+ *     --crop-keys-file F with a crop: read the bindings from F (opensf-keys.cfg is not read)
+ *     --crop-keys-save F with a crop: write the bindings, after --crop-bind, to F
+ *     --crop-input LIST with a crop: feed these inputs (comma separated, the file's syntax,
+ *                       e.g. "wheel_down,ctrl+wheel_up,key:F9") through the bindings first;
+ *                       the spell bar's actions take effect, every action hit is printed;
+ *                       with --crop-keys-cap: the inputs go to that action's cells instead
  *
- * Controls:
- *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
- *   Click / Space / Enter  Advance a dialogue box or pick a menu item (Up/Down move, Esc backs out)
- *   WASD / Arrows       Direct 8-way movement (or navigate Volume Menu when open)
- *   Right click / Space Attack (faces cursor on right click)
- *   Shift / R           Hold or toggle Run
- *   I / [INV]           Toggle Inventory & Equipment Panel
- *   S / M / X           STATUS, MAGIC (drag a spell onto a slot) and SPECIAL ITEM windows
- *   F1..F8 / F9         Pick the spell of that slot / the plain attack for the right click
- *   1..8                Use the item in that belt pocket
- *   P                   Increased-Power Mode, once enough enemies have fallen
- *   Q / H / ScrollLock  Mission List / Help / the credits
- *   Tab                 Cycle weapon layer (12..18)
- *   V / [VOL]           Toggle Volume Menu (BGM/SFX sliders + Mute)
- *   M / - / =           Mute audio / BGM volume down / BGM volume up
- *   B / N / P           Cycle BGM track / Next scenario / Previous scenario
- *   J / O / Esc         Walkability & path overlay / Map objects / Close window / ESC menu */
+ * Controls: every hotkey is an action of play_keys.c, rebound on the ESC
+ * menu's Key Bindings page and kept in opensf-keys.cfg; the defaults are the
+ * original's keys (I S M X N Q H V P B, 1..8 belt, F1..F8 spells, F9 attack,
+ * CapsLock, Space, TAB/Ctrl/Shift held, PrintScreen, Pause, ScrollLock),
+ * the wheel for the previous/next spell and OpenSF's extras (arrows, F10..F12,
+ * - and =, PageUp/PageDown, Home, J, O). Fixed: left click (move, take, talk,
+ * use the bar), right click (cast or attack), ESC (close a window, the menu)
+ * and the keys inside dialogues and windows. */
 
 #include <SDL3/SDL_main.h>
 #include "play.h"
+#include "play_keys.h"
 
 int SCREEN_W = 640;
 
@@ -73,6 +74,126 @@ static void dir8_world(int dir, double *wx, double *wy) {
     *wy = n > 0 ? dy / n : 0;
 }
 
+/* The event an input would come as; returns the modifier state with it. */
+static SDL_Keymod crop_event(const key_input *pin, SDL_Event *out) {
+    const key_input in = *pin;
+    SDL_Event ev;
+    SDL_zero(ev);
+    SDL_Keymod m = (SDL_Keymod)((in.mods & KM_CTRL ? SDL_KMOD_LCTRL : 0) |
+                                (in.mods & KM_SHIFT ? SDL_KMOD_LSHIFT : 0) |
+                                (in.mods & KM_ALT ? SDL_KMOD_LALT : 0));
+    if (in.kind == KIN_KEY) {
+        ev.type = SDL_EVENT_KEY_DOWN;
+        ev.key.key = in.key;
+        ev.key.mod = m;
+        ev.key.down = true;
+    } else if (in.kind >= KIN_WHEEL_UP && in.kind <= KIN_WHEEL_RIGHT) {
+        ev.type = SDL_EVENT_MOUSE_WHEEL;
+        ev.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+        ev.wheel.integer_y = in.kind == KIN_WHEEL_UP ? 1 : in.kind == KIN_WHEEL_DOWN ? -1 : 0;
+        ev.wheel.integer_x = in.kind == KIN_WHEEL_RIGHT ? 1 : in.kind == KIN_WHEEL_LEFT ? -1 : 0;
+        ev.wheel.y = (float)ev.wheel.integer_y;
+        ev.wheel.x = (float)ev.wheel.integer_x;
+    } else {
+        ev.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        ev.button.button = in.kind == KIN_MOUSE_MIDDLE ? SDL_BUTTON_MIDDLE
+                         : in.kind == KIN_MOUSE_X1 ? SDL_BUTTON_X1 : SDL_BUTTON_X2;
+        ev.button.down = true;
+    }
+    *out = ev;
+    return m;
+}
+
+/* --crop-input with --crop-keys-cap: the inputs as the page waiting for one
+ * gets them, the modifiers pressed first and let go after, each into the
+ * action's next cell. */
+static void crop_feed_page(const char *list) {
+    static const SDL_Keycode MODK[3] = { SDLK_LCTRL, SDLK_LSHIFT, SDLK_LALT };
+    static const SDL_Keymod MODM[3] = { SDL_KMOD_LCTRL, SDL_KMOD_LSHIFT, SDL_KMOD_LALT };
+    char buf[1024];
+    int a = g_kui.cap_a, slot = 0;
+    snprintf(buf, sizeof buf, "%s", list);
+    for (char *tok = strtok(buf, ","); tok && a >= 0; tok = strtok(NULL, ",")) {
+        key_input in;
+        if (!keys_parse(tok, &in)) {
+            fprintf(stderr, "input %s: not an input\n", tok);
+            continue;
+        }
+        g_kui.cap_a = a;
+        g_kui.cap_slot = slot;
+        g_kui.cap_mod = 0;
+        SDL_Event ev, mev;
+        SDL_Keymod m = crop_event(&in, &ev), held = SDL_KMOD_NONE;
+        for (int i = 0; i < 3; i++) /* the modifiers go down first */
+            if (in.mods & (1 << i)) {
+                SDL_zero(mev);
+                mev.type = SDL_EVENT_KEY_DOWN;
+                mev.key.key = MODK[i];
+                mev.key.mod = held = (SDL_Keymod)(held | MODM[i]);
+                SDL_SetModState(held);
+                keys_page_event(&mev, NULL, -1, -1);
+            }
+        SDL_SetModState(m);
+        keys_page_event(&ev, NULL, -1, -1);
+        if (ev.type == SDL_EVENT_KEY_DOWN) { /* and up again: a lone modifier binds here */
+            ev.type = SDL_EVENT_KEY_UP;
+            ev.key.down = false;
+            keys_page_event(&ev, NULL, -1, -1);
+        }
+        for (int i = 2; i >= 0; i--)
+            if (in.mods & (1 << i)) {
+                SDL_zero(mev);
+                mev.type = SDL_EVENT_KEY_UP;
+                mev.key.key = MODK[i];
+                held = (SDL_Keymod)(held & ~MODM[i]);
+                mev.key.mod = held;
+                SDL_SetModState(held);
+                keys_page_event(&mev, NULL, -1, -1);
+            }
+        SDL_SetModState(SDL_KMOD_NONE);
+        char got[96];
+        keys_format(&g_keys[a][slot], got, sizeof got);
+        fprintf(stderr, "page: %s cell %d <- %s = %s%s\n", keys_action(a)->id, slot, tok, got,
+                g_kui.cap_a < 0 ? "" : " (still waiting)");
+        slot ^= 1;
+    }
+    g_kui.cap_a = -1;
+}
+
+/* --crop-input: each input made into the event it would be and put through
+ * the bindings, as the event loop does; the spell bar's actions take effect.
+ * Returns the selected spell after them. */
+static int crop_feed_inputs(const sf_game *g, const char *list, int sel) {
+    char buf[1024];
+    snprintf(buf, sizeof buf, "%s", list);
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        key_input in;
+        if (!keys_parse(tok, &in)) {
+            fprintf(stderr, "input %s: not an input\n", tok);
+            continue;
+        }
+        SDL_Event ev;
+        SDL_Keymod m = crop_event(&in, &ev);
+        SDL_SetModState(m); /* what the wheel and the buttons read */
+        uint8_t hit[KA_COUNT];
+        int n = keys_event_hits(&ev, hit);
+        SDL_SetModState(SDL_KMOD_NONE);
+        char names[512] = "";
+        for (int a = 0; a < KA_COUNT; a++)
+            if (hit[a]) {
+                size_t l = strlen(names);
+                snprintf(names + l, sizeof names - l, "%s%s", l ? " " : "", keys_action(a)->id);
+            }
+        if (hit[KA_SPELL_NEXT]) sel = keys_spell_cycle(g, sel, 1);
+        else if (hit[KA_SPELL_PREV]) sel = keys_spell_cycle(g, sel, -1);
+        for (int q = 0; q < SF_PSTAT_NQUICK; q++)
+            if (hit[KA_SPELL1 + q] && game_spell_ok(g, g->ps.quick[q])) sel = g->ps.quick[q];
+        if (hit[KA_ATTACK_SLOT]) sel = -1;
+        fprintf(stderr, "input %s -> %s (selected spell %d)\n", tok, n ? names : "nothing", sel);
+    }
+    return sel;
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -84,6 +205,9 @@ int main(int argc, char **argv) {
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
     int crop_compass = 8;
+    int crop_keys = -1;
+    const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
+    const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -179,6 +303,19 @@ int main(int argc, char **argv) {
             crop_shots = argv[++i];
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
+            crop_mode = 1; crop_out = argv[++i]; crop_keys = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-keys-cap") && i + 1 < argc) {
+            crop_keys_cap = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-bind") && i + 2 < argc) {
+            crop_bind_a = argv[++i];
+            crop_bind_in = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-keys-file") && i + 1 < argc) {
+            crop_keys_file = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-keys-save") && i + 1 < argc) {
+            crop_keys_save = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-input") && i + 1 < argc) {
+            crop_input = argv[++i];
         } else if (!strcmp(argv[i], "--crop-bowgun")) {
             crop_bowgun = 1;
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
@@ -953,6 +1090,10 @@ int main(int argc, char **argv) {
         }
     }
     if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    keys_defaults(); /* the original's keys; OpenSF's file, when there, overrides them */
+    if (!crop_mode) keys_load(KEYS_FILE);
+    else if (crop_keys_file && keys_load(crop_keys_file) != 0)
+        fprintf(stderr, "cannot read %s\n", crop_keys_file);
     sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
     const enemy_t *crop_foe = NULL;
@@ -1000,6 +1141,17 @@ int main(int argc, char **argv) {
             }
             if (!inv.held) inv.tip_rest = 10;
         }
+        if (crop_bind_a) { /* a binding of the command line's, e.g. to show a clash */
+            key_input in;
+            int a = -1;
+            for (int k = 0; k < KA_COUNT; k++)
+                if (!strcmp(keys_action(k)->id, crop_bind_a)) a = k;
+            if (a >= 0 && keys_parse(crop_bind_in, &in)) g_keys[a][0] = in;
+            else fprintf(stderr, "--crop-bind: no action %s or input %s\n", crop_bind_a, crop_bind_in);
+        }
+        if (crop_keys_save && keys_store(crop_keys_save) != 0)
+            fprintf(stderr, "cannot write %s\n", crop_keys_save);
+        if (crop_input && !crop_keys_cap) sel_spell = crop_feed_inputs(&game, crop_input, sel_spell);
         game_show(&game, sel_spell, 1);
         if (crop_gate) {
             for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
@@ -1009,7 +1161,7 @@ int main(int argc, char **argv) {
         g_world_shot_want = crop_shots != NULL;
         g_compass.menu = crop_menu;
         int chk = 0, chi = -1;
-        if (!crop_inv && crop_mx >= 0 && crop_my >= 0)
+        if (!crop_inv && !crop_menu && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
@@ -1054,13 +1206,25 @@ int main(int argc, char **argv) {
             if (save_shot_write(shot) != 0) fprintf(stderr, "cannot write the save picture\n");
             if (screenshot_write(crop_shots, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
         }
-        if (g_opt.range_box && g_game_ui && !crop_inv && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
+        if (g_opt.range_box && g_game_ui && !crop_inv && !crop_menu && crop_keys < 0 && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
             crop_my < SCREEN_H - HUD_H)
             draw_target_box(&s, crop_mx, crop_my, chk);
         if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
-            menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, -1, -1, &val);
+            menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, crop_mx, crop_my, &val);
+        }
+        if (crop_keys >= 0) { /* the ESC menu's Key Bindings page */
+            int slot = 0;
+            keys_page_open();
+            g_kui.page = crop_keys;
+            for (int k = 0; crop_keys_cap && k < KA_COUNT; k++)
+                if (!strcmp(keys_action(k)->id, crop_keys_cap)) {
+                    g_kui.cap_a = k;
+                    g_kui.cap_slot = 0;
+                }
+            if (crop_keys_cap && crop_input) crop_feed_page(crop_input); /* then show the result */
+            keys_page_walk(&s, &i18n, crop_mx, crop_my, &slot);
         }
         SDL_Surface *surf = SDL_CreateSurfaceFrom(SCREEN_W, SCREEN_H, SDL_PIXELFORMAT_ARGB8888,
                                                   fb, SCREEN_W * 4);
@@ -1130,8 +1294,27 @@ int main(int argc, char **argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
-            /* PrintScreen, on release as the engine takes it, in any state */
-            if (ev.type == SDL_EVENT_KEY_UP && ev.key.key == SDLK_PRINTSCREEN) want_shot = 1;
+            if (menu_open && g_kui.open) { /* the Key Bindings page takes every input */
+                float wx_m, wy_m, lx, ly;
+                SDL_GetMouseState(&wx_m, &wy_m);
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) { wx_m = ev.button.x; wy_m = ev.button.y; }
+                SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
+                uint8_t shot[KA_COUNT];
+                if (g_kui.cap_a < 0 && ev.type == SDL_EVENT_KEY_UP && keys_event_hits(&ev, shot) &&
+                    shot[KA_SCREENSHOT])
+                    want_shot = 1;
+                if (keys_page_event(&ev, &i18n, (int)lx, (int)ly)) keys_page_close(1);
+                continue;
+            }
+            /* The actions this input is bound to (play_keys.c): keys act on
+             * the press, PrintScreen's on the release as the engine takes it. */
+            uint8_t hit[KA_COUNT];
+            int nhit = keys_event_hits(&ev, hit);
+            if (nhit && hit[KA_SCREENSHOT] &&
+                (ev.type == SDL_EVENT_KEY_UP || ev.type == SDL_EVENT_MOUSE_WHEEL ||
+                 ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
+                want_shot = 1; /* in any state */
+            if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
             if (game.vis_len >= 0) { /* a full-screen picture takes every input */
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat))
@@ -1178,6 +1361,7 @@ int main(int argc, char **argv) {
                 if (row == MR_RESUME) menu_open = 0;
                 if (row == MR_MISSIONS) { menu_open = 0; missions_open(&game); }
                 if (row == MR_HELP) { menu_open = 0; help_open(&game); }
+                if (row == MR_KEYS) keys_page_open();
                 if (row == MR_MAP) {
                     menu_open = 0;
                     game.map_open ^= 1;
@@ -1211,7 +1395,7 @@ int main(int argc, char **argv) {
             }
             if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
                 if (ev.type == SDL_EVENT_KEY_DOWN) {
-                    if (!ev.key.repeat) win_key(&game, ev.key.key);
+                    if (!ev.key.repeat) win_key(&game, ev.key.key, hit[KA_HELP], hit[KA_MISSIONS]);
                     continue;
                 }
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -1221,8 +1405,26 @@ int main(int argc, char **argv) {
                         continue;
                 }
             }
-            if (ev.type == SDL_EVENT_KEY_DOWN) {
-                SDL_Keycode key = ev.key.key;
+            if (ev.type == SDL_EVENT_MOUSE_WHEEL) { /* the windows' lists first */
+                float wx, wy;
+                SDL_RenderCoordinatesFromWindow(ren, ev.wheel.mouse_x, ev.wheel.mouse_y, &wx, &wy);
+                int up = ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? ev.wheel.y < 0 : ev.wheel.y > 0;
+                if (inv.shop && wx < SCREEN_W / 2.0f) {
+                    if (ev.wheel.y != 0) shop_scroll_by(&inv, &cfg.ui, up ? -3 : 3);
+                    continue;
+                }
+                if (inv.open && wx >= WIN_X && wy < WIN_H) {
+                    if (ev.wheel.y != 0) inv_scroll_by(&inv, &cfg.ui, up ? -3 : 3);
+                    continue;
+                }
+                if (inv.shop || dlg.open) continue;
+            }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && nhit && dlg.open) continue;
+            if (ev.type == SDL_EVENT_KEY_DOWN || (nhit && (ev.type == SDL_EVENT_MOUSE_WHEEL ||
+                                                           ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))) {
+                int is_key = ev.type == SDL_EVENT_KEY_DOWN;
+                int rep = is_key && ev.key.repeat;
+                SDL_Keycode key = is_key ? ev.key.key : SDLK_UNKNOWN;
                 if (key == SDLK_ESCAPE) {
                     if (dlg.open) { dlg_back_out(&game); continue; }
                     if (au.vol_open) { au.vol_open = 0; au.vol_drag = 0; continue; }
@@ -1253,48 +1455,50 @@ int main(int argc, char **argv) {
                     inv_scroll_by(&inv, &cfg.ui, key == SDLK_PAGEUP ? -5 : 5);
                     continue;
                 }
-                if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
-                if (key == SDLK_S && !ev.key.repeat) { /* the manual's keys */
+                if (hit[KA_ITEM] && !rep && !inv.shop) inv.open ^= 1;
+                if (hit[KA_STATUS] && !rep) { /* the manual's keys */
                     inv.sheet_open ^= 1;
                     inv.magic_open = 0;
                 }
-                if (key == SDLK_M && !ev.key.repeat && !inv.shop) { /* STATUS's other tab */
+                if (hit[KA_MAGIC] && !rep && !inv.shop) { /* STATUS's other tab */
                     inv.magic_open ^= 1;
                     inv.sheet_open = 0;
                     if (inv.magic_open) game.map_open = 0;
                 }
-                if (key == SDLK_X && !ev.key.repeat && !inv.shop) { /* in the item window's place */
+                if (hit[KA_SPECIAL] && !rep && !inv.shop) { /* in the item window's place */
                     inv.special_open ^= 1;
                     inv.open = 0;
                 }
-                if (key == SDLK_P && !ev.key.repeat) game_power_on(&game);
-                for (int k = 0; k < BELT_W * BELT_H && !ev.key.repeat && !inv.shop; k++)
-                    if (key == (SDL_Keycode)(SDLK_1 + k)) belt_use(&inv, &au, &php, pmax_hp, k);
-                if (key == SDLK_N && !ev.key.repeat) {
+                if (hit[KA_POWER] && !rep) game_power_on(&game);
+                for (int k = 0; k < BELT_W * BELT_H && k < 8 && !rep && !inv.shop; k++)
+                    if (hit[KA_BELT1 + k]) belt_use(&inv, &au, &php, pmax_hp, k);
+                if (hit[KA_MAP] && !rep) {
                     game.map_open ^= 1;
                     if (game.map_open) inv.open = inv.sheet_open = inv.magic_open = inv.special_open = 0;
                 }
-                if (key == SDLK_Q && !ev.key.repeat) missions_open(&game);
-                if (key == SDLK_H && !ev.key.repeat) help_open(&game);
-                if (key == SDLK_SCROLLLOCK && !ev.key.repeat) staff_start(gamedir);
-                if (key == SDLK_PAUSE && !ev.key.repeat) { /* the save's picture, now */
+                if (hit[KA_MISSIONS] && !rep) missions_open(&game);
+                if (hit[KA_HELP] && !rep) help_open(&game);
+                if (hit[KA_CREDITS] && !rep) staff_start(gamedir);
+                if (hit[KA_SAVE_PICTURE] && !rep) { /* the save's picture, now */
                     g_world_shot_want = 1;
                     pause_shot = 1;
                 }
-                if (game.map_open && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
+                if (game.map_open && hit[KA_MAP_CENTER])
                     game.map_sx = game.map_sy = 0; /* back over the player */
-                if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
-                if (key == SDLK_F10 && !ev.key.repeat) audio_toggle_mute(&au); /* OpenSF extras: */
-                if (key == SDLK_F12 && !ev.key.repeat) want_save = 1;
+                if (hit[KA_VOLUME] && !rep) { au.vol_open ^= 1; au.vol_drag = 0; }
+                if (hit[KA_MUTE] && !rep) audio_toggle_mute(&au); /* OpenSF extras: */
+                if (hit[KA_QUICK_SAVE] && !rep) want_save = 1;
                 /* F1..F8: the eight spell quick slots; F9: the plain attack. */
-                static const SDL_Keycode QUICK_KEYS[SF_PSTAT_NQUICK] = {
-                    SDLK_F1, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F5, SDLK_F6, SDLK_F7, SDLK_F8 };
-                if (key == SDLK_F9 && !ev.key.repeat) sel_spell = -1;
-                for (int q = 0; q < SF_PSTAT_NQUICK && !ev.key.repeat; q++)
-                    if (key == QUICK_KEYS[q] && game_spell_ok(&game, game.ps.quick[q]))
+                if (hit[KA_ATTACK_SLOT] && !rep) sel_spell = -1;
+                for (int q = 0; q < SF_PSTAT_NQUICK && q < 8 && !rep; q++)
+                    if (hit[KA_SPELL1 + q] && game_spell_ok(&game, game.ps.quick[q]))
                         sel_spell = game.ps.quick[q]; /* the bar's bigger icon is all the engine shows */
-                if (key == SDLK_MINUS) audio_set_bgm_vol(&au, au.bgm_vol - 0.05f);
-                if (key == SDLK_EQUALS) audio_set_bgm_vol(&au, au.bgm_vol + 0.05f);
+                /* OpenSF: the wheel walks the bar (its slots, then the attack) */
+                if ((hit[KA_SPELL_NEXT] || hit[KA_SPELL_PREV]) && !rep)
+                    sel_spell = keys_spell_cycle(&game, sel_spell, hit[KA_SPELL_NEXT] ? 1 : -1);
+                /* KA_ZOOM_IN / KA_ZOOM_OUT: bound, but nothing until the zoom extra */
+                if (hit[KA_BGM_DOWN]) audio_set_bgm_vol(&au, au.bgm_vol - 0.05f);
+                if (hit[KA_BGM_UP]) audio_set_bgm_vol(&au, au.bgm_vol + 0.05f);
 
                 if (au.vol_open) {
                     if (key == SDLK_UP) au.vol_sel = (au.vol_sel + 2) % 3;
@@ -1314,13 +1518,13 @@ int main(int argc, char **argv) {
                     continue;
                 }
 
-                if (key == SDLK_J) show_judge ^= 1;
-                if (key == SDLK_O) show_objs ^= 1;
-                if (key == SDLK_R) run_toggle ^= 1;
-                if (key == SDLK_F11 && !ev.key.repeat)
+                if (hit[KA_WALK_OVERLAY]) show_judge ^= 1;
+                if (hit[KA_OBJECTS]) show_objs ^= 1;
+                if (hit[KA_RUN_TOGGLE]) run_toggle ^= 1;
+                if (hit[KA_BGM_NEXT] && !rep)
                     audio_load_bgm(&au, gamedir, (au.bgm_index + 1) % 7);
-                if ((key == SDLK_PAGEDOWN || key == SDLK_PAGEUP) && !ev.key.repeat && !inv.open) {
-                    int next = (scen_idx + (key == SDLK_PAGEDOWN ? 1 : NUM_SCENARIOS - 1)) %
+                if ((hit[KA_SCEN_NEXT] || hit[KA_SCEN_PREV]) && !rep && !inv.open) {
+                    int next = (scen_idx + (hit[KA_SCEN_NEXT] ? 1 : NUM_SCENARIOS - 1)) %
                                NUM_SCENARIOS;
                     int nbgm = au.bgm_index;
                     if (game_load_world(&game, gamedir, SCENARIO_LIST[next], 0,
@@ -1337,20 +1541,21 @@ int main(int argc, char **argv) {
                                     world.map.gnd.h * world.map.gnd.chip_h);
                     }
                 }
-                if (key == SDLK_B && !ev.key.repeat) { /* lay a mine */
+                if (hit[KA_MINE] && !rep) { /* lay a mine */
                     game.px = px;
                     game.py = py;
                     if (game_lay_mine(&game)) audio_play_sfx(&au, 0x37, 0.6f);
                 }
-                if (key == SDLK_CAPSLOCK && !ev.key.repeat) { /* swap weapon/shield set I <-> II */
+                if (hit[KA_WEAPON_SET] && !rep) { /* swap weapon/shield set I <-> II */
                     if (inv_swap_weapon_set(&inv, &au, -1)) game_player_stats(&game, NULL);
                 }
-                if (key == SDLK_HOME && !ev.key.repeat) { /* debug: cycle the weapon layer */
+                if (hit[KA_WEAPON_LAYER] && !rep) { /* debug: cycle the weapon layer */
                     weapon_layer = weapon_layer >= 18 ? 0 : (weapon_layer < 12 ? 12 : weapon_layer + 1);
                     audio_play_sfx(&au, 0x37, 0.6f);
                 }
-                if (key == SDLK_SPACE && !ev.key.repeat) /* the companion's Active/Inactive */
+                if (hit[KA_PARTNER] && !rep) /* the companion's Active/Inactive */
                     partner_toggle_passive(&game);
+                if (!is_key) continue; /* a bound wheel or button: nothing else */
             }
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 float lx = ev.button.x, ly = ev.button.y;
@@ -1451,8 +1656,7 @@ int main(int argc, char **argv) {
                     }
                     continue;
                 }
-                const bool *kst = SDL_GetKeyboardState(NULL);
-                if (kst[SDL_SCANCODE_TAB]) {
+                if (keys_held(KA_ORDERS)) {
                     /* TAB modifier: direct companion orders (attack, fetch, move, dash). */
                     if (game.partner.active && game.partner.hp > 0) {
                         find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
@@ -1491,7 +1695,7 @@ int main(int argc, char **argv) {
                     continue;
                 }
                 if (ev.button.button == SDL_BUTTON_LEFT && !P_BUSY(panim) &&
-                    (kst[SDL_SCANCODE_LSHIFT] || kst[SDL_SCANCODE_RSHIFT])) {
+                    keys_held(KA_ATTACK_HERE)) {
                     /* SHIFT + left click: attack in place, toward the click */
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                     aim_enemy = -1;
@@ -1612,14 +1816,6 @@ int main(int argc, char **argv) {
                     audio_play_sfx(&au, 0x16, 0.7f);
                 }
             }
-            if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
-                float wx, wy;
-                SDL_RenderCoordinatesFromWindow(ren, ev.wheel.mouse_x, ev.wheel.mouse_y, &wx, &wy);
-                if (inv.shop && wx < SCREEN_W / 2.0f)
-                    shop_scroll_by(&inv, &cfg.ui, ev.wheel.y > 0 ? -3 : 3);
-                else if (inv.open)
-                    inv_scroll_by(&inv, &cfg.ui, ev.wheel.y > 0 ? -3 : 3);
-            }
             if (ev.type == SDL_EVENT_MOUSE_MOTION && au.vol_drag) {
                 float lx = ev.motion.x, ly = ev.motion.y;
                 SDL_RenderCoordinatesFromWindow(ren, ev.motion.x, ev.motion.y, &lx, &ly);
@@ -1641,9 +1837,8 @@ int main(int argc, char **argv) {
         if (inv.open) inv.special_open = 0; /* one window a side */
         if (!inv.magic_open) inv.magic_drag = -1;
 
-        const bool *ks = SDL_GetKeyboardState(NULL);
         /* R switches walk/run; CTRL held runs while walking (the manual). */
-        int running = run_toggle || ks[SDL_SCANCODE_LCTRL] || ks[SDL_SCANCODE_RCTRL];
+        int running = run_toggle || keys_held(KA_RUN_HOLD);
         inv.running = running;
 
         if (want_save) {
@@ -1800,13 +1995,13 @@ int main(int argc, char **argv) {
             game.map_acc -= 0.033f;
             game.map_tick++;
             if (game.map_open) {
-                game.map_sx += 16 * (ks[SDL_SCANCODE_RIGHT] - ks[SDL_SCANCODE_LEFT]);
-                game.map_sy += 10 * (ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP]);
+                game.map_sx += 16 * (keys_held(KA_MOVE_RIGHT) - keys_held(KA_MOVE_LEFT));
+                game.map_sy += 10 * (keys_held(KA_MOVE_DOWN) - keys_held(KA_MOVE_UP));
             }
         }
         if (!au.vol_open && !dlg.open && !dead && !game.map_open) {
-            sx_in = ks[SDL_SCANCODE_RIGHT] - ks[SDL_SCANCODE_LEFT]; /* OpenSF extra */
-            sy_in = ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP];
+            sx_in = keys_held(KA_MOVE_RIGHT) - keys_held(KA_MOVE_LEFT); /* OpenSF extra */
+            sy_in = keys_held(KA_MOVE_DOWN) - keys_held(KA_MOVE_UP);
         }
 
         /* Increased-Power Mode puts walking on its top speed step. OpenSF
@@ -2300,7 +2495,8 @@ int main(int argc, char **argv) {
             int val = 0;
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
-            menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
+            if (g_kui.open) keys_page_walk(&s, &i18n, (int)lx, (int)ly, &val);
+            else menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
         }
         if (want_shot) { /* the frame as composed so far: no pick box, no arrow */
             char shot[1100];
@@ -2357,6 +2553,7 @@ int main(int argc, char **argv) {
 done:
     game_map_leave(&game);
     video_store(&video, au.sfx_vol, au.bgm_vol);
+    if (g_kui.dirty) keys_store(KEYS_FILE); /* changed, and the game closed on the page */
     audio_free(&au);
     free(fb);
     SDL_DestroyTexture(tex);

@@ -1428,6 +1428,72 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
 - OpenSF applies Save Image at Game End to "Save and Exit": the save, then the
   picture beside it with the next frame, then the game closes.
 
+## `opensf-keys.cfg` (OpenSF's key bindings; not in the original)
+
+The original has no key configuration: its keys are fixed (see "Window flags
+and keys", "Choosing a spell", "Belt keys", "Screen shots"). OpenSF makes
+every hotkey an action with up to two inputs, edited on the ESC menu's
+"Key Bindings" page and kept in `opensf-keys.cfg` in the working folder,
+beside `opensf-video.cfg`. `SFlare.Cfg` is never touched. Code:
+`src/platform/sdl3/play_keys.c`.
+
+**Format.** Text, one binding per line, `<action> <input>`; `#` starts a
+comment line. An action takes at most two lines (more are ignored);
+`<action> none` leaves it unbound. An action the file does not name keeps
+its default, so files from older builds still load; unknown actions and
+inputs that do not parse are skipped. The game writes the whole table when
+the page is left after a change (and on exit if it was left open).
+
+Input: `[ctrl+][shift+][alt+]` followed by one of
+
+| token | input |
+|---|---|
+| `key:<name>` | a key, by SDL's key name (`key:F1`, `key:Left Ctrl`, `key:PageDown`, `key:CapsLock`); `key:0x<hex>` for a keycode with no name |
+| `wheel_up`, `wheel_down` | one notch of the wheel |
+| `wheel_left`, `wheel_right` | one notch of the horizontal wheel (or tilt) |
+| `mouse_middle`, `mouse_x1`, `mouse_x2` | mouse buttons 3, 4 and 5 |
+
+Modifiers are Ctrl, Shift and Alt, either side. A lone modifier key is an
+input of its own (`key:Left Ctrl`, no prefix). An input fires the actions
+bound to it with exactly the modifiers held; if none is bound that way, the
+ones bound without modifiers (so `1` drinks from the belt while Ctrl is held
+to run, and Shift+wheel is the plain wheel unless something takes it).
+Two actions may share an input: both fire, and the page shows the cells in
+red with a "Used twice" line.
+
+Actions and defaults (the original's keys, then OpenSF's):
+
+| action | default | notes |
+|---|---|---|
+| `item`, `status`, `magic`, `special`, `map`, `missions`, `help` | I, S, M, X, N, Q, H | the windows |
+| `map_center` | Return, Keypad Enter | with the map open |
+| `volume` | V | OpenSF's volume window |
+| `power`, `weapon_set`, `mine`, `partner` | P, CapsLock, B, Space | |
+| `orders` | Tab | held: the companion's orders on click |
+| `run_toggle`, `run_hold` | R; Left Ctrl, Right Ctrl | `run_hold` held |
+| `attack_here` | Left Shift, Right Shift | held: left click attacks in place |
+| `belt_1` … `belt_8` | 1 … 8 | |
+| `spell_1` … `spell_8`, `attack_slot` | F1 … F8, F9 | |
+| `spell_prev`, `spell_next` | wheel up, wheel down | OpenSF: the bar's slots in order, then the plain attack, skipping empty slots and wrapping |
+| `zoom_in`, `zoom_out` | Ctrl+wheel up, Ctrl+wheel down | listed for the zoom extra; no effect yet (greyed, "(later)") |
+| `move_up/down/left/right` | arrows | held: OpenSF's walking, the map's scrolling |
+| `screenshot`, `save_picture`, `credits` | PrintScreen, Pause, ScrollLock | a key bound to `screenshot` acts on release, as the engine's |
+| `quick_save`, `mute`, `bgm_down`, `bgm_up`, `bgm_next` | F12, F10, -, =, F11 | OpenSF extras |
+| `scenario_next/prev`, `weapon_layer`, `walk_overlay`, `objects` | PageDown/PageUp, Home, J, O | debug |
+
+Fixed, not in the table: left click (walk, take, talk, the bar), right click
+(cast or attack), ESC, and the keys inside dialogues, the shop, the volume
+window, the mission list and help (Up/Down, PageUp/PageDown, Tab, Enter).
+With the shop open the wheel scrolls it (left half of the screen), and over
+the item window it scrolls the backpack; elsewhere it goes to the bindings.
+
+**The page.** 22 rows a page (three pages), one per action: its label, then
+two cells. A click on a cell waits for the next key, wheel notch or button 3–5
+(with the modifiers held then); a modifier pressed and let go alone binds
+that key; ESC, left or right click cancel. A right click on a cell clears it.
+Buttons: previous/next page (also the wheel), Restore Defaults, Back (also
+ESC).
+
 ## `Save/M<id><nn>.msk` (explored-map masks; format confirmed)
 
 A Windows BMP, 1 bit per pixel, at 1/10 of the map's pixel size (1920×1440

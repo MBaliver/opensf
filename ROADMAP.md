@@ -19,7 +19,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
 | Combate | ◐ falta o multi-acerto de 3 magias, resistências e alguns detalhes (fase 3) |
 | Companheiro | ◐ a IA é nossa, não a do original |
-| Interface | ◐ falta a tela de teclas e conferir tudo numa janela |
+| Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ◐ faltam alguns campos |
 | Áudio | ◐ falta posição no espaço e polifonia |
 | Título, criar personagem, lista de saves, epílogo | ☐ |
@@ -29,11 +29,11 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 1. Multi-acerto de `Dread Deathscythe`, `Sonic Blade` e `Elemental Strike`
    (pesquisa em andamento; ver "Spell objects and their hits" em `docs/formats.md`)
-2. Tela de teclas no menu ESC (fase 1)
-3. O resto da fase 3
-4. Fase 4
-5. Conferir numa janela de verdade tudo o que está só "visto"
-6. Fases 5 e 6, depois os extras
+2. O resto da fase 3
+3. Fase 4
+4. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
+   teclas incluída)
+5. Fases 5 e 6, depois os extras
 
 ## Fase 1 — Interface e teclas
 
@@ -41,26 +41,30 @@ Feito: menu ESC com as opções do original, missões, ajuda, créditos, mapa,
 magias, itens especiais, modo de força, cinto, bússola, mouse e tooltip,
 ordens ao companheiro, Check Targets, RUN/WALK, MINE, conjuntos de arma,
 captura de tela e imagem do save, ícones de estado, Change Career, troca de
-cor, fonte e balões originais, `SFlare.Cfg`.
+cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
 
-- ☐ **Teclas configuráveis no menu ESC** (não existe no original; entra agora
-  porque o zoom e outros extras vão usá-la):
-  - uma linha por ação, com até duas teclas; o padrão é o teclado do original
-    (cinto 1–8, magias F1–F8, janelas, `P`, `TAB`, `CapsLock`, `Pause`,
-    `PrintScreen`, etc.)
-  - entradas do mouse além do teclado: roda para cima e para baixo, roda
-    lateral (esquerda/direita), botões 4 e 5, e a roda com `Ctrl`, `Shift`
-    ou `Alt`; cada combinação pode ir para uma ação diferente
-  - ações novas para a roda: magia anterior/seguinte na barra (a que o clique
-    direito lança) e zoom da câmera (aparece na lista desde já, sem efeito até
-    o extra do zoom existir)
-  - aviso quando duas ações usam a mesma entrada; botão para voltar ao padrão
-  - gravado no arquivo do OpenSF (`opensf.cfg`), nunca no `SFlare.Cfg`
+- ◐ **Teclas configuráveis no menu ESC** (não existe no original; feito e
+  "visto", falta conferir numa janela de verdade):
+  - página "Teclas" no menu ESC: uma linha por ação (55 ações, 3 páginas),
+    até duas entradas cada; o padrão é o teclado do original e depois os
+    extras do OpenSF
+  - teclas, roda para cima/baixo, roda lateral, botões 3, 4 e 5 do mouse, cada
+    um com ou sem `Ctrl`, `Shift` e `Alt`
+  - ações novas: magia anterior/seguinte na barra (padrão: roda para
+    cima/baixo) e zoom da câmera (padrão: `Ctrl` + roda; aparece cinza,
+    "(em breve)", sem efeito até o extra do zoom existir)
+  - aviso em vermelho quando duas ações usam a mesma entrada; botão "Voltar ao
+    padrão"
+  - gravado em `opensf-keys.cfg` (formato em `docs/formats.md`), nunca no
+    `SFlare.Cfg`
+  - fixos: clique esquerdo e direito, ESC e as teclas dentro de diálogos e
+    janelas
 - ◐ Ordens ao companheiro: falta atacar objetos com `+0xe8` (não temos
   objetos destrutíveis)
 - ◐ Check Targets: falta pintar de vermelho os objetos com `+0xec`
 - ☐ Conferir numa janela de verdade: cliques do menu, loja, warp gate,
-  missões, ajuda, mouse e tooltip
+  missões, ajuda, mouse e tooltip, a tela de teclas (capturar tecla, roda com
+  modificador, botões 4 e 5)
 
 ## Fase 2 — Campanha
 
@@ -119,7 +123,8 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 
 Pedidos em 2026-12-10, nesta ordem:
 
-1. Zoom da câmera, ligado pela tela de teclas (roda do mouse por padrão)
+1. Zoom da câmera: as ações `zoom_in`/`zoom_out` já estão na tela de teclas
+   (`Ctrl` + roda por padrão), só falta o zoom
 2. Poções empilháveis, com a quantidade no canto do ícone
 3. Coleta automática por categoria (ouro, poções...)
 4. Tecla para mostrar o nome de todos os itens no chão
