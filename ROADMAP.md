@@ -61,7 +61,7 @@ Tudo o que a ajuda e o executável do original listam.
 
 ## Fase 2 — Scripts e campanha
 
-75 de 76 comandos implementados (`scr.c` + `sfplay.c`):
+76 de 76 comandos implementados (`scr.c` + `sfplay.c`):
 
 - ✔ `SETCOMPASSES`, `SETUNLOCKSW`, `RESSURECT`, `DRAWQUESTNAME`, `SETITEMDIRECT`
 - ✔ `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `HEALMENTAL`, `GETEXPERIENCE`,
@@ -69,9 +69,9 @@ Tudo o que a ajuda e o executável do original listam.
 - ✔ `C_STOP`, `C_MOVABLE`, `C_ACTIONREQ`
 - ✔ `ENABLECLASSCHANGE`, `GETCLASS`, `MEMORIZEMAGIC`, `CHECKMEMORIZEDMAGIC`
 - ✔ `GETCHARTRANS`, `DELETEWARPGATE`, `TALKPARTNERSTATUS`, `ROUTINNET`
-- ◐ `CHANGECOLOR` (stub no-op aguardando a janela de tintura na Fase 1)
+- ✔ `CHANGECOLOR` (a janela de tintura da Fase 1)
 - ☑ Os 36 cenários: lista lida da pasta `Scenario/` (todos carregam, tabela em `docs/formats.md`); flags iniciais `SHOW/MEAN/EXST` de NPCs e inimigos lidas do `.Mct` e aplicadas aos NPCs (os companheiros do canil só aparecem quando o script os ativa)
-- ☐ Jogar a campanha do início ao fim e anotar onde ela trava
+- ◐ Campanha: o grafo de warps foi conferido (108 de 112 warps válidos, os 36 cenários alcançáveis a partir da cidade inicial; os 4 restantes apontam para cenários cortados, `00000002` e `99000007`, e são ignorados). Falta jogá-la de ponta a ponta numa janela de verdade
 
 ## Fase 3 — Combate, personagem e áudio (auditoria do executável)
 
