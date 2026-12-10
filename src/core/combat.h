@@ -157,6 +157,13 @@ int sf_combat_roll_hit(sf_rng *r, int hit, int evasion);
 int sf_combat_player_hits_enemy(const sf_combat_tables *t, sf_rng *r, int attack,
                                 int elem_level, int enemy_defense, int strong);
 
+/* Damage of a player's spell on an enemy (0x412a40, attack word 1 = 3): (rand % 3 + 9) x attack
+ * x m / 100 - magic defense, m = 10 + (rand & 3) when the spell's element is the opposite of the
+ * enemy's (element ^ 1), 7 + (rand & 3) when it is the same, else 10. The `rand() & 3` is drawn
+ * BEFORE the damage roll and not at all for an unrelated element (one or two random numbers).
+ * The player's own elemental levels play no part. Always at least 1. */
+int sf_combat_spell_hits_enemy(sf_rng *r, int attack, int spell_elem, int enemy_elem, int enemy_m_defense);
+
 /* Damage of an enemy's hit on a player (one random number).
  *   attack        the enemy's attack[slot] (or m_attack[slot] for a spell)
  *   defense       the player's effective defense (magical defense for a spell)

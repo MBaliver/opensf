@@ -25,7 +25,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   do nothing. Fix: read option triples 30..38 of the nine worn items instead. The tooltip lines for those
   options are also missing (entry 5).
 
-## 2. Player spells use the wrong damage formula against enemies (0x412a40 spell branch)
+## 2. Player spells use the wrong damage formula against enemies (0x412a40 spell branch) — DONE (2026-12-10, `sf_combat_spell_hits_enemy`)
 
 * Original: an attack record whose word 1 is 3 (every player spell: `0x439730` and its siblings write
   `word 1 = 3`, `word 0x20 = T19[spell]`, `word 4 = T17[spell][level - 1] + Pl+0x1c4`) is handled by the

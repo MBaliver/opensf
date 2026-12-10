@@ -988,8 +988,8 @@ affinity `e`: the alignment point's distance to pole `e` plus the worn items'
 values, clamped to -10..10. These are the same eight poles, and the same sum
 the engine builds (FUN_0044fca0), and the same values that scale the combat
 stats. The six elements are the first six poles; opposite poles are the
-opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
-`T7[aff[enemy.element ^ 1] + 10]`; enemy blows, missiles and spells use
+opposed pairs `e`/`e ^ 1`. The player's blows use
+`T7[aff[enemy.element ^ 1] + 10]`. **The player's spells on an enemy do not** (confirmed, `0x412a40` word 1 = 3, fixed 2026-12-10, `sf_combat_spell_hits_enemy`): `(rand % 3 + 9) * attack * m / 100 - magic defense` with `m = 10 + (rand & 3)` when the spell's element (table 19) is `enemy.element ^ 1`, `7 + (rand & 3)` when it equals the enemy's, else 10; the `rand() & 3` is drawn before the damage roll (and not at all for an unrelated element); the player's elemental levels are not consulted; enemy blows, missiles and spells use
 `T11[aff[enemy.element] + 10]`; the stagger roll gets the attacking level.
 Traps carry element -1; the companion's own element (table `800 + k` row 13) is used against it, see "The companion" below.
 

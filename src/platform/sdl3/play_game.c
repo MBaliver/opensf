@@ -2793,15 +2793,15 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
 static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
     double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
     game_hit_fx(g, b, 2 + (int)(e - g->w->enemies), e->x, e->y);
-    int dmg = 0;
-    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
-    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
-        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
-    g->kill_by_spell = 1;
-    g->hit_mark = sf_spell_mark(b->spell);
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_stagger_attack a;
-    sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
+    int spell_elem = sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
+    int dmg = 0;
+    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
+    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
+        dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
+    g->kill_by_spell = 1;
+    g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
                                   g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
