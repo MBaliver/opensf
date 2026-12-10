@@ -55,148 +55,148 @@ RKC_DBFCONTROL.dll,10001f8a,initterm,11,6,0,0,-1,,,unread,,
 RKC_DBFCONTROL.dll,10001f90,FUN_10001f90,11,32,1,0,-1,,,unread,,
 RKC_DBFCONTROL.dll,10001fb0,Unwind@10001fb0,13,32,0,0,-1,crt,,library,,
 RKC_DBFCONTROL.dll,10001fd0,Unwind@10001fd0,11,0,0,1,-1,crt,,library,,
-RKC_DIB.dll,10001000,Fill,88,448,0,0,-1,,,unread,,
-RKC_DIB.dll,100011c0,FillByte,30,96,0,0,-1,,,unread,,
-RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,,,unread,,
+RKC_DIB.dll,10001000,Fill,88,448,0,0,-1,gfx,dib_fill,documented,fill_rect,"Fills the whole DIB with a colour value per bpp (1: 0/0xff, 4: nibble, 8: byte, 16, 24 as COLORREF)."
+RKC_DIB.dll,100011c0,FillByte,30,96,0,0,-1,gfx,dib_fill_byte,documented,,Sets every byte of stride * height to one value.
+RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,gfx,dib_draw_point,documented,blend_px,One pixel: clip rect (inclusive) then bounds; 8-bit writes the index; 24-bit solid / alpha / shade / add (add stores R into the G byte: bug).
 RKC_DIB.dll,10001a20,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10001a40,operator=,14,32,0,0,-1,crt,,library,,
-RKC_DIB.dll,10001a60,GetBitmapInfo,11,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10001a70,GetPalette,11,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,,,unread,,
-RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,,,unread,,
-RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,,,unread,,
-RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,,,unread,,
-RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,,,unread,,
-RKC_DIB.dll,100039d0,Release,20,64,0,0,-1,,,unread,,
-RKC_DIB.dll,10003a10,WriteFile,80,448,0,0,-1,,,unread,,
-RKC_DIB.dll,10003bd0,GetAlignWidth,33,208,0,0,-1,,,unread,,
-RKC_DIB.dll,10003ca0,GetPaletteCount,40,128,0,0,-1,,,unread,,
-RKC_DIB.dll,10003d20,Create,69,320,0,0,-1,,,unread,,
-RKC_DIB.dll,10003e60,SetPalette,24,48,0,0,-1,,,unread,,
-RKC_DIB.dll,10003e90,CopyPalette,34,80,0,0,-1,,,unread,,
-RKC_DIB.dll,10003ee0,Convert,276,1488,0,0,-1,,,unread,,
-RKC_DIB.dll,100044b0,AddOffset,70,272,0,0,-1,,,unread,,
-RKC_DIB.dll,100045c0,SetBitmap,15,16,0,0,-1,,,unread,,
-RKC_DIB.dll,100045d0,ClearUnusedArea,66,224,0,0,-1,,,unread,,
-RKC_DIB.dll,100046b0,PaintArea,75,416,0,0,-1,,,unread,,
-RKC_DIB.dll,10004850,CompareBitmapColor,33,192,0,0,-1,,,unread,,
-RKC_DIB.dll,10004910,ScreenPaintLineScan,132,720,0,0,-1,,,unread,,
-RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,,,unread,,
-RKC_DIB.dll,10004d80,~RKC_DIBHISPEEDMODE,11,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10004d90,RKC_DIB,14,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,,,unread,,
-RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,,,unread,,
-RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,,,unread,,
-RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,,,unread,,
-RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,,,unread,,
-RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,,,unread,,
-RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,,,unread,,
-RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,,,unread,,
-RKC_DIB.dll,1000b850,TransferToDIBFast,218,1056,0,0,-1,,,unread,,
-RKC_DIB.dll,1000bc70,ZoomToDIB,332,2544,0,0,-1,,,unread,,
-RKC_DIB.dll,1000c660,Copy,41,112,0,0,-1,,,unread,,
-RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,,,unread,,
-RKC_DIB.dll,1000ff10,FUN_1000ff10,12,52,1,0,-1,,,unread,,
-RKC_DIB.dll,1000ff44,FUN_1000ff44,13,7,2,0,-1,,,unread,,
-RKC_DIB.dll,1000ff4b,FUN_1000ff4b,13,7,1,0,-1,,,unread,,
-RKC_DIB.dll,1000ff52,FUN_1000ff52,15,79,2,0,-1,,,unread,,
-RKC_DIB.dll,1000ffa1,FUN_1000ffa1,13,54,0,1,-1,,,unread,,
-RKC_DIB.dll,1000ffd7,FUN_1000ffd7,24,84,1,1,-1,,,unread,,
-RKC_DIB.dll,1001002b,FUN_1001002b,10,37,1,1,-1,,,unread,,
-RKC_DIB.dll,10010050,FUN_10010050,48,182,1,2,-1,,,unread,,
-RKC_DIB.dll,10010106,FUN_10010106,22,117,1,2,-1,,,unread,,
-RKC_DIB.dll,1001017b,FUN_1001017b,38,125,2,1,-1,,,unread,,
+RKC_DIB.dll,10001a60,GetBitmapInfo,11,16,0,0,-1,gfx,dib_get_bitmap_info,documented,,Returns the BITMAPINFOHEADER pointer.
+RKC_DIB.dll,10001a70,GetPalette,11,16,0,0,-1,gfx,dib_get_palette,documented,,Returns the palette pointer (null for 16 / 24-bit).
+RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,gfx,dib_get_bitmap,documented,,Returns the pixel pointer.
+RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,gfx,dib_get_rect,documented,,"Fills (0, 0, w, h) for the DIB."
+RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,documented,,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
+RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,documented,stroke_rect,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
+RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,documented,fill_rect,"Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
+RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,gfx,dib_read_file,documented,load_bmp_rgba,Reads a BMP of 1 / 4 / 8 / 16 / 24 bits (accepted by a mask) with the odd 24-bit stride of GetAlignWidth.
+RKC_DIB.dll,100039d0,Release,20,64,0,0,-1,gfx,dib_release,documented,,Frees the header block and the pixels.
+RKC_DIB.dll,10003a10,WriteFile,80,448,0,0,-1,gfx,dib_write_file,documented,write_bmp24,"Writes a BMP: file header, the stored 40-byte header, palette, stride * h bytes (24-bit stride is (w+1)*3 aligned)."
+RKC_DIB.dll,10003bd0,GetAlignWidth,33,208,0,0,-1,gfx,dib_get_align_width,documented,,Row stride in bytes by bpp; 24-bit is ((w+1)*3 + 3) & ~3 (one extra pixel).
+RKC_DIB.dll,10003ca0,GetPaletteCount,40,128,0,0,-1,gfx,dib_get_palette_count,documented,,"Palette entries: 2 / 16 / 256, 0 for 16 and 24-bit, or the header field."
+RKC_DIB.dll,10003d20,Create,69,320,0,0,-1,gfx,dib_create,documented,,"Allocates header + palette (+ pixels, uninitialised, when alloc == 1) for 1 / 4 / 8 / 16 / 24 bpp."
+RKC_DIB.dll,10003e60,SetPalette,24,48,0,0,-1,gfx,dib_set_palette,documented,,Copies a full palette into the DIB (0 for 16 / 24-bit).
+RKC_DIB.dll,10003e90,CopyPalette,34,80,0,0,-1,gfx,dib_copy_palette,documented,,Copies the palette of another DIB of the same size.
+RKC_DIB.dll,10003ee0,Convert,276,1488,0,0,-1,gfx,dib_convert,documented,,"Converts a 1 / 4 / 8-bit DIB to 1, 4, 8 or 24 bits (8 -> 8 refused)."
+RKC_DIB.dll,100044b0,AddOffset,70,272,0,0,-1,gfx,dib_add_offset,documented,,Adds a byte to every 8-bit index (or only nonzero ones); editor tool.
+RKC_DIB.dll,100045c0,SetBitmap,15,16,0,0,-1,gfx,dib_set_bitmap,documented,,"Swaps the pixel pointer, returns the old one (borrows part pixels)."
+RKC_DIB.dll,100045d0,ClearUnusedArea,66,224,0,0,-1,gfx,dib_clear_unused_area,documented,,Zeroes the pad bytes / bits at the end of each row; editor tool.
+RKC_DIB.dll,100046b0,PaintArea,75,416,0,0,-1,gfx,dib_paint_area,documented,,Scanline flood fill for 8 / 24-bit DIBs; editor tool.
+RKC_DIB.dll,10004850,CompareBitmapColor,33,192,0,0,-1,gfx,dib_compare_bitmap_color,documented,,Tests one pixel against a colour (8-bit: index vs rgbRed).
+RKC_DIB.dll,10004910,ScreenPaintLineScan,132,720,0,0,-1,gfx,dib_screen_paint_line_scan,documented,,One scanline step of PaintArea: fills the run and queues the runs above and below.
+RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,gfx,hispeedmode_ctor,documented,,"Builds the 0x11a300-byte tables: v*k/1000, v*(1000-k)/1000, level table to 2000, saturating add, multiply v*k/255."
+RKC_DIB.dll,10004d80,~RKC_DIBHISPEEDMODE,11,16,0,0,-1,gfx,hispeedmode_dtor,documented,,Empty.
+RKC_DIB.dll,10004d90,RKC_DIB,14,16,0,0,-1,gfx,dib_ctor,documented,,RKC_DIB constructor: three null pointers.
+RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,gfx,dib_dtor,documented,,RKC_DIB destructor: frees header block and pixels.
+RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,gfx,dib_transfer_to_ddb,documented,,"SetDIBitsToDevice of the whole DIB at (x, y); the game's final present."
+RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,gfx,dib_transfer_to_ddb_zoom,documented,,Tiled StretchDIBits at zoom 1..16 in 0x480-pixel blocks (editor view).
+RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,gfx,dib_transfer_ex_whole,documented,,"TransferToDIBEx for the whole source from (0, 0): takes the size from the source."
+RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,documented,draw_pattern_mode,"Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
+RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,gfx,dib_transfer_whole,documented,,"TransferToDIB for the whole source from (0, 0)."
+RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,gfx,dib_transfer,documented,draw_pattern_mode,"Opaque colour-keyed copy for every depth pair, same clip rules as TransferToDIBEx."
+RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,gfx,dib_transfer_fast_whole,documented,,"TransferToDIBFast for the whole source: 1 / 4-bit through TransferToDIB(-1), else row copy."
+RKC_DIB.dll,1000b850,TransferToDIBFast,218,1056,0,0,-1,gfx,dib_transfer_fast,documented,,Opaque copy without colour key (8 / 24-bit rows; 1 / 4-bit via TransferToDIB(key -1)).
+RKC_DIB.dll,1000bc70,ZoomToDIB,332,2544,0,0,-1,gfx,dib_zoom,documented,,Nearest-neighbour scaled copy with optional key: src = srect.x + (dx - drect.x) * srect.w / drect.w; 8 / 24-bit sources.
+RKC_DIB.dll,1000c660,Copy,41,112,0,0,-1,gfx,dib_copy,documented,,"Create with the same size / bpp, memcpy of the pixels, CopyPalette."
+RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,gfx,dib_zoom_ex,documented,,"ZoomToDIB with palette offset, level and add; multiply ignored, 1 / 4-bit sources unsupported."
+RKC_DIB.dll,1000ff10,FUN_1000ff10,12,52,1,0,-1,crt,eh_call_member_function0,library,,C++ EH helper: tail-jumps to a handler / destructor routine.
+RKC_DIB.dll,1000ff44,FUN_1000ff44,13,7,2,0,-1,crt,eh_call_member_function1,library,,C++ EH helper: calls a member function with one argument.
+RKC_DIB.dll,1000ff4b,FUN_1000ff4b,13,7,1,0,-1,crt,eh_call_member_function2,library,,C++ EH helper: calls a member function with two arguments.
+RKC_DIB.dll,1000ff52,FUN_1000ff52,15,79,2,0,-1,crt,eh_unwind_nested_frames,library,,"C++ EH: RtlUnwind to a target frame, clears the exception flag."
+RKC_DIB.dll,1000ffa1,FUN_1000ffa1,13,54,0,1,-1,crt,cxx_frame_handler,library,,__CxxFrameHandler: enters the internal frame handler.
+RKC_DIB.dll,1000ffd7,FUN_1000ffd7,24,84,1,1,-1,crt,eh_call_catch_block,library,,C++ EH: sets up a frame and calls a catch block (guess).
+RKC_DIB.dll,1001002b,FUN_1001002b,10,37,1,1,-1,crt,eh_catch_block_filter,library,,C++ EH: frame handler used while a catch block runs (guess).
+RKC_DIB.dll,10010050,FUN_10010050,48,182,1,2,-1,crt,eh_call_catch_funclet,library,,C++ EH: runs a catch funclet through the per-thread data (guess).
+RKC_DIB.dll,10010106,FUN_10010106,22,117,1,2,-1,crt,eh_catch_cleanup_filter,library,,C++ EH: exception filter around a catch funclet (guess).
+RKC_DIB.dll,1001017b,FUN_1001017b,38,125,2,1,-1,crt,eh_get_range_of_trys,library,,C++ EH: finds the try blocks that cover a state (0x14-byte table entries).
 RKC_DIB.dll,100101f8,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_DIB.dll,1001023a,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_DIB.dll,100102a2,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_DIB.dll,100102c5,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_DIB.dll,100102ce,FUN_100102ce,14,24,1,0,-1,,,unread,,
-RKC_DIB.dll,100102e6,FUN_100102e6,54,217,1,12,-1,,,unread,,
+RKC_DIB.dll,100102ce,FUN_100102ce,14,24,1,0,-1,crt,nlg_notify_store,library,,Stores frame data for the debugger notification (__NLG helper).
+RKC_DIB.dll,100102e6,FUN_100102e6,54,217,1,12,-1,crt,dll_main_crt_startup,library,,"__DllMainCRTStartup: GetVersion, heap, per-thread data, command line, environment, static init / term."
 RKC_DIB.dll,100103bf,entry,47,157,0,2,-1,crt,,library,,
 RKC_DIB.dll,1001045c,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_DIB.dll,1001048f,FUN_1001048f,29,155,3,3,-1,,,unread,,
-RKC_DIB.dll,1001052a,FUN_1001052a,92,435,1,9,-1,,,unread,,
-RKC_DIB.dll,100106dd,FUN_100106dd,35,170,1,4,-1,,,unread,,
-RKC_DIB.dll,10010787,FUN_10010787,29,93,1,0,-1,,,unread,,
-RKC_DIB.dll,100107e4,FUN_100107e4,32,158,2,1,-1,,,unread,,
-RKC_DIB.dll,10010882,FUN_10010882,14,22,0,1,-1,,,unread,,
-RKC_DIB.dll,10010898,FUN_10010898,30,123,2,5,-1,,,unread,,
-RKC_DIB.dll,10010913,FUN_10010913,33,205,1,3,-1,,,unread,,
-RKC_DIB.dll,100109e0,FUN_100109e0,23,78,1,2,-1,,,unread,,
-RKC_DIB.dll,10010a2e,FUN_10010a2e,15,42,0,0,-1,,,unread,,
-RKC_DIB.dll,10010a58,FUN_10010a58,110,452,1,8,-1,,,unread,,
-RKC_DIB.dll,10010c1c,FUN_10010c1c,25,103,2,1,-1,,,unread,,
-RKC_DIB.dll,10010c83,FUN_10010c83,16,45,1,0,-1,,,unread,,
+RKC_DIB.dll,1001048f,FUN_1001048f,29,155,3,3,-1,crt,cxx_internal_frame_handler,library,,__InternalCxxFrameHandler: finds the handler for a C++ exception or runs unwinding.
+RKC_DIB.dll,1001052a,FUN_1001052a,92,435,1,9,-1,crt,eh_find_handler,library,,C++ EH: walks the try blocks and matches the thrown type.
+RKC_DIB.dll,100106dd,FUN_100106dd,35,170,1,4,-1,crt,eh_catch_it,library,,C++ EH: calls the catch block that matched.
+RKC_DIB.dll,10010787,FUN_10010787,29,93,1,0,-1,crt,eh_type_match,library,,C++ EH: compares thrown and caught type names (strcmp).
+RKC_DIB.dll,100107e4,FUN_100107e4,32,158,2,1,-1,crt,eh_unwind_frame,library,,C++ EH: runs the unwind actions down to a state.
+RKC_DIB.dll,10010882,FUN_10010882,14,22,0,1,-1,crt,eh_terminate_filter,library,,Exception filter: terminates on a C++ exception code (0xe06d7363).
+RKC_DIB.dll,10010898,FUN_10010898,30,123,2,5,-1,crt,eh_destruct_exception_object,library,,C++ EH: destroys the thrown object after the catch (guess).
+RKC_DIB.dll,10010913,FUN_10010913,33,205,1,3,-1,crt,eh_call_unexpected,library,,C++ EH: handler for unexpected exceptions (guess).
+RKC_DIB.dll,100109e0,FUN_100109e0,23,78,1,2,-1,crt,eh_unexpected_guard,library,,C++ EH: guarded call of the unexpected handler (guess).
+RKC_DIB.dll,10010a2e,FUN_10010a2e,15,42,0,0,-1,crt,eh_is_cxx_exception,library,,"Checks an exception record for the C++ code, 3 parameters and the 0x19930520 magic."
+RKC_DIB.dll,10010a58,FUN_10010a58,110,452,1,8,-1,crt,eh_build_catch_object,library,,C++ EH: copies or constructs the catch parameter (guess).
+RKC_DIB.dll,10010c1c,FUN_10010c1c,25,103,2,1,-1,crt,eh_catch_object_cleanup,library,,C++ EH: cleanup of the catch parameter (guess).
+RKC_DIB.dll,10010c83,FUN_10010c83,16,45,1,0,-1,crt,eh_adjust_pointer,library,,__AdjustPointer: this-adjustment through a pointer-to-member displacement.
 RKC_DIB.dll,10010cb0,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_DIB.dll,10010cfc,FUN_10010cfc,27,84,1,3,-1,,,unread,,
-RKC_DIB.dll,10010d50,FUN_10010d50,13,30,1,1,-1,,,unread,,
-RKC_DIB.dll,10010d6e,FUN_10010d6e,10,19,2,0,-1,,,unread,,
-RKC_DIB.dll,10010d81,FUN_10010d81,31,103,7,2,-1,,,unread,,
-RKC_DIB.dll,10010de8,FUN_10010de8,36,160,1,1,-1,,,unread,,
-RKC_DIB.dll,10010e88,FUN_10010e88,27,97,4,2,-1,,,unread,,
-RKC_DIB.dll,10010ee9,FUN_10010ee9,24,86,5,1,-1,,,unread,,
-RKC_DIB.dll,10010f3f,FUN_10010f3f,13,45,1,1,-1,,,unread,,
+RKC_DIB.dll,10010cfc,FUN_10010cfc,27,84,1,3,-1,crt,crt_mtinit,library,,_mtinit: TLS slot and the first per-thread data block.
+RKC_DIB.dll,10010d50,FUN_10010d50,13,30,1,1,-1,crt,crt_mtterm,library,,_mtterm: frees the TLS slot.
+RKC_DIB.dll,10010d6e,FUN_10010d6e,10,19,2,0,-1,crt,crt_initptd,library,,_initptd: initial per-thread data fields.
+RKC_DIB.dll,10010d81,FUN_10010d81,31,103,7,2,-1,crt,crt_getptd,library,,"_getptd: per-thread data, allocated on first use."
+RKC_DIB.dll,10010de8,FUN_10010de8,36,160,1,1,-1,crt,crt_freeptd,library,,_freeptd: frees the per-thread data blocks.
+RKC_DIB.dll,10010e88,FUN_10010e88,27,97,4,2,-1,crt,crt_terminate,library,,terminate(): calls the terminate handler then abort.
+RKC_DIB.dll,10010ee9,FUN_10010ee9,24,86,5,1,-1,crt,crt_inconsistency,library,,_inconsistency: calls the handler and terminates.
+RKC_DIB.dll,10010f3f,FUN_10010f3f,13,45,1,1,-1,crt,crt_cinit,library,,_cinit: runs the initialiser tables.
 RKC_DIB.dll,10010f6c,__exit,14,17,0,1,-1,crt,,library,,
-RKC_DIB.dll,10010f7d,FUN_10010f7d,9,15,1,1,-1,,,unread,,
-RKC_DIB.dll,10010f8c,FUN_10010f8c,39,165,2,3,-1,,,unread,,
-RKC_DIB.dll,10011031,FUN_10011031,9,9,1,1,-1,,,unread,,
-RKC_DIB.dll,1001103a,FUN_1001103a,9,9,1,1,-1,,,unread,,
-RKC_DIB.dll,10011043,FUN_10011043,13,26,2,0,-1,,,unread,,
-RKC_DIB.dll,1001105d,FUN_1001105d,108,444,1,0,-1,,,unread,,
-RKC_DIB.dll,10011219,FUN_10011219,31,84,1,1,-1,,,unread,,
-RKC_DIB.dll,1001126d,FUN_1001126d,52,185,1,3,-1,,,unread,,
-RKC_DIB.dll,10011326,FUN_10011326,32,153,1,2,-1,,,unread,,
-RKC_DIB.dll,100113bf,FUN_100113bf,151,436,1,0,-1,,,unread,,
-RKC_DIB.dll,10011573,FUN_10011573,91,306,1,2,-1,,,unread,,
-RKC_DIB.dll,100116a5,FUN_100116a5,18,60,1,1,-1,,,unread,,
-RKC_DIB.dll,100116e1,FUN_100116e1,24,117,1,0,-1,,,unread,,
-RKC_DIB.dll,10011756,FUN_10011756,8,6,1,0,-1,,,unread,,
-RKC_DIB.dll,1001175c,FUN_1001175c,15,57,1,1,-1,,,unread,,
-RKC_DIB.dll,10011795,FUN_10011795,58,339,3,3,-1,,,unread,,
-RKC_DIB.dll,100118e8,FUN_100118e8,23,100,0,2,-1,,,unread,,
-RKC_DIB.dll,1001194c,FUN_1001194c,11,28,2,0,-1,,,unread,,
-RKC_DIB.dll,10011968,FUN_10011968,11,28,1,0,-1,,,unread,,
-RKC_DIB.dll,10011984,FUN_10011984,11,28,2,0,-1,,,unread,,
+RKC_DIB.dll,10010f7d,FUN_10010f7d,9,15,1,1,-1,crt,crt_exit,library,,exit(): forwards to doexit.
+RKC_DIB.dll,10010f8c,FUN_10010f8c,39,165,2,3,-1,crt,crt_doexit,library,,"doexit: terminator tables, flush, ExitProcess path."
+RKC_DIB.dll,10011031,FUN_10011031,9,9,1,1,-1,crt,crt_lock_exit,library,,Takes the exit lock.
+RKC_DIB.dll,1001103a,FUN_1001103a,9,9,1,1,-1,crt,crt_unlock_exit,library,,Releases the exit lock.
+RKC_DIB.dll,10011043,FUN_10011043,13,26,2,0,-1,crt,crt_initterm,library,,_initterm: calls a table of function pointers.
+RKC_DIB.dll,1001105d,FUN_1001105d,108,444,1,0,-1,crt,crt_ioinit,library,,_ioinit: standard handle table from GetStartupInfo.
+RKC_DIB.dll,10011219,FUN_10011219,31,84,1,1,-1,crt,crt_ioterm,library,,_ioterm: frees the handle table.
+RKC_DIB.dll,1001126d,FUN_1001126d,52,185,1,3,-1,crt,crt_setargv,library,,_setargv: builds argv.
+RKC_DIB.dll,10011326,FUN_10011326,32,153,1,2,-1,crt,crt_setenvp,library,,_setenvp: builds the environment table.
+RKC_DIB.dll,100113bf,FUN_100113bf,151,436,1,0,-1,crt,crt_parse_cmdline,library,,parse_cmdline: splits the command line into arguments.
+RKC_DIB.dll,10011573,FUN_10011573,91,306,1,2,-1,crt,crt_get_environment_strings,library,,__crtGetEnvironmentStrings: wide/ANSI environment copy.
+RKC_DIB.dll,100116a5,FUN_100116a5,18,60,1,1,-1,crt,crt_heap_init,library,,_heap_init: HeapCreate and the small-block heap.
+RKC_DIB.dll,100116e1,FUN_100116e1,24,117,1,0,-1,crt,crt_heap_term,library,,_heap_term: frees regions and HeapDestroy.
+RKC_DIB.dll,10011756,FUN_10011756,8,6,1,0,-1,crt,crt_stub_return1,library,,Stub returning 1.
+RKC_DIB.dll,1001175c,FUN_1001175c,15,57,1,1,-1,crt,crt_fmsgbanner,library,,_FF_MSGBANNER: writes the runtime error banner.
+RKC_DIB.dll,10011795,FUN_10011795,58,339,3,3,-1,crt,crt_nmsg_write,library,,_NMSG_WRITE: writes a runtime error message (console or MessageBox).
+RKC_DIB.dll,100118e8,FUN_100118e8,23,100,0,2,-1,crt,crt_unhandled_exception_filter,library,,"Top-level exception filter: terminate for C++ exceptions, else the installed filter."
+RKC_DIB.dll,1001194c,FUN_1001194c,11,28,2,0,-1,crt,crt_is_bad_read_ptr,library,,IsBadReadPtr wrapper (true when readable).
+RKC_DIB.dll,10011968,FUN_10011968,11,28,1,0,-1,crt,crt_is_bad_write_ptr,library,,IsBadWritePtr wrapper (true when writable).
+RKC_DIB.dll,10011984,FUN_10011984,11,28,2,0,-1,crt,crt_is_bad_code_ptr,library,,IsBadCodePtr wrapper (true when executable).
 RKC_DIB.dll,100119a0,_strcmp,77,329,0,0,-1,crt,,library,,
-RKC_DIB.dll,10011ae9,FUN_10011ae9,9,39,0,0,-1,,,unread,,
-RKC_DIB.dll,10011b10,FUN_10011b10,305,821,2,0,-1,,,unread,,
-RKC_DIB.dll,10011e45,FUN_10011e45,42,141,2,4,-1,,,unread,,
-RKC_DIB.dll,10011ed2,FUN_10011ed2,12,41,1,0,-1,,,unread,,
-RKC_DIB.dll,10011efb,FUN_10011efb,24,108,1,1,-1,,,unread,,
-RKC_DIB.dll,10011f67,FUN_10011f67,28,97,6,2,-1,,,unread,,
-RKC_DIB.dll,10011fc8,FUN_10011fc8,9,21,7,0,-1,,,unread,,
-RKC_DIB.dll,10011fdd,FUN_10011fdd,21,72,6,4,-1,,,unread,,
-RKC_DIB.dll,10012025,FUN_10012025,11,23,1,2,-1,,,unread,,
+RKC_DIB.dll,10011ae9,FUN_10011ae9,9,39,0,0,-1,crt,eh_local_unwind_thunk,library,,Calls __local_unwind2 for a frame.
+RKC_DIB.dll,10011b10,FUN_10011b10,305,821,2,0,-1,crt,crt_memcpy,library,,"memcpy (unrolled, 305 lines of decompiled code)."
+RKC_DIB.dll,10011e45,FUN_10011e45,42,141,2,4,-1,crt,crt_calloc,library,,calloc: allocates and clears count * size bytes.
+RKC_DIB.dll,10011ed2,FUN_10011ed2,12,41,1,0,-1,crt,crt_mtinitlocks,library,,_mtinitlocks: initialises the lock table.
+RKC_DIB.dll,10011efb,FUN_10011efb,24,108,1,1,-1,crt,crt_mtdeletelocks,library,,_mtdeletelocks: deletes the lock table.
+RKC_DIB.dll,10011f67,FUN_10011f67,28,97,6,2,-1,crt,crt_lock,library,,"_lock: enter the critical section of lock n, creating it first."
+RKC_DIB.dll,10011fc8,FUN_10011fc8,9,21,7,0,-1,crt,crt_unlock,library,,_unlock: leave the critical section of lock n.
+RKC_DIB.dll,10011fdd,FUN_10011fdd,21,72,6,4,-1,crt,crt_free,library,,"free: small-block heap lookup, else HeapFree."
+RKC_DIB.dll,10012025,FUN_10012025,11,23,1,2,-1,crt,crt_abort,library,,"abort: prints the abnormal-termination message, raises SIGABRT, exits with 3."
 RKC_DIB.dll,1001203c,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_DIB.dll,1001204e,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_DIB.dll,1001207a,FUN_1001207a,22,86,1,3,-1,,,unread,,
-RKC_DIB.dll,100120d0,FUN_100120d0,48,16,2,0,-1,,,unread,,
-RKC_DIB.dll,100120e0,FUN_100120e0,78,224,1,0,-1,,,unread,,
+RKC_DIB.dll,1001207a,FUN_1001207a,22,86,1,3,-1,crt,crt_heap_alloc,library,,Heap allocation helper (HeapAlloc with retry handling).
+RKC_DIB.dll,100120d0,FUN_100120d0,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (dword-at-a-time).
+RKC_DIB.dll,100120e0,FUN_100120e0,78,224,1,0,-1,crt,crt_strcat,library,,strcat (dword-at-a-time).
 RKC_DIB.dll,100121c0,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_DIB.dll,1001223b,FUN_1001223b,137,429,1,6,-1,,,unread,,
-RKC_DIB.dll,100123e8,FUN_100123e8,30,74,1,0,-1,,,unread,,
-RKC_DIB.dll,10012432,FUN_10012432,20,51,1,0,-1,,,unread,,
-RKC_DIB.dll,10012465,FUN_10012465,25,41,1,0,-1,,,unread,,
-RKC_DIB.dll,1001248e,FUN_1001248e,102,389,1,2,-1,,,unread,,
-RKC_DIB.dll,10012613,FUN_10012613,12,29,2,1,-1,,,unread,,
-RKC_DIB.dll,10012630,FUN_10012630,305,821,1,0,-1,,,unread,,
-RKC_DIB.dll,10012965,FUN_10012965,16,62,1,0,-1,,,unread,,
-RKC_DIB.dll,100129a3,FUN_100129a3,18,43,1,0,-1,,,unread,,
-RKC_DIB.dll,100129ce,FUN_100129ce,161,811,1,1,-1,,,unread,,
-RKC_DIB.dll,10012cf9,FUN_10012cf9,156,777,2,2,-1,,,unread,,
-RKC_DIB.dll,10013002,FUN_10013002,35,177,1,0,-1,,,unread,,
-RKC_DIB.dll,100130b3,FUN_100130b3,65,251,1,0,-1,,,unread,,
-RKC_DIB.dll,100131ae,FUN_100131ae,34,146,1,0,-1,,,unread,,
+RKC_DIB.dll,1001223b,FUN_1001223b,137,429,1,6,-1,crt,crt_setmbcp,library,,_setmbcp: sets the multibyte code page and its lead-byte tables.
+RKC_DIB.dll,100123e8,FUN_100123e8,30,74,1,0,-1,crt,crt_getmbcp,library,,getSystemCP: maps the -2 / -3 / -4 code-page requests.
+RKC_DIB.dll,10012432,FUN_10012432,20,51,1,0,-1,crt,crt_cp_to_lcid,library,,"Maps CJK code pages (932, 936, 949, 950) to locale ids."
+RKC_DIB.dll,10012465,FUN_10012465,25,41,1,0,-1,crt,crt_clear_mbctype,library,,Clears the multibyte ctype tables and code-page globals.
+RKC_DIB.dll,1001248e,FUN_1001248e,102,389,1,2,-1,crt,crt_init_mbc_tables,library,,Builds the multibyte case-mapping tables with GetCPInfo / LCMapString.
+RKC_DIB.dll,10012613,FUN_10012613,12,29,2,1,-1,crt,crt_init_mbc_once,library,,Runs _setmbcp(-3) once.
+RKC_DIB.dll,10012630,FUN_10012630,305,821,1,0,-1,crt,crt_memmove,library,,"memmove (unrolled, 305 lines of decompiled code)."
+RKC_DIB.dll,10012965,FUN_10012965,16,62,1,0,-1,crt,sbh_heap_init,library,,__sbh_heap_init: region table of the small-block heap.
+RKC_DIB.dll,100129a3,FUN_100129a3,18,43,1,0,-1,crt,sbh_find_block,library,,__sbh_find_block: region lookup for a pointer.
+RKC_DIB.dll,100129ce,FUN_100129ce,161,811,1,1,-1,crt,sbh_free_block,library,,__sbh_free_block: returns a block to its group.
+RKC_DIB.dll,10012cf9,FUN_10012cf9,156,777,2,2,-1,crt,sbh_alloc_block,library,,__sbh_alloc_block: small-block allocation.
+RKC_DIB.dll,10013002,FUN_10013002,35,177,1,0,-1,crt,sbh_alloc_new_region,library,,__sbh_alloc_new_region: adds a region to the small-block heap.
+RKC_DIB.dll,100130b3,FUN_100130b3,65,251,1,0,-1,crt,sbh_alloc_new_group,library,,__sbh_alloc_new_group: commits a new group of pages.
+RKC_DIB.dll,100131ae,FUN_100131ae,34,146,1,0,-1,crt,crt_message_box,library,,__crtMessageBoxA: loads user32 and calls MessageBoxA.
 RKC_DIB.dll,10013240,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013340,_memset,52,88,0,0,-1,crt,,library,,
-RKC_DIB.dll,10013398,FUN_10013398,16,27,2,0,-1,,,unread,,
-RKC_DIB.dll,100133b3,FUN_100133b3,107,386,1,4,-1,,,unread,,
-RKC_DIB.dll,10013535,FUN_10013535,25,61,1,0,-1,,,unread,,
-RKC_DIB.dll,10013572,FUN_10013572,113,548,1,2,-1,,,unread,,
-RKC_DIB.dll,10013796,FUN_10013796,18,43,1,0,-1,,,unread,,
-RKC_DIB.dll,100137c1,FUN_100137c1,76,335,1,1,-1,,,unread,,
-RKC_DIB.dll,10013910,FUN_10013910,19,48,2,0,-1,,,unread,,
+RKC_DIB.dll,10013398,FUN_10013398,16,27,2,0,-1,crt,crt_callnewh,library,,_callnewh: calls the new-handler.
+RKC_DIB.dll,100133b3,FUN_100133b3,107,386,1,4,-1,crt,crt_raise,library,,"raise: signal table dispatch (SIGINT, SIGSEGV, ...), default exit."
+RKC_DIB.dll,10013535,FUN_10013535,25,61,1,0,-1,crt,crt_find_signal_action,library,,Finds the signal action entry for a signal number.
+RKC_DIB.dll,10013572,FUN_10013572,113,548,1,2,-1,crt,crt_lcmapstring,library,,__crtLCMapString: LCMapStringA/W with code-page conversion.
+RKC_DIB.dll,10013796,FUN_10013796,18,43,1,0,-1,crt,crt_strnlen,library,,Bounded string length.
+RKC_DIB.dll,100137c1,FUN_100137c1,76,335,1,1,-1,crt,crt_getstringtype,library,,__crtGetStringType: GetStringTypeA/W with code-page conversion.
+RKC_DIB.dll,10013910,FUN_10013910,19,48,2,0,-1,crt,crt_chkstk,library,,__chkstk: touches the stack pages of a large frame.
 RKC_DIB.dll,10013940,RtlUnwind,11,16,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013950,Unwind@10013950,13,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013970,Unwind@10013970,13,0,0,0,-1,crt,,library,,
@@ -1846,192 +1846,192 @@ RKC_RPG_TABLE.dll,10008069,Unwind@10008069,13,9,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008072,Unwind@10008072,13,30,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008090,Unwind@10008090,13,9,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008099,Unwind@10008099,13,0,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10001000,RKC_UPDIB,40,144,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001090,~RKC_UPDIB,29,112,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10001100,Release,41,144,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10001190,InsertVSBlock,56,224,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001270,DeleteVSBlock,40,112,0,1,-1,,,unread,,
-RKC_UPDIB.dll,100012e0,GetVSBlockCount,18,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001300,GetVSBlock,24,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001320,ReadUpd,100,656,0,0,-1,,,unread,,
+RKC_UPDIB.dll,10001000,RKC_UPDIB,40,144,0,0,-1,gfx,updib_ctor,documented,,"RKC_UPDIB constructor: empty queue, temporary DIB object, scratch 1x1 8-bit palette-carrier DIB (+0x2c)."
+RKC_UPDIB.dll,10001090,~RKC_UPDIB,29,112,0,1,-1,gfx,updib_dtor,documented,,"RKC_UPDIB destructor: Release, frees the scratch DIB and the temporary DIB."
+RKC_UPDIB.dll,10001100,Release,41,144,0,1,-1,gfx,updib_release,documented,,"Frees every loaded file, the slot array, every VS block and the hispeed tables."
+RKC_UPDIB.dll,10001190,InsertVSBlock,56,224,0,0,-1,gfx,updib_insert_vsblock,documented,,Inserts a new VS block at list position i (0..count); block 0 is the list head.
+RKC_UPDIB.dll,10001270,DeleteVSBlock,40,112,0,1,-1,gfx,updib_delete_vsblock,documented,,Unlinks and frees VS block i; returns 0 when i >= count.
+RKC_UPDIB.dll,100012e0,GetVSBlockCount,18,32,0,0,-1,gfx,updib_vsblock_count,documented,,Counts the VS blocks by walking the list.
+RKC_UPDIB.dll,10001300,GetVSBlock,24,32,0,0,-1,gfx,updib_get_vsblock,documented,,"VS block at list position i, null past the end."
+RKC_UPDIB.dll,10001320,ReadUpd,100,656,0,0,-1,gfx,updib_read_upd,documented,sf_upd_load,Reads a pattern file into slot i; optionally rebuilds the temporary DIB and renders per-pattern icons (editor use; game passes 0 x 0).
 RKC_UPDIB.dll,100015b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015d0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015f0,operator=,13,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10001610,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10001630,operator=,21,32,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10001650,DeleteUpd,18,64,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001690,GetUpd,14,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100016b0,CreateTemporaryDIB,46,144,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001740,CreateUpdBlock,90,352,0,1,-1,,,unread,,
-RKC_UPDIB.dll,100018a0,Initialize,52,192,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10001fd0,~RKC_UPDIB_PATTERN,33,16,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10001fe0,Release,33,96,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10002040,GetPartsList,13,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002060,GetBuildRect,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002070,GetDefaultPaletteNo,12,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002080,GetName,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002090,GetIcon,12,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100020a0,RKC_UPDIB_UPD,23,48,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100020d0,~RKC_UPDIB_UPD,97,16,0,2,-1,,,unread,,
-RKC_UPDIB.dll,100020e0,Release,97,368,0,2,-1,,,unread,,
-RKC_UPDIB.dll,10002250,Read,448,2800,0,2,-1,,,unread,,
-RKC_UPDIB.dll,10002d40,GetParts,14,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002d60,GetPattern,14,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002d80,GetPalette,14,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002da0,GetPaletteDIB,14,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002dc0,GetPartsCount,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002dd0,GetPatternCount,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002de0,GetFilename,13,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002df0,SetStatus,12,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e00,GetJudgement,12,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e10,GetPartsListCount,12,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e20,RKC_UPDIB_VS,13,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e30,~RKC_UPDIB_VS,18,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e40,SetPacket,20,48,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002e70,SetPacket,28,128,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002ef0,InsertVSPacket,50,160,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10002f90,DeleteVSPacket,40,112,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10003000,GetVSPacket,24,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003020,GetVSPacketCount,18,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003040,Release,18,48,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003070,Render,46,160,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003110,FlushVSPacket,28,64,0,1,-1,,,unread,,
-RKC_UPDIB.dll,10003150,RKC_UPDIB_VSBLOCK,16,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003170,~RKC_UPDIB_VSBLOCK,22,16,0,2,-1,,,unread,,
-RKC_UPDIB.dll,10003180,CreateVS,52,224,0,3,-1,,,unread,,
-RKC_UPDIB.dll,10003260,Release,22,80,0,2,-1,,,unread,,
-RKC_UPDIB.dll,100032b0,Render,44,176,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003360,GetVScreen,17,32,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003380,FlushVScreen,20,48,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,,,unread,,
-RKC_UPDIB.dll,100041c0,RenderPoint,29,80,0,0,-1,,,unread,,
+RKC_UPDIB.dll,10001650,DeleteUpd,18,64,0,0,-1,gfx,updib_delete_upd,documented,sf_upd_free,Frees the data of slot i (the slot object stays); optionally rebuilds the temporary DIB.
+RKC_UPDIB.dll,10001690,GetUpd,14,32,0,0,-1,gfx,updib_get_upd,documented,,"Slot i of the file table, null outside 0..count-1."
+RKC_UPDIB.dll,100016b0,CreateTemporaryDIB,46,144,0,0,-1,gfx,updib_create_temporary_dib,documented,,Makes the 8-bit scratch DIB (+0x1c) as large as the biggest part of any loaded file (mirror copies are made here).
+RKC_UPDIB.dll,10001740,CreateUpdBlock,90,352,0,1,-1,gfx,updib_create_upd_block,documented,,"Allocates the table of n file slots (zeroed pointers, new empty slot objects), moving the old ones; n < 1 fails."
+RKC_UPDIB.dll,100018a0,Initialize,52,192,0,0,-1,gfx,updib_initialize,documented,,"Release, then n blocks of m virtual screens, n file slots and (flag 1) the hispeed tables. The game uses (2, 32, 9000, 1)."
+RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,gfx,updib_set_packet,documented,sf_draw_pattern_tinted,Builds a packet from 18 arguments and queues it at the head of block b / virtual screen v; 0 when either does not exist.
+RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,gfx,updib_render,documented,,"Renders the queue into a DIB: blocks last to first, virtual screens 31 to 0, packets oldest first (the game calls Render(dib,-1,0,0,0,NULL))."
+RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,gfx,updib_flush_vsblock,documented,,Empties every virtual screen of one block (or of all blocks for -1).
+RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,gfx,updib_exchange_upd,documented,,Swaps two file slots; fails for equal or out-of-range indices.
+RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,documented,draw_text,"Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
+RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,gfx,updib_get_font_param,documented,,Cell size of a font file: part 0 width / 16 and height / 16.
+RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,gfx,updib_get_hispeed,documented,,Returns the RKC_DIBHISPEEDMODE table object (+0x28) or null.
+RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,gfx,pattern_ctor,documented,,"RKC_UPDIB_PATTERN constructor: zero fields, default palette -1."
+RKC_UPDIB.dll,10001fd0,~RKC_UPDIB_PATTERN,33,16,0,1,-1,gfx,pattern_dtor,documented,,"RKC_UPDIB_PATTERN destructor: frees the part list, judgement block, name and icon DIB."
+RKC_UPDIB.dll,10001fe0,Release,33,96,0,1,-1,gfx,pattern_release,documented,,Same as the destructor body: frees the pattern's owned blocks.
+RKC_UPDIB.dll,10002040,GetPartsList,13,32,0,0,-1,gfx,pattern_get_parts_list,documented,,Entry (0x1c bytes) number i of the pattern.
+RKC_UPDIB.dll,10002060,GetBuildRect,11,16,0,0,-1,gfx,pattern_get_build_rect,documented,,"The pattern's build rect (x, y, w, h) at +0xc."
+RKC_UPDIB.dll,10002070,GetDefaultPaletteNo,12,16,0,0,-1,gfx,pattern_get_default_palette_no,documented,,"Returns +0x1c: the pattern's default palette (also UPD::GetPaletteCount, folded)."
+RKC_UPDIB.dll,10002080,GetName,11,16,0,0,-1,gfx,pattern_get_name,documented,,"Pattern name string (+0x20), version >= 2 files."
+RKC_UPDIB.dll,10002090,GetIcon,12,16,0,0,-1,gfx,pattern_get_icon,documented,,"Pattern icon DIB (+0x24) (also UPD::GetVersionNo, folded)."
+RKC_UPDIB.dll,100020a0,RKC_UPDIB_UPD,23,48,0,0,-1,gfx,upd_ctor,documented,,RKC_UPDIB_UPD constructor: zeroes the 0x30-byte file object.
+RKC_UPDIB.dll,100020d0,~RKC_UPDIB_UPD,97,16,0,2,-1,gfx,upd_dtor,documented,,RKC_UPDIB_UPD destructor: same body as Release.
+RKC_UPDIB.dll,100020e0,Release,97,368,0,2,-1,gfx,upd_release,documented,sf_upd_free,"Frees parts, patterns, palettes and the file name of a loaded pattern file."
+RKC_UPDIB.dll,10002250,Read,448,2800,0,2,-1,gfx,upd_read,documented,sf_upd_parse,"Reads UnitePatData / NJudgeUniPat / ShadowLowPat files (version 0..3): parts (raw or LZ), patterns with entries, palettes, names."
+RKC_UPDIB.dll,10002d40,GetParts,14,32,0,0,-1,gfx,upd_get_parts,documented,,"Part i (0x10 bytes: bpp, w, h, pixels), null past the end."
+RKC_UPDIB.dll,10002d60,GetPattern,14,32,0,0,-1,gfx,upd_get_pattern,documented,,"Pattern i (0x28 bytes), null past the end."
+RKC_UPDIB.dll,10002d80,GetPalette,14,32,0,0,-1,gfx,upd_get_palette,documented,,"Palette i as RGBQUAD array, null outside 0..count-1."
+RKC_UPDIB.dll,10002da0,GetPaletteDIB,14,32,0,0,-1,gfx,upd_get_palette_dib,documented,,Palette i as its 1x1 8-bit RKC_DIB carrier.
+RKC_UPDIB.dll,10002dc0,GetPartsCount,11,16,0,0,-1,gfx,upd_get_parts_count,documented,,Number of parts.
+RKC_UPDIB.dll,10002dd0,GetPatternCount,11,16,0,0,-1,gfx,upd_get_pattern_count,documented,,Number of patterns.
+RKC_UPDIB.dll,10002de0,GetFilename,13,16,0,0,-1,gfx,upd_get_filename,documented,,"Returns +4 (file name; also UPDIB::GetUpdCount and VSBLOCK::GetVSCount, folded)."
+RKC_UPDIB.dll,10002df0,SetStatus,12,16,0,0,-1,gfx,upd_set_status,documented,,Stores a status word (+8).
+RKC_UPDIB.dll,10002e00,GetJudgement,12,16,0,0,-1,gfx,upd_get_status,documented,,"Returns +8 (status word; also PATTERN::GetJudgement, folded)."
+RKC_UPDIB.dll,10002e10,GetPartsListCount,12,16,0,0,-1,gfx,upd_get_type,documented,,"Returns +0: file kind 1 / 2 / 4 (also PATTERN::GetPartsListCount, folded)."
+RKC_UPDIB.dll,10002e20,RKC_UPDIB_VS,13,16,0,0,-1,gfx,vs_ctor,documented,,RKC_UPDIB_VS constructor: owner and packet list empty.
+RKC_UPDIB.dll,10002e30,~RKC_UPDIB_VS,18,16,0,0,-1,gfx,vs_dtor,documented,,RKC_UPDIB_VS destructor: deletes all packets.
+RKC_UPDIB.dll,10002e40,SetPacket,20,48,0,0,-1,gfx,vs_set_packet_copy,documented,,Queues a copy of a packet at list position i and stamps the VS owner.
+RKC_UPDIB.dll,10002e70,SetPacket,28,128,0,0,-1,gfx,vs_set_packet,documented,,Queues a new packet built from 17 arguments at list position i.
+RKC_UPDIB.dll,10002ef0,InsertVSPacket,50,160,0,0,-1,gfx,vs_insert_vspacket,documented,,Inserts an empty packet at list position i (0 = head = newest).
+RKC_UPDIB.dll,10002f90,DeleteVSPacket,40,112,0,1,-1,gfx,vs_delete_vspacket,documented,,Unlinks and frees packet i.
+RKC_UPDIB.dll,10003000,GetVSPacket,24,32,0,0,-1,gfx,vs_get_vspacket,documented,,Packet at list position i.
+RKC_UPDIB.dll,10003020,GetVSPacketCount,18,32,0,0,-1,gfx,vs_vspacket_count,documented,,Counts packets by walking the list.
+RKC_UPDIB.dll,10003040,Release,18,48,0,0,-1,gfx,vs_release,documented,,Deletes all packets of the virtual screen.
+RKC_UPDIB.dll,10003070,Render,46,160,0,0,-1,gfx,vs_render,documented,,"Renders the packets of one virtual screen, oldest (list tail) first when reverse == 0."
+RKC_UPDIB.dll,10003110,FlushVSPacket,28,64,0,1,-1,gfx,vs_flush_vspacket,documented,,Frees every packet and empties the list.
+RKC_UPDIB.dll,10003150,RKC_UPDIB_VSBLOCK,16,32,0,0,-1,gfx,vsblock_ctor,documented,,RKC_UPDIB_VSBLOCK constructor: zeroes the 0x14-byte block.
+RKC_UPDIB.dll,10003170,~RKC_UPDIB_VSBLOCK,22,16,0,2,-1,gfx,vsblock_dtor,documented,,RKC_UPDIB_VSBLOCK destructor: frees the VS array.
+RKC_UPDIB.dll,10003180,CreateVS,52,224,0,3,-1,gfx,vsblock_create_vs,documented,,Allocates n virtual screens (8 bytes each) wired to the owner; n < 0 fails.
+RKC_UPDIB.dll,10003260,Release,22,80,0,2,-1,gfx,vsblock_release,documented,,Frees the VS array.
+RKC_UPDIB.dll,100032b0,Render,44,176,0,0,-1,gfx,vsblock_render,documented,,Renders one block: virtual screens from the last (31) down to 0 when reverse == 0.
+RKC_UPDIB.dll,10003360,GetVScreen,17,32,0,0,-1,gfx,vsblock_get_vscreen,documented,,"Virtual screen i, null when i >= count (negative not checked)."
+RKC_UPDIB.dll,10003380,FlushVScreen,20,48,0,0,-1,gfx,vsblock_flush_vscreen,documented,,Flushes the packets of every virtual screen of the block.
+RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,gfx,vspacket_ctor,documented,,"VSPACKET constructor: scales and opacity 1000, palette -1, tints 1000, links and DIB null."
+RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,gfx,vspacket_dtor,documented,,VSPACKET destructor: empty.
+RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,gfx,vspacket_set_packet_copy,documented,,Copies the draw fields of a packet (not the list links).
+RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,gfx,vspacket_set_packet,documented,,"Fills a packet from 17 arguments: file, pattern, palette, flags, x, y, scales, opacity, +8, tints, optional clip rect, optional DIB."
+RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,documented,sf_draw_pattern_tinted,"Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
+RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,gfx,vspacket_render_line,documented,,"Line packet: DrawLine with colour = low bytes of the tints, mode add (flag 2) / shade (flag 0x40), clip dropped by flag 4."
+RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,gfx,vspacket_render_box,documented,stroke_rect,"Box-outline packet: DrawBox, same argument mapping as RenderLine."
+RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,gfx,vspacket_render_fill,documented,fill_rect,"Filled-rectangle packet: DrawFill, same argument mapping, hispeed tables passed."
+RKC_UPDIB.dll,100041c0,RenderPoint,29,80,0,0,-1,gfx,vspacket_render_point,documented,,"Point packet: DrawPoint, same argument mapping."
 RKC_UPDIB.dll,10004210,RK_LzDecodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10004216,FUN_10004216,9,11,23,1,-1,,,unread,,
+RKC_UPDIB.dll,10004216,FUN_10004216,9,11,23,1,-1,crt,operator_delete,library,,operator delete: forwards to the CRT free.
 RKC_UPDIB.dll,10004221,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,1000422f,FUN_1000422f,12,52,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10004263,FUN_10004263,13,7,2,0,-1,,,unread,,
-RKC_UPDIB.dll,1000426a,FUN_1000426a,13,7,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10004271,FUN_10004271,15,79,2,0,-1,,,unread,,
-RKC_UPDIB.dll,100042c0,FUN_100042c0,13,54,0,1,-1,,,unread,,
-RKC_UPDIB.dll,100042f6,FUN_100042f6,24,84,1,1,-1,,,unread,,
-RKC_UPDIB.dll,1000434a,FUN_1000434a,10,37,1,1,-1,,,unread,,
-RKC_UPDIB.dll,1000436f,FUN_1000436f,48,182,1,2,-1,,,unread,,
-RKC_UPDIB.dll,10004425,FUN_10004425,22,117,1,2,-1,,,unread,,
-RKC_UPDIB.dll,1000449a,FUN_1000449a,38,126,2,1,-1,,,unread,,
+RKC_UPDIB.dll,1000422f,FUN_1000422f,12,52,1,0,-1,crt,eh_call_member_function0,library,,C++ EH helper: tail-jumps to a handler / destructor routine.
+RKC_UPDIB.dll,10004263,FUN_10004263,13,7,2,0,-1,crt,eh_call_member_function1,library,,C++ EH helper: calls a member function with one argument.
+RKC_UPDIB.dll,1000426a,FUN_1000426a,13,7,1,0,-1,crt,eh_call_member_function2,library,,C++ EH helper: calls a member function with two arguments.
+RKC_UPDIB.dll,10004271,FUN_10004271,15,79,2,0,-1,crt,eh_unwind_nested_frames,library,,"C++ EH: RtlUnwind to a target frame, clears the exception flag."
+RKC_UPDIB.dll,100042c0,FUN_100042c0,13,54,0,1,-1,crt,cxx_frame_handler,library,,__CxxFrameHandler: enters the internal frame handler.
+RKC_UPDIB.dll,100042f6,FUN_100042f6,24,84,1,1,-1,crt,eh_call_catch_block,library,,C++ EH: sets up a frame and calls a catch block (guess).
+RKC_UPDIB.dll,1000434a,FUN_1000434a,10,37,1,1,-1,crt,eh_catch_block_filter,library,,C++ EH: frame handler used while a catch block runs (guess).
+RKC_UPDIB.dll,1000436f,FUN_1000436f,48,182,1,2,-1,crt,eh_call_catch_funclet,library,,C++ EH: runs a catch funclet through the per-thread data (guess).
+RKC_UPDIB.dll,10004425,FUN_10004425,22,117,1,2,-1,crt,eh_catch_cleanup_filter,library,,C++ EH: exception filter around a catch funclet (guess).
+RKC_UPDIB.dll,1000449a,FUN_1000449a,38,126,2,1,-1,crt,eh_get_range_of_trys,library,,C++ EH: finds the try blocks that cover a state (0x14-byte table entries).
 RKC_UPDIB.dll,10004518,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,1000455a,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,100045c2,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100045e5,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,100045ee,FUN_100045ee,14,24,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10004606,FUN_10004606,26,104,5,1,-1,,,unread,,
-RKC_UPDIB.dll,1000466e,FUN_1000466e,14,24,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10004686,FUN_10004686,24,94,2,0,-1,,,unread,,
-RKC_UPDIB.dll,100046e4,FUN_100046e4,14,22,0,1,-1,,,unread,,
-RKC_UPDIB.dll,100046fa,FUN_100046fa,25,106,2,1,-1,,,unread,,
-RKC_UPDIB.dll,10004764,FUN_10004764,14,24,1,1,-1,,,unread,,
-RKC_UPDIB.dll,1000477c,FUN_1000477c,52,139,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10004807,FUN_10004807,9,25,1,1,-1,,,unread,,
+RKC_UPDIB.dll,100045ee,FUN_100045ee,14,24,1,0,-1,crt,nlg_notify_store,library,,Stores frame data for the debugger notification (__NLG helper).
+RKC_UPDIB.dll,10004606,FUN_10004606,26,104,5,1,-1,crt,ehvec_dtor,library,,"Vector destructor iterator (destroys array elements, unwinds on exception)."
+RKC_UPDIB.dll,1000466e,FUN_1000466e,14,24,1,1,-1,crt,ehvec_dtor_cleanup,library,,Cleanup path of the vector destructor iterator.
+RKC_UPDIB.dll,10004686,FUN_10004686,24,94,2,0,-1,crt,ehvec_dtor_loop,library,,Loop of the vector destructor iterator.
+RKC_UPDIB.dll,100046e4,FUN_100046e4,14,22,0,1,-1,crt,eh_terminate_filter,library,,Exception filter: terminates on a C++ exception code (0xe06d7363).
+RKC_UPDIB.dll,100046fa,FUN_100046fa,25,106,2,1,-1,crt,ehvec_ctor,library,,"Vector constructor iterator (constructs array elements, unwinds on exception)."
+RKC_UPDIB.dll,10004764,FUN_10004764,14,24,1,1,-1,crt,ehvec_ctor_cleanup,library,,Cleanup path of the vector constructor iterator.
+RKC_UPDIB.dll,1000477c,FUN_1000477c,52,139,1,1,-1,crt,crt_atol,library,,"atol: skip blanks, sign, digits (multibyte-aware ctype)."
+RKC_UPDIB.dll,10004807,FUN_10004807,9,25,1,1,-1,crt,crt_atoi,library,,atoi: forwards to atol; used for the 3-digit version in pattern file signatures.
 RKC_UPDIB.dll,10004820,_strncmp,53,56,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10004858,FUN_10004858,54,217,1,12,-1,,,unread,,
+RKC_UPDIB.dll,10004858,FUN_10004858,54,217,1,12,-1,crt,dll_main_crt_startup,library,,"__DllMainCRTStartup: GetVersion, heap, per-thread data, command line, environment, static init / term."
 RKC_UPDIB.dll,10004931,entry,47,157,0,2,-1,crt,,library,,
 RKC_UPDIB.dll,100049ce,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_UPDIB.dll,10004a01,FUN_10004a01,21,72,7,4,-1,,,unread,,
+RKC_UPDIB.dll,10004a01,FUN_10004a01,21,72,7,4,-1,crt,crt_free,library,,"free: small-block heap lookup, else HeapFree."
 RKC_UPDIB.dll,10004a49,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10004a5b,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_UPDIB.dll,10004a87,FUN_10004a87,22,78,1,3,-1,,,unread,,
-RKC_UPDIB.dll,10004ad5,FUN_10004ad5,29,155,3,3,-1,,,unread,,
-RKC_UPDIB.dll,10004b70,FUN_10004b70,92,435,1,9,-1,,,unread,,
-RKC_UPDIB.dll,10004d23,FUN_10004d23,35,170,1,4,-1,,,unread,,
-RKC_UPDIB.dll,10004dcd,FUN_10004dcd,29,93,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10004e2a,FUN_10004e2a,32,158,2,1,-1,,,unread,,
-RKC_UPDIB.dll,10004ec8,FUN_10004ec8,30,123,2,5,-1,,,unread,,
-RKC_UPDIB.dll,10004f43,FUN_10004f43,33,205,1,3,-1,,,unread,,
-RKC_UPDIB.dll,10005010,FUN_10005010,23,78,1,2,-1,,,unread,,
-RKC_UPDIB.dll,1000505e,FUN_1000505e,15,42,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10005088,FUN_10005088,110,452,1,8,-1,,,unread,,
-RKC_UPDIB.dll,1000524c,FUN_1000524c,25,103,2,1,-1,,,unread,,
-RKC_UPDIB.dll,100052b3,FUN_100052b3,16,45,1,0,-1,,,unread,,
+RKC_UPDIB.dll,10004a87,FUN_10004a87,22,78,1,3,-1,crt,crt_heap_alloc,library,,Heap allocation helper (HeapAlloc with retry handling).
+RKC_UPDIB.dll,10004ad5,FUN_10004ad5,29,155,3,3,-1,crt,cxx_internal_frame_handler,library,,__InternalCxxFrameHandler: finds the handler for a C++ exception or runs unwinding.
+RKC_UPDIB.dll,10004b70,FUN_10004b70,92,435,1,9,-1,crt,eh_find_handler,library,,C++ EH: walks the try blocks and matches the thrown type.
+RKC_UPDIB.dll,10004d23,FUN_10004d23,35,170,1,4,-1,crt,eh_catch_it,library,,C++ EH: calls the catch block that matched.
+RKC_UPDIB.dll,10004dcd,FUN_10004dcd,29,93,1,0,-1,crt,eh_type_match,library,,C++ EH: compares thrown and caught type names (strcmp).
+RKC_UPDIB.dll,10004e2a,FUN_10004e2a,32,158,2,1,-1,crt,eh_unwind_frame,library,,C++ EH: runs the unwind actions down to a state.
+RKC_UPDIB.dll,10004ec8,FUN_10004ec8,30,123,2,5,-1,crt,eh_destruct_exception_object,library,,C++ EH: destroys the thrown object after the catch (guess).
+RKC_UPDIB.dll,10004f43,FUN_10004f43,33,205,1,3,-1,crt,eh_call_unexpected,library,,C++ EH: handler for unexpected exceptions (guess).
+RKC_UPDIB.dll,10005010,FUN_10005010,23,78,1,2,-1,crt,eh_unexpected_guard,library,,C++ EH: guarded call of the unexpected handler (guess).
+RKC_UPDIB.dll,1000505e,FUN_1000505e,15,42,0,0,-1,crt,eh_is_cxx_exception,library,,"Checks an exception record for the C++ code, 3 parameters and the 0x19930520 magic."
+RKC_UPDIB.dll,10005088,FUN_10005088,110,452,1,8,-1,crt,eh_build_catch_object,library,,C++ EH: copies or constructs the catch parameter (guess).
+RKC_UPDIB.dll,1000524c,FUN_1000524c,25,103,2,1,-1,crt,eh_catch_object_cleanup,library,,C++ EH: cleanup of the catch parameter (guess).
+RKC_UPDIB.dll,100052b3,FUN_100052b3,16,45,1,0,-1,crt,eh_adjust_pointer,library,,__AdjustPointer: this-adjustment through a pointer-to-member displacement.
 RKC_UPDIB.dll,100052e0,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,1000532c,FUN_1000532c,27,84,1,3,-1,,,unread,,
-RKC_UPDIB.dll,10005380,FUN_10005380,13,30,1,1,-1,,,unread,,
-RKC_UPDIB.dll,1000539e,FUN_1000539e,10,19,2,0,-1,,,unread,,
-RKC_UPDIB.dll,100053b1,FUN_100053b1,31,103,7,2,-1,,,unread,,
-RKC_UPDIB.dll,10005418,FUN_10005418,36,160,1,1,-1,,,unread,,
-RKC_UPDIB.dll,100054b8,FUN_100054b8,27,97,4,2,-1,,,unread,,
-RKC_UPDIB.dll,10005519,FUN_10005519,24,284,5,1,-1,,,unread,,
-RKC_UPDIB.dll,10005635,FUN_10005635,9,27,0,0,-1,,,unread,,
-RKC_UPDIB.dll,10005650,FUN_10005650,30,180,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005704,FUN_10005704,13,45,1,1,-1,,,unread,,
+RKC_UPDIB.dll,1000532c,FUN_1000532c,27,84,1,3,-1,crt,crt_mtinit,library,,_mtinit: TLS slot and the first per-thread data block.
+RKC_UPDIB.dll,10005380,FUN_10005380,13,30,1,1,-1,crt,crt_mtterm,library,,_mtterm: frees the TLS slot.
+RKC_UPDIB.dll,1000539e,FUN_1000539e,10,19,2,0,-1,crt,crt_initptd,library,,_initptd: initial per-thread data fields.
+RKC_UPDIB.dll,100053b1,FUN_100053b1,31,103,7,2,-1,crt,crt_getptd,library,,"_getptd: per-thread data, allocated on first use."
+RKC_UPDIB.dll,10005418,FUN_10005418,36,160,1,1,-1,crt,crt_freeptd,library,,_freeptd: frees the per-thread data blocks.
+RKC_UPDIB.dll,100054b8,FUN_100054b8,27,97,4,2,-1,crt,crt_terminate,library,,terminate(): calls the terminate handler then abort.
+RKC_UPDIB.dll,10005519,FUN_10005519,24,284,5,1,-1,crt,crt_inconsistency,library,,_inconsistency: calls the handler and terminates.
+RKC_UPDIB.dll,10005635,FUN_10005635,9,27,0,0,-1,crt,eh_local_unwind_thunk,library,,Calls __local_unwind2 for a frame.
+RKC_UPDIB.dll,10005650,FUN_10005650,30,180,1,1,-1,crt,crt_isctype,library,,_isctype: ctype test through GetStringTypeA/W for the current locale.
+RKC_UPDIB.dll,10005704,FUN_10005704,13,45,1,1,-1,crt,crt_cinit,library,,_cinit: runs the initialiser tables.
 RKC_UPDIB.dll,10005731,__exit,14,17,0,1,-1,crt,,library,,
-RKC_UPDIB.dll,10005742,FUN_10005742,9,15,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005751,FUN_10005751,39,165,2,3,-1,,,unread,,
-RKC_UPDIB.dll,100057f6,FUN_100057f6,9,9,1,1,-1,,,unread,,
-RKC_UPDIB.dll,100057ff,FUN_100057ff,9,9,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005808,FUN_10005808,13,26,2,0,-1,,,unread,,
-RKC_UPDIB.dll,10005822,FUN_10005822,108,444,1,0,-1,,,unread,,
-RKC_UPDIB.dll,100059de,FUN_100059de,31,84,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005a32,FUN_10005a32,52,185,1,3,-1,,,unread,,
-RKC_UPDIB.dll,10005aeb,FUN_10005aeb,32,153,1,2,-1,,,unread,,
-RKC_UPDIB.dll,10005b84,FUN_10005b84,151,436,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10005d38,FUN_10005d38,91,306,1,2,-1,,,unread,,
-RKC_UPDIB.dll,10005e6a,FUN_10005e6a,18,60,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005ea6,FUN_10005ea6,24,117,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10005f1b,FUN_10005f1b,8,6,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10005f21,FUN_10005f21,15,57,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10005f5a,FUN_10005f5a,58,339,3,3,-1,,,unread,,
-RKC_UPDIB.dll,100060ad,FUN_100060ad,12,41,1,0,-1,,,unread,,
-RKC_UPDIB.dll,100060d6,FUN_100060d6,24,108,1,1,-1,,,unread,,
-RKC_UPDIB.dll,10006142,FUN_10006142,28,97,6,2,-1,,,unread,,
-RKC_UPDIB.dll,100061a3,FUN_100061a3,9,21,7,0,-1,,,unread,,
-RKC_UPDIB.dll,100061b8,FUN_100061b8,16,62,1,0,-1,,,unread,,
-RKC_UPDIB.dll,100061f6,FUN_100061f6,18,43,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10006221,FUN_10006221,161,811,1,1,-1,,,unread,,
-RKC_UPDIB.dll,1000654c,FUN_1000654c,156,777,2,2,-1,,,unread,,
-RKC_UPDIB.dll,10006855,FUN_10006855,35,177,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10006906,FUN_10006906,65,251,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10006a01,FUN_10006a01,16,27,2,0,-1,,,unread,,
-RKC_UPDIB.dll,10006a1c,FUN_10006a1c,23,100,0,2,-1,,,unread,,
-RKC_UPDIB.dll,10006a80,FUN_10006a80,11,28,2,0,-1,,,unread,,
-RKC_UPDIB.dll,10006a9c,FUN_10006a9c,11,28,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10006ab8,FUN_10006ab8,11,24,2,0,-1,,,unread,,
+RKC_UPDIB.dll,10005742,FUN_10005742,9,15,1,1,-1,crt,crt_exit,library,,exit(): forwards to doexit.
+RKC_UPDIB.dll,10005751,FUN_10005751,39,165,2,3,-1,crt,crt_doexit,library,,"doexit: terminator tables, flush, ExitProcess path."
+RKC_UPDIB.dll,100057f6,FUN_100057f6,9,9,1,1,-1,crt,crt_lock_exit,library,,Takes the exit lock.
+RKC_UPDIB.dll,100057ff,FUN_100057ff,9,9,1,1,-1,crt,crt_unlock_exit,library,,Releases the exit lock.
+RKC_UPDIB.dll,10005808,FUN_10005808,13,26,2,0,-1,crt,crt_initterm,library,,_initterm: calls a table of function pointers.
+RKC_UPDIB.dll,10005822,FUN_10005822,108,444,1,0,-1,crt,crt_ioinit,library,,_ioinit: standard handle table from GetStartupInfo.
+RKC_UPDIB.dll,100059de,FUN_100059de,31,84,1,1,-1,crt,crt_ioterm,library,,_ioterm: frees the handle table.
+RKC_UPDIB.dll,10005a32,FUN_10005a32,52,185,1,3,-1,crt,crt_setargv,library,,_setargv: builds argv.
+RKC_UPDIB.dll,10005aeb,FUN_10005aeb,32,153,1,2,-1,crt,crt_setenvp,library,,_setenvp: builds the environment table.
+RKC_UPDIB.dll,10005b84,FUN_10005b84,151,436,1,0,-1,crt,crt_parse_cmdline,library,,parse_cmdline: splits the command line into arguments.
+RKC_UPDIB.dll,10005d38,FUN_10005d38,91,306,1,2,-1,crt,crt_get_environment_strings,library,,__crtGetEnvironmentStrings: wide/ANSI environment copy.
+RKC_UPDIB.dll,10005e6a,FUN_10005e6a,18,60,1,1,-1,crt,crt_heap_init,library,,_heap_init: HeapCreate and the small-block heap.
+RKC_UPDIB.dll,10005ea6,FUN_10005ea6,24,117,1,0,-1,crt,crt_heap_term,library,,_heap_term: frees regions and HeapDestroy.
+RKC_UPDIB.dll,10005f1b,FUN_10005f1b,8,6,1,0,-1,crt,crt_stub_return1,library,,Stub returning 1.
+RKC_UPDIB.dll,10005f21,FUN_10005f21,15,57,1,1,-1,crt,crt_fmsgbanner,library,,_FF_MSGBANNER: writes the runtime error banner.
+RKC_UPDIB.dll,10005f5a,FUN_10005f5a,58,339,3,3,-1,crt,crt_nmsg_write,library,,_NMSG_WRITE: writes a runtime error message (console or MessageBox).
+RKC_UPDIB.dll,100060ad,FUN_100060ad,12,41,1,0,-1,crt,crt_mtinitlocks,library,,_mtinitlocks: initialises the lock table.
+RKC_UPDIB.dll,100060d6,FUN_100060d6,24,108,1,1,-1,crt,crt_mtdeletelocks,library,,_mtdeletelocks: deletes the lock table.
+RKC_UPDIB.dll,10006142,FUN_10006142,28,97,6,2,-1,crt,crt_lock,library,,"_lock: enter the critical section of lock n, creating it first."
+RKC_UPDIB.dll,100061a3,FUN_100061a3,9,21,7,0,-1,crt,crt_unlock,library,,_unlock: leave the critical section of lock n.
+RKC_UPDIB.dll,100061b8,FUN_100061b8,16,62,1,0,-1,crt,sbh_heap_init,library,,__sbh_heap_init: region table of the small-block heap.
+RKC_UPDIB.dll,100061f6,FUN_100061f6,18,43,1,0,-1,crt,sbh_find_block,library,,__sbh_find_block: region lookup for a pointer.
+RKC_UPDIB.dll,10006221,FUN_10006221,161,811,1,1,-1,crt,sbh_free_block,library,,__sbh_free_block: returns a block to its group.
+RKC_UPDIB.dll,1000654c,FUN_1000654c,156,777,2,2,-1,crt,sbh_alloc_block,library,,__sbh_alloc_block: small-block allocation.
+RKC_UPDIB.dll,10006855,FUN_10006855,35,177,1,0,-1,crt,sbh_alloc_new_region,library,,__sbh_alloc_new_region: adds a region to the small-block heap.
+RKC_UPDIB.dll,10006906,FUN_10006906,65,251,1,0,-1,crt,sbh_alloc_new_group,library,,__sbh_alloc_new_group: commits a new group of pages.
+RKC_UPDIB.dll,10006a01,FUN_10006a01,16,27,2,0,-1,crt,crt_callnewh,library,,_callnewh: calls the new-handler.
+RKC_UPDIB.dll,10006a1c,FUN_10006a1c,23,100,0,2,-1,crt,crt_unhandled_exception_filter,library,,"Top-level exception filter: terminate for C++ exceptions, else the installed filter."
+RKC_UPDIB.dll,10006a80,FUN_10006a80,11,28,2,0,-1,crt,crt_is_bad_read_ptr,library,,IsBadReadPtr wrapper (true when readable).
+RKC_UPDIB.dll,10006a9c,FUN_10006a9c,11,28,1,0,-1,crt,crt_is_bad_write_ptr,library,,IsBadWritePtr wrapper (true when writable).
+RKC_UPDIB.dll,10006ab8,FUN_10006ab8,11,24,2,0,-1,crt,crt_is_bad_code_ptr,library,,IsBadCodePtr wrapper (true when executable).
 RKC_UPDIB.dll,10006ad0,_strcmp,77,144,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10006b60,FUN_10006b60,305,821,2,0,-1,,,unread,,
-RKC_UPDIB.dll,10006e95,FUN_10006e95,42,141,2,4,-1,,,unread,,
-RKC_UPDIB.dll,10006f22,FUN_10006f22,11,23,1,2,-1,,,unread,,
-RKC_UPDIB.dll,10006f39,FUN_10006f39,76,343,2,1,-1,,,unread,,
-RKC_UPDIB.dll,10007090,FUN_10007090,48,16,2,0,-1,,,unread,,
-RKC_UPDIB.dll,100070a0,FUN_100070a0,78,224,1,0,-1,,,unread,,
+RKC_UPDIB.dll,10006b60,FUN_10006b60,305,821,2,0,-1,crt,crt_memcpy,library,,"memcpy (unrolled, 305 lines of decompiled code)."
+RKC_UPDIB.dll,10006e95,FUN_10006e95,42,141,2,4,-1,crt,crt_calloc,library,,calloc: allocates and clears count * size bytes.
+RKC_UPDIB.dll,10006f22,FUN_10006f22,11,23,1,2,-1,crt,crt_abort,library,,"abort: prints the abnormal-termination message, raises SIGABRT, exits with 3."
+RKC_UPDIB.dll,10006f39,FUN_10006f39,76,343,2,1,-1,crt,crt_getstringtype,library,,__crtGetStringType: GetStringTypeA/W with code-page conversion.
+RKC_UPDIB.dll,10007090,FUN_10007090,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (dword-at-a-time).
+RKC_UPDIB.dll,100070a0,FUN_100070a0,78,224,1,0,-1,crt,crt_strcat,library,,strcat (dword-at-a-time).
 RKC_UPDIB.dll,10007180,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,100071fb,FUN_100071fb,137,429,1,6,-1,,,unread,,
-RKC_UPDIB.dll,100073a8,FUN_100073a8,30,74,1,0,-1,,,unread,,
-RKC_UPDIB.dll,100073f2,FUN_100073f2,20,51,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10007425,FUN_10007425,25,41,1,0,-1,,,unread,,
-RKC_UPDIB.dll,1000744e,FUN_1000744e,102,389,1,2,-1,,,unread,,
-RKC_UPDIB.dll,100075d3,FUN_100075d3,12,29,2,1,-1,,,unread,,
-RKC_UPDIB.dll,100075f0,FUN_100075f0,305,821,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10007925,FUN_10007925,34,139,1,0,-1,,,unread,,
+RKC_UPDIB.dll,100071fb,FUN_100071fb,137,429,1,6,-1,crt,crt_setmbcp,library,,_setmbcp: sets the multibyte code page and its lead-byte tables.
+RKC_UPDIB.dll,100073a8,FUN_100073a8,30,74,1,0,-1,crt,crt_getmbcp,library,,getSystemCP: maps the -2 / -3 / -4 code-page requests.
+RKC_UPDIB.dll,100073f2,FUN_100073f2,20,51,1,0,-1,crt,crt_cp_to_lcid,library,,"Maps CJK code pages (932, 936, 949, 950) to locale ids."
+RKC_UPDIB.dll,10007425,FUN_10007425,25,41,1,0,-1,crt,crt_clear_mbctype,library,,Clears the multibyte ctype tables and code-page globals.
+RKC_UPDIB.dll,1000744e,FUN_1000744e,102,389,1,2,-1,crt,crt_init_mbc_tables,library,,Builds the multibyte case-mapping tables with GetCPInfo / LCMapString.
+RKC_UPDIB.dll,100075d3,FUN_100075d3,12,29,2,1,-1,crt,crt_init_mbc_once,library,,Runs _setmbcp(-3) once.
+RKC_UPDIB.dll,100075f0,FUN_100075f0,305,821,1,0,-1,crt,crt_memmove,library,,"memmove (unrolled, 305 lines of decompiled code)."
+RKC_UPDIB.dll,10007925,FUN_10007925,34,139,1,0,-1,crt,crt_message_box,library,,__crtMessageBoxA: loads user32 and calls MessageBoxA.
 RKC_UPDIB.dll,100079b0,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10007ab0,_memset,52,88,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10007b08,FUN_10007b08,107,386,1,4,-1,,,unread,,
-RKC_UPDIB.dll,10007c8a,FUN_10007c8a,25,70,1,0,-1,,,unread,,
-RKC_UPDIB.dll,10007cd0,FUN_10007cd0,19,47,2,0,-1,,,unread,,
-RKC_UPDIB.dll,10007cff,FUN_10007cff,113,548,1,2,-1,,,unread,,
-RKC_UPDIB.dll,10007f23,FUN_10007f23,18,43,1,0,-1,,,unread,,
+RKC_UPDIB.dll,10007b08,FUN_10007b08,107,386,1,4,-1,crt,crt_raise,library,,"raise: signal table dispatch (SIGINT, SIGSEGV, ...), default exit."
+RKC_UPDIB.dll,10007c8a,FUN_10007c8a,25,70,1,0,-1,crt,crt_find_signal_action,library,,Finds the signal action entry for a signal number.
+RKC_UPDIB.dll,10007cd0,FUN_10007cd0,19,47,2,0,-1,crt,crt_chkstk,library,,__chkstk: touches the stack pages of a large frame.
+RKC_UPDIB.dll,10007cff,FUN_10007cff,113,548,1,2,-1,crt,crt_lcmapstring,library,,__crtLCMapString: LCMapStringA/W with code-page conversion.
+RKC_UPDIB.dll,10007f23,FUN_10007f23,18,43,1,0,-1,crt,crt_strnlen,library,,Bounded string length.
 RKC_UPDIB.dll,10007f4e,RtlUnwind,11,18,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10007f60,Unwind@10007f60,13,12,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10007f6c,Unwind@10007f6c,11,36,0,1,-1,crt,,library,,
