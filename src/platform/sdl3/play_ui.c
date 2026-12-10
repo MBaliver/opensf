@@ -3119,17 +3119,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
-    /* Enemy HP bars above damaged enemies. */
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        const enemy_t *e = &w->enemies[i];
-        if (!e->active || e->state == ST_DEAD || e->hp >= e->max_hp) continue;
-        int ex, ey;
-        sf_obl_world_to_pixel(e->x, e->y, &ex, &ey);
-        int bx = ex - cam_x - 12, by = ey - cam_y - 44;
-        int bw = 24 * e->hp / e->max_hp;
-        fill_rect(s, bx - 1, by - 1, 26, 5, 0xFF101010u);
-        fill_rect(s, bx, by, bw, 3, 0xFFE03030u);
-    }
+    /* No bar over damaged enemies: the original only shows its HP in the hover tag
+     * (FUN_0040ee70, drawn below). */
 
     /* Script labels (MESSAGEBOX). Opacity is approximated by dimming the text. */
     for (int i = 0; i < w->nlabels; i++) {
