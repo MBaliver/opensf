@@ -746,10 +746,17 @@ item:
   (weapon) or `lock[2 + weapon_set]` (shield) is set, the item window refuses
   to put anything into or take anything out of that slot. The original
   writes the five words only from a save (load, write, reset to 0 for a new
-  game and for an older save version without them); nothing in the executable sets a
-  lock. OpenSF's right click on the I/II buttons does (its own addition): a
-  save holding a lock still loads in the original, but there that slot stays
-  fixed for the set until the lock is cleared by OpenSF again.
+  game and for an older save version without them); re-read in full: no code in
+  the executable sets a lock, the item window's region map (`0x447290`) has no
+  region for the I / II buttons, and the swap's only caller is the CapsLock key.
+  So the original's locks can only come from a save, and OpenSF refuses to put
+  an item in or take one out of a locked weapon or shield slot (the right and
+  left clicks, the double click and the equip helpers). The I / II buttons'
+  left click (swap) and right click (lock) are OpenSF's own: they sit behind the
+  "Weapon Set Buttons" switch of the OpenSF Options page, off by default; a save
+  holding a lock still loads in the original, where that slot stays fixed for
+  the set. Whether the original draws the I / II indicator at all is not
+  confirmed (no code reads the set index to draw it); OpenSF still draws it.
 * **`run` (confirmed):** the engine's global at 0x48ce80. The RUN/WALK
   buttons on the bar set it to 1/0 and the run key toggles it; a walking
   order runs (chart 3, the run speed) when it or the held run key is 1. It
@@ -2661,7 +2668,7 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
 
 ### `Status.njp` Interactive Buttons
 - **Change Career (`STATUS` window)**: patterns `60` (male Wizard), `61` (Hunter), `62` (female Witch), `64` (Warrior), all with baked-in `rect=(16, 64, 104, 16)`. Shown when `SF_PS_CLASS_OFFER != SF_PS_CLASS`; click hitbox `(17..112, 64..79)` accepts the offered class and plays SFX `0x40`.
-- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). Left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
+- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). With "Weapon Set Buttons" on (OpenSF's own, off by default; the original has the CapsLock key only), left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
 
 ### `Bar.njp` Mine Button
 - Pattern `9` (`rect=(496, 424, 16, 16)`) lights up the bar's `MINE` button when carried mines > 0; clicking `(496..511, 424..439)` relative to the 640×480 bar origin lays a mine and plays SFX `0x3a`.

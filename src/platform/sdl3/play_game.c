@@ -246,7 +246,7 @@ int equip_slot_of(const sf_inv *inv, const sf_item *it) {
 int inv_equip(sf_inv *inv, int i) {
     const sf_item *it = inv->bag[i];
     int slot = equip_slot_of(inv, it);
-    if (slot < 0 || !inv->bag_st[i].identified || it->req_level > inv->level) return 0;
+    if (slot < 0 || slot_locked(inv, slot) || !inv->bag_st[i].identified || it->req_level > inv->level) return 0;
     sf_econ_state st = inv->bag_st[i], old_st = inv->eq_st[slot];
     sf_cell at = inv->bag_at[i];
     const sf_item *old = inv->eq[slot];
@@ -261,7 +261,7 @@ int inv_equip(sf_inv *inv, int i) {
 }
 
 int inv_unequip(sf_inv *inv, int slot) {
-    if (!inv->eq[slot] || !inv_add(inv, inv->eq[slot], &inv->eq_st[slot])) return 0;
+    if (!inv->eq[slot] || slot_locked(inv, slot) || !inv_add(inv, inv->eq[slot], &inv->eq_st[slot])) return 0;
     inv->eq[slot] = NULL;
     return 1;
 }

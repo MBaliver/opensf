@@ -126,7 +126,7 @@ regeneration, if any, lives in 0x451eb0 or 0x4506b0 (called by the player tick
 at 0x443490 with HP above 0, in the next range). Check there before keeping
 the fixed 1.5 s rule.
 
-## 10. Unverified: equip restrictions in the item window - open
+## 10. Equip restrictions in the item window - DONE (`slot_locked`; `--crop-ops L`). Finding: nothing in the executable writes the flags except the load; they are the saved weapon / shield set locks (c0, c4 weapon I, II; c8, cc shield I, II; 0x48d7bc the set in use). They block placing into and taking out of the set's weapon / shield slot. OpenSF's I / II button clicks, which set them, are now behind a switch, off by default
 
 0x446320 refuses placing a weapon or a shield when a flag in the tables
 0x48d7c0 / 0x48d7c8 (indexed by 0x48d7bc, cleared on load by 0x44cac0) is set.

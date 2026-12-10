@@ -276,6 +276,7 @@ int main(int argc, char **argv) {
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
+            g_opt.set_buttons = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -1361,7 +1362,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
@@ -1448,6 +1449,13 @@ title_session:
             for (int k = 0; k < 12; k++) back += game.ps.stats[rebuilt[k]] == before[rebuilt[k]];
             fprintf(stderr, "rebuild: %d of 12 back to the saved value, magic evasion %d -> %d\n", back,
                     (int)before[SF_PS_M_EVASION], (int)game.ps.stats[SF_PS_M_EVASION]);
+        }
+        else if (*c == 'L') { /* L<mask>: the saved set locks (bit 0 weapon I .. bit 3 shield II), as a save would hold them */
+            for (int k = 0; k < 4; k++) inv.alt_lock[k] = (n >> k) & 1;
+            ok = 1;
+            fprintf(stderr, "locks: weapon %d locked %d, shield %d locked %d (set %d in use)\n", inv.eq[SF_EQUIP_WEAPON] ? 1 : 0,
+                    slot_locked(&inv, SF_EQUIP_WEAPON), inv.eq[SF_EQUIP_SHIELD] ? 1 : 0, slot_locked(&inv, SF_EQUIP_SHIELD),
+                    inv.alt_set + 1);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */
@@ -2073,6 +2081,7 @@ title_session:
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
+                    if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
