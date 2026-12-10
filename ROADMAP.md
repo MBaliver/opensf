@@ -55,6 +55,7 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
     `SFlare.Cfg`
   - fixos: clique esquerdo e direito, ESC e as teclas dentro de diálogos e
     janelas
+- ✔ Página "OpenSF Options" no menu ESC, com as opções que não existem no original: "Per-sound Volume" (desligada), "Fixed Spell Bar" (ligada: a barra de magias não desliza ao abrir janelas) e "Steady Attack" (ligada: sem o tremor de ±10 unidades nos golpes do Warrior). Gravadas em `opensf-video.cfg` (`--crop-osf`, `--crop-orig`)
 - ◐ Ordens ao companheiro: falta atacar objetos com `+0xe8` (não temos
   objetos destrutíveis)
 - ◐ Check Targets: falta pintar de vermelho os objetos com `+0xec`

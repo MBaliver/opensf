@@ -1893,7 +1893,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 1 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2635,17 +2635,24 @@ int game_use_drug(sf_game *g, int i) {
  * The engine's layout: the eight quick slots as 16 px icons at y 392, a
  * 4 px gap before each group of four; the slot picked for the right button
  * shows its 26 px icon from y 382 instead; then the attack icon the same
- * way. It starts at x 224 (the original moves it to 344 or 124 beside an open
- * window; OpenSF keeps it fixed and draws it over the windows).
+ * way. It starts at x 224, at 344 beside a window on the left and at 124
+ * beside one on the right, and is hidden when both halves are covered
+ * (OpenSF: kept between the two when a wide screen leaves room). With
+ * OpenSF's "Fixed Spell Bar" it stays at 224 and is drawn over the windows.
  * Draws the menu (s != NULL) and returns what (mx, my) is on: 0..7 a slot
  * with a usable spell, 8 the attack icon, -2 an empty slot, -1 nothing. */
 int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!b || !b->has_magic || !inv->ps || inv->shop) return -1;
-    /* OpenSF: the original slides the menu aside for a window; here it stays put
-     * (and is drawn over the windows) so it never moves under the cursor. */
-    int x = (SCREEN_W - 640) / 2 + 224;
+    /* OpenSF's "Fixed Spell Bar" (on by default) keeps it put, drawn over the
+     * windows, so it never moves under the cursor */
+    int left = inv->sheet_open || inv->magic_open || inv->store_open;
+    int right = inv->open || inv->special_open;
+    int x = g_opt.fixed_bar ? (SCREEN_W - 640) / 2 + 224
+          : left && right ? (WIN_X - 320 >= 184 ? 324 : -1) : left ? 344 : right ? WIN_X - 196
+          : (SCREEN_W - 640) / 2 + 224;
     int hit = -1;
+    if (x < 0) return -1;
     for (int q = 0; q < SF_PSTAT_NQUICK; q++) {
         int sp = inv->ps->quick[q], w = 16;
         if (q % 4 == 0) x += 4;
@@ -3248,6 +3255,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     if (ib->has_hud) {
         draw_hud(s, ib, inv, php, pmax_hp, pt);
+        if (!g_opt.fixed_bar) magic_bar_walk(s, inv, -1, -1); /* the original's: under the windows */
         if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
             draw_sheet(s, inv, php, pmax_hp);
         else if (inv->magic_open && !inv->shop && ib->has_status && inv->eff && inv->ps)
@@ -3288,7 +3296,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
-    if (ib->has_hud) magic_bar_walk(s, inv, -1, -1); /* fixed in place, over any window */
+    if (ib->has_hud && g_opt.fixed_bar) magic_bar_walk(s, inv, -1, -1); /* fixed, over any window */
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open) {
@@ -3844,9 +3852,10 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow, &o.darkness,
-                       &o.range, &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3], &o.prio[4],
-                       &o.save_image, &o.range_box, &o.sfx_mix);
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow,
+                       &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3],
+                       &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &o.fixed_bar,
+                       &o.steady_attack);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -3854,6 +3863,8 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.save_image = n >= 10 ? o.save_image != 0 : g_opt.save_image;
             o.range_box = n >= 11 ? o.range_box != 0 : g_opt.range_box;
             o.sfx_mix = n >= 12 ? o.sfx_mix != 0 : g_opt.sfx_mix;
+            o.fixed_bar = n >= 13 ? o.fixed_bar != 0 : g_opt.fixed_bar;
+            o.steady_attack = n >= 14 ? o.steady_attack != 0 : g_opt.steady_attack;
             g_opt = o;
         }
     }
@@ -3865,9 +3876,10 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow, g_opt.darkness,
-            g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2], g_opt.prio[3], g_opt.prio[4],
-            g_opt.save_image, g_opt.range_box, g_opt.sfx_mix);
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow,
+            g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2],
+            g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box, g_opt.sfx_mix,
+            g_opt.fixed_bar, g_opt.steady_attack);
     fclose(f);
 }
 
@@ -3884,11 +3896,10 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_save_image", "Save Image at Game End" },
         { "ui.m_range_box", "Click Range" },
         { "ui.m_range", "Click Range Size" }, { "ui.m_prio", "Click Priority" },
-        { "ui.m_sfx_mix", "Per-sound Volume (OpenSF)" },
         { "ui.m_sfx", "EFF.VOLUME" },
         { "ui.m_bgm", "BGM VOLUME" },
         { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
-        { "ui.m_keys", "Key Bindings" },
+        { "ui.m_keys", "Key Bindings" }, { "ui.m_opensf", "OpenSF Options" },
         { "ui.m_resume", "Return to Game" },
         { "ui.m_save", "Save" }, { "ui.m_save_title", "Save and Return to Title" },
         { "ui.m_save_exit", "Save and Exit" }, { "ui.m_exit", "Exit without Saving" },
@@ -3908,13 +3919,12 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
           sf_tr(i18n, "ui.m_norm", "NORM"), sf_tr(i18n, "ui.m_large", "LARG"),
           sf_tr(i18n, "ui.m_max", "MAX.") },
         { NULL }, /* the priority row fills its own below */
-        { on, off },
     };
     for (int k = 0; k < 5; k++) opts[MR_PRIO][4 - g_opt.prio[k]] = kinds[k]; /* first to last */
-    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 2, 2, 5, 5, 2 };
+    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 2, 2, 5, 5 };
     const int chosen[MR_SFX] = { v->full, v->aspect, v->scale - 1, !g_opt.objects, !g_opt.shadow,
                                  !g_opt.darkness, !g_opt.save_image, !g_opt.range_box,
-                                 g_opt.range, -1, !g_opt.sfx_mix };
+                                 g_opt.range, -1 };
     int h = MR_ROWS * MENU_ROW + 16;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (y0 < 4) y0 = 4;
@@ -3963,6 +3973,57 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
             if (s)
                 draw_text(s, x, y + 3, opts[r][k],
                           k == chosen[r] || chosen[r] < 0 ? 0xFFFFFFFFu : 0xFF807870u);
+            x -= 12;
+        }
+    }
+    return hit;
+}
+
+/* The "OpenSF Options" page, opened from the ESC menu: OpenSF's own
+ * switches, kept apart from the original's. Drawn like the menu when `s` is
+ * given; returns the row under (mx, my) or -1, *value = 0 (ON) or 1 (OFF). */
+int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value) {
+    static const char *const keys[OR_ROWS][2] = {
+        { "ui.o_sfx_mix", "Per-sound Volume" },
+        { "ui.o_fixed_bar", "Fixed Spell Bar" },
+        { "ui.o_steady_attack", "Steady Attack (no blow shake)" },
+        { "ui.o_back", "Back" },
+    };
+    const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
+    const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
+    const int chosen[OR_BACK] = { !g_opt.sfx_mix, !g_opt.fixed_bar, !g_opt.steady_attack };
+    int h = (OR_ROWS + 1) * MENU_ROW + 24;
+    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
+    if (s) {
+        for (int y = y0; y < y0 + h; y++)
+            for (int x = x0; x < x0 + MENU_W; x++) {
+                uint32_t *p = &s->px[y * s->pitch + x];
+                *p = 0xFF000000u | (((*p & 0xFCFCFCu) >> 2) + 0x1C0804u);
+            }
+        stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
+        draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 11, title, 0xFFFFE070u);
+    }
+    for (int r = 0; r < OR_ROWS; r++) {
+        int y = y0 + 8 + (r + 1) * MENU_ROW + (r == OR_BACK ? 8 : 0);
+        const char *label = sf_tr(i18n, keys[r][0], keys[r][1]);
+        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
+        if (r == OR_BACK) {
+            if (over) hit = r;
+            if (s)
+                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 3, label,
+                          over ? 0xFFFFE070u : 0xFFFFFFFFu);
+            continue;
+        }
+        if (s) draw_text(s, x0 + 12, y + 3, label, 0xFFFFFFFFu);
+        const char *opts[2] = { on, off };
+        int x = x0 + MENU_W - 12;
+        for (int k = 1; k >= 0; k--) {
+            x -= text_px_width(opts[k]);
+            if (over && mx >= x - 4 && mx < x + text_px_width(opts[k]) + 4) {
+                hit = r;
+                *value = k;
+            }
+            if (s) draw_text(s, x, y + 3, opts[k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }

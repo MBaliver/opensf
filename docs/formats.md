@@ -283,7 +283,7 @@ portal pass their own (portal: 0x4f when it opens, 0x33 at each flare).
 
 OpenSF plays every effect at the effect volume, as the original. Its own
 per-sound mix (a gain of 0.5 to 1.0 per call) is an optional improvement the
-player turns on in the ESC menu ("Per-sound Volume (OpenSF)", off by default;
+player turns on in the ESC menu ("Per-sound Volume" on the "OpenSF Options" page, off by default;
 `opensf-video.cfg` second line, 12th number).
 
 The music table lists `System/Game/Music/BGM00.Voc` .. `BGM10.Voc`, indexed
@@ -1535,9 +1535,18 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
 - OpenSF's menu has these rows after its own video rows (Save Image at Game
   End and the Click Range ON/OFF included; the size row is labelled "Click
   Range Size") and keeps them in the second line of `opensf-video.cfg`:
-  objects, shadow, darkness, range, the five ranks, save image, range box
-  (files with only the first nine still load). `SFlare.Cfg` gives the
-  starting values and is never written.
+  objects, shadow, darkness, range, the five ranks, save image, range box,
+  then OpenSF's own switches: per-sound volume, fixed spell bar, steady attack
+  (files with only the first nine still load; a missing switch keeps its
+  default). `SFlare.Cfg` gives the starting values and is never written.
+- OpenSF's own switches, which the original does not have, live on the ESC
+  menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
+  "Per-sound Volume" (off), "Fixed Spell Bar" (on: the quick bar stays at
+  x 224 and is drawn over the windows instead of sliding to 344/124) and
+  "Steady Attack" (on: no 10-unit side shake on the Warrior's blows).
+- A slot loaded or created on the Title Screen (`Save/000N.Ssv`) is written
+  back to that slot, with its `.Bmp`, as the original does. A save given with
+  `--save` is still never overwritten (F5 writes `opensf.Ssv` beside it).
 - OpenSF applies Save Image at Game End to "Save and Exit": the save, then the
   picture beside it with the next frame, then the game closes.
 
@@ -2575,8 +2584,9 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   faces where the first one did.
 - OpenSF: the weapon's chart for every class (it used chart 5 for all), and
   the Warrior's chain and steps. The blows' side shake is left out
-  (`SF_ATTACK_SHAKE` in `sfplay.c`): drawn at 30 Hz it is a 6 px vibration that
-  a playtest reported as jitter in the 3-hit combo. The stagger's shake stays. The unarmed (7) and subtype 4 (0x13)
+  by default ("Steady Attack" on the ESC menu's "OpenSF Options" page, on by
+  default; OFF restores the original's): drawn at 30 Hz it is a 6 px vibration
+  that a playtest reported as jitter in the 3-hit combo. The stagger's shake stays. The unarmed (7) and subtype 4 (0x13)
   blows are not studied and keep chart 5. Not yet checked in a real window.
 
 ## The player's stagger (0x443cb0, state 4 = 0x435870) — confirmed unless noted

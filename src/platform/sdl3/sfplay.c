@@ -25,9 +25,12 @@
  *     --crop-confirm OUT.png headless render with the ESC exit confirm dialog open
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
+ *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
+ *     --crop-orig       with a crop: Fixed Spell Bar and Steady Attack OFF
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
+ *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
@@ -72,10 +75,6 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 /* A unit step in the world toward screen direction `dir` (sf_world_dir8's:
  * 0 down, 2 right, 4 up, 6 left). */
 /* Attacking or staggered: the player takes no new orders. */
-/* 1 = draw the blows with the engine's 10-unit side shake (jitters; off by default) */
-#ifndef SF_ATTACK_SHAKE
-#define SF_ATTACK_SHAKE 0
-#endif
 #define P_BUSY(a) ((a) == P_ANIM_ATK || (a) == P_ANIM_HURT)
 
 static void dir8_world(int dir, double *wx, double *wy) {
@@ -214,6 +213,7 @@ int main(int argc, char **argv) {
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
+    int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0;
@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0;
+    int test_flow = 0, test_slot = -1;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -265,6 +265,10 @@ int main(int argc, char **argv) {
             crop_mode = crop_special = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-menu") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's bar and blows */
+            g_opt.fixed_bar = g_opt.steady_attack = 0;
+        } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
+            crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-missions") && i + 1 < argc) {
@@ -371,6 +375,8 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
+        } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
+            test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
             i++;
             test_flow = !strcmp(argv[i], "title") ? 1 : !strcmp(argv[i], "exit") ? 2
@@ -550,6 +556,11 @@ title_session:
         g_hud = NULL;
 
         int menu_done = 0;
+        if (test_slot >= 0) { /* --test-slot: the Title Screen loads slot N by itself, once */
+            snprintf(title_save_buf, sizeof title_save_buf, "%s/Save/%04d.Ssv", gamedir, test_slot);
+            test_slot = -1;
+            menu_done = 1;
+        }
         while (!menu_done) {
             title_action tact = play_title_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
                                                gamedir, &items, &au, &video, cfg.target_fps,
@@ -1361,7 +1372,7 @@ title_session:
     enum { DEATH_WAIT = 120 };
     int pdie_t = -1, pdie_wait = 0;
     float pdie_acc = 0.0f;
-    int menu_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
+    int menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
     int return_to_title = 0, test_flow_frames = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
     int quit_after_shot = 0, quit_wait = 0; /* 1 = exit, 2 = return to title after shot */
@@ -1372,7 +1383,10 @@ title_session:
     if (save_path) {
         const char *base = strrchr(save_path, '/');
         base = base ? base + 1 : save_path;
-        if (!strncmp(base, "opensf", 6)) snprintf(own_save, sizeof own_save, "%s", save_path);
+        /* ours, or a slot picked (or just created) on the Title Screen: that one is
+         * written back, as the original does; a save given with --save never is */
+        if (!strncmp(base, "opensf", 6) || save_path == title_save_buf)
+            snprintf(own_save, sizeof own_save, "%s", save_path);
     }
 
     game.au = &au;
@@ -1494,6 +1508,9 @@ title_session:
             draw_target_box(&s, crop_mx, crop_my, chk);
         if (crop_confirm) {
             confirm_walk(&s, &i18n, CONFIRM_RETURN_TITLE, crop_mx, crop_my);
+        } else if (crop_osf) {
+            int val = 0;
+            osf_walk(&s, &i18n, crop_mx, crop_my, &val);
         } else if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
@@ -1652,6 +1669,22 @@ title_session:
                     }
                     continue;
                 }
+                if (osf_open) { /* the OpenSF Options page */
+                    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
+                        osf_open = 0;
+                        continue;
+                    }
+                    if (ev.type != SDL_EVENT_MOUSE_BUTTON_DOWN || ev.button.button != SDL_BUTTON_LEFT)
+                        continue;
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    int val = 0, row = osf_walk(NULL, &i18n, (int)lx, (int)ly, &val);
+                    if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
+                    if (row == OR_FIXED_BAR) g_opt.fixed_bar = !val;
+                    if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
+                    if (row == OR_BACK) osf_open = 0;
+                    continue;
+                }
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
                 int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 int drag = ev.type == SDL_EVENT_MOUSE_MOTION && (ev.motion.state & SDL_BUTTON_LMASK);
@@ -1673,7 +1706,6 @@ title_session:
                 if (row == MR_DARK) g_opt.darkness = !val;
                 if (row == MR_SAVE_IMAGE) g_opt.save_image = !val;
                 if (row == MR_RANGE_BOX) g_opt.range_box = !val;
-                if (row == MR_SFX_MIX) g_opt.sfx_mix = !val;
                 if (row == MR_RANGE) g_opt.range = val;
                 if (row == MR_PRIO) opt_prio_click(&g_opt, val);
                 sf_blit_options(g_opt.shadow, g_opt.objects);
@@ -1681,6 +1713,7 @@ title_session:
                 if (row == MR_MISSIONS) { menu_open = 0; missions_open(&game); }
                 if (row == MR_HELP) { menu_open = 0; help_open(&game); }
                 if (row == MR_KEYS) keys_page_open();
+                if (row == MR_OPENSF) osf_open = 1;
                 if (row == MR_MAP) {
                     menu_open = 0;
                     game.map_open ^= 1;
@@ -2616,8 +2649,9 @@ title_session:
         /* The engine also draws the Warrior's blows (and the Hunter's special shot) 10
          * units off to either side on alternate ticks (0x4364e0 .. 0x4372b0), a 6 px
          * vibration at 30 Hz that playtesting reported as jitter in the 3-hit combo.
-         * OpenSF leaves it out (SF_ATTACK_SHAKE); the stagger's own shake stays. */
-        int shake = (SF_ATTACK_SHAKE && panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
+         * OpenSF's "Steady Attack" (on by default) leaves it out; the stagger's own
+         * shake stays either way. */
+        int shake = (!g_opt.steady_attack && panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
                                                                 patk_volley)) || panim == P_ANIM_HURT
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
@@ -2905,6 +2939,7 @@ title_session:
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             if (g_kui.open) keys_page_walk(&s, &i18n, (int)lx, (int)ly, &val);
+            else if (osf_open) osf_walk(&s, &i18n, (int)lx, (int)ly, &val);
             else if (confirm_mode != CONFIRM_NONE) confirm_walk(&s, &i18n, confirm_mode, (int)lx, (int)ly);
             else menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
         }

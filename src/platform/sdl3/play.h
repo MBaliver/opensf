@@ -619,9 +619,16 @@ typedef struct {
  * lets it show or hide the box around the cursor (the original always draws it).
  * save_image: field 6, "Save Image at Game End": the load screen's picture is
  * taken when the game is saved and left.
- * sfx_mix: OpenSF's optional improvement, off by default: each sound at its
- * own volume instead of the original's single effect volume. */
-typedef struct { int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix; } play_opt;
+ * The rest are OpenSF's own, on the "OpenSF Options" page of the ESC menu:
+ * sfx_mix, off by default: each sound at its own volume instead of the
+ * original's single effect volume. fixed_bar, on by default: the spell bar
+ * stays put (the original slides it beside an open window). steady_attack,
+ * on by default: the Warrior's blows are drawn without the engine's 10-unit
+ * side shake (0x4364e0), which reads as jitter. */
+typedef struct {
+    int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
+    int fixed_bar, steady_attack;
+} play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
@@ -641,11 +648,14 @@ enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, 
 
 enum {
     MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
-    MR_RANGE, MR_PRIO, MR_SFX_MIX,
+    MR_RANGE, MR_PRIO,
     MR_SFX, MR_BGM,
-    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_RESUME, MR_SAVE, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_EXIT, MR_ROWS,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_OPENSF, MR_RESUME, MR_SAVE, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_EXIT, MR_ROWS,
     MENU_W = 360, MENU_ROW = 18, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
 };
+
+/* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
+enum { OR_SFX_MIX, OR_FIXED_BAR, OR_STEADY_ATTACK, OR_BACK, OR_ROWS };
 
 enum {
     CONFIRM_NONE = 0,
@@ -935,6 +945,7 @@ void video_store(const video_cfg *v, float sfx, float bgm);
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value);
 int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my);
+int osf_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *value);
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms);
