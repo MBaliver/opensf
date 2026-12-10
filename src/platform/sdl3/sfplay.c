@@ -404,6 +404,7 @@ typedef struct {
     sf_rng crng;              /* combat rolls */
     sf_pstat ps;              /* the character sheet: base values, as a save stores them */
     int32_t eff[SF_PSTAT_NSTATS]; /* base + worn gear; rebuilt by game_player_stats */
+    int32_t aff[SF_PSTAT_NAFFINITY]; /* affinities, which are also the elemental levels by element */
     int32_t exp, kills;
     int level_up;             /* just levelled: the main loop refills HP */
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
@@ -3071,6 +3072,7 @@ static void game_player_stats(sf_game *g, int32_t out[4]) {
     }
     g->inv->level = g->ps.stats[SF_PS_LEVEL];
     sf_pstat_derive(g->eff, g->ps.stats, eq, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
+    sf_pstat_affinity(g->aff, g->ps.stats, eq, &mods);
     { /* the engine hands the companion the bonuses of the player's worn gear */
         static int32_t bare[SF_PSTAT_NSTATS];
         static const sf_pstat_item none[SF_PSTAT_NEQUIP];
@@ -3085,13 +3087,20 @@ static void game_player_stats(sf_game *g, int32_t out[4]) {
     g->inv->def = g->eff[SF_PS_DEFENSE];
 }
 
+/* The player's elemental level against an enemy: the level in the element
+ * opposing the enemy's (attacking) or in its own (resisting). */
+static int game_elem_vs(const sf_game *g, const enemy_t *e, int resist) {
+    if (!e->has_es || e->es.element < 0 || e->es.element > 5) return 0;
+    return g->aff[resist ? e->es.element : sf_combat_opposing(e->es.element)];
+}
+
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
 static int game_hit_enemy(sf_game *g, enemy_t *e) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
-    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], 0, e->es.defense, 0);
+    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, 0);
     /* The weapon wears: 3 hits in 10 cost a point of durability. */
     if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
         sf_rng_next(&g->crng) % 100 < 30)
@@ -3105,7 +3114,7 @@ static int game_enemy_hits(sf_game *g, const enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
-    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], ps[1], 0);
+    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], ps[1], game_elem_vs(g, e, 1));
 }
 
 /* ---- enemy behaviour ---- */
@@ -3338,7 +3347,8 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
      * so; the stray bats always do. */
     sf_stagger st = { 1, 0, 1 };
     if (e->brain)
-        st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0, 0, 0)
+        st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0,
+                                                 g->kill_by_partner ? 0 : game_elem_vs(g, e, 0), 0)
                      : (sf_stagger){ 0, 0, 0 };
     if (st.knockback && d > 1.0) {
         int32_t kx = e->x + (int32_t)(dx / d * 45.0);
@@ -3457,7 +3467,7 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     int dmg = 0;
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
-        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, 0, e->es.m_defense, 0);
+        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
     g->kill_by_spell = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_spell = 0;
@@ -3480,11 +3490,11 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
         if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
-        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, g->eff[SF_PS_M_DEFENSE], 0);
+        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1));
     }
     /* Projectiles are dodged with the magical evasion. */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
-    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], 0);
+    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], game_elem_vs(g, e, 1));
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -5122,8 +5132,10 @@ int main(int argc, char **argv) {
         e->x = px + 100 + 40 * n; e->y = py + 100;
         game_enemy_killed(&game, e);
         game_enemy_state(&game, e, 1);
-        fprintf(stderr, "fight %s hp=%d: %d swings, took %d; level %d exp %d gold-on-hand %d\n",
-                e->name, e->max_hp, swings, taken, (int)game.level, (int)game.exp, (int)game.gold);
+        fprintf(stderr, "fight %s hp=%d element %d (levels %d attacking, %d resisting): %d swings, took %d; "
+                "level %d exp %d gold-on-hand %d\n",
+                e->name, e->max_hp, e->has_es ? (int)e->es.element : -1, game_elem_vs(&game, e, 0),
+                game_elem_vs(&game, e, 1), swings, taken, (int)game.level, (int)game.exp, (int)game.gold);
         n++;
     }
     /* Headless check of the inventory: b<n> buys stock entry n of shop 0,

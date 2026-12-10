@@ -819,8 +819,18 @@ Rules:
 * A weapon loses a durability point on 30 % of the hits it lands; armor
   pieces on 20–30 % of the hits taken.
 
-OpenSF applies the hit, damage, experience, gold and drop rules with the
-elemental level fixed at 0, follows `Control.aid` (below) without spells,
+**Elemental levels (confirmed).** The player's level in element `e` is its
+affinity `e`: the alignment point's distance to pole `e` plus the worn items'
+values, clamped to -10..10. These are the same eight poles, and the same sum
+the engine builds (FUN_0044fca0), and the same values that scale the combat
+stats. The six elements are the first six poles; opposite poles are the
+opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
+`T7[aff[enemy.element ^ 1] + 10]`; enemy blows, missiles and spells use
+`T11[aff[enemy.element] + 10]`; the stagger roll gets the attacking level.
+Traps carry element -1 and the companion has none of its own in OpenSF.
+
+OpenSF applies the hit, damage, experience, gold and drop rules (with the
+elemental levels above), follows `Control.aid` (below) without spells,
 staggers enemies but not the player, and does not wear armor.
 
 **New characters (guess):** `sf_ssv_new` builds a save from nothing with
