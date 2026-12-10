@@ -28,6 +28,7 @@ add_library(sfcore STATIC
   src/core/scs.c
   src/core/scr.c
   src/core/combat.c
+  src/core/missile.c
   src/core/econ.c
   src/core/loot.c
   src/core/pstat.c

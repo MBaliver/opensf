@@ -46,6 +46,7 @@
 #include "loot.h"
 #include "map.h"
 #include "mct.h"
+#include "missile.h"
 #include "aid.h"
 #include "nav.h"
 #include "obl.h"
@@ -80,6 +81,8 @@ enum {
     MAX_ITEM_MODELS = 12,
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
+    MAX_MISSILES = 64,
+    MAX_OPT_CACHE = 8,
     DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
     DLG_MAX_LINES = 64,
     DLG_LINE_H = 11,     /* 7 px glyph + room for diacritics above and a cedilla below */
@@ -143,8 +146,18 @@ typedef struct {
     int32_t rect[4];     /* body box around (x, y) */
     int slot;            /* melee slot of the attack playing */
     int moving;          /* its retreat or approach walk goes on */
+    int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
     char name[64];
 } enemy_t;
+
+/* Something in flight. */
+typedef struct {
+    sf_missile m;
+    int from_player;     /* else thrown by enemies[shooter] */
+    int shooter, slot;
+    int asset;           /* opt_cache entry */
+    float anim_t;
+} missile_t;
 
 typedef struct {
     int active;
@@ -308,6 +321,10 @@ typedef struct {
     int n_npc_cache;
     char_assets obj_cache[MAX_CACHE];
     int n_obj_cache;
+    char_assets opt_cache[MAX_OPT_CACHE]; /* Character/Option: missiles and effects */
+    int n_opt_cache;
+    missile_t missiles[MAX_MISSILES];
+    int arrow_asset;     /* opt_cache entry of the player's bowgun bolt, -1 = none */
 
     enemy_t enemies[MAX_ENEMIES];
     npc_t npcs[MAX_NPCS];
@@ -713,6 +730,19 @@ static int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id) {
     if (load_char(dir, "Animation", dst) != 0) return -1;
     dst->char_id = char_id;
     return w->n_enemy_cache++;
+}
+
+/* Character/Option/<id>: what missiles and spell effects are drawn with. */
+static int get_opt_asset(sf_world *w, const char *gamedir, int32_t id) {
+    for (int i = 0; i < w->n_opt_cache; i++)
+        if (w->opt_cache[i].char_id == id) return i;
+    if (id < 0 || w->n_opt_cache >= MAX_OPT_CACHE) return -1;
+    char dir[1536];
+    snprintf(dir, sizeof dir, "%s/Character/OPTION/%08d", gamedir, (int)id);
+    char_assets *dst = &w->opt_cache[w->n_opt_cache];
+    if (load_char(dir, "Animation", dst) != 0) return -1;
+    dst->char_id = id;
+    return w->n_opt_cache++;
 }
 
 static int get_npc_asset(sf_world *w, const char *gamedir, int32_t char_id) {
@@ -1258,6 +1288,7 @@ static void world_free(sf_world *w) {
     for (int i = 0; i < w->n_enemy_cache; i++) free_char(&w->enemy_cache[i]);
     for (int i = 0; i < w->n_npc_cache; i++) free_char(&w->npc_cache[i]);
     for (int i = 0; i < w->n_obj_cache; i++) free_char(&w->obj_cache[i]);
+    for (int i = 0; i < w->n_opt_cache; i++) free_char(&w->opt_cache[i]);
     if (w->has_mct) sf_mct_free(&w->mct);
     if (w->has_scs) sf_scs_free(&w->scs);
     sf_nav_free(&w->nav);
@@ -1450,6 +1481,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             if (nw.enemies[k].es.hp_max > 0)
                 nw.enemies[k].hp = nw.enemies[k].max_hp = nw.enemies[k].es.hp_max;
             trim_name(nw.enemies[k].name, sizeof nw.enemies[k].name, src->name);
+            nw.enemies[k].missile_asset = nw.enemies[k].es.missile_id >= 0
+                ? get_opt_asset(&nw, gamedir, nw.enemies[k].es.missile_id) : -1;
         }
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 6) ? nw.mct.bgm_id : 1;
@@ -1478,6 +1511,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         if (sf_nav_world_walkable(&nw.nav, dx2, dy2)) world_spawn_drop(&nw, ib, d2, dx2, dy2);
     }
 
+    nw.arrow_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_ARROW);
     world_free(w);
     *w = nw;
     return 0;
@@ -2859,6 +2893,8 @@ static int game_enemy_hits(sf_game *g, const enemy_t *e, int slot) {
 
 /* ---- enemy behaviour ---- */
 
+static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py);
+
 static void enemy_anim(enemy_t *e, actor_state state, int anim) {
     if (e->state != state || e->anim != anim) {
         e->state = state;
@@ -2905,7 +2941,11 @@ static int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int
          * are not decoded yet: the middle of the swing stands in for it. */
         if (!e->hit_done && e->anim_t >= len / 2.0f) {
             e->hit_done = 1;
-            if (gap <= e->es.range[e->slot]) {
+            if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
+                e->missile_asset >= 0) {
+                game_enemy_throw(g, e, px, py); /* the blow is the throw */
+                sf_ai_attack_landed(&e->ai);
+            } else if (gap <= e->es.range[e->slot]) {
                 dmg = game_enemy_hits(g, e, e->slot);
                 if (au) audio_play_sfx(au, 0x15, 0.7f);
                 sf_ai_attack_landed(&e->ai);
@@ -3040,6 +3080,136 @@ static void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
     g->enemy_dead[e->mct_idx] = (uint8_t)dead;
     if (dead && g->has_vm)
         sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
+}
+
+/* ---- strikes and missiles ---- */
+
+/* The player's blow or bolt lands on an enemy (dx, dy from the player, d
+ * long): damage, stagger and push, then death and spoils. Returns 1 if it
+ * died. */
+static int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
+    int dmg = game_hit_enemy(g, e);
+    e->hp -= dmg;
+    /* Scenario enemies flinch and are pushed only when the stagger roll says
+     * so; the stray bats always do. */
+    sf_stagger st = { 1, 0, 1 };
+    if (e->brain)
+        st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0, 0, 0)
+                     : (sf_stagger){ 0, 0, 0 };
+    if (st.knockback && d > 1.0) {
+        int32_t kx = e->x + (int32_t)(dx / d * 45.0);
+        int32_t ky = e->y + (int32_t)(dy / d * 45.0);
+        if (sf_nav_world_walkable(&g->w->nav, kx, ky)) { e->x = kx; e->y = ky; }
+    }
+    if (e->hp <= 0) {
+        e->hp = 0;
+        e->state = ST_DEAD;
+        e->anim = E_ANIM_DIE;
+        e->anim_t = 0.0f;
+        e->state_timer = 5.0f;
+        game_enemy_killed(g, e);
+        game_enemy_state(g, e, 1);
+        return 1;
+    }
+    if (st.staggered) {
+        e->state = ST_HIT;
+        e->anim = E_ANIM_HIT;
+        e->anim_t = 0.0f;
+        e->hit_done = 0;
+        if (e->brain) {
+            e->state_timer = (float)st.time;
+            sf_ai_stagger_begin(&e->ai);
+        }
+    }
+    return 0;
+}
+
+static int game_has_bowgun(const sf_game *g) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    return w && w->subtype == 5 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0;
+}
+
+static missile_t *world_new_missile(sf_world *w) {
+    for (int i = 0; i < MAX_MISSILES; i++)
+        if (!w->missiles[i].m.active) return &w->missiles[i];
+    return NULL;
+}
+
+/* The bowgun's bolt: at the enemy aimed at, else straight ahead. */
+static void game_fire_bolt(sf_game *g, int aim, int dir) {
+    missile_t *b = g->w->arrow_asset >= 0 ? world_new_missile(g->w) : NULL;
+    if (!b) return;
+    int32_t tx = g->px, ty = g->py;
+    if (aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
+        g->w->enemies[aim].state != ST_DEAD) {
+        tx = g->w->enemies[aim].x;
+        ty = g->w->enemies[aim].y;
+    }
+    if (sf_missile_launch(&b->m, g->px, g->py, tx, ty, dir, SF_MISSILE_PLAYER_SPEED,
+                          SF_MISSILE_RANGE) != 0)
+        return;
+    b->from_player = 1;
+    b->shooter = -1;
+    b->slot = 0;
+    b->asset = g->w->arrow_asset;
+    b->anim_t = 0.0f;
+}
+
+/* An enemy's missile slot lets fly at the player. */
+static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    missile_t *b = world_new_missile(g->w);
+    if (!b) return;
+    int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
+    int32_t range = e->es.range[e->slot] > 0 ? e->es.range[e->slot] : SF_MISSILE_RANGE;
+    if (sf_missile_launch(&b->m, e->x, e->y, px, py, e->dir, speed, range + 200) != 0) return;
+    b->from_player = 0;
+    b->shooter = (int)(e - g->w->enemies);
+    b->slot = e->slot;
+    b->asset = e->missile_asset;
+    b->anim_t = 0.0f;
+}
+
+/* One 33 ms tick of everything in flight. Bolts stop at walls and at the
+ * first enemy they touch; thrown things at the player. Returns the damage
+ * dealt to the player; *kills counts the enemies bolts killed. */
+static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    int hurt = 0;
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        missile_t *b = &g->w->missiles[i];
+        if (!b->m.active) continue;
+        b->anim_t += 1.0f;
+        if (!sf_missile_step(&b->m)) continue;
+        int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
+        if (!sf_nav_world_walkable(&g->w->nav, x, y)) { b->m.active = 0; continue; }
+        if (b->from_player) {
+            for (int k = 0; k < MAX_ENEMIES; k++) {
+                enemy_t *e = &g->w->enemies[k];
+                if (!e->active || e->state == ST_DEAD || !sf_missile_touches(&b->m, e->x, e->y, e->rect))
+                    continue;
+                double dx = (double)e->x - px, dy = (double)e->y - py;
+                if (game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy))) {
+                    if (kills) (*kills)++;
+                    if (au) audio_play_sfx(au, 0x17, 0.8f);
+                } else if (au) {
+                    audio_play_sfx(au, 0x13, 0.75f);
+                }
+                b->m.active = 0;
+                break;
+            }
+        } else if (sf_missile_touches(&b->m, px, py, PLAYER_RECT)) {
+            b->m.active = 0;
+            if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) continue;
+            const enemy_t *e = &g->w->enemies[b->shooter];
+            int32_t ps[4];
+            game_player_stats(g, ps);
+            /* Projectiles are dodged with the magical evasion. */
+            if (!e->has_es || !sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION]))
+                continue;
+            hurt += sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], 0);
+            if (au) audio_play_sfx(au, 0x15, 0.7f);
+        }
+    }
+    return hurt;
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
@@ -3407,7 +3577,7 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
                          int hover_kind, int hover_idx, int mx, int my) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[1 + MAX_NPCS + MAX_ENEMIES + MAX_SOBJS + MAX_DROPS];
+    sf_actor actors[1 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS];
     int nactors = 0;
 
     uint32_t pmask = player_layer_mask(inv, panim, weapon_layer);
@@ -3454,6 +3624,24 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = e->anim, .dir = e->dir, .frame = fr,
+            .layer_mask = 0, .is_player = 0,
+        };
+    }
+
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        const missile_t *b = &w->missiles[i];
+        if (!b->m.active || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
+        const char_assets *ca = &w->opt_cache[b->asset];
+        if (ca->caf.nanims < 1) continue;
+        /* Bolts have a chart per facing; stones and balls one shared chart. */
+        int dir = ca->caf.anims[0].charts[b->m.dir].frames > 0 ? b->m.dir : 8;
+        int len = caf_len(&ca->caf, 0, dir);
+        actors[nactors++] = (sf_actor){
+            .x = sf_missile_x(&b->m), .y = sf_missile_y(&b->m),
+            .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },
+            .caf = &ca->caf, .sprites = &ca->sprites,
+            .shadow = ca->has_shadow ? &ca->shadow : NULL,
+            .anim = 0, .dir = dir, .frame = len > 0 ? ((int)b->anim_t) % len : 0,
             .layer_mask = 0, .is_player = 0,
         };
     }
@@ -3816,6 +4004,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
     int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
+    int crop_bolt = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -3849,6 +4038,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             crop_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-bolt") && i + 1 < argc) {
+            crop_bolt = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sim") && i + 1 < argc) {
             crop_sim = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-shop") && i + 1 < argc) {
@@ -4073,7 +4264,9 @@ int main(int argc, char **argv) {
                 break;
             }
         int swings[MAX_ENEMIES] = {0}, blows[MAX_ENEMIES] = {0}, hurt[MAX_ENEMIES] = {0};
-        for (int t = 0; t < crop_sim && t < 100000; t++)
+        int shot_hurt = 0, shots = 0;
+        for (int t = 0; t < crop_sim && t < 100000; t++) {
+            shot_hurt += game_missiles_tick(&game, px, py, NULL, NULL);
             for (int j = 0; j < MAX_ENEMIES; j++) {
                 enemy_t *e = &world.enemies[j];
                 if (!e->active || !e->brain || e->state == ST_DEAD) continue;
@@ -4082,14 +4275,50 @@ int main(int argc, char **argv) {
                 swings[j] += !was && e->state == ST_ATK;
                 blows[j] += was && !hit && e->hit_done;
             }
+            for (int j = 0; j < MAX_MISSILES; j++)
+                shots += world.missiles[j].m.active && world.missiles[j].anim_t == 0.0f;
+        }
+        fprintf(stderr, "sim missiles: %d launched, %d damage to the player\n", shots, shot_hurt);
+        for (int j = 0; j < MAX_MISSILES; j++)
+            if (world.missiles[j].m.active)
+                fprintf(stderr, "sim missile in flight at %d,%d facing %d\n",
+                        (int)sf_missile_x(&world.missiles[j].m), (int)sf_missile_y(&world.missiles[j].m),
+                        world.missiles[j].m.dir);
         for (int j = 0; j < MAX_ENEMIES; j++) {
             const enemy_t *e = &world.enemies[j];
             if (e->active && e->brain && swings[j])
-                fprintf(stderr, "sim %s: %d swings, %d reached the swing's middle, %d damage, gap %d\n",
-                        e->name, swings[j], blows[j], hurt[j],
+                fprintf(stderr, "sim %s%s: %d swings, %d reached the swing's middle, %d damage, gap %d\n",
+                        e->name, e->es.missile_id >= 0 ? " (thrower)" : "", swings[j], blows[j], hurt[j],
                         (int)sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT));
         }
         break;
+    }
+    /* Headless check of the bowgun: shoot that many bolts at the nearest
+     * enemy, 600 world units away, and let them fly. */
+    for (int i = 0, best = -1; crop_mode && crop_bolt > 0 && i <= MAX_ENEMIES; i++) {
+        if (i < MAX_ENEMIES) {
+            const enemy_t *e = &world.enemies[i];
+            if (e->active && e->state != ST_DEAD &&
+                (best < 0 || llabs((long long)e->x - px) + llabs((long long)e->y - py) <
+                             llabs((long long)world.enemies[best].x - px) +
+                             llabs((long long)world.enemies[best].y - py)))
+                best = i;
+            continue;
+        }
+        if (best < 0) break;
+        enemy_t *e = &world.enemies[best];
+        game.px = e->x - 600;
+        game.py = e->y;
+        int hp0 = e->hp, k = 0, ticks = 0;
+        for (int n = 0; n < crop_bolt && e->state != ST_DEAD; n++) {
+            game_fire_bolt(&game, best, 2);
+            for (int t = 0; t < 30; t++, ticks++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
+            if (e->state == ST_HIT) e->state = ST_IDLE;
+        }
+        fprintf(stderr, "bolt %s: hp %d -> %d after %d ticks, %d killed\n",
+                e->name, hp0, e->hp, ticks, k);
+        game.px = px;
+        game.py = py;
     }
     static sf_audio au_off; /* no device: inventory ops run silent */
     for (int i = 0, n = 0; crop_mode && i < MAX_ENEMIES && n < crop_fight; i++) {
@@ -4136,6 +4365,7 @@ int main(int argc, char **argv) {
     double px_f = (double)px, py_f = (double)py;
 
     int panim = P_ANIM_IDLE;
+    int aim_enemy = -1; /* enemy the bowgun aims at, -1 = straight ahead */
     float panim_t = 0.0f;
     int php = 100, pmax_hp = 100, kills = 0;
     (void)save_hp_max;
@@ -4372,6 +4602,7 @@ int main(int argc, char **argv) {
                     audio_play_sfx(&au, 0x37, 0.6f);
                 }
                 if (key == SDLK_SPACE && panim != P_ANIM_ATK) {
+                    aim_enemy = -1;
                     panim = P_ANIM_ATK;
                     panim_t = 0.0f;
                     patk_hit = 0;
@@ -4484,7 +4715,9 @@ int main(int argc, char **argv) {
                         pickup_drop_idx = -1;
                         const enemy_t *he = &world.enemies[hover_idx];
                         double dx = (double)he->x - px_f, dy = (double)he->y - py_f;
-                        if (dx * dx + dy * dy <= 260.0 * 260.0 && panim != P_ANIM_ATK) {
+                        double reach = game_has_bowgun(&game) ? SF_MISSILE_RANGE : 260.0;
+                        if (dx * dx + dy * dy <= reach * reach && panim != P_ANIM_ATK) {
+                            aim_enemy = hover_idx;
                             if (he->x != px || he->y != py)
                                 pdir = sf_world_dir8(he->x - px, he->y - py);
                             panim = P_ANIM_ATK;
@@ -4652,47 +4885,18 @@ int main(int argc, char **argv) {
             if (!patk_hit && panim_t >= 5.0f) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
-                for (int i = 0; i < MAX_ENEMIES; i++) {
+                if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
+                    game_fire_bolt(&game, aim_enemy, pdir);
+                    audio_play_sfx(&au, 0x16, 0.6f);
+                }
+                for (int i = 0; i < MAX_ENEMIES && !game_has_bowgun(&game); i++) {
                     enemy_t *e = &world.enemies[i];
                     if (!e->active || e->state == ST_DEAD) continue;
                     double dx = (double)e->x - px_f, dy = (double)e->y - py_f;
                     double d = sqrt(dx * dx + dy * dy);
                     if (d <= 260.0) {
                         hit_any = 1;
-                        int dmg = game_hit_enemy(&game, e);
-                        e->hp -= dmg;
-                        /* Scenario enemies flinch and are pushed only when the
-                         * stagger roll says so; the stray bats always do. */
-                        sf_stagger st = { 1, 0, 1 };
-                        if (e->brain)
-                            st = dmg > 0 ? sf_combat_stagger_enemy(&game.ct, &game.crng, &e->es,
-                                                                   dmg, -1, 0, -1, 0, 0, 0)
-                                         : (sf_stagger){ 0, 0, 0 };
-                        if (st.knockback && d > 1.0) {
-                            int32_t kx = e->x + (int32_t)(dx / d * 45.0);
-                            int32_t ky = e->y + (int32_t)(dy / d * 45.0);
-                            if (sf_nav_world_walkable(&world.nav, kx, ky)) { e->x = kx; e->y = ky; }
-                        }
-                        if (e->hp <= 0) {
-                            e->hp = 0;
-                            e->state = ST_DEAD;
-                            e->anim = E_ANIM_DIE;
-                            e->anim_t = 0.0f;
-                            e->state_timer = 5.0f;
-                            kills++;
-                            killed_any = 1;
-                            game_enemy_killed(&game, e);
-                            game_enemy_state(&game, e, 1);
-                        } else if (st.staggered) {
-                            e->state = ST_HIT;
-                            e->anim = E_ANIM_HIT;
-                            e->anim_t = 0.0f;
-                            e->hit_done = 0;
-                            if (e->brain) {
-                                e->state_timer = (float)st.time;
-                                sf_ai_stagger_begin(&e->ai);
-                            }
-                        }
+                        if (game_strike(&game, e, dx, dy, d)) { kills++; killed_any = 1; }
                     }
                 }
                 if (hit_any) audio_play_sfx(&au, 0x13, 0.75f);
@@ -4851,6 +5055,12 @@ int main(int argc, char **argv) {
         ai_acc -= (float)ai_ticks * SF_AI_TICK_MS / 1000.0f;
         if (ai_ticks > 5) ai_ticks = 5;
         if (dead) { ai_ticks = 0; php = 0; }
+
+        for (int t = 0; t < ai_ticks; t++) {
+            int hurt = game_missiles_tick(&game, px, py, &kills, &au);
+            if (!dead) php -= hurt;
+            if (php <= 0) { php = 0; dead = 1; }
+        }
 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &world.enemies[i];

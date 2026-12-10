@@ -870,8 +870,40 @@ than 1800 away).
 **Guesses and gaps in OpenSF:** actions 9 and 10 are named from what the data
 does with them; the blow lands in the middle of the animation (the engine
 reads flags from its cells); the three last params and action 8 are unknown;
-spells and arrows are not drawn, spell actions are skipped, and a bow's blow
-lands at once.
+spell actions are skipped.
+
+## Missiles (`Character/OPTION`)
+
+Implemented in `src/core/missile.c`.
+
+**Confirmed.** Every folder of `Character/OPTION` is registered under the
+number its name spells (`00000003` = 3) and holds an `Animation.Caf/.Njp`
+(sometimes `.Sdw`). A missile is an object that carries the id of the
+character it is drawn with, its owner and a launch angle. The engine gives
+shots 0, 1, 3, 4, 5 and 7 a box of -30..30 around their position. Shot 1 uses
+the non-directional chart 8; shot 3 takes its chart from the facing of its
+motion. Effects 20000 and up name other `OPTION` folders
+(10000000+, 11000000+, 12000000).
+
+| id | what (seen in the sprites) |
+|---|---|
+| 0 | blue fire ball, a chart per facing |
+| 1 | small stone, chart 8, 40 frames: what goblins with `missile_id` 1 throw |
+| 3 | bowgun bolt, one frame, a chart per facing |
+
+The player's bowgun (weapon subtype 5) launches its shots at 350 (a constant
+in the launch call), with the launch angle pointing at the target.
+
+**Guesses.** The 350 and the enemy's `missile_arg[0]` (250) are read as units
+per 33 ms tick. A shot flies `SF_MISSILE_RANGE` = 1800 units (an enemy's own
+shot: its slot's range + 200), stops at unwalkable ground and at the first
+body it touches. An enemy's missile is dodged with the player's **magical**
+evasion and hurts like that slot's melee blow. `missile_arg[1]` and `[2]`
+(50 / 60, 200) are not used. The engine also hands the shooter's
+bowgun shot to a second object at `this + 0x4f4` that has a kind (shot ids 1,
+0, 4, 5), a spread (1, 2, 3, 5 or 7 bolts, fanned or around all 8 facings)
+and a count spent per shot; what that object is (a skill, a charge, an
+enchantment) is unknown, and OpenSF always fires one plain bolt.
 
 ## The character sheet (confirmed against the engine and one save)
 
