@@ -434,6 +434,8 @@ when tail[21] >= 0 and there is a pattern name or pierce: names indexed by
 the pattern are 2WAY, 2WAY+homing, 3WAY, 3WAY+homing, 5WAY, 5WAY+homing,
 7WAY, 7WAY+homing ("homing" in Japanese), so pattern 2 is labelled "2WAY
 homing" though it fires one bolt; "Pierce" is appended with no space.
+**Item tooltip option lines (confirmed, `0x40aed0`, 2026-12-10):** after the 30 shared lines come the eight *Companion* lines (option triples 31..38: Attack, Hit Rate, Defense, Evasion Rate, Magical Attack, Magical Hit Rate, Magical Defense, Magical Evasion Rate, after *Companion HP* = 30), `%+d`, red when negative. Then option 16's word: a **weapon** whose word is **0** gets the label-only line `High damage attack`; **armour or an accessory** whose word is **non-zero** gets `Avoidance of counter attacks`. *Reflection Rate* (21) and *Absorption Rate* (25) are printed only when 20 / 24 are non-zero. (`ui.tt_comp_*`, `ui.tt_high_damage`, `ui.tt_no_counter` in the language file.)
+
 One record (misc-looking weapon 80000098, subtype -1) holds values that do
 not fit this layout; nothing reads it as a bowgun's.
 
@@ -956,6 +958,10 @@ Rules:
   33 ms tick, the body fades over the last 120 ticks, then `0x430750(id, 0)` and `0x4309a0(-1, id)`. Effect 21010 on the first tick.
   `--crop X --test-corpse` checks the count headless.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+* **Facing octants (✔ 2026-12-10, `0x413ec0` / `0x4140f0`):** every facing and every blow-sector test classifies the raw
+  **world** delta: `t = int(atan2(-dy, dx) in tenths of a degree, wrapped to 0..3599)`, `< 226` -> 1, `< 676` -> 2, `< 1126` -> 3,
+  `< 1576` -> 4, `< 2026` -> 5, `< 2476` -> 6, `< 2926` -> 7, `< 3376` -> 0, else 1 (a zero delta gives 1). OpenSF used the
+  screen projection of the delta with tan(22.5 deg) bands until then (`sf_world_dir8`); `sfplay --test-sector` checks the table.
 * Targets and the blow (✔ 2026-12-10, `0x4593f0`, `0x459500`, `0x45a2f0`, `0x453d50`, `0x453fa0`): every
   "who is my target" search (the chooser's distance conditions, approach, retreat, spells, the facing at
   the start of a blow) takes the nearest living **player** at any distance; the companion only when no
@@ -988,8 +994,8 @@ affinity `e`: the alignment point's distance to pole `e` plus the worn items'
 values, clamped to -10..10. These are the same eight poles, and the same sum
 the engine builds (FUN_0044fca0), and the same values that scale the combat
 stats. The six elements are the first six poles; opposite poles are the
-opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
-`T7[aff[enemy.element ^ 1] + 10]`; enemy blows, missiles and spells use
+opposed pairs `e`/`e ^ 1`. The player's blows use
+`T7[aff[enemy.element ^ 1] + 10]`. **The player's spells on an enemy do not** (confirmed, `0x412a40` word 1 = 3, fixed 2026-12-10, `sf_combat_spell_hits_enemy`): `(rand % 3 + 9) * attack * m / 100 - magic defense` with `m = 10 + (rand & 3)` when the spell's element (table 19) is `enemy.element ^ 1`, `7 + (rand & 3)` when it equals the enemy's, else 10; the `rand() & 3` is drawn before the damage roll (and not at all for an unrelated element); the player's elemental levels are not consulted; enemy blows, missiles and spells use
 `T11[aff[enemy.element] + 10]`; the stagger roll gets the attacking level.
 Traps carry element -1; the companion's own element (table `800 + k` row 13) is used against it, see "The companion" below.
 
@@ -1117,6 +1123,8 @@ touched by the loader and keeps its saved value; the in-play level-up (`0x412fb0
 equal at column 0 and zero after, so an unmodified save loads unchanged; a hand-edited save
 or a mod's tables show the difference.
 
+**Level-up sounds (confirmed, `0x412fb0`, fixed 2026-12-10):** every level-up ends with clip `0x3f` played at the player; the forced switch to Warrior at level 5 plays clip `0x40` first. (OpenSF played the menu's click `0x38` and nothing for the switch.) `sfplay --test-levelup` with `OPENSF_SFX_LOG=1` lists them.
+
 | `stats[]` | Meaning |
 |---|---|
 | 0 | sex: 1 male, 0 female (picks `Player/Male` or `Player/Female`, the growth tables 900 + 2·slot + (female), and the class names: the engine's status text calls the female wizard "Witch"; classes 5 Hunter, 6 Warrior, 9 Wizard/Witch, 16 Mercenary) |
@@ -1159,7 +1167,8 @@ The growth table `900 + 2 * slot + (male ? 0 : 1)` (slot: novice 0, warrior
 column 0 of tables 900 / 901 is the level-1 character. At level 5 the class
 becomes warrior; from then on the kill counters choose the offered class
 (magic >= 20 % wizard; subtype 5 >= 30 % hunter; subtypes 0 + 1 + 3 >= 50 %
-warrior). A new character plus four level-ups reproduces the sample save's
+warrior). **Kill counters (`0x4134a0`, confirmed):** only the player's own kills count (`kills`, and the total); a spell kill, or a kill with a staff or rod (kinds 8, 9), adds to the magic counter; any other kill adds to the counter of the wielded weapon's subtype, and an **unarmed kill adds to no subtype counter** (OpenSF counted it as subtype 0 until 2026-12-10). The companion gains 1 experience per kill only while its HP is above 0.
+A new character plus four level-ups reproduces the sample save's
 header exactly (68 of 68 comparable values), spells and quick slots included.
 
 Spells: points per list = sum over classes of `T(100 + list)[slot] * levels
@@ -1393,6 +1402,7 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
 **Confirmed (engine and data):**
 - `RKC_RPG_AICONTROL.dll` only evaluates `Control.aid` lists for enemies; companion AI is hardcoded directly in `ShadowFlare.exe` (`0x45f410..0x462980`).
 - Table 60 has one row per companion. Column 0 is the name and column 1 the `Character/PARTNER` folder: 0 is the dog (Kerberos, Gravity, Dune and Fang), 1 Harley, 2 Hawk. Columns 2–4 are an RGB tint in permille, which tells the four dogs apart. Column 5 (`flags[0]`) is unused in AI; column 6 (`flags[1]`) enables voice/bark SFX (`1` for dogs and Harley, `0` for Hawk).
+- **Companion gear (confirmed, `0x4138b0`, 2026-12-10):** before Moon, the nine worn items' *Companion* options (item option triples 30..38: HP, Attack, Hit Rate, Defense, Evasion Rate, Magical Attack, Magical Hit Rate, Magical Defense, Magical Evasion Rate) are added to the companion's HP max, attack, hit, defense, evasion, magic attack, magic hit, magic defense and magic evasion, and each of the nine is raised to at least 1. The player's own bonuses play no part (OpenSF added them until this fix: `sf_pstat_companion_gear`). A broken weapon or armour gives nothing; a shield is ignored under a two-hander.
 - Table `800 + companion` holds its growth. Rows 0–12 are summed over columns 0 … level−1 (then scaled by Table 200 rows 1–13 when Moon is active; speeds clamped 0–255, combat stats ≥ 1), rows 13–17 are read at column level−1, and row 18 is the kill/EXP threshold per level:
   - Row 0: attack speed (96/128/160 → `attack_speed / 128.0` CAF frames/tick).
   - Row 1: walk speed (`walk_speed / 5` world units/tick).
@@ -1733,6 +1743,8 @@ checks.
 - A priority that is not a permutation rejects the whole file.
 
 ### The options window (ESC; confirmed unless noted)
+
+**OpenSF's window is the original's (2026-12-10).** `menu_walk` draws what `0x4103c0` draws: Status.njp patterns `0x3b` (half see-through) and `0x3a`, the rows below at the engine's coordinates (centred sideways), the engine's 6 x 12 text with a +1 black shadow, the chosen cell white, the others grey, blue (`0x4040e0`) under the mouse. Rows: six toggles at y `0x56 + 16 i` (cells at x `0x178` and `0x1aa`), Click Range sizes (y `0xb6`, x `0x13d + 30 k`), Click Priority (y `0xc6`), the `EFF.VOLUME` (y `0xda`) and `BGM VOLUME` (y `0xee`) sliders (track Status pattern `0x78` at x 252, glow `0x44` at the value, alpha cycling 500..1000 with `tick % 100`), then Mission List, MAP, HELP, Save and Return to Title, Save and Exit (centred in 288 px from x 176, y `0xfe + 16 i`). **Sliders:** the mouse x minus 252 is the position `p` (0..200; the track does not move with a translation), the value `p * 3000 / 200 - 3000` hundredths of a dB (`p = 0` is silence), and OpenSF applies that curve to the gain (`esc_pos_gain`, `10^(h / 2000)`; it was a linear 0..100 % before). **The six toggles** are held in local copies and applied when the window closes (`esc_commit`); Screen Mode at Start is OpenSF's start mode (`video.full`). Clicks play clip `0x37` on the toggles / sizes / priority and `0x38` on the buttons. OpenSF's own rows (Screen Mode now, Aspect, Window Size, the switches, Key Bindings, Save, Exit without Saving) are on the **OpenSF page**, opened by one extra button on its own plate under the window ("OpenSF Options", y 342); with every switch off the window looks and works like the original's. `sfplay --crop-menu` renders the window (and prints the volume curve check), `--crop-osf` the OpenSF page.
 
 Rows of the original, top to bottom, 16 px apart from y = 86, label at
 x = 184, the two choices at x = 376 and x = 426:
@@ -2416,12 +2428,27 @@ Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
   (ESC, another window) cancels.
 - OpenSF: right click does nothing; ESC is Cancel.
 
-## The STATUS window's tooltip — confirmed
+## The bottom bar's animation — confirmed except the sparks' look (`0x4039f0`, `0x403950`, 2026-12-10)
+
+The engine keeps the widths on show between draws (constructor values: HP 206, MP 206, level counter -1) and moves them once per draw (30 a second):
+
+- **HP bar** (Bar pattern 0, 206 px at x 81): target `w = hp * 206 / hpmax`, 1 if hp > 0 and it computes 0. The width on show `D` moves **2 px a tick** toward `w` without overshooting. Pattern 0 is drawn over `[0, w)`; while `D > w` the part `[w, D)` comes from pattern 2 (the dark trail of what was lost), while `D < w` the part `[D, w)` from pattern 1 (the bright part not yet reached).
+- **MP bar** (pattern 3, 206 px at x 106): the same target, **4 px a tick**, drawn up to `D`, no trail. (OpenSF drew this bar at most 100 px long: it took the pattern's `rect` width as `right - left`; `rect` is `x, y, w, h`.)
+- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. OpenSF draws it as an additive grey dot; the engine's brightness argument `(22 - 7 (s & 1)) * s` is not understood, so the look is a **guess**. OpenSF's spark randomness is its own (the game's random numbers are untouched).
+- **Level**: Bar patterns `0x13 + d` (6 x 9) at y 0x1dd; x (+8, then minus `scale * 8 / 1000`) one digit 0x3c; two 0x38 and 0x41; three 0x33, 0x3c, 0x45; y also minus `scale * 12 / 1000`. A level counter takes the level; a different level starts a pop: counter 10000, then +1 a tick, and at 10008 it snaps to the level. Ones digit scale 1500 at 10000, `0x195ae2 - 166 c` at 10001..10003, else 1000; tens 1500 at 10004, `0x195cd4 - 166 c` at 10005..10007; hundreds 1500 at 10008. (OpenSF drew the level with its 7 px text font at x 50.)
+- **EXP bar** (pattern 14): none at level 100; `w = exp * 109 / need` (109 when `exp >= need`), nothing at 0; tint 1500 on ticks 0 and 1 of every 4 when `w * 100 / 109 > 89`.
+
+`sfplay --crop-bar T PCT POP` renders the bar T ticks after HP fell to PCT % (POP >= 0: the level digits at that tick of the pop).
+
+## The STATUS window's tooltips — confirmed (ten of them, `0x405750`)
 
 Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
 0x456550 (the text box), string at 0x47d5b8.
 
-- The window has one tooltip. With a bowgun (item type 5) in hand and a class
+- **The window has ten tooltips** (the older text here said one; corrected 2026-12-10): the bowgun note below, one over each of the eight elemental-level rows and one for the experience box.
+  - *Element rows*: cursor x 157..304 (`0x9d..0x130`), y `0x10a + 0x10 k .. 0x118 + 0x10 k` (k = 0..7, the row order of the art: Fire, Water, Earth, Thunder, Holy, Dark, Gel, Metal). The engine text box (below) shows `Effect of <Element>` and a second line `<stat> %+d%%` with the row's elemental level as the percent: Fire / Attack, Water / Defense, Earth / Hit Rate, Thunder / Evasion Rate, Holy / Magical Attack, Dark / Magical Defense, Gel / Magical Hit Rate, Metal / Magical Evasion Rate. When the level is 10 **and its pole's partner (`k ^ 1`) is 10 too** a third line follows: rows 0/1 `Maximum HP +10%`, 2/3 `Speed of Attack +10%`, 4/5 `Maximum MP +10%`, 6/7 `Speed of Chant +10%`. Text colour (bytes in the order the bowgun note uses, red = `0xE00000`): level > 0 `(0xE0, 0xC0, 0x80)`, = 0 `(0xE0, 0xE0, 0xE0)`, < 0 red. (The channel order of the first is the one guess: the bowgun's red fixes byte 2 as red.)
+  - *Next Level*: cursor x 171..312 (`0xab..0x138`), y 59..84, level below 100: a strip of 24 characters x 13 px at (160, 81) with `Next Level` (a black shadow at +2, +1 and white text at (163, 81)) and `T13[level - 1]` ending at its right edge (the number is drawn by `0x405590` at x `0x9f + 6 * 24`). The fill and the frame of the strip are OpenSF's reading (black 600, white 500, as the other boxes); the call that draws them is not decoded.
+  - With a bowgun (item type 5) in hand and a class
   other than Hunter, Attack is drawn at `pct` percent, `pct = skill * 50 / 30
   + 40` capped at 90 (skill = the engine's value 5 of the player), in the
   "lower" colour; when `pct` is not 100 and the cursor is inside x 102..201,
@@ -2432,8 +2459,8 @@ Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
   600; placed at (mouse x − width / 2, mouse y + 8), kept inside 640x480, and
   framed by four white lines at opacity 500 one pixel outside it.
 - No other part of the window reacts to the mouse (the class change button
-  excepted).
-- OpenSF: `--crop-bowgun` wields the bank's first bowgun for a test render.
+  excepted, and the ten tooltips above).
+- OpenSF draws all ten (`draw_sheet_tooltip`); `--crop-sheet OUT --crop-mx X --crop-my Y` hovers a spot, `--crop-bowgun` wields the bank's first bowgun for a test render. The text box's line height (12 px, 3 px of padding) is OpenSF's: only the single-line size (15 px) is confirmed.
 
 ## Screen shots: PrintScreen and Pause — confirmed
 

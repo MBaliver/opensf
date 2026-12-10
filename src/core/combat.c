@@ -224,6 +224,15 @@ int sf_combat_player_hits_enemy(const sf_combat_tables *t, sf_rng *r, int attack
     return dmg < 1 ? 1 : dmg;
 }
 
+int sf_combat_spell_hits_enemy(sf_rng *r, int attack, int spell_elem, int enemy_elem, int enemy_m_defense) {
+    int m = 10;
+    if (spell_elem == sf_combat_opposing(enemy_elem)) m = 10 + (int)(sf_rng_next(r) & 3);
+    else if (spell_elem == enemy_elem) m = 7 + (int)(sf_rng_next(r) & 3);
+    int roll = (int)(sf_rng_next(r) % 3) + 9;
+    int dmg = roll * attack * m / 100 - enemy_m_defense;
+    return dmg < 1 ? 1 : dmg;
+}
+
 int sf_combat_enemy_hits_player(const sf_combat_tables *t, sf_rng *r, int attack,
                                 int defense, int resist_level) {
     int mult = t->elem_defense[elem_row(resist_level)]; /* tenths */

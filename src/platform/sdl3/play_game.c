@@ -1301,6 +1301,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (gain < INT32_MIN) gain = INT32_MIN;
         if (sf_pstat_add_exp(&g->ps, tbd, (int32_t)gain, &lu) && lu.leveled) {
             g->level_up = 1;
+            if (lu.class_changed) g->level_up_class = 1;
             game_player_stats(g, NULL);
         }
         g->level = g->ps.stats[SF_PS_LEVEL];
@@ -1795,12 +1796,8 @@ void game_player_stats(sf_game *g, int32_t out[4]) {
     g->walk_step = sf_pstat_walk_step(g->eff, g->eq);
     g->atk_step = sf_pstat_attack_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
     g->cast_step = sf_pstat_cast_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
-    { /* the engine hands the companion the bonuses of the player's worn gear */
-        static int32_t bare[SF_PSTAT_NSTATS];
-        static const sf_pstat_item none[SF_PSTAT_NEQUIP];
-        sf_pstat_derive(bare, g->ps.stats, none, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
-        g->partner.gear[0] = g->eff[SF_PS_HP_MAX] - bare[SF_PS_HP_MAX];
-        for (int i = 0; i < 8; i++) g->partner.gear[1 + i] = g->eff[SF_PS_ATTACK + i] - bare[SF_PS_ATTACK + i];
+    { /* the companion's gear: the worn items' "Companion ..." options (0x4138b0), not the player's bonuses */
+        sf_pstat_companion_gear(g->partner.gear, g->eq);
         if (g->partner.active) partner_stats(g);
     }
     if (out)
@@ -2352,13 +2349,17 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     sf_pstat_levelup lu;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     if (!g->kill_by_partner)
-        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
+        /* 0x4134a0: an unarmed kill touches the total only, no weapon-subtype counter (-1) */
+        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : -1,
                             g->kill_by_spell);
-    /* Any kill with the companion alive trains it. */
-    if (tbd && g->partner.active && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
+    /* The killer here is always this player or his companion (kills by the player's own mines and
+     * spells count as his); the companion trains only while it is alive (its HP above 0). */
+    if (tbd && g->partner.active && g->partner.hp > 0 && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
-        lu.leveled)
+        lu.leveled) {
         g->level_up = 1;
+        if (lu.class_changed) g->level_up_class = 1;
+    }
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
@@ -2797,15 +2798,15 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
 static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
     double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
     game_hit_fx(g, b, 2 + (int)(e - g->w->enemies), e->x, e->y);
-    int dmg = 0;
-    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
-    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
-        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
-    g->kill_by_spell = 1;
-    g->hit_mark = sf_spell_mark(b->spell);
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_stagger_attack a;
-    sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
+    int spell_elem = sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
+    int dmg = 0;
+    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
+    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
+        dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
+    g->kill_by_spell = 1;
+    g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
                                   g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
@@ -3430,7 +3431,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
 
 enum { PT_ANIM_IDLE = SF_PT_ANIM_IDLE, PT_ANIM_WALK = SF_PT_ANIM_WALK, PT_ANIM_ATK = SF_PT_ANIM_ATK };
 
-/* Table values at its level, plus the player's gear, each at least 1,
+/* Table values at its level, plus the worn items' companion options, each at least 1,
  * then Moon (table 200) scaling and engine clamps (speeds 0..255). */
 static void partner_stats(sf_game *g) {
     partner_t *pt = &g->partner;
