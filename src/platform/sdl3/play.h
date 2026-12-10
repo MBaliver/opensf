@@ -705,6 +705,17 @@ int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
+
+/* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole
+ * picture to ScreenShot/%08d.Bmp in the game's folder. Pause: the world
+ * alone (the layers under the HUD, darkness included), 391x114 around the
+ * player, as the save's picture beside it (NNNN.Bmp). */
+enum { SAVE_SHOT_W = 391, SAVE_SHOT_H = 114 };
+extern int g_world_shot_want, g_world_shot_ok;
+extern uint32_t g_world_shot[SAVE_SHOT_W * SAVE_SHOT_H];
+int write_bmp24(const char *path, const uint32_t *px, int w, int h, int pitch);
+int screenshot_write(const char *dir, const sf_surface *s, char *out, size_t outsz);
+int save_shot_write(const char *save_name);
 void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
                        int *out_kind, int *out_idx);
 int belt_item(const sf_inv *inv, int slot);

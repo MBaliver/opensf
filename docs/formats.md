@@ -1861,6 +1861,36 @@ the help page's controls list.
 Guesses: what +0xec of a scenario object means (OpenSF has no such field yet,
 so those objects get a white box).
 
+## Screen shots: PrintScreen and Pause — confirmed
+
+Sources: ShadowFlare.exe key handlers at 0x4026e0 (down) and 0x402840 (up),
+the frame routine around its RKC_UPDIB::Render calls, 0x44e830, the save
+menu's click routine; `Save/0000.Bmp`, the `ScreenShot` folder of the install.
+
+- **PrintScreen** (VK 0x2C, on key *release*; ignored in one state, flag
+  0x48d8cc): at the next frame the engine renders the whole picture queued so
+  far into a 640x480 24-bit DIB and writes it to the first free
+  `ScreenShot\%08d.Bmp` (relative to the game's folder; the folder ships with
+  the game and is not created). The pick box (0x416bb0) and the routines after
+  it in the frame are queued later, so they are not in the shot; neither is
+  the mouse arrow.
+- **Pause** (VK 0x13, key down) sets a flag; the frame then renders layers 20,
+  19 and 18 (the world, the darkness multiply on 18) into a 516x279 24-bit
+  sheet at the screen's corner (unless windows cover both halves of the
+  screen), and the next pass writes its last 391x114 (screen x 125–515,
+  y 165–278: the player at (195, 75)) beside the current save: its path with
+  the extension swapped for `Bmp` (`Save/0000.Bmp`). That is the picture the
+  load screen shows.
+- The same capture runs at "Save and Return to Title" / "Save and Exit" when
+  Save Image at Game End (SFlare.Cfg field 6) is ON; the save is written
+  first, the picture with the next frame.
+- Both files: BITMAPFILEHEADER + BITMAPINFOHEADER (40 bytes), 24 bits,
+  bottom-up, no compression, rows padded to 4 bytes (`RKC_DIB::WriteFile`).
+- OpenSF: the screenshot has the size of its view (640 wide or wider); the
+  Pause picture keeps the player's spot at (195, 75) in wider views and goes
+  beside OpenSF's own save (`opensf.Bmp`), or with the next save when none
+  is written yet. `--crop-shots DIR` writes both from a test render.
+
 ## Choosing a spell — confirmed
 
 - F1..F9 (VK 0x70..0x78) store a slot number; the next input pass sets the

@@ -25,6 +25,7 @@
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
+ *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
  *
  * Controls:
  *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
@@ -58,7 +59,7 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
-    const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
+    const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0;
@@ -146,6 +147,8 @@ int main(int argc, char **argv) {
             crop_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-map")) {
             crop_map = 1;
+        } else if (!strcmp(argv[i], "--crop-shots") && i + 1 < argc) {
+            crop_shots = argv[++i];
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
             crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
@@ -310,6 +313,7 @@ int main(int argc, char **argv) {
     }
 
     int talk_npc_idx = -1, use_obj_idx = -1, talk_partner = 0;
+    int want_shot = 0, pause_shot = 0; /* PrintScreen; Pause's picture not yet beside a save */
     if (crop_dlg) {
         /* Stand next to the NPC and run its script, answering as told. */
         int who = -1;
@@ -809,6 +813,7 @@ int main(int argc, char **argv) {
             game_open_gate(&game);
         }
         g_compass.t = crop_compass;
+        g_world_shot_want = crop_shots != NULL;
         g_compass.menu = crop_menu;
         int chk = 0, chi = -1;
         if (!crop_inv && crop_mx >= 0 && crop_my >= 0)
@@ -845,6 +850,12 @@ int main(int argc, char **argv) {
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
+        if (crop_shots) {
+            char shot[1100];
+            snprintf(shot, sizeof shot, "%s/crop.Ssv", crop_shots);
+            if (save_shot_write(shot) != 0) fprintf(stderr, "cannot write the save picture\n");
+            if (screenshot_write(crop_shots, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
+        }
         if (g_opt.range_box && g_game_ui && !crop_inv && crop_mx >= 0 && crop_my >= 0 &&
             crop_my < SCREEN_H - HUD_H)
             draw_target_box(&s, crop_mx, crop_my, chk);
@@ -921,6 +932,8 @@ int main(int argc, char **argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
+            /* PrintScreen, on release as the engine takes it, in any state */
+            if (ev.type == SDL_EVENT_KEY_UP && ev.key.key == SDLK_PRINTSCREEN) want_shot = 1;
             if (game.vis_len >= 0) { /* a full-screen picture takes every input */
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat))
@@ -1051,6 +1064,10 @@ int main(int argc, char **argv) {
                 if (key == SDLK_Q && !ev.key.repeat) missions_open(&game);
                 if (key == SDLK_H && !ev.key.repeat) help_open(&game);
                 if (key == SDLK_SCROLLLOCK && !ev.key.repeat) staff_start(gamedir);
+                if (key == SDLK_PAUSE && !ev.key.repeat) { /* the save's picture, now */
+                    g_world_shot_want = 1;
+                    pause_shot = 1;
+                }
                 if (game.map_open && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
                     game.map_sx = game.map_sy = 0; /* back over the player */
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
@@ -1430,6 +1447,7 @@ int main(int argc, char **argv) {
             saved_t = 2.5f;
             saved_ok = out[0] && game_save(&game, save_path, out) == 0;
             if (saved_ok) {
+                if (pause_shot && save_shot_write(out) == 0) pause_shot = 0;
                 snprintf(saved_name, sizeof saved_name, "%s", out);
                 fprintf(stderr, "saved to %s\n", out);
                 audio_play_sfx(&au, 0x37, 0.7f);
@@ -1939,6 +1957,19 @@ int main(int argc, char **argv) {
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
+        }
+        if (want_shot) { /* the frame as composed so far: no pick box, no arrow */
+            char shot[1100];
+            if (screenshot_write(gamedir, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
+            else fprintf(stderr, "cannot write a screenshot in %s\n", gamedir);
+            want_shot = 0;
+        }
+        if (pause_shot && g_world_shot_ok) { /* beside our save, or with the next one */
+            const char *cur = save_out ? save_out : own_save;
+            if (cur[0]) {
+                if (save_shot_write(cur) == 0) fprintf(stderr, "save picture beside %s\n", cur);
+                pause_shot = 0;
+            }
         }
         if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
             draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);

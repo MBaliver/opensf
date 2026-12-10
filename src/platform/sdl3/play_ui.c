@@ -1863,6 +1863,65 @@ static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, 
     *out_idx = idx;
 }
 
+int g_world_shot_want, g_world_shot_ok;
+uint32_t g_world_shot[SAVE_SHOT_W * SAVE_SHOT_H];
+
+/* A 24-bit Windows BMP (BITMAPINFOHEADER, bottom-up, rows padded to 4
+ * bytes), the format RKC_DIB::WriteFile gives both kinds of shot. */
+int write_bmp24(const char *path, const uint32_t *px, int w, int h, int pitch) {
+    if (w <= 0 || h <= 0) return -1;
+    uint32_t row = ((uint32_t)w * 3 + 3) & ~3u, img = row * (uint32_t)h;
+    uint8_t hdr[54] = { 'B', 'M' };
+    uint32_t v[] = { 54 + img, 0, 54, 40, (uint32_t)w, (uint32_t)h };
+    for (int i = 0; i < 6; i++)
+        for (int b = 0; b < 4; b++) hdr[2 + 4 * i + b] = (uint8_t)(v[i] >> (8 * b));
+    hdr[26] = 1;  /* planes */
+    hdr[28] = 24; /* bits per pixel; no compression */
+    for (int b = 0; b < 4; b++) hdr[34 + b] = (uint8_t)(img >> (8 * b));
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    uint8_t *line = calloc(1, row);
+    int ok = line && fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr;
+    for (int y = h - 1; ok && y >= 0; y--) {
+        const uint32_t *p = px + (long)y * pitch;
+        for (int x = 0; x < w; x++) {
+            line[3 * x] = (uint8_t)p[x];
+            line[3 * x + 1] = (uint8_t)(p[x] >> 8);
+            line[3 * x + 2] = (uint8_t)(p[x] >> 16);
+        }
+        ok = fwrite(line, 1, row, f) == row;
+    }
+    free(line);
+    if (fclose(f) != 0) ok = 0;
+    return ok ? 0 : -1;
+}
+
+/* PrintScreen: the first free ScreenShot\%08d.Bmp under `dir` (the engine's
+ * format string; the folder ships with the game, made here if missing). */
+int screenshot_write(const char *dir, const sf_surface *s, char *out, size_t outsz) {
+    snprintf(out, outsz, "%s/ScreenShot", dir);
+    SDL_CreateDirectory(out);
+    for (long n = 0; n < 100000000L; n++) {
+        snprintf(out, outsz, "%s/ScreenShot/%08ld.Bmp", dir, n);
+        FILE *f = fopen(out, "rb");
+        if (f) { fclose(f); continue; }
+        return write_bmp24(out, s->px, s->w, s->h, s->pitch);
+    }
+    return -1;
+}
+
+/* The captured world picture beside a save: NAME.Ssv -> NAME.Bmp. */
+int save_shot_write(const char *save_name) {
+    if (!g_world_shot_ok || !save_name || !save_name[0]) return -1;
+    char path[1024];
+    snprintf(path, sizeof path, "%s", save_name);
+    char *dot = strrchr(path, '.'), *slash = strrchr(path, '/');
+    if (!dot || (slash && dot < slash)) dot = path + strlen(path);
+    if ((size_t)(dot - path) + 5 > sizeof path) return -1;
+    strcpy(dot, ".Bmp");
+    return write_bmp24(path, g_world_shot, SAVE_SHOT_W, SAVE_SHOT_H, SAVE_SHOT_W);
+}
+
 /* "Check Targets" (the help's "L-click Near Object"): the pick's box drawn
  * around the cursor, as the engine's routine at 0x416bb0 does on layer 1 (over
  * everything but the arrow). Half-size from Click Range (none at MINI); four
@@ -2899,6 +2958,22 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     if (g_hud) draw_rain(s, g_hud);
     if (g_opt.darkness && ib->has_dark) draw_darkness(s, &ib->dark, w, px, py, cam_x, cam_y);
+
+    /* The save's picture: the engine renders layers 20, 19, 18 (the world and
+     * its darkness) into a 516x279 sheet from the screen's corner and keeps its
+     * last 391x114, i.e. x 125..515, y 165..278 of the 640x480 view: the
+     * player's spot (320, 240) lands at (195, 75). Wider views keep it there. */
+    if (g_world_shot_want) {
+        int x0 = s->w / 2 - 195, y0 = 165;
+        for (int y = 0; y < SAVE_SHOT_H; y++)
+            for (int x = 0; x < SAVE_SHOT_W; x++) {
+                int sx = x0 + x, sy = y0 + y;
+                g_world_shot[y * SAVE_SHOT_W + x] = sx >= 0 && sy >= 0 && sx < s->w && sy < s->h
+                                                  ? s->px[sy * s->pitch + sx] : 0xFF000000u;
+            }
+        g_world_shot_want = 0;
+        g_world_shot_ok = 1;
+    }
 
     /* Engine animations 500 and 502, played on the player's spot (chart 8). */
     for (int k = 0; k < 2; k++) {

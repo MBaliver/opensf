@@ -45,8 +45,8 @@ Tudo o que a ajuda e o executável do original listam.
 - ✔ Botões `RUN/WALK` na barra (`Bar.njp` padrões 10/11 + clique)
 - ✔ Botão `MINE` na barra (`Bar.njp`) e `CapsLock`/botões I e II para alternar
   conjunto de arma/escudo
-- ☐ Captura de tela (`PrintScreen` -> `ScreenShot_*.Bmp`) e imagem de save
-  (`Pause`)
+- ☑ Captura de tela (`PrintScreen` -> `ScreenShot/%08d.Bmp`) e imagem de save
+  (`Pause` -> `<save>.Bmp`, 391×114 em volta do jogador)
 - ◐ Ícone de missão e aviso de desgaste (`StatusIcon.njp` 0/2); faltam ícones
   de estado sobre a cabeça (3..10) e `JobIcon.njp`
 - ◐ Botão "Change Career" feito; faltam os tooltips da janela `STATUS`
