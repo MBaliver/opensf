@@ -661,11 +661,13 @@ vars[3]:    i32 n, i32[n]                           the scripts' QUESTn (48), WA
 i32 nspells (22), then 3 x i32[nspells]             per-spell values; [0] looks like the level
 i32 quick[8]                                        spell quick slots, -1 = empty
 i32 nprofs (6), i32 level[nprofs], i32 exp[nprofs]  per-profession progress
-i32, i32                                            unknown (1, 1)
+i32 mines                                           the mines carried
+i32 run                                             1 = RUN, 0 = WALK (the bar's toggle)
 i32 scenario_id, i32 spawn_id                       passed to the scenario loader after a load
 i32 nstores (10), i32[nstores] (the scripts' EXSTRGn), then nstores x (i32 count, item[count])
-4 x (i32 count, item[count])
-i32[5]                                              unknown (all 0)
+4 x (i32 count, item[count])                        the special-item lists
+i32 weapon_set                                      0 = set I in use, 1 = set II
+i32 lock[4]                                         weapon I, weapon II, shield I, shield II
 
 item:
     i32 cat, id         Item.Ibn category and id
@@ -675,7 +677,29 @@ item:
                                 4 for gold (i32 amount), 0 for consumables
 ```
 
-* Equipment slots seen: 0 = weapon, 2 = body armor, 3 = shield, 4 = boots.
+* Equipment slots, in the writer's order (`ShadowFlare.exe` 0x44b580, the
+  player object's slot words): 0 weapon (+0x4f4), 1 helmet (+0x4e8), 2 body
+  (+0x4ec), 3 shield (+0x4f8), 4 boots (+0x4f0), 5–8 accessories
+  (+0x4fc..+0x508), 9 the other set's weapon (+0x50c), 10 its shield (+0x510).
+  Confirmed.
+* **Weapon sets (confirmed).** Slots 0 and 3 always hold the set in use and
+  slots 9 and 10 the other one. The swap (0x451930, the only caller is the
+  CapsLock key, acted on once the player is not busy) exchanges slot 0 with 9
+  unless `lock[0]` or `lock[1]` is set, slot 3 with 10 unless `lock[2]` or
+  `lock[3]` is set, and flips `weapon_set`. While `lock[weapon_set]`
+  (weapon) or `lock[2 + weapon_set]` (shield) is set, the item window refuses
+  to put anything into or take anything out of that slot. The original
+  writes the five words only from a save (load, write, reset to 0 for a new
+  game and for an older save version without them); nothing in the executable sets a
+  lock. OpenSF's right click on the I/II buttons does (its own addition): a
+  save holding a lock still loads in the original, but there that slot stays
+  fixed for the set until the lock is cleared by OpenSF again.
+* **`run` (confirmed):** the engine's global at 0x48ce80. The RUN/WALK
+  buttons on the bar set it to 1/0 and the run key toggles it; a walking
+  order runs (chart 3, the run speed) when it or the held run key is 1. It
+  lives in the executable's zeroed data, so a new character walks.
+* **`mines` (confirmed):** the player object's +0x328, the stock the mine key
+  lays from (a new character has 5).
 * Gold is an ordinary backpack item (`cat` 4, `id` 0) whose data is the amount.
 * The profession experience counts from the start of the current level: the
   engine subtracts the level's requirement (`Table.Tbd` table `0x12`) on level-up.
@@ -881,8 +905,8 @@ elemental levels above), follows `Control.aid` (below) without spells,
 and staggers enemies but not the player.
 
 **New characters (guess):** `sf_ssv_new` builds a save from nothing with
-flags clear, profession levels 1, empty stores of value 0 and the two unknown
-words as 2 and 1, as in the one real save seen. OpenSF reads these files back
+flags clear, profession levels 1, empty stores of value 0, 5 mines, WALK
+(`run` = 0, the engine's starting value), weapon set I and no locks. OpenSF reads these files back
 unchanged; loading one in the original game has not been tried.
 
 ## Enemy behaviour (`System/Game/Parameter/Control.aid`)

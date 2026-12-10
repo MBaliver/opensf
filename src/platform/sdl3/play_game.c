@@ -312,6 +312,10 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     inv->price_w = b->has_price_w ? b->price_w : NULL;
     inv->level = sv->stats[SF_SSV_LEVEL];
     inv->gold = sf_ssv_gold(sv);
+    /* The engine tests these against 1 (and indexes the locks by the set). */
+    inv->run_mode = sv->run == 1;
+    inv->alt_set = sv->weapon_set == 1;
+    for (int i = 0; i < 4 && i < SF_SSV_NSET_LOCK; i++) inv->alt_lock[i] = sv->set_lock[i];
     if (!b->has_ibn) return;
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
         const sf_ssv_item *e = &sv->equip[i];

@@ -707,7 +707,11 @@ int game_save(const sf_game *g, const char *base, const char *out) {
         sv.spells[2][i] = g->ps.spell_exp[i];
     }
     for (int i = 0; i < SF_SSV_NQUICK && i < SF_PSTAT_NQUICK; i++) sv.quick[i] = g->ps.quick[i];
-    sv.unk_a = g->ps.mines;
+    sv.mines = g->ps.mines;
+    sv.run = g->inv->run_mode ? 1 : 0;
+    /* equip[] already holds the set in use in slots 0/3, the other in 9/10 */
+    sv.weapon_set = g->inv->alt_set ? 1 : 0;
+    for (int i = 0; i < SF_SSV_NSET_LOCK; i++) sv.set_lock[i] = g->inv->alt_lock[i];
     if (g->w->has_mct) {
         sv.scenario_id = atoi(g->w->scenario_id);
         sv.spawn_id = g->entry_spawn;

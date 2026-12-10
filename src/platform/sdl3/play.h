@@ -367,6 +367,7 @@ typedef struct {
     int sel_spell;            /* what a right click casts, -1 = the plain attack */
     int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
+    int run_mode;             /* the toggle alone (without the hold key): the save's run flag */
     int unlock_on;            /* SETUNLOCKSW: the lock animation plays on the player */
     int tick;                 /* 33 ms ticks, for blinking and the two animations */
     /* The item on the cursor: a left click lifts one and puts it down. */
@@ -377,8 +378,8 @@ typedef struct {
     int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
     uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
     int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
-    int alt_set;              /* 0 = Weapon/Shield Set I, 1 = Set II */
-    int alt_lock[4];          /* right-click shared-slot flags: W-I, W-II, S-I, S-II */
+    int alt_set;              /* 0 = Weapon/Shield Set I, 1 = Set II (the save's weapon_set) */
+    int alt_lock[4];          /* right-click shared-slot flags: W-I, W-II, S-I, S-II (set_lock) */
 } sf_inv;
 
 typedef struct {

@@ -476,7 +476,7 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; i < SF_SSV_NQUICK && i < SF_PSTAT_NQUICK; i++) game.ps.quick[i] = save.quick[i];
         game.sex = save.stats[SF_SSV_SEX];
-        game.ps.mines = save.unk_a; /* the mines carried */
+        game.ps.mines = save.mines;
         for (int i = 0; i < save.nvars[0] && i < SF_SCR_NQUEST; i++)
             game.globals.quest[i] = save.vars[0][i];
         for (int i = 0; i < save.nvars[1] && i < SF_SCR_NWARP; i++)
@@ -1030,7 +1030,8 @@ int main(int argc, char **argv) {
      * s<n> sells bag entry n, e<n> uses (wears) it, u<slot> takes gear off,
      * g<id> hands over special item id (SETITEMDIRECT), d<id> takes that
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
-     * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode. */
+     * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
+     * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1039,6 +1040,8 @@ int main(int argc, char **argv) {
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
+        else if (*c == 'w') ok = inv_swap_weapon_set(&inv, NULL, -1);
+        else if (*c == 'r') { inv.run_mode ^= 1; ok = 1; }
         else if (*c == 'k' && n >= 0 && n < inv.bag_count && inv.bag_at[n].list == 0) {
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
@@ -1348,7 +1351,7 @@ int main(int argc, char **argv) {
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
-    int run_toggle = 0, show_objs = 1, show_judge = 0;
+    int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
     int lmb_down = 0;
     int hover_kind = 0, hover_idx = -1, pickup_drop_idx = -1;
     float repath_cd = 0.0f, elapsed = 0.0f, fps_disp = 60.0f;
@@ -1922,6 +1925,7 @@ int main(int argc, char **argv) {
         /* R switches walk/run; CTRL held runs while walking (the manual). */
         int running = run_toggle || keys_held(KA_RUN_HOLD);
         inv.running = running;
+        inv.run_mode = run_toggle;
 
         if (want_save) {
             /* Only ever over our own files: the one this game was
