@@ -1133,6 +1133,32 @@ Code: `src/core/partner.c`, the AI in `sfplay`.
   - RKC_RPG_AICONTROL.dll (now decompiled) only stores `Control.aid`; the choice of target lives in the executable.
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
 
+### Orders (TAB + click; confirmed unless noted)
+
+Sources: ShadowFlare.exe 0x448aa0 (walks the pick's list for TAB + L or
+TAB + R), 0x448b50 (TAB + L), 0x4490b0 (TAB + R), 0x43fcc0, the companion's
+tick (switch on its order at +0x184), 0x4624e0, 0x462790/b0/d0, 0x4507a0.
+
+- The order lives at +0x184 of the companion's record (character
+  16000000 + player number), its target id at +0x18c and point at
+  +0x190/+0x194; its state (+0x164 / +0x188) is what the tick makes of it.
+- TAB + L-click, on the first object of the pick that takes it:
+  - ENEMY (kind 2): order 3, attack it. Orders 3, 5 and 6 put the companion
+    in states 7, 9 and 10 with a 45-tick timer (+0x210 = 0x2d).
+  - A scenario object (kind 0) with +0xe8 = 1 (and +0xec = -1): order 3 as
+    well, so it attacks the object (guess: a breakable one). With +0xec set,
+    the click goes to the character it names (+0xec + 14000000) instead.
+  - ITEM on the ground (kind 3): order 1, fetch it (0x4624e0: within 4000 of
+    the player it walks to the item and picks it up, else gives up).
+  - COMPANION (kind 5): the player walks up to it (reach at +0x3f4 of the
+    player); in reach, if it is the player's own and in state 2 (following,
+    no order), its status balloon (0x4507a0, the TALKPARTNERSTATUS sheet).
+  - PEOPLE (kind 1): nothing.
+- No order is taken while the companion is in state 7, 9 or 10.
+- OpenSF: the status uses the talk reach (300) and "free" = no order and no
+  target. Breakable scenario objects are not modelled yet, so the object
+  order is missing.
+
 ## Scenario effects and traps
 
 Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the scripts and missiles for N ticks, with the player standing in the first jet.

@@ -2545,6 +2545,44 @@ void partner_toggle_passive(sf_game *g) {
     }
 }
 
+/* The engine's state 2 for the companion: following, no order, no target.
+ * Only then does TAB + click on it bring up its status (0x448b50). */
+int partner_free(const sf_game *g) {
+    const partner_t *pt = &g->partner;
+    return pt->present && pt->active && pt->hp > 0 && pt->order == PT_ORD_NONE && pt->target < 0;
+}
+
+/* TAB + L-click on one's own companion, once the player is in reach: its
+ * status balloon over its head, the sheet TALKPARTNERSTATUS prints (0x4507a0). */
+int partner_show_status(sf_game *g) {
+    sf_dlg *d = g->dlg;
+    if (!d || d->open || !partner_free(g)) return 0;
+    memset(d, 0, sizeof *d);
+    if (!game_partner_sheet(g, g->ps.stats[SF_PS_COMPANION], d->text, sizeof d->text)) return 0;
+    d->cancel_item = -1;
+    scs_text_to_ascii(d->speaker, sizeof d->speaker, g->partner.look.name ? g->partner.look.name : "");
+    d->anchored = 1;
+    d->wx = g->partner.x;
+    d->wy = g->partner.y;
+    d->open = 1;
+    g->talk_serial++;
+    return 1;
+}
+
+/* Whether the screen point is on the companion, with the pick's reach (the
+ * engine's COMPANION kind, ranked after the others by default). */
+int partner_under(const sf_game *g, int cam_x, int cam_y, int mx, int my) {
+    static const int PICK[5] = { 0, 12, 16, 24, 48 };
+    const partner_t *pt = &g->partner;
+    if (!pt->present || !pt->active || pt->hp <= 0) return 0;
+    int gr = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range] - 16;
+    int sx, sy;
+    sf_obl_world_to_pixel(pt->x, pt->y, &sx, &sy);
+    sx -= cam_x;
+    sy -= cam_y;
+    return mx >= sx - 24 - gr && mx <= sx + 24 + gr && my >= sy - 58 - gr && my <= sy + 10 + gr;
+}
+
 void partner_order_attack(sf_game *g, int enemy_idx) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp <= 0) return;

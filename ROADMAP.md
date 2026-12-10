@@ -38,8 +38,9 @@ Tudo o que a ajuda e o executável do original listam.
   (`DRAWQUESTNAME`)
 - ✔ Itens no mouse: pegar/soltar/trocar, jogar no chão, duplo clique / clique
   direito, armazém (`lists[2]`), ícones `?` e desgaste, tooltip completo
-- ◐ Ordens ao companheiro com `TAB` + clique (atacar, mover, pegar item, investida)
-  e medidor/botão ACTIVE/INACTIVE no HUD; faltam "ativar botão" e "status"
+- ☑ Ordens ao companheiro com `TAB` + clique (atacar, mover, pegar item, investida,
+  status ao clicar nele) e medidor/botão ACTIVE/INACTIVE no HUD. Falta: atacar
+  objetos com `+0xe8` (o "ativar botão" era isso; não temos objetos destrutíveis)
 - ☑ "Check Targets" (`0x00416bb0`): quadrado do alcance do clique em volta do cursor, cor por alvo (vermelho inimigo, amarelo item); campo 8 do cfg liga/desliga. Falta: objetos com `+0xec` em vermelho
 - ✔ Botões `RUN/WALK` na barra (`Bar.njp` padrões 10/11 + clique)
 - ✔ Botão `MINE` na barra (`Bar.njp`) e `CapsLock`/botões I e II para alternar

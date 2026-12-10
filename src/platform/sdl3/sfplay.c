@@ -24,6 +24,7 @@
  *     --crop-staff OUT.png T headless render of the credits at tick T
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
+ *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
  *
  * Controls:
  *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
@@ -60,7 +61,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -145,6 +146,8 @@ int main(int argc, char **argv) {
             crop_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-map")) {
             crop_map = 1;
+        } else if (!strcmp(argv[i], "--crop-pstatus")) {
+            crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
             crop_card = atoi(argv[++i]);
             crop_card_hits = atoi(argv[++i]);
@@ -306,7 +309,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    int talk_npc_idx = -1, use_obj_idx = -1;
+    int talk_npc_idx = -1, use_obj_idx = -1, talk_partner = 0;
     if (crop_dlg) {
         /* Stand next to the NPC and run its script, answering as told. */
         int who = -1;
@@ -364,6 +367,8 @@ int main(int argc, char **argv) {
         if (crop_ticks > 0)
             fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
                     game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
+        if (crop_pstatus && !partner_show_status(&game))
+            fprintf(stderr, "pstatus: the companion is not free\n");
         if (crop_card > 0) { /* N ticks of blackjack: HIT the given times, then STAND */
             game_command(&game, SF_SCS_OP_STARTCARDGAME, NULL, 0);
             int hits = 0;
@@ -1094,7 +1099,7 @@ int main(int argc, char **argv) {
                         scen_idx = next;
                         path_n = path_i = 0;
                         pickup_drop_idx = -1;
-                        talk_npc_idx = -1;
+                        talk_npc_idx = -1; talk_partner = 0;
                         use_obj_idx = -1;
                         if (nbgm != au.bgm_index) audio_load_bgm(&au, gamedir, nbgm);
                         sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
@@ -1226,6 +1231,21 @@ int main(int argc, char **argv) {
                                 partner_order_attack(&game, hover_idx);
                             } else if (hover_kind == 4 && hover_idx >= 0) {
                                 partner_order_fetch(&game, hover_idx);
+                            } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
+                                /* on the companion itself: walk up to it, then its status */
+                                double dx = (double)game.partner.x - px_f, dy = (double)game.partner.y - py_f;
+                                talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
+                                if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
+                                    talk_partner = 0;
+                                    path_n = path_i = 0;
+                                    if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                                } else if (panim != P_ANIM_ATK) {
+                                    talk_partner = 1;
+                                    path_n = sf_nav_find_path(&world.nav, px, py, game.partner.x,
+                                                              game.partner.y, path, MAX_PATH);
+                                    path_i = 0;
+                                    repath_cd = 0.1f;
+                                }
                             } else {
                                 partner_order_move(&game, gx, gy);
                             }
@@ -1254,7 +1274,7 @@ int main(int argc, char **argv) {
                 }
                 if (ev.button.button == SDL_BUTTON_LEFT) {
                     find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
-                    talk_npc_idx = -1;
+                    talk_npc_idx = -1; talk_partner = 0;
                     use_obj_idx = -1;
                     if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
                         pickup_drop_idx = -1;
@@ -1478,13 +1498,13 @@ int main(int argc, char **argv) {
             }
             path_n = path_i = 0;
             pickup_drop_idx = -1;
-            talk_npc_idx = -1;
+            talk_npc_idx = -1; talk_partner = 0;
             use_obj_idx = -1;
         }
         if (dead) {
             lmb_down = 0;
             path_n = path_i = 0;
-            talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
+            talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
             panim = P_ANIM_IDLE;
         }
 
@@ -1590,7 +1610,7 @@ int main(int argc, char **argv) {
             }
         } else if (sx_in != 0 || sy_in != 0) {
             path_n = path_i = 0;
-            talk_npc_idx = -1;
+            talk_npc_idx = -1; talk_partner = 0;
             use_obj_idx = -1;
             double wdx = sy_in * 150.0 + sx_in * 100.0;
             double wdy = sy_in * 150.0 - sx_in * 100.0;
@@ -1653,6 +1673,19 @@ int main(int argc, char **argv) {
             }
         }
 
+        /* Walking up to the companion after TAB + click on it: its status in reach.
+         * It moves, so the path is aimed again at where it stands now. */
+        if (talk_partner) {
+            double dx = (double)game.partner.x - px_f, dy = (double)game.partner.y - py_f;
+            if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
+                if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                path_n = path_i = 0;
+                talk_partner = 0;
+            } else if (path_i >= path_n || !game.partner.active || game.partner.hp <= 0) {
+                talk_partner = 0;
+            }
+        }
+
         /* Walking up to a chest or lever: same reach rules, objects are solid. */
         if (use_obj_idx >= 0 && use_obj_idx < MAX_SOBJS) {
             const sobj_t *to = &world.sobjs[use_obj_idx];
@@ -1708,7 +1741,7 @@ int main(int argc, char **argv) {
                     if (ci_eq(to_id, SCENARIO_LIST[k])) scen_idx = k;
                 path_n = path_i = 0;
                 pickup_drop_idx = -1;
-                talk_npc_idx = -1;
+                talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
                 if (nbgm != au.bgm_index) audio_load_bgm(&au, gamedir, nbgm);
                 sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
