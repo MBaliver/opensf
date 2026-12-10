@@ -180,6 +180,7 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
         unsigned char b = code < 0x80 ? code : (unsigned char)latin1_base(code, &accent);
         if (code < 0x80) accent = 0;
         if (code >= 0xE0 && code != 0xF7 && b >= 'A' && b <= 'Z') b = (unsigned char)(b + 32); /* small letter */
+        if (code < 0x20) return; /* control bytes leave a blank cell */
         font_cell(s, x, y, b >= 0x20 && b < 0x7f ? b : '?', col);
         if (!accent) return;
         uint8_t m[2] = { 0, 0 };
@@ -2725,6 +2726,8 @@ compass_state g_compass = { .t = -1 };
 /* SETCOMPASSES: `name` may be NULL (the map's area name). */
 void compass_show(const char *name) {
     snprintf(g_compass.name, sizeof g_compass.name, "%s", name ? name : "");
+    /* the scripts' names end in a line break, which ends the engine's line */
+    g_compass.name[strcspn(g_compass.name, "\r\n")] = 0;
     g_compass.t = 0;
 }
 
