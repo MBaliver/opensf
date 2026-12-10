@@ -466,8 +466,14 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                                              a->anim, a->dir, a->frame,
                                              px - cam_x, py - cam_y, a->layer_mask, 0, a->tint,
                                              a->layer_tint, a->nlayer_tint);
+                } else if (a->add) {
+                    sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
+                                        py - sf_obl_height_offset((int16_t)a->height) - cam_y,
+                                        -1, 1000, a->tint);
                 } else {
-                    sf_draw_pattern(dst, a->sprites, a->frame, px - cam_x, py - cam_y, -1);
+                    sf_draw_pattern_tinted(dst, a->sprites, a->frame, px - cam_x,
+                                           py - sf_obl_height_offset((int16_t)a->height) - cam_y,
+                                           -1, 1000, a->tint);
                 }
             }
         }

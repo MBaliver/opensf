@@ -89,7 +89,7 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)
-- ◐ Magias: `Transport` feito (portal até a cidade e volta; falta o corpo fixo do portal), multi-acerto de `Dread Deathscythe`/
+- ◐ Magias: `Transport` feito (portal até a cidade e volta, as 4 peças e o nome do dono), multi-acerto de `Dread Deathscythe`/
   `Sonic Blade`/`Elemental Strike`, freeze/stun em projéteis; velocidade de
   conjuração e de golpe feitas (tabela 4 → passo, tabela 20 por magia)
 - ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)

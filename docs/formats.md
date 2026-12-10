@@ -1073,15 +1073,29 @@ the special effects (freezing, stun) are not applied.
   tried if that spot's -80..79 box is blocked). One per player
   (0x48d768 + player × 0x6c); a new cast replaces it.
 - Ends: the field spot, and the town's entry 100 (point 400 + player).
-  Each end draws OPTION 10000020: its Pattern.njp's four patterns appear at
-  ticks 0, 7, 14, 21 (height 300) and its shared chart plays as a flare
-  every 30..89 ticks (sound 0x33); sound 0x4f when it opens (0x4201b0).
+  Each end draws OPTION 10000020 (0x4201b0): its shared chart plays as a
+  flare every 30..89 ticks (sound 0x33; the first after 1..90), sound 0x4f
+  when it opens, and the four patterns of its `Pattern.njp` stand at the
+  spot as map objects: `SetParam(slot, pattern i, palette -1, x, y,
+  trans 1000, status 0x90, height, rect -50..50, r, g, b)`. Status 0x90 =
+  0x10 (added to the screen) | 0x80 (ground layer 2, the `.Obl` underlay
+  bit). Piece i starts at tick 7i with height 300 and colour 0, then each
+  tick loses 50 of height (to 0) and gains 200 of colour (to 1000), so it
+  drops in and lights up in 6 ticks. The tick counter runs once per
+  drawn tick on whichever end is on screen. The field end draws only the
+  started pieces, the town end all four (unstarted ones are unlit, so
+  nothing shows). Another player's portal: palette 1 and a flare tinted
+  (600, 1000, 600).
+- Hover: with the pointer within 32 px of the end's foot, the owner's name
+  over it: a box from (x − 3·len − 4, y − 34) to (x + 3·len + 1, y − 19)
+  at opacity 800, the name at (x − 3·len, y − 32) in (0x90, 0x90, 0xFF)
+  over a black copy at (+1, +1); len = bytes of the name, 6 px each.
 - Entering (0x420970): the player's box against the end's -50..50 box.
   Field end → warp to the town, entry 100. Town end → warp back to the
   field spot (spawn -1, an exact position); the owner's return closes it.
   A flag per end keeps the arrival from bouncing until the player steps off.
-- OpenSF: all of that except the four standing patterns and the owner's
-  name over the portal on hover; the flare is an effect.
+- OpenSF: all of that, for its one player; the flare is an effect.
+  Not studied: whether a save keeps the portal.
 
 ### Cast and swing pace (confirmed)
 

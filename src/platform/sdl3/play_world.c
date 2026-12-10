@@ -119,6 +119,14 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
         sf_upd_free(&b->balloon);
         b->has_balloon = 0;
     }
+    char odir[1600]; /* Transport's standing pieces: patterns 0..3, not part of its animation */
+    snprintf(odir, sizeof odir, "%s/Character/OPTION/10000020", gamedir);
+    b->has_portal_pat = sf_path_ci(path, sizeof path, odir, "Pattern.njp") &&
+                        sf_upd_load(&b->portal_pat, path) == 0;
+    if (b->has_portal_pat && b->portal_pat.npatterns < 4) {
+        sf_upd_free(&b->portal_pat);
+        b->has_portal_pat = 0;
+    }
     b->has_dark = sf_path_ci(path, sizeof path, gdir, "Dark.njp") &&
                   sf_upd_load(&b->dark, path) == 0;
     char sdir[1600];
@@ -181,6 +189,7 @@ void item_bank_free(sf_item_bank *b) {
     if (b->has_status) sf_upd_free(&b->status);
     if (b->has_status_icon) sf_upd_free(&b->status_icon);
     if (b->has_balloon) sf_upd_free(&b->balloon);
+    if (b->has_portal_pat) sf_upd_free(&b->portal_pat);
     if (b->has_dark) sf_upd_free(&b->dark);
     if (b->has_cursor) sf_upd_free(&b->cursor);
     if (b->has_font) {

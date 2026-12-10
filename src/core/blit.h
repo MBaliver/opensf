@@ -87,6 +87,8 @@ typedef struct {
     const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
     const int16_t (*layer_tint)[3]; /* the same per layer, NULL = none */
     int nlayer_tint;
+    int add;               /* static pattern only: added to the screen (status bit 16) */
+    int height;            /* static pattern only: drawn height * 10 / 100 px higher */
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the

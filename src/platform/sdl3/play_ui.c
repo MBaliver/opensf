@@ -2868,8 +2868,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 4];
     int nactors = 0;
+    int16_t portal_tint[4][3];
 
     int16_t ptint[PLAYER_NLAYERS][3];
     uint32_t pmask = player_layers(inv, panim, weapon_layer, ptint);
@@ -2985,6 +2986,25 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .anim = anim, .dir = 0, .frame = fr,
             .layer_mask = 0, .is_player = 0, .floor = so->floor,
         };
+    }
+
+    /* Transport's portal (0x4201b0): piece i starts at tick 7i, 300 high and
+     * unlit, then drops 50 and brightens 200 a tick; added to the ground layer
+     * (status 0x90). */
+    if (w->portal_shown && ib && ib->has_portal_pat) {
+        for (int i = 0; i < 4; i++) {
+            int n = w->portal_age - 7 * i;
+            if (n <= 0) continue;
+            int h = 300 - 50 * n, c = 200 * n;
+            portal_tint[i][0] = portal_tint[i][1] = portal_tint[i][2] = (int16_t)(c > 1000 ? 1000 : c);
+            actors[nactors++] = (sf_actor){
+                .x = w->portal_x, .y = w->portal_y,
+                .rect = { -50, -50, 50, 50 },
+                .sprites = &ib->portal_pat, .frame = i,
+                .floor = 1, .add = 1, .height = h < 0 ? 0 : h,
+                .tint = portal_tint[i],
+            };
+        }
     }
 
     for (int i = 0; i < MAX_DROPS; i++) {
@@ -3112,6 +3132,21 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (!g_game_ui) { /* the game's own goes with its compass (below) */
         fill_rect(s, ar.x, ar.y, ar.w, ar.h, 0xB010141Cu);
         draw_text(s, ar.x + 4, ar.y + 2, aname, 0xFFE4E8F0u);
+    }
+
+    /* The owner's name over Transport's portal while the pointer is within
+     * 32 px of its foot (0x4201b0): a black box at 800 per mille, the name in
+     * (0x90, 0x90, 0xFF) over a black copy 1 px down and right. */
+    if (w->portal_shown && inv && inv->hero[0]) {
+        int sx, sy;
+        sf_obl_world_to_pixel(w->portal_x, w->portal_y, &sx, &sy);
+        sx -= cam_x;
+        sy -= cam_y;
+        if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
+            int half = (text_px_width(inv->hero) + 1) / 2;
+            blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
+            draw_shadow_text(s, sx - half, sy - 32, inv->hero, 0xFF9090FFu);
+        }
     }
 
     /* Hover tag for enemy / NPC / named scenario object / ground drop (EXE FUN_0040ee70). */

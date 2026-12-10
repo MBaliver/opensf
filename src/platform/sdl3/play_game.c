@@ -3111,7 +3111,9 @@ static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
 
 void game_portal_tick(sf_game *g, sf_audio *au) {
     tportal_t *p = &g->tportal;
+    g->w->portal_shown = 0;
     if (!p->active || !g->w->has_mct || g->warp_pending) return;
+    int age = p->age++; /* the engine counts it on whichever end is drawn */
     int32_t here = game_scen_no(g), x, y;
     int side = here == p->scen ? 0 : here == p->town ? 1 : -1;
     if (side < 0) return;
@@ -3121,6 +3123,10 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     } else if (!game_spawn_pos(g, PORTAL_ENTRY * 4, &x, &y)) {
         return;
     }
+    g->w->portal_shown = 1;
+    g->w->portal_x = x;
+    g->w->portal_y = y;
+    g->w->portal_age = age;
     if (p->wait[side] > 0) {
         p->wait[side]--;
     } else { /* the flare: OPTION 10000020's shared chart, then 30..89 ticks of rest */

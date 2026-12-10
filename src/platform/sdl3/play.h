@@ -268,6 +268,8 @@ typedef struct {
     int has_status_icon;
     sf_upd balloon;                   /* Hukidasi.njp: talk balloon corners (0..3) and tails (4, 5) */
     int has_balloon;
+    sf_upd portal_pat;                /* Character/OPTION/10000020/Pattern.njp: Transport's four pieces */
+    int has_portal_pat;
     sf_upd dark;                      /* Dark.njp: the darkness and its lights */
     int has_dark;
     sf_upd magic_icon, magic_bar;     /* MagicIcon.njp (26 px) and MagicBarIcon.njp (16 px) */
@@ -385,6 +387,9 @@ typedef struct {
     drop_t drops[MAX_DROPS];
     label_t labels[MAX_LABELS];
     int nlabels;
+    int portal_shown;    /* Transport's portal has an end on this map, at (portal_x, portal_y) */
+    int32_t portal_x, portal_y;
+    int portal_age;      /* its tportal_t age when this end was last set */
 } sf_world;
 
 enum {
@@ -424,6 +429,7 @@ typedef struct {
     int32_t town;        /* the field's town (Scenario.Mct parent_id) */
     int inside[2];       /* standing on the field / town end since arriving */
     int wait[2];         /* ticks before each end's flare plays again */
+    int age;             /* ticks since it opened: the four pieces settle from 0, 7, 14, 21 */
 } tportal_t;
 
 /* What the scenario scripts see and change. */

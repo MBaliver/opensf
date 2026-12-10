@@ -627,9 +627,13 @@ int main(int argc, char **argv) {
             for (int k = 0; k < 200; k++) { /* until a flare starts, then a few of its frames */
                 int before = game.tportal.wait[0];
                 game_portal_tick(&game, NULL);
-                if (game.tportal.wait[0] > before) break;
+                if (game.tportal.wait[0] > before && game.tportal.age > 30) break; /* pieces settled */
             }
             for (int t = 0; t < 10; t++) game_missiles_tick(&game, px, py, NULL, NULL);
+        }
+        if (ok && (crop_portal == 3 || crop_portal == 4)) { /* the pieces alone: settled, or mid-drop */
+            game.tportal.wait[0] = 1000;
+            for (int t = crop_portal == 3 ? 40 : 11; t > 0; t--) game_portal_tick(&game, NULL);
         }
         if (ok && crop_portal == 2) { /* stand in it */
             game.px = game.tportal.x;
