@@ -413,7 +413,7 @@ uint32_t player_layers(const sf_inv *inv, int panim, uint32_t fallback_wep,
     } else if (fallback_wep > 0 && fallback_wep < PLAYER_NLAYERS) {
         m |= 1u << fallback_wep;
     }
-    if (panim == P_ANIM_ATK) {
+    if (is_attack_chart(panim)) {
         m |= 1u << 2;
         if (layer_tint && wep) {
             for (int k = 0; k < 3; k++) layer_tint[2][k] = (int16_t)wep->trail_tint[k];
@@ -2060,6 +2060,35 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
 int game_has_bowgun(const sf_game *g) {
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     return w && w->subtype == 5 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0;
+}
+
+/* The engine picks the attack by the weapon's subtype (0x450630): 0 swings
+ * chart 5, 3 chart 15, 1 chart 19. A Warrior (class 6) chains three blows
+ * with subtypes 0 and 3 (0x4364e0, 0x436c20, 0x4372b0: charts 5, 7, 8 or
+ * 15, 17, 18) and has a blow of its own with subtype 1 (0x437910, chart 21).
+ * Returns the chart of blow `step`, or -1 when there is none. */
+int game_attack_chart(const sf_game *g, int step) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    int sub = w ? w->subtype : -1, warrior = g->ps.stats[SF_PS_CLASS] == 6;
+    if (step == 0) {
+        if (sub == 3) return 15;
+        if (sub == 1) return warrior ? 21 : 19;
+        return P_ANIM_ATK; /* subtype 0; the unarmed and subtype 4 blows are not studied */
+    }
+    if (!warrior || step > 2 || (sub != 0 && sub != 3)) return -1;
+    if (step == 1) return sub == 0 ? 7 : 17;
+    return sub == 0 ? 8 : 18;
+}
+
+/* The Warrior's blows that step forward and shake (all but the bowgun's). */
+int game_attack_lunges(const sf_game *g) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    return g->ps.stats[SF_PS_CLASS] == 6 && w && (w->subtype == 0 || w->subtype == 3);
+}
+
+int is_attack_chart(int chart) {
+    return chart == 5 || chart == 7 || chart == 8 || chart == 15 || chart == 17 || chart == 18 ||
+           chart == 19 || chart == 21;
 }
 
 int missile_live(const missile_t *b) {

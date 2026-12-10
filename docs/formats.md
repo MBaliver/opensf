@@ -2301,3 +2301,29 @@ ignores a warp to a missing scenario and leaves the player where it was.
 | `99000004` | `99000003` (1), `99000005` (0) |
 | `99000005` | `99000004` (1), `99000006` (0) |
 | `99000006` | `99000005` (1), `99000007` (0) **missing** |
+
+## The player's blows by weapon, and the Warrior's three — confirmed unless noted
+
+Source: ShadowFlare.exe 0x450630 (attack by weapon), 0x442400.. (the click
+that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
+0x4364e0 / 0x436c20 / 0x4372b0 (the Warrior's three), 0x437910.
+
+- Player state (`+0x314`) by weapon subtype: 0 → 8, 3 → 9, 1 → 10, 4 → 0x13,
+  5 (bowgun) → 0x14, no weapon → 7. States 8/9/10 swing chart 5, 15 or 19
+  and strike one target.
+- Class 6 (Warrior; `+0x2c` is the class, `+0x28` the sex) turns 8/9/10 into
+  0xb/0xc/0xd. 0xb/0xc are the first of three blows: 0xb → 0xe → 0x11 with
+  charts 5, 7, 8 (subtype 0), 0xc → 0xf → 0x12 with charts 15, 17, 18
+  (subtype 3); each starts when the last one's chart ends, the third back to
+  idle. 0xd (subtype 1) is one blow of its own, chart 21 (22 and 23 are
+  read too).
+- Each of the three: until its chart's blow frame (cell status 0x40), the
+  player steps along its facing by 0, 10, 20 .. 60 units on successive
+  ticks (walls stop it); the blow strikes every enemy in reach
+  (0x4417f0, not just the chosen one) with the grunt 0x60 (male) / 99
+  (female); frame tick 6 plays the weapon's sound 4; the body is drawn 10
+  units off to either side on alternate ticks (a shake). The third blow
+  faces where the first one did.
+- OpenSF: the weapon's chart for every class (it used chart 5 for all), and
+  the Warrior's chain, steps and shake. The unarmed (7) and subtype 4 (0x13)
+  blows are not studied and keep chart 5. Not yet checked in a real window.

@@ -59,6 +59,17 @@ const char *__asan_default_options(void);
 const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
 
+/* A unit step in the world toward screen direction `dir` (sf_world_dir8's:
+ * 0 down, 2 right, 4 up, 6 left). */
+static void dir8_world(int dir, double *wx, double *wy) {
+    static const int sxs[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sys[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+    /* screen = (0.15 (x - y), 0.10 (x + y)), as the camera follows the player */
+    double sx = sxs[dir & 7] / 0.15, sy = sys[dir & 7] / 0.10;
+    double dx = (sx + sy) / 2.0, dy = (sy - sx) / 2.0, n = sqrt(dx * dx + dy * dy);
+    *wx = n > 0 ? dx / n : 0;
+    *wy = n > 0 ? dy / n : 0;
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -761,6 +772,11 @@ int main(int argc, char **argv) {
     inv.special_open = crop_special;
     inv.magic_drag = -1;
     int patk_hit = 0;
+    /* the blow being swung: its chart, its place in a Warrior's three, and
+     * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
+    int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
+    float patk_tick = 0.0f;
+    double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
     float regen_t = 0.0f;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
@@ -1343,6 +1359,7 @@ int main(int argc, char **argv) {
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                     aim_enemy = -1;
                     panim = P_ANIM_ATK;
+                    patk_begin = 1;
                     panim_t = 0.0f;
                     patk_hit = 0;
                     path_n = path_i = 0;
@@ -1408,6 +1425,7 @@ int main(int argc, char **argv) {
                             if (he->x != px || he->y != py)
                                 pdir = sf_world_dir8(he->x - px, he->y - py);
                             panim = P_ANIM_ATK;
+                            patk_begin = 1;
                             panim_t = 0.0f;
                             patk_hit = 0;
                             path_n = path_i = 0;
@@ -1450,6 +1468,7 @@ int main(int argc, char **argv) {
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && panim != P_ANIM_ATK) {
                     if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                     panim = P_ANIM_ATK;
+                    patk_begin = 1;
                     panim_t = 0.0f;
                     patk_hit = 0;
                     path_n = path_i = 0;
@@ -1666,10 +1685,34 @@ int main(int argc, char **argv) {
                 panim_t = 0.0f;
             }
         } else if (panim == P_ANIM_ATK) {
-            int atk_len = caf_len(&pl.caf, P_ANIM_ATK, pdir);
+            if (patk_begin) {
+                patk_begin = 0;
+                patk_step = 0;
+                patk_chart = game_attack_chart(&game, 0);
+                if (caf_len(&pl.caf, patk_chart, pdir) <= 1) patk_chart = P_ANIM_ATK;
+                patk_lunge = 0;
+                patk_tick = 0.0f;
+                dir8_world(pdir, &patk_lx, &patk_ly);
+            }
+            int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
+            int atk_len = caf_len(&pl.caf, patk_chart, pdir);
             float t0 = panim_t;
             panim_t += 24.0f * dt * pw_atk;
-            if (caf_blow(&pl.caf, P_ANIM_ATK, pdir, t0, panim_t, 5.0f)) {
+            if (lunges) { /* the engine's ticks: 30 a second */
+                patk_tick += dt * pw_atk;
+                while (patk_tick >= 1.0f / 30.0f) {
+                    patk_tick -= 1.0f / 30.0f;
+                    patk_shake ^= 1;
+                    if (patk_hit || patk_lunge > 60) continue;
+                    double nx = px_f + patk_lx * patk_lunge, ny = py_f + patk_ly * patk_lunge;
+                    if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
+                        px_f = nx;
+                        py_f = ny;
+                    }
+                    patk_lunge += 10;
+                }
+            }
+            if (caf_blow(&pl.caf, patk_chart, pdir, t0, panim_t, 5.0f)) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
                 if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
@@ -1690,8 +1733,18 @@ int main(int argc, char **argv) {
                 if (killed_any) audio_play_sfx(&au, 0x17, 0.8f);
             }
             if ((int)panim_t >= atk_len) {
-                panim = P_ANIM_IDLE;
-                panim_t = 0.0f;
+                int next = lunges ? game_attack_chart(&game, patk_step + 1) : -1;
+                if (next >= 0 && caf_len(&pl.caf, next, pdir) > 1) { /* the Warrior's next blow */
+                    patk_step++;
+                    patk_chart = next;
+                    panim_t = 0.0f;
+                    patk_hit = 0;
+                    patk_lunge = 0;
+                } else {
+                    panim = P_ANIM_IDLE;
+                    panim_t = 0.0f;
+                    patk_chart = P_ANIM_ATK;
+                }
             }
         } else if (sx_in != 0 || sy_in != 0) {
             path_n = path_i = 0;
@@ -1790,7 +1843,11 @@ int main(int argc, char **argv) {
             }
         }
 
-        int plen = caf_len(&pl.caf, panim, pdir);
+        int pchart = panim == P_ANIM_ATK ? patk_chart : panim;
+        int plen = caf_len(&pl.caf, pchart, pdir);
+        /* the Warrior's blows shake the body 10 units either way, a tick each */
+        int shake = panim == P_ANIM_ATK && game_attack_lunges(&game) && !game_has_bowgun(&game)
+                        ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
 
         /* Scripts: zones the player walked into, then any scenario change they
@@ -1988,7 +2045,7 @@ int main(int argc, char **argv) {
         inv.exp_pm = game_exp_pm(&game);
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         g_compass.menu = menu_open;
-        render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, pframe,
+        render_frame(&s, &world, &items, &pl, &inv, px + shake, py - shake, pdir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
