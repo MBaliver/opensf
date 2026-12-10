@@ -1929,6 +1929,38 @@ Tested on a copy of the game folder: `sfplay --title --test-slot 0 --test-flow e
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`
 tail fields, the `Scenario.Scs` commands without a ✔.
 
+## The logic clock (confirmed from `0x41e4f0`, round 4; OpenSF's constants are noted)
+
+The engine advances everything of the game (the players' states, the world: objects, effects and the
+script, the portals, the windows, the map window) once per frame tick, **every 33 ms (30.3 a second)** on the
+logic thread, in the order of `r4-effects-tick.md` section 3. There is no catch-up: a slow tick is not made up
+for, the game slows down. The walk, the swing and the cast are steps of that tick (a swing's frame is
+`tick x rate`, the stagger's push and the blow's lunge are per tick).
+
+OpenSF (`sfplay.c` main loop): one accumulator of real time, one tick per frame at most when 33 ms
+(`SF_TICK_MS`, `SF_TICK_S`, `core/aid.h`) have gathered, the rest dropped when a frame is slower than a tick.
+That tick drives everything: `wtick` for the world (held by a menu, a full-screen picture or a card game), the
+windows, the map window and the full-screen pictures on the tick itself. No other accumulator exists in the game
+(the old `0.033f` ones, the `1/30 s` timers of the stagger, the swing and the fall, the enemy catch-up of up to
+5 ticks and the script's own accumulator are gone). Rendering runs at the display's rate: the camera glides on
+real time and the player is **drawn** between the last tick's start and end (nothing reads that position).
+
+Where it is not the original, and why:
+* Walk and run pace: OpenSF keeps its own strides (420 and 720 units a second, 13.86 and 23.76 a tick) and its
+  animation paces (22, 24 and 20 frames a second); they were measured on elapsed time, not read. The engine's
+  step (`0x450080`, `0x4351f0`) is `trunc(W[r] * 20)` units a tick, run twice that, with the animation at
+  `tick * W[r]` frames, `W` = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3 and `r` the walking-speed row
+  (`(speed + 32) / 32` clamped to 0..9, 0 when overloaded, 9 in Increased-Power Mode): 13 to 26 units a tick
+  walking. OpenSF uses the row only for Increased-Power Mode. Switching to the engine's values would change
+  how fast the character walks, so it is a separate decision (guess: the stride constant is what the original
+  uses for a new character, not checked).
+* A display slower than a tick (under 30.3 Hz) runs one tick a frame, so a 30 Hz display runs the game 1 %
+  slow (30.0 ticks a second) and a 15 Hz one at half speed, as the original on a machine that slow.
+* Fallback enemies without an AI brain, the NPC, object and drop animations and the title, select and ending
+  screens count the same 33 ms.
+Hook: `--test-clock FPS` runs ten virtual seconds at FPS frames a second and prints the ticks run and the way
+walked (60, 144 and 75 Hz give 303 ticks and the same way; 30 Hz 300; 15 Hz 150).
+
 ## The darkness (System/Game/Pattern/Dark.njp)
 
 An NJudgeUniPat file, version 3: 7 parts, 7 patterns (pattern n is just part n

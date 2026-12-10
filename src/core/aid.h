@@ -17,8 +17,10 @@ enum {
     SF_AID_NPARAMS = 9,
     SF_AID_NCONDS = 6,
     SF_AID_NAME_LEN = 63,
-    SF_AI_TICK_MS = 33,
+    SF_TICK_MS = 33, /* the logic clock: every tick of the game (RKC_DBFCONTROL's frame tick) */
 };
+
+#define SF_TICK_S 0.033f
 
 /* Actions. Finishing action n raises event n (n <= 10). */
 enum {

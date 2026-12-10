@@ -42,7 +42,7 @@ and strike windows (details at the end).
   only after quitting. Needs a switch (a save over the user's own character is the original's
   behaviour; OpenSF's choice not to touch it is a safety setting, not a fidelity one).
 
-## 3. The logic tick is one 33 ms step with no catch-up; OpenSF mixes three clocks (`0x41e4f0`, `RKC_DBFCONTROL`) [3]
+## 3. DONE (one 33 ms logic tick, no catch-up; see formats.md "The logic clock") The logic tick is one 33 ms step with no catch-up; OpenSF mixed three clocks (`0x41e4f0`, `RKC_DBFCONTROL`) [3]
 
 * Original: everything of the game (players, objects, effects, script, windows) advances once per
   frame tick, every 33 ms (30.3 a second) on the logic thread, in the order of section 3

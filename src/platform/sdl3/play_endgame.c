@@ -192,8 +192,8 @@ endgame_action play_endgame_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture 
         }
 
         st.acc += dt;
-        while (st.acc >= 1.0f / 30.0f) {
-            st.acc -= 1.0f / 30.0f;
+        while (st.acc >= SF_TICK_S) {
+            st.acc -= SF_TICK_S;
             if (st.stage == EG_STAGE_EPILOGUE) {
                 st.tick++;
             } else {

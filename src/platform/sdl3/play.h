@@ -586,7 +586,6 @@ typedef struct sf_game {
     int nzones;
     uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
     int nenemy_dead;
-    float tick_acc;           /* time owed to the script tick */
     int heal_pending;         /* a script asked for HEALLIFE */
     sf_audio *au;             /* for PLAYSOUND; NULL = silent */
     int gate_open;            /* the box on screen is the warp gate's list */
@@ -629,7 +628,6 @@ typedef struct sf_game {
     /* STARTVISUAL: a full-screen picture that holds the world still. */
     int vis_len;              /* ticks before input counts; -1 = none on screen */
     int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
-    float vis_acc;
     sf_upd vis_upd;
     int endgame_pending;      /* 1 when campaign finale (epilogue + credits) triggers */
     int endgame_vis_id;       /* 0 = Waiting.njp pat 4 (Ep1), 2/4/6 = VisualNN.njp */
@@ -656,7 +654,6 @@ typedef struct sf_game {
      * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
     const char *save_base, *save_out, *own_save;
     int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
-    float map_acc;
     int32_t map_last_x, map_last_y;
     const char *gamedir;      /* for effects loaded on first use */
     int *php;                 /* the player's HP, which the main loop keeps; NULL = none */
@@ -772,7 +769,6 @@ typedef struct {
      * -1 none; the preview's facing; the colours to put back on Cancel. */
     int dye, dye_tab, dye_dir, dye_save[3];
     int mx, my;                      /* the cursor, for the windows' highlights */
-    float acc;                       /* time owed to the 33 ms tick */
     int staff_t;                     /* the credits' clock, -1 = not rolling */
     int staff_loaded, staff_n;
     char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
@@ -983,7 +979,7 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
-void game_update_scripts(sf_game *g, float dt);
+void game_update_scripts(sf_game *g, int ticks);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);

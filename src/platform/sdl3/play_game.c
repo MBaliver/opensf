@@ -1504,7 +1504,6 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         g->vis_tick = 0;
         g->vis_page = 0;
         g->vis_click = 0;
-        g->vis_acc = 0.0f;
         /* Campaign finale: Ep1 epilogue (STARTVISUAL 0 after Quest 10 / Save 11 clear)
          * or Ep4 epilogue (STARTVISUAL 6). */
         /* OpenSF's "Credits after the Last Epilogue" (off by default): the original
@@ -5286,15 +5285,12 @@ void game_script_tick(sf_game *g) {
 
 /* Advances the script clock: the engine's logic thread runs one tick every
  * 33 ms, talk box or not. */
-void game_update_scripts(sf_game *g, float dt) {
+void game_update_scripts(sf_game *g, int ticks) {
     if (!g->has_vm) return;
-    g->tick_acc += dt;
-    for (int n = 0; g->tick_acc >= 0.033f && n < 4; n++) {
-        g->tick_acc -= 0.033f;
+    for (int n = 0; n < ticks; n++) {
         game_script_tick(g);
         if (g->warp_pending) break;
     }
-    if (g->tick_acc > 1.0f) g->tick_acc = 0.0f;
     game_sync_objects(g);
 }
 
@@ -5307,7 +5303,6 @@ void game_script_stop(sf_game *g) {
     free(g->enemy_dead);
     g->enemy_dead = NULL;
     g->nenemy_dead = 0;
-    g->tick_acc = 0.0f;
     g->w->nlabels = 0;
 }
 

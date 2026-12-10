@@ -2526,7 +2526,7 @@ ShadowFlare.exe,0041d2b0,FUN_0041d2b0,66,320,2,8,-1,boot,game_free_members,docum
 ShadowFlare.exe,0041d3f0,FUN_0041d3f0,182,1168,1,7,1,boot,game_reset,documented,,"Resets every Game field, loads the Game Parameter table, builds the key table and the maps."
 ShadowFlare.exe,0041d880,FUN_0041d880,36,240,2,6,1,boot,game_release,documented,,"Releases tables, network and screen when the game ends."
 ShadowFlare.exe,0041d970,FUN_0041d970,472,2944,1,20,1,boot,game_start_session,documented,,"Starts the session: single player (mode 0), host (1) or client (2); creates player 0 and its map."
-ShadowFlare.exe,0041e4f0,FUN_0041e4f0,655,4064,0,44,0,boot,game_frame_tick,documented,,"Per 33 ms logic tick of the game: session start, net pump, player ticks, world tick, portals, darkness pass, UI draw, screenshot, explored mask (order in r4-effects-tick.md section 3)."
+ShadowFlare.exe,0041e4f0,FUN_0041e4f0,655,4064,0,44,0,boot,game_frame_tick,implemented,"sfplay.c main loop: one 33 ms tick drives the world, windows, map window; --test-clock","Per 33 ms logic tick of the game: session start, net pump, player ticks, world tick, portals, darkness pass, UI draw, screenshot, explored mask (order in r4-effects-tick.md section 3)."
 ShadowFlare.exe,0041f4d0,FUN_0041f4d0,273,2304,1,6,1,ui,debug_draw_collision,documented,,Debug overlay: paints object judgement rectangles and ground-cell flags with UPDIB packets.
 ShadowFlare.exe,0041fdd0,FUN_0041fdd0,10,16,1,0,-1,ui,fall_list_init,documented,,Clears the falling-sprite list (head at +0xc).
 ShadowFlare.exe,0041fde0,thunk_FUN_0041fdf0,16,16,0,2,-1,ui,fall_list_free_thunk,documented,,Thunk to fall_list_free.
