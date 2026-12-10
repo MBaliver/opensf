@@ -234,6 +234,7 @@ int main(int argc, char **argv) {
     sf_item_bank items;
     item_bank_init(&items, gamedir);
     g_frame_art = items.has_status ? &items.status : NULL;
+    g_balloon_art = items.has_balloon ? &items.balloon : NULL;
     g_game_ui = items.has_hud;
     sf_inv inv;
     inv_init(&inv, &items);

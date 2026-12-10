@@ -195,6 +195,8 @@ typedef struct {
     int line0;            /* first wrapped line on screen */
     int anchored;         /* a speech balloon over (wx, wy) */
     int32_t wx, wy;       /* the speaker's world position */
+    int lift;             /* the balloon's point this far above the speaker's feet */
+    int thought;          /* window 1: the bubble tail (Hukidasi 5) in place of the speech tail */
     int gate;             /* the warp gate's list, drawn as its own window */
 } sf_dlg;
 
@@ -261,6 +263,8 @@ typedef struct {
     int has_status;
     sf_upd status_icon;               /* StatusIcon.njp: HUD status alerts (mission, durability) */
     int has_status_icon;
+    sf_upd balloon;                   /* Hukidasi.njp: talk balloon corners (0..3) and tails (4, 5) */
+    int has_balloon;
     sf_upd dark;                      /* Dark.njp: the darkness and its lights */
     int has_dark;
     sf_upd magic_icon, magic_bar;     /* MagicIcon.njp (26 px) and MagicBarIcon.njp (16 px) */
@@ -567,6 +571,7 @@ extern const int NUM_SCENARIOS;
 /* ---- Shared globals ---- */
 extern const sf_game * g_hud;
 extern const sf_upd * g_frame_art;
+extern const sf_upd *g_balloon_art; /* Hukidasi.njp, NULL = drawn without corners and tail */
 extern int g_cam_x, g_cam_y;
 extern int g_game_ui;
 

@@ -113,6 +113,12 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
                     sf_upd_load(&b->status, path) == 0;
     b->has_status_icon = sf_path_ci(path, sizeof path, gdir, "StatusIcon.njp") &&
                          sf_upd_load(&b->status_icon, path) == 0 && b->status_icon.npatterns > 0;
+    b->has_balloon = sf_path_ci(path, sizeof path, gdir, "Hukidasi.njp") &&
+                     sf_upd_load(&b->balloon, path) == 0;
+    if (b->has_balloon && b->balloon.npatterns < 6) {
+        sf_upd_free(&b->balloon);
+        b->has_balloon = 0;
+    }
     b->has_dark = sf_path_ci(path, sizeof path, gdir, "Dark.njp") &&
                   sf_upd_load(&b->dark, path) == 0;
     char sdir[1600];
@@ -174,6 +180,7 @@ void item_bank_free(sf_item_bank *b) {
     if (b->has_hud) sf_upd_free(&b->hud);
     if (b->has_status) sf_upd_free(&b->status);
     if (b->has_status_icon) sf_upd_free(&b->status_icon);
+    if (b->has_balloon) sf_upd_free(&b->balloon);
     if (b->has_dark) sf_upd_free(&b->dark);
     if (b->has_cursor) sf_upd_free(&b->cursor);
     if (b->has_font) {

@@ -2156,3 +2156,35 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
   font's base letter plus OpenSF's own two-row marks (y−3/y−2 over capitals,
   y/y+1 over small letters, cedilla at y+8/y+9). Without the file the old
   5×7 font is used.
+
+## Talk balloons: Hukidasi.njp — confirmed unless noted
+
+Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
+0x4530c0 (the TALK box), the TALK handler at 0x431400, table at 0x480540.
+
+- `System/Game/Pattern/Hukidasi.njp` is sheet 8 (table at 0x47f6e8). Patterns
+  0..3 are 9x9 corners (top left, bottom left, top right, bottom right), 4
+  is the speech tail (14x14), 5 the thought tail (three bubbles, 15x16 at
+  offset 1,1). Palette: 1 white, 2 black, 3 grey 0xE0, 4 grey 0xA0.
+  `Hukidasi.Sdw` is not named in the executable.
+- TALK fills one of two templates: window 0 → flags 0x121 (balloon 0x101,
+  speech tail), window 1 → 0x221 (balloon 0x201, thought tail).
+  TALKPARTNERSTATUS uses window 1 with y −65; the partner sheet's box has
+  0x261.
+- Point: the speaker's screen position (world → screen at its feet) plus the
+  TALK y operand, or, when it is −1 (every shipped TALK), plus the
+  character's +0xe8. Guess: +0xe8 is minus the `Scenario.Mct` entry's
+  `label_y` (the i32 after its name: 80 for people, 48 or 32 for companions,
+  60..120 for enemies); with it the tail ends at head height.
+- Size (flag 0x20): `w = 6 * widest + 8`, `h = 12 * lines + 8`; box at
+  `(px + 12 − w / 2, py − 16 − h)`. Text cells at `(x + 4, y + 4 + 12 * line)`,
+  font 1, black.
+- Drawing, all on the box's layer: white fills `(x, y−8)..(x+w−1, y+h+7)`,
+  `(x−8, y)..(x, y+h−1)` and `(x+w−1, y)..(x+w+7, y+h−1)`; a rim of four lines
+  on each side from 9 px out going in, colours black, black, 0xA0, 0xE0;
+  corners 0 at `(x−9, y−9)`, 2 at `(x+w, y−9)`, 1 at `(x−9, y+h)`, 3 at
+  `(x+w, y+h)`; tail 4 at `(x + w/2 − 5, y + h + 5)` or 5 at `(x + w/2 − 5,
+  y + h + 10)`.
+- Menu choices in a balloon: grey 0x606060, the selected one red.
+- OpenSF: the balloon follows its speaker as the camera moves and is kept on
+  screen with its rim; the engine fixes it where it opened.

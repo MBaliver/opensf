@@ -524,7 +524,9 @@ static void draw_frame(sf_surface *s, const sf_upd *u, int x, int y, int w, int 
 /* Camera of the frame being shown, for balloons that follow their speaker. */
 int g_cam_x, g_cam_y;
 
-enum { BALLOON_COLS = DLG_COLS < 66 ? DLG_COLS : 66, BALLOON_ROWS = 28 };
+enum { BALLOON_COLS = DLG_COLS < 66 ? DLG_COLS : 66, BALLOON_ROWS = 28, BALLOON_LINE_H = 12 };
+
+const sf_upd *g_balloon_art;
 
 /* The speaker's feet on screen. */
 static void balloon_anchor(const sf_dlg *d, int *x, int *y) {
@@ -545,6 +547,9 @@ static int dlg_squeeze(char lines[][DLG_COLS + 1], int n) {
     return k;
 }
 
+/* The engine's talk balloon (0x456bb0, flags 0x101 / 0x201): a box sized to
+ * the text, 6 px a column and 12 a line plus 4 px of margin on each side,
+ * with its point (x, y) 12 px right of its centre and 16 px under its foot. */
 static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
                           sf_ui_rect *pan, int *rows) {
     int n = dlg_wrap(d->text, BALLOON_COLS, lines, DLG_MAX_LINES), widest = 1, x, y;
@@ -556,40 +561,43 @@ static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
         if (len > widest) widest = len;
     }
     *rows = n < 1 ? 1 : n < BALLOON_ROWS ? n : BALLOON_ROWS;
-    pan->w = widest * 6 + 22;
-    pan->h = *rows * DLG_LINE_H + 20;
+    pan->w = widest * 6 + 8;
+    pan->h = *rows * BALLOON_LINE_H + 8;
     balloon_anchor(d, &x, &y);
-    pan->x = x - pan->w / 2;
-    pan->y = y - 80 - pan->h;
-    if (pan->x > SCREEN_W - pan->w - 4) pan->x = SCREEN_W - pan->w - 4;
-    if (pan->x < 4) pan->x = 4;
-    if (pan->y < 4) pan->y = 4;
+    y -= d->lift;
+    pan->x = x + 12 - pan->w / 2;
+    pan->y = y - 16 - pan->h;
+    /* OpenSF keeps the whole balloon, its 9 px rim included, on screen */
+    if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
+    if (pan->x < 9) pan->x = 9;
+    if (pan->y < 9) pan->y = 9;
     return n;
 }
 
-/* White, black edged, rounded, with a tail down towards the speaker. */
+/* White, widened 8 px on every side; a rim of four lines (two black, then
+ * grey 0xA0 and 0xE0 going in) 9 px out; Hukidasi.njp corners 0..3 (9x9)
+ * over the rim's ends, and the tail under the middle: 4 (speech) at y + h + 5
+ * or 5 (bubbles) at y + h + 10. */
 static void draw_balloon(sf_surface *s, const sf_dlg *d, const sf_ui_rect *p) {
-    enum { R = 5, TAIL = 13 };
-    const uint32_t black = 0xFF000000u, white = 0xFFFFFFFFu;
-    static const int cut[R] = { 5, 3, 2, 1, 1 };
-    for (int r = 0; r < p->h; r++) {
-        int e = r < p->h - 1 - r ? r : p->h - 1 - r;
-        int in = e < R ? cut[e] : 0;
-        fill_rect(s, p->x + in, p->y + r, p->w - 2 * in, 1, black);
-        if (r > 0 && r < p->h - 1)
-            fill_rect(s, p->x + in + 1, p->y + r, p->w - 2 * in - 2, 1, white);
+    static const uint32_t rim[4] = { 0xFF000000u, 0xFF000000u, 0xFFA0A0A0u, 0xFFE0E0E0u };
+    const uint32_t white = 0xFFFFFFFFu;
+    int x = p->x, y = p->y, w = p->w, h = p->h;
+    fill_rect(s, x, y - 8, w, h + 16, white);
+    fill_rect(s, x - 8, y, 9, h, white);
+    fill_rect(s, x + w - 1, y, 9, h, white);
+    for (int i = 0; i < 4; i++) {
+        fill_rect(s, x, y - 9 + i, w, 1, rim[i]);
+        fill_rect(s, x, y + h + 8 - i, w, 1, rim[i]);
+        fill_rect(s, x - 9 + i, y, 1, h, rim[i]);
+        fill_rect(s, x + w + 8 - i, y, 1, h, rim[i]);
     }
-    int x, y;
-    balloon_anchor(d, &x, &y);
-    int bottom = p->y + p->h - 1;
-    int bx = x + 4;
-    if (bx > p->x + p->w - 24) bx = p->x + p->w - 24;
-    if (bx < p->x + 12) bx = p->x + 12;
-    for (int r = 0; r < TAIL; r++) {
-        int w = 14 - r, left = bx - r / 3;
-        fill_rect(s, left, bottom + r, w, 1, black);
-        if (w > 2) fill_rect(s, left + 1, bottom + r, w - 2, 1, white);
-    }
+    if (!g_balloon_art) return;
+    sf_draw_pattern(s, g_balloon_art, 0, x - 9, y - 9, -1);
+    sf_draw_pattern(s, g_balloon_art, 2, x + w, y - 9, -1);
+    sf_draw_pattern(s, g_balloon_art, 1, x - 9, y + h, -1);
+    sf_draw_pattern(s, g_balloon_art, 3, x + w, y + h, -1);
+    if (d->thought) sf_draw_pattern(s, g_balloon_art, 5, x + w / 2 - 5, y + h + 10, -1);
+    else sf_draw_pattern(s, g_balloon_art, 4, x + w / 2 - 5, y + h + 5, -1);
 }
 
 static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_COLS + 1],
@@ -697,21 +705,23 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
 
     int item = 0;
     for (int r = 0; r < rows && d->line0 + r < n; r++) {
-        int x = pan.x + (d->anchored ? 11 : 8), in_item = 0;
-        int y = pan.y + (d->anchored ? 11 : 24) + r * DLG_LINE_H;
+        /* the balloon's text cells start 4 px in: capitals 6 px down */
+        int pitch = d->anchored ? BALLOON_LINE_H : DLG_LINE_H;
+        int x = pan.x + (d->anchored ? 4 : 8), in_item = 0;
+        int y = pan.y + (d->anchored ? 6 : 24) + r * pitch;
         for (const unsigned char *c = (const unsigned char *)lines[d->line0 + r]; *c; c++) {
             if (*c == '~') {
                 if (in_item) item++;
                 in_item = !in_item;
                 continue;
             }
-            if (in_item && mx >= x && mx < x + 6 && my >= y - 2 && my < y + DLG_LINE_H - 2)
+            if (in_item && mx >= x && mx < x + 6 && my >= y - 2 && my < y + pitch - 2)
                 hit = item;
             if (s) {
                 uint32_t col = 0xFFE8EEF6u;
                 if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
                 if (d->anchored)
-                    col = !in_item ? 0xFF000000u : item == hot ? 0xFFC01818u : 0xFF1840A0u;
+                    col = !in_item ? 0xFF000000u : item == hot ? 0xFFFF0000u : 0xFF606060u;
                 draw_glyph(s, x, y, *c, col);
             }
             x += 6;
@@ -757,6 +767,24 @@ static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
             }
     }
     return 0;
+}
+
+/* How high over its feet a character's balloon points: TALK's y operand when
+ * given (it is added to the screen y), else the engine's per-character value
+ * (+0xe8), which for scenario NPCs and enemies is the Scenario.Mct entry's
+ * label_y taken upwards (guess; 80 for people, 48 for companions). */
+static int game_talk_lift(const sf_game *g, const sf_scr_talk *t) {
+    if (t->y_offset != -1) return -t->y_offset;
+    const sf_world *w = g->w;
+    int32_t ch = t->speaker;
+    if (w->has_mct && ch >= 14000000 && ch < 16000000) {
+        for (int i = 0; i < w->mct.nenemies; i++)
+            if (w->mct.enemies[i].id == ch - 14000000) return w->mct.enemies[i].label_y;
+    } else if (w->has_mct && ch >= 12000000 && ch < 14000000) {
+        for (int i = 0; i < w->mct.nnpcs; i++)
+            if (w->mct.npcs[i].id == ch - 12000000) return w->mct.npcs[i].label_y;
+    }
+    return 80; /* the player and objects: a person's height (guess) */
 }
 
 static npc_t *game_npc(sf_game *g, int32_t ch) {
@@ -933,6 +961,8 @@ void game_talk(void *user, const sf_scr_talk *t) {
         const npc_t *n = game_npc(g, t->speaker);
         if (n) snprintf(d->speaker, sizeof d->speaker, "%s", n->name);
         d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
+        d->lift = game_talk_lift(g, t);
+        d->thought = t->window != 0;
         d->open = 1;
         g->talk_serial++;
         return;
@@ -955,6 +985,8 @@ void game_talk(void *user, const sf_scr_talk *t) {
     const npc_t *n = game_npc(g, t->speaker);
     if (n) snprintf(d->speaker, sizeof d->speaker, "%s", n->name);
     d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
+    d->lift = game_talk_lift(g, t);
+    d->thought = t->window != 0;
     d->open = 1;
     g->talk_serial++;
 }
@@ -2567,6 +2599,8 @@ int partner_show_status(sf_game *g) {
     d->anchored = 1;
     d->wx = g->partner.x;
     d->wy = g->partner.y;
+    d->lift = 65; /* as TALKPARTNERSTATUS: window 1, 65 px up */
+    d->thought = 1;
     d->open = 1;
     g->talk_serial++;
     return 1;

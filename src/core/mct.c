@@ -48,7 +48,7 @@ static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *ta
     copy_cstr(c->name, sizeof c->name, nm, (size_t)nlen);
     if (nlen > 0 && !sf_rd_take(r, 4)) return -1; /* RGBA label color */
 
-    (void)sf_rd_i32(r); /* label_y */
+    c->label_y = sf_rd_i32(r);
     c->x = sf_rd_i32(r);
     c->y = sf_rd_i32(r);
     for (int k = 0; k < 4; k++) c->rect[k] = sf_rd_i32(r);

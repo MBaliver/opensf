@@ -37,6 +37,7 @@ typedef struct {
     int32_t id;
     int32_t char_id;   /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
     char name[64];
+    int32_t label_y;   /* after the name: screen offset of its talk balloon (guess: the name too) */
     int32_t x, y;
     int32_t rect[4];
     int32_t dir;
