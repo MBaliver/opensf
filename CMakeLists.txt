@@ -33,6 +33,7 @@ add_library(sfcore STATIC
   src/core/partner.c
   src/core/card.c
   src/core/sfcfg.c
+  src/core/msk.c
   src/core/econ.c
   src/core/loot.c
   src/core/pstat.c

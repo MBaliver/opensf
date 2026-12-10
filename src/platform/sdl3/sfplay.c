@@ -50,6 +50,7 @@
 #include "spell.h"
 #include "partner.h"
 #include "card.h"
+#include "msk.h"
 #include "aid.h"
 #include "nav.h"
 #include "obl.h"
@@ -448,6 +449,17 @@ typedef struct {
     float card_acc;
     sf_card_table card;
     sf_upd card_upd;
+    sf_upd wait_icon;         /* WaitIcon.njp: the pictures' "next" marker */
+    int has_wait_icon;
+    /* The automap (N): Scenario/<id>/Scenario.njp under the explored mask. */
+    sf_msk mask;
+    int32_t mask_scen;        /* scenario number of `mask`, -1 = none */
+    int vanilla_masks;        /* started from the game's own save: its masks apply */
+    sf_upd map_pic, map_icon;
+    int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
+    int map_persist;          /* the interactive game: masks are written back */
+    float map_acc;
+    int32_t map_last_x, map_last_y;
     const char *gamedir;      /* for effects loaded on first use */
 } sf_game;
 
@@ -4301,6 +4313,9 @@ static void game_visual_tick(sf_game *g) {
         if (g->vis_id == 0) snprintf(name, sizeof name, "Waiting.njp");
         else snprintf(name, sizeof name, "Visual%02d.njp", (int)g->vis_id);
         g->vis_loaded = sf_path_ci(path, sizeof path, dir, name) && sf_upd_load(&g->vis_upd, path) == 0;
+        if (!g->has_wait_icon)
+            g->has_wait_icon = sf_path_ci(path, sizeof path, dir, "WaitIcon.njp") &&
+                               sf_upd_load(&g->wait_icon, path) == 0 && g->wait_icon.npatterns > 0;
         if (!g->vis_loaded) fprintf(stderr, "visual: cannot read %s\n", name);
     }
     if (!g->vis_loaded) { g->vis_len = -1; return; }
@@ -4326,9 +4341,10 @@ static void draw_visual(sf_surface *s, const sf_game *g) {
     fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
     sf_draw_pattern_tinted(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
                            oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
-    if (g->vis_tick >= g->vis_len) { /* a bobbing marker: input is taken now */
-        int b = g->vis_tick % 15, bx = ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16), by = oy + 440;
-        for (int r = 0; r < 6; r++) fill_rect(s, bx + r, by + r, 1, 12 - 2 * r, 0xFFE0E0E0u);
+    if (g->vis_tick >= g->vis_len && g->has_wait_icon) { /* WaitIcon bobs: input is taken */
+        int b = g->vis_tick % 15;
+        sf_draw_pattern_tinted(s, &g->wait_icon, 0, ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16),
+                               oy + 440, -1, 1000, tint);
     }
 }
 
@@ -4435,6 +4451,8 @@ static void draw_card_game(sf_surface *s, sf_game *g) {
     if (g->card_loaded < 0) return;
     const sf_upd *u = &g->card_upd;
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    if (g->items->has_status && g->items->status.npatterns > 119) /* the backdrop */
+        sf_draw_pattern(s, &g->items->status, 119, ox, oy, -1);
     card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
     for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
     card_pat(s, u, 55, ox + 80, oy + 120, 1000);
@@ -4640,9 +4658,117 @@ static int game_save(const sf_game *g, const char *base, const char *out) {
 }
 
 /* Loads a scenario (or bare map) and starts its script. */
+/* ---- The automap ----
+ * The engine keeps, per scenario, a mask at 1/10 of the map's pixels and
+ * opens the 68x46 block around the player's screen spot whenever it moves.
+ * OpenSF writes its own Save/opensfM<id>00.msk and never the game's. */
+static int scen_number(const char *id) {
+    int n = 0;
+    if (!id[0]) return -1;
+    for (const char *c = id; *c; c++) {
+        if (*c < '0' || *c > '9') return -1;
+        n = n * 10 + (*c - '0');
+    }
+    return n;
+}
+
+static void mask_path(char *out, size_t n, const sf_game *g, int scen, int ours) {
+    snprintf(out, n, "%s/Save/%sM%08d00.msk", g->gamedir, ours ? "opensf" : "", scen);
+}
+
+static void game_map_leave(sf_game *g) {
+    if (g->mask.seen && g->mask_scen >= 0 && g->gamedir && g->map_persist) {
+        char path[1800];
+        long len;
+        uint8_t *bmp = sf_msk_write(&g->mask, &len);
+        mask_path(path, sizeof path, g, g->mask_scen, 1);
+        FILE *f = bmp ? fopen(path, "wb") : NULL;
+        if (f) {
+            fwrite(bmp, 1, (size_t)len, f);
+            fclose(f);
+        }
+        free(bmp);
+    }
+    sf_msk_free(&g->mask);
+    g->mask_scen = -1;
+    if (g->has_map_pic) sf_upd_free(&g->map_pic);
+    g->has_map_pic = 0;
+}
+
+static void game_map_enter(sf_game *g) {
+    const sf_gnd *gd = &g->w->map.gnd;
+    int scen = scen_number(g->w->scenario_id);
+    if (scen < 0 || !g->gamedir || sf_msk_init(&g->mask, gd->w * gd->chip_w, gd->h * gd->chip_h))
+        return;
+    g->mask_scen = scen;
+    char path[1800], dir[1600];
+    mask_path(path, sizeof path, g, scen, 1);
+    if (sf_msk_load(&g->mask, path) != 0 && g->vanilla_masks) {
+        mask_path(path, sizeof path, g, scen, 0);
+        sf_msk_load(&g->mask, path);
+    }
+    snprintf(dir, sizeof dir, "%s/Scenario/%s", g->gamedir, g->w->scenario_id);
+    g->has_map_pic = sf_path_ci(path, sizeof path, dir, "Scenario.njp") &&
+                     sf_upd_load(&g->map_pic, path) == 0 && g->map_pic.npatterns > 0;
+    if (!g->has_map_icon) {
+        snprintf(dir, sizeof dir, "%s/System/Game/Pattern", g->gamedir);
+        g->has_map_icon = sf_path_ci(path, sizeof path, dir, "MapIcon.njp") &&
+                          sf_upd_load(&g->map_icon, path) == 0;
+    }
+    g->map_sx = g->map_sy = 0;
+    g->map_last_x = g->map_last_y = INT32_MIN;
+}
+
+static void game_map_reveal(sf_game *g, int32_t px, int32_t py) {
+    int sx, sy;
+    if (!g->mask.seen) return;
+    sf_obl_world_to_pixel(px, py, &sx, &sy);
+    if (sx == g->map_last_x && sy == g->map_last_y) return;
+    g->map_last_x = sx;
+    g->map_last_y = sy;
+    sf_msk_reveal(&g->mask, (sx - 340) / 10, (sy - 230) / 10, 68, 46);
+}
+
+/* The map window: the left half, clipped to (32,40)-(319,375), the player's
+ * spot at (160,210) less the scroll, Status.njp 71 as the frame. */
+static void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
+    if (!g->map_open) return;
+    const sf_item_bank *ib = g->items;
+    enum { CX = 32, CY = 40, CW = 288, CH = 336 };
+    int sx, sy;
+    sf_obl_world_to_pixel(px, py, &sx, &sy);
+    int x0 = 160 - sx / 10 - g->map_sx, y0 = 210 - sy / 10 - g->map_sy; /* mask (0,0) */
+    fill_rect(s, CX, CY, CW, CH, 0xFF000000u);
+    if (s->h >= CY + CH && s->w >= CX + CW) {
+        sf_surface clip = { s->px + (long)CY * s->pitch + CX, CW, CH, s->pitch };
+        if (g->has_map_pic) sf_draw_pattern(&clip, &g->map_pic, 0, x0 - CX, y0 - CY, -1);
+        for (int y = 0; y < CH; y++) { /* hidden ground stays black */
+            int my = CY + y - y0;
+            uint32_t *row = clip.px + (long)y * clip.pitch;
+            for (int x = 0; x < CW; x++) {
+                int mx = CX + x - x0;
+                if (!g->mask.seen || mx < 0 || my < 0 || mx >= g->mask.w || my >= g->mask.h ||
+                    !g->mask.seen[(long)my * g->mask.w + mx])
+                    row[x] = 0xFF000000u;
+            }
+        }
+        if (g->has_map_icon && g->map_tick % 20 < 15) { /* the player, blinking */
+            sf_draw_pattern(&clip, &g->map_icon, 0, 160 - g->map_sx - CX, 210 - g->map_sy - CY, -1);
+            sf_draw_pattern(&clip, &g->map_icon, 1, 160 - g->map_sx - CX, 210 - g->map_sy - CY, -1);
+        }
+    }
+    if (ib->has_status && ib->status.npatterns > 118) {
+        sf_draw_pattern(s, &ib->status, 71, 0, 0, -1);
+        int t = g->map_tick % 60, k = t < 30 ? (t * 5 + 350) * 2 : (130 - t) * 10;
+        int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
+        sf_draw_pattern_tinted(s, &ib->status, 118, 0, 0, -1, 1000, tint);
+    }
+}
+
 static int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm) {
     game_script_stop(g); /* the interpreter points into the world being replaced */
+    game_map_leave(g);
     int rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm, g->rng);
     g->dlg->open = 0;
     g->warp_pending = 0;
@@ -4684,6 +4810,7 @@ static int game_load_world(sf_game *g, const char *gamedir, const char *target, 
             game_sync_objects(g);
         }
     }
+    game_map_enter(g); /* the new world's, or the old one's again on failure */
     return rc;
 }
 
@@ -5323,7 +5450,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
@@ -5376,6 +5503,8 @@ int main(int argc, char **argv) {
             crop_shop = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-ticks") && i + 1 < argc) {
             crop_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-map")) {
+            crop_map = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
             crop_card = atoi(argv[++i]);
             crop_card_hits = atoi(argv[++i]);
@@ -5474,6 +5603,11 @@ int main(int argc, char **argv) {
     game.rng = &rng;
     game.gamedir = gamedir;
     game.vis_len = -1;
+    game.mask_scen = -1;
+    if (save_path) { /* the game's own saves bring their explored maps along */
+        const char *b = strrchr(save_path, '/');
+        game.vanilla_masks = strncmp(b ? b + 1 : save_path, "opensf", 6) != 0;
+    }
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
     /* Without a save: a new character (male unless --female), as the engine creates one. */
@@ -5931,6 +6065,14 @@ int main(int argc, char **argv) {
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1, &game.partner);
+        if (crop_map) { /* the automap after revealing around the player */
+            game_map_reveal(&game, px, py);
+            game.map_open = 1;
+            draw_automap(&s, &game, px, py);
+            fprintf(stderr, "map: scenario %d, mask %dx%d, %s, picture %s\n", (int)game.mask_scen,
+                    game.mask.w, game.mask.h, game.vanilla_masks ? "game masks" : "own masks",
+                    game.has_map_pic ? "yes" : "no");
+        }
         draw_rain(&s, &game);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
@@ -5989,6 +6131,7 @@ int main(int argc, char **argv) {
         if (ci_eq(target, SCENARIO_LIST[i])) scen_idx = i;
 
     uint64_t prev_ns = SDL_GetTicksNS();
+    game.map_persist = 1; /* past the headless paths: explored maps get saved */
     for (;;) {
         uint64_t now_ns = SDL_GetTicksNS();
         float dt = (float)(now_ns - prev_ns) / 1e9f;
@@ -6087,6 +6230,12 @@ int main(int argc, char **argv) {
                 }
                 if (key == SDLK_I && !ev.key.repeat && !inv.shop) inv.open ^= 1;
                 if (key == SDLK_S && !ev.key.repeat) inv.sheet_open ^= 1; /* the manual's keys */
+                if (key == SDLK_N && !ev.key.repeat) {
+                    game.map_open ^= 1;
+                    if (game.map_open) inv.open = inv.sheet_open = 0;
+                }
+                if (game.map_open && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
+                    game.map_sx = game.map_sy = 0; /* back over the player */
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
                 if (key == SDLK_F10 && !ev.key.repeat) audio_toggle_mute(&au); /* OpenSF extras: */
                 if (key == SDLK_F12 && !ev.key.repeat) want_save = 1;
@@ -6196,6 +6345,7 @@ int main(int argc, char **argv) {
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
                     continue;
                 if (inv.sheet_open && mx < 320 && my < 416) continue;
+                if (game.map_open && mx < 320 && my < 416) continue;
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
                     sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
                     int slot = hud_belt_at(&screen, mx, my);
@@ -6465,7 +6615,16 @@ int main(int argc, char **argv) {
         }
 
         int sx_in = 0, sy_in = 0;
-        if (!au.vol_open && !dlg.open && !dead) {
+        game.map_acc += dt; /* the map window's clock: blink and scroll per 33 ms */
+        for (int n = 0; game.map_acc >= 0.033f && n < 4; n++) {
+            game.map_acc -= 0.033f;
+            game.map_tick++;
+            if (game.map_open) {
+                game.map_sx += 16 * (ks[SDL_SCANCODE_RIGHT] - ks[SDL_SCANCODE_LEFT]);
+                game.map_sy += 10 * (ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP]);
+            }
+        }
+        if (!au.vol_open && !dlg.open && !dead && !game.map_open) {
             sx_in = ks[SDL_SCANCODE_RIGHT] - ks[SDL_SCANCODE_LEFT]; /* OpenSF extra */
             sy_in = ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP];
         }
@@ -6797,6 +6956,8 @@ int main(int argc, char **argv) {
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
+        game_map_reveal(&game, px, py);
+        draw_automap(&s, &game, px, py);
         draw_rain(&s, &game);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
@@ -6870,6 +7031,7 @@ int main(int argc, char **argv) {
     }
 
 done:
+    game_map_leave(&game);
     video_store(&video, au.sfx_vol, au.bgm_vol);
     audio_free(&au);
     free(fb);

@@ -1318,8 +1318,30 @@ for a 19200×14400 area). There is one file per map id and layer `nn`.
   pixel bytes, as a byte; a sum of 0 is stored as 1. A file whose size or
   checksum does not match is ignored, and the map starts fully hidden.
 
-What `<id>` counts (map or scenario number) and the reveal rule are not
-mapped yet; OpenSF has no automap.
+`<id>` is the scenario number and `nn` is always 00 (confirmed). The mask
+covers the ground's full size (`.Gnd` width × chip width, height × chip
+height). OpenSF's `src/core/msk.c` rewrites the game's four sample masks
+byte for byte; their palette and colour count are stored as 0.
+
+**Reveal.** Whenever the player's map-pixel position (x, y) changes, the
+68×46 block at ((x − 340)/10, (y − 230)/10) is marked explored, i.e. one
+screen around the player.
+
+**The map window (N, "Navigation window/Map").**
+- **Area:** the left half, clipped to (32,40)–(319,375).
+- **Picture:** `Scenario/<id>/Scenario.njp` pattern 0, already placed in mask
+  coordinates. It is drawn so that the player sits at (160,210) less the
+  scroll, and the still-hidden pixels are black.
+- **Markers:** `MapIcon.njp` 0 and 1 mark the player; in network play 2–5
+  mark the others. They blink, shown 15 ticks of every 20.
+- **Frame:** `Status.njp` 71, with 118 pulsing (strength 700…1000…700 over
+  60 ticks) on top.
+- **Keys:** arrows scroll 16/10 px a tick; Enter recentres.
+
+**Files.** The engine saves the mask on saving and quitting, and when
+leaving the scenario. OpenSF writes `Save/opensfM<id>00.msk` (never the
+game's files). It reads the game's masks only when started from one of the
+game's saves.
 
 ## Still to map
 

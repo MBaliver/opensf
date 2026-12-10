@@ -49,7 +49,8 @@ build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 # simplified gameplay mockup: loads a Scenario/<id>/ (default 00000001) or map name
 # The game's own keys (its manual): left-click move/attack, SHIFT+left-click attack in
 # place, right-click the selected spell (F1-F8) or attack (F9), R walk/run, CTRL run,
-# B mine, S status, I items, SPACE companion Active/Inactive.
+# B mine, S status, I items, N map (arrows scroll, Enter recentres), SPACE companion
+# Active/Inactive.
 # OpenSF extras: arrows move, F12 save, F10 mute, -/= BGM volume, V/[VOL] volume menu,
 # F11 next BGM, PgUp/PgDn previous/next scenario, Home weapon layer, J nav, O objects
 build/sfplay "$SF" [00000001]
@@ -92,6 +93,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Saved games (`Save/NNNN.Ssv`): the container, checksum and structure are decoded (validated on one real save); `sfplay --save FILE` starts in the save's scenario with its equipment and max HP
 - [x] Elemental levels (the affinities), armor wear, the female character (`--female`)
 - [x] Rain and full-screen pictures (the epilogue)
+- [x] The automap (N): explored masks read and written in the game's format
 - [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
 - [ ] Not yet: multiplayer (the TCP transport and framing are documented in `docs/formats.md`; the messages are not decoded)
 - [ ] 3DS front-end: stage 1 done, `sf3ds` (a map viewer on the real core); the game itself is next
