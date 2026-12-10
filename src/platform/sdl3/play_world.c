@@ -895,7 +895,7 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
         }
     }
     if (ib->has_status && ib->status.npatterns > 118) {
-        sf_draw_pattern(s, &ib->status, 71, 0, 0, -1);
+        sf_draw_pattern_nokey(s, &ib->status, 71, 0, 0, -1, 1000, NULL);
         int t = g->map_tick % 60, k = t < 30 ? (t * 5 + 350) * 2 : (130 - t) * 10;
         int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
         sf_draw_pattern_tinted(s, &ib->status, 118, 0, 0, -1, 1000, tint);

@@ -1915,7 +1915,7 @@ RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,gfx,vspacket_ctor,documen
 RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,gfx,vspacket_dtor,documented,,VSPACKET destructor: empty.
 RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,gfx,vspacket_set_packet_copy,documented,,Copies the draw fields of a packet (not the list links).
 RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,gfx,vspacket_set_packet,documented,,"Fills a packet from 17 arguments: file, pattern, palette, flags, x, y, scales, opacity, +8, tints, optional clip rect, optional DIB."
-RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,documented,sf_draw_pattern_tinted,"Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
+RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,implemented,"sf_draw_pattern_tinted; draw_pattern_mode (MODE_NOKEY), sf_draw_pattern_nokey","Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
 RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,gfx,vspacket_render_line,documented,,"Line packet: DrawLine with colour = low bytes of the tints, mode add (flag 2) / shade (flag 0x40), clip dropped by flag 4."
 RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,gfx,vspacket_render_box,documented,stroke_rect,"Box-outline packet: DrawBox, same argument mapping as RenderLine."
 RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,gfx,vspacket_render_fill,documented,fill_rect,"Filled-rectangle packet: DrawFill, same argument mapping, hispeed tables passed."

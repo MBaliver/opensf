@@ -591,10 +591,9 @@ static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *u
         const sf_item_bank *b = inv->bank;
         trade_slot at[MAX_STOCK];
         int pages = trade_layout(inv->shop, at);
-        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
-        hud_pattern(s, &b->status, 7, 0, 0);
-        hud_pattern(s, &b->status, 8, 0, 200);
-        hud_pattern(s, &b->status, 9, 88, 0);
+        hud_pattern_nokey(s, &b->status, 7, 0, 0);
+        hud_pattern_nokey(s, &b->status, 8, 0, 200);
+        hud_pattern_nokey(s, &b->status, 9, 88, 0);
         for (int i = 0; i < inv->shop->n; i++)
             if (at[i].page == inv->shop_scroll)
                 draw_icon_ex(s, b, inv->shop->stock[i], &inv->shop->st[i],
@@ -671,6 +670,12 @@ void inv_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta) {
 void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y) {
     if (index < 0 || index >= u->npatterns) return;
     sf_draw_pattern(s, u, index, x - u->patterns[index].rect[0], y - u->patterns[index].rect[1], -1);
+}
+
+void hud_pattern_nokey(sf_surface *s, const sf_upd *u, int index, int x, int y) {
+    if (index < 0 || index >= u->npatterns) return;
+    sf_draw_pattern_nokey(s, u, index, x - u->patterns[index].rect[0], y - u->patterns[index].rect[1],
+                          -1, 1000, NULL);
 }
 
 static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it,
@@ -1061,10 +1066,9 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
 static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                         int mx, int my) {
     const sf_item_bank *b = inv->bank;
-    fill_rect(s, WIN_X + 8, 8, WIN_W - 16, WIN_H - 16, 0xFF0C0808u); /* behind its holes */
-    hud_pattern(s, &b->status, 2, WIN_X, 0);
-    hud_pattern(s, &b->status, 3, WIN_X, 0);
-    hud_pattern(s, &b->status, inv->ps && !inv->ps->stats[SF_PS_SEX] ? 1 : 0, WIN_X + 195, 42);
+    hud_pattern_nokey(s, &b->status, 2, WIN_X, 0);
+    hud_pattern_nokey(s, &b->status, 3, WIN_X, 0);
+    hud_pattern_nokey(s, &b->status, inv->ps && !inv->ps->stats[SF_PS_SEX] ? 1 : 0, WIN_X + 195, 42);
     if (inv->held && pt_in(mx, my, WIN_X + 16, 140, 56, 72))
         blend_rect_alpha(s, WIN_X + 16, 140, 56, 72, 0xFF4060A0u, 300);
     for (int i = 0; i < inv->bag_count; i++) {
@@ -1089,10 +1093,10 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         int wii = (inv->alt_set == 1 ? 96 : 99) + (inv->alt_lock[1] ? 1 : 0);
         int si = (inv->alt_set == 0 ? 95 : 98) + (inv->alt_lock[2] ? 2 : 0);
         int sii = (inv->alt_set == 1 ? 96 : 99) + (inv->alt_lock[3] ? 1 : 0);
-        hud_pattern(s, &b->status, wi, WIN_X + 170, 145);
-        hud_pattern(s, &b->status, wii, WIN_X + 193, 145);
-        hud_pattern(s, &b->status, si, WIN_X + 170, 257);
-        hud_pattern(s, &b->status, sii, WIN_X + 193, 257);
+        hud_pattern_nokey(s, &b->status, wi, WIN_X + 170, 145);
+        hud_pattern_nokey(s, &b->status, wii, WIN_X + 193, 145);
+        hud_pattern_nokey(s, &b->status, si, WIN_X + 170, 257);
+        hud_pattern_nokey(s, &b->status, sii, WIN_X + 193, 257);
     }
     char line[96];
     /* Shadowed text is 8 px tall: centred in each box, the shadow 4 px short of
@@ -1779,9 +1783,8 @@ static int list_item_at(const sf_inv *inv, int list, int gx, int gy) {
 static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!inv->store_open || !b || !b->has_status) return;
-    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
-    hud_pattern(s, &b->status, 14, 0, 0);
-    hud_pattern(s, &b->status, 15, 0, 200);
+    hud_pattern_nokey(s, &b->status, 14, 0, 0);
+    hud_pattern_nokey(s, &b->status, 15, 0, 200);
     if (!inv->store_wh) {
         for (int t = 0; t < NSTORES; t++)
             hud_pattern(s, &b->status, !store_tab_ok(inv, t) ? 25 : t == inv->store_tab ? 23 : 22,
@@ -2456,16 +2459,11 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
         sf_draw_pattern(s, &ib->hud, pt->passive ? 32 : 31, ox, base_y, -1);
     }
     hud_pattern(s, &ib->hud, 7, ox, oy - 12);
-    for (int i = 0; i < BELT_W * BELT_H; i++) { /* the art's slots are see-through */
-        int x, y;
-        hud_belt_slot(i, &x, &y);
-        fill_rect(s, ox + x - 1, oy + y - 1, 26, 26, 0xFF0C0808u);
-    }
-    hud_pattern(s, &ib->hud, 8, ox, oy);
+    hud_pattern_nokey(s, &ib->hud, 8, ox, oy);
     if (ib->hud.npatterns > 11) /* pat 8 has both lit; pat 11 covers RUN, pat 10 covers WALK */
-        sf_draw_pattern(s, &ib->hud, inv->running ? 10 : 11, ox, s->h - 480, -1);
+        sf_draw_pattern_nokey(s, &ib->hud, inv->running ? 10 : 11, ox, s->h - 480, -1, 1000, NULL);
     if (inv->ps && inv->ps->mines > 0 && ib->hud.npatterns > 9) /* pat 9: lit MINE button */
-        sf_draw_pattern(s, &ib->hud, 9, ox, s->h - 480, -1);
+        sf_draw_pattern_nokey(s, &ib->hud, 9, ox, s->h - 480, -1, 1000, NULL);
     bar_advance(inv, php, pmax_hp);
     {
         /* HP: pattern 0 up to the target width, the part between the width on show and the target
@@ -2688,8 +2686,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     const sf_item_bank *b = inv->bank;
     const int32_t *v = inv->eff;
     char t[48];
-    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
-    hud_pattern(s, &b->status, 5, 0, 0);
+    hud_pattern_nokey(s, &b->status, 5, 0, 0);
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
     draw_text(s, 94, 44, inv->hero, 0xFFFFFFFFu);
@@ -2734,7 +2731,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
             int pat = offer == SF_CLASS_HUNTER ? 61
                     : offer == SF_CLASS_WIZARD ? (female ? 62 : 60)
                     : 64;
-            sf_draw_pattern(s, &b->status, pat, 0, 0, -1);
+            sf_draw_pattern_nokey(s, &b->status, pat, 0, 0, -1, 1000, NULL);
         }
     }
     if (!inv->aff) return;
@@ -2870,12 +2867,11 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
     const uint32_t gold = 0xFFE0C080u, olive = 0xFFA0A040u, white = 0xFFE0E0E0u, red = 0xFFE04040u;
     char t[32];
     int tip = -1;
-    fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
-    hud_pattern(s, &b->status, 6, 0, 0);
+    hud_pattern_nokey(s, &b->status, 6, 0, 0);
     for (int r = 0; r < MAGIC_PER; r++) {
         int sp = inv->magic_page * MAGIC_PER + r, y = MAGIC_Y0 + MAGIC_ROW * r;
         if (sp >= SF_PSTAT_NSPELLS) break;
-        hud_pattern(s, &b->status, 32, 24, y - 3);
+        hud_pattern_nokey(s, &b->status, 32, 24, y - 3);
         int flag = ps->spell_flags[sp];
         if (!(flag & 1)) continue;
         magic_icon(s, b, sp + 2, 27, y, flag == 3 ? 1000 : 300);
@@ -3042,8 +3038,7 @@ static int special_item_at(const sf_inv *inv, int mx, int my) {
 
 static void draw_special(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
-    fill_rect(s, WIN_X + 8, 8, WIN_W - 16, WIN_H - 16, 0xFF0C0808u);
-    hud_pattern(s, &b->status, 101, WIN_X, 0);
+    hud_pattern_nokey(s, &b->status, 101, WIN_X, 0);
     hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 115 : 114,
                 WIN_X + 41, 393);
     for (int i = 0; i < inv->bag_count; i++) {
@@ -3935,9 +3930,9 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
     const sf_tbd_table *t = mission_table(g, 41);
     int ox = (s->w - 640) / 2;
     if (!ib->has_status || ib->status.npatterns <= 113) return;
-    sf_draw_pattern(s, &ib->status, 10, ox, 0, -1);
-    sf_draw_pattern(s, &ib->status, g_win.mis_page == 0 ? 112 : 110, ox, 0, -1);
-    sf_draw_pattern(s, &ib->status, g_win.mis_page == 1 ? 113 : 111, ox, 0, -1);
+    sf_draw_pattern_nokey(s, &ib->status, 10, ox, 0, -1, 1000, NULL);
+    sf_draw_pattern_nokey(s, &ib->status, g_win.mis_page == 0 ? 112 : 110, ox, 0, -1, 1000, NULL);
+    sf_draw_pattern_nokey(s, &ib->status, g_win.mis_page == 1 ? 113 : 111, ox, 0, -1, 1000, NULL);
     if (!t) return;
     for (int n = g_win.mis_page * MIS_PER_PAGE; n < t->rows && n < (g_win.mis_page + 1) * MIS_PER_PAGE; n++) {
         int st = mission_state(g, n), k = n % MIS_PER_PAGE;
@@ -3954,8 +3949,8 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
     if (sel < 0) return;
     static const int16_t cool[3] = { 800, 1000, 1200 };
     char key[32];
-    sf_draw_pattern_tinted(s, &ib->status, 59, ox, 0, -1, 1000, cool);
-    sf_draw_pattern(s, &ib->status, 58, ox, 0, -1);
+    sf_draw_pattern_nokey(s, &ib->status, 59, ox, 0, -1, 1000, cool);
+    sf_draw_pattern_nokey(s, &ib->status, 58, ox, 0, -1, 1000, NULL);
     if (!text) return;
     snprintf(key, sizeof key, "quest.%d", sel);
     if (sf_tbd_get_str(t, sel, 0))
@@ -4031,7 +4026,7 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
     const sf_i18n *i18n = g->i18n;
     int ox = (s->w - 640) / 2;
     if (!ib->has_status || ib->status.npatterns <= 66) return;
-    sf_draw_pattern(s, &ib->status, 10, ox, 0, -1);
+    sf_draw_pattern_nokey(s, &ib->status, 10, ox, 0, -1, 1000, NULL);
     const char *hint = sf_tr(i18n, "help.hint", "Click or any key: other page - ESC: close"); /* OpenSF's */
     win_text(s, ox + 320 - text_px_width(hint) / 2, 362, hint, 0xFF808080u);
     if (g_win.help_page == 1) {
@@ -4041,7 +4036,7 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
         return;
     }
     win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_mouse", "SHADOW FLARE  \" MOUSE ACTION HELP \""), 0xFFE0E040u);
-    sf_draw_pattern(s, &ib->status, 66, ox + 64, 70, -1);
+    sf_draw_pattern_nokey(s, &ib->status, 66, ox + 64, 70, -1, 1000, NULL);
     blend_rect(s, ox + 63, 69, 232, 1, 0xFFFFFFFFu, 500); /* a pale frame (guess: the engine's */
     blend_rect(s, ox + 63, 198, 232, 1, 0xFFFFFFFFu, 500); /* packet is a box at half strength) */
     blend_rect(s, ox + 63, 70, 1, 128, 0xFFFFFFFFu, 500);
@@ -4113,17 +4108,17 @@ static void draw_dye(sf_surface *s, const sf_game *g, const char_assets *pl, uin
     const sf_inv *inv = g->inv;
     if (!ib->has_status || ib->status.npatterns <= 109) return;
     int ox = (s->w - 640) / 2, mx = g_win.mx - ox, my = g_win.my;
-    sf_draw_pattern(s, &ib->status, 102, ox, 0, -1);
+    sf_draw_pattern_nokey(s, &ib->status, 102, ox, 0, -1, 1000, NULL);
     sf_draw_pattern(s, &ib->status, 105, ox, 0, -1);
-    if (in_box(mx, my, 0xc5, 299, 0xf1, 0x13d)) sf_draw_pattern(s, &ib->status, 106, ox, 0, -1);
-    if (in_box(mx, my, 0x14e, 299, 0x1c4, 0x13d)) sf_draw_pattern(s, &ib->status, 104, ox, 0, -1);
+    if (in_box(mx, my, 0xc5, 299, 0xf1, 0x13d)) sf_draw_pattern_nokey(s, &ib->status, 106, ox, 0, -1, 1000, NULL);
+    if (in_box(mx, my, 0x14e, 299, 0x1c4, 0x13d)) sf_draw_pattern_nokey(s, &ib->status, 104, ox, 0, -1, 1000, NULL);
     int tab = dye_tab_now(inv);
     if (tab >= 0) {
         static const int TAB_PAT[3] = { 108, 107, 103 };
         sf_draw_pattern(s, &ib->status, TAB_PAT[tab], ox, 0, -1);
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++)
-                sf_draw_pattern_tinted(s, &ib->status, 109, ox + c * 32, r * 24, -1, 1000, equip_dye(r * 4 + c));
+                sf_draw_pattern_nokey(s, &ib->status, 109, ox + c * 32, r * 24, -1, 1000, equip_dye(r * 4 + c));
         int cur = inv->eq_st[DYE_SLOT[tab]].tag;
         if (cur >= 0 && cur < 16) {
             int bx = ox + (cur % 4) * 32 + 332, by = (cur / 4) * 24 + 187;
@@ -4497,8 +4492,8 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
     const uint32_t WHITE = 0xFFFFFFFFu, GREY = 0xFF808080u, LABEL = 0xFFE0E0E0u, HOVER = 0xFF4040E0u;
     if (s) {
         if (g_frame_art && g_frame_art->npatterns > 59) {
-            sf_draw_pattern_alpha(s, g_frame_art, 59, ox, 0, -1, 500);
-            sf_draw_pattern(s, g_frame_art, 58, ox, 0, -1);
+            sf_draw_pattern_nokey(s, g_frame_art, 59, ox, 0, -1, 500, NULL);
+            sf_draw_pattern_nokey(s, g_frame_art, 58, ox, 0, -1, 1000, NULL);
         } else {
             blend_rect(s, ox + 176, 80, 288, 252, 0xFF280404u, 500);
             stroke_rect(s, ox + 172, 76, 296, 260, 0xFF8A8070u);
@@ -4666,8 +4661,8 @@ int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my) {
     int ox = (sw - 640) / 2;
     if (s) {
         if (g_frame_art && g_frame_art->npatterns > 59) {
-            sf_draw_pattern_alpha(s, g_frame_art, 59, ox, 0, -1, 500);
-            sf_draw_pattern(s, g_frame_art, 58, ox, 0, -1);
+            sf_draw_pattern_nokey(s, g_frame_art, 59, ox, 0, -1, 500, NULL);
+            sf_draw_pattern_nokey(s, g_frame_art, 58, ox, 0, -1, 1000, NULL);
         } else {
             blend_rect(s, ox + 176, 80, 288, 252, 0xFF280404u, 500);
             stroke_rect(s, ox + 172, 76, 296, 260, 0xFF8A8070u);

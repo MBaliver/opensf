@@ -14,7 +14,17 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
 
 ---
 
-## 1. Patterns drawn "without colour key" are drawn with a hole where index 0 is  (HIGH)
+## 1. Patterns drawn "without colour key" are drawn with a hole where index 0 is  (HIGH) -- DONE
+
+**DONE (2026-12-10).** `sf_draw_pattern_nokey` (`blit.c`, `MODE_NOKEY`) paints index 0 of 4- and 8-bit parts
+with `palette[0]`, tinted and blended like the rest (1-bit masks keep their key). All the 59 exe
+`SetPacket` sites with flags 5 and the two with flags 1 were listed (`ShadowFlare.exe.c` lines 1762 ..
+27493) and mapped by (file, pattern): Status.njp 0-10, 13-15, 32, 58-66, 71, 73, 95-102, 106, 109-113, 119,
+Bar.njp 8-11, Select.njp 36-38, 40-47, 41, the card table and BLACKJACK/BUST (Card.Njp 57, 58, 65) now use it;
+the (12, 8, 8) rectangles are gone. Patterns the exe draws with flag 4 stay keyed. *Not drawn by OpenSF
+(nothing to port):* the loading screen's pattern (line 18393) and the scaled glows (flag 7, item 2). Only
+patterns that actually have index-0 pixels change anything (Status 0-10, 13-15, 66, 71, 73, 101, 102, 109,
+119; Bar 8): the rest were already identical.
 
 * **Original** (4.1, 4.5; `VSPACKET::Render` 0x10003550): packet flag `0x0001` passes key `-1` to the
   transfer, so palette index 0 is a normal colour and is painted. The exe sets it a lot: of the 214

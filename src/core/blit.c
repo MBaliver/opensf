@@ -37,7 +37,7 @@ static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
     return out;
 }
 
-enum { MODE_ADD = 1, MODE_GREY = 2 };
+enum { MODE_ADD = 1, MODE_GREY = 2, MODE_NOKEY = 4 };
 
 static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                               int palette, int alpha, const int16_t tint[3], int mode) {
@@ -60,7 +60,7 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
                 int dx = ax + en->x + x;
                 if (dx < 0 || dx >= dst->w) continue;
                 int v = sf_part_pixel(p, x, y);
-                if (!v) continue;
+                if (!v && (!(mode & MODE_NOKEY) || p->bpp == 1)) continue;
                 if (p->bpp == 1) {
                     uint32_t c = row[dx];
                     row[dx] = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
@@ -87,6 +87,11 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]) {
     draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0);
+}
+
+void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                           int palette, int alpha, const int16_t tint[3]) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_NOKEY);
 }
 
 void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,

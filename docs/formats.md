@@ -70,7 +70,12 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
 * Pixel rows are stored **bottom-up** (Windows DIB order).
 * 4 bpp: high nibble is the left pixel; the value indexes the first 16 palette entries.
 * 1 bpp (shadows): MSB is the left pixel; 1 = shadow.
-* Palette index 0 is transparent.
+* Palette index 0 is transparent **unless the draw says "no colour key"** (confirmed, `RKC_UPDIB`
+  packet flag `0x0001`, `dll-updib-dib.md` 4.1): then it is an ordinary colour, painted with
+  `palette[0]` (tinted and blended like the rest). The exe uses the key-less draw for 59 of its 214
+  `SetPacket` calls (flags 5): the window plates (Status.njp 0-10, 13-15, 66, 71, 73, 101, 102, 109,
+  119 and more), the HUD plates (Bar.njp 8-11), the card table, the Select.njp backdrops. 1-bit
+  shadow masks always key out their 0. OpenSF: `sf_draw_pattern_nokey`.
 * The anchor is the character's feet for sprites, the top-left for map tiles.
 * Character `.Njp` files start with empty slots, one per shadow pattern (see `.Caf` below).
 

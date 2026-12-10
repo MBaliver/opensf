@@ -642,8 +642,7 @@ static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
     int page = d->sel < places ? d->sel / GATE_PER : (places - 1) / GATE_PER;
     if (page < 0) page = 0;
     if (s) {
-        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
-        hud_pattern(s, g_frame_art, 13, 0, 0);
+        hud_pattern_nokey(s, g_frame_art, 13, 0, 0);
     }
     const char *line = d->text;
     for (int i = 0; i < d->nitems; i++) {
@@ -5717,8 +5716,13 @@ void game_card_tick(sf_game *g) {
 
 static void card_pat(sf_surface *s, const sf_upd *u, int idx, int x, int y, int alpha) {
     if (idx < 0 || idx >= u->npatterns) return;
-    sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
-                          -1, alpha);
+    /* the table (65) and the BLACKJACK / BUST labels (57, 58) are the engine's flag 5, no key */
+    if (idx == 65 || idx == 57 || idx == 58)
+        sf_draw_pattern_nokey(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                              -1, alpha, NULL);
+    else
+        sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                              -1, alpha);
 }
 
 void draw_card_game(sf_surface *s, sf_game *g) {
@@ -5733,7 +5737,7 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     const sf_upd *u = &g->card_upd;
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
     if (g->items->has_status && g->items->status.npatterns > 119) /* the backdrop */
-        sf_draw_pattern(s, &g->items->status, 119, ox, oy, -1);
+        sf_draw_pattern_nokey(s, &g->items->status, 119, ox, oy, -1, 1000, NULL);
     card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
     for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
     card_pat(s, u, 55, ox + 80, oy + 120, 1000);

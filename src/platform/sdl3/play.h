@@ -1022,6 +1022,8 @@ void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
 int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row);
 void inv_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
 void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
+/* The same with the engine's "no colour key" flag: palette index 0 is painted. */
+void hud_pattern_nokey(sf_surface *s, const sf_upd *u, int index, int x, int y);
 int item_move_sfx(const sf_item *it, int mode);
 void shop_return_held(sf_inv *inv);
 int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);

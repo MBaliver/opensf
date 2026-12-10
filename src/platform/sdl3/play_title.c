@@ -556,8 +556,8 @@ static void render_save_card(sf_surface *view, const title_state *st, int i, int
     int16_t ct[3] = { (int16_t)bright, (int16_t)bright, (int16_t)bright };
 
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 40, sx, sy, -1, card_alpha, ct);
-        sf_draw_pattern_tinted(view, &st->select_njp, 42 + i * 4 + badge_state,
+        sf_draw_pattern_nokey(view, &st->select_njp, 40, sx, sy, -1, card_alpha, ct);
+        sf_draw_pattern_nokey(view, &st->select_njp, 42 + i * 4 + badge_state,
                                sx, sy + 28, -1, card_alpha, ct);
     }
 
@@ -611,8 +611,8 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
 
     int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
-        sf_draw_pattern_tinted(view, &st->select_njp, 37, 0, 0, -1, bg_bright, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 37, 0, 0, -1, bg_bright, bg_tint);
     }
 
     if (st->save_sel >= 0 && st->save_sel < st->save_count)
@@ -639,7 +639,7 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
         }
 
         if (st->del_confirm && st->save_sel >= 0 && st->save_sel < st->save_count) {
-            sf_draw_pattern(view, &st->select_njp, 38, 0, 0, -1);
+            sf_draw_pattern_nokey(view, &st->select_njp, 38, 0, 0, -1, 1000, NULL);
             char l1[96];
             snprintf(l1, sizeof l1, "No.%d, %s", st->save_sel + 1, st->slots[st->save_sel].name);
             const char *l2 = "Are you sure you want to delete";

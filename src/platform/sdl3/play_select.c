@@ -243,8 +243,8 @@ static void render_select_view(sf_surface *view, const select_state *st) {
     int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
     int16_t full[3] = { 1000, 1000, 1000 };
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
-        sf_draw_pattern_tinted(view, &st->select_njp, 36, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 36, 0, 0, -1, 1000, bg_tint);
     }
 
     int can_act = st->fade_in == 0 && st->trans == 0 && st->slide_trans == 0;

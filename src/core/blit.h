@@ -23,6 +23,12 @@ void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                            int palette, int alpha);
 
+/* The engine's "no colour key" draw (packet flag 1, 59 of the exe's calls use it with flag 4
+ * clear): palette index 0 is a colour like any other and is painted, tinted and blended like
+ * the rest. Window and HUD plates are drawn this way. */
+void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                           int palette, int alpha, const int16_t tint[3]);
+
 /* Same, with per-channel RGB strength `tint` per mille (NULL or
  * {1000,1000,1000} = unchanged). */
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
