@@ -857,7 +857,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
 void dlg_finish(sf_game *g, int32_t choice);
 void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
-int game_pickup(sf_game *g, drop_t *d);
+int game_pickup(sf_game *g, drop_t *d, sf_audio *au);
 int game_check_npc(sf_game *g, int npc_idx);
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
 int game_check_obj(sf_game *g, int obj_idx);

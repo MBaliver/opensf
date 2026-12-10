@@ -30,7 +30,7 @@ Impact: mana potions do nothing, every percentage potion and any potion with
 a companion part is wrong, and a potion used at full health is wasted. This
 is the most visible difference in the range.
 
-## 2. Picking items up (0x449ef0) - MEDIUM-HIGH, checked
+## 2. Picking items up (0x449ef0) - MEDIUM-HIGH, checked - DONE (`game_pickup`; `--crop-ops v/x/h`; docs/formats.md "Picking up a ground drop")
 
 Original: the drop is taken by kind. Gold merges into the backpack's piles
 (up to 10000 each). A landmine (4/1) is consumed and raises the carried

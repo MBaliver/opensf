@@ -1531,15 +1531,108 @@ void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item) {
     else dlg_finish(g, -1);
 }
 
-/* Gold goes to the purse, everything else to the bag. Returns 1 if taken. */
-int game_pickup(sf_game *g, drop_t *d) {
-    if (!d->active || !d->item) return 0;
-    if (d->item->cat == SF_ITEM_MISC && d->item->id == 0) {
-        if (!inv_add_gold(g->inv, &g->gold, d->amount)) return 0;
-    } else if (!inv_add(g->inv, d->item, &d->st)) {
-        return 0;
+/* The clip an item's pickup plays (0x466110 with k = 0): gold 0x55, an accessory 0x5d,
+ * else 0x30 for a light item and 0x2f from weight 60 on. */
+static int item_pickup_clip(const sf_item *it) {
+    if (it->cat == SF_ITEM_ACCESSORY) return 0x5d;
+    if (it->cat == SF_ITEM_MISC && it->id == 0) return 0x55;
+    return it->weight < 60 ? 0x30 : 0x2f;
+}
+
+/* Puts as much of a gold drop as fits into the backpack's piles the way 0x449ef0
+ * does: the fullest pile below 10000 is topped up first, one pile at a time; what
+ * is left goes in a new pile at the first free spot. Returns the amount left. */
+static int32_t pickup_gold(sf_game *g, const sf_item *git, int32_t amount, int *new_pile) {
+    sf_inv *inv = g->inv;
+    while (amount > 0) {
+        int best = -1;
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == 0 && inv->bag[i]->cat == SF_ITEM_MISC && inv->bag[i]->id == 0 &&
+                inv->bag_st[i].amount != SF_ECON_GOLD_PILE &&
+                (best < 0 || inv->bag_st[i].amount > inv->bag_st[best].amount))
+                best = i;
+        if (best < 0) break;
+        if (amount < SF_ECON_GOLD_PILE - inv->bag_st[best].amount) {
+            inv->bag_st[best].amount += amount;
+            amount = 0;
+            break;
+        }
+        amount = inv->bag_st[best].amount - SF_ECON_GOLD_PILE + amount;
+        inv->bag_st[best].amount = SF_ECON_GOLD_PILE;
     }
+    int gx, gy;
+    if (amount > 0 && pack_find(inv, item_w(git), item_h(git), 0, &gx, &gy)) {
+        sf_econ_state st;
+        memset(&st, 0, sizeof st);
+        st.identified = 1;
+        st.amount = amount;
+        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy });
+        *new_pile = 1;
+        amount = 0;
+    }
+    inv->gold = g->gold = inv_gold_total(inv);
+    return amount;
+}
+
+/* The player takes a drop (0x449ef0), by kind:
+ *  - a special item goes to its fixed cell, a second of a kind is refused;
+ *  - with the item window open it goes to the hand (refused if the hand is full);
+ *  - gold tops up the backpack's piles, what is left a new pile;
+ *  - a mine raises the carried count while it is below the maximum;
+ *  - a consumable made for the belt goes to the belt first;
+ *  - the rest goes to the first free backpack spot.
+ * Returns 1 if the drop is gone. The clip: 0x30 for a belt or backpack spot, the
+ * item's own for the hand and special lists, none for gold topped up or a mine. */
+int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
+    if (!d->active || !d->item) return 0;
+    sf_inv *inv = g->inv;
+    const sf_item *it = d->item;
+    int clip = -1, gone = 0;
+    int is_gold = it->cat == SF_ITEM_MISC && it->id == 0;
+    sf_econ_state st = d->st;
+    if (is_gold) st.amount = d->amount;
+    if (it->key_slot >= 0 && it->key_slot < NSPEC) {
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == SPEC_LIST0 + it->key_slot && inv->bag[i]->cat == it->cat &&
+                inv->bag[i]->id == it->id)
+                return 0;
+        inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y });
+        clip = item_pickup_clip(it);
+        gone = 1;
+    } else if (inv->open) {
+        if (inv->held) return 0;
+        inv->held = it;
+        inv->held_st = st;
+        inv->held_shop = NULL;
+        clip = item_pickup_clip(it);
+        gone = 1;
+    } else {
+        int gx, gy;
+        if (is_gold) {
+            int piles = 0;
+            d->amount = pickup_gold(g, it, d->amount, &piles);
+            if (d->amount > 0) return 0; /* what did not fit stays, lighter */
+            clip = piles ? 0x30 : -1;
+            gone = 1;
+        } else if (it->cat == SF_ITEM_MISC && it->id == 1) {
+            if (g->ps.mines >= g->eff[SF_PS_MINE_MAX]) return 0;
+            g->ps.mines++;
+            gone = 1;
+        } else {
+            if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 &&
+                grid_find(inv, 1, item_w(it), item_h(it), &gx, &gy) && inv_put(inv, it, &st, (sf_cell){ 1, gx, gy })) {
+                clip = 0x30;
+                gone = 1;
+            } else if (pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy) &&
+                       inv_put(inv, it, &st, (sf_cell){ 0, gx, gy })) {
+                clip = 0x30;
+                gone = 1;
+            }
+        }
+    }
+    if (!gone) return 0;
     d->active = 0;
+    if (clip >= 0 && au) audio_play_sfx(au, clip, 0.7f);
     return 1;
 }
 
@@ -3625,8 +3718,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     }
     if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
         drop_t *d = &g->w->drops[out.pickup_drop];
-        if (d->active && game_pickup(g, d) && au)
-            audio_play_sfx(au, 0x37, 0.7f);
+        if (d->active) game_pickup(g, d, au);
     }
     if (out.melee_hit) {
         int hit_idx = -1;

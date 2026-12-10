@@ -2505,6 +2505,15 @@ shipped character `.Caf` files use at most 7 layers).
   There is no separate gold counter; the only dialog is the amount box that
   splits a pile into the hand (see "The gold amount box").
 
+- **Picking up a ground drop (`0x449ef0`, confirmed; `game_pickup`):** the drop is handled by kind, in this order.
+  1. A special item (`common[22] >= 0`): refused when its list already holds one of that category and id (the drop stays); else it goes to its fixed cell (`common[23..24]`), even with the item window open. Clip: the item's own (below).
+  2. Item window open (`0x48ce3c == 1`): the item goes to the hand, gold included, with no merging; refused when the hand is full. Clip: the item's own.
+  3. Gold: the fullest backpack pile below 10000 is topped up (`pile + amount - 10000` is carried on to the next fullest pile); what is left goes in a new pile at the first free backpack spot (clip `0x30`); if nothing fits the drop stays with the reduced amount. Topped up completely: no clip.
+  4. Landmine (4/1): consumed and the carried mines (`+0x328`) go up by one while below the maximum (`+0x2c0`, option 28); at the maximum the drop stays. No clip, and a mine never enters the backpack.
+  5. Consumable whose tail `[0]` is non-zero (every potion and food; the data's value is a level): the first free spot of the belt, row by row. Clip `0x30`.
+  6. Everything else (and a consumable that did not fit the belt): the first free backpack spot, column by column. Clip `0x30`. No room: the drop stays.
+  The item's own clip (`0x466110` with `k = 0`): `0x5d` for an accessory, `0x55` for gold, else `0x30` below weight 60 and `0x2f` from 60 on. OpenSF's earlier fixed `0x37` was a guess.
+
 ### OpenSF Additions / Inferred Choices
 
 - **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports, with "Double Click on Items" on the OpenSF Options page (off by default), double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.

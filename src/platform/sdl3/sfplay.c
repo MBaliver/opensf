@@ -1346,7 +1346,8 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+    int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1363,6 +1364,25 @@ title_session:
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
             if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+        }
+        else if (*c == 'x') { ops_amount = n; ok = 1; } /* x<n>: gold in the next pickup */
+        else if (*c == 'h') { inv.open = n != 0; ok = 1; } /* h<0|1>: the item window */
+        else if (*c == 'v' && game.items->has_ibn) { /* v<cat*1e8+id>: picks up a drop of that item (0x449ef0) */
+            drop_t d;
+            memset(&d, 0, sizeof d);
+            d.item = sf_ibn_find(&game.items->ibn, (sf_item_cat)(n / 100000000), n % 100000000);
+            d.active = d.item != NULL;
+            d.amount = ops_amount;
+            if (d.item) state_plain(d.item, &d.st);
+            int bag0 = inv.bag_count, mines0 = game.ps.mines, left0 = d.amount;
+            game_player_stats(&game, NULL);
+            ok = game_pickup(&game, &d, &au_off);
+            fprintf(stderr, "pickup %d: %s, bag %d -> %d, mines %d -> %d/%d, hand %s, gold on ground %d -> %d\n", n,
+                    ok ? "taken" : "left on the ground", bag0, inv.bag_count, mines0, (int)game.ps.mines,
+                    (int)game.eff[SF_PS_MINE_MAX], inv.held ? "full" : "empty", left0, (int)d.amount);
+            for (int i = bag0; i < inv.bag_count; i++)
+                fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
+                        inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */
@@ -2417,7 +2437,7 @@ title_session:
                         drop_t *hd = &world.drops[hover_idx];
                         double dx = (double)hd->x - px_f, dy = (double)hd->y - py_f;
                         if (dx * dx + dy * dy <= 220.0 * 220.0) {
-                            if (game_pickup(&game, hd)) audio_play_sfx(&au, 0x37, 0.7f);
+                            game_pickup(&game, hd, &au);
                             pickup_drop_idx = -1;
                         } else if (!P_BUSY(panim)) {
                             pickup_drop_idx = hover_idx;
@@ -2904,7 +2924,7 @@ title_session:
             } else {
                 double dx = (double)td->x - px_f, dy = (double)td->y - py_f;
                 if (dx * dx + dy * dy <= 220.0 * 220.0) {
-                    if (game_pickup(&game, td)) audio_play_sfx(&au, 0x37, 0.7f);
+                    game_pickup(&game, td, &au);
                     pickup_drop_idx = -1;
                     path_n = path_i = 0;
                 }
