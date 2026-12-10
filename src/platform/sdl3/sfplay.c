@@ -687,6 +687,7 @@ title_session:
     if (save_path) { /* the game's own saves bring their explored maps along */
         const char *b = strrchr(save_path, '/');
         game.vanilla_masks = strncmp(b ? b + 1 : save_path, "opensf", 6) != 0;
+        game.write_vanilla_masks = game.vanilla_masks && save_path == title_save_buf; /* a slot written back to */
     }
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */

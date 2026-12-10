@@ -1814,10 +1814,19 @@ screen around the player.
   60 ticks) on top.
 - **Keys:** arrows scroll 16/10 px a tick; Enter recentres.
 
-**Files.** The engine saves the mask on saving and quitting, and when
-leaving the scenario. OpenSF writes `Save/opensfM<id>00.msk` (never the
-game's files). It reads the game's masks only when started from one of the
-game's saves.
+**Files.** The engine reads `Save/M<id>00.msk` when a map loads (`0x418060..`: the file is used only if its
+size matches the map's and its checksum is right, else the map starts fully hidden) and writes it with `0x4181d0`
+(path format `Save\M%08d%02d.msk`) when the player confirms "Save and Return to Title" or "Save and Exit" in the
+ESC menu and when it leaves the scenario. The file is per scenario, **not per slot**: every slot shares it
+(confirmed: nothing in either function mentions the slot). OpenSF (`game_map_enter`, `game_map_leave`):
+- a session on a game slot that is written back to (a slot loaded or created on the Title Screen, as the original
+  does with `Save/000N.Ssv`; `game.write_vanilla_masks`) reads and writes the original's `Save/M<id>00.msk`, so
+  the original sees what was explored;
+- any other session (an `opensf*.Ssv`, or an original save passed with `--save`, which is never written back)
+  writes `Save/opensfM<id>00.msk` and never touches the game's files; it reads its own file first and, when the
+  session started from a game save, falls back to the game's mask.
+Tested on a copy of the game folder: `sfplay --title --test-slot 0 --test-flow exit` rewrites `M0000000100.msk`
+(byte-identical when nothing new was explored), `--save Save/0000.Ssv` only writes `opensfM0000000100.msk`.
 
 ## Still to map
 

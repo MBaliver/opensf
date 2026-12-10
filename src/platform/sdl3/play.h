@@ -600,6 +600,8 @@ typedef struct {
     sf_msk mask;
     int32_t mask_scen;        /* scenario number of `mask`, -1 = none */
     int vanilla_masks;        /* started from the game's own save: its masks apply */
+    int write_vanilla_masks;  /* the session's save is a game slot (Save/000N.Ssv) written back to: the masks go to
+                               * the original's Save/M<id>00.msk, as at 0x4181d0; else to Save/opensfM<id>00.msk */
     sf_upd map_pic, map_icon;
     int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
     int map_persist;          /* the interactive game: masks are written back */
