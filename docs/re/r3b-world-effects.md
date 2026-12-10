@@ -185,8 +185,8 @@ Common: `+0x08 = 0x14`, `+0x0c = 0`, `+0x18 = 1`, `+0x20 = -1`, `DAT_0048d8d4 = 
 If `DAT_0048d8cc != 0` (a scene change pending): 1 -> 2 and return 0. Polls input
 (`0x4562f0`) when `DAT_00482774 != 0` (window focused). Draws the background
 as one UPDIB packet (screen pos from the mouse object, tint = `*(+0)` all three
-channels). Fade: `+8` counts down: tint `(0x15 - +8) * 0x32`. Scroll: `+0x1c == 0` (title) lets `+4` fall by 0x50 per tick down to 0x1f5
-(500), else it rises to 1000. Page 0 -> `0x423ca0` (menu) with flag +0x40 = 0;
+channels). Fade: `+8` counts down: tint `(0x15 - +8) * 0x32`. Brightness `+4`: with `+0x18 == 0` it falls by 0x50 per tick while above 0x1f5 (500);
+with `+0x18 != 0` it rises by 0x50 per tick up to 1000 once the fade-in `+8` is 0 (guess: a backdrop level). Page 0 -> `0x423ca0` (menu) with flag +0x40 = 0;
 page 1 -> `0x422e30` (list) with +0x40 = 1. Dispatch on `+0x28`:
 `10` -> `0x424d80`; `0xb` -> `0x4253c0` then (if it changed to 0xc) `0x425d40`;
 `0xc` -> `0x425830`; `0x14` -> (`+0xc == 0` -> `+0xc = 0x1392` (5010)); when
@@ -499,3 +499,139 @@ routine `0x459690` (section 6). The player gets the chill ice (`0x5217..0x521a`)
 * `0x465c30` fills 8 ints with `slotvalue(i) + bonus(i)` (kind 0), `slotvalue(i) + other(i)` (kind 1) or `slot(i)` (kind 2);
   `0x465f80(dest, mode)` writes the item record into a 200-byte (kind 0, 1, 3?) / 192-byte (kind 2) / 4-byte (coin stack) block
   (guess on which kind each case is: the switch is on the item kind `+0xc`).
+
+---
+
+## 9. The per-tick hotkey handler `0x4429b0` (confirmed; the catalog name "answer box" was too narrow)
+
+`this` = the local player. It runs every tick, takes the key entries of the
+Game's key table (entry `k` at `+0x1c * k`, pressed edge at `+0x10`) and the text
+box state. In order:
+
+1. If a **choice list** is active (`0x4663a0(DAT_0048ce10) == 1`): the list gets
+   `0x458080(UP edge, DOWN edge, LEFT edge, RIGHT edge, RETURN edge, ESC edge)` (keys 6, 7, 8, 9, 14, 13)
+   and nothing else runs. If a text box answer is pending, nothing else runs either.
+2. If no text entry is open (`+0x404 == 0`):
+   * **R** (key 33) toggles `DAT_0048ce80` (run/walk toggle, saved in the save file).
+   * A pending **stat rebuild** (`DAT_0048d7d0 == 1`, not busy, no state change pending) runs
+     `0x451930`, `0x452910`, `0x450080` and clears the flag.
+   * The spell/attack slot request `DAT_0048d52c` (set by the strip UI): 8 = plain attack
+     (`+0x127c = -1`, `+0x1288 = 1`), else `+0x127c = DAT_0048d508[slot]`, `+0x1288 = 0`.
+   * **ESC** (key 13): with no window open (`DAT_0048ce44 == DAT_0048ce6c == 0`) opens the game menu
+     (`DAT_0048ce5c = 1`, sound `0x4170f0`). The window hotkeys: S (key 34, `DAT_0048ce38`), M (28, `DAT_0048ce40`),
+     I (24, `DAT_0048ce3c`), X (39, `DAT_0048ce68`), H (23, `DAT_0048ce58`), Q (32, `DAT_0048ce54`), N (29, `DAT_0048ce64`)
+     toggle their window and clear the flags of windows that share its screen half (S and M exclude each other; I and X exclude each other;
+     the exact exclusion matrix is in the code at 0x442b85..0x442ebf: not tabulated).
+   * **1..8** (keys 43..50): use the belt slot `(k % 4, k / 4)`: `0x44a240(item)`; if used, and the backpack
+     (`+0x514`) holds another item of the same kind and number (`0x4671c0`), **that backpack item is removed
+     instead of the belt item**, else the belt item (`0x466c40`) (guess on the intent: the belt stack is refilled from the pack).
+   * **SPACE** (key 15): toggles the companion's INACTIVE flag `+0x15a0`; becoming inactive sets its order `+0x184 = 0`
+     (and `+0x188 = 2` if its `+0x168 == 0`); sends action 0x2e.
+   * **B** (key 17): lays a mine when `+0x328 > 0` and the cooldown `DAT_0048d5d8 == 0`: cooldown = **10**, `+0x328 -= 1`,
+     effect 1000 (the landmine, source type 1, count 0x14 = 20) at the player's position, action 0x2c with the mine
+     serial `+0x154c`, which is then incremented.
+   * **P** (key 31): Increased-Power mode when `0x451a00(player) == 1`: `+0x15dc = 0` (Berserker off), `+0x1550 = 0`,
+     `+0x1554 = 900`, `DAT_0048d724 = 5`, action 0x30.
+   * **RETURN** (key 14): `0x441970(player, shift held)` and posts window messages 0x402, 0x404 (open the text entry).
+3. A finished text entry (`+0x404 == 1`): mode `DAT_0048d708 == 0` (chat): a non-empty line is logged (`+0x4e0`, colour 0xe0 x3, or
+   `name: text` in grey 0xc0 when `+0x438 != 0`), broadcast (`0x4522b0`) and the edit box is closed (messages 0x405, 0x403).
+   Mode 1 (**amount box**): the text must be digits only, value `n > 0`; the held stack is `+0x1570`
+   (its count `0x4661c0`): `n < count`: a new coin-stack item (kind 4, number 0, count `n`) becomes the carried item `DAT_0048ce34`
+   and the stack loses `n`; `n == count`: the whole stack is removed from its list (`+0x1574`: 0 backpack `+0x514`, 1 `+0x51c`,
+   else the slot list `+0x520 + idx*4`) and carried; `n > count`: nothing. The carried item plays clip **0x55** (looped flag 1).
+
+## 10. The click chain `0x441c00` (`player_click_world`, confirmed)
+
+Called each tick after the object-click tests. `+0x3f8` = key entries of the player, `+0x3fc` = mouse.
+* `+0x588 = 0` (a hold flag) unless LMB is held and nothing else.
+* A choice list on screen: the click goes to it (`0x457fa0`) and the function returns. `+0x43c != 0` (sync wait): return.
+* `0x445750(mouse)` must say the cursor is in the world area (not over a window); `0x4458c0/0x445a40` tell whether a
+  window consumed the click. The mouse is turned into world coordinates with the camera (`DAT_0048cdf4/f8/fc/ce00`).
+* **Carried item** (`DAT_0048ce34`): a left click drops it at 200 units in the click's octant
+  `{0:(+,+), 1:(+,0), 2:(+,-), 3:(0,-), 4:(-,-), 5:(-,0), 6:(-,+), 7:(0,+)}` from the player (`0x452420`).
+* `0x4488c0` (click on a map object) and `0x448740` (companion order click) run first; if either handles the click, stop.
+* **TAB held** (companion orders, key 12): LMB edge: order 3 (go to the click) when the companion state `+0x164 not in {7, 9, 10}`
+  and the path test `0x4145b0` succeeds; RMB edge: order 5 (dash at the click) only when the companion is within 160 (0xa0) of the player and not already dashing.
+  Both send action 0x2e with the order code, the target id (-1) and the click position.
+* Else (no TAB), with **SHIFT not held**:
+  * LMB edge: `0x448690` (blocked?) then **walk to the click** (walker mode 0, speed `+0x300` walk or `+0x304` run when CTRL is held
+    or `DAT_0048ce80` is on; state request `+0x318` = 2 or 3); LMB held 10 ticks sets `+0x370 = 1` (follow-the-mouse).
+  * LMB released and the player was walking by mouse: back to idle.
+  * RMB edge: with `+0x1288 != 0` (plain attack selected): facing = octant to the click, state request = `0x450630` (the weapon blow state: 8/9/10,
+    0x13/0x14 for bows; for the Warrior class `+0x2c == 6` 8->0xb, 9->0xc, 10->0xd). With `+0x1288 == 0` (a spell is selected, slot `+0x127c`):
+    allowed only when the spell state `+0x1440[slot] == 3`, and not for: Identify (17) while `+0x1624 == 1`, Heal (6) at full HP, Berserker (8)
+    while `+0x1554 != 0` (Power mode), Sonic Blade (15) without a weapon of subtype 0, 1 or 3, Transport (0) when `0x466460(map) == 0`;
+    cost = `0x44f610(T17[slot][level][2])` must be <= MP `+0x1ac`; then state `+0x318 = slot + 0x16`, `+0x1264 = -1`, angle and target `+0x1268..`,
+    facing, and **MP is reduced by the cost right here**.
+* With **SHIFT held** (stand and attack): LMB edge: blow in place if `DAT_0048d540 == 1` (the attack-mode setting); RMB edge: if `DAT_0048d540 != 1` a blow,
+  else the same spell test as above with the extra refusals of Moon (7) and Energy Shield (9) while `+0x1554 != 0`.
+
+## 11. Object clicks `0x449240` (left), `0x449a40` (right), companion orders `0x448b50`, `0x4490b0` (confirmed)
+
+All look the object up by id in the map's object list and first require it in the hover list `DAT_00482df4` with the flag `0x80000000` (`0x417070`).
+`0x441580(player, object)` is the gap to the object; the player's reach is `+0x3f4` = **159** (`+0x3f0` = 150 is the walker stop distance).
+
+* `0x449240(id, hold)`:
+  * id 0..3: another active player (not the local one): out of reach and not `hold`: walk to them (mode 4).
+  * type 0/1 object (stateful scenery) with a linked enemy `+0xec != -1`: the click is redirected to enemy `+0xec + 14000000`. Without a link: out of reach: walk
+    to it (mode 1); in reach: face it and, when `+0x410 == 0`, run its `[CHECK]` block (`0x4308c0(runner, player % 10, id)`), state idle.
+  * type 2 enemy: ranged weapons (blow states 0x13, 0x14) never walk; melee out of reach walks (mode 1) unless `hold`; in reach and `DAT_0048d540 == 1`:
+    face, state request = `0x450630`, `+0x1264 = id`, `+0x1268 = angle`.
+  * type 3 ground item: in reach: pick up through `0x4526a0` when `+0x1624 == 0`; else walk.
+  * type 5 companion: nothing (returns 0).
+* `0x449a40(id, mode)`: type 1: nothing. type 2 enemy: in plain-attack mode (`+0x1288 != 0`) or with the spell conditions
+  (`+0x1288 == 0` and, for mode 1, `DAT_0048d540 == 1`) it either casts or blows: **the selected spell is cast at the enemy only for spells
+  1, 2, 3, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x15** (Fire Ball, Ice Bolt, Plasma, Flame Strike, Dread Deathscythe, Lightning Storm, Medusa, Sonic Blade, Mud Javelin, Elemental Strike) with the same
+  MP check and `MP -= cost`; other spells (Hell Fire, Ice Blast, Earth Spear, buffs ...) fall through to the ground click. Sonic Blade needs a weapon of subtype 0, 1 or 3.
+  Without a spell: the weapon blow (Warrior states mapped as above). Types 3 and 5: nothing.
+* `0x448b50(id)` (TAB + left click): needs the object in the hover list; type 0 with `+0xe8 == 1` and no link: order 3 to the object's position (target id = object id);
+  a linked object redirects; type 2 enemy: order 3 with the enemy's id and position (path test `0x4145b0`, companion state not 7, 9, 10); type 5 (the companion itself or a remote one): when the player
+  is farther than the reach it walks (mode 1), when the companion belongs to the local player (`id % 10 == local`) and its state `+0x164 == 2` (idle) `0x4507a0` runs (guess: swap places / pet);
+  type 3 ground item: order **1** (fetch) with the item id and position. All send action 0x2e and clear the hover entry (`0x412950`).
+* `0x4490b0(id)` (TAB + right click): only an enemy: order **5** when the companion is within 160 of the player and not dashing, target id and position copied, action 0x2e.
+
+## 12. Companion dash `0x460a00` (state 9, confirmed unless marked)
+
+Entry (`+0x164 != 9`): state 9, counter `+0x158 = 0`, `+0x168 = 1` (busy), step `+0x248 = 30`, angle `+0x240 = atan2(order target - position)`
+(order target `+0x190/+0x194`), facing `+0x10` = octant of that angle, hit-stop `+0x250 = 0`, anim frame `+0x24c = 0`.
+Per tick (when `+0x250 == 0`): counter < 10: the frame advances `counter / 3 + 1` (windup, no movement). Counter >= 10: the position moves toward
+`pos + step * (cos, sin)` through the wall-sliding mover `0x414990` (box `+0x20`), `step += 8` (so 30, 38, 46, ... = `30 + 8 * (counter - 10)`),
+the frame advances 5; from counter 18 (`> 0x11`) the first tint cell `+8` of the object is 1 (guess: the dash trail).
+The clip `0x5f` is played at counter 0 when column 6 of table `0x3c` for the owner's class (`+0x214 -> +0x150`) is non-zero.
+**Hit test** at counter >= 10 and `counter % 4 == 0`: the box is the companion's own attack box (`+0x138, +0x13c, +0x140, +0x144`, each x 19 / 10 then added to the position),
+objects found by `SetJudgementObject` in the main object block; skipping itself and anything not in the hover list. Type 0 object with no link and `+0xe8 == 1`, when the owner is the local player
+(`+0x2d0 & 1`): **runs its `[CHECK]`** (`0x4308c0(runner, owner % 10, id)`); with a link the target becomes the linked enemy. Type 2 enemy with HP > 0 and a pass of `0x413e00(+0x104, enemy +0xec)` (the
+companion's attack-vs-defence test, guess): an attack record (owner kind 1, companion id, damage `+0x100`, hit from the owner `+0x154`, `+0xe0`) with hit effect `21000 + rand % 4`
+and the enemy's hurt method (vtable +0x14) with a point 100 units behind it along the dash angle; then the hit-stop `+0x250 = 5` (the counter and frame do not advance for 5 ticks), `+0x238 = 1`, and clip **6** at the companion after the loop.
+The counter increases only when `+0x250 == 0`; at counter > 27 (0x1b) the state returns to idle (`+0x164 = 2`, busy 0): **29 body ticks (0..28)** plus hit-stops. The object is drawn
+on anim 2 with an x/y jitter of +-10 alternating on `+0x228 & 1`.
+
+## 13. Companion explosion `0x461c40` (state 10, confirmed)
+
+Entry: counter `+0x158 = 0`, state 10, busy. `N6` = max frame count of the character's anim 6 (chart 8), `N7` of anim 7.
+Counter `< N6`: anim 6 frames (windup). At counter `== N6` (first tick of the blast): clip **0x2d**; the companion is placed at the order target: the
+target object (`+0x18c`, an object id; -1 = none) if it exists and `0x4145b0` finds a path to it, else the stored point (`+0x190, +0x194`).
+From counter `>= N6`: box `+0x20..+0x2c` = (-320, -320, 320, 320). If the anim 7 cell at `counter - N6` has the status bit **0x40**: clip **0x2e**, the effect `0x5227` (21031: the visual, shake and events 0x1d, 0x17) at the
+companion, then an attack record is built from the **owner player's** record (`owner + 0x1dc`, 0x11 dwords; `+0x1b8`; `+0x34`), kind 3 (magical), owner id, with
+`T17[0x14][5]` (hit), `T17[0x14][1] + owner +0x1cc` (power), `T17[0x14][0x1e]`, `[0x1c]`, `[0x1d]` (stagger / flags) and effect `21000 + rand % 4`; the level used is `0x451e60(owner, 0x15)` (read as written: slot 0x15, the Elemental
+Strike's level, while the table row is 0x14: possibly an original quirk, flagged for a check). Every object in the 640 x 640 box (hover-listed, not itself) that is an enemy with HP > 0 and passes `0x413e00` is hurt through its vtable +0x14
+with the blast centre as the attacker point (`+0x238 = 1`). At counter `== N6 + N7 - 1` the state returns to idle. Total `N6 + N7` ticks.
+
+## 14. New character `0x440f70` (initial values, confirmed)
+
+Per-class tables: `+0x158c` = row count of table 0x3c, `+0x1590`/`+0x1594` arrays (first filled with 1). Equipment: the body slot `+0x4ec` gets item kind 1 number 0 (the Leather Cloth);
+others empty. A new game (`DAT_00482dd0 == 0`) adds, to **both** the backpack list (`+0x514`) and the belt list (`+0x518`), 4 items of kind 3 number 0 (HP Potion) and 4 of kind 3 number 10000000 (MP Potion), placed at (0, i) and (1, i) (backpack) or (i, 0) and (i, 1) (belt) for i = 0..3.
+`+0x3f0 = 150`, `+0x3f4 = 159`; the 0x160-byte record is copied to `+0x10`; spell arrays `+0x1440` (22) = 0, `+0x1498` (22) = 1, `+0x14f0` (22) = 0; `+0xec` 100 bytes = 0x10; base stats from table `0x385 - sex` (`+0x28`)
+rows 0..12 column 0 into `+0x38, +0x3c, +0x40, +0x48, +0x50, +0x54, +0x58, +0x64, +0x68, +0x5c, +0x60, +0x6c, +0x70` (`+0x44 = +0x40`, `+0x4c = +0x48`); `+0x160 = 10`; **mines `+0x328 = 5`**; companion INACTIVE `+0x15a0 = 1` (inactive until SPACE);
+box `+0x2e8..+0x2f4` = (-80, -80, 79, 79); `+0x2d8 = 1`; `+0x127c = -1`; `+0x1280 = -1`; `+0x155c = -1`; effect-anim ids `+0x354/+0x358 = 500`, `+0x35c..+0x368 = 503, 504, 501, 502`; the body sheet `+0x33c/+0x340` = 600 (sex 1; extra ids 603, 604, 601, 602)
+or 700 (703, 704, 701, 702); one tint cell array per part of that sheet (int 1 and three shorts 1000).
+
+## 15. Save writer `0x44b580` (confirmed; OpenSF `sf_ssv_serialize` matches the encoding)
+
+File = 16-byte tag `ShadowFlare0005` + the 0x160-byte record (`+0x10`) + int body length + one random byte (`rand() & 0xff`) + int checksum + body. The body: the 11 equipment slots in the order
+`+0x4f4, +0x4e8, +0x4ec, +0x4f8, +0x4f0, +0x4fc, +0x500, +0x504, +0x508, +0x50c, +0x510` (flag 0/1, then kind, number, flag `0x427b40`, 8 bytes, record length `0x465ea0`, record `0x465f20`);
+backpack (+0x514), belt (+0x518), `+0x51c` lists (count then items as above); global arrays `DAT_0048ceb4/b8` (NET flags), `DAT_0048ceac/b0`, `DAT_0048cec0/c4`; 22 + 22 + 22 spell dwords (`+0x1440`, `+0x1498`, `+0x14f0`);
+the 8 quick slots `DAT_0048d508`; the per-class tables (`+0x158c` count, `+0x1590`, `+0x1594` after storing the current class values); `+0x328` mines; `DAT_0048ce80` run toggle; map number and `+0x64` of the current map
+(`+0x15a4`, `+0x15a8` set from the map just before); 10 dwords at `+0x55c`; the 10 slot lists from `+0x520`; the four lists from `+0x548`; `DAT_0048d7bc` and the 4 x 2 dwords at `DAT_0048d7c0`.
+Encoding: checksum = 32-bit sum of the **signed** plain bytes; each byte is XORed with the random byte; each result is replaced by its **index in the 256-byte table** (stored byte = position of the byte in the table).
+The path is `0x427b20(DAT_00482dcc)`. Returns 1 on success, 0 when a file write fails.

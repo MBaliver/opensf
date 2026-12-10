@@ -2619,7 +2619,7 @@ ShadowFlare.exe,00429d30,FUN_00429d30,44,160,2,2,3,world,objlist_remove_type,doc
 ShadowFlare.exe,00429dd0,FUN_00429dd0,55,208,17,5,4,world,map_spawn_option,documented,,"Creates an option object (class 5e7) from an effect record with the next free id, copies attack record, position."
 ShadowFlare.exe,00429ea0,FUN_00429ea0,9,16,1,0,5,world,effect_init_next,documented,,Effect record constructor: next pointer +0x3a8 = 0.
 ShadowFlare.exe,00429eb0,FUN_00429eb0,9,16,1,0,5,world,effect_set_398,documented,,Stores a value in the effect record at +0x398.
-ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,,,documented,,
+ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,,"Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
 ShadowFlare.exe,0042a300,FUN_0042a300,274,1376,1,10,4,,,documented,,
 ShadowFlare.exe,0042a860,FUN_0042a860,276,1504,1,13,4,,,documented,,
 ShadowFlare.exe,0042ae40,FUN_0042ae40,192,896,1,12,4,,,documented,,
@@ -2660,7 +2660,7 @@ ShadowFlare.exe,00430750,FUN_00430750,14,32,2,1,6,script,script_set_alive_flag,d
 ShadowFlare.exe,00430770,FUN_00430770,32,96,6,0,5,script,script_find_alive_flag,documented,,"Binary search of the enemy-alive table (12-byte entries: id, value, spare)."
 ShadowFlare.exe,004307d0,FUN_004307d0,32,96,2,0,6,script,script_find_temp_flag,documented,,Binary search of the TEMP table.
 ShadowFlare.exe,00430830,FUN_00430830,32,96,4,0,2,script,script_find_net_flag,documented,,Binary search of the NET table.
-ShadowFlare.exe,00430890,FUN_00430890,8,16,6,0,2,script,get_dword_0x18,read,,Returns the dword at +0x18 (the NET flag count on the runner).
+ShadowFlare.exe,00430890,FUN_00430890,8,16,6,0,2,script,get_dword_0x18,documented,,Returns the dword at +0x18 (the NET flag count on the runner).
 ShadowFlare.exe,004308a0,FUN_004308a0,8,16,14,0,2,script,get_dword_0x20,documented,,"Returns the dword at +0x20; on an item it is the width in cells, on the runner the talk speaker."
 ShadowFlare.exe,004308b0,FUN_004308b0,8,16,9,0,2,script,get_dword_0x24,documented,,"Returns the dword at +0x24; on an item it is the height in cells, on the runner the talk window kind."
 ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
@@ -2685,7 +2685,7 @@ ShadowFlare.exe,00434c90,FUN_00434c90,11,32,87,0,1,player,player_by_index,docume
 ShadowFlare.exe,00434cb0,FUN_00434cb0,11,32,85,0,1,player,player_local,documented,,"The local player object (index at +8), null when none."
 ShadowFlare.exe,00434cd0,FUN_00434cd0,8,16,131,0,1,util,get_dword_0x8,documented,,Returns the dword at +8 (manager: local index; character cell: data record).
 ShadowFlare.exe,00434ce0,FUN_00434ce0,16,64,1,0,2,player,player_select_local,documented,,Makes player i the local one and sets bit 0 of its flags +0x2d0.
-ShadowFlare.exe,00434d20,FUN_00434d20,9,16,1,1,2,player,player_manager_init_four,read,,Allocates the four player slots.
+ShadowFlare.exe,00434d20,FUN_00434d20,9,16,1,1,2,player,player_manager_init_four,documented,,Allocates the four player slots.
 ShadowFlare.exe,00434d30,FUN_00434d30,73,256,1,3,1,player,player_tick_all,documented,,"Runs player_tick for the local player (single), every active one (host) or those of the local machine (client)."
 ShadowFlare.exe,00434e30,FUN_00434e30,44,192,1,3,1,player,player_after_tick_all,documented,,Same dispatch for 0x445710 (the two spell-state objects).
 ShadowFlare.exe,00434ef0,FUN_00434ef0,150,768,1,3,4,player,player_state_idle,documented,"src/platform/sdl3/ (player states in sfplay.c, play_world.c)","State 1: stands; chart 0 (24/25 with a two-handed or bow weapon), frame counter +0x308; casts a Berserker aura sprite."
@@ -2730,7 +2730,7 @@ ShadowFlare.exe,00440b20,FUN_00440b20,43,256,2,6,3,player,player_destruct,docume
 ShadowFlare.exe,00440c20,FUN_00440c20,22,128,6,2,2,player,player_reset_for_scenario,documented,,"Back to idle state 1, HP and MP to max, clears the aura timers."
 ShadowFlare.exe,00440ca0,FUN_00440ca0,17,96,2,0,3,player,player_sync_object,documented,,Marks the screen object visible and copies position and judgement box into it.
 ShadowFlare.exe,00440d00,FUN_00440d00,107,624,3,3,3,player,player_release,documented,,"Releases animation buffers, every item and container of the player."
-ShadowFlare.exe,00440f70,FUN_00440f70,250,1504,3,3,2,player,player_new_character,documented,src/core/newchar.c,New-character initialisation.
+ShadowFlare.exe,00440f70,FUN_00440f70,250,1504,3,3,2,player,player_new_character,documented,src/core/newchar.c,"New character: 4+4 potions in backpack and belt, Leather Cloth, 5 mines, companion inactive, reach 159, base stats from table 0x385 - sex, sheets 600/700."
 ShadowFlare.exe,00441550,FUN_00441550,12,48,1,1,6,player,player_dist_to_player,documented,,"Distance between this player and another (positions at +0x2e0, boxes at +0x2e8)."
 ShadowFlare.exe,00441580,FUN_00441580,12,48,7,1,6,player,player_dist_to_character,documented,,Distance between this player and a scenario character record (+0x18/+0x20).
 ShadowFlare.exe,004415b0,FUN_004415b0,75,368,3,6,5,player,player_pick_nearest_enemy,documented,,"Nearest character of one kind within reach, facing within 1 octant, optionally alive only."
@@ -2738,11 +2738,11 @@ ShadowFlare.exe,00441720,FUN_00441720,42,208,2,5,5,player,player_can_reach_chara
 ShadowFlare.exe,004417f0,FUN_004417f0,80,384,4,6,5,combat,player_collect_targets,documented,,All characters of a kind within reach and the three facing octants (five for a blow); fills an id list.
 ShadowFlare.exe,00441970,FUN_00441970,60,320,1,6,4,ui,amount_box_open_fixed,documented,,"Opens the amount text box at (120,372)..(400,...), 6 chars of text, for a prompt the player must answer."
 ShadowFlare.exe,00441ab0,FUN_00441ab0,63,336,3,7,6,ui,gold_amount_box_open,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Opens the gold amount text box next to the cursor.
-ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,documented,,"The click that starts a blow, a cast or the mine; takes MP when a cast starts."
-ShadowFlare.exe,004429b0,FUN_004429b0,444,2784,1,33,3,ui,player_answer_amount_box,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Answers the gold amount box.
+ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,documented,,"Per-tick click chain: carried-item drop, TAB companion orders, walk/run, RMB blow or spell (MP taken here), SHIFT stand-attack; spell refusals listed in r3b-world-effects.md section 10."
+ShadowFlare.exe,004429b0,FUN_004429b0,444,2784,1,33,3,ui,player_hotkeys_and_text_answer,documented,src/platform/sdl3/play_ui.c gold_prompt_*,"Per-tick hotkeys (R run toggle, window keys, belt 1..8, SPACE companion, B mine, P power mode, ENTER chat) plus the finished chat line and the gold amount box answer."
 ShadowFlare.exe,00443490,FUN_00443490,237,1520,1,36,2,player,player_tick,documented,,"One 33 ms tick of a player: network sync, state switch, aura timers, regeneration, buff expiry."
 ShadowFlare.exe,00443a80,FUN_00443a80,163,560,1,36,3,player,player_state_dispatch,documented,,"Switch on the state at +0x314: 1,2,3,4,5,7..0x2b to the handlers; others return -1."
-ShadowFlare.exe,00443cb0,FUN_00443cb0,615,3072,2,25,-1,combat,player_take_hit,documented,src/core/combat.c,"Damage, stagger and marks when an attack hits the player."
+ShadowFlare.exe,00443cb0,FUN_00443cb0,615,3072,2,25,-1,combat,player_take_hit,documented,src/core/combat.c,"Player hurt: Magic Shield, Energy Shield MP absorption, death-save item 98000000, equipment wear 20/30/30/20 %, Counter Burst reflect, stagger roll (tables 25/26), chill/freeze marks, effects 0x5217.. 0x4e2e..0x4e2f 0x5225 0x5226."
 ShadowFlare.exe,004448b0,FUN_004448b0,52,176,1,1,3,ui,player_draw_power_aura,documented,,"While Increased-Power (+0x1554) runs, draws sprite sheet +0x358 anim 8 on the player."
 ShadowFlare.exe,00444960,FUN_00444960,56,192,1,2,3,ui,player_draw_berserk_aura,documented,,Draws the Berserker aura (sheet +0x358) at 200 transparency while +0x15dc is set.
 ShadowFlare.exe,00444a20,FUN_00444a20,68,224,1,4,3,ui,player_draw_shield_flash_a,documented,,Draws the 10-tick flash of timer +0x1628 (Energy Shield) from the effect pattern list.
@@ -2751,7 +2751,7 @@ ShadowFlare.exe,00444be0,FUN_00444be0,56,192,1,2,3,ui,player_draw_moon_aura,docu
 ShadowFlare.exe,00444ca0,FUN_00444ca0,169,1248,1,12,3,player,player_rebuild_layers,documented,,"Sets the animation layers of the body: base layers, weapon, shield, helmet, armor, using the colour tables at 0x475bf0 per sex and weapon type."
 ShadowFlare.exe,00445180,FUN_00445180,38,144,6,2,2,player,player_restore_from_save_slot,documented,,"Loads a player from a saved 0x2d0-dword record (stats, position, facing, spell levels)."
 ShadowFlare.exe,00445210,FUN_00445210,42,144,4,2,2,player,player_export_save_slot,documented,,"Copies stats, position, facing and the equipment records into a save record."
-ShadowFlare.exe,004452a0,FUN_004452a0,8,16,4,0,2,player,get_player_owner,read,,Returns the owner at +0x458.
+ShadowFlare.exe,004452a0,FUN_004452a0,8,16,4,0,2,player,get_player_owner,documented,,Returns the owner at +0x458.
 ShadowFlare.exe,004452b0,FUN_004452b0,9,16,1,0,3,player,set_player_owner,read,,Stores the owner at +0x458.
 ShadowFlare.exe,004452c0,FUN_004452c0,82,368,2,4,3,player,player_serialize_equipment,documented,,"Writes the stats block (0x1c4 dwords) or, for a live player, the nine worn items to a buffer."
 ShadowFlare.exe,00445430,FUN_00445430,84,512,3,3,3,player,player_deserialize_equipment,documented,,Reads that record back and recreates the nine worn items.
@@ -2778,14 +2778,14 @@ ShadowFlare.exe,00448520,FUN_00448520,12,48,1,1,5,ui,help_window_click,documente
 ShadowFlare.exe,00448550,FUN_00448550,27,128,1,1,5,ui,options_window_click,documented,,ESC window (0x48ce5c): runs the menu handler 0x4103c0 and closes on the corner button.
 ShadowFlare.exe,004485d0,FUN_004485d0,14,80,1,1,5,ui,dye_window_click,documented,,"Dye window (0x48ce60, set by CHANGECOLOR): forwards the click to 0x40f9e0."
 ShadowFlare.exe,00448620,FUN_00448620,27,112,1,1,5,ui,special_item_window_open_click,documented,,"In the special-item window, a click on the button at (375..442, 393..402) returns to the item window."
-ShadowFlare.exe,00448690,FUN_00448690,40,176,1,2,4,combat,player_click_object_dispatch,read,,Walks objects under the pointer top first and calls the click handlers 0x449240 / 0x449a40 until one takes it.
+ShadowFlare.exe,00448690,FUN_00448690,40,176,1,2,4,combat,player_click_object_dispatch,documented,,Walks objects under the pointer top first and calls the click handlers 0x449240 / 0x449a40 until one takes it.
 ShadowFlare.exe,00448740,FUN_00448740,62,384,1,6,4,combat,warrior_start_chain_click,documented,,Warrior: starts a blow state (0xb/0xc/0xd by weapon) toward the cursor and records the target direction.
 ShadowFlare.exe,004488c0,FUN_004488c0,68,480,1,7,4,combat,player_start_bow_click,documented,,Starts the bow or bowgun state toward the cursor or the first enemy under it.
 ShadowFlare.exe,00448aa0,FUN_00448aa0,37,176,1,2,4,combat,player_click_object_tab,documented,,TAB + click: walks the objects under the pointer and calls 0x448b50 / 0x4490b0.
-ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,documented,,TAB + left click order for the companion.
-ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click order for the companion.
-ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: attack an enemy, talk to an NPC, open a chest, or pick up."
-ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,documented,,Right click on an object.
+ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,documented,,"TAB + left click: order 3 (go to point/enemy), 1 (fetch ground item), pet/swap on the companion itself; sends action 0x2e."
+ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click on an enemy: order 5 (dash) when the companion is within 160 of the player and not dashing; sends action 0x2e.
+ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: walk to it, run its [CHECK] block, attack an enemy in reach (if attack mode on), pick up a ground item; reach 159."
+ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,documented,,"Right click on an enemy: the weapon blow, or the selected spell for spells 1,2,3,0xb..0x10,0x15 only, with MP taken at once."
 ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,verified,src/platform/sdl3/play_game.c game_pickup; src/platform/sdl3/play_game.c game_pickup (sfplay --crop-ops v/x/h),"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."
 ShadowFlare.exe,0044a240,FUN_0044a240,142,944,6,13,4,items,player_use_consumable,documented,src/platform/sdl3/play_ui.c use_consumable,"Uses a consumable: HP, MP, percent heals, companion heal, alignment pole move."
 ShadowFlare.exe,0044a5f0,FUN_0044a5f0,51,256,1,6,5,items,belt_right_click,documented,,"Right click on a belt pocket (bar, 4x2 cells of 32 px): uses its item and spends a matching backpack item first, else the belt item."
@@ -2806,7 +2806,7 @@ ShadowFlare.exe,0044b020,FUN_0044b020,141,992,1,20,5,items,item_quick_right_clic
 ShadowFlare.exe,0044b400,FUN_0044b400,62,256,1,0,5,ui,belt_slot_release,documented,,Hit test for the key-slot picker strip.
 ShadowFlare.exe,0044b500,FUN_0044b500,25,64,1,0,4,save,buffer_write,documented,src/core/ssv_write.c,Appends n bytes at an offset and advances the offset.
 ShadowFlare.exe,0044b540,FUN_0044b540,25,64,2,0,3,save,buffer_read,documented,src/core/ssv.c,Reads n bytes at an offset and advances the offset.
-ShadowFlare.exe,0044b580,FUN_0044b580,731,5440,2,12,3,save,ssv_write,documented,src/core/ssv_write.c sf_ssv_serialize,Writes a save file (ShadowFlare0005) with the key table.
+ShadowFlare.exe,0044b580,FUN_0044b580,731,5440,2,12,3,save,ssv_write,documented,src/core/ssv_write.c sf_ssv_serialize,"Writes ShadowFlare0005: tag, 0x160 record, 11 equipment slots, lists, flags, spells, quick slots, signed sum, XOR with a random byte, inverse S-box."
 ShadowFlare.exe,0044cac0,FUN_0044cac0,1108,7536,1,14,2,save,ssv_load,verified,src/core/ssv.c sf_ssv_parse; src/core/ssv.c sf_ssv_parse + src/core/pstat.c sf_pstat_rebuild_base (sfplay --crop-ops i0),Loads a save file; rebuilds the base stats from the class history and the growth tables.
 ShadowFlare.exe,0044e830,FUN_0044e830,101,304,2,1,1,ui,screenshot_bar_dib,documented,,Saves the 391x114 piece of the screen under the bar to a DIB file.
 ShadowFlare.exe,0044e960,FUN_0044e960,27,128,3,0,3,player,player_trail_record,documented,,"Records the position in a ring of 180 (x,y) entries (arg 1 resets it)."
@@ -2911,7 +2911,7 @@ ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,read,,Returns
 ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,ui,cellblock_init,read,,Initialises a block of 0x1c-byte cells.
 ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,ui,cellblock_free_thunk,read,,Frees a cell block.
 ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,ui,cellblock_free,read,,Frees a cell block.
-ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,ui,cellblock_alloc,read,,Allocates n cells.
+ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,ui,cellblock_alloc,documented,,Allocates n cells.
 ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,ui,cellblock_setup,documented,,Sets a type and allocates cells.
 ShadowFlare.exe,004562f0,FUN_004562f0,66,288,2,0,1,ui,input_poll,documented,,Per-tick input poll: mouse position and each key's down/pressed/released/held-count (0x1c-byte entries).
 ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,ui,cellblock_get,read,,Returns a cell by index (bounds-checked).
@@ -2928,7 +2928,7 @@ ShadowFlare.exe,00457630,FUN_00457630,21,48,2,1,-1,ui,window_text_len,read,,Adds
 ShadowFlare.exe,00457660,FUN_00457660,15,48,1,2,-1,ui,window_set_text,read,,Sets the text of the first line.
 ShadowFlare.exe,00457690,FUN_00457690,12,32,7,0,2,ui,rect_get,read,,Copies out a window's rectangle.
 ShadowFlare.exe,004576b0,FUN_004576b0,12,32,6,0,1,ui,rect_set,read,,Sets a window's rectangle.
-ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,util,set_field_0,read,,Sets the field at +0x0 (identical code folded across classes).
+ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,util,set_field_0,documented,,Sets the field at +0x0 (identical code folded across classes).
 ShadowFlare.exe,004576e0,thunk_FUN_00457880,16,16,0,4,-1,ui,strlist_clear_thunk,read,,Clears a string list.
 ShadowFlare.exe,004576f0,FUN_004576f0,41,176,1,5,4,ui,strlist_insert,read,,Inserts a string node.
 ShadowFlare.exe,004577a0,FUN_004577a0,29,112,2,5,4,ui,strlist_remove,read,,Removes a string node.
@@ -2949,10 +2949,10 @@ ShadowFlare.exe,00457b40,FUN_00457b40,15,32,1,0,5,ui,choice_list_get,read,,Retur
 ShadowFlare.exe,00457b60,FUN_00457b60,14,48,1,0,3,ui,choice_list_find,read,,Finds a choice node by position.
 ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,ui,choice_list_count,read,,Counts choice nodes.
 ShadowFlare.exe,00457bb0,FUN_00457bb0,32,192,1,0,4,ui,choice_hit_test,documented,,Hit test of a click on a choice list entry.
-ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,ui,winlist_ctor,read,,Window list constructor.
+ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,ui,winlist_ctor,documented,,Window list constructor.
 ShadowFlare.exe,00457ce0,FUN_00457ce0,16,48,1,3,-1,ui,winlist_dtor,read,,Window list destructor.
 ShadowFlare.exe,00457d10,FUN_00457d10,30,160,3,5,2,ui,winlist_clear,read,,Deletes every window.
-ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,read,,Appends a new window and returns it.
+ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,documented,,Appends a new window and returns it.
 ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,read,,Removes a window by id.
 ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,read,,Finds a window by id.
 ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,read,,Updates every window.
@@ -2963,7 +2963,7 @@ ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,read,,Tru
 ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,util,set_field_8,read,,Sets the field at +0x8 (identical code folded across classes).
 ShadowFlare.exe,00458850,FUN_00458850,11,48,1,2,4,util,set_field_c,read,,Sets the field at +0xc (identical code folded across classes).
 ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,util,set_field_24,documented,,Sets the field at +0x24 (identical code folded across classes).
-ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,read,,Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
+ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,documented,,Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
 ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,ui,talk_object_deleting_dtor,read,,Deleting destructor of the 0x476d70 screen object.
 ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,read,,Destructor of the 0x476d70 screen object.
 ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,read,,Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
@@ -2974,7 +2974,7 @@ ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,docu
 ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
 ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
 ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,implemented,enemy_tick (player only: single player),"Nearest player in a gap window, else the nearest companion."
-ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,game_strike_dmg_ex + game_extra_spark (blood burst not: needs absorption),"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
+ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,game_strike_dmg_ex + game_extra_spark (blood burst not: needs absorption),Enemy hurt (read round 2); the blood flag [0x27] queues five effects 20013 away from the attacker and clip 0x3d.
 ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
 ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
 ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,verified,game_enemy_killed + game_gold_bonus,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
@@ -2998,7 +2998,7 @@ ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,docume
 ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,documented,,Action 11: walks to the home point; event 0 after 90 ticks.
 ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,documented,,"Chooses a Control.aid entry for an event by conditions, priority and weight."
 ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
-ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,read,,Applies a revive packet to an enemy.
+ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
 ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,world_item_ctor,documented,,World (dropped) item object constructor.
 ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,read,,World item deleting destructor.
 ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,read,,World item destructor.
@@ -3027,14 +3027,14 @@ ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_di
 ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,partner,companion_flags_update,documented,,Sets the companion's targetable bit and copies the cell tints.
 ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,partner,companion_state_attack,implemented,partner_blow_target + partner_strike_enemy (blow=1); miss effect not drawn,"Companion blow: anim 5, clip 0x5f, strike on cell 0x40 in the facing octant, clip 0x2c."
 ShadowFlare.exe,00460420,FUN_00460420,280,1504,1,15,-1,partner,companion_state_leap,documented,,"Leap: windup anim 6, teleport, anim 7 strike in a +-half box, levers and enemies."
-ShadowFlare.exe,00460a00,FUN_00460a00,301,1712,1,18,-1,partner,companion_state_dash,documented,,"Dash state (numbers in formats.md: 29 ticks, charge 30+8*(t-10))."
+ShadowFlare.exe,00460a00,FUN_00460a00,301,1712,1,18,-1,partner,companion_state_dash,documented,,"Dash state 9: 10 windup ticks, then steps 30+8n through the wall-slider; hit test every 4th tick with the companion's own box x1.9; runs [CHECK] of partner-usable scenery; hit-stop 5."
 ShadowFlare.exe,004610b0,FUN_004610b0,92,384,1,3,-1,partner,companion_state_respawn,documented,,"Respawn state: anim 7 chart 8 at the owner, then idle."
 ShadowFlare.exe,00461230,FUN_00461230,86,352,1,4,-1,partner,companion_state_idle,documented,,"Idle: anim 0, bark clip 0x58 at 180 ticks if flags[1]."
 ShadowFlare.exe,00461390,FUN_00461390,95,384,1,5,-1,partner,companion_state_walk,documented,,Walk: anim 1 through the walker toward the owner.
 ShadowFlare.exe,00461510,FUN_00461510,103,448,1,5,-1,partner,companion_state_run,documented,,"Run: anim 2 through the walker (follow >= 600, fetch, combat)."
 ShadowFlare.exe,004616d0,FUN_004616d0,136,704,1,5,-1,partner,companion_state_hurt,documented,,"Hurt: anim 3 over the stagger time, push 120*(t-n)/t."
 ShadowFlare.exe,00461990,FUN_00461990,171,688,1,10,-1,partner,companion_state_knocked_out,documented,,"KO: anim 4, effect 21010, respawn counter 900/600, fade."
-ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,documented,,"Explosion state (box +154, numbers in formats.md)."
+ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,documented,,"Explosion state 10: windup anim 6, jump to the target at the blast frame, 640x640 blast at the cell with status 0x40, magical attack record from the owner with T17 row 0x14."
 ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_follow,documented,,"Follow order: auto-engage within 1200, teleport at 4000, wait 5, walk 160..599, run 600+."
 ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,documented,,"Fetch order: run to a world item, then request pick-up for the owner."
 ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,documented,,"Combat order: break off past 1499, attack within 150, else run at the enemy."
@@ -3069,8 +3069,8 @@ ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,items,item_base_copy,document
 ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,items,item_get_eight_values,documented,,Fills 8 ints with an item's per-slot base plus bonus by kind.
 ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,documented,,Draws an inventory icon; blinks a warning under 10 % durability.
 ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,read,,"Tests kind, subtype and number against filters (-1 = any)."
-ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,read,,Size in bytes of an item's saved record by kind.
-ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,read,,Exports an item record by kind.
+ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,documented,,Size in bytes of an item's saved record by kind.
+ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,,,documented,,
 ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
@@ -3086,7 +3086,7 @@ ShadowFlare.exe,00466420,FUN_00466420,8,16,36,0,2,util,get_field_5c,read,,Return
 ShadowFlare.exe,00466430,FUN_00466430,8,16,4,0,4,util,get_field_60,read,,Returns the field at +0x60 (identical code folded across classes).
 ShadowFlare.exe,00466440,FUN_00466440,9,16,8,0,4,util,set_field_40,documented,,Sets the field at +0x40 (identical code folded across classes).
 ShadowFlare.exe,00466450,FUN_00466450,8,16,1,0,4,util,get_field_68,read,,Returns the field at +0x68 (identical code folded across classes).
-ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,util,get_field_70,read,,Returns the field at +0x70 (identical code folded across classes).
+ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,util,get_field_70,documented,,Returns the field at +0x70 (identical code folded across classes).
 ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,util,get_field_74,read,,Returns the field at +0x74 (identical code folded across classes).
 ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,util,get_field_7c,documented,,Returns the field at +0x7c (identical code folded across classes).
 ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,util,ptr_field_80,documented,,Returns a pointer to the field at +0x80 (identical code folded across classes).
