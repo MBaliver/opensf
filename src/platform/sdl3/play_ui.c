@@ -914,10 +914,21 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
             { SF_OPT_MINE_MAX,     "ui.tt_mine_num",  "Number of Mines",            0 },
             { SF_OPT_CAST_SPEED,   "ui.tt_chant_spd", "Speed of Chant",             0 },
             { 30,                  "ui.tt_comp_hp",   "Companion HP",               0 },
+            { 31,                  "ui.tt_comp_atk",  "Companion Attack",           0 },
+            { 32,                  "ui.tt_comp_hit",  "Companion Hit Rate",         0 },
+            { 33,                  "ui.tt_comp_def",  "Companion Defense",          0 },
+            { 34,                  "ui.tt_comp_eva",  "Companion Evasion Rate",     0 },
+            { 35,                  "ui.tt_comp_matk", "Companion Magical Attack",   0 },
+            { 36,                  "ui.tt_comp_mhit", "Companion Magical Hit Rate", 0 },
+            { 37,                  "ui.tt_comp_mdef", "Companion Magical Defense",  0 },
+            { 38,                  "ui.tt_comp_meva", "Companion Magical Evasion Rate", 0 },
         };
         for (size_t k = 0; k < sizeof OPT_LBL / sizeof OPT_LBL[0] && n < MAX_L; k++) {
             int32_t v = st->attr[OPT_LBL[k].idx];
             if (v == 0) continue;
+            /* 0x40aed0: the rate lines only follow a non-zero chance line */
+            if (OPT_LBL[k].idx == 21 && st->attr[20] == 0) continue;
+            if (OPT_LBL[k].idx == 25 && st->attr[24] == 0) continue;
             memset(&lines[n], 0, sizeof lines[n]);
             if (OPT_LBL[k].mode == 0) {
                 snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", sf_tr(i18n, OPT_LBL[k].key, OPT_LBL[k].def));
@@ -941,6 +952,16 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
                 snprintf(lines[n].val, sizeof lines[n].val, "%+d", (int)(-v));
                 lines[n].red = v < 0;
             }
+            n++;
+        }
+
+        /* After option 38 (0x40aed0): option 16's word is 0 on a weapon -> "High damage attack";
+         * non-zero on armour or an accessory -> "Avoidance of counter attacks". */
+        if (n < MAX_L && (it->cat == SF_ITEM_WEAPON ? st->attr[16] == 0 : st->attr[16] != 0)) {
+            memset(&lines[n], 0, sizeof lines[n]);
+            snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s",
+                     it->cat == SF_ITEM_WEAPON ? sf_tr(i18n, "ui.tt_high_damage", "High damage attack")
+                                               : sf_tr(i18n, "ui.tt_no_counter", "Avoidance of counter attacks"));
             n++;
         }
 

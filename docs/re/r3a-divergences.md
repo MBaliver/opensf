@@ -64,7 +64,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   click) and nothing for the level-5 class switch.
 * Impact: audible, every level-up; low gameplay impact.
 
-## 5. The item tooltip lacks eight option lines and the special-weapon line (0x40aed0)
+## 5. The item tooltip lacks eight option lines and the special-weapon line (0x40aed0) — DONE (2026-12-10; also the two rate lines now follow options 20 / 24)
 
 * Original: after the 30 shared option lines come `Companion HP`, `Companion Attack`, `Companion Hit Rate`, `Companion Defense`,
   `Companion Evasion Rate`, `Companion Magical Attack`, `Companion Magical Hit Rate`, `Companion Magical Defense`, `Companion Magical Evasion Rate`

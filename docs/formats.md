@@ -434,6 +434,8 @@ when tail[21] >= 0 and there is a pattern name or pierce: names indexed by
 the pattern are 2WAY, 2WAY+homing, 3WAY, 3WAY+homing, 5WAY, 5WAY+homing,
 7WAY, 7WAY+homing ("homing" in Japanese), so pattern 2 is labelled "2WAY
 homing" though it fires one bolt; "Pierce" is appended with no space.
+**Item tooltip option lines (confirmed, `0x40aed0`, 2026-12-10):** after the 30 shared lines come the eight *Companion* lines (option triples 31..38: Attack, Hit Rate, Defense, Evasion Rate, Magical Attack, Magical Hit Rate, Magical Defense, Magical Evasion Rate, after *Companion HP* = 30), `%+d`, red when negative. Then option 16's word: a **weapon** whose word is **0** gets the label-only line `High damage attack`; **armour or an accessory** whose word is **non-zero** gets `Avoidance of counter attacks`. *Reflection Rate* (21) and *Absorption Rate* (25) are printed only when 20 / 24 are non-zero. (`ui.tt_comp_*`, `ui.tt_high_damage`, `ui.tt_no_counter` in the language file.)
+
 One record (misc-looking weapon 80000098, subtype -1) holds values that do
 not fit this layout; nothing reads it as a bowgun's.
 
