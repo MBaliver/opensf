@@ -68,10 +68,12 @@ typedef struct {
 
     int32_t stagger_chance[SF_ENEMY_NATTACKS]; /* w53..w55: percent, -1 = use the stagger table */
     int32_t stagger_time[SF_ENEMY_NATTACKS];   /* w56..w58: ticks, -1 = use the stagger table */
-    int32_t knockback[SF_ENEMY_NATTACKS];      /* w59..w61: non-zero = the hit pushes its victim */
+    int32_t hold[SF_ENEMY_NATTACKS];           /* w59..w61: non-zero = the blow does not push its
+                                                * victim and its stagger may pass 15 ticks (the
+                                                * attack's word 0x28; 0 in every shipped enemy) */
     int32_t stagger_resist;      /* w62: subtracted from the chance to stagger it (999 = immune) */
     int32_t stagger_time_resist; /* w63: subtracted from the stagger time */
-    int32_t always_knockback;    /* w64 */
+    int32_t push_immune;         /* w64: 1 = a stagger never pushes it */
 
     int32_t attack_anim[SF_ENEMY_NATTACKS];  /* w65..w67: Animation.Caf chart = 4 + value */
     int32_t spell_anim[SF_ENEMY_NATTACKS];   /* w68..w70: Animation.Caf chart = 7 + value */
@@ -123,7 +125,9 @@ typedef struct {
     int32_t elem_defense[21]; /* table 11: tenths, by defender's elemental level + 10 */
     int32_t next_level[SF_LEVEL_MAX]; /* table 13: experience needed to leave level i + 1 */
     int32_t exp_share[11];    /* table 14: percent of an enemy's exp, by tenths of its HP dealt */
-    int32_t elem_stagger[10][2];           /* table 24: +chance, +time by elemental level - 1 */
+    int32_t elem_stagger[10][2];           /* table 24: +chance, +time by the attacker's level - 1 */
+    int32_t weak_stagger[10][2];           /* table 26: +chance, +time by the player's level + 10
+                                            * in the attack's element, when below 0 */
     int32_t stagger[SF_STAGGER_ROWS][2];   /* table 25: chance, time by damage * 50 / max HP */
 } sf_combat_tables;
 
@@ -131,7 +135,7 @@ typedef struct {
  * experience proportional to the damage dealt, no level-ups, no stagger. */
 void sf_combat_tables_neutral(sf_combat_tables *t);
 /* Fills the tables from a parsed Table.Tbd; tables it lacks keep their
- * neutral values. Returns the number of tables found (6 when complete). */
+ * neutral values. Returns the number of tables found (7 when complete). */
 int sf_combat_tables_from_tbd(sf_combat_tables *t, const sf_tbd *tbd);
 
 /* ---- hit and damage ---------------------------------------------------- */
@@ -165,21 +169,54 @@ static inline int sf_combat_opposing(int element) { return element ^ 1; }
 
 /* What a hit does besides damage. */
 typedef struct {
-    int staggered; /* the victim plays its flinch animation */
-    int time;      /* for this many ticks */
-    int knockback; /* and is pushed away from the attacker */
+    int staggered;  /* the victim plays its flinch animation */
+    int time;       /* for this many ticks (push_delay included) */
+    int push;       /* and is pushed away from the attacker, (time - t) * 120 / time a tick */
+    int push_delay; /* ticks before the push starts */
 } sf_stagger;
 
+/* What an attack carries into the stagger roll: its words 0x28..0x2c and
+ * 0x4c. A spell's (attack kind 3) chance, time and hold come from tables
+ * 70..78 instead, see sf_combat_spell_stagger. */
+typedef struct {
+    int chance;       /* word 0x29: percent, -1 = table 25 by the damage */
+    int chance_bonus; /* 0x2a: the attacker's (the player's weapon option 14) */
+    int time;         /* 0x2b: ticks, -1 = table 25 */
+    int time_bonus;   /* 0x2c: (weapon option 15) */
+    int hold;         /* 0x28: non-zero = no push, and the time is not cut to 15 */
+    int push_delay;   /* 0x4c: added to the time; the push waits as long */
+} sf_stagger_attack;
+
+/* The attack of a plain blow: everything from table 25, no bonus, a push. */
+void sf_stagger_attack_plain(sf_stagger_attack *a);
+
+/* What the victim takes away (the player's worn items, 0x450d90 mode 0;
+ * an enemy's record words 62..64). */
+typedef struct {
+    int chance;      /* subtracted from the chance */
+    int time;        /* subtracted from the time */
+    int push_immune; /* non-zero: never pushed */
+} sf_stagger_resist;
+
+/* Fills a spell's stagger: table 19's value for the spell (its element,
+ * which the engine also stores in word 0x28), and from table 70 + slot, row
+ * `spell`, the three columns of `level` (chance, time, hold). The hold
+ * holds only when both are non-zero. Returns the element (0 without the
+ * tables, which leave `a` plain). */
+int sf_combat_spell_stagger(const sf_tbd *tbd, int spell, int level, int slot,
+                            sf_stagger_attack *a);
+/* The slot of those tables for a spell of element `elem` on the player,
+ * whose level in that element is `level`: elem when above 0, its opposite
+ * when below, 8 at 0. On an enemy the slot is the enemy's own element. */
+int sf_combat_spell_slot_player(int elem, int level);
+
 /* Stagger roll for a hit of `damage` on an enemy (one random number).
- *   chance, time        the attack's own values, -1 = take them from table 25
- *   chance_bonus, time_bonus   the attacker's equipment bonuses
- *   elem_level          as in sf_combat_player_hits_enemy (1..10 adds table 24)
- *   knockback           the attack pushes (weapon property) */
+ *   a           the attack, NULL = a plain blow
+ *   elem_level  as in sf_combat_player_hits_enemy (1..10 adds table 24)
+ * The enemy's own words 62..64 resist. */
 sf_stagger sf_combat_stagger_enemy(const sf_combat_tables *t, sf_rng *r,
                                    const sf_enemy_stats *e, int damage,
-                                   int chance, int chance_bonus,
-                                   int time, int time_bonus,
-                                   int elem_level, int knockback);
+                                   const sf_stagger_attack *a, int elem_level);
 
 /* How the player takes a stagger, by what they are doing. */
 enum {
@@ -188,11 +225,17 @@ enum {
     SF_FLINCH_ARMOR  = 2, /* the Warrior's chain: blows do not, spells do */
 };
 
-/* Stagger roll for a hit of `damage` on the player, whose max HP is hp_max.
- * `magic` marks a spell's hit. The push is the default; its length runs
- * out over the stagger. */
+/* Stagger roll for a hit of `damage` on the player, whose max HP is hp_max
+ * (one random number).
+ *   a           the attack, NULL = a plain blow
+ *   elem_level  the player's level in the attack's element: -10..-1 adds
+ *               table 26 (row level + 10) to the chance and the time
+ *   res         what the worn items take away, NULL = nothing
+ *   mode        SF_FLINCH_*
+ *   magic       a spell's hit (the Warrior's chain does not stop those) */
 sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp_max,
-                                    int damage, int mode, int magic);
+                                    int damage, const sf_stagger_attack *a, int elem_level,
+                                    const sf_stagger_resist *res, int mode, int magic);
 
 /* ---- life, death and rewards ------------------------------------------- */
 

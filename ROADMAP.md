@@ -17,7 +17,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | IA dos inimigos (`Control.aid`) | ✔ |
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
 | Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
-| Combate | ◐ faltam resistências e alguns detalhes (fase 3) |
+| Combate | ◐ faltam detalhes de magias e virotes (fase 3) |
 | Companheiro | ◐ a IA é nossa, não a do original |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; falta o portal do Transport (não estudado) |
@@ -27,7 +27,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
 ## Próximos passos, em ordem
 
-1. O resto da fase 3 (a começar pelas resistências do stagger, `0x450d90`)
+1. O resto da fase 3 (companheiro, restos de magias, virotes e portal no save)
 2. Fase 4
 3. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
@@ -92,11 +92,13 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   tremor de tela, o ritmo de quadros `+0x70`, a altura do desenho, o MP das
   magias sobre o jogador no clique (hoje no golpe) e o efeito 21020 do
   `Heal`
-- ☐ Stagger: resistências do personagem (`0x450d90`: chance, tempo e
-  imunidade ao empurrão) e o bônus por elemento da tabela 26
-- ☐ Inimigos: empurrão do stagger tick a tick como o original (`(tempo − t) ×
-  120 / tempo`); hoje é um empurrão único de 45 unidades
-- ☐ Bloquear `Energy Shield` e `Moon` no Modo de Força
+- ✔ Stagger: resistências do personagem (`0x450d90`: chance, tempo e
+  imunidade ao empurrão), bônus por elemento da tabela 26, tabelas 70–78 das
+  magias e atraso/bloqueio do empurrão no jogador
+- ✔ Inimigos: empurrão do stagger tick a tick como o original (`(tempo − t) ×
+  120 / tempo`, `0x45bb20`)
+- ✔ Bloquear `Energy Shield` e `Moon` (junto com `Berserker`) no Modo de Força
+  (e o Modo de Força desliga `Berserker`)
 - ☐ Companheiro: IA fiel ao `RKC_RPG_AICONTROL` / `0x45f670`
 - ✔ Áudio (`RKC_DSOUND.dll`): o original não atenua pela distância nem usa
   pan (todo efeito toca centrado no volume de efeitos); um som do mundo só

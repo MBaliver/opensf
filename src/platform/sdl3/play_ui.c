@@ -2694,6 +2694,10 @@ int game_power_ready(const sf_game *g) {
 
 int game_power_on(sf_game *g) {
     if (!game_power_ready(g)) return 0;
+    if (g->buff_berserk) { /* activating Power Mode ends Berserker (0x441c00 / 0x4451xx) */
+        g->buff_berserk = 0;
+        game_player_stats(g, NULL);
+    }
     g->power_charge = 0;
     g->power_ticks = SF_POWER_TICKS;
     g->power_flash = 5;

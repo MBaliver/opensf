@@ -122,7 +122,11 @@ enum {
     SF_OPT_MP_MAX = 11,
     SF_OPT_STRENGTH = 12,
     SF_OPT_SPELL_LEVEL = 13,
+    SF_OPT_STAGGER_CHANCE = 14, /* weapon: added to its blows' stagger chance; else taken off */
+    SF_OPT_STAGGER_TIME = 15,   /* the same for the stagger time */
     SF_OPT_FIXED = 16,          /* not rolled: always the item type's own value */
+    SF_OPT_STAGGER_HOLD = 16,   /* weapon: its blows push nothing and last past 15 ticks;
+                                 * armour or accessory: the wearer is never pushed */
     SF_OPT_HP_REGEN = 17,       /* percent of max HP, see docs */
     SF_OPT_MP_REGEN = 18,
     SF_OPT_MP_COST = 19,        /* taken off every spell's MP cost (never below 1) */
@@ -294,6 +298,12 @@ int sf_pstat_bowgun_pct(const int32_t stats[SF_PSTAT_NSTATS]);
 int32_t sf_pstat_mp_cost(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t base_cost);
 /* Summed melee reflection chance (%) and reflected damage (%) from worn gear. */
 void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *pct);
+/* The stagger values of the worn items (the engine's 0x450d90), k = 0 the
+ * chance, 1 the time, 2 the push flag (0/1). weapon = 1: the weapon's own,
+ * which the player's blows carry; 0: the sum over head, body, feet, shield
+ * (not under a two-handed weapon) and the four accessories, which a stagger
+ * on the player loses (for k = 2: 1 if any of them has it). */
+int32_t sf_pstat_stagger(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int weapon, int k);
 /* Summed HP and MP regen rates (basis points per 3 ticks) from worn gear. */
 void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct);
 /* One 3-tick fractional regen/drain step with hundredths accumulator *acc. */

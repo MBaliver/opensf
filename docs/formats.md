@@ -899,8 +899,8 @@ scenarios). `Table.Tbd` only supplies curves (tables 7, 11, 13, 14, 24, 25).
 | 33–35, 36–38, 39–41, 42–44 | per spell slot: spell id (-1 none), power, level, hit bonus |
 | 45, 46–48, 49 | missile effect id (-1 none), its parameters (unknown), the melee slot that fires it |
 | 50, 51, 52 | gold: chance %, minimum, maximum |
-| 53–55, 56–58, 59–61 | per melee slot: stagger chance, stagger time (-1 = table 25), knockback flag |
-| 62, 63, 64 | own stagger chance / time resistance (999 = immune), always-knockback |
+| 53–55, 56–58, 59–61 | per melee slot: stagger chance, stagger time (-1 = table 25), hold flag (non-zero = no push and stagger time may pass 15 ticks) |
+| 62, 63, 64 | own stagger chance / time resistance (999 = immune), push-immune flag (1 = never pushed) |
 | 65–67, 68–70 | attack / spell animation chart (4 + n, 7 + n) |
 | 71–73, 74–76, 77 | animation speed index for attacks, spells (guess), walking (guess) into 0.3, 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3, 4 frames per tick |
 | 78 | move speed, permille of the AI's walking speed |
@@ -945,8 +945,9 @@ opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
 Traps carry element -1 and the companion has none of its own in OpenSF.
 
 OpenSF applies the hit, damage, experience, gold and drop rules (with the
-elemental levels above), follows `Control.aid` (below) without spells,
-and staggers enemies but not the player.
+elemental levels above), follows `Control.aid` (below) with spells, and
+staggers both enemies and the player with full resistances, element curves
+(tables 24, 26), spell stagger tables (70–78), and tick-by-tick knockback.
 
 **New characters (guess):** `sf_ssv_new` builds a save from nothing with
 flags clear, profession levels 1, empty stores of value 0, 5 mines, WALK
@@ -1127,8 +1128,8 @@ cast level (own level + bonus):
 | 16 | MP cost (read by the click that starts a cast, 0x441c00) | players |
 | 35 | speed of what it launches, units a tick | both casters (spell object int 8) |
 | 21 | 1 = its missiles pierce | both casters (int 0xe9; option struct +0x1f0) |
-| 19 | one value per spell (0..7) | unknown |
-| 70–78 | three values per level each | unknown |
+| 19 | spell element (`0..7`), also copied into attack word `0x28` | both casters (0x417410 / 0x443cb0 / 0x459690) |
+| 70–78 | per-level spell stagger `(chance, time, hold)` at columns `level * 3 - 3..level * 3 - 1` (slot = enemy element `0..5` on enemies, or `elem` / `elem ^ 1` / `8` by player affinity on players) | both casters (0x4174b0, 0x443cb0, 0x459690) |
 
 The name and help text of spell *n* are the lines of table 600 + *n*:
 0 Transport, 1 Fire Ball, 2 Ice Bolt, 3 Plasma, 4 Hell Fire, 5 Ice Blast,
@@ -2004,8 +2005,11 @@ carries the request to the player's tick).
     and at the blow frame looses missile 9000 at each of them (speed/args
     400, 350, 20, damage kind 20006), then wears the bowgun by 1; frame
     tick 6 plays sound 3;
-  - Berserker cannot be cast (a second code path also refuses Moon and
-    Energy Shield; which input path that is was not followed);
+  - Berserker cannot be cast (and Shift+right-click in 0x441c00 also refuses
+    Moon and Energy Shield); activating the mode clears any active Berserker
+    (`+0x15dc = 0`) while leaving Moon and Energy Shield on (confirmed). OpenSF
+    refuses Moon, Berserker and Energy Shield in Power Mode and clears
+    `buff_berserk` on activation;
   - clip 0x4c every 15 ticks; the Powerup animation (anim table entry 500,
     sheet 503: one chart, 30 frames, opacity 1000 -> 250 -> 950) is drawn on
     the player, chart 8, one frame a tick. That the id held in the player
@@ -2585,20 +2589,36 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
 - A hit that takes HP rolls a stagger like an enemy's: row
   `min(damage * 50 / max HP, 49)` of Table.Tbd table 25, column 0 the
   chance (`rand() % 100 < chance`), column 1 the time in ticks. The attack
-  may give its own chance/time and bonuses, table 26 adds by element, and
-  the player's resists (0x450d90) take away — OpenSF has none of those yet
-  (guess: they are 0 for ordinary enemy blows).
+  may give its own chance/time and bonuses (spells read tables `70 + slot`
+  via 0x4174b0, where `hold` holds only when both table 19 element and
+  column 2 are non-zero), table 26 adds `(chance, time)` when the player's
+  elemental level in the attack's element is `-10..-1`, and the player's
+  worn gear resists (`0x450d90` mode 0: sum of `opt[14]`/`opt[15]`, and any
+  `opt[16] != 0` prevents pushing) take away.
 - While casting (states 0x16..0x24) the chance is 9999: a hit always
   interrupts. During the Warrior's chain states 0xb..0xe it is 0 unless the
   attack is a spell.
-- Time is at least 1; a spell's stagger is cut to 15.
+- Time is at least 1; non-holding staggers are capped to 15 ticks, plus
+  any `push_delay` (attack word `0x4c`).
 - State 4 plays chart 3 stretched over the time, shakes the body 10 units
-  either way by tick parity, and each tick pushes it `(time - t) * 120 /
-  time` units away from the attacker (walls stop it), unless the player
-  resists pushing (+0x1578) or the attack says not to (+0x161c). At tick
-  time - 1 it returns to idle. Frozen (+0x15f0 == 2) holds frame 0 instead.
-- OpenSF: all of the above except the resists, element bonus and
-  freeze; a missile's push comes from a point behind it along its flight.
+  either way by tick parity, turns toward the attacker when pushed, and
+  each tick pushes it `(time - t) * 120 / time` units away from the
+  attacker (walls stop it), unless the player resists pushing (`+0x1578`)
+  or `push_delay` (`+0x161c`) is still counting down. At tick `time - 1`
+  it returns to idle. Petrified (`+0x15f0 == 2`) holds frame 0 instead and
+  does not push.
+- Enemy staggers (`0x459690`, state 10 = `0x45bb20`) work the same way:
+  table 24 adds by the attacker's level (`1..10`) in `enemy.element ^ 1`,
+  Warrior chain steps 0 and 1 (`0x4364e0`, `0x436c20`) set `hold = 1`,
+  step 2 (`0x4372b0`) uses strong 100–120 % damage, and Warrior subtype 1
+  (`0x437910`, chart 21) adds `+100` chance and `opt[15] + 10` time
+  without holding. In `ST_HIT` each tick pushes `(hit_time - hit_t) * 120
+  / hit_time` units when `hit_push` is set and `hit_t >= hit_delay`,
+  clamped at walls.
+- OpenSF: all of the above (resistances, element curves 24/26, spell
+  tables 70–78, Warrior blow flags, per-tick knockback for both player
+  and enemies, freeze/petrify non-push); a missile's push comes from a
+  point behind it along its flight.
 - The fall (state 5, 0x435b60): on its first tick the voice 0xe - sex,
   half the gold, effect 21010 (OPTION 11000023) on the body; then anim 4
   on the ninth chart (every facing shares it), a frame a tick, holding the

@@ -54,10 +54,10 @@ void sf_enemy_decode(sf_enemy_stats *out, const uint8_t *tail) {
 
     words(out->stagger_chance, tail, 53, SF_ENEMY_NATTACKS);
     words(out->stagger_time, tail, 56, SF_ENEMY_NATTACKS);
-    words(out->knockback, tail, 59, SF_ENEMY_NATTACKS);
+    words(out->hold, tail, 59, SF_ENEMY_NATTACKS);
     out->stagger_resist = word(tail, 62);
     out->stagger_time_resist = word(tail, 63);
-    out->always_knockback = word(tail, 64);
+    out->push_immune = word(tail, 64);
 
     words(out->attack_anim, tail, 65, SF_ENEMY_NATTACKS);
     words(out->spell_anim, tail, 68, SF_ENEMY_NATTACKS);
@@ -196,6 +196,7 @@ int sf_combat_tables_from_tbd(sf_combat_tables *t, const sf_tbd *tbd) {
     found += load_column(t->exp_share, 1, 11, tbd, 14, 1);
     found += load_column(&t->elem_stagger[0][0], 2, 10, tbd, 24, 2);
     found += load_column(&t->stagger[0][0], 2, SF_STAGGER_ROWS, tbd, 25, 2);
+    found += load_column(&t->weak_stagger[0][0], 2, 10, tbd, 26, 2);
     return found;
 }
 
@@ -231,57 +232,106 @@ int sf_combat_enemy_hits_player(const sf_combat_tables *t, sf_rng *r, int attack
     return dmg < 1 ? 1 : dmg;
 }
 
+void sf_stagger_attack_plain(sf_stagger_attack *a) {
+    a->chance = -1;
+    a->chance_bonus = 0;
+    a->time = -1;
+    a->time_bonus = 0;
+    a->hold = 0;
+    a->push_delay = 0;
+}
+
+int sf_combat_spell_stagger(const sf_tbd *tbd, int spell, int level, int slot,
+                            sf_stagger_attack *a) {
+    sf_stagger_attack_plain(a);
+    if (!tbd || spell < 0 || level < 1 || slot < 0 || slot > 8) return 0;
+    const sf_tbd_table *el = sf_tbd_find(tbd, 19);
+    const sf_tbd_table *tb = sf_tbd_find(tbd, 70 + slot);
+    int elem = el ? sf_tbd_get_int(el, spell, 0, 0) : 0;
+    if (!tb) return elem;
+    int col = level * 3 - 3;
+    a->chance = sf_tbd_get_int(tb, spell, col, 0);
+    a->time = sf_tbd_get_int(tb, spell, col + 1, 0);
+    a->hold = elem != 0 && sf_tbd_get_int(tb, spell, col + 2, 0) != 0;
+    return elem;
+}
+
+int sf_combat_spell_slot_player(int elem, int level) {
+    if (elem < 0 || elem > 7) return 8;
+    return level > 0 ? elem : level < 0 ? elem ^ 1 : 8;
+}
+
+static int stagger_row(int damage, int hp_max) {
+    int row = hp_max > 0 ? damage * 50 / hp_max : SF_STAGGER_ROWS - 1;
+    return clampi(row, 0, SF_STAGGER_ROWS - 1);
+}
+
+/* The common tail of both rolls: the time, the cap and the push. */
+static sf_stagger stagger_done(int time, const sf_stagger_attack *a, int push_immune) {
+    sf_stagger out;
+    if (time < 1) time = 1;
+    if (!a->hold && time > 15) time = 15; /* a pushing hit's stagger is short */
+    out.staggered = 1;
+    out.time = time + (a->push_delay > 0 ? a->push_delay : 0);
+    out.push = !a->hold && !push_immune;
+    out.push_delay = a->push_delay > 0 ? a->push_delay : 0;
+    return out;
+}
+
 sf_stagger sf_combat_stagger_enemy(const sf_combat_tables *t, sf_rng *r,
                                    const sf_enemy_stats *e, int damage,
-                                   int chance, int chance_bonus,
-                                   int time, int time_bonus,
-                                   int elem_level, int knockback) {
-    sf_stagger out = { 0, 0, 0 };
+                                   const sf_stagger_attack *a, int elem_level) {
+    sf_stagger none = { 0, 0, 0, 0 };
+    sf_stagger_attack plain;
+    if (!a) {
+        sf_stagger_attack_plain(&plain);
+        a = &plain;
+    }
     int elem_chance = 0, elem_time = 0;
     if (elem_level >= 1 && elem_level <= 10) {
         elem_chance = t->elem_stagger[elem_level - 1][0];
         elem_time = t->elem_stagger[elem_level - 1][1];
     }
+    int row = stagger_row(damage, e->hp_max);
 
-    int row = e->hp_max > 0 ? damage * 50 / e->hp_max : SF_STAGGER_ROWS - 1;
-    row = clampi(row, 0, SF_STAGGER_ROWS - 1);
-
-    if (chance == -1) chance = t->stagger[row][0];
-    chance += chance_bonus - e->stagger_resist + elem_chance;
+    int chance = a->chance == -1 ? t->stagger[row][0] : a->chance;
+    chance += a->chance_bonus - e->stagger_resist + elem_chance;
     if (chance < 0) chance = 0;
-    if (sf_rng_next(r) % 100 >= chance) return out;
+    if (sf_rng_next(r) % 100 >= chance) return none;
 
-    if (time == -1) time = t->stagger[row][1];
-    time += time_bonus - e->stagger_time_resist + elem_time;
-    if (time < 1) time = 1;
-    /* Without a push the flinch is short; a push lets it run its full time. */
-    if (!knockback && time > 15) time = 15;
-
-    out.staggered = 1;
-    out.time = time;
-    out.knockback = knockback || e->always_knockback == 1;
-    return out;
+    int time = a->time == -1 ? t->stagger[row][1] : a->time;
+    time += a->time_bonus - e->stagger_time_resist + elem_time;
+    return stagger_done(time, a, e->push_immune == 1);
 }
 
 sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp_max,
-                                    int damage, int mode, int magic) {
-    sf_stagger out = { 0, 0, 0 };
-    int row = hp_max > 0 ? damage * 50 / hp_max : SF_STAGGER_ROWS - 1;
-    row = clampi(row, 0, SF_STAGGER_ROWS - 1);
+                                    int damage, const sf_stagger_attack *a, int elem_level,
+                                    const sf_stagger_resist *res, int mode, int magic) {
+    sf_stagger none = { 0, 0, 0, 0 };
+    sf_stagger_attack plain;
+    sf_stagger_resist zero = { 0, 0, 0 };
+    if (!a) {
+        sf_stagger_attack_plain(&plain);
+        a = &plain;
+    }
+    if (!res) res = &zero;
+    int weak_chance = 0, weak_time = 0;
+    if (elem_level >= -10 && elem_level <= -1) {
+        weak_chance = t->weak_stagger[elem_level + 10][0];
+        weak_time = t->weak_stagger[elem_level + 10][1];
+    }
+    int row = stagger_row(damage, hp_max);
 
-    int chance = t->stagger[row][0];
+    int chance = a->chance == -1 ? t->stagger[row][0] : a->chance;
+    chance += a->chance_bonus + weak_chance - res->chance;
+    if (chance < 0) chance = 0;
     if (mode == SF_FLINCH_ALWAYS) chance = 9999;
     else if (mode == SF_FLINCH_ARMOR && !magic) chance = 0;
-    if (sf_rng_next(r) % 100 >= chance) return out;
+    if (sf_rng_next(r) % 100 >= chance) return none;
 
-    int time = t->stagger[row][1];
-    if (time < 1) time = 1;
-    if (magic && time > 15) time = 15;
-
-    out.staggered = 1;
-    out.time = time;
-    out.knockback = 1;
-    return out;
+    int time = a->time == -1 ? t->stagger[row][1] : a->time;
+    time += a->time_bonus + weak_time - res->time;
+    return stagger_done(time, a, res->push_immune);
 }
 
 /* ---- life, death and rewards ------------------------------------------- */
