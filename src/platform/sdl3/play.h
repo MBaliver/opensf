@@ -512,8 +512,10 @@ typedef struct {
 
 
 /* range_box: SFlare.Cfg field 8, the ON/OFF on the "Click Range" row; OpenSF
- * lets it show or hide the box around the cursor (the original always draws it). */
-typedef struct { int objects, shadow, darkness, range, prio[5], range_box; } play_opt;
+ * lets it show or hide the box around the cursor (the original always draws it).
+ * save_image: field 6, "Save Image at Game End": the load screen's picture is
+ * taken when the game is saved and left. */
+typedef struct { int objects, shadow, darkness, range, prio[5], range_box, save_image; } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
@@ -532,7 +534,8 @@ enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
 enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
 
 enum {
-    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_RANGE, MR_PRIO,
+    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
+    MR_RANGE, MR_PRIO,
     MR_SFX, MR_BGM,
     MR_MISSIONS, MR_MAP, MR_HELP, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
     MENU_W = 360, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,

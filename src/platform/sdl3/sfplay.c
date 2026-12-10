@@ -766,6 +766,7 @@ int main(int argc, char **argv) {
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
     int menu_open = 0, video_dirty = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and then quit */
+    int quit_after_shot = 0, quit_wait = 0; /* leaving once the save's picture is written */
     char own_save[1024] = "";  /* where F5 writes without --save-out */
     char saved_name[1024] = "";
     float saved_t = 0.0f;      /* the F5 notice stays this long */
@@ -792,6 +793,7 @@ int main(int argc, char **argv) {
             g_opt.darkness = sc.darkness;
             g_opt.range = sc.click_range;
             g_opt.range_box = sc.click_range_on;
+            g_opt.save_image = sc.save_image;
             if (opt_prio_ok(sc.click_priority))
                 for (int i = 0; i < 5; i++) g_opt.prio[i] = sc.click_priority[i];
             if (!crop_mode) {
@@ -1015,6 +1017,8 @@ int main(int argc, char **argv) {
                 if (row == MR_OBJECTS) g_opt.objects = !val;
                 if (row == MR_SHADOW) g_opt.shadow = !val;
                 if (row == MR_DARK) g_opt.darkness = !val;
+                if (row == MR_SAVE_IMAGE) g_opt.save_image = !val;
+                if (row == MR_RANGE_BOX) g_opt.range_box = !val;
                 if (row == MR_RANGE) g_opt.range = val;
                 if (row == MR_PRIO) opt_prio_click(&g_opt, val);
                 sf_blit_options(g_opt.shadow, g_opt.objects);
@@ -1509,7 +1513,14 @@ int main(int argc, char **argv) {
             } else {
                 fprintf(stderr, "cannot write save %s\n", out);
             }
-            if (want_save == 2 && saved_ok) goto done;
+            if (want_save == 2 && saved_ok) {
+                if (!g_opt.save_image) goto done;
+                /* Save Image at Game End: the picture with this frame, then out */
+                g_world_shot_ok = 0;
+                g_world_shot_want = 1;
+                pause_shot = 1;
+                quit_after_shot = 1;
+            }
             want_save = 0;
         }
         if (video_dirty) {
@@ -2028,6 +2039,7 @@ int main(int argc, char **argv) {
                 pause_shot = 0;
             }
         }
+        if (quit_after_shot && (!pause_shot || ++quit_wait > 2)) goto done;
         if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
             draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         if (items.has_cursor) { /* the game's own arrow, over everything */

@@ -1874,7 +1874,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -3790,14 +3790,16 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *v = (video_cfg){ full != 0, aspect, scale };
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
-        play_opt o; /* second line: the original's options */
-        if (fscanf(f, "%d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow, &o.darkness, &o.range,
-                   &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3], &o.prio[4]) == 9 &&
-            o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
+        play_opt o; /* second line: the original's options (the last two came later) */
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d", &o.objects, &o.shadow, &o.darkness,
+                       &o.range, &o.prio[0], &o.prio[1], &o.prio[2], &o.prio[3], &o.prio[4],
+                       &o.save_image, &o.range_box);
+        if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
             o.darkness = o.darkness != 0;
-            o.range_box = g_opt.range_box; /* not in this file: SFlare.Cfg's */
+            o.save_image = n >= 10 ? o.save_image != 0 : g_opt.save_image;
+            o.range_box = n >= 11 ? o.range_box != 0 : g_opt.range_box;
             g_opt = o;
         }
     }
@@ -3809,8 +3811,9 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow, g_opt.darkness,
-            g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2], g_opt.prio[3], g_opt.prio[4]);
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects, g_opt.shadow, g_opt.darkness,
+            g_opt.range, g_opt.prio[0], g_opt.prio[1], g_opt.prio[2], g_opt.prio[3], g_opt.prio[4],
+            g_opt.save_image, g_opt.range_box);
     fclose(f);
 }
 
@@ -3824,7 +3827,9 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_objects", "Semi-transparent Objects" },
         { "ui.m_shadow", "Semi-transparent Shadow" },
         { "ui.m_dark", "Display Darkness" },
-        { "ui.m_range", "Click Range" }, { "ui.m_prio", "Click Priority" },
+        { "ui.m_save_image", "Save Image at Game End" },
+        { "ui.m_range_box", "Click Range" },
+        { "ui.m_range", "Click Range Size" }, { "ui.m_prio", "Click Priority" },
         { "ui.m_sfx", "EFF.VOLUME" },
         { "ui.m_bgm", "BGM VOLUME" },
         { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
@@ -3842,15 +3847,16 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         { "4:3", "16:10", "16:9", "21:9" },
         { "1x", "2x", "3x" },
-        { on, off }, { on, off }, { on, off },
+        { on, off }, { on, off }, { on, off }, { on, off }, { on, off },
         { sf_tr(i18n, "ui.m_mini", "MINI"), sf_tr(i18n, "ui.m_small", "SMAL"),
           sf_tr(i18n, "ui.m_norm", "NORM"), sf_tr(i18n, "ui.m_large", "LARG"),
           sf_tr(i18n, "ui.m_max", "MAX.") },
     };
     for (int k = 0; k < 5; k++) opts[MR_PRIO][4 - g_opt.prio[k]] = kinds[k]; /* first to last */
-    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 5, 5 };
+    const int nopts[MR_SFX] = { 2, 4, 3, 2, 2, 2, 2, 2, 5, 5 };
     const int chosen[MR_SFX] = { v->full, v->aspect, v->scale - 1, !g_opt.objects, !g_opt.shadow,
-                                 !g_opt.darkness, g_opt.range, -1 };
+                                 !g_opt.darkness, !g_opt.save_image, !g_opt.range_box,
+                                 g_opt.range, -1 };
     int h = MR_ROWS * MENU_ROW + 16;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
     if (s) { /* see-through dark red with a thin frame */

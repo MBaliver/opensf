@@ -1367,9 +1367,14 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   ENEM ITEM OBJ. PEOP COMP. Clicking a label sends that kind to the back
   (rank 0) and moves up the ones that were behind it. Among the objects
   under the cursor's box the kind ranked first wins.
-- OpenSF's menu has these rows after its own video rows and keeps them in the
-  second line of `opensf-video.cfg`; `SFlare.Cfg` gives the starting values
-  and is never written.
+- OpenSF's menu has these rows after its own video rows (Save Image at Game
+  End and the Click Range ON/OFF included; the size row is labelled "Click
+  Range Size") and keeps them in the second line of `opensf-video.cfg`:
+  objects, shadow, darkness, range, the five ranks, save image, range box
+  (files with only the first nine still load). `SFlare.Cfg` gives the
+  starting values and is never written.
+- OpenSF applies Save Image at Game End to "Save and Exit": the save, then the
+  picture beside it with the next frame, then the game closes.
 
 ## `Save/M<id><nn>.msk` (explored-map masks; format confirmed)
 
