@@ -3398,6 +3398,17 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
                 partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au);
         }
+        /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
+         * the player would (0x4604xx: the check of its [CHECK] block). */
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &g->w->sobjs[i];
+            if (!so->active || !so->partner_use || !so->usable || so->link >= 0) continue;
+            int32_t h = out.leap_half;
+            if (pt->ai.x + h < so->x + so->rect[0] || pt->ai.x - h > so->x + so->rect[2] ||
+                pt->ai.y + h < so->y + so->rect[1] || pt->ai.y - h > so->y + so->rect[3])
+                continue;
+            if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+        }
     }
     if (out.dash_hit) {
         int hit_any = 0;

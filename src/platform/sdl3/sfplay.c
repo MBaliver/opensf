@@ -38,6 +38,8 @@
  *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
  *     --crop-break N    with a crop: stand by the Nth bodiless enemy (an "Enemy Hole"), cursor on the
  *                       scenery that stands in for it; prints what the pick and the click resolve to
+ *     --crop-break-order T  with --crop-break: TAB + click on the scenery, the companion fights T ticks
+ *     --crop-lever ID T  with a crop: TAB + click on scenery object ID (a lever), T companion ticks
  *     --crop-break-hits K  with --crop-break: then K player blows on it, and --crop-break-ticks T
  *                       script ticks after; prints its HP and which pieces of scenery show
  *     --crop-bowgun     with a crop: wield the item bank's first bowgun
@@ -215,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -346,6 +348,11 @@ int main(int argc, char **argv) {
             crop_break_hits = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-break-ticks") && i + 1 < argc) {
             crop_break_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-break-order") && i + 1 < argc) {
+            crop_break_order = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-lever") && i + 2 < argc) {
+            crop_lever = atoi(argv[++i]);
+            crop_lever_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
@@ -1422,6 +1429,39 @@ title_session:
     int map_pw0 = world.map.gnd.w * world.map.gnd.chip_w;
     int map_ph0 = world.map.gnd.h * world.map.gnd.chip_h;
     sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+    if (crop_mode && crop_lever >= 0) {
+        sobj_t *lv = NULL, *twin = NULL;
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_lever) lv = &world.sobjs[i];
+            if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_lever + 1) twin = &world.sobjs[i];
+        }
+        if (!lv || !game.partner.present) {
+            fprintf(stderr, "lever: no object %d, or no companion\n", crop_lever);
+        } else {
+            int jx, jy;
+            sf_nav_world_to_cell(&world.nav, lv->x + 600, lv->y, &jx, &jy);
+            if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+            game.px = px;
+            game.py = py;
+            px_f = (double)px;
+            py_f = (double)py;
+            game_sync_objects(&game);
+            fprintf(stderr, "lever: object %d usable %d partner_use %d shown %d, twin shown %d\n", (int)lv->mct_id,
+                    lv->usable, lv->partner_use, lv->shown, twin ? twin->shown : -1);
+            partner_place(&game, px, py);
+            partner_order_move(&game, lv->x, lv->y);
+            int pk = 0;
+            for (int t = 0; t < crop_lever_ticks; t++) {
+                partner_tick(&game, px, py, &pk, NULL);
+                game_script_tick(&game);
+                game_sync_objects(&game);
+            }
+            fprintf(stderr, "lever: after %d ticks the companion (order %d, state %d) is at %d,%d; object shown %d, twin shown %d\n",
+                    crop_lever_ticks, game.partner.ai.order, game.partner.ai.state, (int)game.partner.ai.x,
+                    (int)game.partner.ai.y, lv->shown, twin ? twin->shown : -1);
+        }
+    }
     if (crop_mode && crop_break >= 0) {
         enemy_t *hole = NULL;
         for (int i = 0, n = 0; i < MAX_ENEMIES && !hole; i++)
@@ -1459,6 +1499,20 @@ title_session:
                     "is kind %d slot %d (enemy slot of the hole: %d)\n", (int)hid, hole->name, hole->hp,
                     hole->max_hp, (int)hole->es.defense, (int)hole->x, (int)hole->y,
                     piece ? (int)piece->mct_id : -1, kind, idx, world_enemy_slot(&world, hid));
+            if (crop_break_order > 0 && game.partner.present && piece) {
+                partner_place(&game, px, py);
+                int before = hole->hp;
+                partner_order_attack(&game, kind == 1 ? idx : -1);
+                int pk = 0;
+                for (int t = 0; t < crop_break_order; t++) {
+                    partner_tick(&game, px, py, &pk, NULL);
+                    game_script_tick(&game);
+                    game_sync_objects(&game);
+                }
+                fprintf(stderr, "break: the companion (order %d, state %d) at %d,%d took the hole from %d to %d hp in %d ticks, %d kills\n",
+                        game.partner.ai.order, game.partner.ai.state, (int)game.partner.ai.x, (int)game.partner.ai.y,
+                        before, hole->hp, crop_break_order, pk);
+            }
             int hits = 0, kills0 = kills;
             long gold0 = (long)game.gold;
             for (; hits < crop_break_hits && hole->active && hole->state != ST_DEAD; hits++) {
@@ -2099,6 +2153,10 @@ title_session:
                                 partner_order_attack(&game, hover_idx);
                             } else if (hover_kind == 4 && hover_idx >= 0) {
                                 partner_order_fetch(&game, hover_idx);
+                            } else if (hover_kind == 3 && hover_idx >= 0 &&
+                                       world.sobjs[hover_idx].partner_use) {
+                                /* a lever the companion may operate (+0xe8): it leaps to it */
+                                partner_order_move(&game, world.sobjs[hover_idx].x, world.sobjs[hover_idx].y);
                             } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
                                 /* on the companion itself: walk up to it, then its status */
                                 double dx = (double)game.partner.x - px_f, dy = (double)game.partner.y - py_f;
