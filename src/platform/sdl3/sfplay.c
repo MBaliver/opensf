@@ -64,6 +64,8 @@ enum {
     SCREEN_H = 480,
     MAX_PATH = 128,
     MAX_ENEMIES = 32,
+    ICON_FILES = 14,
+    HUD_H = 68,
     MAX_NPCS = 16,
     MAX_SOBJS = 256,
     MAX_LABELS = 16,
@@ -217,6 +219,9 @@ typedef struct {
     int has_ibn;
     int has_tbd;
     sf_aid aid;                       /* enemy behaviour (Control.aid) */
+    sf_upd hud;                       /* System/Game/Pattern/Bar.njp */
+    sf_upd icons[ICON_FILES];         /* Item%04d.njp, indexed by sf_item.icon_file */
+    int has_hud, has_icons[ICON_FILES];
     char gamedir[1536];
     char_assets models[MAX_ITEM_MODELS];
     int model_state[MAX_ITEM_MODELS]; /* 0=unloaded, 1=ok, -1=err */
@@ -722,6 +727,15 @@ static void item_bank_init(sf_item_bank *b, const char *gamedir) {
         b->has_tbd = 1;
     if (sf_path_ci(path, sizeof path, pdir, "Control.aid") && sf_aid_load(&b->aid, path) != 0)
         fprintf(stderr, "cannot read %s: enemies use the fallback behaviour\n", path);
+    char gdir[1600];
+    snprintf(gdir, sizeof gdir, "%s/System/Game/Pattern", gamedir);
+    b->has_hud = sf_path_ci(path, sizeof path, gdir, "Bar.njp") && sf_upd_load(&b->hud, path) == 0;
+    for (int i = 0; i < ICON_FILES; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Item%04d.njp", i);
+        b->has_icons[i] = sf_path_ci(path, sizeof path, gdir, name) &&
+                          sf_upd_load(&b->icons[i], path) == 0;
+    }
     const sf_tbd_table *pw = b->has_tbd ? sf_tbd_find(&b->tbd, SF_ECON_WEIGHT_TABLE) : NULL;
     if (pw && pw->rows >= SF_ECON_NWEIGHT && pw->cols >= 1) {
         for (int i = 0; i < SF_ECON_NWEIGHT; i++) b->price_w[i] = sf_tbd_get_int(pw, i, 0, 0);
@@ -735,6 +749,9 @@ static void item_bank_free(sf_item_bank *b) {
     if (b->has_ibn) sf_ibn_free(&b->ibn);
     if (b->has_tbd) sf_tbd_free(&b->tbd);
     sf_aid_free(&b->aid);
+    if (b->has_hud) sf_upd_free(&b->hud);
+    for (int i = 0; i < ICON_FILES; i++)
+        if (b->has_icons[i]) sf_upd_free(&b->icons[i]);
     memset(b, 0, sizeof *b);
 }
 
@@ -2872,6 +2889,67 @@ static void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
     }
 }
 
+/* ---- bottom bar ---- */
+
+/* Quick-use slot i (0..7) inside the bar's 640x68 art: four over four. */
+static void hud_belt_slot(int i, int *x, int *y) {
+    *x = (i < 4 ? 361 : 409) + (i % 4) * 32;
+    *y = i < 4 ? 6 : 38;
+}
+
+/* Index in the bag of the item on belt slot `slot`, -1 = empty. */
+static int belt_item(const sf_inv *inv, int slot) {
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 1 && inv->bag_at[i].gy * BELT_W + inv->bag_at[i].gx == slot)
+            return i;
+    return -1;
+}
+
+static int hud_belt_at(const sf_surface *s, int mx, int my) {
+    for (int i = 0; i < BELT_W * BELT_H; i++) {
+        int x, y;
+        hud_belt_slot(i, &x, &y);
+        if (pt_in(mx, my, (s->w - 640) / 2 + x, s->h - HUD_H + y, 24, 24)) return i;
+    }
+    return -1;
+}
+
+static void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y) {
+    if (index < 0 || index >= u->npatterns) return;
+    sf_draw_pattern(s, u, index, x - u->patterns[index].rect[0], y - u->patterns[index].rect[1], -1);
+}
+
+/* The game's own bar: HP and MP tubes, level and the eight belt slots. The
+ * positions were measured on the art, not read from the engine. */
+static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
+                     int php, int pmax_hp) {
+    int ox = (s->w - 640) / 2, oy = s->h - HUD_H;
+    hud_pattern(s, &ib->hud, 7, ox, oy - 12);
+    hud_pattern(s, &ib->hud, 8, ox, oy);
+    /* A shorter surface clips the fill to what is left. */
+    sf_surface cut = *s;
+    cut.w = ox + 81 + (pmax_hp > 0 && php > 0 ? 206 * php / pmax_hp : 0);
+    if (cut.w > s->w) cut.w = s->w;
+    hud_pattern(&cut, &ib->hud, 0, ox + 81, oy + 13);
+    hud_pattern(s, &ib->hud, 3, ox + 106, oy + 40); /* no spells yet: MP stays full */
+    char lv[16];
+    snprintf(lv, sizeof lv, "%d", inv->level > 0 ? inv->level : 1);
+    draw_text(s, ox + 50, oy + 53, lv, 0xFFF0E0B0u);
+    for (int i = 0; i < BELT_W * BELT_H; i++) {
+        int n = belt_item(inv, i), x, y;
+        if (n < 0) continue;
+        const sf_item *it = inv->bag[n];
+        int f = it->icon_file;
+        if (f < 0 || f >= ICON_FILES || !ib->has_icons[f] || it->icon_pat < 0 ||
+            it->icon_pat >= ib->icons[f].npatterns)
+            continue;
+        const int32_t *r = ib->icons[f].patterns[it->icon_pat].rect;
+        hud_belt_slot(i, &x, &y);
+        hud_pattern(s, &ib->icons[f], it->icon_pat, ox + x + (24 - r[2]) / 2,
+                    oy + y + (24 - r[3]) / 2);
+    }
+}
+
 static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -3070,8 +3148,8 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
 
     /* Player HP bar + Area name positioned via sf_ui_layout. */
     sf_ui_rect hpr = sf_ui_resolve(ui, "hp_bar", s->w, s->h, 124, 12);
-    fill_rect(s, hpr.x, hpr.y, hpr.w, hpr.h, 0xFF181414u);
-    if (hpr.w > 4 && hpr.h > 4)
+    if (!ib->has_hud) fill_rect(s, hpr.x, hpr.y, hpr.w, hpr.h, 0xFF181414u);
+    if (!ib->has_hud && hpr.w > 4 && hpr.h > 4)
         fill_rect(s, hpr.x + 2, hpr.y + 2, (hpr.w - 4) * php / pmax_hp, hpr.h - 4, 0xFFD82828u);
 
     const char *aname = localized_area(w, i18n);
@@ -3142,6 +3220,7 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
         }
     }
 
+    if (ib->has_hud) draw_hud(s, ib, inv, php, pmax_hp);
     draw_inv_ui(s, inv, ui, i18n, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     draw_volume_ui(s, au, ui, i18n);
@@ -3713,6 +3792,15 @@ int main(int argc, char **argv) {
                     (handle_volume_click(&au, &cfg.ui, &i18n, mx, my) ||
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
                     continue;
+                if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
+                    sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
+                    int slot = hud_belt_at(&screen, mx, my);
+                    int n = slot >= 0 ? belt_item(&inv, slot) : -1;
+                    if (n >= 0) inv_use(&inv, &au, &php, pmax_hp, n);
+                    else if (pt_in(mx, my, 590, SCREEN_H - HUD_H + 16, 46, 22))
+                        inv.open ^= 1; /* the bar's ITEM */
+                    continue;
+                }
                 int32_t gx, gy;
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
                 if (ev.button.button == SDL_BUTTON_LEFT) {
