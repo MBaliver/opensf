@@ -1057,8 +1057,28 @@ enemy's `m_defense`, `T18 + magic hit` against its `m_evasion`.
 their animation, everything within 150–400 units (per spell); missiles fly
 1800; Heal restores `T17`% of the maximum HP; MP comes back 1 point every
 1.5 s; F1–F4 and F6–F9 pick the quick slot a right click casts. Not cast:
-Transport, Moon, Berserker, Energy Shield, Magic Shield, Counter Burst and Explosion (buffs and the like, not mapped); Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
+Transport (passive per its help text: it lets warp gates carry the player to nearby towns; OpenSF's gates work without it); Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
 the special effects (freezing, stun) are not applied.
+
+### Spells that stay on (confirmed unless noted)
+
+Each one is switched on by a cast and off by casting it again. Moon, Berserker, the two shields and Counter Burst all drop when MP reaches 0. The help texts (tables 607–620) agree with what the code does:
+
+| spell | effect |
+|---|---|
+| 7 Moon | The companion's values rise by table 200 rows 1–13 percent at the cast level. Row 0 (-30…) drains MP. |
+| 8 Berserker | Table 201 on the player (rows 1–12: attack values up, defense down). Row 0 drains MP. |
+| 9 Energy Shield | A melee blow hits MP instead of HP. The player's defense against it is multiplied by `T17[9]` % (33 % at level 1). |
+| 18 Magic Shield | Damage from OPTION objects (missiles, spells, traps) is cut by `T17[18]` % (25–36). Each one costs `T16[18]` MP. |
+| 19 Counter Burst | A melee blow sends `T17[19]` % (50–270) of its damage back to the striker (half against rank-100 bosses). Each one costs `T16[19]` MP. |
+| 20 Explosion | The companion jumps and kicks the enemies "with an extremely high damage performance". `T17[20]` is 0. |
+
+The drain is computed every third tick. Each step adds `max MP × row 0 / 100` to an accumulator, and every whole 100 in the accumulator is one MP point. The engine also adds the equipment's MP regeneration percentage to the same step.
+
+**Guesses in OpenSF:**
+- Explosion: the companion lands next to the enemy nearest the player (within 1000). It hits everything within 300 of it with twice its attack, through the player's formula.
+- Counter Burst ignores the equipment reflect percentage that the engine adds to the spell's.
+- Berserker's and Moon's drains run only while missiles tick (the normal game loop).
 
 ## The storage window (confirmed unless noted)
 

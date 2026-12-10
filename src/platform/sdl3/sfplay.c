@@ -414,6 +414,11 @@ typedef struct {
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
     int mine_cooldown;    /* ticks before another mine can be laid */
+    /* Spells that stay on (their cast level; 0 = off), all paid for with MP
+     * and all dropped when MP reaches 0. */
+    int buff_moon, buff_berserk, buff_eshield, buff_mshield, buff_counter;
+    int32_t mp_drain_acc; /* MP drained, in 1/10000 of a point */
+    int drain_tick;
     int kill_by_partner;   /* the blow being settled is the companion's */
     partner_t partner;
     const char *gamedir;      /* for effects loaded on first use */
@@ -3083,6 +3088,7 @@ static void game_player_stats(sf_game *g, int32_t out[4]) {
         sf_pstat_bag_affinity(mods.bag_affinity, &it);
     }
     g->inv->level = g->ps.stats[SF_PS_LEVEL];
+    mods.berserk_level = g->buff_berserk;
     sf_pstat_derive(g->eff, g->ps.stats, eq, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
     sf_pstat_affinity(g->aff, g->ps.stats, eq, &mods);
     { /* the engine hands the companion the bonuses of the player's worn gear */
@@ -3123,8 +3129,49 @@ static int game_hit_enemy(sf_game *g, enemy_t *e) {
 /* A blow that landed on the player wears the armor: head and feet on 20 %
  * of the hits, body and shield (unless the weapon takes both hands) on
  * 30 %, one point each. Returns dmg. */
-static int game_player_struck(sf_game *g, int dmg) {
+static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d);
+static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
+    const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
+    return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
+}
+
+/* MP spent by a shield at work; everything kept on drops at 0. */
+static void game_buff_mp(sf_game *g, int32_t cost) {
+    g->eff[SF_PS_MP] -= cost;
+    if (g->eff[SF_PS_MP] <= 0) {
+        g->eff[SF_PS_MP] = 0;
+        g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+    }
+}
+
+/* The player's physical defense against a blow: Energy Shield scales it by
+ * its T17 percentage (the engine's own rule). */
+static int32_t game_blow_def(const sf_game *g, int32_t def) {
+    return g->buff_eshield ? def * spell_tbl(g, 17, 9, g->buff_eshield) / 100 : def;
+}
+
+/* What lands on the player after the shields. melee: an enemy's blow (from
+ * e), else an OPTION object's (missile, spell, trap). */
+static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
     if (dmg <= 0) return dmg;
+    if (melee && g->buff_counter && e && e->has_es && e->state != ST_DEAD) { /* Counter Burst */
+        int back = dmg * spell_tbl(g, 17, 19, g->buff_counter) / 100;
+        if (e->es.rank == 100) back /= 2;
+        if (back > 0) {
+            double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+            game_strike_dmg(g, e, back, dx, dy, sqrt(dx * dx + dy * dy));
+        }
+        game_buff_mp(g, spell_tbl(g, 16, 19, g->buff_counter));
+    }
+    if (melee && g->buff_eshield && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
+        game_buff_mp(g, dmg);
+        return 0;
+    }
+    if (!melee && g->buff_mshield) { /* Magic Shield */
+        dmg = dmg * (100 - spell_tbl(g, 17, 18, g->buff_mshield)) / 100;
+        if (dmg < 1) dmg = 1;
+        game_buff_mp(g, spell_tbl(g, 16, 18, g->buff_mshield));
+    }
     static const struct { int slot, chance; } WEAR[] = {
         { SF_EQUIP_HEAD, 20 }, { SF_EQUIP_BODY, 30 }, { SF_EQUIP_SHIELD, 30 }, { SF_EQUIP_FEET, 20 },
     };
@@ -3145,13 +3192,14 @@ static int game_player_struck(sf_game *g, int dmg) {
 }
 
 /* An enemy strikes the player. Returns the damage, 0 on a miss. */
-static int game_enemy_hits(sf_game *g, const enemy_t *e, int slot) {
+static int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], ps[1],
-                                                             game_elem_vs(g, e, 1)));
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot],
+                                                             game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
+                              1, e);
 }
 
 /* ---- enemy behaviour ---- */
@@ -3518,7 +3566,7 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
         int32_t ps[4];
         game_player_stats(g, ps);
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0));
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0), 0, NULL);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -3528,12 +3576,14 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
         if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
         return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack,
-                                                                 g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)));
+                                                                 g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
+                                  0, NULL);
     }
     /* Projectiles are dodged with the magical evasion. */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
     return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1],
-                                                             game_elem_vs(g, e, 1)));
+                                                             game_elem_vs(g, e, 1)),
+                              0, NULL);
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -3573,6 +3623,23 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
 static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     int hurt = 0;
     if (g->mine_cooldown > 0) g->mine_cooldown--;
+    if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
+                                  g->buff_counter))
+        game_buff_mp(g, 0); /* nothing stays on without MP */
+    /* Moon and Berserker drain row 0 of tables 200 / 201 (negative) per
+     * cent per cent of the maximum MP every third tick, as the engine does. */
+    if ((g->buff_moon || g->buff_berserk) && ++g->drain_tick % 3 == 0) {
+        int32_t pct = (g->buff_moon ? spell_tbl(g, 200, 0, g->buff_moon) : 0) +
+                      (g->buff_berserk ? spell_tbl(g, 201, 0, g->buff_berserk) : 0);
+        g->mp_drain_acc += -pct * g->eff[SF_PS_MP_MAX];
+        if (g->mp_drain_acc >= 10000) {
+            int32_t mp = g->mp_drain_acc / 10000;
+            g->mp_drain_acc %= 10000;
+            int moon = g->buff_moon;
+            game_buff_mp(g, mp);
+            if (moon && !g->buff_moon && g->partner.active) partner_stats(g);
+        }
+    }
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
@@ -3775,6 +3842,14 @@ static void partner_stats(sf_game *g) {
         *v[i] += pt->gear[i];
         if (*v[i] < 1) *v[i] = 1;
     }
+    if (g->buff_moon) { /* Moon: table 200 rows 1.. raise the companion by percent */
+        const sf_tbd_table *t = sf_tbd_find(&g->items->tbd, 200);
+        int32_t *w[13] = { &pt->st.attack_speed, &pt->st.walk_speed, &pt->st.raw[2], &pt->st.hp_max,
+                           &pt->st.raw[4], &pt->st.attack, &pt->st.defense, &pt->st.hit, &pt->st.evasion,
+                           &pt->st.m_attack, &pt->st.m_hit, &pt->st.m_defense, &pt->st.m_evasion };
+        for (int r = 0; t && r < 13; r++)
+            *w[r] += *w[r] * sf_tbd_get_int(t, r + 1, g->buff_moon - 1, 0) / 100;
+    }
 }
 
 /* (Re)builds the companion from the sheet: kind, level, art. */
@@ -3962,6 +4037,42 @@ static int game_spell_cost(const sf_game *g, int spell, int *level) {
     return sp.mp > 0 ? sp.mp : 1;
 }
 
+/* Explosion: the companion leaps on the enemy nearest the player (within
+ * 1000) and kicks everything within 300 of it. Damage (guess): its attack
+ * doubled plus the spell's power, through the player's formula. */
+static int game_explosion(sf_game *g, int32_t power) {
+    partner_t *pt = &g->partner;
+    if (!pt->active) return 0;
+    enemy_t *best = NULL;
+    double bd = 1000.0 * 1000.0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = e; }
+    }
+    if (!best) return 0;
+    int32_t tx = best->x, ty = best->y;
+    pt->x = tx - 100;
+    pt->y = ty;
+    pt->dir = sf_world_dir8(100, 0);
+    pt->anim = PT_ANIM_ATK;
+    pt->anim_t = 0.0f;
+    pt->hit_done = 1;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        double dx = (double)e->x - tx, dy = (double)e->y - ty;
+        if (dx * dx + dy * dy > 300.0 * 300.0) continue;
+        int dmg = !e->has_es ? pt->st.attack * 2
+                : sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack * 2 + power, 0, e->es.defense, 0);
+        g->kill_by_partner = 1;
+        game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+        g->kill_by_partner = 0;
+    }
+    return 1;
+}
+
 /* The player's cast lands: MP spent, the spell spawned (or the heal
  * applied to *hp, up to max_hp), the spell's own experience counted.
  * Returns 1 if it went off. */
@@ -3973,7 +4084,17 @@ static int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int d
     sf_spell_params sp;
     sf_spell_params_get(tbd, spell, lv, &sp);
     const sf_spell_look *look = sf_spell_look_of(spell);
-    if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
+    int *toggle = spell == SF_SPELL_MOON ? &g->buff_moon : spell == SF_SPELL_BERSERKER ? &g->buff_berserk
+                : spell == SF_SPELL_ENERGY_SHIELD ? &g->buff_eshield
+                : spell == SF_SPELL_MAGIC_SHIELD ? &g->buff_mshield
+                : spell == SF_SPELL_COUNTER_BURST ? &g->buff_counter : NULL;
+    if (toggle) { /* casting again switches it off */
+        *toggle = *toggle ? 0 : lv;
+        game_player_stats(g, NULL);
+        if (spell == SF_SPELL_MOON && g->partner.active) partner_stats(g);
+    } else if (spell == SF_SPELL_EXPLOSION) {
+        if (!game_explosion(g, sp.power)) return 0;
+    } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
         int nbag = game_econ_items(g, kinds, eq, bag);
@@ -5265,6 +5386,7 @@ int main(int argc, char **argv) {
             game.py = e->y;
             int hp0 = e->hp, casts = 0, k = 0, hp = 50;
             while (e->state != ST_DEAD && casts < 40 &&
+                   !(casts > 0 && sf_spell_look_of(spell)->shape == SF_SPELL_SELF) && /* toggles: once */
                    game_player_cast(&game, spell, e->x, e->y, 2, &hp, 100)) {
                 casts++;
                 for (int t = 0; t < 60; t++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
@@ -5302,9 +5424,11 @@ int main(int argc, char **argv) {
         game_enemy_killed(&game, e);
         game_enemy_state(&game, e, 1);
         fprintf(stderr, "fight %s hp=%d element %d (levels %d attacking, %d resisting): %d swings, took %d; "
-                "level %d exp %d gold-on-hand %d\n",
+                "level %d exp %d gold-on-hand %d; mp %d, buffs moon %d berserk %d eshield %d mshield %d counter %d\n",
                 e->name, e->max_hp, e->has_es ? (int)e->es.element : -1, game_elem_vs(&game, e, 0),
-                game_elem_vs(&game, e, 1), swings, taken, (int)game.level, (int)game.exp, (int)game.gold);
+                game_elem_vs(&game, e, 1), swings, taken, (int)game.level, (int)game.exp, (int)game.gold,
+                (int)game.eff[SF_PS_MP], game.buff_moon, game.buff_berserk, game.buff_eshield, game.buff_mshield,
+                game.buff_counter);
         n++;
     }
     if (crop_mode && crop_fight > 0) {
