@@ -2852,3 +2852,51 @@ players' homing balls and orbs seek the enemy nearest the click (within
 - OpenSF: all of that, the enemies' push aside (still one 45-unit shove
   at the hit). A shot whose landing art is its hit effect's (Fire Ball's
   10000011 = 20000) plays it once on a body.
+
+## Title Screen and Save Slot List — confirmed
+
+Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e60 (title loop), 0x421920–0x421bf0 (select init/dispatch/free), 0x421e10 (save slot card), 0x4228b0 (delete confirmation), 0x422e30 (load-data loop), 0x4239b0 (save scan), 0x423b60 (save delete); `System/Title/Pattern/Title.njp`, `Smoke00..09.{Caf,Njp,Sdw}`, `System/Title/Music/BGM00.Voc`, `System/Select/Pattern/Select.njp`.
+
+### Title Screen (`0x420c40`, `0x420e60`)
+
+- **Assets**: `System/Title/Pattern/Title.njp` (6 patterns, 4 palettes) and `Smoke00..09.{Njp,Caf}` (each `.Caf` has anim 0, chart 8 with 46 additive frames `SF_CELL_ADD`, `trans = 1000`; `Smoke00..09.Sdw` are empty). Music: `System/Title/Music/BGM00.Voc` (distinct from `System/Game/Music/BGM00.Voc`).
+- **Fade & audio timing (30 ticks/s)**:
+  - Fade-in over 20 ticks (`bright = (20 - c) * 50`, 0..1000).
+  - Once faded in: plays `Voice00.Voc` clip `0x3e` immediately, then starts `BGM00.Voc` looping 60 ticks later (`+0x44 == 0x3c`).
+  - Transition fade-out: 20 ticks (`1000..1020` → Select New Game, `2000..2020` → Select Load Game, `3000..3020` → Exit); UI alpha fades linearly over 20 ticks, background brightness fades from tick 5 to 20.
+- **Layers (640×480)**:
+  - Layer 3: `Title.njp` pattern 0 (640×480 logo/pipes background) and pattern 4 (copyright at `(142, 436)`, `376×24`).
+  - Layer 2: 10 smoke emitters (`Smoke00..09`) drawn at `(x, y)` with chart 8 frame `tick - start[i]`:
+    `(222, 282)`, `(535, 208)`, `(122, 472)`, `(562, 60)`, `(62, 54)`, `(547, 350)`, `(53, 377)`, `(566, 294)`, `(113, 473)`, `(420, 463)`.
+    Each starts at `rand() % 90` and after finishing frame 45 reschedules to `tick + 46 + 30 + (rand() % 100)`.
+  - Layer 1:
+    - **NEW GAME**: `Title.njp` pattern 1 (`214, 365`, `205×23`), hitbox `215..418 × 366..387`; hidden/skipped when all 6 slots `Save/0000.Ssv`..`0005.Ssv` exist.
+    - **LOAD GAME**: `Title.njp` pattern 2 (`215, 390`, `204×22`), hitbox `216..418 × 391..411`; hidden/skipped when no `Save/*.Ssv` exists.
+    - **EXIT**: `Title.njp` pattern 3 (`274, 415`, `92×22`), hitbox `271..369 × 412..440`.
+    - Active/hovered button is drawn at brightness 1000, inactive at 500.
+    - `Font01.njp` text at `y = 460` in grey `(128, 128, 128)`: `"User:"` at `x = 8`, username at `x = 40`, `"Version %d.%03d.%03d"` (`2.001.000`) at `x = 530`.
+  - Hover/selection sound: `0x3a`; confirm sound: `0x38`.
+
+### Save Slot List (`0x421e10`, `0x4228b0`, `0x422e30`, `0x4239b0`, `0x423b60`)
+
+- **Scanning (`0x4239b0`)**: scans `Save/0000.Ssv`..`0005.Ssv` in order, reading the `0x160`-byte header (`name[24]` + `stats[82]`) and optional matching `Save/0000.Bmp`..`0005.Bmp` (391×114 24-bit DIB). Existing saves are packed into list indices `0..count-1`; remaining slots up to 5 show `"No Data"`.
+- **Layout (`Select.njp`)**:
+  - Background: pattern 41 (`640×480`). Banner: pattern 37 (`"LOAD DATA"`, `(48, 16)`).
+  - Preview thumbnail: drawn at `(224, 60)` (`0xe0, 0x3c`) behind frame pattern 39 (`(208, 52)`, `415×130`).
+  - 6 slot cards in a 2×3 grid (`col = i & 1`, `row = i / 2`): origin `x = col * 304 + 32`, `y = row * 88 + 188`, card pattern 40 (`287×76`), hover hitbox `(x + 1 .. x + 286, y + 1 .. y + 75)`.
+  - Slot number badge at `(x, y + 28)`: `Select.njp` pattern `42 + i * 4 + state` (`state = 0` selected, `3` unselected/empty, or `{3,2,1,0,0,1,2,3}[(t >> 2) & 7]` on hover).
+  - Card brightness: 1000 when selected, 500 when unselected/empty. Text uses `Font00.njp` with `+1,+1` black shadow, labels `(224, 192, 128)` and values `(224, 224, 224)` scaled by brightness:
+    - Line 1 (`y + 12`): `Level.` at `x + 39` (`stats[3]` at `+81`), `Job.` at `x + 104` (from `stats[1]`: 5 Hunter, 6 Warrior, 9 Wizard/Witch by `stats[0]`, 16 Mercenary, at `+134`), `Sex.` at `x + 200` (`Male`/`Female` at `+230`).
+    - Line 2 (`y + 32`): `Name.` at `x + 39` (`name` at `+75`).
+    - Line 3 (`y + 52`): `HP.` at `x + 39` (`stats[6]` at `+63`), `MP.` at `x + 100` (`stats[8]` at `+124`), `EXP.` at `x + 160` (`stats[48]` at `+190`).
+  - Navigation buttons (`normal` / `hover` pattern, hitbox):
+    - **BACK**: pat 2 / 3 (`394..464 × 452..461`, or `ESC`) → return to Title.
+    - **EXIT**: pat 0 / 1 (`577..631 × 9..18`) → quit.
+    - **OK**: pat 4 / 5 (`568..602 × 452..461`, or `Enter` / double-click slot) → load save.
+    - **DELETE**: pat 6 / 13 (`63..167 × 452..461`, or `Delete`) → open confirmation dialog.
+- **Delete confirmation (`0x4228b0`, `0x423b60`)**:
+  - Box: `Select.njp` pattern 38 (`(176, 154)`, `288×171`).
+  - Centered white text at `x = 320`: `"No.%d, %s"` (`y = 190`), `"Are you sure you want to delete"` (`y = 210`), `"this saved data?"` (`y = 230`).
+  - **YES**: pat 14 / 15 (`248..296 × 276..287`); **NO**: pat 16 / 17 (`349..386 × 276..287`, default selection). Confirming deletes both the slot's `.Ssv` and `.Bmp` (`.msk` files are untouched).
+- **OpenSF (`play_title.{c,h}`, `sfplay.c`)**: `--title` starts on the Title Screen and transitions into gameplay on save load; `--crop-title OUT.png` and `--crop-saves OUT.png` render settled frames headlessly (`--crop-saves-del N` tests save deletion).
+
