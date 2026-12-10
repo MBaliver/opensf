@@ -12,10 +12,10 @@ executável original; o que foi só visto em tela gerada está marcado como tal.
 | Formatos de arquivo (mapas, sprites, animações, sons, itens, tabelas, scripts, saves, configurações, máscaras do mapa) | ✔ todos abrem |
 | Mundo: chão, objetos, sombras, ordenação, escuridão, luzes e camadas/tintas de personagens | ✔ |
 | Movimento, colisão, caminho, câmera | ✔ |
-| Combate corpo a corpo, projéteis, magias, minas, armadilhas | ◐ faltam combos/stagger/efeitos de estado (fase 3) |
+| Combate corpo a corpo, projéteis, magias, minas, armadilhas | ◐ faltam combos/stagger/efeitos de estado (fase 3); bowgun, reflexão e `SF_OPT_MP_COST` feitos |
 | IA dos inimigos (`Control.aid`) | ✔ |
-| Companheiro: segue, luta, sobe de nível, leva dano, `TALKPARTNERSTATUS` | ◐ a IA é nossa, não a do original; sem ordens `TAB`, KO temporizado ou proteção em modo passivo |
-| Itens: mochila, cinto, equipamento, desgaste, loja, armazém (`lists[2]`), mouse/tooltip | ◐ falta troca de armas I/II (`CapsLock`), ouro no armazém e regen de equipamento (fase 3) |
+| Companheiro: segue, luta, sobe de nível, leva dano, `TALKPARTNERSTATUS` | ◐ a IA é nossa, não a do original; ordens `TAB`, KO temporizado e modo INACTIVE já seguem o original |
+| Itens: mochila, cinto, equipamento, desgaste, loja, armazém (`lists[2]`), mouse/tooltip | ◐ falta ouro no armazém (fase 3) |
 | Interface: barra, itens, STATUS, loja, warp gate, mapa, missões, ajuda, opções, bússola | ◐ ver fase 1 |
 | Scripts: 75 de 76 comandos (`CHANGECOLOR` é stub sem janela) | ◐ ver fase 2 |
 | Salvar e carregar no formato original (`.Ssv`) | ◐ faltam `unk_b`, `tail[5]` e persistência dos slots 9..10 (armas I/II) |
@@ -38,21 +38,21 @@ Tudo o que a ajuda e o executável do original listam.
   (`DRAWQUESTNAME`)
 - ✔ Itens no mouse: pegar/soltar/trocar, jogar no chão, duplo clique / clique
   direito, armazém (`lists[2]`), ícones `?` e desgaste, tooltip completo
-- ☐ Ordens ao companheiro com `TAB` + clique (atacar, mover, pegar item,
-  ativar botão, status) e medidor/botão do companheiro no HUD
+- ◐ Ordens ao companheiro com `TAB` + clique (atacar, mover, pegar item, investida)
+  e medidor/botão ACTIVE/INACTIVE no HUD; faltam "ativar botão" e "status"
 - ☐ "Check Targets" (`0x00412950`): destacar/examinar inimigos, objetos e itens
 - ✔ Botões `RUN/WALK` na barra (`Bar.njp` padrões 10/11 + clique)
-- ☐ Botão `MINE` na barra (`Bar.njp`) e `CapsLock` para alternar conjunto de
-  arma/escudo I / II
+- ✔ Botão `MINE` na barra (`Bar.njp`) e `CapsLock`/botões I e II para alternar
+  conjunto de arma/escudo
 - ☐ Captura de tela (`PrintScreen` -> `ScreenShot_*.Bmp`) e imagem de save
   (`Pause`)
-- ☐ Ícone de missão na barra (`StatusIcon.njp` 0) e indicadores de estado/troca
-  de classe (`StatusIcon.njp`, `JobIcon.njp`)
-- ☐ Tooltips da janela `STATUS` e botão "Change Career"
+- ◐ Ícone de missão e aviso de desgaste (`StatusIcon.njp` 0/2); faltam ícones
+  de estado sobre a cabeça (3..10) e `JobIcon.njp`
+- ◐ Botão "Change Career" feito; faltam os tooltips da janela `STATUS`
 - ☐ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`)
 - ☐ Fonte original (`Font00/01.njp`, `RKC_FONTMAKER.dll`) no lugar da nossa
 - ☐ Balões de fala com a arte original (`Hukidasi.njp` / `.Sdw`)
-- ☐ Chuva por baixo da escuridão (hoje fica por cima)
+- ✔ Chuva por baixo da escuridão e das janelas
 - ☐ Ler/gravar `SFlare.Cfg` e opção "Save Image at Game End" / círculo de
   alcance do clique
 - ☐ Conferir numa janela de verdade: cliques do menu, loja, warp gate,
@@ -77,27 +77,24 @@ Tudo o que a ajuda e o executável do original listam.
 
 Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
 
-- ☐ Combate: Triple Attack do Warrior (`0x004364e0`/`0x00436c20`), ataque
-  especial do Hunter no Modo de Força (`0x00438a90`), penalidade de bowgun
-  para não-Hunter (`40%..90%`) e múltiplos projéteis (`+0x4f4`)
+- ◐ Combate: penalidade de bowgun para não-Hunter (`40%..90%`) e múltiplos
+  projéteis feitos; faltam Triple Attack do Warrior (`0x004364e0`/`0x00436c20`)
+  e ataque especial do Hunter no Modo de Força (`0x00438a90`)
 - ☐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`), veneno/sangramento
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
-  `Energy Shield`/`Moon` no Modo de Força, reflexão do `Counter Burst`
-  (`SF_OPT_REFLECT`) e Exp de magia do `Magic Shield` (`>19` dano absorvido)
-- ☐ Magias: ativar `Transport` (portal, `0x0043a260`), descontar
-  `SF_OPT_MP_COST` (opt 19, `0x0044f610`), multi-acerto de `Dread Deathscythe`/
+  `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
+  `Magic Shield` já feitas)
+- ☐ Magias: ativar `Transport` (portal, `0x0043a260`), multi-acerto de `Dread Deathscythe`/
   `Sonic Blade`/`Elemental Strike`, freeze/stun em projéteis, velocidade de
   animação de conjuração (`Table 4`)
-- ☐ Companheiro: IA fiel ao `RKC_RPG_AICONTROL` / `0x0045f670`, invulnerável a
-  alvos inimigos e regenerando `hp_max/1000` por tick no modo INACTIVE
-  (`passive`), KO temporizado com auto-revive (`900` ticks, ou `600` com item
-  `98000002`)
-- ☐ Itens e economia: depósito/saque de ouro no armazém, `% HP/MP regen` de
-  equipamentos (`0x0044f2f0`), itens especiais `98000000` (auto-revive) e
-  `98000003/4` (+5% regen HP/MP), varredura do armazém em `IDENTIFY` /
+- ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)
+  e KO temporizado (`900`/`600` ticks) feitos; falta a IA fiel ao
+  `RKC_RPG_AICONTROL` / `0x0045f670`
+- ◐ Itens e economia: `% HP/MP regen` e itens especiais `98000000/3/4` feitos;
+  faltam depósito/saque de ouro no armazém e a varredura do armazém em `IDENTIFY` /
   `CHECKUNOPINIONITEM`
-- ☐ Morte e ressurreição (`0x00435b60`): perder metade do ouro, limpar item no
-  mouse, espera antes do respawn, voz de morte por sexo
+- ◐ Morte (`0x00435b60`): metade do ouro, item do mouse e voz por sexo feitos;
+  falta a espera antes do respawn
 - ☐ Áudio (`RKC_DSOUND.dll`): atenuação por distância, pan estéreo e polifonia
   por clipe (`Voice00.Voc`), suporte a `BGM07..10` se presentes
 - ☐ Decifrar os campos restantes do `.Ssv` (`unk_b`, `tail[5]`) e do fim dos
@@ -123,8 +120,8 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
 
 Necessária para o 3DS e para qualquer pessoa conseguir contribuir.
 
-- ☐ Dividir `sfplay.c` (mais de 9 mil linhas) em módulos: jogo, interface,
-  renderização, áudio, entrada
+- ✔ Dividir `sfplay.c` em módulos (`play.h`, `play_audio.c`, `play_world.c`,
+  `play_game.c`, `play_ui.c`, `sfplay.c`)
 - ☐ Lógica do jogo sem SDL, em `src/game/`, reaproveitada pelo 3DS
 - ☐ Testes automáticos para os leitores de formato e para as contas de combate
 - ☐ 3DS: do visualizador de mapas ao jogo (tela de baixo: barra e janelas)

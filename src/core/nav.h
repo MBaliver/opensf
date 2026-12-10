@@ -10,7 +10,8 @@ typedef struct {
     int w, h;           /* judge_w, judge_h */
     int x0, y0;         /* judge_x0, judge_y0 */
     int mag_x, mag_y;   /* world units per judge cell (160 x 160) */
-    uint8_t *blocked;   /* w*h: 0 = walkable, 1 = blocked */
+    uint8_t *blocked;      /* w*h: 0 = walkable, 1 = blocked (static + dynamic objects) */
+    uint8_t *base_blocked; /* w*h: static map + .Obl blockers before dynamic objects */
 } sf_nav;
 
 typedef struct {
@@ -21,6 +22,8 @@ typedef struct {
  * Returns 0 on success, -1 on error (e.g. map has no ground/judge grid). */
 int sf_nav_build(sf_nav *nav, const sf_map *map);
 void sf_nav_free(sf_nav *nav);
+void sf_nav_reset_dynamic(sf_nav *nav);
+void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
 
 /* World <-> judge cell conversion (floor division by mag_x / mag_y). */
 void sf_nav_world_to_cell(const sf_nav *nav, int32_t wx, int32_t wy, int *jx, int *jy);

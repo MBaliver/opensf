@@ -166,3 +166,4 @@ ui.tt_elem_holy = Luz
 ui.tt_elem_dark = Trevas
 ui.tt_elem_gel = Gel
 ui.tt_elem_metal = Metal
+ui.total_gold = Ouro Total

@@ -1,0 +1,749 @@
+#ifndef SF_PLAY_H
+#define SF_PLAY_H
+
+#include <SDL3/SDL.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "blit.h"
+#include "caf.h"
+#include "cam.h"
+#include "cfg.h"
+#include "combat.h"
+#include "econ.h"
+#include "fs.h"
+#include "i18n.h"
+#include "ibn.h"
+#include "loot.h"
+#include "map.h"
+#include "mct.h"
+#include "missile.h"
+#include "spell.h"
+#include "partner.h"
+#include "card.h"
+#include "msk.h"
+#include "aid.h"
+#include "nav.h"
+#include "obl.h"
+#include "pstat.h"
+#include "scr.h"
+#include "scs.h"
+#include "sfcfg.h"
+#include "ssv.h"
+#include "ssv_write.h"
+#include "tbd.h"
+#include "ui_layout.h"
+#include "upd.h"
+#include "voc.h"
+
+/* The picture is always 480 lines tall; its width follows the chosen aspect. */
+extern int SCREEN_W;
+
+enum {
+    SCREEN_H = 480,
+    MAX_PATH = 128,
+    MAX_ENEMIES = 32,
+    ICON_FILES = 14,
+    HUD_H = 68,
+    MAX_NPCS = 16,
+    MAX_SOBJS = 256,
+    MAX_LABELS = 16,
+    MAX_SHOPS = 8,
+    MAX_STOCK = SF_SHOP_MAX_ITEMS,
+    MAX_DROPS = 32,
+    PACK_W = 9, PACK_H = 4,          /* the backpack grid */
+    BELT_W = 4, BELT_H = 2,          /* the quick-use belt */
+    NSTORES = 10, STORE_W = 9, STORE_H = 10, /* the storage: ten tabs of 9 x 10 */
+    STORE_LIST0 = 10,                /* sf_cell.list of storage tab 0 */
+    WH_LIST = STORE_LIST0 + NSTORES, /* the warehouse the item window's transfer box fills */
+    SPEC_LIST0 = 4, NSPEC = 4,       /* sf_cell.list of the four special-item lists */
+    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + (NSTORES + 1) * STORE_W * STORE_H + NSPEC * PACK_W * 2,
+    MAX_ITEM_MODELS = 12,
+    MAX_CACHE = 12,
+    MAX_PORTALS = 32,
+    MAX_MISSILES = 64,
+    MAX_OPT_CACHE = 40,
+    DLG_COLS = 90,       /* widest dialogue line the 5x7 font fits in the default panel */
+    DLG_MAX_LINES = 64,
+    DLG_LINE_H = 11,     /* 7 px glyph + room for diacritics above and a cedilla below */
+};
+
+enum {
+    P_ANIM_IDLE = 0,
+    P_ANIM_WALK = 1,
+    P_ANIM_RUN  = 2,
+    P_ANIM_ATK  = 5,
+    P_ANIM_CAST = 13,
+};
+
+enum {
+    E_ANIM_IDLE = 0,
+    E_ANIM_WALK = 1,
+    E_ANIM_HIT  = 2,
+    E_ANIM_DIE  = 3,
+    E_ANIM_ATK  = 4,
+};
+
+/* World units within which the player can talk to an NPC. */
+/* The player's body box, as the engine sets it. */
+static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
+
+static const double TALK_RANGE = 300.0;
+static const double TALK_RANGE_BLOCKED = 520.0;
+
+typedef enum { ST_IDLE, ST_MOVE, ST_ATK, ST_HIT, ST_DEAD } actor_state;
+
+typedef struct {
+    sf_caf caf;
+    sf_upd sprites;
+    sf_upd shadow;
+    int loaded;
+    int has_shadow;
+    int32_t char_id;
+    int is_partner;
+} char_assets;
+
+typedef struct {
+    int active;
+    actor_state state;
+    int32_t x, y;
+    int dir;
+    int anim;
+    float anim_t;
+    int hp, max_hp;
+    float cooldown;
+    float state_timer;
+    int32_t home_x, home_y;
+    int32_t goal_x, goal_y;
+    int has_goal;
+    int hit_done;
+    int asset_idx;
+    int mct_idx;         /* index in Scenario.Mct's enemy list, -1 = not from the scenario */
+    int has_es;          /* es holds its real stat block */
+    sf_enemy_stats es;
+    int32_t dealt;       /* damage the player has dealt to it */
+    const sf_aid_list *brain; /* Control.aid behaviour, NULL = the built-in fallback */
+    sf_ai ai;
+    int32_t rect[4];     /* body box around (x, y) */
+    int slot;            /* melee slot of the attack playing */
+    int moving;          /* its retreat or approach walk goes on */
+    int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
+    int casting;         /* the attack playing is a spell slot's */
+    char name[64];
+} enemy_t;
+
+enum { MS_SHOT, MS_FX };
+
+/* Something in flight (MS_SHOT), or a spell effect playing on one spot
+ * (MS_FX), which may hurt what stands within `half` of it once. */
+typedef struct {
+    int kind;
+    sf_missile m;        /* MS_SHOT: its flight */
+    int32_t x, y;        /* MS_FX: where it plays */
+    int from_player;     /* else thrown or cast by enemies[shooter] */
+    int shooter, slot;
+    int asset;           /* opt_cache entry, -1 = nothing to draw */
+    float anim_t;
+    int life;            /* MS_FX: ticks left */
+    int spell;           /* -1 = a bolt or a stone */
+    int32_t attack, hit; /* a spell's power and hit rate, fixed at the cast */
+    int32_t half;        /* box half side (shots) or reach (effects) */
+    int strike_in;       /* MS_FX: ticks before it hurts, -1 = never */
+    int impact_asset;    /* MS_SHOT: effect played where it lands, -1 = none */
+    int trap;            /* a scenario trap's: `attack` against the defense, never misses */
+    int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
+    int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
+    int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
+    int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
+    int32_t box[4];
+} missile_t;
+
+typedef struct {
+    int active;
+    int32_t x, y;
+    int dir;
+    float anim_t;
+    int asset_idx;
+    int mct_idx;         /* index in Scenario.Mct's NPC list, -1 = not from the scenario */
+    int32_t mct_id;      /* Scenario.Mct NPC id: scripts target 12000000 + mct_id */
+    char name[64];
+    int stopped;         /* C_STOP: held for a talk until C_MOVABLE */
+    int talking;         /* shows chart 2, the pose of a stopped NPC */
+    int act;             /* C_ACTIONREQ: the chart playing, 0 = none */
+    int act_loop;        /* it repeats: from frame act_at (-1 = the last) back to act_to */
+    int32_t act_at, act_to;
+    float pose_t;        /* frame clock of the pose or action, one frame per tick */
+} npc_t;
+
+/* A walk-in warp zone, resolved once per scenario load from Scenario.Scs. */
+typedef struct {
+    int32_t x, y;
+    int32_t rect[4];
+    char to_id[16];
+    int32_t spawn_id;
+} portal_t;
+
+typedef struct {
+    int open;
+    char speaker[64];
+    char text[2048];      /* Latin-1, printf directives expanded; "~item~" marks a menu choice */
+    int nitems;           /* > 0: the message is a menu */
+    int sel;              /* menu item chosen with the keyboard */
+    int cancel_item;      /* menu item taken when backing out, -1 = none */
+    int line0;            /* first wrapped line on screen */
+    int anchored;         /* a speech balloon over (wx, wy) */
+    int32_t wx, wy;       /* the speaker's world position */
+    int gate;             /* the warp gate's list, drawn as its own window */
+} sf_dlg;
+
+typedef struct {
+    int active;
+    int32_t x, y;
+    int32_t rect[4];
+    char name[64];
+    int is_anim;
+    int anim_or_pat;
+    float anim_t;
+    int asset_idx;
+    int32_t mct_id;      /* scripts target 10000000 + mct_id */
+    int shown;           /* the object's SHOW flag */
+    int usable;          /* clicking it runs a [CHECK] block */
+    int solid;           /* the object's EXST flag: blocks walkability */
+    int32_t trans;       /* SETCHARTRANS opacity, 0..1000 */
+    int floor;           /* floor-layer object: drawn under everything else */
+    int light;           /* Dark.njp part light + 1 lit around it, -1 = none */
+    int forced;          /* ABSOLUTEOBJECTFLAG: f_show / f_mean / f_exst replace the net flags */
+    int f_show, f_mean, f_exst;
+} sobj_t;
+
+/* Floating text a script asks for with MESSAGEBOX; lives one script tick. */
+typedef struct {
+    int32_t x, y;        /* world position of the character it hangs on */
+    int ox, oy;          /* pixel offset */
+    char text[96];       /* UTF-8 */
+    uint32_t rgb;
+    int alpha;           /* 0..1000 */
+} label_t;
+
+typedef struct {
+    int active;
+    int32_t x, y;
+    const sf_item *item;
+    int32_t amount;      /* gold pieces, for the Gold item */
+    sf_econ_state st;    /* this instance: rolled values, durability, identified */
+    int model_idx;
+    int is_anim;
+    float anim_t;
+} drop_t;
+
+typedef struct {
+    sf_ibn ibn;
+    sf_tbd tbd;
+    int32_t price_w[SF_ECON_NWEIGHT]; /* Table.Tbd 0x22: what each rolled value adds to the price */
+    int has_price_w;
+    sf_loot_rng roll_rng;             /* rolls new item instances */
+    int has_ibn;
+    int has_tbd;
+    sf_aid aid;                       /* enemy behaviour (Control.aid) */
+    sf_upd hud;                       /* System/Game/Pattern/Bar.njp */
+    sf_upd icons[ICON_FILES];         /* Item%04d.njp, indexed by sf_item.icon_file */
+    int has_hud, has_icons[ICON_FILES];
+    sf_upd compass;                   /* Player/Common/compasses.Njp */
+    sf_caf compass_caf;               /* ... and compasses.Caf: how it unfolds */
+    int has_compass;
+    sf_upd cursor;                    /* System/Common/Pattern/System.njp */
+    int has_cursor;
+    sf_upd status;                    /* Status.njp: the item window's art */
+    int has_status;
+    sf_upd status_icon;               /* StatusIcon.njp: HUD status alerts (mission, durability) */
+    int has_status_icon;
+    sf_upd dark;                      /* Dark.njp: the darkness and its lights */
+    int has_dark;
+    sf_upd magic_icon, magic_bar;     /* MagicIcon.njp (26 px) and MagicBarIcon.njp (16 px) */
+    int has_magic;
+    char_assets powerup, unlock;      /* Player/Common: engine animations 500 and 502 */
+    char gamedir[1536];
+    char_assets models[MAX_ITEM_MODELS];
+    int model_state[MAX_ITEM_MODELS]; /* 0=unloaded, 1=ok, -1=err */
+} sf_item_bank;
+
+/* What one shop has for sale; INITTRADE fills it, TRADE opens it. */
+typedef struct {
+    const sf_item *stock[MAX_STOCK];
+    sf_econ_state st[MAX_STOCK];
+    int n;
+} sf_shop;
+
+/* Where a carried item sits, as a save stores it. */
+typedef struct {
+    int list;                /* 0 = backpack, 1 = belt, SPEC_LIST0 + n = special list n,
+                                STORE_LIST0 + n = storage tab n, WH_LIST = the warehouse */
+    int gx, gy;
+} sf_cell;
+
+typedef struct {
+    const sf_item *eq[SF_PSTAT_NEQUIP];      /* SF_EQUIP_* slots, the save's order */
+    sf_econ_state eq_st[SF_PSTAT_NEQUIP];
+    const sf_item *bag[MAX_BAG];             /* backpack and belt; gold is kept apart */
+    sf_econ_state bag_st[MAX_BAG];
+    sf_cell bag_at[MAX_BAG];
+    int bag_count;
+    int scroll;              /* first bag row shown in the panel */
+    int32_t level;           /* for the equip requirement */
+    int open;
+    int32_t gold;        /* shown in the panel; sf_game.gold is the live value */
+    int32_t atk, def;    /* shown in the panel: the effective values */
+    int32_t weight;      /* total weight of worn equipment */
+    sf_shop *shop;       /* the shop window on screen, NULL = none */
+    const int32_t *price_w; /* price weights, NULL = not loaded */
+    int shop_scroll;
+    const sf_item_bank *bank; /* for the window's art; NULL = the text list */
+    int sheet_open;           /* the STATUS window, left half */
+    const int32_t *eff;       /* its values: the character's effective block */
+    const int32_t *aff;       /* the eight affinities (elemental levels) */
+    sf_pstat *ps;             /* class, sex and mines carried */
+    char hero[32];
+    int exp_pm;               /* experience towards the next level, per mille */
+    int store_open;           /* the storage window, left half */
+    int store_tab;
+    const int32_t *store_ok;  /* EXSTRGn: tab n is usable when non-zero */
+    int magic_open;           /* the MAGIC window: the STATUS window's other tab */
+    int magic_page;           /* six spells a page, four pages */
+    int magic_drag;           /* spell on the cursor, -1 = none */
+    int special_open;         /* the SPECIAL ITEM window, in the item window's place */
+    int sel_spell;            /* what a right click casts, -1 = the plain attack */
+    int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
+    int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
+    int unlock_on;            /* SETUNLOCKSW: the lock animation plays on the player */
+    int tick;                 /* 33 ms ticks, for blinking and the two animations */
+    /* The item on the cursor: a left click lifts one and puts it down. */
+    const sf_item *held;      /* NULL = the hand is empty */
+    sf_econ_state held_st;
+    sf_shop *held_shop;       /* lifted off this shop's shelf and not paid for yet */
+    int store_wh;             /* the storage window shows the warehouse, not the tabs */
+    int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
+    uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
+    int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
+    int alt_set;              /* 0 = Weapon/Shield Set I, 1 = Set II */
+    int alt_lock[4];          /* right-click shared-slot flags: W-I, W-II, S-I, S-II */
+} sf_inv;
+
+typedef struct {
+    SDL_AudioDeviceID dev;
+    SDL_AudioStream *bgm_stream;
+    sf_voc bgm;
+    int bgm_index;
+    sf_voc sfx;
+    SDL_AudioStream *sfx_streams[8];
+    int sfx_next;
+    int muted;
+    float bgm_vol;
+    float sfx_vol;
+    int vol_open;
+    int vol_sel;
+    int vol_drag;
+} sf_audio;
+
+typedef struct {
+    sf_map map;
+    sf_nav nav;
+    sf_mct mct;
+    int has_mct;
+    sf_scs scs;
+    int has_scs;
+    portal_t portals[MAX_PORTALS];
+    int nportals;
+    char scenario_id[32];
+    char map_name[64];
+    char area_name[128];
+
+    char_assets enemy_cache[MAX_CACHE];
+    int n_enemy_cache;
+    char_assets npc_cache[MAX_CACHE];
+    int n_npc_cache;
+    char_assets obj_cache[MAX_CACHE];
+    int n_obj_cache;
+    char_assets opt_cache[MAX_OPT_CACHE]; /* Character/Option: missiles and effects */
+    int n_opt_cache;
+    missile_t missiles[MAX_MISSILES];
+    int arrow_asset;     /* opt_cache entry of the player's bowgun bolt, -1 = none */
+
+    enemy_t enemies[MAX_ENEMIES];
+    npc_t npcs[MAX_NPCS];
+    sobj_t sobjs[MAX_SOBJS];
+    drop_t drops[MAX_DROPS];
+    label_t labels[MAX_LABELS];
+    int nlabels;
+} sf_world;
+
+enum {
+    PT_ORD_NONE = 0,
+    PT_ORD_ATTACK,
+    PT_ORD_MOVE,
+    PT_ORD_FETCH,
+    PT_ORD_DASH,
+};
+
+/* The companion at the player's side. */
+typedef struct {
+    int present;         /* 1 when the player owns a valid companion (even while KO'd) */
+    int active;
+    int kind;            /* row of table 60 */
+    char_assets ca;      /* Character/PARTNER/<folder> */
+    sf_partner_look look;
+    sf_partner_stats st;  /* its table values plus the player's gear */
+    int32_t gear[9];      /* what the player's worn gear adds: HP, then the eight combat values */
+    int32_t hp;           /* 0 = knocked out (save stat 77 holds respawn ticks) */
+    int32_t hp_rem;       /* fractional HP regen remainder (thousandths) in INACTIVE mode */
+    int32_t x, y;
+    int dir, anim, hit_done, target;
+    float anim_t;
+    int passive;          /* SPACE or HUD click: Inactive, untargetable, regens HP */
+    int order;            /* PT_ORD_* explicit order from TAB+click */
+    int order_idx;        /* drop index for PT_ORD_FETCH */
+    int32_t order_x, order_y; /* target world point for PT_ORD_MOVE / PT_ORD_DASH */
+    int dash_ticks;       /* remaining ticks for PT_ORD_DASH */
+} partner_t;
+
+/* What the scenario scripts see and change. */
+
+/* One streak of SETTINGRAIN, in screen pixels. */
+typedef struct {
+    int age, x, speed, len, alpha;
+    float dx, dy;             /* unit step along its fall */
+} rain_t;
+enum { MAX_RAIN = 2048 };
+
+typedef struct {
+    sf_world *w;
+    sf_item_bank *items;
+    sf_inv *inv;
+    sf_dlg *dlg;
+    const sf_i18n *i18n;
+    unsigned *rng;
+    sf_scr vm;
+    int has_vm;
+    sf_scr_globals globals;   /* quest/save/warp variables, kept across scenarios */
+    int32_t gold, level, sex;
+    int32_t entry_spawn;      /* spawn id the current scenario was entered at */
+    int32_t px, py;           /* player position */
+    int talk_serial;          /* counts the boxes the scripts have opened */
+    int warp_pending;         /* a script asked for CHANGESCENARIO */
+    int32_t warp_scen, warp_spawn;
+    uint8_t *zone_muted;      /* per Scenario.Mct object: the player arrived inside its zone */
+    int nzones;
+    uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
+    int nenemy_dead;
+    float tick_acc;           /* time owed to the script tick */
+    int heal_pending;         /* a script asked for HEALLIFE */
+    sf_audio *au;             /* for PLAYSOUND; NULL = silent */
+    int gate_open;            /* the box on screen is the warp gate's list */
+    int gate_row[DLG_MAX_LINES]; /* Table.Tbd 40 row of each entry listed */
+    sf_shop shops[MAX_SHOPS];
+    sf_combat_tables ct;      /* damage and experience curves (Table.Tbd) */
+    sf_rng crng;              /* combat rolls */
+    sf_pstat ps;              /* the character sheet: base values, as a save stores them */
+    sf_pstat_item eq[SF_PSTAT_NEQUIP]; /* worn gear snapshot, rebuilt by game_player_stats */
+    int32_t eff[SF_PSTAT_NSTATS]; /* base + worn gear; rebuilt by game_player_stats */
+    int32_t aff[SF_PSTAT_NAFFINITY]; /* affinities, which are also the elemental levels by element */
+    int32_t exp, kills;
+    int level_up;             /* just levelled: the main loop refills HP */
+    sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
+    int loot_seeded;
+    int kill_by_spell;        /* the kill being counted was a spell's */
+    int mine_cooldown;    /* ticks before another mine can be laid */
+    /* Increased-Power Mode: kills charge it, P spends the charge. */
+    int power_charge, power_ticks, power_flash;
+    int walk_step, atk_step;  /* the character's speed steps (0..9) */
+    int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
+    /* Spells that stay on (their cast level; 0 = off), all paid for with MP
+     * and all dropped when MP reaches 0. */
+    int buff_moon, buff_berserk, buff_eshield, buff_mshield, buff_counter;
+    int32_t hp_regen_acc; /* fractional HP regen accumulator (-99..99 hundredths) */
+    int32_t mp_drain_acc; /* fractional MP regen/drain accumulator (-99..99 hundredths) */
+    int drain_tick;
+    int kill_by_partner;   /* the blow being settled is the companion's */
+    partner_t partner;
+    /* SETTINGRAIN: a batch starts on the next tick, then falls off screen. */
+    int rain_batch;
+    uint8_t rain_rgb[3];
+    int nrain;
+    rain_t rain[MAX_RAIN];
+    /* STARTVISUAL: a full-screen picture that holds the world still. */
+    int vis_len;              /* ticks before input counts; -1 = none on screen */
+    int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
+    float vis_acc;
+    sf_upd vis_upd;
+    /* STARTCARDGAME: blackjack against the house, holding the world too.
+     * The fields follow the engine's: a 15-tick step per card. */
+    int card_on, card_t, card_dealt, card_fly, card_pending, card_house_done, card_stood;
+    int card_end, card_result, card_click, card_loaded;
+    float card_acc;
+    sf_card_table card;
+    sf_upd card_upd;
+    sf_upd wait_icon;         /* WaitIcon.njp: the pictures' "next" marker */
+    int has_wait_icon;
+    /* The automap (N): Scenario/<id>/Scenario.njp under the explored mask. */
+    sf_msk mask;
+    int32_t mask_scen;        /* scenario number of `mask`, -1 = none */
+    int vanilla_masks;        /* started from the game's own save: its masks apply */
+    sf_upd map_pic, map_icon;
+    int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
+    int map_persist;          /* the interactive game: masks are written back */
+    float map_acc;
+    int32_t map_last_x, map_last_y;
+    const char *gamedir;      /* for effects loaded on first use */
+    int *php;                 /* the player's HP, which the main loop keeps; NULL = none */
+    const int *php_max;       /* the player's max HP; NULL = full */
+    int talk_window;          /* window of the last talk: 0 normal, 1 the partner's */
+    int32_t gate_id;          /* WARPGATE's operand, for DELETEWARPGATE */
+    /* DRAWQUESTNAME: a mission's name over the bar for quest_flash ticks. */
+    int quest_flash;
+    int32_t quest_shown;
+} sf_game;
+
+
+typedef struct { int objects, shadow, darkness, range, prio[5]; } play_opt;
+extern play_opt g_opt;
+enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
+
+typedef struct { int full, aspect, scale; } video_cfg;
+
+static const int ASPECT_W[4] = { 640, 768, 854, 1138 };
+
+enum { PLAYER_NLAYERS = 32 };
+
+#define WIN_X (SCREEN_W - 320) /* the item window hugs the right edge */
+enum { WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
+
+enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
+       GATE_PREV = -2, GATE_NEXT = -3 };
+
+enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
+
+enum {
+    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_RANGE, MR_PRIO,
+    MR_SFX, MR_BGM,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
+    MENU_W = 360, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+};
+
+typedef struct {
+    int t;          /* the clock, -1 = not shown */
+    int menu;       /* the MENU is open */
+    char name[128]; /* what SETCOMPASSES named; "" = the map's own area name */
+} compass_state;
+extern compass_state g_compass;
+
+enum {
+    MIS_PER_PAGE = 24, MIS_PER_COL = 12, MIS_COL_W = 294, MIS_ROW_H = 27, MIS_X = 52, MIS_Y = 48,
+    MIS_ROW_W = 294, WIN_BOTTOM = 412, HELP_PAGES = 2,
+    STAFF_MAX = 40, STAFF_LEN = 64, STAFF_HOLD = 800, STAFF_FADE = 30, STAFF_END = 1400,
+};
+
+typedef struct {
+    int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
+    int help, help_page, tick;
+    float acc;                       /* time owed to the 33 ms tick */
+    int staff_t;                     /* the credits' clock, -1 = not rolling */
+    int staff_loaded, staff_n;
+    char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
+} win_state;
+extern win_state g_win;
+
+extern const char *const SCENARIO_LIST[];
+extern const int NUM_SCENARIOS;
+
+/* ---- Shared globals ---- */
+extern const sf_game * g_hud;
+extern const sf_upd * g_frame_art;
+extern int g_cam_x, g_cam_y;
+extern int g_game_ui;
+
+/* ---- Cross-module functions ---- */
+void audio_load_bgm(sf_audio *au, const char *gamedir, int idx);
+void audio_init(sf_audio *au, float bgm_vol, float sfx_vol);
+void audio_open(sf_audio *au, const char *gamedir, int bgm_idx);
+void audio_set_bgm_vol(sf_audio *au, float v);
+void audio_set_sfx_vol(sf_audio *au, float v);
+void audio_update_bgm(sf_audio *au);
+void audio_play_sfx(sf_audio *au, int id, float gain);
+void audio_toggle_mute(sf_audio *au);
+void audio_free(sf_audio *au);
+int load_char(const char *dir, const char *base, char_assets *out);
+void free_char(char_assets *a);
+int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
+int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
+void item_bank_init(sf_item_bank *b, const char *gamedir);
+void item_bank_free(sf_item_bank *b);
+const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);
+int step_toward(const sf_nav *nav, double *x, double *y,
+                       double tx, double ty, double dist, int *out_dir);
+int caf_len(const sf_caf *caf, int anim, int dir);
+int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback);
+void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng);
+void world_free(sf_world *w);
+int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
+                            int32_t x, int32_t y);
+int game_save(const sf_game *g, const char *base, const char *out);
+void game_map_leave(sf_game *g);
+void game_map_reveal(sf_game *g, int32_t px, int32_t py);
+void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py);
+int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
+                           int32_t *px, int32_t *py, int *pdir, int *bgm);
+void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st);
+int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
+int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
+const char *item_label(const sf_item *it, const sf_econ_state *st);
+int item_w(const sf_item *it);
+int item_h(const sf_item *it);
+void grid_dims(int list, int *w, int *h);
+void inv_occupancy(const sf_inv *inv, int list, uint8_t used[STORE_H][PACK_W]);
+int grid_find(const sf_inv *inv, int list, int w, int h, int *gx, int *gy);
+int pack_find(const sf_inv *inv, int w, int h, int keep, int *gx, int *gy);
+int32_t inv_gold_total(const sf_inv *inv);
+int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta);
+int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost);
+int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at);
+int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st);
+void inv_remove(sf_inv *inv, int idx);
+int equip_slot_of(const sf_inv *inv, const sf_item *it);
+int inv_equip(sf_inv *inv, int i);
+int inv_unequip(sf_inv *inv, int slot);
+void state_plain(const sf_item *it, sf_econ_state *st);
+void inv_init(sf_inv *inv, const sf_item_bank *b);
+const sf_item *save_item(const sf_item_bank *b, const sf_ssv_item *e);
+void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv);
+uint32_t player_layers(const sf_inv *inv, int panim, uint32_t fallback_wep,
+                              int16_t layer_tint[PLAYER_NLAYERS][3]);
+void trim_name(char *dst, size_t dst_sz, const char *src);
+void scs_text_to_ascii(char *dst, size_t sz, const char *src);
+int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i18n *i18n,
+                    int mx, int my, int hot);
+void draw_dialogue_ui(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui,
+                             const sf_i18n *i18n, int mx, int my);
+int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b);
+void game_talk(void *user, const sf_scr_talk *t);
+void game_open_gate(sf_game *g);
+void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame);
+void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
+void dlg_finish(sf_game *g, int32_t choice);
+void dlg_back_out(sf_game *g);
+void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
+int game_pickup(sf_game *g, drop_t *d);
+int game_check_npc(sf_game *g, int npc_idx);
+int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
+int game_check_obj(sf_game *g, int obj_idx);
+void game_sync_objects(sf_game *g);
+double obj_rect_dist2(double px, double py, const sobj_t *so);
+void game_player_stats(sf_game *g, int32_t out[4]);
+int game_elem_vs(const sf_game *g, const enemy_t *e, int resist);
+int game_hit_enemy(sf_game *g, enemy_t *e);
+int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
+int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
+int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
+                      sf_audio *au);
+void game_enemy_killed(sf_game *g, const enemy_t *e);
+int game_exp_pm(const sf_game *g);
+void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
+int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
+int game_has_bowgun(const sf_game *g);
+int missile_live(const missile_t *b);
+void game_fire_bolt(sf_game *g, int aim, int dir);
+int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
+int game_lay_mine(sf_game *g);
+void partner_setup(sf_game *g);
+void partner_place(sf_game *g, int32_t px, int32_t py);
+void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
+void partner_toggle_passive(sf_game *g);
+void partner_order_attack(sf_game *g, int enemy_idx);
+void partner_order_move(sf_game *g, int32_t gx, int32_t gy);
+void partner_order_fetch(sf_game *g, int drop_idx);
+void partner_order_dash(sf_game *g, int32_t gx, int32_t gy);
+int game_spell_ok(const sf_game *g, int spell);
+int game_first_spell(const sf_game *g);
+int game_spell_cost(const sf_game *g, int spell, int *level);
+int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
+                            int *hp, int max_hp);
+void draw_rain(sf_surface *s, const sf_game *g);
+void game_visual_tick(sf_game *g);
+void draw_visual(sf_surface *s, const sf_game *g);
+void game_card_tick(sf_game *g);
+void draw_card_game(sf_surface *s, sf_game *g);
+void game_script_tick(sf_game *g);
+void game_update_scripts(sf_game *g, float dt);
+void game_script_stop(sf_game *g);
+unsigned char next_latin1(const char **p);
+void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
+int text_px_width(const char *txt);
+void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
+int ci_eq(const char *a, const char *b);
+int ci_starts_with(const char *s, const char *prefix);
+void fill_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col);
+void stroke_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col);
+int pt_in(int x, int y, int rx, int ry, int rw, int rh);
+void vol_panel_geom(const sf_ui_rect *pan, int *sld_x, int *sld_w,
+                           int *bgm_y, int *sfx_y, int *mute_y);
+int handle_volume_click(sf_audio *au, const sf_ui_layout *ui, const sf_i18n *i18n,
+                               int mx, int my);
+const char *localized_area(const sf_world *w, const sf_i18n *i18n);
+void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
+int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row);
+void inv_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
+void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
+int item_move_sfx(const sf_item *it, int mode);
+void shop_return_held(sf_inv *inv);
+int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);
+int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
+int opt_prio_ok(const int *p);
+void opt_prio_click(play_opt *o, int pos);
+void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
+                       int *out_kind, int *out_idx);
+int belt_item(const sf_inv *inv, int slot);
+void magic_icon(sf_surface *s, const sf_item_bank *b, int pat, int x, int y, int alpha);
+void magic_assign(sf_pstat *ps, int q, int sp);
+void magic_drop(sf_inv *inv, sf_pstat *ps, sf_audio *au, int mx, int my);
+int game_use_drug(sf_game *g, int i);
+int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my);
+int game_power_ready(const sf_game *g);
+int game_power_on(sf_game *g);
+void game_power_tick(sf_game *g, sf_audio *au);
+void game_show(sf_game *g, int sel_spell, int idle);
+int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot);
+void compass_show(const char *name);
+void compass_tick(const sf_item_bank *ib);
+void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area);
+const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_layout *ui,
+                                      int mx, int my, const sf_econ_state **out_st, int *out_shop);
+void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
+                         const char_assets *pl, const sf_inv *inv,
+                         int32_t px, int32_t py, int pdir, int panim, int pframe,
+                         uint32_t weapon_layer, int php, int pmax_hp,
+                         const sf_wp *path, int path_n, int path_i,
+                         int cam_x, int cam_y, int show_objs, int show_judge,
+                         float pulse, const sf_audio *au, const sf_ui_layout *ui,
+                         const sf_i18n *i18n, const sf_dlg *dlg,
+                         int hover_kind, int hover_idx, int mx, int my, const partner_t *pt);
+void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
+void missions_open(sf_game *g);
+void help_open(sf_game *g);
+void win_yield(const sf_game *g, int dead);
+int mission_state(const sf_game *g, int n);
+void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer);
+int win_click(sf_game *g, int mx, int my, int left);
+void win_key(sf_game *g, SDL_Keycode key);
+void staff_start(const char *gamedir);
+void win_tick(void);
+void draw_staff(sf_surface *s, int bar_h);
+void video_load(video_cfg *v, float *sfx, float *bgm);
+void video_store(const video_cfg *v, float sfx, float bgm);
+int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
+                     float sfx, float bgm, int mx, int my, int *value);
+int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
+                          const sf_i18n *i18n, const sf_surface *screen, int has_hud,
+                          int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms);
+
+void pstat_item(sf_pstat_item *e, const sf_item *it, const sf_econ_state *st);
+#endif

@@ -33,6 +33,27 @@ int sf_nav_world_walkable(const sf_nav *nav, int32_t wx, int32_t wy) {
     return sf_nav_cell_walkable(nav, jx, jy);
 }
 
+void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+    if (!nav || !nav->blocked) return;
+    int cx0, cy0, cx1, cy1;
+    sf_nav_world_to_cell(nav, x0, y0, &cx0, &cy0);
+    sf_nav_world_to_cell(nav, x1, y1, &cx1, &cy1);
+    if (cx0 > cx1) { int t = cx0; cx0 = cx1; cx1 = t; }
+    if (cy0 > cy1) { int t = cy0; cy0 = cy1; cy1 = t; }
+    if (cx0 < nav->x0) cx0 = nav->x0;
+    if (cy0 < nav->y0) cy0 = nav->y0;
+    if (cx1 >= nav->x0 + nav->w) cx1 = nav->x0 + nav->w - 1;
+    if (cy1 >= nav->y0 + nav->h) cy1 = nav->y0 + nav->h - 1;
+    for (int cy = cy0; cy <= cy1; cy++)
+        for (int cx = cx0; cx <= cx1; cx++)
+            nav->blocked[(size_t)(cy - nav->y0) * nav->w + (cx - nav->x0)] = 1;
+}
+
+void sf_nav_reset_dynamic(sf_nav *nav) {
+    if (!nav || !nav->blocked || !nav->base_blocked) return;
+    memcpy(nav->blocked, nav->base_blocked, (size_t)nav->w * nav->h);
+}
+
 int sf_nav_build(sf_nav *nav, const sf_map *map) {
     memset(nav, 0, sizeof *nav);
     if (!map->has_gnd || !map->gnd.judge || map->gnd.judge_w <= 0 || map->gnd.judge_h <= 0)
@@ -47,7 +68,13 @@ int sf_nav_build(sf_nav *nav, const sf_map *map) {
 
     size_t n = (size_t)nav->w * nav->h;
     nav->blocked = calloc(n, 1);
-    if (!nav->blocked) return -1;
+    nav->base_blocked = calloc(n, 1);
+    if (!nav->blocked || !nav->base_blocked) {
+        free(nav->blocked);
+        free(nav->base_blocked);
+        memset(nav, 0, sizeof *nav);
+        return -1;
+    }
 
     for (size_t i = 0; i < n; i++)
         nav->blocked[i] = (g->judge[i] & 1) ? 1 : 0;
@@ -56,25 +83,17 @@ int sf_nav_build(sf_nav *nav, const sf_map *map) {
         for (int i = 0; i < map->obl.count; i++) {
             const sf_obj *o = &map->obl.objs[i];
             if (!(o->flags & SF_OBJ_JUDGE)) continue;
-            int cx0, cy0, cx1, cy1;
-            sf_nav_world_to_cell(nav, o->x + o->rect[0], o->y + o->rect[1], &cx0, &cy0);
-            sf_nav_world_to_cell(nav, o->x + o->rect[2], o->y + o->rect[3], &cx1, &cy1);
-            if (cx0 > cx1) { int t = cx0; cx0 = cx1; cx1 = t; }
-            if (cy0 > cy1) { int t = cy0; cy0 = cy1; cy1 = t; }
-            if (cx0 < nav->x0) cx0 = nav->x0;
-            if (cy0 < nav->y0) cy0 = nav->y0;
-            if (cx1 >= nav->x0 + nav->w) cx1 = nav->x0 + nav->w - 1;
-            if (cy1 >= nav->y0 + nav->h) cy1 = nav->y0 + nav->h - 1;
-            for (int cy = cy0; cy <= cy1; cy++)
-                for (int cx = cx0; cx <= cx1; cx++)
-                    nav->blocked[(size_t)(cy - nav->y0) * nav->w + (cx - nav->x0)] = 1;
+            sf_nav_block_rect(nav, o->x + o->rect[0], o->y + o->rect[1],
+                              o->x + o->rect[2], o->y + o->rect[3]);
         }
     }
+    memcpy(nav->base_blocked, nav->blocked, n);
     return 0;
 }
 
 void sf_nav_free(sf_nav *nav) {
     free(nav->blocked);
+    free(nav->base_blocked);
     memset(nav, 0, sizeof *nav);
 }
 

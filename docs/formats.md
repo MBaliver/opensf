@@ -1789,8 +1789,15 @@ interpreter's switch, bar routine at 0x404ee0 and its click routine, menu routin
   (RKC_RPGSCRN_OBJECT::SetPacket), and status bit 16 selects the additive
   transfer. Colour arguments are all neutral.
 
-Guesses: that layer 16 is above the windows' layer 14 (sfplay draws the
-compass after its windows); the clock's initial value at game start.
+Layers — confirmed: RKC_UPDIB keeps one virtual screen per layer and, as the
+game calls it (`RKC_UPDIB_VSBLOCK::Render` with its third argument 0), composes
+them from the highest index down to 0, so a lower layer is drawn on top. The
+save image renders 20, 19, 18 in that order (the world). So the compass (16)
+is over the world and the hover tags (17) but under the HUD bar (13), the
+windows (14: STATUS, ITEM, MAGIC, …) and the menu (12); layers 0–2 (cursor
+item, tooltips) are over everything.
+
+Guess: the clock's initial value at game start.
 
 The STATUS window's compass is part of `Status.njp` pattern 5 and unrelated;
 the alignment point is still drawn on it.
@@ -1908,3 +1915,80 @@ shipped character `.Caf` files use at most 7 layers).
 
 - **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
 - **Weapon `Orbit Efficiency` line:** Omitted in OpenSF tooltips because `sf_item` in `ibn.h` does not currently parse weapon orbit/pierce fields from `Item.Ibn`.
+
+## Inventory text layout & world hover tags (confirmed)
+
+### Inventory window texts and Landmine icon (`ShadowFlare.exe` `FUN_00408a80`)
+
+All positions are in 640×480 screen coordinates (with the right-half inventory
+panel starting at `x = 320`):
+
+- `"Total Gold"` label at `(342, 30)` in `(224, 192, 128)`, gold total
+  right-aligned at `x = 471, y = 30` in `(224, 224, 224)`.
+- Landmine icon: `Status.njp` pattern `67` (`0x43`) drawn at `(320, 0)` (its
+  part sits at `(336, 84)`, `48x48`) whenever `mines > 0`.
+- `POWER`: right-aligned at `(471, 82)` (`Table.Tbd` 23 + `SF_OPT_MINE_POWER`;
+  gold if buffed, red if debuffed, white otherwise).
+- `STOCK`: `mines` right-aligned at `(446, 118)`, `"/"` at `(445, 117)`,
+  `mine_max` right-aligned at `(471, 118)` (red if below max, gold if above).
+- `WEIGHT`: total weight of equipped items right-aligned at `(471, 226)` (red
+  when above effective Strength).
+
+### World hover tags (`ShadowFlare.exe` `FUN_0040ee70`)
+
+Hovering over an enemy, NPC, named scenario object, or ground drop draws a
+single-line translucent box (`alpha = 500`) with a 1 px outer black frame
+(`alpha = 800`) and shadowed text (`(+1, +1)` black):
+
+- **NPCs, scenario objects, ground drops**: box fill RGB `(0, 0, 96)`. Ground
+  drops show only `"%d Gold"` (white) or the item name in rarity colour
+  (rarity `1`: `(128, 128, 192)`, `2`: `(224, 192, 128)`, `3`: `(224, 128, 92)`,
+  `0`: `(224, 224, 224)`).
+- **Enemies**: the box fill itself acts as the HP gauge — left `hp / max_hp`
+  portion in `(128, 32, 32)` and remainder in `(0, 0, 0)` (both `alpha = 500`),
+  with the enemy name in `(224, 224, 224)`.
+
+## Parity pass: combat, companion and HUD (confirmed)
+
+### Combat, Bowgun, Regen & Death Rules
+
+- **Bowgun non-Hunter attack scaling** (`FUN_00405750`, bowgun attack): When `class != 5` (`Hunter`) and a bowgun (`subtype == 5`) is equipped, bowgun attack (and Status sheet display) is scaled by `min(90, 40 + hunter_levels * 50 / 30)%` (minimum 1 damage), where `hunter_levels` (`FUN_00450f80(this, 5)`) counts entries equal to `5` in `class_history[0..level-1]`.
+- **Bowgun spread patterns** (weapon `Item.Ibn` tail `i32[22]`, exe offset `0x100`):
+  - `0`, `2`: 1 bolt (`0°`)
+  - `1`: 2 parallel bolts spawned at radius `200` along `aim ± 8°`, travelling along `aim`
+  - `3`, `4`: 3 bolts (`0°, ±15°`)
+  - `5`, `6`: 5 bolts (`0°, ±10°, ±20°`)
+  - `7`, `8`: 7 bolts (`0°, ±8°, ±16°, ±24°`)
+- **Spell MP cost reduction (`SF_OPT_MP_COST`, opt 19, `FUN_0044f610`)**: Summed across worn slots `0..8` (skipping shield when weapon is two-handed) and subtracted from spell cast cost as well as Magic Shield and Counter Burst per-hit MP drain, clamped to a minimum of `1`.
+- **Melee reflection (`SF_OPT_REFLECT_CHANCE` = opt 20, `SF_OPT_REFLECT_VALUE` = opt 21, `FUN_0044f7a0`)**: Across worn slots `0..8` (skipping shield if two-handed), items with `opt[20] != 0` sum `opt[20]` (chance %) and `opt[21]` (reflected damage %). On melee hits while alive, if `rand() % 100 < chance`, `opt[21]` adds to Counter Burst's `T17[19]` percentage (bosses with `rank == 100` take half; minimum 1).
+- **Shield Spell Exp (`FUN_00443cb0`)**: Magic Shield (spell `18`) grants 1 Spell Exp (`FUN_0044f6f0`) when reduced incoming damage is `> 19`; Counter Burst (spell `19`) likewise grants 1 Spell Exp on melee hits with `damage > 19`.
+- **HP/MP % regen & special items (`FUN_0044f2f0`, `FUN_00443cb0`)**:
+  - Every 3rd tick, sums worn `opt[17]` (HP regen) and `opt[18]` (MP regen), adds `+5` to HP regen if extra special item `4/98000003` is carried, adds `+5` to MP regen if `4/98000004` is carried, and adds Moon/Berserker MP drain (`T200[0]` / `T201[0]`). Each updates via `step = max * pct / 100` with a signed hundredths accumulator (`-99..99`), adding `step / 100` (HP clamped to `[1, max]`, MP to `[0, max]`).
+  - Extra special item `4/98000000`: when HP drops `< 1`, consumes the item, restores HP and MP to maximum, plays SFX `0x11`, and cancels death.
+- **Player death (`FUN_00435b60`)**: Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
+
+### Companion State, KO Countdown & HUD Gauge (`Bar.njp` 29..32)
+
+- **Save stat 77 (`SF_PS_COMPANION_DOWN`, player offset `0x15c`)**: respawn countdown in 33 ms ticks rather than a boolean flag. On companion KO (`hp <= 0`), the engine sets it to `900` ticks (30 s), or `600` ticks (20 s) if the player owns special item `SF_ITEM_MISC` id `98000002` (`0x5d75c82`). Each tick decrements the counter; when it reaches `0`, the companion auto-revives at the player's coordinates with full HP.
+- **INACTIVE mode (`player + 0x15a0 == 1`)**: enemies ignore the companion during target acquisition (`FUN_00453e50` / `FUN_00453fa0`), and while alive in INACTIVE mode the companion regenerates `hp_max / 1000` HP per 33 ms tick using an integer remainder accumulator (`rem += hp_max % 1000`, carrying `+1` HP at `>= 1000`).
+- **`TAB` modifier orders (`FUN_00441c00`)**: holding `TAB` redirects world clicks to the companion — Left-Click on enemy (attack), on ground drop (fetch/pickup within 4000 units of player), or on ground (move/jump); Right-Click dashes toward the cursor/enemy.
+- **Companion HUD gauge (`System/Game/Pattern/Bar.njp`)**: drawn in 640×480 HUD coordinates when a companion is owned:
+  - Pattern `30` (`0x1e`): gauge frame.
+  - Pattern `29` (`0x1d`): HP fill, right-anchored width `w = hp * 109 / hp_max` (`0x6d`), clipped to `[110 - w, 396, 110, 406)` (`[0x6e - w, 0x18c, 0x6e, 0x196)`), blinking at tint `1500` on `(tick & 3) < 2` when below 30%.
+  - Patterns `31` (`0x1f`) / `32` (`0x20`): Active / Inactive badge.
+  - Click hitbox for Active/Inactive toggle: `x in [0, 112)`, `y in [393, 409)` (`-1 < x < 0x70`, `0x188 < y < 0x199`).
+
+### HUD Status Icons (`System/Game/Pattern/StatusIcon.njp`)
+- 11 patterns (8-bit indexed):
+  - `0` (`13×18`): Active mission indicator, drawn at `(screen_w - 24, screen_h - 120)` (or `screen_w - 48` when pattern `2` is also visible) whenever any `QUESTn == 1`. Clicking `(x, screen_h - 112, 24, 16)` toggles the Mission List.
+  - `2` (`14×15`, offset `3,3`): Low/broken equipment durability warning (`durability <= max * 10 / 100` on Head, Body, Feet, Weapon, or non-2H Shield). Blinks (`tick % 20 < 10`) when low, stays solid at `0` durability; drawn at `(screen_w - 24, screen_h - 120)`. Clicking toggles the ITEM window.
+  - `3..10` (`12×11`): Overhead status/element icons.
+- Hidden whenever a right-side window (`ITEM`, `SPECIAL ITEM`, `TRADE`) is open.
+
+### `Status.njp` Interactive Buttons
+- **Change Career (`STATUS` window)**: patterns `60` (male Wizard), `61` (Hunter), `62` (female Witch), `64` (Warrior), all with baked-in `rect=(16, 64, 104, 16)`. Shown when `SF_PS_CLASS_OFFER != SF_PS_CLASS`; click hitbox `(17..112, 64..79)` accepts the offered class and plays SFX `0x40`.
+- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). Left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
+
+### `Bar.njp` Mine Button
+- Pattern `9` (`rect=(496, 424, 16, 16)`) lights up the bar's `MINE` button when carried mines > 0; clicking `(496..511, 424..439)` relative to the 640×480 bar origin lays a mine and plays SFX `0x3a`.
+

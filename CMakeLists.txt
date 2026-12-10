@@ -67,6 +67,12 @@ if(SDL3_FOUND)
   target_link_libraries(sfmap sfcore SDL3::SDL3)
   add_executable(sfanim src/platform/sdl3/sfanim.c)
   target_link_libraries(sfanim sfcore SDL3::SDL3)
-  add_executable(sfplay src/platform/sdl3/sfplay.c)
+  add_executable(sfplay
+    src/platform/sdl3/sfplay.c
+    src/platform/sdl3/play_audio.c
+    src/platform/sdl3/play_world.c
+    src/platform/sdl3/play_game.c
+    src/platform/sdl3/play_ui.c
+  )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()

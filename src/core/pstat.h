@@ -126,8 +126,10 @@ enum {
     SF_OPT_HP_REGEN = 17,       /* percent of max HP, see docs */
     SF_OPT_MP_REGEN = 18,
     SF_OPT_MP_COST = 19,        /* taken off every spell's MP cost (never below 1) */
-    SF_OPT_PROC_CHANCE = 20,    /* unknown effect: percent chance ... */
-    SF_OPT_PROC_VALUE = 21,     /* ... and its strength */
+    SF_OPT_PROC_CHANCE = 20,    /* percent chance to reflect melee damage */
+    SF_OPT_PROC_VALUE = 21,     /* percent of melee damage reflected */
+    SF_OPT_REFLECT_CHANCE = 20,
+    SF_OPT_REFLECT_VALUE = 21,
     SF_OPT_MINE_POWER = 27,
     SF_OPT_MINE_MAX = 28,
     SF_OPT_CAST_SPEED = 29,
@@ -275,11 +277,27 @@ int sf_pstat_step_permille(int attack, int step);
 enum {
     SF_POWER_NEED = 50,
     SF_POWER_NEED_STONE = 30,
+    SF_REVIVE_ITEM_ID = 98000000,   /* auto-revives at full HP/MP on lethal hit (consumed) */
     SF_POWER_STONE_ID = 98000001,
+    SF_HP_REGEN_ITEM_ID = 98000003, /* +5% HP regen rate while carried */
+    SF_MP_REGEN_ITEM_ID = 98000004, /* +5% MP regen rate while carried */
     SF_POWER_TICKS = 900,
     SF_POWER_STEP = 9,
 };
 int sf_pstat_power_ready(int32_t charge, int has_stone);
+
+/* Bowgun attack percentage: 100 for Hunters, else 40..90 based on levels
+ * spent as a Hunter in class_history. */
+int sf_pstat_bowgun_pct(const int32_t stats[SF_PSTAT_NSTATS]);
+/* Spell MP cost after subtracting worn SF_OPT_MP_COST options (never below 1). */
+int32_t sf_pstat_mp_cost(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t base_cost);
+/* Summed melee reflection chance (%) and reflected damage (%) from worn gear. */
+void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *pct);
+/* Summed HP and MP regen rates (basis points per 3 ticks) from worn gear. */
+void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct);
+/* One 3-tick fractional regen/drain step with hundredths accumulator *acc. */
+int32_t sf_pstat_regen_step(int32_t cur, int32_t max_val, int32_t pct,
+                            int32_t *acc, int32_t min_val);
 
 /* An attribute medicine: moves the alignment point `step` towards affinity
  * pole `pole` (0..7), or back to the centre for pole -2. Returns 1 if the

@@ -1,0 +1,3194 @@
+#include "play.h"
+
+/* ---- Item instances (src/core/econ.c does the arithmetic) ---- */
+
+static sf_econ_kind item_kind(const sf_item *it) {
+    return (sf_econ_kind){ (int32_t)it->cat, it->id, it->rarity, it->price, it->price_fixed,
+                           it->durability };
+}
+
+static int roll_rand(void *user) { return sf_loot_rand(user); }
+
+/* A new instance of `it`, rolled the way the engine creates one. */
+void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st) {
+    sf_econ_kind k = item_kind(it);
+    if (it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_roll(st, &k, it->attr, it->elem, roll_rand, &b->roll_rng);
+    else sf_econ_state_init(st, &k);
+}
+
+int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
+    sf_econ_kind k = item_kind(it);
+    int32_t v = sf_econ_buy_price(&k, st, w);
+    return v > 0 ? v : 1;
+}
+
+int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
+    sf_econ_kind k = item_kind(it);
+    return sf_econ_can_sell(&k, st, w) ? sf_econ_sell_price(&k, st, w) : 0;
+}
+
+/* The name the player sees: an unidentified item goes by its base name. */
+const char *item_label(const sf_item *it, const sf_econ_state *st) {
+    if (!it) return "-";
+    if (st && !st->identified && it->base_name && it->base_name[0]) return it->base_name;
+    return it->name ? it->name : "?";
+}
+
+/* ---- The backpack and belt grids ---- */
+
+int item_w(const sf_item *it) { return it->inv_w > 0 ? it->inv_w : 1; }
+int item_h(const sf_item *it) { return it->inv_h > 0 ? it->inv_h : 1; }
+
+/* Size of a list's grid. */
+void grid_dims(int list, int *w, int *h) {
+    if (list >= STORE_LIST0) { *w = STORE_W; *h = STORE_H; }
+    else if (list >= SPEC_LIST0) { *w = PACK_W; *h = list == SPEC_LIST0 || list == SPEC_LIST0 + 3 ? 2 : 1; }
+    else if (list == 1) { *w = BELT_W; *h = BELT_H; }
+    else { *w = PACK_W; *h = PACK_H; }
+}
+
+/* used[] is sized for the largest grid; only the list's own cells are set. */
+void inv_occupancy(const sf_inv *inv, int list, uint8_t used[STORE_H][PACK_W]) {
+    int gw, gh;
+    grid_dims(list, &gw, &gh);
+    memset(used, 0, STORE_H * PACK_W);
+    for (int i = 0; i < inv->bag_count; i++) {
+        if (inv->bag_at[i].list != list) continue;
+        for (int y = inv->bag_at[i].gy; y < inv->bag_at[i].gy + item_h(inv->bag[i]); y++)
+            for (int x = inv->bag_at[i].gx; x < inv->bag_at[i].gx + item_w(inv->bag[i]); x++)
+                if (x >= 0 && x < gw && y >= 0 && y < gh) used[y][x] = 1;
+    }
+}
+
+/* First free w x h spot in a list's grid. Returns 1 and the spot. */
+int grid_find(const sf_inv *inv, int list, int w, int h, int *gx, int *gy) {
+    uint8_t used[STORE_H][PACK_W];
+    int gw, gh;
+    grid_dims(list, &gw, &gh);
+    inv_occupancy(inv, list, used);
+    for (int y = 0; y + h <= gh; y++)
+        for (int x = 0; x + w <= gw; x++) {
+            int hit = 0;
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++) hit |= used[y + j][x + i];
+            if (!hit) { *gx = x; *gy = y; return 1; }
+        }
+    return 0;
+}
+
+/* First free w x h spot in the backpack that still leaves `keep` free cells
+ * for the gold. Returns 1 and the spot. */
+int pack_find(const sf_inv *inv, int w, int h, int keep, int *gx, int *gy) {
+    uint8_t used[STORE_H][PACK_W];
+    inv_occupancy(inv, 0, used);
+    int nfree = 0;
+    for (int y = 0; y < PACK_H; y++)
+        for (int x = 0; x < PACK_W; x++) nfree += !used[y][x];
+    if (nfree < w * h + keep) return 0;
+    for (int x = 0; x + w <= PACK_W; x++) /* the engine fills the backpack column by column */
+        for (int y = 0; y + h <= PACK_H; y++) {
+            int hit = 0;
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++) hit |= used[y + j][x + i];
+            if (!hit) { *gx = x; *gy = y; return 1; }
+        }
+    return 0;
+}
+
+static int inv_is_gold(const sf_item *it) {
+    return it && it->cat == SF_ITEM_MISC && it->id == 0;
+}
+
+int32_t inv_gold_total(const sf_inv *inv) {
+    int32_t sum = 0;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && inv_is_gold(inv->bag[i]))
+            sum += inv->bag_st[i].amount;
+    if (inv->held && !inv->held_shop && inv_is_gold(inv->held))
+        sum += inv->held_st.amount;
+    return sum;
+}
+
+/* Whether the backpack can hold `delta` additional gold (topping up existing
+ * piles up to SF_ECON_GOLD_PILE and placing new 1x1 piles in free cells). */
+static int inv_can_add_gold(const sf_inv *inv, int32_t delta) {
+    if (delta <= 0) return 1;
+    int64_t room = 0;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && inv_is_gold(inv->bag[i]) &&
+            inv->bag_st[i].amount < SF_ECON_GOLD_PILE)
+            room += SF_ECON_GOLD_PILE - inv->bag_st[i].amount;
+    uint8_t used[STORE_H][PACK_W];
+    inv_occupancy(inv, 0, used);
+    int nfree = 0;
+    for (int y = 0; y < PACK_H; y++)
+        for (int x = 0; x < PACK_W; x++) nfree += !used[y][x];
+    room += (int64_t)nfree * SF_ECON_GOLD_PILE;
+    return room >= delta;
+}
+
+
+/* Adds `delta` gold into physical backpack piles; returns 1 on success. */
+int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta) {
+    if (delta <= 0) {
+        inv->gold = inv_gold_total(inv);
+        if (gold) *gold = inv->gold;
+        return 1;
+    }
+    if (!inv_can_add_gold(inv, delta)) return 0;
+    int32_t left = delta;
+    for (int i = 0; i < inv->bag_count && left > 0; i++) {
+        if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
+        if (inv->bag_st[i].amount >= SF_ECON_GOLD_PILE) continue;
+        int32_t add = SF_ECON_GOLD_PILE - inv->bag_st[i].amount;
+        if (left < add) add = left;
+        inv->bag_st[i].amount += add;
+        left -= add;
+    }
+    const sf_item *git = (inv->bank && inv->bank->has_ibn)
+        ? sf_ibn_find(&inv->bank->ibn, SF_ITEM_MISC, 0) : NULL;
+    while (left > 0 && git) {
+        int gx, gy;
+        if (!pack_find(inv, 1, 1, 0, &gx, &gy)) break;
+        sf_econ_state st;
+        memset(&st, 0, sizeof st);
+        st.identified = 1;
+        st.amount = left > SF_ECON_GOLD_PILE ? SF_ECON_GOLD_PILE : left;
+        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy });
+        left -= st.amount;
+    }
+    inv->gold = inv_gold_total(inv);
+    if (gold) *gold = inv->gold;
+    return left == 0;
+}
+
+/* Deducts `cost` gold from physical backpack piles (smallest/last first). */
+int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost) {
+    if (cost <= 0) return 1;
+    if (inv_gold_total(inv) < cost) return 0;
+    int32_t left = cost;
+    for (int i = inv->bag_count - 1; i >= 0 && left > 0; i--) {
+        if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
+        if (inv->bag_st[i].amount <= left) {
+            left -= inv->bag_st[i].amount;
+            inv_remove(inv, i);
+        } else {
+            inv->bag_st[i].amount -= left;
+            left = 0;
+        }
+    }
+    if (left > 0 && inv->held && !inv->held_shop && inv_is_gold(inv->held)) {
+        if (inv->held_st.amount <= left) {
+            left -= inv->held_st.amount;
+            inv->held = NULL;
+        } else {
+            inv->held_st.amount -= left;
+            left = 0;
+        }
+    }
+    inv->gold = inv_gold_total(inv);
+    if (gold) *gold = inv->gold;
+    return 1;
+}
+
+int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at) {
+    if (!it || inv->bag_count >= MAX_BAG) return 0;
+    inv->bag[inv->bag_count] = it;
+    inv->bag_st[inv->bag_count] = *st;
+    inv->bag_at[inv->bag_count++] = at;
+    return 1;
+}
+
+/* Puts an item in the first backpack spot it fits. A special item (Item.Ibn
+ * names its list and cell) goes there instead; a second one of a kind is
+ * taken and not kept (the engine's SETITEMDIRECT; a guess for pickups). */
+int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st) {
+    sf_cell at = { 0, 0, 0 };
+    if (it && it->key_slot >= 0 && it->key_slot < NSPEC) {
+        at = (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y };
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag[i] == it && inv->bag_at[i].list == at.list) return 1;
+        return inv_put(inv, it, st, at);
+    }
+    if (!it || !pack_find(inv, item_w(it), item_h(it), 0, &at.gx, &at.gy))
+        return 0;
+    return inv_put(inv, it, st, at);
+}
+
+void inv_remove(sf_inv *inv, int idx) {
+    if (idx < 0 || idx >= inv->bag_count) return;
+    for (int i = idx; i + 1 < inv->bag_count; i++) {
+        inv->bag[i] = inv->bag[i + 1];
+        inv->bag_st[i] = inv->bag_st[i + 1];
+        inv->bag_at[i] = inv->bag_at[i + 1];
+    }
+    inv->bag_count--;
+}
+
+/* The equipment slot an item goes to, or -1 if it is not worn. */
+int equip_slot_of(const sf_inv *inv, const sf_item *it) {
+    if (it->cat == SF_ITEM_WEAPON) return SF_EQUIP_WEAPON;
+    if (it->cat == SF_ITEM_ARMOR) {
+        static const int by_subtype[4] = { SF_EQUIP_HEAD, SF_EQUIP_BODY, SF_EQUIP_SHIELD,
+                                           SF_EQUIP_FEET };
+        return it->subtype >= 0 && it->subtype < 4 ? by_subtype[it->subtype] : -1;
+    }
+    if (it->cat == SF_ITEM_ACCESSORY) {
+        for (int i = SF_EQUIP_ACCESSORY; i < SF_EQUIP_ACCESSORY + 4; i++)
+            if (!inv->eq[i]) return i;
+        return SF_EQUIP_ACCESSORY;
+    }
+    return -1;
+}
+
+/* Wears bag entry i; what was in the slot goes back to the backpack. Returns 0
+ * if it cannot be worn (unidentified, level too low, no room for the old one). */
+int inv_equip(sf_inv *inv, int i) {
+    const sf_item *it = inv->bag[i];
+    int slot = equip_slot_of(inv, it);
+    if (slot < 0 || !inv->bag_st[i].identified || it->req_level > inv->level) return 0;
+    sf_econ_state st = inv->bag_st[i], old_st = inv->eq_st[slot];
+    sf_cell at = inv->bag_at[i];
+    const sf_item *old = inv->eq[slot];
+    inv_remove(inv, i);
+    if (old && !inv_add(inv, old, &old_st)) {
+        inv_put(inv, it, &st, at);
+        return 0;
+    }
+    inv->eq[slot] = it;
+    inv->eq_st[slot] = st;
+    return 1;
+}
+
+int inv_unequip(sf_inv *inv, int slot) {
+    if (!inv->eq[slot] || !inv_add(inv, inv->eq[slot], &inv->eq_st[slot])) return 0;
+    inv->eq[slot] = NULL;
+    return 1;
+}
+
+/* A new, identified instance of a plain item. */
+void state_plain(const sf_item *it, sf_econ_state *st) {
+    sf_econ_kind k = item_kind(it);
+    sf_econ_state_init(st, &k);
+    st->identified = 1;
+}
+
+void inv_init(sf_inv *inv, const sf_item_bank *b) {
+    /* What the engine hands a new character: a Leather Cloth worn, and four
+     * each of the two basic potions in the backpack and again in the belt. */
+    memset(inv, 0, sizeof *inv);
+    inv->magic_drag = inv->sel_spell = -1;
+    inv->price_w = b->has_price_w ? b->price_w : NULL;
+    inv->level = 1;
+    if (!b->has_ibn) return;
+    inv->eq[SF_EQUIP_BODY] = sf_ibn_find(&b->ibn, SF_ITEM_ARMOR, 0);
+    if (inv->eq[SF_EQUIP_BODY]) state_plain(inv->eq[SF_EQUIP_BODY], &inv->eq_st[SF_EQUIP_BODY]);
+    static const int32_t potion[2] = { 0, 10000000 };
+    for (int list = 0; list < 2; list++)
+        for (int p = 0; p < 2; p++)
+            for (int i = 0; i < 4; i++) {
+                const sf_item *it = sf_ibn_find(&b->ibn, SF_ITEM_CONSUMABLE, potion[p]);
+                if (!it) continue;
+                sf_econ_state st;
+                state_plain(it, &st);
+                inv_put(inv, it, &st, list == 0 ? (sf_cell){ 0, p, i } : (sf_cell){ 1, i, p });
+            }
+}
+
+/* The item bank entry of a save record, or NULL for one OpenSF keeps as is. */
+const sf_item *save_item(const sf_item_bank *b, const sf_ssv_item *e) {
+    if (e->cat < SF_ITEM_WEAPON || e->cat > SF_ITEM_MISC) return NULL;
+    return sf_ibn_find(&b->ibn, (sf_item_cat)e->cat, e->id);
+}
+
+static int is_gold(const sf_ssv_item *e) { return e->cat == SF_ITEM_MISC && e->id == 0; }
+
+/* Replaces the starter kit with everything an original save carries. */
+void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
+    int open = inv->open;
+    memset(inv, 0, sizeof *inv);
+    inv->open = open;
+    inv->magic_drag = inv->sel_spell = -1;
+    inv->price_w = b->has_price_w ? b->price_w : NULL;
+    inv->level = sv->stats[SF_SSV_LEVEL];
+    inv->gold = sf_ssv_gold(sv);
+    if (!b->has_ibn) return;
+    for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
+        const sf_ssv_item *e = &sv->equip[i];
+        const sf_item *it = sv->has_equip[i] ? save_item(b, e) : NULL;
+        if (!it) continue;
+        sf_econ_kind k = item_kind(it);
+        sf_econ_state_decode(&inv->eq_st[i], &k, e->identified, e->data, e->data_len);
+        inv->eq[i] = it;
+    }
+    for (int l = 0; l < 3; l++)
+        for (int i = 0; i < sv->lists[l].count; i++) {
+            const sf_ssv_item *e = &sv->lists[l].items[i];
+            const sf_item *it = (l == 1 && is_gold(e)) ? NULL : save_item(b, e);
+            if (!it) continue;
+            sf_econ_kind k = item_kind(it);
+            sf_econ_state st;
+            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            inv_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy });
+        }
+    for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) /* the special-item lists */
+        for (int i = 0; i < sv->extra[l].count; i++) {
+            const sf_ssv_item *e = &sv->extra[l].items[i];
+            const sf_item *it = is_gold(e) ? NULL : save_item(b, e);
+            if (!it) continue;
+            sf_econ_kind k = item_kind(it);
+            sf_econ_state st;
+            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + l, e->gx, e->gy });
+        }
+    /* The storage tabs (including gold piles). */
+    for (int t = 0; t < sv->nstores && t < NSTORES && sv->stores; t++)
+        for (int i = 0; i < sv->stores[t].count; i++) {
+            const sf_ssv_item *e = &sv->stores[t].items[i];
+            const sf_item *it = save_item(b, e);
+            if (!it) continue;
+            sf_econ_kind k = item_kind(it);
+            sf_econ_state st;
+            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy });
+        }
+    inv->gold = inv_gold_total(inv);
+}
+
+
+
+/* 16-entry dye palette from the original's appearance-color table. */
+static const int16_t EQUIP_DYE[16][3] = {
+    {  800,  250,  250 }, {  950,  850,    0 }, {  550,  850,  250 }, { 1000, 1000, 1000 },
+    { 1050,  600,  300 }, { 1050,  750,    0 }, {  400,  600,  400 }, {  750,  750,  750 },
+    {  550, 1000,  900 }, {  250,  500,  850 }, {  850,  650, 1000 }, {  500,  500,  500 },
+    {  250,  750,  650 }, {  400,  400,  600 }, { 1000,  400,  600 }, {  300,  300,  300 },
+};
+
+static void set_equip_layer_tint(int16_t dst[3], const sf_item *it, const sf_econ_state *st) {
+    if (st && st->tag >= 0 && st->tag < 16) {
+        for (int k = 0; k < 3; k++) dst[k] = EQUIP_DYE[st->tag][k];
+    } else {
+        for (int k = 0; k < 3; k++) dst[k] = (int16_t)it->equip_tint[k];
+    }
+}
+
+uint32_t player_layers(const sf_inv *inv, int panim, uint32_t fallback_wep,
+                              int16_t layer_tint[PLAYER_NLAYERS][3]) {
+    if (layer_tint) {
+        for (int l = 0; l < PLAYER_NLAYERS; l++)
+            layer_tint[l][0] = layer_tint[l][1] = layer_tint[l][2] = 1000;
+    }
+    uint32_t m = (1u << 0) | (1u << 1);
+    const sf_item *arm = inv ? inv->eq[SF_EQUIP_BODY] : NULL;
+    const sf_item *shd = inv ? inv->eq[SF_EQUIP_SHIELD] : NULL;
+    const sf_item *wep = inv ? inv->eq[SF_EQUIP_WEAPON] : NULL;
+
+    if (arm && arm->equip_layer >= 0 && arm->equip_layer < PLAYER_NLAYERS) {
+        m |= 1u << arm->equip_layer;
+        if (layer_tint)
+            set_equip_layer_tint(layer_tint[arm->equip_layer], arm, &inv->eq_st[SF_EQUIP_BODY]);
+    }
+    int two_handed = wep && (wep->subtype == 1 || wep->subtype == 3 || wep->two_handed != 0);
+    if (!two_handed && shd && shd->equip_layer >= 0 && shd->equip_layer < PLAYER_NLAYERS) {
+        m |= 1u << shd->equip_layer;
+        if (layer_tint)
+            set_equip_layer_tint(layer_tint[shd->equip_layer], shd, &inv->eq_st[SF_EQUIP_SHIELD]);
+    }
+    if (wep) {
+        if (wep->equip_layer >= 0 && wep->equip_layer < PLAYER_NLAYERS) {
+            m |= 1u << wep->equip_layer;
+            if (layer_tint)
+                set_equip_layer_tint(layer_tint[wep->equip_layer], wep, &inv->eq_st[SF_EQUIP_WEAPON]);
+        }
+        if (wep->equip_layer2 >= 0 && wep->equip_layer2 < PLAYER_NLAYERS) {
+            m |= 1u << wep->equip_layer2;
+            if (layer_tint) {
+                for (int k = 0; k < 3; k++)
+                    layer_tint[wep->equip_layer2][k] = (int16_t)wep->equip_tint2[k];
+            }
+        }
+    } else if (fallback_wep > 0 && fallback_wep < PLAYER_NLAYERS) {
+        m |= 1u << fallback_wep;
+    }
+    if (panim == P_ANIM_ATK) {
+        m |= 1u << 2;
+        if (layer_tint && wep) {
+            for (int k = 0; k < 3; k++) layer_tint[2][k] = (int16_t)wep->trail_tint[k];
+        }
+    }
+    return m;
+}
+
+void trim_name(char *dst, size_t dst_sz, const char *src) {
+    while (*src == ' ') src++;
+    size_t n = strlen(src);
+    while (n && src[n - 1] == ' ') n--;
+    if (n >= dst_sz) n = dst_sz - 1;
+    memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
+
+/* ---- Scenario scripts: dialogue box and host callbacks ---- */
+
+/* Script text is CP932 with hard line breaks; only its ASCII part has glyphs. */
+void scs_text_to_ascii(char *dst, size_t sz, const char *src) {
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)src;
+    while (*p && o + 1 < sz) {
+        unsigned char c = *p;
+        if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) {
+            if (!p[1]) break;
+            if (c == 0x81 && p[1] == 0x40) dst[o++] = ' ';      /* fullwidth space */
+            else if (c == 0x81 && p[1] == 0x45) dst[o++] = '-'; /* menu bullet */
+            else dst[o++] = '?';
+            p += 2;
+        } else if (c == '\r') {
+            p++;
+        } else {
+            dst[o++] = c < 0x80 ? (char)c : '?';
+            p++;
+        }
+    }
+    dst[o] = 0;
+}
+
+/* Translations are UTF-8 on one line; "\n" in them is a line break. */
+static void tr_text_to_latin1(char *dst, size_t sz, const char *src) {
+    size_t o = 0;
+    const char *p = src;
+    while (*p && o + 1 < sz) {
+        if (p[0] == '\\' && p[1] == 'n') { dst[o++] = '\n'; p += 2; continue; }
+        dst[o++] = (char)next_latin1(&p);
+    }
+    dst[o] = 0;
+}
+
+static int line_is_blank(const char *l) {
+    while (*l == ' ') l++;
+    return *l == 0;
+}
+
+static int dlg_wrap(const char *txt, int cols, char lines[][DLG_COLS + 1], int max_lines) {
+    int n = 0;
+    const char *p = txt;
+    if (cols > DLG_COLS) cols = DLG_COLS;
+    if (cols < 8) cols = 8;
+    while (*p && n < max_lines) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        do {
+            size_t take = len;
+            if (take > (size_t)cols) {
+                take = (size_t)cols;
+                while (take > 0 && p[take] != ' ') take--;
+                if (take == 0) take = (size_t)cols;
+            }
+            memcpy(lines[n], p, take);
+            lines[n][take] = 0;
+            n++;
+            p += take;
+            len -= take;
+            while (len > 0 && *p == ' ') { p++; len--; }
+        } while (len > 0 && n < max_lines);
+        p = eol ? eol + 1 : p + len;
+    }
+    while (n > 0 && line_is_blank(lines[n - 1])) n--;
+    return n;
+}
+
+/* Wraps the message and places the panel. A menu drops its blank lines and
+ * grows the panel upwards so that every choice is on screen at once. */
+/* The game's framed window (Status.njp pattern 10, 640x415), NULL = flat box.
+ * A box of any smaller size takes one corner of the art in each quadrant, so
+ * the border stays whole however much text it has to hold. */
+const sf_upd *g_frame_art;
+enum { FRAME_PAT = 10, FRAME_X = 24, FRAME_Y = 32 };
+
+static void draw_frame(sf_surface *s, const sf_upd *u, int x, int y, int w, int h) {
+    if (x < 0 || y < 0 || x + w > s->w || y + h > s->h || FRAME_PAT >= u->npatterns) return;
+    const int32_t *r = u->patterns[FRAME_PAT].rect;
+    for (int q = 0; q < 4; q++) {
+        int right = q & 1, low = q >> 1;
+        int x0 = x + (right ? w / 2 : 0), y0 = y + (low ? h / 2 : 0);
+        sf_surface part = { s->px + y0 * s->pitch + x0, right ? w - w / 2 : w / 2,
+                            low ? h - h / 2 : h / 2, s->pitch };
+        int ax = (right ? x + w - r[2] : x) - x0, ay = (low ? y + h - r[3] : y) - y0;
+        sf_draw_pattern(&part, u, FRAME_PAT, ax - r[0], ay - r[1], -1);
+    }
+}
+
+/* Camera of the frame being shown, for balloons that follow their speaker. */
+int g_cam_x, g_cam_y;
+
+enum { BALLOON_COLS = DLG_COLS < 66 ? DLG_COLS : 66, BALLOON_ROWS = 28 };
+
+/* The speaker's feet on screen. */
+static void balloon_anchor(const sf_dlg *d, int *x, int *y) {
+    int sx, sy;
+    sf_obl_world_to_pixel(d->wx, d->wy, &sx, &sy);
+    *x = sx - g_cam_x;
+    *y = sy - g_cam_y;
+}
+
+/* Drops blank lines, as menus do. */
+static int dlg_squeeze(char lines[][DLG_COLS + 1], int n) {
+    int k = 0;
+    for (int i = 0; i < n; i++)
+        if (!line_is_blank(lines[i])) {
+            if (k != i) memcpy(lines[k], lines[i], sizeof lines[k]);
+            k++;
+        }
+    return k;
+}
+
+static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
+                          sf_ui_rect *pan, int *rows) {
+    int n = dlg_wrap(d->text, BALLOON_COLS, lines, DLG_MAX_LINES), widest = 1, x, y;
+    if (d->nitems > 0) n = dlg_squeeze(lines, n);
+    while (n > 0 && line_is_blank(lines[n - 1])) n--;
+    for (int i = 0; i < n; i++) {
+        int len = 0;
+        for (const char *c = lines[i]; *c; c++) len += *c != '~';
+        if (len > widest) widest = len;
+    }
+    *rows = n < 1 ? 1 : n < BALLOON_ROWS ? n : BALLOON_ROWS;
+    pan->w = widest * 6 + 22;
+    pan->h = *rows * DLG_LINE_H + 20;
+    balloon_anchor(d, &x, &y);
+    pan->x = x - pan->w / 2;
+    pan->y = y - 80 - pan->h;
+    if (pan->x > SCREEN_W - pan->w - 4) pan->x = SCREEN_W - pan->w - 4;
+    if (pan->x < 4) pan->x = 4;
+    if (pan->y < 4) pan->y = 4;
+    return n;
+}
+
+/* White, black edged, rounded, with a tail down towards the speaker. */
+static void draw_balloon(sf_surface *s, const sf_dlg *d, const sf_ui_rect *p) {
+    enum { R = 5, TAIL = 13 };
+    const uint32_t black = 0xFF000000u, white = 0xFFFFFFFFu;
+    static const int cut[R] = { 5, 3, 2, 1, 1 };
+    for (int r = 0; r < p->h; r++) {
+        int e = r < p->h - 1 - r ? r : p->h - 1 - r;
+        int in = e < R ? cut[e] : 0;
+        fill_rect(s, p->x + in, p->y + r, p->w - 2 * in, 1, black);
+        if (r > 0 && r < p->h - 1)
+            fill_rect(s, p->x + in + 1, p->y + r, p->w - 2 * in - 2, 1, white);
+    }
+    int x, y;
+    balloon_anchor(d, &x, &y);
+    int bottom = p->y + p->h - 1;
+    int bx = x + 4;
+    if (bx > p->x + p->w - 24) bx = p->x + p->w - 24;
+    if (bx < p->x + 12) bx = p->x + 12;
+    for (int r = 0; r < TAIL; r++) {
+        int w = 14 - r, left = bx - r / 3;
+        fill_rect(s, left, bottom + r, w, 1, black);
+        if (w > 2) fill_rect(s, left + 1, bottom + r, w - 2, 1, white);
+    }
+}
+
+static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_COLS + 1],
+                      sf_ui_rect *pan, int *rows) {
+    if (d->anchored) return balloon_layout(d, lines, pan, rows);
+    *pan = sf_ui_resolve(ui, "dlg_panel", SCREEN_W, SCREEN_H, 560, 96);
+    int n = dlg_wrap(d->text, (pan->w - 16) / 6, lines, DLG_MAX_LINES);
+    *rows = (pan->h - 38) / DLG_LINE_H;
+    if (*rows < 1) *rows = 1;
+    if (d->nitems > 0) {
+        int k = 0;
+        for (int i = 0; i < n; i++)
+            if (!line_is_blank(lines[i])) {
+                if (k != i) memcpy(lines[k], lines[i], sizeof lines[k]);
+                k++;
+            }
+        n = k;
+        int max_rows = (SCREEN_H - 8 - 38) / DLG_LINE_H;
+        int want = n < max_rows ? n : max_rows;
+        if (want > *rows) {
+            int bottom = pan->y + pan->h;
+            *rows = want;
+            pan->h = 38 + want * DLG_LINE_H;
+            pan->y = bottom - pan->h;
+        }
+    }
+    /* Room for the frame around the text. */
+    if (g_frame_art && pan->y + pan->h + FRAME_Y > SCREEN_H) pan->y = SCREEN_H - FRAME_Y - pan->h;
+    return n;
+}
+
+/* ---- the warp gate's window ----
+ * Status.njp pattern 13 on the left half, 11 and 12 its page arrows. The last
+ * menu item ("stay here") sits between them. */
+
+
+static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
+    int places = d->nitems - 1, hit = -1;
+    int page = d->sel < places ? d->sel / GATE_PER : (places - 1) / GATE_PER;
+    if (page < 0) page = 0;
+    if (s) {
+        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
+        hud_pattern(s, g_frame_art, 13, 0, 0);
+    }
+    const char *line = d->text;
+    for (int i = 0; i < d->nitems; i++) {
+        const char *a = strchr(line, '~'), *b = a ? strchr(a + 1, '~') : NULL;
+        if (!b) break;
+        line = b + 1;
+        char name[64];
+        snprintf(name, sizeof name, "%.*s", (int)(b - a - 1), a + 1);
+        int y;
+        if (i == places) y = 370;
+        else if (i / GATE_PER == page) y = GATE_Y + (i % GATE_PER) * GATE_ROW;
+        else continue;
+        int x = (320 - (int)strlen(name) * 6) / 2;
+        if (pt_in(mx, my, i == places ? x - 8 : GATE_X, y,
+                  i == places ? (int)strlen(name) * 6 + 16 : GATE_W, GATE_ROW))
+            hit = i;
+        if (s)
+            for (int k = 0; name[k]; k++)
+                draw_glyph(s, x + k * 6, y + 6, (unsigned char)name[k],
+                           i == hot ? 0xFFFFE070u : 0xFFE8EEF6u);
+    }
+    if (places > GATE_PER) {
+        if (page > 0) {
+            if (pt_in(mx, my, 45, 368, 33, 16)) hit = GATE_PREV;
+            if (s) hud_pattern(s, g_frame_art, 11, 45, 368);
+        }
+        if ((page + 1) * GATE_PER < places) {
+            if (pt_in(mx, my, 243, 368, 32, 16)) hit = GATE_NEXT;
+            if (s) hud_pattern(s, g_frame_art, 12, 243, 368);
+        }
+    }
+    return hit;
+}
+
+/* Draws the box when `s` is given. Returns the menu item under (mx, my), or -1. */
+int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i18n *i18n,
+                    int mx, int my, int hot) {
+    static char lines[DLG_MAX_LINES][DLG_COLS + 1];
+    sf_ui_rect pan;
+    int rows, hit = -1;
+    if (!d->open) return -1;
+    if (d->gate && g_frame_art) return gate_walk(s, d, mx, my, hot);
+    int n = dlg_layout(d, ui, lines, &pan, &rows);
+
+    if (s && d->anchored) {
+        draw_balloon(s, d, &pan);
+    } else if (s) {
+        if (g_frame_art) {
+            draw_frame(s, g_frame_art, pan.x - FRAME_X, pan.y - FRAME_Y,
+                       pan.w + 2 * FRAME_X, pan.h + 2 * FRAME_Y);
+        } else {
+            fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
+            stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFFF0D060u);
+        }
+        if (d->speaker[0]) {
+            char key[96];
+            snprintf(key, sizeof key, "npc.%s", d->speaker);
+            draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, key, d->speaker), 0xFFF0D880u);
+        }
+        fill_rect(s, pan.x + 6, pan.y + 17, pan.w - 12, 1, 0xFF485266u);
+    }
+
+    int item = 0;
+    for (int r = 0; r < rows && d->line0 + r < n; r++) {
+        int x = pan.x + (d->anchored ? 11 : 8), in_item = 0;
+        int y = pan.y + (d->anchored ? 11 : 24) + r * DLG_LINE_H;
+        for (const unsigned char *c = (const unsigned char *)lines[d->line0 + r]; *c; c++) {
+            if (*c == '~') {
+                if (in_item) item++;
+                in_item = !in_item;
+                continue;
+            }
+            if (in_item && mx >= x && mx < x + 6 && my >= y - 2 && my < y + DLG_LINE_H - 2)
+                hit = item;
+            if (s) {
+                uint32_t col = 0xFFE8EEF6u;
+                if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
+                if (d->anchored)
+                    col = !in_item ? 0xFF000000u : item == hot ? 0xFFC01818u : 0xFF1840A0u;
+                draw_glyph(s, x, y, *c, col);
+            }
+            x += 6;
+        }
+        if (in_item) item++;
+    }
+
+    if (s && d->nitems == 0 && !d->anchored) {
+        const char *hint = sf_tr(i18n, "ui.dlg_next", "NEXT");
+        draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 12, hint,
+                  0xFF98E0A0u);
+    }
+    return hit;
+}
+
+void draw_dialogue_ui(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui,
+                             const sf_i18n *i18n, int mx, int my) {
+    if (!d->open) return;
+    int hover = dlg_walk(NULL, d, ui, i18n, mx, my, -1);
+    dlg_walk(s, d, ui, i18n, mx, my, hover >= 0 ? hover : d->sel);
+}
+
+/* Character numbers: 0 = the player, 10000000 + object, 12000000 + NPC,
+ * 14000000 + enemy (ids from Scenario.Mct). */
+static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
+    const sf_world *w = g->w;
+    if (ch == 0) { *x = g->px; *y = g->py; return 1; }
+    if (!w->has_mct) return 0;
+    if (ch >= 14000000 && ch < 16000000) {
+        for (int i = 0; i < w->mct.nenemies; i++)
+            if (w->mct.enemies[i].id == ch - 14000000) {
+                *x = w->mct.enemies[i].x; *y = w->mct.enemies[i].y; return 1;
+            }
+    } else if (ch >= 12000000) {
+        for (int i = 0; i < w->mct.nnpcs; i++)
+            if (w->mct.npcs[i].id == ch - 12000000) {
+                *x = w->mct.npcs[i].x; *y = w->mct.npcs[i].y; return 1;
+            }
+    } else if (ch >= 10000000) {
+        for (int i = 0; i < w->mct.nobjs; i++)
+            if (w->mct.objs[i].id == ch - 10000000) {
+                *x = w->mct.objs[i].x; *y = w->mct.objs[i].y; return 1;
+            }
+    }
+    return 0;
+}
+
+static npc_t *game_npc(sf_game *g, int32_t ch) {
+    for (int i = 0; i < MAX_NPCS; i++)
+        if (g->w->npcs[i].active && g->w->npcs[i].mct_id == ch - 12000000) return &g->w->npcs[i];
+    return NULL;
+}
+
+/* The player's gear as the service commands want it: the eleven slots in
+ * save order and the backpack (not the belt). Returns the backpack count. */
+static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf_econ_item *bag) {
+    sf_inv *inv = g->inv;
+    for (int i = 0; i < SF_ECON_NEQUIP; i++) {
+        eq[i] = (sf_econ_item){ NULL, NULL };
+        if (!inv->eq[i]) continue;
+        kinds[i] = item_kind(inv->eq[i]);
+        eq[i] = (sf_econ_item){ &kinds[i], &inv->eq_st[i] };
+    }
+    int n = 0;
+    for (int i = 0; i < inv->bag_count; i++) {
+        if (inv->bag_at[i].list != 0) continue;
+        kinds[SF_ECON_NEQUIP + n] = item_kind(inv->bag[i]);
+        bag[n] = (sf_econ_item){ &kinds[SF_ECON_NEQUIP + n], &inv->bag_st[i] };
+        n++;
+    }
+    return n;
+}
+
+static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
+static void game_trap(sf_game *g, const int32_t *a, int n);
+static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
+static sobj_t *game_sobj(sf_game *g, int32_t ch);
+int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
+    sf_game *g = user;
+    int32_t x = 0, y = 0;
+    switch (q) {
+    case SF_SCR_Q_PLAYER_LEVEL: return g->level;
+    case SF_SCR_Q_PLAYER_SEX:   return g->sex;
+    case SF_SCR_Q_GOLD:         return g->gold;
+    case SF_SCR_Q_PARTNER_KIND: return g->ps.stats[SF_PS_COMPANION];
+    case SF_SCR_Q_CARD_RESULT: return g->card_result;
+    case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
+    case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
+    case SF_SCR_Q_ITEM_EXISTS: {
+        const sf_inv *inv = g->inv;
+        for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
+            if (inv->eq[i] && (int32_t)inv->eq[i]->cat == a && inv->eq[i]->id == b) return 1;
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list < STORE_LIST0 && (int32_t)inv->bag[i]->cat == a &&
+                inv->bag[i]->id == b)
+                return 1;
+        return 0;
+    }
+    case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
+    case SF_SCR_Q_CHAR_Y: game_char_pos(g, a, &x, &y); return y;
+    case SF_SCR_Q_ENEMY_ALIVE:
+        for (int i = 0; g->w->has_mct && i < g->w->mct.nenemies; i++)
+            if (g->w->mct.enemies[i].id == a)
+                return !(g->enemy_dead && i < g->nenemy_dead && g->enemy_dead[i]);
+        return -1;
+    case SF_SCR_Q_REPAIR_PRICE:
+    case SF_SCR_Q_UNIDENTIFIED: {
+        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
+        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
+        int nbag = game_econ_items(g, kinds, eq, bag);
+        if (q == SF_SCR_Q_UNIDENTIFIED) return sf_econ_cmd_has_unidentified(eq, bag, nbag, NULL, 0);
+        return sf_econ_cmd_repair_price(a, eq, bag, nbag, g->inv->price_w);
+    }
+    case SF_SCR_Q_PLAYER_LIFE: /* without a main loop (headless) the player is at full health */
+        if (a) return g->php_max ? *g->php_max : g->eff[SF_PS_HP_MAX];
+        return g->php ? *g->php : g->eff[SF_PS_HP_MAX] > 0 ? g->eff[SF_PS_HP_MAX] : 1;
+    case SF_SCR_Q_PLAYER_MENTAL: return g->eff[a ? SF_PS_MP_MAX : SF_PS_MP];
+    case SF_SCR_Q_ANGLE: /* whole degrees, 0 = east, 90 = north, truncated towards zero */
+        return (int32_t)(atan2(-(double)b, (double)a) * 57.29579143313326);
+    case SF_SCR_Q_CHAR_TRANS: {
+        const sobj_t *so = game_sobj(g, a);
+        return so ? so->trans : -1;
+    }
+    case SF_SCR_Q_SPELL_KNOWN:
+        return a >= 0 && a < SF_PSTAT_NSPELLS && g->ps.spell_flags[a] == 3;
+    case SF_SCR_Q_CLASS: /* of the class the status window offers (save stat 2) */
+        switch (g->ps.stats[SF_PS_CLASS_OFFER]) {
+        case SF_CLASS_NOVICE:  return 0;
+        case SF_CLASS_WARRIOR: return 1;
+        case SF_CLASS_HUNTER:  return 2;
+        case SF_CLASS_WIZARD:  return 3;
+        default:               return -1;
+        }
+    case SF_SCR_Q_PLAYER_DIST: {
+        if (g->w->has_mct && (a == 0 || a >= 12000000)) { /* guess: these have no box here */
+            if (!game_char_pos(g, a, &x, &y)) return -1;
+            double d = sqrt(((double)g->px - x) * ((double)g->px - x) +
+                            ((double)g->py - y) * ((double)g->py - y));
+            return d > 2000000000.0 ? 2000000000 : (int32_t)d;
+        }
+        if (!g->w->has_mct || a < 10000000 || a >= 12000000) return -1;
+        for (int i = 0; i < g->w->mct.nobjs; i++) {
+            const sf_mct_obj *o = &g->w->mct.objs[i];
+            if (o->id != a - 10000000) continue;
+            int64_t dx = 0, dy = 0;
+            if (g->px < o->x + o->rect[0]) dx = (int64_t)o->x + o->rect[0] - g->px;
+            else if (g->px > o->x + o->rect[2]) dx = (int64_t)g->px - o->x - o->rect[2];
+            if (g->py < o->y + o->rect[1]) dy = (int64_t)o->y + o->rect[1] - g->py;
+            else if (g->py > o->y + o->rect[3]) dy = (int64_t)g->py - o->y - o->rect[3];
+            double d = sqrt((double)dx * (double)dx + (double)dy * (double)dy);
+            return d > 2000000000.0 ? 2000000000 : (int32_t)d;
+        }
+        return -1;
+    }
+    default: return 0; /* single player, player number 0 */
+    }
+}
+
+static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y);
+
+/* TALKPARTNERSTATUS: the sheet of companion `kind`, laid out as the engine
+ * prints it. The numbers are its table values at the level it has reached
+ * (no gear); level and experience are the active companion's, whoever is
+ * asked about. The engine prints the defense once more under "M Evasion
+ * Rate"; so does this. Returns 0 if there is no such companion. */
+static int game_partner_sheet(sf_game *g, int kind, char *dst, size_t sz) {
+    static const char *const elem[8] = { "Fire", "Water", "Earth", "Thunder",
+                                         "Holy", "Dark", "Gel", "Metal" };
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    sf_partner_look look;
+    sf_partner_stats st;
+    if (kind < 0 || kind >= SF_PARTNER_COUNT || sf_partner_look_get(tbd, kind, &look) != 0) return 0;
+    const int32_t *ps = g->ps.stats;
+    int level = kind == ps[SF_PS_COMPANION] ? ps[SF_PS_COMPANION_LEVEL] : g->ps.comp_level[kind];
+    sf_partner_stats_get(tbd, kind, level, &st);
+    char name[64], key[32], exp[64];
+    scs_text_to_ascii(name, sizeof name, look.name ? look.name : "");
+    int cap = sf_pstat_companion_cap(ps[SF_PS_LEVEL]);
+    if (ps[SF_PS_COMPANION_LEVEL] != cap)
+        snprintf(exp, sizeof exp, "%-14s %5d", sf_tr(g->i18n, "ui.ps_exp", "Experience"),
+                 (int)ps[SF_PS_COMPANION_EXP]);
+    else if (cap == SF_PSTAT_COMPANION_LEVEL_MAX)
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_max", "Experience   Max"));
+    else
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_limit", "Experience Limit"));
+    int e = st.raw[13];
+    snprintf(key, sizeof key, "ui.elem%d", e);
+    char utf[1024];
+    snprintf(utf, sizeof utf,
+             "%s\n\n%-14s %5d\n%-14s %5d\n%-14s %5s\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n%s",
+             name,
+             sf_tr(g->i18n, "ui.ps_level", "Level"), (int)ps[SF_PS_COMPANION_LEVEL],
+             sf_tr(g->i18n, "ui.ps_hp", "HP"), (int)st.raw[3],
+             sf_tr(g->i18n, "ui.ps_attribute", "Attribute"),
+             e >= 0 && e < 8 ? sf_tr(g->i18n, key, elem[e]) : "?",
+             sf_tr(g->i18n, "ui.ps_attack", "Attack"), (int)st.raw[5],
+             sf_tr(g->i18n, "ui.ps_defense", "Defense"), (int)st.raw[7],
+             sf_tr(g->i18n, "ui.ps_hit", "Hit Rate"), (int)st.raw[6],
+             sf_tr(g->i18n, "ui.ps_evasion", "Evasion Rate"), (int)st.raw[8],
+             sf_tr(g->i18n, "ui.ps_m_defense", "M Defense"), (int)st.raw[10],
+             sf_tr(g->i18n, "ui.ps_m_evasion", "M Evasion Rate"), (int)st.raw[7],
+             sf_tr(g->i18n, "ui.ps_attack_speed", "Attack Speed"), (int)st.raw[0],
+             sf_tr(g->i18n, "ui.ps_walk_speed", "Walking Speed"), (int)st.raw[1], exp);
+    tr_text_to_latin1(dst, sz, utf);
+    return 1;
+}
+
+void game_talk(void *user, const sf_scr_talk *t) {
+    sf_game *g = user;
+    sf_dlg *d = g->dlg;
+    if (t->status_of >= 0) { /* the partner window, no menu */
+        g->talk_window = 1;
+        if (d->open) return;
+        memset(d, 0, sizeof *d);
+        if (!game_partner_sheet(g, t->status_of, d->text, sizeof d->text)) return;
+        d->cancel_item = -1;
+        const npc_t *n = game_npc(g, t->speaker);
+        if (n) snprintf(d->speaker, sizeof d->speaker, "%s", n->name);
+        d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
+        d->open = 1;
+        g->talk_serial++;
+        return;
+    }
+    const char *raw = sf_scs_string(&g->w->scs, t->msg_id);
+    if (raw) g->talk_window = t->window; /* decides the pose of stopped NPCs */
+    if (!raw || d->open) return; /* like the engine, a TALK is dropped while a box is up */
+    char key[64], fmt[2048];
+    snprintf(key, sizeof key, "dlg.%s.%d", g->w->scenario_id, (int)t->msg_id);
+    const char *tr = sf_tr(g->i18n, key, raw);
+    sf_scr_format(&g->vm, tr, fmt, sizeof fmt);
+
+    memset(d, 0, sizeof *d);
+    if (tr == raw) scs_text_to_ascii(d->text, sizeof d->text, fmt);
+    else tr_text_to_latin1(d->text, sizeof d->text, fmt);
+    int marks = 0;
+    for (const char *c = d->text; *c; c++) marks += *c == '~';
+    d->nitems = marks / 2;
+    d->cancel_item = t->cancel_item;
+    const npc_t *n = game_npc(g, t->speaker);
+    if (n) snprintf(d->speaker, sizeof d->speaker, "%s", n->name);
+    d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
+    d->open = 1;
+    g->talk_serial++;
+}
+
+static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
+    if (!g->items->has_ibn || !g->items->has_tbd) return 0;
+    if (!g->loot_seeded) {
+        *g->rng = *g->rng * 1664525u + 1013904223u;
+        sf_loot_seed(&g->loot_rng, *g->rng);
+        g->loot_seeded = 1;
+    }
+    memset(ctx, 0, sizeof *ctx);
+    ctx->tbd = &g->items->tbd;
+    ctx->ibn = &g->items->ibn;
+    return 1;
+}
+
+/* INITTRADE: stocks a shop from a row of the stock table (Table.Tbd 0x20). */
+static void shop_fill(sf_game *g, int32_t shop, int32_t row) {
+    sf_shop *sh = &g->shops[shop];
+    sf_loot_ctx ctx;
+    static sf_shop_slot slots[SF_SHOP_MAX_ITEMS];
+    sh->n = 0;
+    if (!game_loot_ctx(g, &ctx)) return;
+    int n = sf_loot_shop(&ctx, row, &g->loot_rng, slots, SF_SHOP_MAX_ITEMS);
+    for (int i = 0; i < n && sh->n < MAX_STOCK; i++)
+        if (slots[i].item) {
+            item_roll(g->items, slots[i].item, &sh->st[sh->n]);
+            sh->stock[sh->n++] = slots[i].item;
+        }
+}
+
+/* CREATEITEMTABLE: the drop table's items, spread on a ring like the engine does. */
+static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y) {
+    sf_loot_ctx ctx;
+    sf_loot_drop drops[16];
+    if (!game_loot_ctx(g, &ctx)) return;
+    int n = sf_loot_drop_table(&ctx, table, 1, &g->loot_rng, drops, 16);
+    for (int i = 0; i < n && i < 16; i++) {
+        if (!drops[i].item) continue;
+        double a = drops[i].ring_count > 0
+                       ? 6.283185307179586 * drops[i].ring_index / drops[i].ring_count : 0.0;
+        world_spawn_drop(g->w, g->items, drops[i].item,
+                         x + (int32_t)(SF_LOOT_DROP_RING_RADIUS * cos(a)),
+                         y - (int32_t)(SF_LOOT_DROP_RING_RADIUS * sin(a)));
+    }
+}
+
+static sobj_t *game_sobj(sf_game *g, int32_t ch) {
+    for (int i = 0; i < MAX_SOBJS; i++)
+        if (g->w->sobjs[i].active && g->w->sobjs[i].mct_id == ch - 10000000) return &g->w->sobjs[i];
+    return NULL;
+}
+
+/* MESSAGEBOX / MESSAGEBOXVALUE: text floating over a character for this tick. */
+static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const char *text,
+                       int32_t r, int32_t gr, int32_t b, int32_t alpha) {
+    sf_world *w = g->w;
+    int32_t x, y;
+    if (w->nlabels >= MAX_LABELS || alpha <= 0 || !game_char_pos(g, ch, &x, &y)) return;
+    label_t *l = &w->labels[w->nlabels++];
+    l->x = x; l->y = y;
+    l->ox = ox < -4000 ? -4000 : ox > 4000 ? 4000 : ox;
+    l->oy = oy < -4000 ? -4000 : oy > 4000 ? 4000 : oy;
+    snprintf(l->text, sizeof l->text, "%.*s", (int)sizeof l->text - 1, text);
+    l->rgb = ((uint32_t)(r & 255) << 16) | ((uint32_t)(gr & 255) << 8) | (uint32_t)(b & 255);
+    l->alpha = alpha > 1000 ? 1000 : alpha;
+}
+
+/* WARPGATE: lists the places whose WARPn is set. Row n of Table.Tbd 40 is
+ * (label, scenario, spawn) for WARPn. The last entry closes the list. */
+void game_open_gate(sf_game *g) {
+    sf_dlg *d = g->dlg;
+    const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 40) : NULL;
+    if (!t || d->open || g->inv->shop) return;
+    memset(d, 0, sizeof *d);
+    size_t len = 0;
+    for (int i = 0; i < t->rows && i < SF_SCR_NWARP && d->nitems < DLG_MAX_LINES - 2; i++) {
+        const char *label = sf_tbd_get_str(t, i, 0);
+        if (!g->globals.warp[i] || !label) continue;
+        char key[48], name[96];
+        snprintf(key, sizeof key, "warp.%d", i);
+        const char *tr = sf_tr(g->i18n, key, label);
+        if (tr == label) scs_text_to_ascii(name, sizeof name, label);
+        else tr_text_to_latin1(name, sizeof name, tr);
+        int n = snprintf(d->text + len, sizeof d->text - len, "~%s~\n", name);
+        if (n < 0 || (size_t)n >= sizeof d->text - len) break;
+        len += (size_t)n;
+        g->gate_row[d->nitems++] = i;
+    }
+    char back[64];
+    tr_text_to_latin1(back, sizeof back, sf_tr(g->i18n, "ui.gate_close", "(stay here)"));
+    snprintf(d->text + len, sizeof d->text - len, "~%s~", back);
+    d->nitems++;
+    d->cancel_item = d->nitems - 1;
+    tr_text_to_latin1(d->speaker, sizeof d->speaker, sf_tr(g->i18n, "ui.gate", "WARP GATE"));
+    d->open = 1;
+    d->gate = 1;
+    g->gate_open = 1;
+}
+
+/* RESSURECT: a dead scenario enemy stands again at (x, y) with all its HP,
+ * as it was placed. Nothing happens to one that is alive. */
+static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
+    sf_world *w = g->w;
+    int mi = -1, slot = -1;
+    for (int i = 0; w->has_mct && i < w->mct.nenemies; i++)
+        if (w->mct.enemies[i].id == ch - 14000000) { mi = i; break; }
+    if (mi < 0) return;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &w->enemies[i];
+        if (e->has_es && e->mct_idx == mi && (e->active || slot < 0)) slot = i;
+    }
+    if (slot >= 0 && w->enemies[slot].active && w->enemies[slot].state != ST_DEAD) return;
+    if (slot < 0 && !(g->enemy_dead && mi < g->nenemy_dead && g->enemy_dead[mi])) return;
+    for (int i = 0; slot < 0 && i < MAX_ENEMIES; i++)
+        if (!w->enemies[i].active) slot = i;
+    if (slot < 0) return; /* OpenSF keeps MAX_ENEMIES at once */
+    const sf_mct_char *src = &w->mct.enemies[mi];
+    int ai = get_enemy_asset(w, g->gamedir, src->char_id);
+    if (ai < 0) return;
+    enemy_t *e = &w->enemies[slot];
+    *e = (enemy_t){
+        .active = 1, .state = ST_IDLE, .x = x, .y = y, .dir = dir & 7, .anim = E_ANIM_IDLE,
+        .hp = 35, .max_hp = 35, .home_x = x, .home_y = y, .asset_idx = ai, .mct_idx = mi,
+        .has_es = 1,
+    };
+    sf_enemy_decode(&e->es, w->mct.enemy_tails[mi]);
+    memcpy(e->rect, src->rect, sizeof src->rect);
+    e->brain = sf_aid_find(&g->items->aid, e->es.ai_name);
+    if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
+    trim_name(e->name, sizeof e->name, src->name);
+    e->missile_asset = e->es.missile_id >= 0 ? get_opt_asset(w, g->gamedir, e->es.missile_id) : -1;
+    if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */
+}
+
+/* NPC poses, one step per tick as in the engine: a stopped NPC goes to
+ * chart 2 unless the last talk was in the partner's window; an action plays
+ * its chart once, or keeps repeating a stretch of it. */
+static void game_npcs_tick(sf_game *g) {
+    for (int i = 0; i < MAX_NPCS; i++) {
+        npc_t *n = &g->w->npcs[i];
+        if (!n->active) continue;
+        if (n->act) {
+            const sf_caf *caf = &g->w->npc_cache[n->asset_idx].caf;
+            int len = caf_len(caf, n->act, n->dir), f = (int)n->pose_t;
+            if (!n->act_loop) {
+                if (f >= len - 1) { n->act = 0; n->pose_t = 0.0f; continue; }
+            } else if (f == (n->act_at == -1 ? len - 1 : n->act_at)) {
+                n->pose_t = (float)(n->act_to == -1 ? -1 : n->act_to - 1);
+            }
+            n->pose_t += 1.0f;
+        } else if (!n->stopped) {
+            n->talking = 0;
+        } else if (!n->talking && g->talk_window == 0) {
+            n->talking = 1;
+            n->pose_t = 0.0f;
+        } else {
+            n->pose_t += 1.0f;
+        }
+    }
+}
+
+/* What an NPC shows now: the action, the talking pose (held on its last
+ * frame unless the chart loops) or the idle chart. */
+void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame) {
+    int t = (int)n->pose_t;
+    if (t < 0) t = 0;
+    if (n->act > 0 && n->act < caf->nanims && caf->anims[n->act].charts[n->dir].frames > 0) {
+        int len = caf_len(caf, n->act, n->dir);
+        *anim = n->act;
+        *frame = t < len ? t : len - 1;
+    } else if (n->talking && caf->nanims > 2 && caf->anims[2].charts[n->dir].frames > 0) {
+        int len = caf_len(caf, 2, n->dir);
+        *anim = 2;
+        *frame = (caf->anims[2].status & 1) ? t % len : t < len ? t : len - 1;
+    } else {
+        *anim = 0;
+        *frame = ((int)n->anim_t) % caf_len(caf, 0, n->dir);
+    }
+}
+
+
+void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
+    sf_game *g = user;
+    switch (opcode) {
+    case SF_SCS_OP_HEALMENTAL:
+        g->eff[SF_PS_MP] = g->eff[SF_PS_MP_MAX];
+        break;
+    case SF_SCS_OP_C_STOP: { /* NPC: stands still for a talk, whatever it was doing */
+        npc_t *n = nargs >= 1 ? game_npc(g, args[0]) : NULL;
+        if (n) { n->stopped = 1; n->act = 0; }
+        break;
+    }
+    case SF_SCS_OP_C_MOVABLE: { /* NPC: free again, back to the idle chart */
+        npc_t *n = nargs >= 1 ? game_npc(g, args[0]) : NULL;
+        if (n) n->stopped = n->talking = n->act = 0;
+        break;
+    }
+    case SF_SCS_OP_C_ACTIONREQ: { /* NPC, action, repeat (>0 = loop), back to frame, at frame */
+        npc_t *n = nargs >= 5 ? game_npc(g, args[0]) : NULL;
+        if (!n) break;
+        /* Actions 1..3 are the engine's own states (stand, walk, talk pose);
+         * from 4 on the action plays chart action - 1. */
+        n->act = 0;
+        if (args[1] == 1) n->talking = 0;
+        else if (args[1] == 3) { n->talking = 1; n->pose_t = 0.0f; }
+        if (args[1] < 4 || args[1] - 1 >= g->w->npc_cache[n->asset_idx].caf.nanims) break;
+        n->act = args[1] - 1;
+        n->act_loop = args[2] > 0;
+        n->act_to = args[3];
+        n->act_at = args[4];
+        n->talking = 0;
+        n->pose_t = 0.0f;
+        break;
+    }
+    case SF_SCS_OP_RESSURECT: /* enemy, x, y, facing */
+        if (nargs >= 4) game_resurrect(g, args[0], args[1], args[2], args[3]);
+        break;
+    case SF_SCS_OP_DELETEWARPGATE: /* closes the list WARPGATE opened with the same number */
+        if (nargs >= 1 && g->gate_open && g->gate_id == args[0]) {
+            g->gate_open = 0;
+            g->dlg->open = 0;
+            g->dlg->gate = 0;
+        }
+        break;
+    case SF_SCS_OP_DRAWQUESTNAME: /* quest: its name (Table.Tbd 41) for 600 ticks */
+        if (nargs >= 1) { g->quest_shown = args[0]; g->quest_flash = 600; }
+        break;
+    case SF_SCS_OP_SETCOMPASSES: { /* message: the area's name beside the compass */
+        const char *raw = nargs >= 1 ? sf_scs_string(&g->w->scs, args[0]) : NULL;
+        if (!raw) break;
+        char key[64], text[128];
+        snprintf(key, sizeof key, "dlg.%s.%d", g->w->scenario_id, (int)args[0]);
+        const char *tr = sf_tr(g->i18n, key, raw), *area = localized_area(g->w, g->i18n);
+        if (tr != raw) snprintf(text, sizeof text, "%s", tr);
+        else if (area != g->w->area_name) snprintf(text, sizeof text, "%s", area);
+        else scs_text_to_ascii(text, sizeof text, raw);
+        compass_show(text);
+        break;
+    }
+    case SF_SCS_OP_MEMORIZEMAGIC: /* spell: learned (flag 3), at the level it already has */
+        if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NSPELLS) {
+            g->ps.spell_flags[args[0]] = 3;
+            if (g->ps.spell_level[args[0]] < 1) g->ps.spell_level[args[0]] = 1; /* OpenSF's guard */
+        }
+        break;
+    case SF_SCS_OP_GETEXPERIENCE: { /* percent of what this level asks for; at most one level */
+        const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+        int lv = g->ps.stats[SF_PS_LEVEL];
+        if (nargs < 1 || !tbd || lv < 1 || lv >= SF_PSTAT_LEVEL_MAX) break;
+        int64_t gain = (int64_t)sf_pstat_exp_needed(tbd, lv) * args[0] / 100;
+        sf_pstat_levelup lu;
+        if (gain > INT32_MAX) gain = INT32_MAX;
+        if (gain < INT32_MIN) gain = INT32_MIN;
+        if (sf_pstat_add_exp(&g->ps, tbd, (int32_t)gain, &lu) && lu.leveled) {
+            g->level_up = 1;
+            game_player_stats(g, NULL);
+        }
+        g->level = g->ps.stats[SF_PS_LEVEL];
+        g->exp = g->ps.stats[SF_PS_EXP];
+        g->eff[SF_PS_EXP] = g->exp;
+        break;
+    }
+    case SF_SCS_OP_ENABLECLASSCHANGE: { /* 1 warrior, 2 hunter, 3 wizard: the class offered */
+        static const int32_t cls[4] = { 0, SF_CLASS_WARRIOR, SF_CLASS_HUNTER, SF_CLASS_WIZARD };
+        if (nargs >= 1 && args[0] >= 1 && args[0] <= 3) g->ps.stats[SF_PS_CLASS_OFFER] = cls[args[0]];
+        break;
+    }
+    case SF_SCS_OP_CHANGECOLOR: /* the dye window: not built yet */
+        break;
+    case SF_SCS_OP_MESSAGEBOX: { /* character, x, y, message, r, g, b, opacity */
+        if (nargs < 8) break;
+        const char *raw = sf_scs_string(&g->w->scs, args[3]);
+        if (!raw) break;
+        char key[64], fmt[512], txt[512];
+        snprintf(key, sizeof key, "dlg.%s.%d", g->w->scenario_id, (int)args[3]);
+        const char *tr = sf_tr(g->i18n, key, raw);
+        sf_scr_format(&g->vm, tr, fmt, sizeof fmt);
+        if (tr == raw) scs_text_to_ascii(txt, sizeof txt, fmt);
+        else snprintf(txt, sizeof txt, "%s", fmt);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], args[7]);
+        break;
+    }
+    case SF_SCS_OP_MESSAGEBOXVALUE: { /* character, x, y, number, r, g, b */
+        if (nargs < 7) break;
+        char txt[16];
+        snprintf(txt, sizeof txt, "%d", (int)args[3]);
+        game_label(g, args[0], args[1], args[2], txt, args[4], args[5], args[6], 1000);
+        break;
+    }
+    case SF_SCS_OP_REPAIR:
+    case SF_SCS_OP_IDENTIFY: {
+        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
+        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
+        int nbag = game_econ_items(g, kinds, eq, bag);
+        if (opcode == SF_SCS_OP_IDENTIFY) sf_econ_cmd_identify(eq, bag, nbag, NULL, 0);
+        else if (nargs >= 1) sf_econ_cmd_repair(args[0], eq, bag, nbag);
+        break;
+    }
+    case SF_SCS_OP_INITTRADE: /* shop, row of the stock table */
+        if (nargs >= 2 && args[0] >= 0 && args[0] < MAX_SHOPS) shop_fill(g, args[0], args[1]);
+        break;
+    case SF_SCS_OP_TRADE: /* shop */
+        if (nargs >= 1 && args[0] >= 0 && args[0] < MAX_SHOPS) {
+            g->inv->shop = &g->shops[args[0]];
+            g->inv->shop_scroll = 0;
+            g->inv->open = 1;
+        }
+        break;
+    case SF_SCS_OP_CREATEEFFECT: /* effect x y height dir a b */
+        if (nargs >= 5) game_effect(g, args[0], args[1], args[2], args[4]);
+        break;
+    case SF_SCS_OP_CREATEEFFECTCHAR: { /* effect character */
+        int32_t x = 0, y = 0;
+        if (nargs >= 2 && game_char_pos(g, args[1], &x, &y)) game_effect(g, args[0], x, y, -1);
+        break;
+    }
+    case SF_SCS_OP_CREATEOPTIONANGLE:
+        game_trap(g, args, nargs);
+        break;
+    case SF_SCS_OP_CHANGEPARTNER: /* the new companion picks up its own parked progress */
+        if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
+            sf_pstat_set_companion(&g->ps, args[0]);
+            partner_setup(g);
+            if (g->partner.active) partner_place(g, g->px, g->py);
+        }
+        break;
+    case SF_SCS_OP_STORAGE: /* 0 toggles the warehouse, else the 10-tab storage */
+        if (nargs >= 1) {
+            int wh = args[0] == 0;
+            if (g->inv->store_open && g->inv->store_wh == wh) {
+                g->inv->store_open = 0;
+            } else {
+                g->inv->store_wh = wh;
+                g->inv->store_open = 1;
+                g->inv->open = 1;
+                g->inv->sheet_open = 0;
+                g->inv->magic_open = 0;
+                g->inv->special_open = 0;
+            }
+        }
+        break;
+    case SF_SCS_OP_HEALLIFE: /* the healer also brings a knocked-out companion back */
+        g->heal_pending = 1;
+        if (g->ps.stats[SF_PS_COMPANION_DOWN] || (g->partner.active && g->partner.hp < g->partner.st.hp_max)) {
+            int was = g->partner.active;
+            g->ps.stats[SF_PS_COMPANION_DOWN] = 0;
+            partner_setup(g);
+            g->partner.hp = g->partner.st.hp_max;
+            if (!was && g->partner.active) partner_place(g, g->px, g->py);
+        }
+        break;
+    case SF_SCS_OP_ABSOLUTEOBJECTFLAG: { /* character, show, mean, exst: a local override */
+        sobj_t *so = nargs >= 4 ? game_sobj(g, args[0]) : NULL;
+        if (so) {
+            so->forced = 1;
+            so->f_show = args[1] != 0;
+            so->f_mean = args[2] != 0;
+            so->f_exst = args[3] != 0;
+        }
+        break;
+    }
+    case SF_SCS_OP_PLAYSOUND: { /* clip of Voice00.Voc, global, x, y */
+        if (nargs < 4 || !g->au) break;
+        double dx = (double)args[2] - g->px, dy = (double)args[3] - g->py;
+        if (args[1] != 0 || args[2] == -1 || dx * dx + dy * dy <= 3000.0 * 3000.0)
+            audio_play_sfx(g->au, args[0], 0.7f);
+        break;
+    }
+    case SF_SCS_OP_WARPGATE: { /* gate number, which only DELETEWARPGATE reads */
+        int was = g->gate_open;
+        game_open_gate(g);
+        if (!was && g->gate_open && nargs >= 1) g->gate_id = args[0];
+        break;
+    }
+    case SF_SCS_OP_SETCHARTRANS: { /* character, opacity */
+        sobj_t *so = nargs >= 2 ? game_sobj(g, args[0]) : NULL;
+        if (so) so->trans = args[1] < 0 ? 0 : args[1] > 1000 ? 1000 : args[1];
+        break;
+    }
+    case SF_SCS_OP_CREATEITEMTABLE: /* table, x, y */
+        if (nargs >= 3) game_drop_table(g, args[0], args[1], args[2]);
+        break;
+    case SF_SCS_OP_CHANGESCENARIO:
+        if (nargs >= 2) {
+            g->warp_pending = 1;
+            g->warp_scen = args[0];
+            g->warp_spawn = args[1];
+        }
+        break;
+    case SF_SCS_OP_CREATEITEM: { /* category, id, x, y, then the gold range */
+        if (nargs < 6 || !g->items->has_ibn) break;
+        if (args[0] < SF_ITEM_WEAPON || args[0] > SF_ITEM_MISC) break;
+        const sf_item *it = sf_ibn_find(&g->items->ibn, (sf_item_cat)args[0], args[1]);
+        int slot = world_spawn_drop(g->w, g->items, it, args[2], args[3]);
+        if (slot >= 0 && args[0] == SF_ITEM_MISC && args[1] == 0) {
+            int32_t lo = args[4], hi = args[5];
+            *g->rng = *g->rng * 1664525u + 1013904223u;
+            g->w->drops[slot].amount =
+                hi > lo ? lo + (int32_t)((*g->rng >> 8) % (uint32_t)(hi - lo + 1)) : lo;
+        }
+        break;
+    }
+    case SF_SCS_OP_PAYGOLD:
+        if (nargs >= 1) {
+            int32_t pay = g->gold > args[0] ? args[0] : g->gold;
+            inv_spend_gold(g->inv, &g->gold, pay);
+        }
+        break;
+    case SF_SCS_OP_SETITEMDIRECT: { /* category, id: a special item, straight to its list */
+        if (nargs < 2 || !g->items->has_ibn || args[0] < SF_ITEM_WEAPON || args[0] > SF_ITEM_MISC) break;
+        const sf_item *it = sf_ibn_find(&g->items->ibn, (sf_item_cat)args[0], args[1]);
+        sf_econ_state st;
+        if (!it || it->key_slot < 0 || it->key_slot >= NSPEC) break;
+        state_plain(it, &st);
+        inv_add(g->inv, it, &st);
+        break;
+    }
+    case SF_SCS_OP_SETUNLOCKSW: /* shown until the next script tick */
+        if (nargs >= 1) g->unlock_sw = args[0];
+        break;
+    case SF_SCS_OP_DELETEITEM:
+        for (int i = 0; nargs >= 2 && i < g->inv->bag_count; i++)
+            if (g->inv->bag_at[i].list < STORE_LIST0 && (int32_t)g->inv->bag[i]->cat == args[0] &&
+                g->inv->bag[i]->id == args[1]) {
+                inv_remove(g->inv, i);
+                break;
+            }
+        break;
+    case SF_SCS_OP_SETTINGRAIN: /* r, g, b, drops */
+        if (nargs < 4) break;
+        for (int i = 0; i < 3; i++)
+            g->rain_rgb[i] = (uint8_t)(args[i] < 0 ? 0 : args[i] > 255 ? 255 : args[i]);
+        g->rain_batch = args[3] > 0 ? (args[3] < 64 ? args[3] : 64) : 0;
+        break;
+    case SF_SCS_OP_STARTVISUAL: /* picture; 0 = Waiting.njp, n = VisualNN.njp page by page */
+        if (nargs < 1) break;
+        if (g->vis_loaded) sf_upd_free(&g->vis_upd);
+        g->vis_loaded = 0;
+        g->vis_id = args[0];
+        g->vis_len = 300;
+        g->vis_tick = 0;
+        g->vis_page = 0;
+        g->vis_click = 0;
+        g->vis_acc = 0.0f;
+        break;
+    case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */
+        if (g->card_on) { g->card_on = 0; break; }
+        memset(&g->card, 0, sizeof g->card);
+        g->card_on = 1;
+        g->card_t = g->card_dealt = g->card_fly = g->card_pending = 0;
+        g->card_house_done = g->card_stood = g->card_end = g->card_click = 0;
+        g->card_acc = 0.0f;
+        break;
+    case SF_SCS_OP_C_SETANGLETO: { /* character, character to face */
+        int32_t x, y;
+        npc_t *n = nargs >= 2 ? game_npc(g, args[0]) : NULL;
+        if (n && game_char_pos(g, args[1], &x, &y) && (x != n->x || y != n->y))
+            n->dir = sf_world_dir8(x - n->x, y - n->y);
+        break;
+    }
+    default:
+        break; /* shops, effects, sounds, partners...: not simulated yet */
+    }
+}
+
+/* Ends the talk on screen and lets the script react; it may open the next one. */
+void dlg_finish(sf_game *g, int32_t choice) {
+    g->dlg->open = 0;
+    if (g->gate_open) { /* the warp gate goes straight to the place, no script involved */
+        const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 40) : NULL;
+        g->gate_open = 0;
+        if (t && choice >= 0 && choice < g->dlg->nitems - 1) {
+            g->warp_pending = 1;
+            g->warp_scen = sf_tbd_get_int(t, g->gate_row[choice], 1, 0);
+            g->warp_spawn = sf_tbd_get_int(t, g->gate_row[choice], 2, 0);
+        }
+        return;
+    }
+    if (g->has_vm) sf_scr_talk_end(&g->vm, choice);
+}
+
+void dlg_back_out(sf_game *g) {
+    const sf_dlg *d = g->dlg;
+    dlg_finish(g, d->nitems > 0 ? (d->cancel_item >= 0 ? d->cancel_item : d->nitems - 1) : -1);
+}
+
+/* Click, Space or Enter: `item` is the menu entry under the cursor, or -1. */
+void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item) {
+    sf_dlg *d = g->dlg;
+    if (!d->open) return;
+    if (d->nitems > 0) {
+        if (item >= 0) dlg_finish(g, item);
+        return;
+    }
+    static char lines[DLG_MAX_LINES][DLG_COLS + 1];
+    sf_ui_rect pan;
+    int rows;
+    int n = dlg_layout(d, ui, lines, &pan, &rows);
+    int next = d->line0 + rows;
+    while (next < n && line_is_blank(lines[next])) next++;
+    if (next < n) d->line0 = next;
+    else dlg_finish(g, -1);
+}
+
+/* Gold goes to the purse, everything else to the bag. Returns 1 if taken. */
+int game_pickup(sf_game *g, drop_t *d) {
+    if (!d->active || !d->item) return 0;
+    if (d->item->cat == SF_ITEM_MISC && d->item->id == 0) {
+        if (!inv_add_gold(g->inv, &g->gold, d->amount)) return 0;
+    } else if (!inv_add(g->inv, d->item, &d->st)) {
+        return 0;
+    }
+    d->active = 0;
+    return 1;
+}
+
+/* The player addresses an NPC: runs its [CHECK] block. Returns 1 if it talks. */
+int game_check_npc(sf_game *g, int npc_idx) {
+    if (!g->has_vm || npc_idx < 0 || npc_idx >= MAX_NPCS || !g->w->npcs[npc_idx].active)
+        return 0;
+    g->dlg->open = 0;
+    sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 12000000 + g->w->npcs[npc_idx].mct_id);
+    return g->dlg->open;
+}
+
+int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y) {
+    return x >= o->x + o->rect[0] && x <= o->x + o->rect[2] &&
+           y >= o->y + o->rect[1] && y <= o->y + o->rect[3];
+}
+
+/* The player uses a scenario object (a chest, a lever): runs its [CHECK] block. */
+int game_check_obj(sf_game *g, int obj_idx) {
+    if (!g->has_vm || obj_idx < 0 || obj_idx >= MAX_SOBJS) return 0;
+    const sobj_t *so = &g->w->sobjs[obj_idx];
+    if (!so->active || !so->usable) return 0;
+    g->dlg->open = 0;
+    return sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 10000000 + so->mct_id) > 0;
+}
+
+/* Copies the objects' state flags out of the interpreter: SHOW draws the
+ * object, MEAN lets the mouse pick it. */
+void game_sync_objects(sf_game *g) {
+    if (!g->has_vm) return;
+    sf_nav_reset_dynamic(&g->w->nav);
+    for (int i = 0; i < MAX_SOBJS; i++) {
+        sobj_t *so = &g->w->sobjs[i];
+        if (!so->active) continue;
+        int32_t ch = 10000000 + so->mct_id;
+        int mean = sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), 0) != 0;
+        so->shown = sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), so->shown) != 0;
+        so->solid = sf_scr_net_flag(&g->vm, sf_scr_exst_flag(ch), so->solid) != 0;
+        if (so->forced) {
+            so->shown = so->f_show;
+            mean = so->f_mean;
+            so->solid = so->f_exst;
+        }
+        so->usable = mean && sf_scr_has_block(&g->vm, SF_SCS_ST_CHECK, ch);
+        if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])
+            sf_nav_block_rect(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
+                              so->x + so->rect[2], so->y + so->rect[3]);
+    }
+}
+
+double obj_rect_dist2(double px, double py, const sobj_t *so) {
+    double x0 = (double)so->x + so->rect[0], x1 = (double)so->x + so->rect[2];
+    double y0 = (double)so->y + so->rect[1], y1 = (double)so->y + so->rect[3];
+    double cx = px < x0 ? x0 : px > x1 ? x1 : px;
+    double cy = py < y0 ? y0 : py > y1 ? y1 : py;
+    return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+}
+
+/* One carried item as the character sheet wants it. */
+void pstat_item(sf_pstat_item *e, const sf_item *it, const sf_econ_state *st) {
+    memset(e, 0, sizeof *e);
+    e->present = 1;
+    e->cat = (int32_t)it->cat;
+    e->subtype = it->subtype;
+    e->weight = it->weight;
+    e->inv_w = it->inv_w;
+    e->identified = st->identified;
+    e->durability = st->durability;
+    e->durability_max = it->durability;
+    for (int k = 0; k < SF_PSTAT_NBASE; k++) e->base[k] = it->base[k];
+    for (int k = 0; k < SF_PSTAT_NOPTS; k++) e->opt[k] = st->attr[k];
+    for (int k = 0; k < SF_PSTAT_NAFFINITY; k++) {
+        e->affinity_base[k] = it->elem_base[k];
+        e->affinity[k] = st->elem[k];
+    }
+}
+
+/* Rebuilds the effective sheet (g->eff) from the character's own values and
+ * the worn gear, the way the engine does, and returns the four melee values
+ * in out: attack, defense, hit, evasion. */
+static int game_find_special(const sf_game *g, int32_t id) {
+    const sf_inv *inv = g->inv;
+    for (int i = 0; i < inv->bag_count; i++) {
+        if (inv->bag_at[i].list == SPEC_LIST0 + 2 && inv->bag[i]->cat == SF_ITEM_MISC &&
+            inv->bag[i]->id == id)
+            return i;
+    }
+    return -1;
+}
+
+static void partner_stats(sf_game *g);
+void game_player_stats(sf_game *g, int32_t out[4]) {
+    const sf_inv *inv = g->inv;
+    memset(g->eq, 0, sizeof g->eq);
+    for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
+        if (inv->eq[i]) pstat_item(&g->eq[i], inv->eq[i], &inv->eq_st[i]);
+    sf_pstat_mods mods;
+    memset(&mods, 0, sizeof mods);
+    for (int i = 0; i < inv->bag_count; i++) { /* charms in the backpack */
+        if (inv->bag_at[i].list != 0 || inv->bag[i]->cat != SF_ITEM_ACCESSORY) continue;
+        sf_pstat_item it;
+        pstat_item(&it, inv->bag[i], &inv->bag_st[i]);
+        sf_pstat_bag_affinity(mods.bag_affinity, &it);
+    }
+    g->inv->level = g->ps.stats[SF_PS_LEVEL];
+    mods.berserk_level = g->buff_berserk;
+    sf_pstat_derive(g->eff, g->ps.stats, g->eq, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
+    sf_pstat_affinity(g->aff, g->ps.stats, g->eq, &mods);
+    g->walk_step = sf_pstat_walk_step(g->eff, g->eq);
+    g->atk_step = sf_pstat_attack_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
+    { /* the engine hands the companion the bonuses of the player's worn gear */
+        static int32_t bare[SF_PSTAT_NSTATS];
+        static const sf_pstat_item none[SF_PSTAT_NEQUIP];
+        sf_pstat_derive(bare, g->ps.stats, none, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
+        g->partner.gear[0] = g->eff[SF_PS_HP_MAX] - bare[SF_PS_HP_MAX];
+        for (int i = 0; i < 8; i++) g->partner.gear[1 + i] = g->eff[SF_PS_ATTACK + i] - bare[SF_PS_ATTACK + i];
+        if (g->partner.active) partner_stats(g);
+    }
+    if (out)
+        for (int i = 0; i < 4; i++) out[i] = g->eff[SF_PS_ATTACK + i];
+    g->inv->atk = g->eff[SF_PS_ATTACK];
+    g->inv->def = g->eff[SF_PS_DEFENSE];
+    g->inv->weight = sf_pstat_equip_weight(g->eq);
+}
+
+/* The player's elemental level against an enemy: the level in the element
+ * opposing the enemy's (attacking) or in its own (resisting). */
+int game_elem_vs(const sf_game *g, const enemy_t *e, int resist) {
+    if (!e->has_es || e->es.element < 0 || e->es.element > 5) return 0;
+    return g->aff[resist ? e->es.element : sf_combat_opposing(e->es.element)];
+}
+
+/* The player swings at an enemy. Returns the damage, 0 on a miss. */
+int game_hit_enemy(sf_game *g, enemy_t *e) {
+    int32_t ps[4];
+    game_player_stats(g, ps);
+    if (game_has_bowgun(g)) {
+        ps[0] = (int32_t)((int64_t)ps[0] * sf_pstat_bowgun_pct(g->eff) / 100);
+        if (ps[0] < 1) ps[0] = 1;
+    }
+    if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
+    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
+    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, 0);
+    /* The weapon wears: 3 hits in 10 cost a point of durability. */
+    if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
+        sf_rng_next(&g->crng) % 100 < 30)
+        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+    return dmg;
+}
+
+/* A blow that landed on the player wears the armor: head and feet on 20 %
+ * of the hits, body and shield (unless the weapon takes both hands) on
+ * 30 %, one point each. Returns dmg. */
+static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d);
+static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
+    const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
+    return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
+}
+
+/* MP spent by a shield at work; everything kept on drops at 0. */
+static void game_buff_mp(sf_game *g, int32_t cost) {
+    g->eff[SF_PS_MP] -= cost;
+    if (g->eff[SF_PS_MP] <= 0) {
+        g->eff[SF_PS_MP] = 0;
+        g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+    }
+}
+
+/* The player's physical defense against a blow: Energy Shield scales it by
+ * its T17 percentage (the engine's own rule). */
+static int32_t game_blow_def(const sf_game *g, int32_t def) {
+    if (g->power_ticks) def = def * 12 / 10; /* Increased-Power Mode */
+    return g->buff_eshield ? def * spell_tbl(g, 17, 9, g->buff_eshield) / 100 : def;
+}
+
+/* What lands on the player after the shields. melee: an enemy's blow (from
+ * e), else an OPTION object's (missile, spell, trap). */
+static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
+    if (dmg <= 0) return dmg;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    if (melee && e && e->has_es && e->state != ST_DEAD) { /* Counter Burst & SF_OPT_REFLECT */
+        int32_t r_chance = 0, r_pct = 0;
+        sf_pstat_reflect(g->eq, &r_chance, &r_pct);
+        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
+        if (ref_pct != 0 || g->buff_counter) {
+            if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
+            int back = (int)((int64_t)dmg * ref_pct / 100);
+            if (e->es.rank == 100) back /= 2;
+            if (back < 1) back = 1;
+            double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+            game_strike_dmg(g, e, back, dx, dy, sqrt(dx * dx + dy * dy));
+            if (g->buff_counter) {
+                if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
+                game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)));
+            }
+        }
+    }
+    if (melee && g->buff_eshield && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
+        game_buff_mp(g, dmg);
+        return 0;
+    }
+    if (!melee && g->buff_mshield) { /* Magic Shield */
+        dmg = dmg * (100 - spell_tbl(g, 17, 18, g->buff_mshield)) / 100;
+        if (dmg < 1) dmg = 1;
+        else if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_MAGIC_SHIELD);
+        game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 18, g->buff_mshield)));
+    }
+    static const struct { int slot, chance; } WEAR[] = {
+        { SF_EQUIP_HEAD, 20 }, { SF_EQUIP_BODY, 30 }, { SF_EQUIP_SHIELD, 30 }, { SF_EQUIP_FEET, 20 },
+    };
+    sf_inv *inv = g->inv;
+    int two_hands = 0;
+    if (inv->eq[SF_EQUIP_WEAPON]) {
+        sf_pstat_item w;
+        pstat_item(&w, inv->eq[SF_EQUIP_WEAPON], &inv->eq_st[SF_EQUIP_WEAPON]);
+        two_hands = sf_pstat_two_handed(&w);
+    }
+    for (size_t i = 0; i < sizeof WEAR / sizeof WEAR[0]; i++) {
+        int s = WEAR[i].slot;
+        if (!inv->eq[s] || sf_rng_next(&g->crng) % 100 >= WEAR[i].chance) continue;
+        if (s == SF_EQUIP_SHIELD && two_hands) continue;
+        if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
+    }
+    return dmg;
+}
+
+/* An enemy strikes the player. Returns the damage, 0 on a miss. */
+int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
+    int32_t ps[4];
+    game_player_stats(g, ps);
+    if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot],
+                                                             game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
+                              1, e);
+}
+
+/* Applies damage to the player's HP: checks special item 98000000 auto-revive
+ * before triggering death parity (halve gold, clear held item, death voice).
+ * Returns 1 if the player is now dead, 0 if still alive. */
+int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au) {
+    if (hurt <= 0) return *php <= 0;
+    *php -= hurt;
+    if (*php > 0) return 0;
+    int rev = game_find_special(g, SF_REVIVE_ITEM_ID);
+    if (rev >= 0) {
+        inv_remove(g->inv, rev);
+        *php = pmax_hp;
+        g->eff[SF_PS_HP] = pmax_hp;
+        g->eff[SF_PS_MP] = g->eff[SF_PS_MP_MAX];
+        if (au) audio_play_sfx(au, 0x11, 0.8f);
+        return 0;
+    }
+    *php = 0;
+    g->eff[SF_PS_HP] = 0;
+    if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
+    if (g->inv->held) {
+        if (g->inv->held_shop) shop_return_held(g->inv);
+        else { g->inv->held = NULL; g->inv->held_shop = NULL; }
+    }
+    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
+    return 1;
+}
+
+/* ---- enemy behaviour ---- */
+
+static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py);
+static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py);
+
+static void enemy_anim(enemy_t *e, actor_state state, int anim) {
+    if (e->state != state || e->anim != anim) {
+        e->state = state;
+        e->anim = anim;
+        e->anim_t = 0.0f;
+    }
+}
+
+/* One step of a walk. Returns 0 when it cannot go on. */
+static int enemy_step(sf_game *g, enemy_t *e, double tx, double ty, int speed) {
+    double x = e->x, y = e->y;
+    int rc = step_toward(&g->w->nav, &x, &y, tx, ty, speed, &e->dir);
+    e->x = (int32_t)llround(x);
+    e->y = (int32_t)llround(y);
+    return rc == 0;
+}
+
+/* One 33 ms engine tick of an enemy that follows a Control.aid list.
+ * Returns the damage it deals to the player on this tick. */
+static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
+
+int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
+                      sf_audio *au) {
+    /* An enemy goes for whichever of the two is nearer, the player or the
+     * companion, unless the companion is INACTIVE (untargetable). */
+    int on_partner = 0;
+    if (g->partner.active && g->partner.hp > 0 && !g->partner.passive) {
+        double ax = (double)px - e->x, ay = (double)py - e->y;
+        double bx = (double)g->partner.x - e->x, by = (double)g->partner.y - e->y;
+        if (bx * bx + by * by < ax * ax + ay * ay) {
+            px = g->partner.x;
+            py = g->partner.y;
+            on_partner = 1;
+        }
+    }
+    double dx = (double)px - e->x, dy = (double)py - e->y;
+    double far = sqrt(dx * dx + dy * dy);
+    int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+    int walk = (int)(sf_anim_speed_permille[e->es.walk_anim_speed >= 0 &&
+                                            e->es.walk_anim_speed < 10
+                                                ? e->es.walk_anim_speed : 4]);
+
+    if (e->state == ST_HIT) { /* flinching */
+        e->anim_t += 0.7f;
+        e->state_timer -= 1.0f;
+        if (e->state_timer <= 0.0f) {
+            enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            sf_ai_stagger_end(&e->ai);
+        }
+        return 0;
+    }
+
+    if (e->state == ST_ATK) {
+        int len = caf_len(caf, e->anim, e->dir), dmg = 0;
+        int sp = e->casting ? e->es.spell_speed[e->slot] : e->es.attack_speed[e->slot];
+        float t0 = e->anim_t;
+        e->anim_t += (float)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0f;
+        if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
+            e->hit_done = 1;
+            if (e->casting) {
+                game_enemy_cast(g, e, px, py);
+                sf_ai_attack_landed(&e->ai);
+            } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
+                e->missile_asset >= 0) {
+                game_enemy_throw(g, e, px, py); /* the blow is the throw */
+                sf_ai_attack_landed(&e->ai);
+            } else if (gap <= e->es.range[e->slot] && on_partner) {
+                game_enemy_hits_partner(g, e, e->slot, au);
+                sf_ai_attack_landed(&e->ai);
+            } else if (gap <= e->es.range[e->slot]) {
+                dmg = game_enemy_hits(g, e, e->slot);
+                if (au) audio_play_sfx(au, 0x15, 0.7f);
+                sf_ai_attack_landed(&e->ai);
+            }
+        }
+        if ((int)e->anim_t >= len) {
+            enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            sf_ai_attack_end(&e->ai);
+        }
+        return dmg;
+    }
+
+    if (far > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
+        double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
+        double home = sqrt(hx * hx + hy * hy);
+        memset(&e->ai, 0, sizeof e->ai);
+        if (home >= 1800.0) {
+            e->x = e->home_x; e->y = e->home_y;
+        } else if (home >= 300.0 &&
+                   enemy_step(g, e, e->home_x, e->home_y,
+                              (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000))) {
+            enemy_anim(e, ST_MOVE, E_ANIM_WALK);
+            e->anim_t += walk / 1000.0f;
+            return 0;
+        }
+        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+        e->anim_t += 0.5f;
+        return 0;
+    }
+
+    unsigned allowed = 1u << SF_AI_WAIT | 1u << SF_AI_WANDER |
+                       1u << SF_AI_RETREAT | 1u << SF_AI_APPROACH;
+    for (int i = 0; i < SF_ENEMY_NATTACKS; i++) {
+        if (e->es.attack[i] > 0) allowed |= 1u << (SF_AI_MELEE0 + i);
+        if (e->es.spell_id[i] >= 0 && sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_NONE &&
+            sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_SELF)
+            allowed |= 1u << (SF_AI_SPELL0 + i);
+    }
+
+    int fresh;
+    int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, e->moving, allowed,
+                                        &g->crng, &fresh);
+    int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
+    int walking = 0;
+
+    if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
+        if (fresh) {
+            e->slot = a->action - SF_AI_SPELL0;
+            e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            int anim = 7 + e->es.spell_anim[e->slot];
+            if (anim < 0 || anim >= caf->nanims || caf_len(caf, anim, e->dir) <= 1) anim = E_ANIM_ATK;
+            e->state = ST_ATK;
+            e->casting = 1;
+            e->anim = anim;
+            e->anim_t = 0.0f;
+            e->hit_done = 0;
+            return 0;
+        }
+    } else if (a && a->action >= SF_AI_MELEE0 && a->action < SF_AI_MELEE0 + SF_ENEMY_NATTACKS) {
+        if (fresh) {
+            e->casting = 0;
+            e->slot = a->action - SF_AI_MELEE0;
+            e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            int anim = E_ANIM_ATK + e->es.attack_anim[e->slot];
+            if (anim < 0 || anim >= caf->nanims) anim = E_ANIM_ATK;
+            e->state = ST_ATK;
+            e->anim = anim;
+            e->anim_t = 0.0f;
+            e->hit_done = 0;
+            return 0;
+        }
+    } else if (a && a->action == SF_AI_APPROACH) {
+        if (fresh) e->moving = 1;
+        if (e->moving && gap > 0)
+            walking = enemy_step(g, e, px, py, speed);
+        e->moving = walking;
+    } else if (a && a->action == SF_AI_RETREAT) {
+        if (fresh) e->moving = 1;
+        if (e->moving && far > 1.0)
+            walking = enemy_step(g, e, e->x - dx / far * 1000.0, e->y - dy / far * 1000.0, speed);
+        e->moving = walking;
+    } else if (a && a->action == SF_AI_WANDER) {
+        int pace = a->param[SF_AIP_WALK] + a->param[SF_AIP_PAUSE];
+        int t = e->ai.ticks - 1;
+        int phase = pace > 0 ? t % pace : t;
+        if (phase == 0) {
+            const int32_t *r = e->es.roam;
+            int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
+            e->goal_x = e->home_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
+            e->goal_y = e->home_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
+            e->has_goal = 1;
+        }
+        if (e->has_goal && (pace <= 0 || phase < a->param[SF_AIP_WALK])) {
+            walking = enemy_step(g, e, e->goal_x, e->goal_y, speed);
+            if (!walking) e->has_goal = 0;
+        }
+    }
+
+    if (walking) {
+        enemy_anim(e, ST_MOVE, E_ANIM_WALK);
+        e->anim_t += walk / 1000.0f;
+    } else {
+        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+        e->anim_t += 0.5f;
+    }
+    return 0;
+}
+
+static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y);
+
+/* Spoils of a kill: experience by the share of damage dealt, the enemy's
+ * drop table and its gold. */
+void game_enemy_killed(sf_game *g, const enemy_t *e) {
+    g->kills++;
+    if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
+    if (!e->has_es) {
+        world_spawn_drop(g->w, g->items, pick_random_loot(g->items, g->rng), e->x, e->y);
+        return;
+    }
+    /* Experience, the kill counters that pick the class, and the level-up:
+     * growth by class, maybe a spell, HP and MP refilled. */
+    sf_pstat_levelup lu;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    if (!g->kill_by_partner)
+        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
+                            g->kill_by_spell);
+    /* Any kill with the companion alive trains it. */
+    if (tbd && g->partner.active && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
+    if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
+        lu.leveled)
+        g->level_up = 1;
+    g->level = g->ps.stats[SF_PS_LEVEL];
+    g->exp = g->ps.stats[SF_PS_EXP];
+    g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
+    if (e->es.drop_table > 0) game_drop_table(g, e->es.drop_table, e->x, e->y);
+    int gold = sf_combat_gold_drop(&g->crng, &e->es, 0);
+    if (gold > 0 && g->items->has_ibn) {
+        int slot = world_spawn_drop(g->w, g->items, sf_ibn_find(&g->items->ibn, SF_ITEM_MISC, 0),
+                                    e->x + 60, e->y + 60);
+        if (slot >= 0) g->w->drops[slot].amount = gold;
+    }
+}
+
+/* Where the bar's EXP gauge stands. */
+int game_exp_pm(const sf_game *g) {
+    if (g->level < 1 || g->level >= SF_LEVEL_MAX) return 0;
+    int32_t need = g->ct.next_level[g->level - 1];
+    return need > 0 && g->exp > 0 ? (int)((int64_t)g->exp * 1000 / need) : 0;
+}
+
+/* A scenario enemy died (or came back): ELIVn follows, and [ENEMYDEAD] runs. */
+void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
+    if (e->mct_idx < 0 || e->mct_idx >= g->nenemy_dead || !g->enemy_dead) return;
+    g->enemy_dead[e->mct_idx] = (uint8_t)dead;
+    if (dead && g->has_vm)
+        sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
+}
+
+/* ---- strikes and missiles ---- */
+
+/* The player's blow or bolt lands on an enemy (dx, dy from the player, d
+ * long): damage, stagger and push, then death and spoils. Returns 1 if it
+ * died. */
+static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
+    if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
+        e->dealt += dmg < e->hp ? dmg : e->hp;
+    e->hp -= dmg;
+    /* Scenario enemies flinch and are pushed only when the stagger roll says
+     * so; the stray bats always do. */
+    sf_stagger st = { 1, 0, 1 };
+    if (e->brain)
+        st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0,
+                                                 g->kill_by_partner ? 0 : game_elem_vs(g, e, 0), 0)
+                     : (sf_stagger){ 0, 0, 0 };
+    if (st.knockback && d > 1.0) {
+        int32_t kx = e->x + (int32_t)(dx / d * 45.0);
+        int32_t ky = e->y + (int32_t)(dy / d * 45.0);
+        if (sf_nav_world_walkable(&g->w->nav, kx, ky)) { e->x = kx; e->y = ky; }
+    }
+    if (e->hp <= 0) {
+        e->hp = 0;
+        e->state = ST_DEAD;
+        e->anim = E_ANIM_DIE;
+        e->anim_t = 0.0f;
+        e->state_timer = 5.0f;
+        game_enemy_killed(g, e);
+        game_enemy_state(g, e, 1);
+        return 1;
+    }
+    if (st.staggered) {
+        e->state = ST_HIT;
+        e->anim = E_ANIM_HIT;
+        e->anim_t = 0.0f;
+        e->hit_done = 0;
+        if (e->brain) {
+            e->state_timer = (float)st.time;
+            sf_ai_stagger_begin(&e->ai);
+        }
+    }
+    return 0;
+}
+
+int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
+    return game_strike_dmg(g, e, game_hit_enemy(g, e), dx, dy, d);
+}
+
+int game_has_bowgun(const sf_game *g) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    return w && w->subtype == 5 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0;
+}
+
+int missile_live(const missile_t *b) {
+    return b->kind == MS_FX ? b->life > 0 : b->m.active;
+}
+
+static missile_t *world_new_missile(sf_world *w) {
+    for (int i = 0; i < MAX_MISSILES; i++)
+        if (!missile_live(&w->missiles[i])) {
+            memset(&w->missiles[i], 0, sizeof w->missiles[i]);
+            return &w->missiles[i];
+        }
+    return NULL;
+}
+
+/* A spell effect on one spot; it hurts once after `strike_in` ticks if
+ * strike_in >= 0. Returns it, or NULL. */
+static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
+    missile_t *f = world_new_missile(w);
+    if (!f) return NULL;
+    f->kind = MS_FX;
+    f->x = x;
+    f->y = y;
+    f->asset = asset;
+    f->chart = 8;
+    f->life = asset >= 0 && asset < w->n_opt_cache ? caf_len(&w->opt_cache[asset].caf, 0, 8) : 8;
+    f->strike_in = -1;
+    f->spell = -1;
+    f->shooter = -1;
+    f->impact_asset = -1;
+    return f;
+}
+
+/* Launches one player bowgun bolt from (sx, sy) along angle `ang`. */
+static void spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir) {
+    missile_t *b = g->w->arrow_asset >= 0 ? world_new_missile(g->w) : NULL;
+    if (!b) return;
+    int32_t tx = sx + (int32_t)llround(cos(ang) * 1000.0);
+    int32_t ty = sy + (int32_t)llround(sin(ang) * 1000.0);
+    if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, SF_MISSILE_PLAYER_SPEED,
+                          SF_MISSILE_RANGE) != 0)
+        return;
+    b->kind = MS_SHOT;
+    b->from_player = 1;
+    b->shooter = -1;
+    b->slot = 0;
+    b->asset = g->w->arrow_asset;
+    b->anim_t = 0.0f;
+    b->spell = -1;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
+}
+
+/* The bowgun's bolt(s): at the enemy aimed at, else straight ahead,
+ * supporting multi-bolt spread patterns from weapon tail i32[22]. */
+void game_fire_bolt(sf_game *g, int aim, int dir) {
+    static const int8_t DIR_STEP[8][2] = {
+        { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 },
+    };
+    static const double DEG = 3.14159265358979323846 / 180.0;
+    static const double SPREAD3[3] = { 0.0, -15.0, 15.0 };
+    static const double SPREAD5[5] = { 0.0, -10.0, 10.0, -20.0, 20.0 };
+    static const double SPREAD7[7] = { 0.0, -8.0, 8.0, -16.0, 16.0, -24.0, 24.0 };
+    if (g->w->arrow_asset < 0) return;
+
+    double dx = DIR_STEP[dir & 7][0], dy = DIR_STEP[dir & 7][1];
+    if (aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
+        g->w->enemies[aim].state != ST_DEAD) {
+        double ex = (double)g->w->enemies[aim].x - g->px;
+        double ey = (double)g->w->enemies[aim].y - g->py;
+        if (ex != 0.0 || ey != 0.0) { dx = ex; dy = ey; }
+    }
+    double base_ang = atan2(dy, dx);
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    int pat = w ? w->bolt_pattern : 0;
+
+    if (pat == 1) { /* 2 parallel bolts offset +/- 8 degrees at radius 200 */
+        static const double OFF2[2] = { -8.0, 8.0 };
+        for (int i = 0; i < 2; i++) {
+            double a = base_ang + OFF2[i] * DEG;
+            int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
+            int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
+            spawn_player_bolt(g, sx, sy, base_ang, dir);
+        }
+        return;
+    }
+    const double *angs = SPREAD3;
+    int n = 1;
+    if (pat == 3 || pat == 4) { angs = SPREAD3; n = 3; }
+    else if (pat == 5 || pat == 6) { angs = SPREAD5; n = 5; }
+    else if (pat == 7 || pat == 8) { angs = SPREAD7; n = 7; }
+    for (int i = 0; i < n; i++)
+        spawn_player_bolt(g, g->px, g->py, base_ang + angs[i] * DEG, dir);
+}
+
+/* An enemy's missile slot lets fly at the player. */
+static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    missile_t *b = world_new_missile(g->w);
+    if (!b) return;
+    int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
+    int32_t range = e->es.range[e->slot] > 0 ? e->es.range[e->slot] : SF_MISSILE_RANGE;
+    if (sf_missile_launch(&b->m, e->x, e->y, px, py, e->dir, speed, range + 200) != 0) return;
+    b->kind = MS_SHOT;
+    b->from_player = 0;
+    b->shooter = (int)(e - g->w->enemies);
+    b->slot = e->slot;
+    b->asset = e->missile_asset;
+    b->anim_t = 0.0f;
+    b->spell = -1;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
+}
+
+/* A spell of the player's lands on an enemy: magic hit against its magic
+ * evasion, power + magic attack against its magic defense. */
+static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
+    double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+    int dmg = 0;
+    if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
+    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion))
+        dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
+    g->kill_by_spell = 1;
+    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+    g->kill_by_spell = 0;
+    if (died && kills) (*kills)++;
+    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.75f);
+    return died;
+}
+
+/* What an enemy's missile or spell does to the player. */
+static int game_shot_on_player(sf_game *g, const missile_t *b) {
+    if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
+        int32_t ps[4];
+        game_player_stats(g, ps);
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0), 0, NULL);
+    }
+    if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
+    const enemy_t *e = &g->w->enemies[b->shooter];
+    if (!e->has_es) return 0;
+    int32_t ps[4];
+    game_player_stats(g, ps);
+    if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
+        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack,
+                                                                 g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
+                                  0, NULL);
+    }
+    /* Projectiles are dodged with the magical evasion. */
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1],
+                                                             game_elem_vs(g, e, 1)),
+                              0, NULL);
+}
+
+/* An effect's one strike: every enemy (player's spell) or the player
+ * (enemy's) within its reach. Returns the damage to the player. */
+static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py, int *kills,
+                          sf_audio *au) {
+    int64_t r2 = (int64_t)f->half * f->half;
+    if (!f->from_player && f->has_box)
+        return px + PLAYER_RECT[2] >= f->x + f->box[0] && px + PLAYER_RECT[0] <= f->x + f->box[2] &&
+               py + PLAYER_RECT[3] >= f->y + f->box[1] && py + PLAYER_RECT[1] <= f->y + f->box[3]
+                   ? game_shot_on_player(g, f) : 0;
+    if (!f->from_player) {
+        int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
+        return dx * dx + dy * dy <= r2 ? game_shot_on_player(g, f) : 0;
+    }
+    for (int k = 0; k < MAX_ENEMIES; k++) {
+        enemy_t *e = &g->w->enemies[k];
+        if (!e->active || e->state == ST_DEAD) continue;
+        int64_t dx = (int64_t)e->x - f->x, dy = (int64_t)e->y - f->y;
+        if (f->mine == 2) { /* a blast: its box, physical defense, never misses */
+            if (dx < f->box[0] || dx > f->box[2] || dy < f->box[1] || dy > f->box[3]) continue;
+            int dmg = !e->has_es ? f->attack
+                    : sf_combat_player_hits_enemy(&g->ct, &g->crng, f->attack, 0, e->es.defense, 0);
+            double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
+            if (game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy)) && kills) (*kills)++;
+            continue;
+        }
+        if (dx * dx + dy * dy <= r2) game_spell_on_enemy(g, e, f, kills, au);
+    }
+    return 0;
+}
+
+/* One 33 ms tick of everything in flight or playing. Bolts and spell
+ * missiles stop at walls and at the first body they touch; effects strike
+ * once. Returns the damage dealt to the player; *kills counts the enemies
+ * killed. */
+int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    int hurt = 0;
+    if (g->mine_cooldown > 0) g->mine_cooldown--;
+    if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
+                                  g->buff_counter))
+        game_buff_mp(g, 0); /* nothing stays on without MP */
+    /* Equipment % HP/MP regen, special items 98000003/98000004 (+5% each),
+     * and Moon/Berserker MP drain: every 3rd tick with fractional accumulators. */
+    if (++g->drain_tick % 3 == 0) {
+        int32_t hp_pct = 0, mp_pct = 0;
+        sf_pstat_regen_pct(g->eq, &hp_pct, &mp_pct);
+        if (game_find_special(g, SF_HP_REGEN_ITEM_ID) >= 0) hp_pct += 5;
+        if (game_find_special(g, SF_MP_REGEN_ITEM_ID) >= 0) mp_pct += 5;
+        if (g->buff_moon) mp_pct += spell_tbl(g, 200, 0, g->buff_moon);
+        if (g->buff_berserk) mp_pct += spell_tbl(g, 201, 0, g->buff_berserk);
+        if (g->php && *g->php > 0) {
+            int32_t hmax = g->php_max ? *g->php_max : g->eff[SF_PS_HP_MAX];
+            *g->php = (int)sf_pstat_regen_step(*g->php, hmax, hp_pct, &g->hp_regen_acc, 1);
+            g->eff[SF_PS_HP] = *g->php;
+        }
+        int moon = g->buff_moon;
+        g->eff[SF_PS_MP] = sf_pstat_regen_step(g->eff[SF_PS_MP], g->eff[SF_PS_MP_MAX],
+                                               mp_pct, &g->mp_drain_acc, 0);
+        if (g->eff[SF_PS_MP] <= 0 &&
+            (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield || g->buff_counter)) {
+            game_buff_mp(g, 0);
+            if (moon && !g->buff_moon && g->partner.active) partner_stats(g);
+        }
+    }
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        missile_t *b = &g->w->missiles[i];
+        if (!missile_live(b)) continue;
+        b->anim_t += 1.0f;
+        if (b->kind == MS_FX && b->mine == 1) { /* armed: the first enemy over it, or time */
+            int boom = b->life <= 1;
+            for (int k = 0; k < MAX_ENEMIES && !boom; k++) {
+                const enemy_t *e = &g->w->enemies[k];
+                if (!e->active || e->state == ST_DEAD) continue;
+                boom = e->x + e->rect[2] >= b->x - 150 && e->x + e->rect[0] <= b->x + 150 &&
+                       e->y + e->rect[3] >= b->y - 150 && e->y + e->rect[1] <= b->y + 150;
+            }
+            b->life--;
+            if (boom) {
+                int32_t x = b->x, y = b->y, attack = b->attack;
+                b->life = 0;
+                game_mine_blast(g, x, y, attack, au);
+            }
+            continue;
+        }
+        if (b->kind == MS_FX) {
+            if (b->strike_in > 0) {
+                b->strike_in--;
+            } else if (b->strike_in == 0) { /* once, or the first tick it touches */
+                int d = game_fx_strike(g, b, px, py, kills, au);
+                hurt += d;
+                if (d > 0 || b->strike_for-- <= 0) b->strike_in = -1;
+                if (d > 0 && au) audio_play_sfx(au, 0x15, 0.7f);
+            }
+            b->life--;
+            continue;
+        }
+        if (!sf_missile_step(&b->m)) continue;
+        int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
+        int landed = !sf_nav_world_walkable(&g->w->nav, x, y);
+        const int32_t box[4] = { -b->half, -b->half, b->half, b->half };
+        if (!landed && b->from_player) {
+            for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
+                enemy_t *e = &g->w->enemies[k];
+                if (!e->active || e->state == ST_DEAD) continue;
+                /* Both boxes: the missile's own and the body's. */
+                int32_t r[4] = { e->rect[0] + box[0], e->rect[1] + box[1],
+                                 e->rect[2] + box[2], e->rect[3] + box[3] };
+                if (x < e->x + r[0] || x > e->x + r[2] || y < e->y + r[1] || y > e->y + r[3])
+                    continue;
+                landed = 1;
+                if (b->spell >= 0) {
+                    game_spell_on_enemy(g, e, b, kills, au);
+                } else {
+                    double dx = (double)e->x - px, dy = (double)e->y - py;
+                    int died = game_strike(g, e, dx, dy, sqrt(dx * dx + dy * dy));
+                    if (died && kills) (*kills)++;
+                    if (au) audio_play_sfx(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f);
+                }
+            }
+        } else if (!landed && x + b->half >= px + PLAYER_RECT[0] && x - b->half <= px + PLAYER_RECT[2] &&
+                   y + b->half >= py + PLAYER_RECT[1] && y - b->half <= py + PLAYER_RECT[3]) {
+            landed = 1;
+            int dmg = game_shot_on_player(g, b);
+            hurt += dmg;
+            if (dmg && au) audio_play_sfx(au, 0x15, 0.7f);
+        }
+        if (landed) {
+            b->m.active = 0;
+            if (b->impact_asset >= 0) world_new_fx(g->w, b->impact_asset, x, y);
+        }
+    }
+    return hurt;
+}
+
+/* ---- mines ---- */
+
+enum { MINE_ARMED_TICKS = 300, MINE_TRIGGER = 150, MINE_BLAST = 600 };
+
+/* The blast: OPTION 1001 over a 1200-wide square, then the debris 1002 and
+ * 1003 thrown around it. */
+static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au) {
+    int asset = get_opt_asset(g->w, g->gamedir, 1001);
+    missile_t *f = world_new_fx(g->w, asset, x, y);
+    if (f) {
+        f->from_player = 1;
+        f->mine = 2;
+        f->attack = attack;
+        f->has_box = 1;
+        f->box[0] = f->box[1] = -MINE_BLAST;
+        f->box[2] = f->box[3] = MINE_BLAST;
+        f->strike_in = 0;
+    }
+    for (int id = 1002; id <= 1003; id++) {
+        int a = get_opt_asset(g->w, g->gamedir, id);
+        uint32_t r = sf_rng_next(&g->crng);
+        if (a >= 0) world_new_fx(g->w, a, x + (int32_t)(r % 201) - 100, y + (int32_t)(r / 201 % 201) - 100);
+    }
+    if (au) audio_play_sfx(au, 0x17, 1.0f);
+}
+
+/* Lays one of the carried mines at the player's feet. Returns 1 if laid. */
+int game_lay_mine(sf_game *g) {
+    if (g->ps.mines <= 0 || g->mine_cooldown > 0) return 0;
+    int asset = get_opt_asset(g->w, g->gamedir, 1000);
+    missile_t *m = world_new_fx(g->w, asset, g->px, g->py);
+    if (!m) return 0;
+    m->mine = 1;
+    m->from_player = 1;
+    m->life = MINE_ARMED_TICKS;
+    m->attack = sf_pstat_mine_power(g->eff, g->items->has_tbd ? &g->items->tbd : NULL);
+    g->ps.mines--;
+    g->mine_cooldown = 10;
+    return 1;
+}
+
+/* ---- scenario effects and traps ---- */
+
+/* The OPTION folder an effect id (20000+) plays, as the engine's switch
+ * maps them; 0 for ids it handles some other way. */
+static int32_t effect_folder(int32_t id) {
+    static const int32_t map[][2] = {
+        { 20000, 10000011 }, { 20001, 10000001 }, { 20005, 11000003 }, { 20006, 11000004 },
+        { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
+        { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
+        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 },
+    };
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (map[i][0] == id) return map[i][1];
+    return 0;
+}
+
+/* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
+static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    int32_t folder = effect_folder(id);
+    int asset = folder ? get_opt_asset(g->w, g->gamedir, folder) : -1;
+    if (asset < 0) return;
+    missile_t *f = world_new_fx(g->w, asset, x, y);
+    if (!f) return;
+    const sf_caf *caf = &g->w->opt_cache[asset].caf;
+    if (dir >= 0 && dir < 8 && caf->nanims > 0 && caf->anims[0].charts[dir].frames > 0) {
+        f->chart = dir;
+        f->life = caf_len(caf, 0, dir);
+    }
+}
+
+/* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is
+ * a jet standing on its spot, hurting a 360-long strip toward `dir` (1, 3,
+ * 5, 7) for as long as its chart plays; the other kinds fly from `offset`
+ * along `angle` (degrees, counter-clockwise from east, y down) at `speed`. */
+static void game_trap(sf_game *g, const int32_t *a, int n) {
+    if (n < 9) return;
+    int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
+    int asset = get_opt_asset(g->w, g->gamedir, kind);
+    if (asset < 0) return;
+    if (kind == 2) {
+        static const int32_t strip[8][4] = {
+            { 0 }, { 0, -60, 360, 60 }, { 0 }, { -60, -360, 60, 0 },
+            { 0 }, { -360, -60, 0, 60 }, { 0 }, { -60, 0, 60, 360 },
+        };
+        if (dir < 0 || dir > 7 || !(dir & 1)) return;
+        missile_t *f = world_new_fx(g->w, asset, x, y);
+        if (!f) return;
+        f->chart = dir;
+        f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
+        f->trap = 1;
+        f->attack = attack;
+        f->has_box = 1;
+        memcpy(f->box, strip[dir], sizeof f->box);
+        f->strike_in = 5;   /* guess: the engine's 5 and 30 */
+        f->strike_for = 25;
+        return;
+    }
+    double rad = a[3] * 3.14159265358979 / 180.0, c = cos(rad), s = -sin(rad);
+    int32_t sx = x + (int32_t)lround(c * off), sy = y + (int32_t)lround(s * off);
+    missile_t *b = world_new_missile(g->w);
+    if (!b) return;
+    if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
+                          sf_world_dir8((int32_t)lround(c * 1000), (int32_t)lround(s * 1000)),
+                          speed > 0 ? speed : 250, SF_MISSILE_RANGE) != 0)
+        return;
+    b->kind = MS_SHOT;
+    b->trap = 1;
+    b->shooter = -1;
+    b->asset = asset;
+    b->spell = -1;
+    b->attack = attack;
+    b->half = SF_MISSILE_HALF;
+    b->impact_asset = -1;
+}
+
+/* ---- the companion ---- */
+
+enum { PT_ANIM_IDLE = 0, PT_ANIM_WALK = 1, PT_ANIM_ATK = 5 };
+enum { PARTNER_FOLLOW = 300, PARTNER_ENGAGE = 1000, PARTNER_REACH = 200 };
+
+/* Table values at its level, plus the player's gear, each at least 1. */
+static void partner_stats(sf_game *g) {
+    partner_t *pt = &g->partner;
+    if (!g->items->has_tbd) return;
+    sf_partner_stats_get(&g->items->tbd, pt->kind, g->ps.stats[SF_PS_COMPANION_LEVEL], &pt->st);
+    int32_t *v[9] = { &pt->st.hp_max, &pt->st.attack, &pt->st.defense, &pt->st.hit, &pt->st.evasion,
+                      &pt->st.m_attack, &pt->st.m_defense, &pt->st.m_hit, &pt->st.m_evasion };
+    for (int i = 0; i < 9; i++) {
+        *v[i] += pt->gear[i];
+        if (*v[i] < 1) *v[i] = 1;
+    }
+    if (g->buff_moon) { /* Moon: table 200 rows 1.. raise the companion by percent */
+        const sf_tbd_table *t = sf_tbd_find(&g->items->tbd, 200);
+        int32_t *w[13] = { &pt->st.attack_speed, &pt->st.walk_speed, &pt->st.raw[2], &pt->st.hp_max,
+                           &pt->st.raw[4], &pt->st.attack, &pt->st.defense, &pt->st.hit, &pt->st.evasion,
+                           &pt->st.m_attack, &pt->st.m_hit, &pt->st.m_defense, &pt->st.m_evasion };
+        for (int r = 0; t && r < 13; r++)
+            *w[r] += *w[r] * sf_tbd_get_int(t, r + 1, g->buff_moon - 1, 0) / 100;
+    }
+}
+
+static int game_has_item(const sf_game *g, sf_item_cat cat, int32_t id) {
+    const sf_inv *inv = g->inv;
+    if (!inv) return 0;
+    for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
+        if (inv->eq[i] && inv->eq[i]->cat == cat && inv->eq[i]->id == id) return 1;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list < STORE_LIST0 && inv->bag[i]->cat == cat &&
+            inv->bag[i]->id == id)
+            return 1;
+    return 0;
+}
+
+/* An enemy's blow on the companion: its hit against the companion's
+ * evasion; (9..11) x attack / 10 - defense, the engine's formula for this
+ * pair with neutral elements. Ignored while INACTIVE. At 0 HP it is knocked
+ * out for 900 ticks (30 s), or 600 ticks (20 s) with special item 98000002,
+ * before auto-reviving at the player's position. Returns the damage. */
+static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0 || pt->passive || !e->has_es) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
+    int dmg = sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], pt->st.defense, 0);
+    pt->hp -= dmg;
+    if (au) audio_play_sfx(au, 0x15, 0.5f);
+    if (pt->hp <= 0) {
+        pt->hp = 0;
+        pt->hp_rem = 0;
+        pt->active = 0;
+        pt->target = -1;
+        pt->order = PT_ORD_NONE;
+        if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0)
+            g->ps.stats[SF_PS_COMPANION_DOWN] =
+                game_has_item(g, SF_ITEM_MISC, 98000002) ? 600 : 900;
+    }
+    return dmg;
+}
+
+/* (Re)builds the companion from the sheet: kind, level, art. */
+void partner_setup(sf_game *g) {
+    partner_t *pt = &g->partner;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    int kind = g->ps.stats[SF_PS_COMPANION];
+    if (!tbd || kind < 0 || kind >= SF_PARTNER_COUNT) {
+        pt->present = 0;
+        pt->active = 0;
+        pt->order = PT_ORD_NONE;
+        return;
+    }
+    pt->present = 1;
+    if (g->ps.stats[SF_PS_COMPANION_DOWN] > 0) {
+        pt->active = 0;
+        pt->hp = 0;
+        pt->hp_rem = 0;
+        pt->target = -1;
+        pt->order = PT_ORD_NONE;
+        return;
+    }
+    sf_partner_look look;
+    if (sf_partner_look_get(tbd, kind, &look) != 0) { pt->present = 0; pt->active = 0; return; }
+    if (!pt->ca.loaded || pt->look.folder != look.folder) {
+        char dir[1536];
+        free_char(&pt->ca);
+        snprintf(dir, sizeof dir, "%s/Character/PARTNER/%08d", g->gamedir, (int)look.folder);
+        if (load_char(dir, "Animation", &pt->ca) != 0) { pt->active = 0; return; }
+    }
+    pt->look = look;
+    int fresh = !pt->active || pt->kind != kind;
+    pt->kind = kind;
+    pt->active = 1;
+    partner_stats(g);
+    if (fresh || pt->hp > pt->st.hp_max) {
+        pt->hp = pt->st.hp_max;
+        pt->hp_rem = 0;
+    }
+    pt->target = -1;
+    pt->order = PT_ORD_NONE;
+}
+
+/* Next to the player, after a load or a warp. */
+void partner_place(sf_game *g, int32_t px, int32_t py) {
+    partner_t *pt = &g->partner;
+    pt->x = px + 150;
+    pt->y = py + 150;
+    if (!sf_nav_world_walkable(&g->w->nav, pt->x, pt->y)) { pt->x = px; pt->y = py; }
+    pt->anim = PT_ANIM_IDLE;
+    pt->anim_t = 0.0f;
+    pt->target = -1;
+    pt->order = PT_ORD_NONE;
+}
+
+void partner_toggle_passive(sf_game *g) {
+    partner_t *pt = &g->partner;
+    pt->passive ^= 1;
+    if (pt->passive) {
+        pt->target = -1;
+        pt->order = PT_ORD_NONE;
+    }
+}
+
+void partner_order_attack(sf_game *g, int enemy_idx) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0) return;
+    if (enemy_idx < 0 || enemy_idx >= MAX_ENEMIES) return;
+    const enemy_t *e = &g->w->enemies[enemy_idx];
+    if (!e->active || e->state == ST_DEAD) return;
+    pt->order = PT_ORD_ATTACK;
+    pt->target = enemy_idx;
+}
+
+void partner_order_move(sf_game *g, int32_t gx, int32_t gy) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0) return;
+    pt->order = PT_ORD_MOVE;
+    pt->order_x = gx;
+    pt->order_y = gy;
+    pt->target = -1;
+}
+
+void partner_order_fetch(sf_game *g, int drop_idx) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0) return;
+    if (drop_idx < 0 || drop_idx >= MAX_DROPS || !g->w->drops[drop_idx].active) return;
+    pt->order = PT_ORD_FETCH;
+    pt->order_idx = drop_idx;
+    pt->target = -1;
+}
+
+void partner_order_dash(sf_game *g, int32_t gx, int32_t gy) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0) return;
+    pt->order = PT_ORD_DASH;
+    pt->order_x = gx;
+    pt->order_y = gy;
+    pt->dash_ticks = 20;
+    pt->target = -1;
+}
+
+static int partner_step(sf_game *g, int32_t tx, int32_t ty, int speed) {
+    partner_t *pt = &g->partner;
+    int32_t ox = pt->x, oy = pt->y;
+    double x = pt->x, y = pt->y;
+    step_toward(&g->w->nav, &x, &y, tx, ty, speed, &pt->dir);
+    pt->x = (int32_t)llround(x);
+    pt->y = (int32_t)llround(y);
+    if (pt->anim != PT_ANIM_WALK) { pt->anim = PT_ANIM_WALK; pt->anim_t = 0.0f; }
+    pt->anim_t += 1.0f;
+    return pt->x != ox || pt->y != oy;
+}
+
+/* One 33 ms tick: handle KO auto-revive countdown, INACTIVE HP regen,
+ * explicit TAB orders, auto-engage when active, else follow. */
+void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (g->ps.stats[SF_PS_COMPANION_DOWN] > 0) {
+        g->ps.stats[SF_PS_COMPANION_DOWN]--;
+        if (g->ps.stats[SF_PS_COMPANION_DOWN] == 0) {
+            partner_setup(g);
+            if (pt->active) {
+                pt->hp = pt->st.hp_max;
+                pt->hp_rem = 0;
+                pt->x = px;
+                pt->y = py;
+                pt->anim = PT_ANIM_IDLE;
+                pt->anim_t = 0.0f;
+                pt->target = -1;
+                pt->order = PT_ORD_NONE;
+            }
+        }
+        return;
+    }
+    if (!pt->active) return;
+
+    /* INACTIVE regeneration: hp_max / 1000 per 33 ms tick with integer remainder. */
+    if (pt->passive && pt->hp > 0 && pt->hp < pt->st.hp_max) {
+        int32_t hmax = pt->st.hp_max;
+        pt->hp += hmax / 1000;
+        pt->hp_rem += hmax % 1000;
+        if (pt->hp_rem >= 1000) {
+            pt->hp += 1;
+            pt->hp_rem -= 1000;
+        }
+        if (pt->hp >= hmax) {
+            pt->hp = hmax;
+            pt->hp_rem = 0;
+        }
+    }
+
+    double fdx = (double)px - pt->x, fdy = (double)py - pt->y;
+    if (fdx * fdx + fdy * fdy > 2000.0 * 2000.0) partner_place(g, px, py);
+    enemy_t *tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
+    if (tg && (!tg->active || tg->state == ST_DEAD)) {
+        tg = NULL;
+        pt->target = -1;
+        if (pt->order == PT_ORD_ATTACK) pt->order = PT_ORD_NONE;
+    }
+
+    if (pt->anim == PT_ANIM_ATK) {
+        int len = caf_len(&pt->ca.caf, PT_ANIM_ATK, pt->dir);
+        float t0 = pt->anim_t;
+        pt->anim_t += 1.0f;
+        if (caf_blow(&pt->ca.caf, PT_ANIM_ATK, pt->dir, t0, pt->anim_t, len / 2.0f)) {
+            pt->hit_done = 1;
+            double dx = tg ? (double)tg->x - pt->x : 0, dy = tg ? (double)tg->y - pt->y : 0;
+            if (tg && dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH * 2) {
+                int dmg = !tg->has_es ? pt->st.attack
+                        : sf_combat_roll_hit(&g->crng, pt->st.hit, tg->es.evasion)
+                            ? sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack, 0, tg->es.defense, 0)
+                            : 0;
+                g->kill_by_partner = 1;
+                int died = game_strike_dmg(g, tg, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+                g->kill_by_partner = 0;
+                if (dmg && au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.6f);
+                if (died && kills) (*kills)++;
+            }
+        }
+        if ((int)pt->anim_t >= len) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
+        return;
+    }
+
+    int run = pt->st.walk_speed > 0 ? pt->st.walk_speed / 6 : 20; /* guess: units per tick */
+
+    if (pt->order == PT_ORD_DASH) {
+        double dx = (double)pt->order_x - pt->x, dy = (double)pt->order_y - pt->y;
+        pt->dash_ticks--;
+        if (dx * dx + dy * dy <= 60.0 * 60.0 || pt->dash_ticks <= 0 ||
+            !partner_step(g, pt->order_x, pt->order_y, run * 2)) {
+            pt->order = PT_ORD_NONE;
+            pt->anim = PT_ANIM_IDLE;
+            pt->anim_t = 0.0f;
+        }
+        return;
+    }
+    if (pt->order == PT_ORD_FETCH) {
+        drop_t *d = (pt->order_idx >= 0 && pt->order_idx < MAX_DROPS)
+                        ? &g->w->drops[pt->order_idx] : NULL;
+        if (!d || !d->active || fdx * fdx + fdy * fdy >= 4000.0 * 4000.0) {
+            pt->order = PT_ORD_NONE;
+        } else {
+            double dx = (double)d->x - pt->x, dy = (double)d->y - pt->y;
+            if (dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH) {
+                if (game_pickup(g, d) && au) audio_play_sfx(au, 0x37, 0.7f);
+                pt->order = PT_ORD_NONE;
+                pt->anim = PT_ANIM_IDLE;
+                pt->anim_t = 0.0f;
+            } else if (!partner_step(g, d->x, d->y, run)) {
+                pt->order = PT_ORD_NONE;
+            }
+            return;
+        }
+    }
+    if (pt->order == PT_ORD_MOVE) {
+        double dx = (double)pt->order_x - pt->x, dy = (double)pt->order_y - pt->y;
+        if (dx * dx + dy * dy <= 80.0 * 80.0 ||
+            !partner_step(g, pt->order_x, pt->order_y, run * 3 / 2)) {
+            pt->order = PT_ORD_NONE;
+            pt->anim = PT_ANIM_IDLE;
+            pt->anim_t = 0.0f;
+        }
+        return;
+    }
+
+    if (!tg && !pt->passive) { /* the nearest live enemy close to the player */
+        double best = (double)PARTNER_ENGAGE * PARTNER_ENGAGE;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            double dx = (double)e->x - px, dy = (double)e->y - py, d2 = dx * dx + dy * dy;
+            if (d2 < best) { best = d2; pt->target = i; }
+        }
+        tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
+    }
+    if (tg) {
+        double dx = (double)tg->x - pt->x, dy = (double)tg->y - pt->y;
+        if (dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH) {
+            pt->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            pt->anim = PT_ANIM_ATK;
+            pt->anim_t = 0.0f;
+            pt->hit_done = 0;
+        } else {
+            partner_step(g, tg->x, tg->y, run);
+        }
+        return;
+    }
+    if (fdx * fdx + fdy * fdy > (double)PARTNER_FOLLOW * PARTNER_FOLLOW) {
+        partner_step(g, px, py, run);
+        return;
+    }
+    if (pt->anim != PT_ANIM_IDLE) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
+    pt->anim_t += 0.5f;
+}
+
+/* ---- casting ---- */
+
+/* Starts `spell` from (x, y) at (tx, ty). attack and hit are the cast's
+ * own power and hit rate. Returns 0 if something was spawned. */
+static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spell,
+                     int32_t attack, int32_t hit, int32_t x, int32_t y, int32_t tx, int32_t ty,
+                     int dir, const char *gamedir) {
+    const sf_spell_look *look = sf_spell_look_of(spell);
+    sf_world *w = g->w;
+    int flash = look->flash >= 0 ? get_opt_asset(w, gamedir, look->flash) : -1;
+    int impact = look->impact >= 0 ? get_opt_asset(w, gamedir, look->impact) : -1;
+    if (flash >= 0) world_new_fx(w, flash, x, y);
+    missile_t *b = NULL;
+    switch (look->shape) {
+    case SF_SPELL_SHOT: {
+        int mis = get_opt_asset(w, gamedir, look->missile);
+        b = world_new_missile(w);
+        if (!b) return -1;
+        /* The engine starts the missile 180 ahead of the caster. */
+        int64_t dx = (int64_t)tx - x, dy = (int64_t)ty - y;
+        uint32_t len = sf_isqrt64((uint64_t)(dx * dx + dy * dy));
+        int32_t sx = x, sy = y;
+        if (len > 180) { sx = x + (int32_t)(dx * 180 / len); sy = y + (int32_t)(dy * 180 / len); }
+        int32_t speed = from_player && look->speed > 200 ? 200 : look->speed;
+        if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_RANGE) != 0) return -1;
+        b->kind = MS_SHOT;
+        b->asset = mis;
+        b->impact_asset = impact;
+        break;
+    }
+    case SF_SPELL_STRIKE:
+    case SF_SPELL_BURST: {
+        int32_t fx = look->shape == SF_SPELL_BURST ? x : tx;
+        int32_t fy = look->shape == SF_SPELL_BURST ? y : ty;
+        b = world_new_fx(w, impact, fx, fy);
+        if (!b) return -1;
+        b->strike_in = b->life / 3; /* guess: the blow lands a third of the way in */
+        break;
+    }
+    default:
+        return -1;
+    }
+    b->from_player = from_player;
+    b->shooter = shooter;
+    b->slot = slot;
+    b->spell = spell;
+    b->attack = attack;
+    b->hit = hit;
+    if (look->half > 0) b->half = look->half;
+    return 0;
+}
+
+/* A learned spell OpenSF knows how to cast. */
+int game_spell_ok(const sf_game *g, int spell) {
+    return spell >= 0 && spell < SF_PSTAT_NSPELLS && g->ps.spell_flags[spell] != 0 &&
+           sf_spell_look_of(spell)->shape != SF_SPELL_NONE;
+}
+
+/* The spell a right click casts at first: the first usable quick slot,
+ * else the first usable spell learned. -1 if none. */
+int game_first_spell(const sf_game *g) {
+    for (int i = 0; i < SF_PSTAT_NQUICK; i++)
+        if (game_spell_ok(g, g->ps.quick[i])) return g->ps.quick[i];
+    for (int i = 0; i < SF_PSTAT_NSPELLS; i++)
+        if (game_spell_ok(g, i)) return i;
+    return -1;
+}
+
+/* MP the spell costs now; -1 if it cannot be cast at all. */
+int game_spell_cost(const sf_game *g, int spell, int *level) {
+    if (!game_spell_ok(g, spell)) return -1;
+    int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[spell], g->power_ticks > 0);
+    sf_spell_params sp;
+    sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, lv, &sp);
+    if (level) *level = lv;
+    return (int)sf_pstat_mp_cost(g->eq, sp.mp > 0 ? sp.mp : 1);
+}
+
+/* Explosion: the companion leaps on the enemy nearest the player (within
+ * 1000) and kicks everything within 300 of it. Damage (guess): its attack
+ * doubled plus the spell's power, through the player's formula. */
+static int game_explosion(sf_game *g, int32_t power) {
+    partner_t *pt = &g->partner;
+    if (!pt->active) return 0;
+    enemy_t *best = NULL;
+    double bd = 1000.0 * 1000.0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = e; }
+    }
+    if (!best) return 0;
+    int32_t tx = best->x, ty = best->y;
+    pt->x = tx - 100;
+    pt->y = ty;
+    pt->dir = sf_world_dir8(100, 0);
+    pt->anim = PT_ANIM_ATK;
+    pt->anim_t = 0.0f;
+    pt->hit_done = 1;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD) continue;
+        double dx = (double)e->x - tx, dy = (double)e->y - ty;
+        if (dx * dx + dy * dy > 300.0 * 300.0) continue;
+        int dmg = !e->has_es ? pt->st.attack * 2
+                : sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack * 2 + power, 0, e->es.defense, 0);
+        g->kill_by_partner = 1;
+        game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+        g->kill_by_partner = 0;
+    }
+    return 1;
+}
+
+/* The player's cast lands: MP spent, the spell spawned (or the heal
+ * applied to *hp, up to max_hp), the spell's own experience counted.
+ * Returns 1 if it went off. */
+int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir,
+                            int *hp, int max_hp) {
+    int lv = 1, cost = game_spell_cost(g, spell, &lv);
+    if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    if (spell == SF_SPELL_BERSERKER && g->power_ticks) return 0; /* the engine refuses the pair */
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    sf_spell_params sp;
+    sf_spell_params_get(tbd, spell, lv, &sp);
+    const sf_spell_look *look = sf_spell_look_of(spell);
+    int *toggle = spell == SF_SPELL_MOON ? &g->buff_moon : spell == SF_SPELL_BERSERKER ? &g->buff_berserk
+                : spell == SF_SPELL_ENERGY_SHIELD ? &g->buff_eshield
+                : spell == SF_SPELL_MAGIC_SHIELD ? &g->buff_mshield
+                : spell == SF_SPELL_COUNTER_BURST ? &g->buff_counter : NULL;
+    if (toggle) { /* casting again switches it off */
+        *toggle = *toggle ? 0 : lv;
+        game_player_stats(g, NULL);
+        if (spell == SF_SPELL_MOON && g->partner.active) {
+            partner_stats(g);
+            if (g->buff_moon) g->partner.hp = g->partner.st.hp_max; /* "restores ... entirely" (guess: HP too) */
+        }
+    } else if (spell == SF_SPELL_EXPLOSION) {
+        if (!game_explosion(g, sp.power)) return 0;
+    } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
+        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
+        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
+        int nbag = game_econ_items(g, kinds, eq, bag);
+        sf_econ_cmd_identify(eq, bag, nbag, NULL, 0);
+    } else if (look->shape == SF_SPELL_SELF) { /* Heal (guess: the power is a percentage) */
+        *hp += max_hp * (sp.power > 0 ? sp.power : 10) / 100 + 1;
+        if (*hp > max_hp) *hp = max_hp;
+    } else if (game_cast(g, 1, -1, 0, spell, sp.power + g->eff[SF_PS_M_ATTACK],
+                         sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir, g->gamedir) != 0) {
+        return 0;
+    }
+    g->eff[SF_PS_MP] -= cost;
+    if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell);
+    return 1;
+}
+
+/* An enemy's spell slot fires at the player. */
+static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    int spell = e->es.spell_id[e->slot];
+    sf_spell_params sp;
+    sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, e->es.spell_level[e->slot], &sp);
+    game_cast(g, 0, (int)(e - g->w->enemies), e->slot, spell, e->es.m_attack[e->slot],
+              sp.hit + e->es.m_hit[e->slot], e->x, e->y, px, py, e->dir, g->gamedir);
+}
+
+/* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
+ * for each zone the player stands in. Zones the player arrived inside stay
+ * quiet until left, so a portal does not bounce back. */
+/* Starts the batch SETTINGRAIN asked for and lets every streak fall: each
+ * starts 30 px above the screen and moves (20..30 px) * its age a tick. */
+static void game_rain_tick(sf_game *g) {
+    for (int n = 0; n < g->rain_batch && g->nrain < MAX_RAIN; n++) {
+        rain_t *r = &g->rain[g->nrain++];
+        *g->rng = *g->rng * 1664525u + 1013904223u;
+        uint32_t a = *g->rng >> 8;
+        r->age = 0;
+        r->x = (int)(a % (unsigned)(SCREEN_W + 360)) - 180;
+        r->speed = 2000 + (int)((a >> 3) % 1000u);
+        r->len = 5 + (int)((a >> 5) % 10u);
+        r->alpha = 300 + (int)((a >> 7) % 700u);
+        float t = 3.14159265f / (float)(10 + (int)((a >> 11) % 10u)); /* off the vertical */
+        r->dx = -sinf(t);
+        r->dy = cosf(t);
+    }
+    g->rain_batch = 0;
+    int k = 0;
+    for (int i = 0; i < g->nrain; i++) {
+        rain_t *r = &g->rain[i];
+        float d = (float)(r->speed * r->age) / 100.0f;
+        if (-30 + (int)(r->dy * d) >= SCREEN_H - 1) continue;
+        r->age++;
+        g->rain[k++] = *r;
+    }
+    g->nrain = k;
+}
+
+static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
+    if (x < 0 || y < 0 || x >= s->w || y >= s->h) return;
+    uint32_t *p = s->px + (long)y * s->pitch + x, d = *p, o = 0;
+    for (int sh = 0; sh < 24; sh += 8) {
+        int dc = (int)(d >> sh & 255), sc = (int)(rgb >> sh & 255);
+        o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
+    }
+    *p = 0xFF000000u | o;
+}
+
+void draw_rain(sf_surface *s, const sf_game *g) {
+    uint32_t rgb = (uint32_t)g->rain_rgb[0] << 16 | (uint32_t)g->rain_rgb[1] << 8 | g->rain_rgb[2];
+    for (int i = 0; i < g->nrain; i++) {
+        const rain_t *r = &g->rain[i];
+        float d = (float)(r->speed * r->age) / 100.0f;
+        float x = (float)r->x + r->dx * d, y = -30.0f + r->dy * d;
+        for (int j = 0; j <= r->len; j++)
+            blend_px(s, (int)(x + r->dx * (float)j), (int)(y + r->dy * (float)j), rgb, r->alpha);
+    }
+}
+
+/* The STARTVISUAL clock, one call a 33 ms tick: each page fades in from black
+ * over 120 ticks, input only counts after 300, then turns the page (VisualNN
+ * has several) or closes (Waiting.njp shows its pattern 4 alone). */
+void game_visual_tick(sf_game *g) {
+    if (g->vis_len < 0) return;
+    if (g->vis_tick == 0 && !g->vis_loaded) {
+        char dir[1600], path[1800], name[32];
+        snprintf(dir, sizeof dir, "%s/System/Common/Pattern", g->gamedir ? g->gamedir : ".");
+        if (g->vis_id == 0) snprintf(name, sizeof name, "Waiting.njp");
+        else snprintf(name, sizeof name, "Visual%02d.njp", (int)g->vis_id);
+        g->vis_loaded = sf_path_ci(path, sizeof path, dir, name) && sf_upd_load(&g->vis_upd, path) == 0;
+        if (!g->has_wait_icon)
+            g->has_wait_icon = sf_path_ci(path, sizeof path, dir, "WaitIcon.njp") &&
+                               sf_upd_load(&g->wait_icon, path) == 0 && g->wait_icon.npatterns > 0;
+        if (!g->vis_loaded) fprintf(stderr, "visual: cannot read %s\n", name);
+    }
+    if (!g->vis_loaded) { g->vis_len = -1; return; }
+    if (++g->vis_tick < g->vis_len) { g->vis_click = 0; return; }
+    if (!g->vis_click) return;
+    g->vis_click = 0;
+    if (g->vis_id != 0 && ++g->vis_page < g->vis_upd.npatterns) {
+        g->vis_tick = 1;
+        return;
+    }
+    sf_upd_free(&g->vis_upd);
+    g->vis_loaded = 0;
+    g->vis_len = -1;
+}
+
+void draw_visual(sf_surface *s, const sf_game *g) {
+    if (g->vis_len < 0 || !g->vis_loaded) return;
+    int idx = g->vis_id == 0 ? 4 : g->vis_page;
+    if (idx >= g->vis_upd.npatterns) return;
+    int k = g->vis_tick < 120 ? g->vis_tick * 1000 / 120 : 1000;
+    int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
+    int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
+    sf_draw_pattern_tinted(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
+                           oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
+    if (g->vis_tick >= g->vis_len && g->has_wait_icon) { /* WaitIcon bobs: input is taken */
+        int b = g->vis_tick % 15;
+        sf_draw_pattern_tinted(s, &g->wait_icon, 0, ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16),
+                               oy + 440, -1, 1000, tint);
+    }
+}
+
+/* Card.Njp places (640x480 screen): the house's row at y 70, the player's at
+ * y 210 shifted 24 px left; HIT and STAND under the table. */
+
+
+static void card_deal(sf_game *g, sf_card_hand *h, int down) {
+    *g->rng = *g->rng * 1664525u + 1013904223u;
+    sf_card_deal(&g->card, h, *g->rng >> 8, down);
+}
+
+/* One 33 ms tick of the table: the deal (house, player, house face down,
+ * player), the player's hits, then the house draws to 17; 200 ticks show the
+ * outcome before [ENDCARDGAME] runs. */
+void game_card_tick(sf_game *g) {
+    if (!g->card_on) return;
+    int click = g->card_click;
+    g->card_click = 0;
+    if (g->card_end > 0) {
+        if (g->card_end == 200) g->card_result = sf_card_result(&g->card);
+        if (--g->card_end == 0) {
+            g->card_on = 0;
+            if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENDCARDGAME, -1);
+        }
+        return;
+    }
+    if (!g->card_dealt) {
+        int t = ++g->card_t;
+        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); }
+        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); }
+        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); }
+        if (t == 60) {
+            g->card_fly = 0;
+            card_deal(g, &g->card.player, 0);
+            g->card_dealt = 1;
+            g->card_t = 0;
+        }
+        return;
+    }
+    if (click && g->card_fly == 0 && g->card_t % 15 == 0) {
+        if (click == 1) {
+            g->card_pending = 1;
+            g->card_t++;
+        } else {
+            g->card_fly = 1;
+            g->card_stood = 1;
+            if (g->card_house_done) g->card_end = 200;
+            g->card_t = 1;
+            sf_card_reveal(&g->card.house);
+        }
+        return;
+    }
+    if (g->card_t % 15) g->card_t++;
+    if (g->card_t % 15 == 0 && g->card_fly == 1) { /* the house's turn */
+        sf_card_reveal(&g->card.house);
+        if (!g->card_pending) {
+            if (!g->card_house_done) {
+                int v = sf_card_value(&g->card.house);
+                if (v > 16) g->card_house_done = 1;
+                if (v == -1) {
+                    g->card_house_done = 1;
+                    g->card_end = 200;
+                } else if (g->card_house_done) {
+                    g->card_end = 200;
+                } else {
+                    g->card_pending = 1;
+                    g->card_t++;
+                }
+            }
+        } else if (!g->card_house_done) {
+            card_deal(g, &g->card.house, 0);
+            g->card_pending = 0;
+            g->card_t++;
+        }
+    }
+    if (g->card_t % 15 == 0 && g->card_fly == 0 && g->card_pending) { /* a hit */
+        card_deal(g, &g->card.player, 0);
+        g->card_t++;
+        if (sf_card_value(&g->card.player) == -1) {
+            g->card_stood = 1;
+            g->card_house_done = 1;
+            g->card_end = 200;
+            sf_card_reveal(&g->card.house);
+        }
+        g->card_pending = 0;
+    }
+}
+
+static void card_pat(sf_surface *s, const sf_upd *u, int idx, int x, int y, int alpha) {
+    if (idx < 0 || idx >= u->npatterns) return;
+    sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                          -1, alpha);
+}
+
+void draw_card_game(sf_surface *s, sf_game *g) {
+    if (!g->card_on) return;
+    if (!g->card_loaded) {
+        char dir[1600], path[1800];
+        snprintf(dir, sizeof dir, "%s/System/Game/Pattern", g->gamedir ? g->gamedir : ".");
+        g->card_loaded = sf_path_ci(path, sizeof path, dir, "Card.Njp") &&
+                         sf_upd_load(&g->card_upd, path) == 0 ? 1 : -1;
+    }
+    if (g->card_loaded < 0) return;
+    const sf_upd *u = &g->card_upd;
+    int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    if (g->items->has_status && g->items->status.npatterns > 119) /* the backdrop */
+        sf_draw_pattern(s, &g->items->status, 119, ox, oy, -1);
+    card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
+    for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
+    card_pat(s, u, 55, ox + 80, oy + 120, 1000);
+    card_pat(s, u, 56, ox + 80, oy + 120, 500);
+    for (int row = 0; row < 2; row++) { /* 0 the house, 1 the player */
+        const sf_card_hand *h = row ? &g->card.player : &g->card.house;
+        int x0 = ox + 182 - 24 * row, y = oy + 70 + 140 * row;
+        for (int i = 0; i < h->n; i++) {
+            int x = h->n < 5 ? x0 + 80 * i
+                  : i == h->n - 1 ? x0 + 240 : x0 + i * (240 / (h->n - 1));
+            card_pat(s, u, 54, x - 3, y + 3, 500);
+            card_pat(s, u, sf_card_pattern(h->c[i]), x, y, 1000);
+        }
+    }
+    if (!g->card_stood) {
+        card_pat(s, u, 63, ox + CARD_HIT_X - 3, oy + CARD_BTN_Y + 3, 500);
+        card_pat(s, u, 59, ox + CARD_HIT_X, oy + CARD_BTN_Y, 1000);
+        card_pat(s, u, 63, ox + CARD_STAND_X - 3, oy + CARD_BTN_Y + 3, 500);
+        card_pat(s, u, 60, ox + CARD_STAND_X, oy + CARD_BTN_Y, 1000);
+    }
+    int k = g->card_t % 15; /* the next card on its way from the deck */
+    if (k && (!g->card_dealt || g->card_pending)) {
+        const sf_card_hand *h = g->card_fly ? &g->card.house : &g->card.player;
+        int tx = h->n + 1 < 5 ? (h->n + 1) * 80 + 78 + 24 * g->card_fly : 398 + 24 * g->card_fly;
+        int ty = g->card_fly ? 70 : 210;
+        int x = 492 + (tx - 492) * k / 15, y = 60 + (ty - 60) * k / 15;
+        card_pat(s, u, 54, ox + x - 3, oy + y + 3, 500);
+        card_pat(s, u, 53, ox + x, oy + y, 1000);
+    }
+    if (g->card_end == 0) return;
+    for (int row = 0; row < 2; row++) { /* BLACKJACK / BUST */
+        const sf_card_hand *h = row ? &g->card.player : &g->card.house;
+        int v = sf_card_value(h), p = v == -1 ? 58 : h->n == 2 && v == 21 ? 57 : -1;
+        if (p >= 0) card_pat(s, u, p, ox + (row ? 196 : 220), oy + (row ? 242 : 102), 1000);
+    }
+    if (g->card_end == 200) return; /* the outcome is settled on the next tick */
+    int ph = g->card_result == 1 ? 62 : g->card_result == 2 ? 61 : 66; /* house's label */
+    int pp = g->card_result == 1 ? 61 : g->card_result == 2 ? 62 : 66;
+    card_pat(s, u, 64, ox + 36, oy + 143, 500);
+    card_pat(s, u, ph, ox + 39, oy + 140, 1000);
+    card_pat(s, u, 64, ox + 483, oy + 203, 500);
+    card_pat(s, u, pp, ox + 486, oy + 200, 1000);
+}
+
+void game_script_tick(sf_game *g) {
+    game_rain_tick(g);
+    if (!g->has_vm) return;
+    g->w->nlabels = 0;
+    g->unlock_sw = 0;
+    if (g->quest_flash > 0) g->quest_flash--;
+    game_npcs_tick(g);
+    sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
+    for (int i = 0; g->zone_muted && i < g->nzones && i < g->w->mct.nobjs; i++) {
+        if (g->warp_pending) break;
+        const sf_mct_obj *o = &g->w->mct.objs[i];
+        if (!zone_contains(o, g->px, g->py)) g->zone_muted[i] = 0;
+        else if (!g->zone_muted[i]) sf_scr_run(&g->vm, SF_SCS_ST_ONJUDGE, 10000000 + o->id);
+    }
+}
+
+/* Advances the script clock: the engine's logic thread runs one tick every
+ * 33 ms, talk box or not. */
+void game_update_scripts(sf_game *g, float dt) {
+    if (!g->has_vm) return;
+    g->tick_acc += dt;
+    for (int n = 0; g->tick_acc >= 0.033f && n < 4; n++) {
+        g->tick_acc -= 0.033f;
+        game_script_tick(g);
+        if (g->warp_pending) break;
+    }
+    if (g->tick_acc > 1.0f) g->tick_acc = 0.0f;
+    game_sync_objects(g);
+}
+
+void game_script_stop(sf_game *g) {
+    if (g->has_vm) sf_scr_free(&g->vm);
+    g->has_vm = 0;
+    free(g->zone_muted);
+    g->zone_muted = NULL;
+    g->nzones = 0;
+    free(g->enemy_dead);
+    g->enemy_dead = NULL;
+    g->nenemy_dead = 0;
+    g->tick_acc = 0.0f;
+    g->w->nlabels = 0;
+}
+

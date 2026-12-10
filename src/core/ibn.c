@@ -176,6 +176,8 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
                 it->trail_tint[0] = ex[14];
                 it->trail_tint[1] = ex[15];
                 it->trail_tint[2] = ex[16];
+                it->bolt_pattern = ex[22];
+                it->bolt_range = ex[23];
                 it->two_handed = ex[26];
             } else if (sec == SF_ITEM_ARMOR) {
                 it->durability = ex[0];

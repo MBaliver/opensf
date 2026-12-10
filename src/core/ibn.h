@@ -55,6 +55,8 @@ typedef struct {
     int32_t equip_tint2[3];
     /* Weapons, tail i32[14..16]: the tint of the slash trail (layer 2). */
     int32_t trail_tint[3];
+    int32_t bolt_pattern;     /* weapons, tail i32[22]: bowgun spread pattern (0..8) */
+    int32_t bolt_range;       /* weapons, tail i32[23]: bowgun bolt range parameter */
     int32_t two_handed;       /* weapons, tail i32[26]: non-zero hides offhand shield */
     int32_t effect_type;
     int32_t effect_value;

@@ -485,6 +485,74 @@ int sf_pstat_power_ready(int32_t charge, int has_stone) {
     return charge >= SF_POWER_NEED || (has_stone && charge >= SF_POWER_NEED_STONE);
 }
 
+int sf_pstat_bowgun_pct(const int32_t stats[SF_PSTAT_NSTATS]) {
+    if (stats[SF_PS_CLASS] == SF_CLASS_HUNTER) return 100;
+    int lv = stats[SF_PS_LEVEL];
+    if (lv < 0) lv = 0;
+    if (lv > SF_PSTAT_LEVEL_MAX) lv = SF_PSTAT_LEVEL_MAX;
+    int hunter_levels = 0;
+    for (int i = 0; i < lv; i++)
+        if (history_get(stats, i) == SF_CLASS_HUNTER) hunter_levels++;
+    int pct = hunter_levels * 50 / 30 + 40;
+    return pct > 90 ? 90 : pct;
+}
+
+int32_t sf_pstat_mp_cost(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t base_cost) {
+    int64_t cost = base_cost;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        cost -= equip[slot].opt[SF_OPT_MP_COST];
+    }
+    return cost > 0 ? clamp32(cost) : 1;
+}
+
+void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *pct) {
+    int64_t ch = 0, val = 0;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        int32_t c = equip[slot].opt[SF_OPT_REFLECT_CHANCE];
+        if (c != 0) {
+            ch += c;
+            val += equip[slot].opt[SF_OPT_REFLECT_VALUE];
+        }
+    }
+    if (chance) *chance = clamp32(ch);
+    if (pct) *pct = clamp32(val);
+}
+
+void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct) {
+    int64_t hp = 0, mp = 0;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        hp += equip[slot].opt[SF_OPT_HP_REGEN];
+        mp += equip[slot].opt[SF_OPT_MP_REGEN];
+    }
+    if (hp_pct) *hp_pct = clamp32(hp);
+    if (mp_pct) *mp_pct = clamp32(mp);
+}
+
+int32_t sf_pstat_regen_step(int32_t cur, int32_t max_val, int32_t pct,
+                            int32_t *acc, int32_t min_val) {
+    if (pct == 0) {
+        if (acc) *acc = 0;
+        return cur;
+    }
+    int64_t step = (int64_t)max_val * pct / 100;
+    int32_t a = (acc ? *acc : 0) + (int32_t)(step % 100);
+    if (a <= -100) {
+        step -= 100;
+        a += 100;
+    } else if (a >= 100) {
+        step += 100;
+        a -= 100;
+    }
+    if (acc) *acc = a;
+    int64_t next = (int64_t)cur + step / 100;
+    if (next < min_val) next = min_val;
+    if (next > max_val) next = max_val;
+    return clamp32(next);
+}
+
 void sf_pstat_affinity(int32_t out[SF_PSTAT_NAFFINITY], const int32_t stats[SF_PSTAT_NSTATS],
                        const sf_pstat_item equip[SF_PSTAT_NEQUIP], const sf_pstat_mods *mods) {
     for (int i = 0; i < SF_PSTAT_NAFFINITY; i++) {
