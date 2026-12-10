@@ -1351,7 +1351,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
@@ -1396,6 +1396,15 @@ title_session:
             ok = 1;
             fprintf(stderr, "companion: active %d hp %d/%d down %d\n", game.partner.active, game.partner.hp,
                     game.partner.st.hp_max, (int)game.ps.stats[SF_PS_COMPANION_DOWN]);
+        }
+        else if (*c == 'c') { /* c<cat*1e8+id>: CHECKITEMEXIST (0x430f80 op 58) */
+            ok = game_query(&game, SF_SCR_Q_ITEM_EXISTS, n / 100000000, n % 100000000);
+            fprintf(stderr, "exists %d: %d\n", n, ok);
+        } else if (*c == 'f') { /* f<cat*1e8+id>: DELETEITEM (op 59) */
+            int32_t a[2] = { n / 100000000, n % 100000000 }, before = inv.bag_count;
+            game_command(&game, SF_SCS_OP_DELETEITEM, a, 2);
+            ok = inv.bag_count != before;
+            fprintf(stderr, "deleted %d: bag %d -> %d\n", n, before, inv.bag_count);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */

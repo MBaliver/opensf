@@ -829,6 +829,38 @@ static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
 static void game_mine_tails_tick(sf_game *g);
 static sobj_t *game_sobj(sf_game *g, int32_t ch);
+/* Where CHECKITEMEXIST and DELETEITEM look (0x430f80 ops 58, 59), in the engine's
+ * order: the four special lists, the backpack, then the nine worn slots (weapon,
+ * body, shield, helmet, boots, accessories 1..4). Not the alternate weapon and
+ * shield, the belt, the warehouse or the storage tabs. Returns 1 and the bag
+ * entry (or -1 and the worn slot) of the first match. */
+static int game_script_find_item(const sf_game *g, int32_t cat, int32_t id, int *bag, int *slot) {
+    const sf_inv *inv = g->inv;
+    *bag = *slot = -1;
+    for (int l = SPEC_LIST0; l < SPEC_LIST0 + NSPEC; l++)
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == l && (int32_t)inv->bag[i]->cat == cat && inv->bag[i]->id == id) {
+                *bag = i;
+                return 1;
+            }
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && (int32_t)inv->bag[i]->cat == cat && inv->bag[i]->id == id) {
+            *bag = i;
+            return 1;
+        }
+    static const int order[9] = { SF_EQUIP_WEAPON, SF_EQUIP_BODY, SF_EQUIP_SHIELD, SF_EQUIP_HEAD,
+                                  SF_EQUIP_FEET, SF_EQUIP_ACCESSORY, SF_EQUIP_ACCESSORY + 1,
+                                  SF_EQUIP_ACCESSORY + 2, SF_EQUIP_ACCESSORY + 3 };
+    for (int k = 0; k < 9; k++) {
+        const sf_item *it = inv->eq[order[k]];
+        if (it && (int32_t)it->cat == cat && it->id == id) {
+            *slot = order[k];
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
     int32_t x = 0, y = 0;
@@ -841,14 +873,8 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     case SF_SCR_Q_PARTNER_LIFE: return !g->partner.active ? 0 : a ? g->partner.st.hp_max : g->partner.hp;
     case SF_SCR_Q_ENTRY_POINT:  return g->entry_spawn;
     case SF_SCR_Q_ITEM_EXISTS: {
-        const sf_inv *inv = g->inv;
-        for (int i = 0; i < SF_PSTAT_NEQUIP; i++)
-            if (inv->eq[i] && (int32_t)inv->eq[i]->cat == a && inv->eq[i]->id == b) return 1;
-        for (int i = 0; i < inv->bag_count; i++)
-            if (inv->bag_at[i].list < STORE_LIST0 && (int32_t)inv->bag[i]->cat == a &&
-                inv->bag[i]->id == b)
-                return 1;
-        return 0;
+        int bag, slot;
+        return game_script_find_item(g, a, b, &bag, &slot);
     }
     case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
     case SF_SCR_Q_CHAR_Y: game_char_pos(g, a, &x, &y); return y;
@@ -1452,14 +1478,14 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     case SF_SCS_OP_SETUNLOCKSW: /* shown until the next script tick */
         if (nargs >= 1) g->unlock_sw = args[0];
         break;
-    case SF_SCS_OP_DELETEITEM:
-        for (int i = 0; nargs >= 2 && i < g->inv->bag_count; i++)
-            if (g->inv->bag_at[i].list < STORE_LIST0 && (int32_t)g->inv->bag[i]->cat == args[0] &&
-                g->inv->bag[i]->id == args[1]) {
-                inv_remove(g->inv, i);
-                break;
-            }
+    case SF_SCS_OP_DELETEITEM: { /* the first match of game_script_find_item goes (0x430f80 op 59) */
+        int bag, slot;
+        if (nargs < 2 || !game_script_find_item(g, args[0], args[1], &bag, &slot)) break;
+        if (bag >= 0) inv_remove(g->inv, bag);
+        else g->inv->eq[slot] = NULL;
+        game_player_stats(g, NULL);
         break;
+    }
     case SF_SCS_OP_SETTINGRAIN: /* r, g, b, drops */
         if (nargs < 4) break;
         for (int i = 0; i < 3; i++)

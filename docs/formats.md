@@ -2158,8 +2158,12 @@ carries the request to the player's tick).
   [24] the item's fixed cell in it (checked on every such record; weapon
   80000098 carries 250 there, meaning unknown).
 - `SETITEMDIRECT cat id` (opcode 75) creates the item and puts it in its list
-  at its cell unless one is already there. `CHECKITEMEXIST` looks in these
-  lists too (`DELETEITEM`: likely, not followed to the end).
+  at its cell unless one is already there. `CHECKITEMEXIST` and `DELETEITEM`
+  (`0x430f80` ops 58, 59, confirmed) look in the four special lists (in order), then the
+  backpack, then the nine worn slots (weapon, body, shield, helmet, boots, accessories
+  1..4), never the alternate weapon and shield, the belt, the warehouse or the storage
+  tabs. `DELETEITEM` removes the first match in that order, a worn item included, and
+  recomputes the stats.
 - Only list 3 reacts to the use click (the manual: the right button): the
   consumable is used and removed if it changed something. The same handler
   closes the window when the click is outside the four grids.

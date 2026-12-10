@@ -89,7 +89,7 @@ LCG instead of the C `rand`).
 Impact: only with amounts above 10000 (the original shows several piles,
 OpenSF one oversized pile, which also breaks the 10000 per pile rule).
 
-## 6. CHECKITEMEXIST and DELETEITEM sets (ops 58, 59) - LOW, checked
+## 6. CHECKITEMEXIST and DELETEITEM sets (ops 58, 59) - LOW, checked - DONE (`game_script_find_item`; `--crop-ops c/f`)
 
 Original: both look at the four special lists, the backpack and the nine
 worn slots (not the alternate weapon and shield, not the belt, warehouse or
