@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
+    int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -407,6 +407,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
+        } else if (!strcmp(argv[i], "--test-regen")) {
+            test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -1433,6 +1435,10 @@ title_session:
     int32_t cast_tx = 0, cast_ty = 0;
     inv.sheet_open = crop_sheet;
     inv.magic_open = crop_magic;
+    if (test_regen) {
+        php = pmax_hp / 2;
+        game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX] / 2;
+    }
     inv.special_open = crop_special;
     inv.magic_drag = -1;
     int patk_hit = 0;
@@ -1450,7 +1456,8 @@ title_session:
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
-    float regen_t = 0.0f;
+    float test_regen_t = 0.0f;
+    int test_regen_n = 0;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
     /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
@@ -3020,11 +3027,12 @@ title_session:
             }
         }
 
-        regen_t += dt;
-        if (regen_t >= 1.5f && !dead) {
-            regen_t = 0.0f;
-            if (php < pmax_hp) php++;
-            if (game.eff[SF_PS_MP] < game.eff[SF_PS_MP_MAX]) game.eff[SF_PS_MP]++;
+        /* The original has no regeneration of its own: HP and MP only come back from
+         * worn gear's Life/Mental Recovery and the two carried charms, in game_missiles_tick. */
+        if (test_regen && (test_regen_t += dt) >= 1.0f) {
+            test_regen_t -= 1.0f;
+            fprintf(stderr, "regen t=%ds hp %d/%d mp %d/%d\n", ++test_regen_n, php, pmax_hp,
+                    (int)game.eff[SF_PS_MP], (int)game.eff[SF_PS_MP_MAX]);
         }
 
         for (int i = 0; i < MAX_NPCS; i++)

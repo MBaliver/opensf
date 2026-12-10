@@ -1193,8 +1193,9 @@ player. MP is taken when the click starts the cast (0x441c00: the cost
 starts the cast (`0x441c00`) for all spells, pre-checked for Heal (`hp < max_hp`),
 Transport (`parent_id != here`), and Explosion (`partner.active`); Heal plays
 effect 21020 (`11000060`) at height 200 and sound `0x11` on the blow frame
-(`0x43ca60`). Still guessed/omitted: MP comes back 1 point every 1.5 s (when
-no equip % regen applies); F1–F4 and F6–F9 pick the quick slot a right click casts.
+(`0x43ca60`). Still guessed: F1–F4 and F6–F9 pick the quick slot a right click casts.
+(The "MP comes back 1 point every 1.5 s" guess is gone: the original has no such regeneration,
+see "Regeneration" below.)
 
 ### Transport's portal (confirmed unless noted)
 
@@ -2565,6 +2566,21 @@ renders the lit frame.
 - **HP/MP % regen & special items (`FUN_0044f2f0`, `FUN_00443cb0`)**:
   - Every 3rd tick, sums worn `opt[17]` (HP regen) and `opt[18]` (MP regen), adds `+5` to HP regen if extra special item `4/98000003` is carried, adds `+5` to MP regen if `4/98000004` is carried, and adds Moon/Berserker MP drain (`T200[0]` / `T201[0]`). Each updates via `step = max * pct / 100` with a signed hundredths accumulator (`-99..99`), adding `step / 100` (HP clamped to `[1, max]`, MP to `[0, max]`).
   - Extra special item `4/98000000`: when HP drops `< 1`, consumes the item, restores HP and MP to maximum, plays SFX `0x11`, and cancels death.
+- **Regeneration, whole (confirmed, 2026-12-10).** The player's HP and MP regenerate only through `0x44f2f0`, called once per
+  tick for the local player (flag `+0x2d0 & 1`), and it acts only on every third tick (`DAT_0048ce98 % 3 == 0`). There is
+  **no base rate**: nothing depends on class, level, time out of combat, standing still or a spell. A bare character
+  with no regeneration gear never gains a point. The other writers of HP / MP found in the decomp are the drugs (`0x44a240`), the Heal
+  spell, the level-up and the revival item (full refill) and the scripts' heal commands (searched by the stores to
+  `+0x1a4` / `+0x1ac`, not by every indirect path). The percentages added
+  into the one per-3-ticks step are the worn gear's `opt[17]` (HP) / `opt[18]` (MP) over slots 0..8 (shield skipped
+  with a two-handed weapon), +5 each for the carried extra items 98000003 / 98000004, and for MP also the Moon and Berserker
+  drains (the player's `+0x15e4`, `+0x15dc`). Each step is `max * pct / 100`, its remainder kept in a hundredths
+  accumulator (`+0x1638` HP, `+0x163c` MP; reset to 0 when the percentage is 0); HP is clamped to `[1, max]`, MP to
+  `[0, max]`. The step is in hundredths of a point, so a percentage `p` gives `max * p / 10000` points per 3 ticks (99 ms),
+  about `p / 10` percent of the maximum per second: the +5 charm at 150 max HP is 0.75 point a second, a +1 item
+  0.15. OpenSF used to add 1 HP and 1 MP every 1.5 s on top, 0.67 a second for everyone, stronger than a +4
+  item and absent from the original
+  (an invented rule, removed). `sfplay --test-regen` starts at half HP/MP and logs both once a second of play.
 - **Player death (`FUN_00435b60`)**: Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
 
 ### Companion State, KO Countdown & HUD Gauge (`Bar.njp` 29..32)
