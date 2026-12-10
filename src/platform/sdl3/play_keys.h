@@ -70,6 +70,7 @@ int keys_from_event(const SDL_Event *ev, key_input *out);
  * many. */
 int keys_hits(const key_input *in, uint8_t hit[KA_COUNT]);
 int keys_event_hits(const SDL_Event *ev, uint8_t hit[KA_COUNT]);
+void keys_note_event(const SDL_Event *ev); /* feed every event: held keys also follow KEY_DOWN/UP */
 int keys_held(int a); /* a held action's key or button is down */
 /* The other action that shares action a's slot input, -1 if none. */
 int keys_conflict(int a, int slot);

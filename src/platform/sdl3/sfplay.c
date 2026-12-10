@@ -26,7 +26,7 @@
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
- *     --crop-orig       with a crop: Steady Attack OFF
+ *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES) or endgame (the finale)
@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1, test_pt_trials = 0;
+    int test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -274,6 +274,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.steady_attack = 0;
+            g_opt.usable_hint = 0;
+            g_opt.belt_blink = 0;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -355,6 +357,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-lever") && i + 2 < argc) {
             crop_lever = atoi(argv[++i]);
             crop_lever_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-obj") && i + 1 < argc) {
+            crop_obj = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
@@ -398,6 +402,9 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-dash")) {
+            test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -680,6 +687,7 @@ title_session:
     if (save_path) { /* the game's own saves bring their explored maps along */
         const char *b = strrchr(save_path, '/');
         game.vanilla_masks = strncmp(b ? b + 1 : save_path, "opensf", 6) != 0;
+        game.write_vanilla_masks = game.vanilla_masks && save_path == title_save_buf; /* a slot written back to */
     }
     game.level = 1;
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
@@ -1563,6 +1571,29 @@ title_session:
                     world_enemy_slot(&world, hid), (int)game.level);
         }
     }
+    if (crop_mode && crop_obj >= 0) { /* stand by scenery object ID, cursor on it */
+        const sobj_t *ob = NULL;
+        for (int i = 0; i < MAX_SOBJS; i++)
+            if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_obj) ob = &world.sobjs[i];
+        if (!ob) {
+            fprintf(stderr, "obj: no object %d\n", crop_obj);
+        } else {
+            int jx, jy;
+            sf_nav_world_to_cell(&world.nav, ob->x + 400, ob->y + 200, &jx, &jy);
+            if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+            game.px = px; game.py = py; px_f = px; py_f = py;
+            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            int ex, ey;
+            sf_obl_world_to_pixel(ob->x, ob->y, &ex, &ey);
+            crop_mx = ex - sf_cam_ix(&cam);
+            crop_my = ey - sf_cam_iy(&cam) - 20;
+            int hk, hi;
+            find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &hk, &hi);
+            fprintf(stderr, "obj %d: usable %d mean %d shown %d name '%s'; cursor %d,%d picks kind %d idx %d\n", crop_obj,
+                    ob->usable, ob->mean, ob->shown, ob->name, crop_mx, crop_my, hk, hi);
+        }
+    }
     if (crop_foe) {
         int ex, ey;
         sf_obl_world_to_pixel(crop_foe->x, crop_foe->y, &ex, &ey);
@@ -1752,7 +1783,64 @@ title_session:
             else SDL_StopTextInput(win);
         }
         SDL_Event ev;
+        if (test_dash) { /* --test-dash: put the player by an enemy, then press TAB and right click on it */
+            static int tdf = 0, tde = -1;
+            static float tdt0 = 0;
+            tdf++;
+            if (tdf == 2) {
+                for (int i = 0; i < MAX_ENEMIES && tde < 0; i++)
+                    if (world.enemies[i].active && world.enemies[i].state != ST_DEAD && !world.enemies[i].hole)
+                        tde = i;
+                if (tde < 0) { fprintf(stderr, "test-dash: no enemy\n"); return 3; }
+                const enemy_t *e = &world.enemies[tde];
+                int jx, jy;
+                sf_nav_world_to_cell(&world.nav, e->x - 500, e->y, &jx, &jy);
+                if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+                    sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+                px_f = px; py_f = py; game.px = px; game.py = py;
+                partner_place(&game, px, py);
+                if (test_dash_off > 0) { game.partner.ai.x -= test_dash_off; game.partner.ai.y -= test_dash_off; }
+                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+                fprintf(stderr, "test-dash: player %d,%d enemy %d at %d,%d dog %d,%d state %d active %d passive %d\n", px, py,
+                        tde, (int)e->x, (int)e->y, (int)game.partner.ai.x, (int)game.partner.ai.y,
+                        game.partner.ai.state, game.partner.active, game.partner.passive);
+            }
+            if (tdf >= 12 && tde >= 0) {
+                const enemy_t *e = &world.enemies[tde];
+                int sx, sy;
+                sf_obl_world_to_pixel(e->x, e->y, &sx, &sy);
+                float lx = (float)(sx - cam_x), ly = (float)(sy - cam_y - 24), wx, wy;
+                SDL_RenderCoordinatesToWindow(ren, lx, ly, &wx, &wy);
+                if (tdf == 12) {
+                    SDL_Event k = { .type = SDL_EVENT_KEY_DOWN };
+                    k.key.scancode = SDL_SCANCODE_TAB; k.key.key = SDLK_TAB; k.key.down = true;
+                    SDL_PushEvent(&k);
+                    SDL_Event m = { .type = SDL_EVENT_MOUSE_MOTION };
+                    m.motion.x = wx; m.motion.y = wy;
+                    SDL_PushEvent(&m);
+                }
+                if (tdf == 14) {
+                    SDL_Event b = { .type = SDL_EVENT_MOUSE_BUTTON_DOWN };
+                    b.button.button = SDL_BUTTON_RIGHT; b.button.down = true; b.button.x = wx; b.button.y = wy;
+                    SDL_PushEvent(&b);
+                    fprintf(stderr, "test-dash: right click at screen %d,%d (enemy %d), gap to dog %d\n", (int)lx, (int)ly,
+                            tde, (int)sf_ai_gap(game.partner.ai.x, game.partner.ai.y, SF_PT_RECT, px, py, SF_PT_RECT));
+                }
+                if (tdf >= 12 && game.partner.ai.state != 0) {
+                    static int last = -1, lasto = -1;
+                    if (game.partner.ai.state != last || game.partner.ai.order != lasto) {
+                        last = game.partner.ai.state;
+                        lasto = game.partner.ai.order;
+                        fprintf(stderr, "test-dash: t=%.2f frame %d dog state %d order %d at %d,%d\n", (double)(elapsed - tdt0), tdf, last,
+                                game.partner.ai.order, (int)game.partner.ai.x, (int)game.partner.ai.y);
+                    }
+                }
+                if (tdf == 14) tdt0 = elapsed;
+                if (tdt0 > 0 && elapsed > tdt0 + 3.0f) goto done;
+            }
+        }
         while (SDL_PollEvent(&ev)) {
+            keys_note_event(&ev);
             if (ev.type == SDL_EVENT_QUIT) goto done;
             if (menu_open && g_kui.open) { /* the Key Bindings page takes every input */
                 float wx_m, wy_m, lx, ly;
@@ -1843,6 +1931,8 @@ title_session:
                     if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
+                    if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
+                    if (row == OR_BELT_BLINK) g_opt.belt_blink = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -2211,12 +2301,10 @@ title_session:
                                 partner_order_move(&game, gx, gy);
                             }
                         } else if (ev.button.button == SDL_BUTTON_RIGHT) {
-                            int32_t tx = gx, ty = gy;
-                            if (hover_kind == 1 && hover_idx >= 0) {
-                                tx = world.enemies[hover_idx].x;
-                                ty = world.enemies[hover_idx].y;
-                            }
-                            partner_order_dash(&game, tx, ty);
+                            /* 0x4490b0: only an enemy under the cursor (kind 2) makes the order; the
+                             * dash runs at where that enemy stands. The ground gives nothing. */
+                            if (hover_kind == 1 && hover_idx >= 0)
+                                partner_order_dash(&game, world.enemies[hover_idx].x, world.enemies[hover_idx].y);
                         }
                     }
                     continue;
@@ -2909,6 +2997,7 @@ title_session:
             game_power_tick(&game, &au);
             game_portal_tick(&game, &au);
             inv.tick++;
+            belt_blink_tick(&inv);
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
             partner_tick(&game, px, py, &kills, &au);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;

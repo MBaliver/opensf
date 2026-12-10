@@ -46,7 +46,7 @@ extern int SCREEN_W;
 enum {
     SCREEN_H = 480,
     MAX_PATH = 128,
-    MAX_ENEMIES = 32,
+    MAX_ENEMIES = 160, /* the biggest scenario places 127 enemies (00000001); all of them exist from the start */
     ICON_FILES = 14,
     HUD_H = 68,
     MAX_NPCS = 16,
@@ -148,6 +148,8 @@ typedef struct {
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
+#define STRUCK_GET(b, k) (((b)->struck[(k) >> 5] >> ((k) & 31)) & 1u)
+#define STRUCK_SET(b, k) ((b)->struck[(k) >> 5] |= 1u << ((k) & 31))
 enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
@@ -184,7 +186,7 @@ typedef struct {
     int opt;
     int hit_all;         /* every body in the box on the tick it touches, else the nearest */
     int pierce;          /* each body once and fly on (table 21), else end on the first touch */
-    uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
+    uint32_t struck[(MAX_ENEMIES + 31) / 32]; /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
     int struck_partner;  /* pierce: the companion already hit */
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
@@ -394,6 +396,7 @@ typedef struct {
     int run_mode;             /* the toggle alone (without the hold key): the save's run flag */
     int unlock_on;            /* SETUNLOCKSW: the lock animation plays on the player */
     int tick;                 /* 33 ms ticks, for blinking and the two animations */
+    int belt_blink[BELT_W * BELT_H]; /* OpenSF: ticks left of a belt pocket's blink after a use */
     /* The item on the cursor: a left click lifts one and puts it down. */
     const sf_item *held;      /* NULL = the hand is empty */
     sf_econ_state held_st;
@@ -597,6 +600,8 @@ typedef struct {
     sf_msk mask;
     int32_t mask_scen;        /* scenario number of `mask`, -1 = none */
     int vanilla_masks;        /* started from the game's own save: its masks apply */
+    int write_vanilla_masks;  /* the session's save is a game slot (Save/000N.Ssv) written back to: the masks go to
+                               * the original's Save/M<id>00.msk, as at 0x4181d0; else to Save/opensfM<id>00.msk */
     sf_upd map_pic, map_icon;
     int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
     int map_persist;          /* the interactive game: masks are written back */
@@ -639,10 +644,14 @@ typedef struct {
  * a double left click equips, uses, moves or buys an item (the original only
  * has the right click). end_credits, off by default: the campaign's last
  * epilogue saves, rolls the credits and returns to the title (the original
- * shows the epilogue and goes back to the game). */
+ * shows the epilogue and goes back to the game). usable_hint, on by default: a
+ * usable scenery object (a chest, a lever) under the cursor is brightened and
+ * tagged "Use" when it has no name of its own (the original shows only the
+ * pick box). belt_blink, on by default: a belt pocket blinks when its item is
+ * used (the original shows nothing). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits;
+    int steady_attack, dbl_click, end_credits, usable_hint, belt_blink;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -670,7 +679,7 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_BACK, OR_ROWS };
+enum { OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT, OR_BELT_BLINK, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */
@@ -941,6 +950,7 @@ int game_power_on(sf_game *g);
 void game_power_tick(sf_game *g, sf_audio *au);
 void game_show(sf_game *g, int sel_spell, int idle);
 int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot);
+void belt_blink_tick(sf_inv *inv); /* once per 33 ms tick */
 void compass_show(const char *name);
 void compass_tick(const sf_item_bank *ib);
 void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area);

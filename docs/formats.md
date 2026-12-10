@@ -928,6 +928,18 @@ Rules:
   `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
   chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+  **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
+  list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
+  entry of the list exists from the moment the scenario loads, at its `x, y`
+  (the shipped maps hold 7..127 each: `00000001`, "Near the Remote Town",
+  127), wandering inside its own rect (words 2..5). A dead one stays dead until
+  a script `RESSURECT`s it (only 8 scenarios use the command: the goblin
+  spawners of the Enemy Holes, see below; `00000001` has none) or until the
+  scenario is entered again, which rebuilds the whole list from the file. OpenSF
+  used a 32-slot array and kept only the 32 enemies nearest the entry point, so
+  after clearing the entrance the rest of the map was empty; it now places them
+  all (`MAX_ENEMIES` 160; `sfplay` prints `enemies: N of M placed`). Guess: that
+  the engine ticks far-away enemies like near ones (not traced).
 * A weapon loses a durability point on 30 % of the hits it lands. Each
   blow, missile, spell or trap that hurts the player rolls the head and
   feet on 20 %, the body on 30 % and the shield on 30 % (skipped under a
@@ -1382,9 +1394,12 @@ Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R
   - COMPANION (kind 5): if player is within reach (`300`) and companion is in `state 2` (idle, no order, no target), opens its `TALKPARTNERSTATUS` sheet (`0x4507a0`).
   - PEOPLE (kind 1): nothing.
   - Scenery with `+0xec` is picked as the enemy behind it, so it is an ENEMY order (leap at the hole). Scenery with `+0xec = -1` and `+0xe8 = 1` (a lever): order `3` (Leap) to the object's position, and the landing operates it (`0x448b50`; "Destructible scenery and levers").
-- TAB + R-click:
-  - Order `5` (Dash, `state 9`) toward clicked world target if player-to-partner gap `< 160` and `order_cd == 0`: runs `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
+- TAB + R-click (`0x448aa0` walks the objects under the cursor and calls `0x4490b0` for each; confirmed 2026-12-10):
+  - Only an **enemy** (kind 2) under the cursor gives an order; a click on the ground or on anything else does nothing (OpenSF used to dash at the ground point until 2026-12-10). The target is the enemy's position at the click.
+  - Order `5` (Dash, `state 9`) toward the enemy if the box gap between the companion and the player (`0x453a40`, the same gap the follow logic uses) is `< 160` and the companion is not already in state 9 (`order_cd` is checked by the order handler `0x4627b0`, which then sets the 45-tick cooldown). The follow logic parks the companion at gap `<= 159` when it has caught up, so the dash works from rest and not while it trails (gap 160..599) or fights far away. Companion INACTIVE does not block it. Anim: the dash draws **anim 2**, the same sheet as the run (state 4), with a frame step of 1,2,3 then 5 per tick (the run: 1 per tick). The order runs once the state is not busy (an attack in progress finishes first); the dash lasts `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
 - Orders `3`, `5`, and `6` cannot be issued while `order_cd > 0` (`45` ticks) or while already executing `state 7`, `9`, or `10`.
+
+**Which sheet the companion draws when (2026-12-10, from `0x45f960` and the state functions; confirmed).** State 3 (walk) draws anim 1, plain; state 4 (run), state 9 (dash) and the fetch/combat approach run draw **anim 2**, whose every frame carries a white speed-streak around the dog (it is in the sprite art, not an effect OpenSF adds). The follow logic (`0x4622b0`) walks at gap 160..599 and runs from 600, so the streak on a returning dog is what the original shows too; a user report of "the dash effect while only running" is that sheet. No streak or blur is drawn separately by OpenSF.
 
 ## Destructible scenery and levers (`+0xec`, `+0xe8`) — confirmed unless noted
 
@@ -1682,7 +1697,8 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   Range Size") and keeps them in the second line of `opensf-video.cfg`:
   objects, shadow, darkness, range, the five ranks, save image, range box,
   then OpenSF's own switches: per-sound volume, a retired number (written 0,
-  ignored when read), steady attack, double click, end credits
+  ignored when read), steady attack, double click, end credits, highlight
+  usable objects, belt blink (18th number; 16-number and 17-number files still load)
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is never written.
 - OpenSF's own switches, which the original does not have, live on the ESC
@@ -1798,10 +1814,19 @@ screen around the player.
   60 ticks) on top.
 - **Keys:** arrows scroll 16/10 px a tick; Enter recentres.
 
-**Files.** The engine saves the mask on saving and quitting, and when
-leaving the scenario. OpenSF writes `Save/opensfM<id>00.msk` (never the
-game's files). It reads the game's masks only when started from one of the
-game's saves.
+**Files.** The engine reads `Save/M<id>00.msk` when a map loads (the loader just above `0x4181d0`: the file is used only if its
+size matches the map's and its checksum is right, else the map starts fully hidden) and writes it with `0x4181d0`
+(path format `Save\M%08d%02d.msk`) when the player confirms "Save and Return to Title" or "Save and Exit" in the
+ESC menu and when it leaves the scenario. The file is per scenario, **not per slot**: every slot shares it
+(confirmed: nothing in either function mentions the slot). OpenSF (`game_map_enter`, `game_map_leave`):
+- a session on a game slot that is written back to (a slot loaded or created on the Title Screen, as the original
+  does with `Save/000N.Ssv`; `game.write_vanilla_masks`) reads and writes the original's `Save/M<id>00.msk`, so
+  the original sees what was explored;
+- any other session (an `opensf*.Ssv`, or an original save passed with `--save`, which is never written back)
+  writes `Save/opensfM<id>00.msk` and never touches the game's files; it reads its own file first and, when the
+  session started from a game save, falls back to the game's mask.
+Tested on a copy of the game folder: `sfplay --title --test-slot 0 --test-flow exit` rewrites `M0000000100.msk`
+(byte-identical when nothing new was explored), `--save Save/0000.Ssv` only writes `opensfM0000000100.msk`.
 
 ## Still to map
 
@@ -2504,6 +2529,23 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
 - **Enemies**: the box fill itself acts as the HP gauge — left `hp / max_hp`
   portion in `(128, 32, 32)` and remainder in `(0, 0, 0)` (both `alpha = 500`),
   with the enemy name in `(224, 224, 224)`.
+
+**Chests and other usable objects (2026-12-10, `0x40ee70` and `0x416bb0`; confirmed).** The original gives
+them no tag and no outline. The tag's text is the scenery's own name (`+0x30`, the `Scenario.Mct` name), and
+the shipped chests, troughs, levers and doors have an empty one (only the Warehouses are named), so nothing is
+drawn for them; the only sign is the Check Targets square around the cursor, which turns from opacity 100 to
+300 (white for a kind-0 object) while something is under it. OpenSF shows both of those, and adds, on the
+"OpenSF Options" page, **Highlight Usable Objects** (on by default, 17th number of the second line of
+`opensf-video.cfg`): the usable object under the cursor is drawn 18 % brighter and an unnamed one gets the
+blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
+for the original's look) stands by scenery object ID with the cursor on it.
+
+**Belt blink (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
+leaves the pocket, or the next of its kind refills it). The OpenSF option **Blink the Belt Item when Used** (on by
+default, 18th number of `opensf-video.cfg`'s second line) makes the pocket flash twice (4 ticks lit, 4 dark,
+4 lit, 4 dark; a white 45 % veil and a yellow frame) after a key 1..8 or a click on the bar uses it, also when
+the last item left the pocket empty. Off, nothing is drawn. `sfplay --crop OUT --crop-ops t0` uses pocket 0 and
+renders the lit frame.
 
 ## Parity pass: combat, companion and HUD (confirmed)
 

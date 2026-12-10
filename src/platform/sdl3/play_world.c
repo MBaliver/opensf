@@ -573,8 +573,10 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
 
         /* The bodiless enemies (the "Enemy Hole" behind a piece of scenery) are always
-         * placed, in the last slots; the others are the MAX_ENEMIES - holes closest to
-         * the player spawn. */
+         * placed, in the last slots. Every other enemy of the Scenario.Mct is placed too
+         * (the shipped maps hold up to 127; until 2026-12-10 only the 32 nearest the
+         * spawn existed, so a cleared entrance left the rest of the map empty). The
+         * nearest-first cut only remains for a file that overflows MAX_ENEMIES. */
         int holes[MAX_ENEMIES], n_hole = 0;
         for (int i = 0; i < nw.mct.nenemies && n_hole < MAX_ENEMIES / 2; i++)
             if (sf_mct_char_bodiless(&nw.mct.enemies[i])) holes[n_hole++] = i;
@@ -621,6 +623,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
         for (int k = 0; k < n_hole; k++)
             world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
+        fprintf(stderr, "enemies: %d of %d placed (%d bodiless)\n", n_pick + n_hole, nw.mct.nenemies, n_hole);
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
     } else {
@@ -754,7 +757,9 @@ int game_save(const sf_game *g, const char *base, const char *out) {
 /* ---- The automap ----
  * The engine keeps, per scenario, a mask at 1/10 of the map's pixels and
  * opens the 68x46 block around the player's screen spot whenever it moves.
- * OpenSF writes its own Save/opensfM<id>00.msk and never the game's. */
+ * The original keeps them in Save/M<id>00.msk (shared by every slot). A session on a game slot
+ * that is written back to (the Title Screen's) does the same; any other writes its own
+ * Save/opensfM<id>00.msk and never touches the game's files. */
 static int scen_number(const char *id) {
     int n = 0;
     if (!id[0]) return -1;
@@ -774,7 +779,7 @@ void game_map_leave(sf_game *g) {
         char path[1800];
         long len;
         uint8_t *bmp = sf_msk_write(&g->mask, &len);
-        mask_path(path, sizeof path, g, g->mask_scen, 1);
+        mask_path(path, sizeof path, g, g->mask_scen, !g->write_vanilla_masks);
         FILE *f = bmp ? fopen(path, "wb") : NULL;
         if (f) {
             fwrite(bmp, 1, (size_t)len, f);
@@ -795,10 +800,15 @@ static void game_map_enter(sf_game *g) {
         return;
     g->mask_scen = scen;
     char path[1800], dir[1600];
-    mask_path(path, sizeof path, g, scen, 1);
-    if (sf_msk_load(&g->mask, path) != 0 && g->vanilla_masks) {
+    if (g->write_vanilla_masks) { /* the game's own file, as the original reads it */
         mask_path(path, sizeof path, g, scen, 0);
         sf_msk_load(&g->mask, path);
+    } else {
+        mask_path(path, sizeof path, g, scen, 1);
+        if (sf_msk_load(&g->mask, path) != 0 && g->vanilla_masks) {
+            mask_path(path, sizeof path, g, scen, 0);
+            sf_msk_load(&g->mask, path);
+        }
     }
     snprintf(dir, sizeof dir, "%s/Scenario/%s", g->gamedir, g->w->scenario_id);
     g->has_map_pic = sf_path_ci(path, sizeof path, dir, "Scenario.njp") &&
