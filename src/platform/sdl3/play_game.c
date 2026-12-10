@@ -827,6 +827,7 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
 static void game_trap(sf_game *g, const int32_t *a, int n);
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au);
+static void game_mine_tails_tick(sf_game *g);
 static sobj_t *game_sobj(sf_game *g, int32_t ch);
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
@@ -2365,6 +2366,7 @@ static missile_t *world_new_missile(sf_world *w) {
         if (!missile_live(&w->missiles[i])) {
             memset(&w->missiles[i], 0, sizeof w->missiles[i]);
             w->missiles[i].cadence_pm = 1000;
+            w->missiles[i].serial = ++w->missile_serial;
             return &w->missiles[i];
         }
     return NULL;
@@ -2676,12 +2678,15 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
         enemy_t *e = &g->w->enemies[k];
         if (!e->active || e->state == ST_DEAD) continue;
         int64_t dx = (int64_t)e->x - f->x, dy = (int64_t)e->y - f->y;
-        if (f->mine == 2) { /* a blast: its box, physical defense, never misses */
-            if (dx < f->box[0] || dx > f->box[2] || dy < f->box[1] || dy > f->box[3]) continue;
+        if (f->mine == 2) { /* a blast: every body its box touches, physical defense, never misses */
+            if (e->x + e->rect[2] < f->x + f->box[0] || e->x + e->rect[0] > f->x + f->box[2] ||
+                e->y + e->rect[3] < f->y + f->box[1] || e->y + e->rect[1] > f->y + f->box[3])
+                continue;
             int dmg = !e->has_es ? f->attack
                     : sf_combat_player_hits_enemy(&g->ct, &g->crng, f->attack, 0, e->es.defense, 0);
             double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
             if (game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy)) && kills) (*kills)++;
+            game_weapon_fx(g, e, f->hit_fx, 0); /* the blow landed: its sparks on the body */
             continue;
         }
         if (f->opt && f->has_box) { /* the engine's: every body its box overlaps */
@@ -2830,29 +2835,32 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
         g->shake_t = -1;
     }
     game_runs_tick(g);
+    game_mine_tails_tick(g);
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
-        if (b->kind == MS_FX && b->mine == 1) { /* armed: the first enemy over it, or time */
-            int boom = b->life <= 1;
-            int age = SF_MINE_LIFE - b->life;
-            if (age > 39 && age % 20 == 0 && au) { /* the armed mine's beep */
-                audio_why(au, "armed mine beeps");
-                audio_play_sfx_at(au, 0x36, 1.0f, g->px, g->py, b->x, b->y, 0);
-            }
-            for (int k = 0; k < MAX_ENEMIES && !boom; k++) {
-                const enemy_t *e = &g->w->enemies[k];
-                if (!e->active || e->state == ST_DEAD) continue;
-                boom = e->x + e->rect[2] >= b->x - 150 && e->x + e->rect[0] <= b->x + 150 &&
-                       e->y + e->rect[3] >= b->y - 150 && e->y + e->rect[1] <= b->y + 150;
-            }
-            b->life--;
-            if (boom) {
+        if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
+            int age = b->mine_age++;
+            if (b->mine_gone) { /* the mine sees its child gone: the blast */
                 int32_t x = b->x, y = b->y, attack = b->attack;
                 b->life = 0;
                 game_mine_blast(g, x, y, attack, au);
+                continue;
             }
+            if (sf_mine_beeps(age) && au) { /* the armed mine's beep */
+                audio_why(au, "armed mine beeps");
+                audio_play_sfx_at(au, 0x36, 1.0f, g->px, g->py, b->x, b->y, 0);
+            }
+            /* The child: once its strike window opens, a body in its box ends it. */
+            int touched = 0;
+            for (int k = 0; k < MAX_ENEMIES && sf_mine_can_strike(age) && !touched; k++) {
+                const enemy_t *e = &g->w->enemies[k];
+                if (!e->active || e->state == ST_DEAD) continue;
+                touched = e->x + e->rect[2] >= b->x - SF_MINE_TRIGGER && e->x + e->rect[0] <= b->x + SF_MINE_TRIGGER &&
+                          e->y + e->rect[3] >= b->y - SF_MINE_TRIGGER && e->y + e->rect[1] <= b->y + SF_MINE_TRIGGER;
+            }
+            if (touched || age + 1 >= SF_MINE_LIFE) b->mine_gone = 1;
             continue;
         }
         if (b->kind == MS_FX) {
@@ -2867,6 +2875,15 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 if (t->active && t->state != ST_DEAD) {
                     b->x = t->x;
                     b->y = t->y;
+                }
+            }
+            if (b->fx_speed) { /* flies on a line: its start plus heading x speed x ticks (0x45e1e0) */
+                int32_t d = b->fx_speed * b->fx_n++;
+                int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
+                /* Guess: a wall stops it where it stands (the engine slides it along the wall). */
+                if (sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
+                    b->x = nx;
+                    b->y = ny;
                 }
             }
             if (b->strike_in > 0) {
@@ -2965,10 +2982,12 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
 
 /* ---- mines ---- */
 
-enum { MINE_ARMED_TICKS = SF_MINE_LIFE, MINE_TRIGGER = 150, MINE_BLAST = 600 };
+static int mine_rnd(void *ctx) { return sf_rng_next((sf_rng *)ctx); }
 
-/* The blast: OPTION 1001 over a 1200-wide square, then the debris 1002 and
- * 1003 thrown around it. */
+/* The blast (0x42bd40): OPTION 1001 over a 1200-wide square for one tick,
+ * the mine's clip 0x1d, and the mine object, which carries on (its tail,
+ * src/core/mine.c) throwing debris. The blast's body sparks are one of
+ * effects 21000..21003, rolled now. */
 static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf_audio *au) {
     int asset = get_opt_asset(g->w, g->gamedir, 1001);
     missile_t *f = world_new_fx(g->w, asset, x, y);
@@ -2977,14 +2996,19 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         f->mine = 2;
         f->attack = attack;
         f->has_box = 1;
-        f->box[0] = f->box[1] = -MINE_BLAST;
-        f->box[2] = f->box[3] = MINE_BLAST;
+        f->box[0] = f->box[1] = -SF_MINE_BLAST;
+        f->box[2] = f->box[3] = SF_MINE_BLAST;
         f->strike_in = 0;
+        f->hit_fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4);
     }
-    for (int id = 1002; id <= 1003; id++) {
-        int a = get_opt_asset(g->w, g->gamedir, id);
-        uint32_t r = sf_rng_next(&g->crng);
-        if (a >= 0) world_new_fx(g->w, a, x + (int32_t)(r % 201) - 100, y + (int32_t)(r / 201 % 201) - 100);
+    for (int i = 0; i < MAX_MINE_RUNS; i++) {
+        minerun_t *r = &g->w->mruns[i];
+        if (r->active) continue;
+        memset(r, 0, sizeof *r);
+        r->active = 1;
+        sf_mine_tail_init(&r->tail, x, y);
+        for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) r->slot[k] = -1;
+        break;
     }
     if (au) { /* the blast's own sound, clip 0x1d (0x42bd40) */
         audio_why(au, "mine blast");
@@ -2992,7 +3016,43 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
     }
 }
 
-/* Lays one of the carried mines at the player's feet. Returns 1 if laid. */
+/* One tick of every blasted mine's tail: debris on the ground and the four
+ * chunks thrown into the air, whose heights it steers while they live. */
+static void game_mine_tails_tick(sf_game *g) {
+    for (int i = 0; i < MAX_MINE_RUNS; i++) {
+        minerun_t *r = &g->w->mruns[i];
+        if (!r->active) continue;
+        sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
+        int n = 0;
+        if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
+        for (int k = 0; k < n; k++) {
+            int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
+            missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
+            if (!f) continue;
+            if (sp[k].life > 0) f->life = sp[k].life;
+            if (sp[k].speed) {
+                f->fx_speed = sp[k].speed;
+                f->fx_ang = sp[k].heading;
+                f->fx_x0 = sp[k].x;
+                f->fx_y0 = sp[k].y;
+            }
+            if (sp[k].chunk >= 0) {
+                r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
+                r->serial[sp[k].chunk] = f->serial;
+            }
+        }
+        for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
+            if (r->slot[k] < 0) continue;
+            missile_t *f = &g->w->missiles[r->slot[k]];
+            if (!missile_live(f) || f->serial != r->serial[k]) continue;
+            f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
+        }
+    }
+}
+
+/* Lays one of the carried mines at the player's feet (the bar's MINE button
+ * or the mine key): one mine spent, 10 ticks before the next. Returns 1 if
+ * laid. */
 int game_lay_mine(sf_game *g) {
     if (g->ps.mines <= 0 || g->mine_cooldown > 0) return 0;
     int asset = get_opt_asset(g->w, g->gamedir, 1000);
@@ -3000,7 +3060,7 @@ int game_lay_mine(sf_game *g) {
     if (!m) return 0;
     m->mine = 1;
     m->from_player = 1;
-    m->life = MINE_ARMED_TICKS;
+    m->life = SF_MINE_LIFE + 1; /* alive until the mine's own clock ends it */
     m->attack = sf_pstat_mine_power(g->eff, g->items->has_tbd ? &g->items->tbd : NULL);
     g->ps.mines--;
     g->mine_cooldown = 10;
