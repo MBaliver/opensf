@@ -928,6 +928,18 @@ Rules:
   `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
   chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
+  **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
+  list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
+  entry of the list exists from the moment the scenario loads, at its `x, y`
+  (the shipped maps hold 7..127 each: `00000001`, "Near the Remote Town",
+  127), wandering inside its own rect (words 2..5). A dead one stays dead until
+  a script `RESSURECT`s it (only 8 scenarios use the command: the goblin
+  spawners of the Enemy Holes, see below; `00000001` has none) or until the
+  scenario is entered again, which rebuilds the whole list from the file. OpenSF
+  used a 32-slot array and kept only the 32 enemies nearest the entry point, so
+  after clearing the entrance the rest of the map was empty; it now places them
+  all (`MAX_ENEMIES` 160; `sfplay` prints `enemies: N of M placed`). Guess: that
+  the engine ticks far-away enemies like near ones (not traced).
 * A weapon loses a durability point on 30 % of the hits it lands. Each
   blow, missile, spell or trap that hurts the player rolls the head and
   feet on 20 %, the body on 30 % and the shield on 30 % (skipped under a

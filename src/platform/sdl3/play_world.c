@@ -573,8 +573,10 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
 
         /* The bodiless enemies (the "Enemy Hole" behind a piece of scenery) are always
-         * placed, in the last slots; the others are the MAX_ENEMIES - holes closest to
-         * the player spawn. */
+         * placed, in the last slots. Every other enemy of the Scenario.Mct is placed too
+         * (the shipped maps hold up to 127; until 2026-12-10 only the 32 nearest the
+         * spawn existed, so a cleared entrance left the rest of the map empty). The
+         * nearest-first cut only remains for a file that overflows MAX_ENEMIES. */
         int holes[MAX_ENEMIES], n_hole = 0;
         for (int i = 0; i < nw.mct.nenemies && n_hole < MAX_ENEMIES / 2; i++)
             if (sf_mct_char_bodiless(&nw.mct.enemies[i])) holes[n_hole++] = i;
@@ -621,6 +623,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
         for (int k = 0; k < n_hole; k++)
             world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
+        fprintf(stderr, "enemies: %d of %d placed (%d bodiless)\n", n_pick + n_hole, nw.mct.nenemies, n_hole);
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
     } else {

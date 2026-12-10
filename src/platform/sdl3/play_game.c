@@ -2728,13 +2728,13 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
     for (int k = 0; k < MAX_ENEMIES; k++) {
         enemy_t *e = &g->w->enemies[k];
         if (!e->active || e->state == ST_DEAD) continue;
-        if (b->pierce && (b->struck >> k & 1u)) continue;
+        if (b->pierce && (STRUCK_GET(b, k))) continue;
         if (x + b->half < e->x + e->rect[0] || x - b->half > e->x + e->rect[2] ||
             y + b->half < e->y + e->rect[1] || y - b->half > e->y + e->rect[3])
             continue;
         any = 1;
         if (b->hit_all) {
-            if (b->pierce) b->struck |= 1u << k;
+            if (b->pierce) STRUCK_SET(b, k);
             game_spell_on_enemy(g, e, b, kills, au);
             continue;
         }
@@ -2745,7 +2745,7 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
         }
     }
     if (near >= 0) {
-        if (b->pierce) b->struck |= 1u << near;
+        if (b->pierce) STRUCK_SET(b, near);
         game_spell_on_enemy(g, &g->w->enemies[near], b, kills, au);
     }
     return any && !b->pierce;
@@ -2858,7 +2858,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
                 enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
-                if (b->pierce && b->spell < 0 && (b->struck >> k & 1u)) continue;
+                if (b->pierce && b->spell < 0 && (STRUCK_GET(b, k))) continue;
                 /* Both boxes: the missile's own and the body's. */
                 int32_t r[4] = { e->rect[0] + box[0], e->rect[1] + box[1],
                                  e->rect[2] + box[2], e->rect[3] + box[3] };
@@ -2870,7 +2870,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 } else {
                     /* A piercing bolt strikes each body once and flies on. */
                     if (b->pierce) {
-                        b->struck |= 1u << k;
+                        STRUCK_SET(b, k);
                         landed = on_body = 0;
                     }
                     double dx = (double)e->x - px, dy = (double)e->y - py;

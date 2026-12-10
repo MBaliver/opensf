@@ -46,7 +46,7 @@ extern int SCREEN_W;
 enum {
     SCREEN_H = 480,
     MAX_PATH = 128,
-    MAX_ENEMIES = 32,
+    MAX_ENEMIES = 160, /* the biggest scenario places 127 enemies (00000001); all of them exist from the start */
     ICON_FILES = 14,
     HUD_H = 68,
     MAX_NPCS = 16,
@@ -148,6 +148,8 @@ typedef struct {
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
+#define STRUCK_GET(b, k) (((b)->struck[(k) >> 5] >> ((k) & 31)) & 1u)
+#define STRUCK_SET(b, k) ((b)->struck[(k) >> 5] |= 1u << ((k) & 31))
 enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
@@ -184,7 +186,7 @@ typedef struct {
     int opt;
     int hit_all;         /* every body in the box on the tick it touches, else the nearest */
     int pierce;          /* each body once and fly on (table 21), else end on the first touch */
-    uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
+    uint32_t struck[(MAX_ENEMIES + 31) / 32]; /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
     int struck_partner;  /* pierce: the companion already hit */
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
