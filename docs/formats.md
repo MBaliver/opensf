@@ -1861,6 +1861,35 @@ the help page's controls list.
 Guesses: what +0xec of a scenario object means (OpenSF has no such field yet,
 so those objects get a white box).
 
+## The dye window (CHANGECOLOR) — confirmed
+
+Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
+0x410360 (Cancel), the script command 0x48, the close-all routine.
+
+- Art: Status.njp patterns at (0, 0), their own offsets placing them: 102
+  the window and 105 its labels; 106 lights OK and 104 Cancel under the
+  cursor; the tab marker 108 (Weapon), 107 (Shield) or 103 (Armor); 109, a
+  swatch, drawn 4x4 at (32 col, 24 row) tinted by the 16 dyes (row-major:
+  dye = row * 4 + col; the same table as the equipment tints).
+- Tabs and items: 0 the weapon (player +0x4f4, dye at item +0x348), 1 the
+  shield (+0x4f8, dye at +0x320; offered only if it shows on the body, its
+  layer >= 0), 2 the body armor (+0x4ec, +0x320). The save keeps the dye as
+  the instance's tag (0..15; -1 = the item's own tint). An empty tab gives
+  way to the next one, past the last to none.
+- The chosen dye is framed by a 26x18 box (opacity 500, white) at
+  (332 + 32 col, 187 + 24 row).
+- Preview: the player's own animation, anim 0 (24 with a type 1 weapon, 25
+  with type 3: the two-handed stands), facing +0xa9f0 (7 at start), frame
+  from the game clock, at (269, 244), with the dyes applied.
+- Clicks (open bounds): a swatch x 332..357 + 32 col, y 187..204 + 24 row;
+  the tabs x 174..213 at y 199..214, 223..238, 247..262 (sound 0x3a); the
+  cross x 216..314, y 180..273 in 33x31 cells, facings 5 4 3 / 6 - 2 / 7 0 1;
+  Restore x 400..463, y 280..295 (dye -1); OK x 198..240, y 300..316 (keeps
+  them, tells the network); Cancel x 335..451, same rows (puts the kept
+  dyes back). Both close the window with sound 0x3a. Closing every window
+  (ESC, another window) cancels.
+- OpenSF: right click does nothing; ESC is Cancel.
+
 ## The STATUS window's tooltip — confirmed
 
 Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
@@ -1955,7 +1984,7 @@ Confirmed in `ShadowFlare.exe` (`0x004310xx` executor, `0x004136f0`, `0x00414080
 - `MEMORIZEMAGIC spell` (`67`), `CHECKMEMORIZEDMAGIC spell dst` (`69`): set `spell_flags[spell] = 3` / test `spell_flags[spell] == 3` (`0` or `1`).
 - `GETEXPERIENCE pct` (`68`): adds `Table.Tbd` `13[level - 1][0] * pct / 100` experience (`level < 100`), leveling up at most once, clearing `exp = 0`, recalculating stats, and refilling HP/MP.
 - `ENABLECLASSCHANGE n` (`70`), `GETCLASS dst` (`71`): write/read the offered class (`stats[2]` / `SF_PS_CLASS_OFFER`): `1` Warrior (`6`), `2` Hunter (`5`), `3` Wizard (`9`), `0` Novice (`16`). For unlisted values `GETCLASS` leaves `dst` untouched.
-- `CHANGECOLOR` (`72`): opens the engine's dye window (`DAT_0048ce60 = 1`) seeded with the player's current hair/clothes/armor colors (**stubbed as no-op in OpenSF** until the dye UI is implemented).
+- `CHANGECOLOR` (`72`): opens the dye window (game object +0xa06c = 1), keeping the weapon's, shield's and body armor's dyes for Cancel and starting on the weapon tab; see "The dye window".
 
 ## Character animation layers and per-layer tints (confirmed)
 

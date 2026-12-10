@@ -365,6 +365,8 @@ static const int16_t EQUIP_DYE[16][3] = {
     {  250,  750,  650 }, {  400,  400,  600 }, { 1000,  400,  600 }, {  300,  300,  300 },
 };
 
+const int16_t *equip_dye(int i) { return i >= 0 && i < 16 ? EQUIP_DYE[i] : NULL; }
+
 static void set_equip_layer_tint(int16_t dst[3], const sf_item *it, const sf_econ_state *st) {
     if (st && st->tag >= 0 && st->tag < 16) {
         for (int k = 0; k < 3; k++) dst[k] = EQUIP_DYE[st->tag][k];
@@ -1222,7 +1224,8 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs >= 1 && args[0] >= 1 && args[0] <= 3) g->ps.stats[SF_PS_CLASS_OFFER] = cls[args[0]];
         break;
     }
-    case SF_SCS_OP_CHANGECOLOR: /* the dye window: not built yet */
+    case SF_SCS_OP_CHANGECOLOR: /* the dye window (0x40f9e0) */
+        dye_open(g);
         break;
     case SF_SCS_OP_MESSAGEBOX: { /* character, x, y, message, r, g, b, opacity */
         if (nargs < 8) break;

@@ -887,6 +887,8 @@ int main(int argc, char **argv) {
             help_open(&game);
             g_win.help_page = crop_help % HELP_PAGES;
         }
+        g_win.mx = crop_mx;
+        g_win.my = crop_my;
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
@@ -896,7 +898,7 @@ int main(int argc, char **argv) {
             if (save_shot_write(shot) != 0) fprintf(stderr, "cannot write the save picture\n");
             if (screenshot_write(crop_shots, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
         }
-        if (g_opt.range_box && g_game_ui && !crop_inv && crop_mx >= 0 && crop_my >= 0 &&
+        if (g_opt.range_box && g_game_ui && !crop_inv && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
             crop_my < SCREEN_H - HUD_H)
             draw_target_box(&s, crop_mx, crop_my, chk);
         if (crop_menu) {
@@ -1035,6 +1037,18 @@ int main(int argc, char **argv) {
                      (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE)))
                     respawn = 1;
                 continue;
+            }
+            if (g_win.dye && !dlg.open) { /* the dye window: ESC is Cancel, clicks above the bar */
+                if (ev.type == SDL_EVENT_KEY_DOWN) {
+                    if (ev.key.key == SDLK_ESCAPE) dye_cancel(&game);
+                    continue;
+                }
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
+                        continue;
+                }
             }
             if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
                 if (ev.type == SDL_EVENT_KEY_DOWN) {
@@ -1943,7 +1957,7 @@ int main(int argc, char **argv) {
 
         audio_update_bgm(&au);
 
-        int cur_on_ui = au.vol_open || dlg.open || menu_open || inv.held != NULL ||
+        int cur_on_ui = au.vol_open || dlg.open || menu_open || inv.held != NULL || g_win.dye ||
                         (inv.open && (int)cur_mx >= WIN_X && (int)cur_my < WIN_H) ||
                         (inv.special_open && (int)cur_mx >= WIN_X && (int)cur_my < WIN_H) ||
                         ((inv.shop || inv.store_open || inv.sheet_open || inv.magic_open || game.map_open) &&
@@ -1968,6 +1982,8 @@ int main(int argc, char **argv) {
         game_map_reveal(&game, px, py);
         draw_automap(&s, &game, px, py);
         draw_staff(&s, items.has_hud ? HUD_H : 0);
+        g_win.mx = (int)cur_mx;
+        g_win.my = (int)cur_my;
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);

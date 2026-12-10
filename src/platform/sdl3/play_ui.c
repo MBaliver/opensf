@@ -3214,7 +3214,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
  * own, in its 640 wide screen. */
 
 
-win_state g_win = { .mis_sel = -1, .staff_t = -1 };
+win_state g_win = { .mis_sel = -1, .staff_t = -1, .dye_tab = -1, .dye_dir = 7 };
 
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
     draw_text(s, x + 1, y + 3, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
@@ -3245,6 +3245,7 @@ static void blend_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col, 
 
 /* Closes every window, as the engine does before it opens one of these. */
 static void win_close_others(sf_game *g) {
+    dye_cancel(g);
     g->inv->open = g->inv->sheet_open = g->inv->store_open = 0;
     g->map_open = 0;
     if (g->au) g->au->vol_open = g->au->vol_drag = 0;
@@ -3428,7 +3429,121 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
     help_rows(s, i18n, KEYS_R, (int)(sizeof KEYS_R / sizeof *KEYS_R), ox + 322, 232, ox + 406, 14, 0);
 }
 
+/* ---- The dye window (CHANGECOLOR; 0x40f9e0, Status.njp 102..109) ----
+ * Tabs: 0 the weapon, 1 the shield (only one shown on the body), 2 the body
+ * armor; a 4x4 grid of the 16 dyes, a default button, a cross that turns the
+ * preview, OK and Cancel. A dye is the item instance's tag (0..15, -1 =
+ * the item's own colour). Coordinates on the 640x480 screen. */
+static const int DYE_SLOT[3] = { SF_EQUIP_WEAPON, SF_EQUIP_SHIELD, SF_EQUIP_BODY };
+
+static int dye_has(const sf_inv *inv, int tab) {
+    const sf_item *it = inv->eq[DYE_SLOT[tab]];
+    return it && (tab != 1 || it->equip_layer >= 0);
+}
+
+/* The engine's tab walk: an empty tab moves on to the next, past the last
+ * to none. */
+static int dye_tab_now(const sf_inv *inv) {
+    int t = g_win.dye_tab;
+    if (t < 0) t = dye_has(inv, 0) ? 0 : dye_has(inv, 1) ? 1 : dye_has(inv, 2) ? 2 : -1;
+    if (t == 0 && !inv->eq[SF_EQUIP_WEAPON]) t = 1;
+    if (t == 1 && !inv->eq[SF_EQUIP_SHIELD]) t = 2;
+    if (t == 2 && !inv->eq[SF_EQUIP_BODY]) t = -1;
+    return t;
+}
+
+void dye_open(sf_game *g) {
+    if (win_blocked(g) && !g->dlg->open) return;
+    win_close_others(g);
+    g->inv->magic_open = g->inv->special_open = 0;
+    for (int t = 0; t < 3; t++) g_win.dye_save[t] = g->inv->eq_st[DYE_SLOT[t]].tag;
+    g_win.dye = 1;
+    g_win.dye_tab = 0;
+}
+
+/* Cancel, ESC and anything that closes every window: the colours go back. */
+void dye_cancel(sf_game *g) {
+    if (!g_win.dye) return;
+    for (int t = 0; t < 3; t++)
+        if (g->inv->eq[DYE_SLOT[t]]) g->inv->eq_st[DYE_SLOT[t]].tag = g_win.dye_save[t];
+    g_win.dye = 0;
+}
+
+static int in_box(int x, int y, int x0, int y0, int x1, int y1) { /* the engine's open bounds */
+    return x > x0 && x < x1 && y > y0 && y < y1;
+}
+
+static void draw_dye(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
+    const sf_item_bank *ib = g->items;
+    const sf_inv *inv = g->inv;
+    if (!ib->has_status || ib->status.npatterns <= 109) return;
+    int ox = (s->w - 640) / 2, mx = g_win.mx - ox, my = g_win.my;
+    sf_draw_pattern(s, &ib->status, 102, ox, 0, -1);
+    sf_draw_pattern(s, &ib->status, 105, ox, 0, -1);
+    if (in_box(mx, my, 0xc5, 299, 0xf1, 0x13d)) sf_draw_pattern(s, &ib->status, 106, ox, 0, -1);
+    if (in_box(mx, my, 0x14e, 299, 0x1c4, 0x13d)) sf_draw_pattern(s, &ib->status, 104, ox, 0, -1);
+    int tab = dye_tab_now(inv);
+    if (tab >= 0) {
+        static const int TAB_PAT[3] = { 108, 107, 103 };
+        sf_draw_pattern(s, &ib->status, TAB_PAT[tab], ox, 0, -1);
+        for (int r = 0; r < 4; r++)
+            for (int c = 0; c < 4; c++)
+                sf_draw_pattern_tinted(s, &ib->status, 109, ox + c * 32, r * 24, -1, 1000, equip_dye(r * 4 + c));
+        int cur = inv->eq_st[DYE_SLOT[tab]].tag;
+        if (cur >= 0 && cur < 16) {
+            int bx = ox + (cur % 4) * 32 + 332, by = (cur / 4) * 24 + 187;
+            blend_rect_alpha(s, bx, by, 26, 1, 0xFFFFFFFFu, 500);
+            blend_rect_alpha(s, bx, by + 17, 26, 1, 0xFFFFFFFFu, 500);
+            blend_rect_alpha(s, bx, by + 1, 1, 16, 0xFFFFFFFFu, 500);
+            blend_rect_alpha(s, bx + 25, by + 1, 1, 16, 0xFFFFFFFFu, 500);
+        }
+    }
+    if (pl && pl->loaded) { /* the player as dyed, turned by the cross; two-handed weapons stand as they do */
+        const sf_item *w = inv->eq[SF_EQUIP_WEAPON];
+        int anim = w && w->subtype == 1 ? 24 : w && w->subtype == 3 ? 25 : P_ANIM_IDLE;
+        if (anim >= pl->caf.nanims) anim = P_ANIM_IDLE;
+        int16_t ptint[PLAYER_NLAYERS][3];
+        uint32_t pmask = player_layers(inv, anim, weapon_layer, ptint);
+        sf_draw_caf_frame_layers(s, &pl->caf, &pl->sprites, pl->has_shadow ? &pl->shadow : NULL, anim,
+                                 g_win.dye_dir, g_win.tick % caf_len(&pl->caf, anim, g_win.dye_dir),
+                                 ox + 269, 244, pmask, -1, NULL, ptint, PLAYER_NLAYERS);
+    }
+}
+
+/* A left click on the dye window. Returns 1 when it took it. */
+static int dye_click(sf_game *g, int x, int y) {
+    sf_inv *inv = g->inv;
+    int tab = dye_tab_now(inv);
+    for (int r = 0; tab >= 0 && r < 4; r++)
+        for (int c = 0; c < 4; c++)
+            if (x >= 332 + 32 * c && x <= 357 + 32 * c && y >= 187 + 24 * r && y <= 204 + 24 * r)
+                inv->eq_st[DYE_SLOT[tab]].tag = r * 4 + c;
+    if (x > 0xad && x < 0xd6) { /* the three tabs */
+        int t = y > 0xc6 && y < 0xd7 ? 0 : y > 0xde && y < 0xef ? 1 : y > 0xf6 && y < 0x107 ? 2 : -1;
+        if (t >= 0 && dye_has(inv, t)) {
+            g_win.dye_tab = t;
+            if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+        }
+    }
+    if (in_box(x, y, 0xd7, 0xb3, 0x13b, 0x112)) { /* the cross: 3x3 cells of 33x31 */
+        static const int DIR[9] = { 5, 4, 3, 6, -1, 2, 7, 0, 1 };
+        int c = (x - 0xd8) / 33, r = (y - 0xb4) / 31;
+        if (c >= 0 && c < 3 && r >= 0 && r < 3 && DIR[r * 3 + c] >= 0) g_win.dye_dir = DIR[r * 3 + c];
+    }
+    if (tab >= 0 && in_box(x, y, 399, 0x117, 0x1d0, 0x128)) inv->eq_st[DYE_SLOT[tab]].tag = -1; /* default */
+    if (in_box(x, y, 0xc5, 299, 0xf1, 0x13d)) { /* OK */
+        g_win.dye = 0;
+        if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+    }
+    if (in_box(x, y, 0x14e, 299, 0x1c4, 0x13d)) { /* Cancel */
+        dye_cancel(g);
+        if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+    }
+    return 1;
+}
+
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
+    if (g_win.dye) draw_dye(s, g, pl, weapon_layer);
     if (g_win.missions) draw_missions(s, g);
     if (g_win.help) draw_help(s, g, pl, weapon_layer);
 }
@@ -3438,6 +3553,10 @@ void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32
  * close on a click above the bar; which button is a guess). */
 int win_click(sf_game *g, int mx, int my, int left) {
     int x = mx - (SCREEN_W - 640) / 2;
+    if (g_win.dye) {
+        if (my >= WIN_BOTTOM) return 0;
+        return left ? dye_click(g, x, my) : 1;
+    }
     if ((!g_win.missions && !g_win.help) || my >= WIN_BOTTOM) return 0;
     if (!left) {
         g_win.missions = g_win.help = 0;

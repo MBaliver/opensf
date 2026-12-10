@@ -548,6 +548,10 @@ enum {
 typedef struct {
     int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
     int help, help_page, tick;
+    /* The dye window (CHANGECOLOR): tab 0 weapon, 1 shield, 2 body armor,
+     * -1 none; the preview's facing; the colours to put back on Cancel. */
+    int dye, dye_tab, dye_dir, dye_save[3];
+    int mx, my;                      /* the cursor, for the windows' highlights */
     float acc;                       /* time owed to the 33 ms tick */
     int staff_t;                     /* the credits' clock, -1 = not rolling */
     int staff_loaded, staff_n;
@@ -748,6 +752,9 @@ void missions_open(sf_game *g);
 void help_open(sf_game *g);
 void win_yield(const sf_game *g, int dead);
 int mission_state(const sf_game *g, int n);
+void dye_open(sf_game *g);
+void dye_cancel(sf_game *g);
+const int16_t *equip_dye(int i);
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer);
 int win_click(sf_game *g, int mx, int my, int left);
 void win_key(sf_game *g, SDL_Keycode key);

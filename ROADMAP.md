@@ -17,7 +17,7 @@ executável original; o que foi só visto em tela gerada está marcado como tal.
 | Companheiro: segue, luta, sobe de nível, leva dano, `TALKPARTNERSTATUS` | ◐ a IA é nossa, não a do original; ordens `TAB`, KO temporizado e modo INACTIVE já seguem o original |
 | Itens: mochila, cinto, equipamento, desgaste, loja, armazém (`lists[2]`), mouse/tooltip | ◐ falta ouro no armazém (fase 3) |
 | Interface: barra, itens, STATUS, loja, warp gate, mapa, missões, ajuda, opções, bússola | ◐ ver fase 1 |
-| Scripts: 75 de 76 comandos (`CHANGECOLOR` é stub sem janela) | ◐ ver fase 2 |
+| Scripts: 76 de 76 comandos | ◐ ver fase 2 |
 | Salvar e carregar no formato original (`.Ssv`) | ◐ faltam `unk_b`, `tail[5]` e persistência dos slots 9..10 (armas I/II) |
 | Tela de título, criação de personagem, troca de classe | ☐ |
 | Multijogador | ☐ |
@@ -51,7 +51,7 @@ Tudo o que a ajuda e o executável do original listam.
   etiqueta do nome (3..10). Não há ícones de estado sobre a cabeça no original;
   `JobIcon.njp` é carregado mas nunca desenhado
 - ☑ Botão "Change Career" e o tooltip da janela `STATUS` (corte do Attack com bowgun fora do Hunter; é o único do original)
-- ☐ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`)
+- ☑ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`): abas arma/escudo/armadura, 16 tintas, prévia girável, Restore, OK/Cancel
 - ☐ Fonte original (`Font00/01.njp`, `RKC_FONTMAKER.dll`) no lugar da nossa
 - ☐ Balões de fala com a arte original (`Hukidasi.njp` / `.Sdw`)
 - ✔ Chuva por baixo da escuridão e das janelas
