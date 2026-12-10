@@ -1299,7 +1299,7 @@ checks.
 | 5 | click scheme (1: L-click attacks, SHIFT+L-click casts; 0: R-click casts) | read, then forced to 1 |
 | 6 | Save Image at Game End (the load screen's picture) | 0/1 |
 | 7 | Click Range: 0 MINI, 1 SMALL, 2 NORMAL, 3 LARGE, 4 MAX. | default 2 |
-| 8 | the ON/OFF on the options window's "Click Range" row; nothing else reads it | 0/1 |
+| 8 | the ON/OFF on the options window's "Click Range" row; nothing else reads it (OpenSF: shows the pick box) | 0/1 |
 | 9–13 | Click Priority: a permutation of 0 ENEMY, 1 OBJ., 2 ITEM, 3 PEOPLE, 4 COMPANION | |
 | 14, 15 | effect and music volume, DirectSound attenuation in 1/100 dB | −10000 … 0 |
 
@@ -1801,6 +1801,39 @@ Guess: the clock's initial value at game start.
 
 The STATUS window's compass is part of `Status.njp` pattern 5 and unrelated;
 the alignment point is still drawn on it.
+
+## "Check Targets": the pick box around the cursor — confirmed
+
+Sources: ShadowFlare.exe routines at 0x416bb0 (draw), 0x416fb0 (which halves
+of the screen the windows cover), the pick at 0x4170f0's caller, 0x412950;
+the help page's controls list.
+
+- The help lists "Check Targets" against "L-click Near Object": it is the
+  click with a reach, not a separate key. Its only picture is a square drawn
+  every frame around the cursor.
+- Half-size from the click range: 0, 12, 16, 24, 48 px (MINI … MAX.); none
+  at MINI. Four line packets (0x204) on layer 1, over the windows and
+  everything but the arrow, at opacity 300/1000 when the pick's list under the
+  cursor is not empty, else 100/1000.
+- Colour from the first object of that list the routine stops at (walking it
+  from the end): ENEMY (object kind 2) or a scenario object whose field
+  +0xec is not -1: red (255, 0, 0); ITEM on the ground (kind 3): yellow
+  (224, 224, 0); PEOPLE (kind 1), other objects (kind 0): white. Kind 4 is
+  skipped; COMPANION (kind 5) stops the walk only when a player flag
+  (+0x158 of the player's record) is 1, otherwise it is skipped.
+- Object kinds to the pick's priority slots: kind 0 OBJ., 1 PEOPLE, 2 ENEMY,
+  3 ITEM, 4 none (never picked), 5 COMPANION.
+- Not drawn while an item is held, during a dialogue or a modal state, over
+  the half of the screen a window covers (left 0–319 or right 320–639, or
+  both), or with the cursor at y >= 408 (the bar). The game's flag for it
+  (+0xa944) is set to 1 at start and never changed, so the original always
+  draws it; OpenSF shows it while SFlare.Cfg field 8 is ON.
+- 0x412950 stores a marker (+0xa95c = 8 ticks, the target's world position,
+  its id, or the player's position for -1) on every attack/use click; nothing
+  in this build reads it back.
+
+Guesses: what +0xec of a scenario object means (OpenSF has no such field yet,
+so those objects get a white box).
 
 ## Choosing a spell — confirmed
 

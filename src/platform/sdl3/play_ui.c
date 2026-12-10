@@ -1825,7 +1825,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 } };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -1861,6 +1861,25 @@ static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, 
     *best_d2 = d2;
     *out_kind = kind;
     *out_idx = idx;
+}
+
+/* "Check Targets" (the help's "L-click Near Object"): the pick's box drawn
+ * around the cursor, as the engine's routine at 0x416bb0 does on layer 1 (over
+ * everything but the arrow). Half-size from Click Range (none at MINI); four
+ * one-pixel lines at opacity 300/1000 when something is inside, else 100; red
+ * over an enemy, yellow (224, 224, 0) over an item on the ground, white
+ * otherwise. The caller leaves it out over the windows, the bar, a dialogue,
+ * the menu and while an item is held, as the engine does. */
+void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
+    static const int PICK[5] = { 0, 12, 16, 24, 48 };
+    int h = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
+    if (h < 1) return;
+    uint32_t col = hover_kind == 1 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
+    int a = hover_kind ? 300 : 100;
+    blend_rect_alpha(s, mx - h, my - h, 2 * h + 1, 1, col, a);
+    blend_rect_alpha(s, mx - h, my + h, 2 * h + 1, 1, col, a);
+    blend_rect_alpha(s, mx - h, my - h + 1, 1, 2 * h - 1, col, a);
+    blend_rect_alpha(s, mx + h, my - h + 1, 1, 2 * h - 1, col, a);
 }
 
 void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
@@ -3494,6 +3513,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
             o.darkness = o.darkness != 0;
+            o.range_box = g_opt.range_box; /* not in this file: SFlare.Cfg's */
             g_opt = o;
         }
     }

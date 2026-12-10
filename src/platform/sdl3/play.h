@@ -505,7 +505,9 @@ typedef struct {
 } sf_game;
 
 
-typedef struct { int objects, shadow, darkness, range, prio[5]; } play_opt;
+/* range_box: SFlare.Cfg field 8, the ON/OFF on the "Click Range" row; OpenSF
+ * lets it show or hide the box around the cursor (the original always draws it). */
+typedef struct { int objects, shadow, darkness, range, prio[5], range_box; } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
@@ -699,6 +701,7 @@ int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);
+void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
                        int *out_kind, int *out_idx);
 int belt_item(const sf_inv *inv, int slot);

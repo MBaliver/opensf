@@ -764,6 +764,7 @@ int main(int argc, char **argv) {
             g_opt.shadow = sc.shadow_trans;
             g_opt.darkness = sc.darkness;
             g_opt.range = sc.click_range;
+            g_opt.range_box = sc.click_range_on;
             if (opt_prio_ok(sc.click_priority))
                 for (int i = 0; i < 5; i++) g_opt.prio[i] = sc.click_priority[i];
             if (!crop_mode) {
@@ -839,6 +840,9 @@ int main(int argc, char **argv) {
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
+        if (g_opt.range_box && g_game_ui && !crop_inv && crop_mx >= 0 && crop_my >= 0 &&
+            crop_my < SCREEN_H - HUD_H)
+            draw_target_box(&s, crop_mx, crop_my, chk);
         if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
@@ -1903,6 +1907,8 @@ int main(int argc, char **argv) {
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
         }
+        if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
+            draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         if (items.has_cursor) { /* the game's own arrow, over everything */
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);
