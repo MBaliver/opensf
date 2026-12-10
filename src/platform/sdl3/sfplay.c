@@ -1140,7 +1140,7 @@ int main(int argc, char **argv) {
      * 13, then 12 or 14 held for pcast_hold frames) */
     int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
     float patk_tick = 0.0f;
-    int phurt_t = 0, phurt_time = 0; /* the stagger's tick and length */
+    int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     float phurt_acc = 0.0f;
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
@@ -1890,37 +1890,43 @@ int main(int argc, char **argv) {
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
                            panim != P_ANIM_CAST && sel_spell >= 0) {
-                    /* The selected spell, at the enemy under the cursor or the ground. */
-                    int cost = game_spell_cost(&game, sel_spell, NULL);
-                    find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
-                    cast_tx = gx;
-                    cast_ty = gy;
-                    if (hover_kind == 1 && hover_idx >= 0) {
-                        cast_tx = world.enemies[hover_idx].x;
-                        cast_ty = world.enemies[hover_idx].y;
-                    }
-                    if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
-                        audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
+                    if (game.power_ticks > 0 &&
+                        (sel_spell == SF_SPELL_MOON || sel_spell == SF_SPELL_BERSERKER ||
+                         sel_spell == SF_SPELL_ENERGY_SHIELD)) {
+                        /* Moon, Berserker and Energy Shield cannot be cast in Power Mode (0x441c00) */
                     } else {
-                        if (cast_tx != px || cast_ty != py)
-                            pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
-                        panim = P_ANIM_CAST;
-                        panim_t = 0.0f;
-                        patk_hit = 0;
-                        path_n = path_i = 0;
-                        pcast_spell = sel_spell;
-                        pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
-                        pcast_hold = game_cast_hold(&game, sel_spell);
-                        /* The spell object is made on the cast's first tick and
-                         * waits for the blow frame (0x43c490); Sonic Blade (a
-                         * swing) and the spells on the player act at the blow. */
-                        if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
-                            sel_spell != SF_SPELL_SONIC_BLADE) {
-                            game.px = px;
-                            game.py = py;
-                            game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir,
-                                             game_cast_wait(&game, &pl.caf, sel_spell, pdir), &php, pmax_hp);
-                            patk_hit = 1;
+                        /* The selected spell, at the enemy under the cursor or the ground. */
+                        int cost = game_spell_cost(&game, sel_spell, NULL);
+                        find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
+                        cast_tx = gx;
+                        cast_ty = gy;
+                        if (hover_kind == 1 && hover_idx >= 0) {
+                            cast_tx = world.enemies[hover_idx].x;
+                            cast_ty = world.enemies[hover_idx].y;
+                        }
+                        if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
+                            audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
+                        } else {
+                            if (cast_tx != px || cast_ty != py)
+                                pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
+                            panim = P_ANIM_CAST;
+                            panim_t = 0.0f;
+                            patk_hit = 0;
+                            path_n = path_i = 0;
+                            pcast_spell = sel_spell;
+                            pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
+                            pcast_hold = game_cast_hold(&game, sel_spell);
+                            /* The spell object is made on the cast's first tick and
+                             * waits for the blow frame (0x43c490); Sonic Blade (a
+                             * swing) and the spells on the player act at the blow. */
+                            if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
+                                sel_spell != SF_SPELL_SONIC_BLADE) {
+                                game.px = px;
+                                game.py = py;
+                                game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir,
+                                                 game_cast_wait(&game, &pl.caf, sel_spell, pdir), &php, pmax_hp);
+                                patk_hit = 1;
+                            }
                         }
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim)) {
@@ -2139,11 +2145,15 @@ int main(int argc, char **argv) {
                 panim_t = 0.0f;
                 phurt_t = 0;
                 phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
+                phurt_push = game.hurt_push;
+                phurt_delay = game.hurt_delay;
                 phurt_acc = 0.0f;
                 double hx = px_f - game.hit_fx, hy = py_f - game.hit_fy;
                 double hl = sqrt(hx * hx + hy * hy);
                 phurt_ux = hl > 0.0 ? hx / hl : 0.0;
                 phurt_uy = hl > 0.0 ? hy / hl : 0.0;
+                if (phurt_push && hl > 0.0)
+                    pdir = sf_world_dir8((int32_t)lround(-hx), (int32_t)lround(-hy));
                 path_n = path_i = 0;
                 patk_hit = 0;
                 patk_volley = 0;
@@ -2159,17 +2169,20 @@ int main(int argc, char **argv) {
             while (phurt_acc >= 1.0f / 30.0f && panim == P_ANIM_HURT) {
                 phurt_acc -= 1.0f / 30.0f;
                 patk_shake ^= 1;
-                double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
-                double nx = px_f + phurt_ux * d, ny = py_f + phurt_uy * d;
-                if (d > 0.0 && sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
-                    px_f = nx;
-                    py_f = ny;
+                if (phurt_push && phurt_delay == 0 && !game.frozen) {
+                    double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
+                    double nx = px_f + phurt_ux * d, ny = py_f + phurt_uy * d;
+                    if (d > 0.0 && sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
+                        px_f = nx;
+                        py_f = ny;
+                    }
                 }
-                if (++phurt_t >= phurt_time - 1) {
+                if (++phurt_t >= phurt_time) {
                     game.frozen = 0;
                     panim = P_ANIM_IDLE;
                     panim_t = 0.0f;
                 }
+                if (phurt_delay > 0) phurt_delay--;
             }
             if (panim == P_ANIM_HURT) /* the chart stretched over the time; petrified, frame 0 */
                 panim_t = game.hurt_mark == SF_MARK_FREEZE ? 0.0f
@@ -2226,6 +2239,7 @@ int main(int argc, char **argv) {
                 patk_hit = 1;
                 int hit_any = 0, killed_any = 0;
                 if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
+                    game.blow_chart = -1;
                     if (!patk_volley || game_fire_volley(&game, pdir) == 0)
                         game_fire_bolt(&game, aim_enemy, pdir);
                     audio_play_sfx(&au, 0x16, 0.6f);
@@ -2237,6 +2251,7 @@ int main(int argc, char **argv) {
                     double d = sqrt(dx * dx + dy * dy);
                     if (d <= 260.0) {
                         hit_any = 1;
+                        game.blow_chart = patk_chart;
                         if (game_strike(&game, e, dx, dy, d)) { kills++; killed_any = 1; }
                     }
                 }
@@ -2503,7 +2518,7 @@ int main(int argc, char **argv) {
                     e->hit_done = 1;
                     if (dist <= 200.0) {
                         int edmg = game_enemy_hits(&game, e, 0);
-                        audio_play_sfx(&au, 0x15, 0.7f);
+                        audio_play_sfx_at(&au, 0x15, 0.7f, px, py, e->x, e->y, 0);
                         if (!dead && edmg > 0 && game_player_damage(&game, &php, pmax_hp, edmg, &au)) dead = 1;
                     }
                 }

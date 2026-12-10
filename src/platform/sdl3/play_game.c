@@ -1598,6 +1598,7 @@ void pstat_item(sf_pstat_item *e, const sf_item *it, const sf_econ_state *st) {
     e->subtype = it->subtype;
     e->weight = it->weight;
     e->inv_w = it->inv_w;
+    e->two_handed = it->cat == SF_ITEM_WEAPON ? it->two_handed : 0;
     e->identified = st->identified;
     e->durability = st->durability;
     e->durability_max = it->durability;
@@ -1665,6 +1666,28 @@ int game_elem_vs(const sf_game *g, const enemy_t *e, int resist) {
     return g->aff[resist ? e->es.element : sf_combat_opposing(e->es.element)];
 }
 
+/* Stagger parameters of the player's current weapon blow (0x435e60..0x437fe0).
+ * Warrior chain steps 0 and 1 (charts 5, 15, 7, 17) hold the target so the
+ * next swing connects; Warrior subtype 1 (chart 21) always adds +100% chance
+ * and +10 ticks without holding. */
+static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
+    sf_stagger_attack_plain(a);
+    if (g->blow_chart == 21) {
+        a->chance_bonus = 100;
+        a->time_bonus = (int)sf_pstat_stagger(g->eq, 1, 1) + 10;
+        return;
+    }
+    a->chance_bonus = (int)sf_pstat_stagger(g->eq, 1, 0);
+    a->time_bonus = (int)sf_pstat_stagger(g->eq, 1, 1);
+    if (g->ps.stats[SF_PS_CLASS] == SF_CLASS_WARRIOR &&
+        (g->blow_chart == 5 || g->blow_chart == 15 ||
+         g->blow_chart == 7 || g->blow_chart == 17)) {
+        a->hold = 1;
+    } else {
+        a->hold = sf_pstat_stagger(g->eq, 1, 2) != 0;
+    }
+}
+
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
 int game_hit_enemy(sf_game *g, enemy_t *e) {
     int32_t ps[4];
@@ -1675,7 +1698,8 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
     }
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
-    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, 0);
+    int strong = g->blow_chart == 8 || g->blow_chart == 18;
+    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
     /* The weapon wears: 3 hits in 10 cost a point of durability. */
     if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
         sf_rng_next(&g->crng) % 100 < 30)
@@ -1687,6 +1711,8 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
  * of the hits, body and shield (unless the weapon takes both hands) on
  * 30 %, one point each. Returns dmg. */
 static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d);
+static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d,
+                              const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
 static int32_t effect_folder(int32_t id);
@@ -1753,21 +1779,29 @@ static int32_t game_blow_def(const sf_game *g, int32_t def) {
 /* What lands on the player after the shields. melee: an enemy's blow (from
  * e), else an OPTION object's (missile, spell, trap). */
 /* Rolls the player's stagger for a hit that took HP. */
-static void game_player_flinch(sf_game *g, int dmg) {
+static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, int elem_level) {
     int mark = g->hit_mark;
     g->hit_mark = 0;
     if (g->frozen) return; /* a petrified stagger runs its course (0x443cb0) */
     int hp_max = g->eff[SF_PS_HP_MAX] > 0 ? g->eff[SF_PS_HP_MAX] : 1;
-    sf_stagger st = sf_combat_stagger_player(&g->ct, &g->crng, hp_max, dmg, g->hurt_mode,
-                                             g->hit_magic);
+    sf_stagger_resist res = {
+        .chance = sf_pstat_stagger(g->eq, 0, 0),
+        .time = sf_pstat_stagger(g->eq, 0, 1),
+        .push_immune = sf_pstat_stagger(g->eq, 0, 2) != 0,
+    };
+    sf_stagger st = sf_combat_stagger_player(&g->ct, &g->crng, hp_max, dmg, a, elem_level,
+                                             &res, g->hurt_mode, g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
     g->hurt_time = st.time;
+    g->hurt_push = st.push;
+    g->hurt_delay = st.push_delay;
     g->hurt_mark = mark;
     if (mark == SF_MARK_CHILL) game_chill(g, 1, g->px, g->py, st.time);
 }
 
-static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
+static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
+                              const sf_stagger_attack *a, int elem_level) {
     if (dmg <= 0) return dmg;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     if (melee && e && e->has_es && e->state != ST_DEAD) { /* Counter Burst & SF_OPT_REFLECT */
@@ -1780,7 +1814,11 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
             if (e->es.rank == 100) back /= 2;
             if (back < 1) back = 1;
             double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-            game_strike_dmg(g, e, back, dx, dy, sqrt(dx * dx + dy * dy));
+            sf_stagger_attack ref;
+            sf_stagger_attack_plain(&ref);
+            ref.chance = 0;
+            ref.time = 0;
+            game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
             if (g->buff_counter) {
                 if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
                 game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)));
@@ -1813,7 +1851,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e) {
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
     }
-    game_player_flinch(g, dmg);
+    game_player_flinch(g, dmg, a, elem_level);
     return dmg;
 }
 
@@ -1826,9 +1864,16 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     g->hit_fx = e->x;
     g->hit_fy = e->y;
     g->hit_magic = 0;
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    if (slot >= 0 && slot < SF_ENEMY_NATTACKS) {
+        a.chance = e->es.stagger_chance[slot];
+        a.time = e->es.stagger_time[slot];
+        a.hold = e->es.hold[slot] != 0;
+    }
     return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot],
                                                              game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
-                              1, e);
+                              1, e, &a, game_elem_vs(g, e, 1));
 }
 
 /* Applies damage to the player's HP: checks special item 98000000 auto-revive
@@ -1906,10 +1951,33 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                                             e->es.walk_anim_speed < 10
                                                 ? e->es.walk_anim_speed : 4]);
 
-    if (e->state == ST_HIT) { /* flinching; petrified, it holds the first frame */
-        e->anim_t = e->mark == SF_MARK_FREEZE ? 0.0f : e->anim_t + 0.7f;
-        e->state_timer -= 1.0f;
-        if (e->state_timer <= 0.0f) {
+    if (e->state == ST_HIT) { /* flinching (0x45bb20); petrified, it holds the first frame */
+        if (e->hit_time <= 0) {
+            e->hit_t = 0;
+            e->hit_time = 1;
+        }
+        if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
+            double pd = (double)(e->hit_time - e->hit_t) * 120.0 / e->hit_time;
+            if (pd > 0.0) {
+                double ex = e->x, ey = e->y, rem = pd;
+                while (rem > 0.0) {
+                    double step = rem > 16.0 ? 16.0 : rem;
+                    if (step_toward(&g->w->nav, &ex, &ey, ex + e->hit_ux * step,
+                                    ey + e->hit_uy * step, step, NULL) < 0)
+                        break;
+                    rem -= step;
+                }
+                e->x = (int32_t)llround(ex);
+                e->y = (int32_t)llround(ey);
+            }
+        }
+        int hlen = caf_len(caf, e->anim, e->dir);
+        e->anim_t = e->mark == SF_MARK_FREEZE ? 0.0f
+                  : (e->hit_t >= e->hit_time - 1 ? (float)(hlen - 1)
+                                                 : (float)(e->hit_t * hlen) / (float)e->hit_time);
+        e->hit_t++;
+        e->state_timer = (float)(e->hit_time - e->hit_t);
+        if (e->hit_t >= e->hit_time) {
             e->mark = SF_MARK_NONE;
             enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
             sf_ai_stagger_end(&e->ai);
@@ -1936,7 +2004,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 sf_ai_attack_landed(&e->ai);
             } else if (gap <= e->es.range[e->slot]) {
                 dmg = game_enemy_hits(g, e, e->slot);
-                if (au) audio_play_sfx(au, 0x15, 0.7f);
+                if (au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, e->x, e->y, 0);
                 sf_ai_attack_landed(&e->ai);
             }
         }
@@ -2096,10 +2164,10 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
 
 /* ---- strikes and missiles ---- */
 
-/* The player's blow or bolt lands on an enemy (dx, dy from the player, d
- * long): damage, stagger and push, then death and spoils. Returns 1 if it
- * died. */
-static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
+/* A hit lands on an enemy (dx, dy from the attacker, d long): damage,
+ * stagger, then death and spoils. Returns 1 if it died. */
+static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d,
+                              const sf_stagger_attack *a, int elem_level) {
     int mark = g->hit_mark;
     g->hit_mark = 0;
     /* A petrified enemy takes the damage but its stagger runs on (0x459690). */
@@ -2107,18 +2175,15 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
-    /* Scenario enemies flinch and are pushed only when the stagger roll says
-     * so; the stray bats always do. */
-    sf_stagger st = { 1, 0, 1 };
-    if (e->brain)
-        st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, -1, 0, -1, 0,
-                                                 g->kill_by_partner ? 0 : game_elem_vs(g, e, 0), 0)
-                     : (sf_stagger){ 0, 0, 0 };
-    if (frozen) st = (sf_stagger){ 0, 0, 0 };
-    if (st.knockback && d > 1.0) {
-        int32_t kx = e->x + (int32_t)(dx / d * 45.0);
-        int32_t ky = e->y + (int32_t)(dy / d * 45.0);
-        if (sf_nav_world_walkable(&g->w->nav, kx, ky)) { e->x = kx; e->y = ky; }
+    /* Scenario enemies flinch only when the stagger roll says so; the stray
+     * bats always do. */
+    sf_stagger st = { 0, 0, 0, 0 };
+    if (!frozen) {
+        if (e->brain)
+            st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, a, elem_level)
+                         : (sf_stagger){ 0, 0, 0, 0 };
+        else
+            st = (sf_stagger){ 1, 1, 1, 0 };
     }
     if (e->hp <= 0) {
         e->hp = 0;
@@ -2136,8 +2201,16 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
         e->anim_t = 0.0f;
         e->hit_done = 0;
         e->mark = SF_MARK_NONE;
+        e->hit_t = 0;
+        e->hit_time = st.time > 0 ? st.time : 1;
+        e->hit_push = st.push;
+        e->hit_delay = st.push_delay;
+        e->hit_ux = d > 1.0 ? dx / d : 0.0;
+        e->hit_uy = d > 1.0 ? dy / d : 0.0;
+        if (st.push && d > 1.0)
+            e->dir = sf_world_dir8((int32_t)llround(-dx), (int32_t)llround(-dy));
         if (e->brain) {
-            e->state_timer = (float)st.time;
+            e->state_timer = (float)e->hit_time;
             sf_ai_stagger_begin(&e->ai);
             if (st.time > 0) e->mark = mark;
             if (st.time > 0 && mark == SF_MARK_CHILL)
@@ -2145,6 +2218,10 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
         }
     }
     return 0;
+}
+
+static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
+    return game_strike_dmg_ex(g, e, dmg, dx, dy, d, NULL, 0);
 }
 
 /* The two effects a blow that lands leaves on the body (the attack's words
@@ -2162,7 +2239,9 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
         game_weapon_fx(g, e, 21000 + (int32_t)(sf_rng_next(&g->crng) % 4), w ? w->hit_fx : -1);
     }
-    return game_strike_dmg(g, e, dmg, dx, dy, d);
+    sf_stagger_attack a;
+    player_blow_stagger(g, &a);
+    return game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
 }
 
 int game_has_bowgun(const sf_game *g) {
@@ -2392,7 +2471,11 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
         dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, b->attack, game_elem_vs(g, e, 0), e->es.m_defense, 0);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
-    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    sf_stagger_attack a;
+    sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
+                                  g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
     if (died && kills) (*kills)++;
     /* An option object's own hit sound plays when its blow lands. */
@@ -2421,7 +2504,8 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
         int32_t ps[4];
         game_player_stats(g, ps);
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0), 0, NULL);
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0),
+                                  0, NULL, NULL, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -2430,15 +2514,28 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
         if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
+        const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+        sf_stagger_attack a;
+        int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
+        int elv = (elem >= 0 && elem < SF_ELEM_COUNT) ? g->aff[elem] : 0;
+        int slot = sf_combat_spell_slot_player(elem, elv);
+        if (slot != 0) sf_combat_spell_stagger(tbd, b->spell, b->level, slot, &a);
         return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack,
                                                                  g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
-                                  0, NULL);
+                                  0, NULL, &a, elv);
     }
     /* Projectiles are dodged with the magical evasion. */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1],
-                                                             game_elem_vs(g, e, 1)),
-                              0, NULL);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
+        a.chance = e->es.stagger_chance[b->slot];
+        a.time = e->es.stagger_time[b->slot];
+        a.hold = e->es.hold[b->slot] != 0;
+    }
+    int elv = game_elem_vs(g, e, 1);
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], elv),
+                              0, NULL, &a, elv);
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -2515,7 +2612,7 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
             return 0;
         int dmg = game_shot_on_player(g, b);
         *hurt += dmg;
-        if (dmg && au) audio_play_sfx(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f);
+        if (dmg && au) audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, x, y, 0);
         b->struck_player = 1;
         return !b->pierce;
     }
@@ -2618,7 +2715,8 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 int d = game_fx_strike(g, b, px, py, kills, au);
                 hurt += d;
                 if (d > 0 || b->strike_for-- <= 0) b->strike_in = -1;
-                if (d > 0 && au) audio_play_sfx(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f);
+                if (d > 0 && au)
+                    audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, b->x, b->y, 0);
             }
             if (--b->life <= 0 && b->end_asset > 0) {
                 missile_t *e = world_new_fx(g->w, b->end_asset - 1, b->x, b->y);
@@ -2653,9 +2751,13 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                         landed = on_body = 0;
                     }
                     double dx = (double)e->x - px, dy = (double)e->y - py;
+                    g->blow_chart = -1;
                     int dmg = game_hit_enemy(g, e);
                     if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
-                    int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+                    sf_stagger_attack a;
+                    player_blow_stagger(g, &a);
+                    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
+                                                  &a, game_elem_vs(g, e, 0));
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
                                               g->px, g->py, e->x, e->y, 0);
@@ -2666,7 +2768,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             landed = on_body = 1;
             int dmg = game_shot_on_player(g, b);
             hurt += dmg;
-            if (dmg && au) audio_play_sfx(au, 0x15, 0.7f);
+            if (dmg && au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, x, y, 0);
         }
         if (landed) {
             b->m.active = 0;
@@ -3209,6 +3311,7 @@ static missile_t *opt_shot(sf_game *g, const spellrun_t *c, int32_t folder, int3
     b->shooter = c->shooter;
     b->slot = c->slot;
     b->spell = c->spell;
+    b->level = c->level;
     b->attack = c->attack;
     b->hit = c->hit;
     b->hit_fx = c->hit_fx;
@@ -3264,6 +3367,7 @@ static void opt_arm(const spellrun_t *r, missile_t *f, int32_t x0, int32_t y0, i
     f->shooter = r->shooter;
     f->slot = r->slot;
     f->spell = r->spell;
+    f->level = r->level;
     f->attack = r->attack;
     f->hit = r->hit;
     f->hit_fx = r->hit_fx;
@@ -3289,8 +3393,8 @@ static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32
     *oy = y - (int32_t)lround(sin(ang) * d);
 }
 
-static void run_sfx(sf_game *g, int id) {
-    if (g->au) audio_play_sfx(g->au, id, 0.7f);
+static void run_sfx(sf_game *g, int id, int32_t x, int32_t y) {
+    if (g->au) audio_play_sfx_at(g->au, id, 0.7f, g->px, g->py, x, y, 0);
 }
 
 enum {
@@ -3317,8 +3421,8 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
         opt_fx(g, 10000031, x, y, 8, 0);
         opt_fx(g, 10000032, x, y, 8, 0);
     }
-    if (stage == 4) run_sfx(g, 0x16); /* and the screen shakes (not done) */
-    run_sfx(g, 0x13);
+    if (stage == 4) run_sfx(g, 0x16, x, y); /* and the screen shakes (not done) */
+    run_sfx(g, 0x13, x, y);
 }
 
 /* Plasma's and Lightning Storm's bolt on a spot (0x42b540, 0x42e240):
@@ -3366,14 +3470,14 @@ static void run_missile(sf_game *g, spellrun_t *r, int32_t speed) {
         ahead(r->x, r->y, r->aim, 180.0, &sx, &sy);
         missile_t *b = opt_shot(g, r, look->missile, sx, sy, r->aim, speed, OPT_FOREVER, mud ? 80 : 50);
         run_orb_mark(g, r, 0, b, sx, sy);
-        run_sfx(g, r->spell == SF_SPELL_ICE_BOLT ? 0x5e : r->spell == SF_SPELL_MEDUSA ? 0x16 : 0x13);
+        run_sfx(g, r->spell == SF_SPELL_ICE_BOLT ? 0x5e : r->spell == SF_SPELL_MEDUSA ? 0x16 : 0x13, sx, sy);
         if (!mud) r->active = 0;
         return;
     }
     if (!mud || r->age < r->delay || run_orb_flies(g, r, 0)) return;
     missile_t *f = opt_fx(g, look->impact, r->orb_x[0], r->orb_y[0], 8, 0);
     opt_arm(r, f, -240, -240, 239, 239, 5, 20);
-    run_sfx(g, 0x16); /* and the screen shakes (not done) */
+    run_sfx(g, 0x16, r->orb_x[0], r->orb_y[0]); /* and the screen shakes (not done) */
     r->active = 0;
 }
 
@@ -3412,7 +3516,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
             missile_t *b = opt_shot(g, r, sf_spell_look_of(r->spell)->missile, sx, sy, ang, speed, FS_LIFE, 80);
             if (b) b->home = r->target;
         }
-        run_sfx(g, 0x13);
+        run_sfx(g, 0x13, r->x, r->y);
         r->active = 0;
         break;
     case SF_SPELL_PLASMA: /* a bolt every 4 ticks, 200 further each time */
@@ -3424,10 +3528,10 @@ static void run_step(sf_game *g, spellrun_t *r) {
             if (!sf_nav_world_walkable(&w->nav, x, y)) r->stop[0] = 1; /* a wall ends the line */
             if (!r->stop[0] && plasma) {
                 run_bolt(g, r, x, y);
-                run_sfx(g, 0x15);
+                run_sfx(g, 0x15, x, y);
             } else if (!r->stop[0]) {
                 opt_arm(r, opt_fx(g, sf_spell_look_of(r->spell)->missile, x, y, 8, 0), -150, -150, 150, 150, 0, 0);
-                run_sfx(g, 0x16); /* and the screen shakes (not done) */
+                run_sfx(g, 0x16, x, y); /* and the screen shakes (not done) */
             }
             r->k++;
         }
@@ -3442,7 +3546,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 if (!sf_nav_world_walkable(&w->nav, x, y)) r->stop[j] = 1; /* this lane meets a wall */
                 if (!r->stop[j]) run_bolt(g, r, x, y);
             }
-            run_sfx(g, 0x15);
+            run_sfx(g, 0x15, r->ox, r->oy);
             r->k++;
         }
         if (r->age + 1 >= r->delay + 16) r->active = 0;
@@ -3458,8 +3562,8 @@ static void run_step(sf_game *g, spellrun_t *r) {
             opt_fx_anim(g, fire, r->x, r->y, 0, 8, len);
         }
         opt_burst(g, r, r->x, r->y);
-        run_sfx(g, 0x1d);
-        run_sfx(g, 0x17);
+        run_sfx(g, 0x1d, r->x, r->y);
+        run_sfx(g, 0x17, r->x, r->y);
         r->active = 0;
         break;
     case SF_SPELL_ICE_BLAST: { /* its own clock: the wait is not read */
@@ -3473,7 +3577,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
         if (r->age == len) opt_fx(g, look->missile, r->ox, r->oy, 8, 0);
         if (r->age == len + 4) opt_burst(g, r, r->ox, r->oy); /* and the screen shakes (not done) */
         if (r->age == len + 15) opt_fx(g, look->impact, r->ox, r->oy, 8, 0);
-        if (r->age >= len + 4 && r->age <= len + 22 && (r->age - len - 4) % 3 == 2) run_sfx(g, 0x16);
+        if (r->age >= len + 4 && r->age <= len + 22 && (r->age - len - 4) % 3 == 2) run_sfx(g, 0x16, r->ox, r->oy);
         if (r->age + 1 >= len + 22) r->active = 0;
         break;
     }
@@ -3497,7 +3601,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
         }
         if (r->age == 0) opt_fx(g, DS_FLASH, r->x, r->y, 8, 0);
         if (since == 0) {
-            run_sfx(g, 0x5e);
+            run_sfx(g, 0x5e, r->x, r->y);
             r->active = 0;
         }
         break;
@@ -3515,7 +3619,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 run_orb_mark(g, r, i, b, sx, sy);
                 if (b) b->home = r->target;
             }
-            run_sfx(g, 0x13);
+            run_sfx(g, 0x13, r->x, r->y);
         }
         if (since > 0)
             for (int i = 0; i < r->n; i++) /* follow each orb; where it ends, the blasts begin */
@@ -3564,7 +3668,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         if (c->from_player) { /* the cast's own flash (effect 21025) on the player, and its sound */
             missile_t *f = opt_fx(g, SB_FLASH, c->x, c->y, 8, 0);
             if (f) f->follow = 1;
-            run_sfx(g, 0x9a);
+            run_sfx(g, 0x9a, c->x, c->y);
         }
         return 0;
     }
@@ -3693,8 +3797,12 @@ static int game_explosion(sf_game *g, int32_t power) {
         if (dx * dx + dy * dy > 300.0 * 300.0) continue;
         int dmg = !e->has_es ? pt->st.attack * 2
                 : sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack * 2 + power, 0, e->es.defense, 0);
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        a.chance = 100;
+        a.time = 10;
         g->kill_by_partner = 1;
-        game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+        game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
         g->kill_by_partner = 0;
     }
     return 1;
@@ -3815,7 +3923,9 @@ int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int
                      int *hp, int max_hp) {
     int lv = 1, cost = game_spell_cost(g, spell, &lv);
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
-    if (spell == SF_SPELL_BERSERKER && g->power_ticks) return 0; /* the engine refuses the pair */
+    if (g->power_ticks && (spell == SF_SPELL_MOON || spell == SF_SPELL_BERSERKER ||
+                           spell == SF_SPELL_ENERGY_SHIELD))
+        return 0; /* refused in Increased-Power Mode (0x441c00) */
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_spell_params sp;
     sf_spell_params_get(tbd, spell, lv, &sp);
