@@ -334,6 +334,23 @@ sf_stagger sf_combat_stagger_player(const sf_combat_tables *t, sf_rng *r, int hp
     return stagger_done(time, a, res->push_immune);
 }
 
+sf_stagger sf_combat_stagger_partner(const sf_combat_tables *t, sf_rng *r, int hp_max,
+                                     int damage, const sf_stagger_attack *a, int opposing) {
+    sf_stagger none = { 0, 0, 0, 0 };
+    sf_stagger_attack plain;
+    if (!a) {
+        sf_stagger_attack_plain(&plain);
+        a = &plain;
+    }
+    int row = stagger_row(damage, hp_max);
+    int chance = a->chance == -1 ? t->stagger[row][0] : a->chance;
+    chance += a->chance_bonus + (opposing ? t->elem_stagger[5][0] : 0);
+    if (sf_rng_next(r) % 100 >= chance) return none;
+    int time = a->time == -1 ? t->stagger[row][1] : a->time;
+    time += a->time_bonus + (opposing ? t->elem_stagger[5][1] : 0);
+    return stagger_done(time, a, 0);
+}
+
 /* ---- life, death and rewards ------------------------------------------- */
 
 void sf_enemy_spawn(sf_enemy_state *s, const sf_enemy_stats *e) {

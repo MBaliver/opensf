@@ -1934,6 +1934,8 @@ static int enemy_step(sf_game *g, enemy_t *e, double tx, double ty, int speed) {
 /* One 33 ms engine tick of an enemy that follows a Control.aid list.
  * Returns the damage it deals to the player on this tick. */
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
+static int partner_targetable(const sf_game *g);
+static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
@@ -2537,9 +2539,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     g->hit_fx = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
     g->hit_fy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
     g->hit_magic = b->spell >= 0;
-    if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
+    if (b->trap) { /* physical defense; the engine's hit rate of 9999 is 98 % after the evasion */
         int32_t ps[4];
         game_player_stats(g, ps);
+        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) return 0;
         return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0),
                                   0, NULL, NULL, 0);
     }
@@ -2560,8 +2563,9 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
                                                                  g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
                                   0, NULL, &a, elv);
     }
-    /* Projectiles are dodged with the magical evasion. */
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
+    /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
+     * magic): it is dodged with the physical evasion. */
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) return 0;
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -2579,13 +2583,25 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
 static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py, int *kills,
                           sf_audio *au) {
     int64_t r2 = (int64_t)f->half * f->half;
-    if (!f->from_player && f->has_box)
-        return px + PLAYER_RECT[2] >= f->x + f->box[0] && px + PLAYER_RECT[0] <= f->x + f->box[2] &&
-               py + PLAYER_RECT[3] >= f->y + f->box[1] && py + PLAYER_RECT[1] <= f->y + f->box[3]
-                   ? game_shot_on_player(g, f) : 0;
     if (!f->from_player) {
-        int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
-        return dx * dx + dy * dy <= r2 ? game_shot_on_player(g, f) : 0;
+        /* An enemy's (or a trap's) effect strikes every body in reach: the
+         * player and the companion. */
+        const partner_t *pt = &g->partner;
+        int dmg = 0, pa = partner_targetable(g);
+        if (f->has_box) {
+            if (px + PLAYER_RECT[2] >= f->x + f->box[0] && px + PLAYER_RECT[0] <= f->x + f->box[2] &&
+                py + PLAYER_RECT[3] >= f->y + f->box[1] && py + PLAYER_RECT[1] <= f->y + f->box[3])
+                dmg = game_shot_on_player(g, f);
+            pa = pa && pt->x + SF_PT_RECT[2] >= f->x + f->box[0] && pt->x + SF_PT_RECT[0] <= f->x + f->box[2] &&
+                 pt->y + SF_PT_RECT[3] >= f->y + f->box[1] && pt->y + SF_PT_RECT[1] <= f->y + f->box[3];
+        } else {
+            int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
+            if (dx * dx + dy * dy <= r2) dmg = game_shot_on_player(g, f);
+            int64_t ax = (int64_t)pt->x - f->x, ay = (int64_t)pt->y - f->y;
+            pa = pa && ax * ax + ay * ay <= r2;
+        }
+        if (pa) game_shot_on_partner(g, f, au);
+        return dmg;
     }
     for (int k = 0; k < MAX_ENEMIES; k++) {
         enemy_t *e = &g->w->enemies[k];
@@ -2644,14 +2660,33 @@ static void game_shot_home(sf_game *g, missile_t *b) {
 static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, int32_t px, int32_t py,
                               int *kills, sf_audio *au, int *hurt) {
     if (!b->from_player) {
-        if (b->pierce && b->struck_player) return 0;
-        if (x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
-            y + b->half < py + PLAYER_RECT[1] || y - b->half > py + PLAYER_RECT[3])
-            return 0;
-        int dmg = game_shot_on_player(g, b);
-        *hurt += dmg;
-        if (dmg && au) audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, x, y, 0);
-        b->struck_player = 1;
+        /* The bodies the box overlaps: the player and the companion (the
+         * engine's mask 0x13 names both). Nearest only, or all if it strikes
+         * every body. */
+        int pl = !(b->pierce && b->struck_player) &&
+                 !(x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
+                   y + b->half < py + PLAYER_RECT[1] || y - b->half > py + PLAYER_RECT[3]);
+        const partner_t *pt = &g->partner;
+        int pa = partner_targetable(g) && !(b->pierce && b->struck_partner) &&
+                 !(x + b->half < pt->x + SF_PT_RECT[0] || x - b->half > pt->x + SF_PT_RECT[2] ||
+                   y + b->half < pt->y + SF_PT_RECT[1] || y - b->half > pt->y + SF_PT_RECT[3]);
+        if (pl && pa && !b->hit_all) {
+            int64_t dp = (int64_t)(px - x) * (px - x) + (int64_t)(py - y) * (py - y);
+            int64_t da = (int64_t)(pt->x - x) * (pt->x - x) + (int64_t)(pt->y - y) * (pt->y - y);
+            if (da < dp) pl = 0;
+            else pa = 0;
+        }
+        if (!pl && !pa) return 0;
+        if (pl) {
+            int dmg = game_shot_on_player(g, b);
+            *hurt += dmg;
+            if (dmg && au) audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, x, y, 0);
+            b->struck_player = 1;
+        }
+        if (pa) {
+            game_shot_on_partner(g, b, au);
+            b->struck_partner = 1;
+        }
         return !b->pierce;
     }
     int near = -1, any = 0;
@@ -2750,6 +2785,9 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             if (b->follow == 1) {
                 b->x = px;
                 b->y = py;
+            } else if (b->follow == FOLLOW_PARTNER) {
+                b->x = g->partner.x;
+                b->y = g->partner.y;
             } else if (b->follow >= 2 && b->follow - 2 < MAX_ENEMIES) {
                 const enemy_t *t = &g->w->enemies[b->follow - 2];
                 if (t->active && t->state != ST_DEAD) {
@@ -2760,9 +2798,10 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
             if (b->strike_in > 0) {
                 b->strike_in--;
             } else if (b->strike_in == 0) { /* once, or the first tick it touches */
+                g->partner_struck = 0;
                 int d = game_fx_strike(g, b, px, py, kills, au);
                 hurt += d;
-                if (d > 0 || b->strike_for-- <= 0) b->strike_in = -1;
+                if (d > 0 || g->partner_struck || b->strike_for-- <= 0) b->strike_in = -1;
                 if (d > 0 && au)
                     audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, b->x, b->y, 0);
             }
@@ -2813,12 +2852,30 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                                               g->px, g->py, e->x, e->y, 0);
                 }
             }
-        } else if (!landed && x + b->half >= px + PLAYER_RECT[0] && x - b->half <= px + PLAYER_RECT[2] &&
-                   y + b->half >= py + PLAYER_RECT[1] && y - b->half <= py + PLAYER_RECT[3]) {
-            landed = on_body = 1;
-            int dmg = game_shot_on_player(g, b);
-            hurt += dmg;
-            if (dmg && au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, x, y, 0);
+        } else if (!landed) {
+            /* The player or the companion, whichever the box overlaps and
+             * stands nearer (the engine lists both and takes the nearest). */
+            const partner_t *pt = &g->partner;
+            int pl = !(x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
+                       y + b->half < py + PLAYER_RECT[1] || y - b->half > py + PLAYER_RECT[3]);
+            int pa = partner_targetable(g) &&
+                     !(x + b->half < pt->x + SF_PT_RECT[0] || x - b->half > pt->x + SF_PT_RECT[2] ||
+                       y + b->half < pt->y + SF_PT_RECT[1] || y - b->half > pt->y + SF_PT_RECT[3]);
+            if (pl && pa) {
+                int64_t dp = (int64_t)(px - x) * (px - x) + (int64_t)(py - y) * (py - y);
+                int64_t da = (int64_t)(pt->x - x) * (pt->x - x) + (int64_t)(pt->y - y) * (pt->y - y);
+                if (da < dp) pl = 0;
+                else pa = 0;
+            }
+            if (pl) {
+                landed = on_body = 1;
+                int dmg = game_shot_on_player(g, b);
+                hurt += dmg;
+                if (dmg && au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, x, y, 0);
+            } else if (pa) {
+                landed = on_body = 1;
+                game_shot_on_partner(g, b, au);
+            }
         }
         if (landed) {
             b->m.active = 0;
@@ -3111,20 +3168,31 @@ static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int3
     return !(bx1 < ex0 || ex1 < bx0 || by1 < ey0 || ey1 < by0);
 }
 
-/* An enemy's blow on the companion: its hit against the companion's
- * evasion; (9..11) x attack / 10 - defense, the engine's formula for this
- * pair with neutral elements. Ignored while INACTIVE or respawning. At 0 HP
- * it is knocked out for 900 ticks (30 s), or 600 ticks (20 s) with special
- * item 98000002, before auto-reviving at the player's position. */
-static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
+/* What can still be hit: out, alive and not INACTIVE (the engine's mask
+ * test of 0x45e1e0, which also wants the owner's +0x15a0 == 0). */
+static int partner_targetable(const sf_game *g) {
+    const partner_t *pt = &g->partner;
+    return pt->active && pt->hp > 0 && !pt->passive;
+}
+
+/* The companion takes no hit while it leaps, lands or explodes (states 7, 8
+ * and 10 return at the top of 0x45f9f0); a shot still ends on it. */
+static int partner_untouchable(const sf_game *g) {
+    int st = g->partner.ai.state;
+    return st == SF_PT_ST_LEAP || st == SF_PT_ST_RESPAWN || st == SF_PT_ST_EXPLOSION;
+}
+
+/* A hit that landed on the companion (0x45f9f0, the vtable's +0x14 of its
+ * class): damage off its HP; at 0 it is knocked out for 900 ticks (30 s), or
+ * 600 (20 s) with special item 98000002, before it comes back at the
+ * player's side; else a stagger from table 25 (or the attack's own numbers),
+ * whose chance and time rise when the attack's element opposes its own, and
+ * which a chilling spell turns to ice. (ax, ay) is where the blow came from. */
+static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a, int opposing,
+                                int mark, int32_t ax, int32_t ay) {
     partner_t *pt = &g->partner;
-    if (!pt->active || pt->hp <= 0 || pt->passive || !e->has_es ||
-        pt->ai.state == SF_PT_ST_RESPAWN || pt->ai.state == SF_PT_ST_DIE)
-        return 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
-    int dmg = sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], pt->st.defense, 0);
     pt->hp -= dmg;
-    if (au) audio_play_sfx_at(au, 0x15, 0.5f, g->px, g->py, pt->x, pt->y, 0);
+    g->partner_struck = 1;
     if (pt->hp <= 0) {
         pt->hp = 0;
         pt->hp_rem = 0;
@@ -3135,19 +3203,92 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
         if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0)
             g->ps.stats[SF_PS_COMPANION_DOWN] =
                 game_has_item(g, SF_ITEM_MISC, 98000002) ? SF_PT_DOWN_FAST_TICKS : SF_PT_DOWN_TICKS;
-    } else {
-        sf_stagger_attack a;
-        sf_stagger_attack_plain(&a);
-        if (slot >= 0 && slot < SF_ENEMY_NATTACKS) {
-            a.chance = e->es.stagger_chance[slot];
-            a.time = e->es.stagger_time[slot];
-            a.hold = e->es.hold[slot] != 0;
-        }
-        sf_stagger stun = sf_combat_stagger_player(&g->ct, &g->crng, pt->st.hp_max, dmg,
-                                                   &a, 0, NULL, SF_FLINCH_NORMAL, 0);
-        if (stun.staggered && stun.time > 0) sf_partner_ai_hurt(&pt->ai, stun.time, stun.push, e->x, e->y);
-        partner_sync_fields(pt);
+        return;
     }
+    sf_stagger st = sf_combat_stagger_partner(&g->ct, &g->crng, pt->st.hp_max, dmg, a, opposing);
+    if (st.staggered && st.time > 0) {
+        sf_partner_ai_hurt(&pt->ai, st.time, st.push, ax, ay);
+        if (mark == SF_MARK_CHILL) game_chill(g, FOLLOW_PARTNER, pt->x, pt->y, st.time);
+    }
+    partner_sync_fields(pt);
+}
+
+static int partner_opposed(const sf_game *g, int attack_elem) {
+    return attack_elem == (g->partner.st.element ^ 1);
+}
+
+/* An enemy's blow on the companion: sparks (21000..21003, rolled before the
+ * hit as the blow object is made), its hit against the companion's evasion,
+ * then (rand % 3 + 9) x attack x mult / 100 - defense with the element mult
+ * of the pair (0x10002, see sf_partner_calc_damage). Returns the damage. */
+static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
+    int spark = 21000 + (int)(sf_rng_next(&g->crng) % 4);
+    if (partner_untouchable(g)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
+    int dmg = sf_partner_calc_damage(&g->crng, e->es.attack[slot], e->es.element, pt->st.defense,
+                                     pt->st.element);
+    game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
+    if (au) audio_play_sfx_at(au, 0x15, 0.5f, g->px, g->py, pt->x, pt->y, 0);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    a.chance = e->es.stagger_chance[slot];
+    a.time = e->es.stagger_time[slot];
+    a.hold = e->es.hold[slot] != 0;
+    game_partner_struck(g, dmg, &a, partner_opposed(g, e->es.element), SF_MARK_NONE, e->x, e->y);
+    return dmg;
+}
+
+/* An enemy's missile, spell effect or a trap's strike reaches the companion
+ * (the same object tick as for the player, 0x45e1e0, case 5):
+ *   - a missile hits with its slot's hit rate against the companion's
+ *     physical evasion (the blow's kind is 0, not magic), for the slot's
+ *     attack in the enemy's element, against the defense;
+ *   - a spell hits with its magic hit against the magic evasion, for its
+ *     power in the spell's own element (table 19), against the magic
+ *     defense; its stagger numbers are table 70 + the companion's element;
+ *   - a trap's hit rate is 9999 (98 %), its element -1, against the defense.
+ * Returns the damage, 0 on a miss or when it cannot be hurt now. */
+static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!partner_targetable(g) || partner_untouchable(g)) return 0;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    const enemy_t *e = b->shooter >= 0 && b->shooter < MAX_ENEMIES ? &g->w->enemies[b->shooter] : NULL;
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    int attack, hit, elem = -1, magic = 0, mark = SF_MARK_NONE;
+    int32_t ox = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
+    int32_t oy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
+    if (b->trap) {
+        attack = b->attack;
+        hit = 9999;
+    } else if (b->spell >= 0) {
+        magic = 1;
+        attack = b->attack;
+        hit = b->hit;
+        elem = sf_combat_spell_stagger(tbd, b->spell, b->level, pt->st.element, &a);
+        mark = sf_spell_mark(b->spell);
+    } else {
+        if (!e || !e->has_es || b->slot < 0 || b->slot >= SF_ENEMY_NATTACKS) return 0;
+        attack = e->es.attack[b->slot];
+        hit = e->es.hit[b->slot];
+        elem = e->es.element;
+        a.chance = e->es.stagger_chance[b->slot];
+        a.time = e->es.stagger_time[b->slot];
+        a.hold = e->es.hold[b->slot] != 0;
+    }
+    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) return 0;
+    int dmg = sf_partner_calc_damage(&g->crng, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
+                                     pt->st.element);
+    if (b->spell >= 0 && !b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y);
+    else if (!b->trap) {
+        int r = (int)(sf_rng_next(&g->crng) % 4);
+        game_body_fx(g, e && e->es.missile_id == 0 ? 21007 + r % 3 : 21000 + r, -1, FOLLOW_PARTNER, pt->x, pt->y);
+    }
+    if (au)
+        audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, pt->x, pt->y, 0);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
     return dmg;
 }
 
@@ -4159,6 +4300,101 @@ void game_enemy_cast_test(sf_game *g, int k, int spell, int level) {
     e->es.spell_id[0] = spell;
     e->es.spell_level[0] = level;
     game_enemy_cast(g, e, g->px, g->py);
+}
+
+/* Test hook (--test-partner-hit): what an enemy's blow, missile, spell or a
+ * trap's jet does to the companion, `trials` times. The companion stands
+ * where it is, the player far away; the last trial starts at 1 HP to show the
+ * knock-out. Prints one line a trial. */
+void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!pt->present) return;
+    if (trials < 1) trials = 6;
+    int k = -1;
+    for (int i = 0; i < MAX_ENEMIES && k < 0; i++)
+        if (g->w->enemies[i].active && g->w->enemies[i].has_es && g->w->enemies[i].es.attack[0] > 0) k = i;
+    if (k < 0) {
+        fprintf(stderr, "partner-hit: no enemy with stats\n");
+        return;
+    }
+    enemy_t *e = &g->w->enemies[k];
+    int32_t fx = pt->x, fy = pt->y;
+    int spell = -1;
+    if (!strncmp(what, "spell:", 6)) spell = atoi(what + 6);
+    int mode = !strcmp(what, "melee") ? 0 : !strcmp(what, "bolt") ? 1 : spell >= 0 ? 2 : !strcmp(what, "trap") ? 3 : -1;
+    if (mode < 0) {
+        fprintf(stderr, "--test-partner-hit: melee, bolt, spell:N or trap\n");
+        return;
+    }
+    int32_t far_x = fx - 6000, far_y = fy;
+    g->px = far_x;
+    g->py = far_y;
+    e->es.attack[0] = 400; /* strong enough to get through its defense and stagger it */
+    e->es.m_attack[0] = 400;
+    e->es.range[0] = 1800;
+    if (getenv("PTPLAIN")) e->es.stagger_chance[0] = e->es.stagger_time[0] = -1; /* the table-25 blow */
+    for (int t = 0; t < trials; t++) {
+        if (!pt->active) { /* back from a knock-out */
+            g->ps.stats[SF_PS_COMPANION_DOWN] = 0;
+            pt->ai.x = fx;
+            pt->ai.y = fy;
+            partner_setup(g);
+        }
+        pt->x = pt->ai.x = fx;
+        pt->y = pt->ai.y = fy;
+        sf_partner_ai_reset(&pt->ai, fx, fy);
+        pt->hp = t == trials - 1 && !getenv("PTSHOT") ? 1 : pt->st.hp_max;
+        partner_sync_fields(pt);
+        int hp0 = pt->hp;
+        int kills = 0, hit_at = -1, live = 0, st_hit = pt->ai.state, hurt = 0;
+        e->x = fx + (getenv("PTNEAR") ? 100 : 500);
+        e->y = fy;
+        e->slot = 0;
+        e->dir = 5;
+        if (mode == 0) {
+            e->x = fx + 100;
+            game_enemy_hits_partner(g, e, 0, au);
+            if (pt->hp != hp0 || !pt->active) {
+                hit_at = 0;
+                st_hit = pt->ai.state;
+                hurt = pt->ai.hurt_ticks;
+            }
+        } else if (mode == 1) {
+            e->missile_asset = get_opt_asset(g->w, g->gamedir, 1);
+            e->es.missile_arg[0] = 250;
+            e->es.hit[0] = e->es.hit[0] > 0 ? e->es.hit[0] : 100;
+            game_enemy_throw(g, e, fx, fy);
+        } else if (mode == 2) {
+            sf_spell_params sp;
+            sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, 5, &sp);
+            if (e->es.m_attack[0] <= 0) e->es.m_attack[0] = 60;
+            game_cast(g, 0, k, 0, spell, 5, 0, e->es.m_attack[0], sp.hit + 100, e->x, e->y, fx, fy, e->dir);
+        } else {
+            int32_t a[14] = { fx - 100, fy, 2, 0, 0, 400, 0, 0, 1, 0, 0, 0, 0, 0 };
+            game_trap(g, a, 14);
+        }
+        for (int i = 0; i < MAX_MISSILES; i++) live += missile_live(&g->w->missiles[i]);
+        if (live == 0 && mode != 0) fprintf(stderr, "partner-hit: nothing was made (asset %d)\n", e->missile_asset);
+        for (int tick = 0; tick < 80; tick++) {
+            game_missiles_tick(g, far_x, far_y, &kills, au);
+            if (hit_at < 0 && (pt->hp != hp0 || !pt->active)) {
+                hit_at = tick;
+                st_hit = pt->ai.state;
+                hurt = pt->ai.hurt_ticks;
+            }
+            if (getenv("PTSHOT") && hit_at >= 0 && tick >= hit_at + 3) break; /* a picture of the hit */
+        }
+        fprintf(stderr,
+                "partner-hit %s #%d: hp %d -> %d/%d%s, damage %d, tick %d, state %d (stagger %d ticks), down %d\n",
+                what, t + 1, hp0, (int)pt->hp, (int)pt->st.hp_max, pt->active ? "" : " KNOCKED OUT",
+                hp0 - (int)pt->hp, hit_at, st_hit, hurt,
+                (int)g->ps.stats[SF_PS_COMPANION_DOWN]);
+        if (getenv("PTSHOT") && t == trials - 1) break;
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            g->w->missiles[i].life = 0;
+            g->w->missiles[i].m.active = 0;
+        }
+    }
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]

@@ -209,7 +209,9 @@ void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk
     ai->hurt_ticks = ticks > 0 ? ticks : 1;
     ai->no_knockback = !knockback;
     unit_vec_1000(ai->x - atk_x, ai->y - atk_y, &ai->knock_dx, &ai->knock_dy);
-    if (!knockback) ai->facing = sf_world_dir8(atk_x - ai->x, atk_y - ai->y);
+    /* 0x45f9f0: a pushing stagger (no hold) turns it to face the attacker, so it
+     * is pushed away backwards; a held one keeps its facing. */
+    if (knockback) ai->facing = sf_world_dir8(atk_x - ai->x, atk_y - ai->y);
     ai->anim = SF_PT_ANIM_HURT;
     ai->draw_dir = ai->facing;
     ai->anim_t = 0.0f;

@@ -222,7 +222,8 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int test_flow = 0, test_slot = -1;
+    int test_flow = 0, test_slot = -1, test_pt_trials = 0;
+    const char *test_pt_hit = NULL;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -375,6 +376,10 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
+        } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
+            /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
+            test_pt_hit = argv[++i];
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
@@ -1155,6 +1160,10 @@ title_session:
                 fprintf(stderr, "  shot at %+d,%+d facing %d\n", (int)(sf_missile_x(&b->m) - px),
                         (int)(sf_missile_y(&b->m) - py), b->m.dir);
         }
+    }
+    if (crop_mode && test_pt_hit) {
+        game_player_stats(&game, NULL);
+        game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
     }
     if (crop_mode && crop_cast >= -1) {
         game_player_stats(&game, NULL);

@@ -146,6 +146,7 @@ typedef struct {
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
+enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
  * (MS_FX), which may hurt what stands within `half` of it once. */
@@ -169,7 +170,8 @@ typedef struct {
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */
     int mine;            /* 1: a mine lying armed, 2: its blast (never misses) */
     int32_t box[4];
-    int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k] */
+    int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k],
+                          * FOLLOW_PARTNER = on the companion */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
     int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
     int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
@@ -182,6 +184,7 @@ typedef struct {
     int pierce;          /* each body once and fly on (table 21), else end on the first touch */
     uint32_t struck;     /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
+    int struck_partner;  /* pierce: the companion already hit */
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
     int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
@@ -559,6 +562,7 @@ typedef struct {
     int32_t mp_drain_acc; /* fractional MP regen/drain accumulator (-99..99 hundredths) */
     int drain_tick;
     int kill_by_partner;   /* the blow being settled is the companion's */
+    int partner_struck;    /* an enemy's shot or spell hurt the companion since this was last cleared */
     partner_t partner;
     /* SETTINGRAIN: a batch starts on the next tick, then falls off screen. */
     int rain_batch;
@@ -840,6 +844,8 @@ int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
+/* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */
+void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *au);
 /* Cast preconditions, click-time MP deduction, blow-frame execution, and combined helper. */
 int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
 int game_cast_spend_mp(sf_game *g, int spell);

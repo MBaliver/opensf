@@ -943,7 +943,7 @@ stats. The six elements are the first six poles; opposite poles are the
 opposed pairs `e`/`e ^ 1`. The player's blows (and spells) use
 `T7[aff[enemy.element ^ 1] + 10]`; enemy blows, missiles and spells use
 `T11[aff[enemy.element] + 10]`; the stagger roll gets the attacking level.
-Traps carry element -1 and the companion has none of its own in OpenSF.
+Traps carry element -1; the companion's own element (table `800 + k` row 13) is used against it, see "The companion" below.
 
 OpenSF applies the hit, damage, experience, gold and drop rules (with the
 elemental levels above), follows `Control.aid` (below) with spells, and
@@ -1033,8 +1033,12 @@ The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
 act in units per 33 ms tick. Enemy thrown missiles still use `SF_MISSILE_RANGE`
 = 1800 units (slot range + 200) and stop on the projectile wall grid (`judge & 1`
 excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
-missile is dodged with the player's **magical** evasion and hurts like that
-slot's melee blow. `missile_arg[1]` and `[2]` (50 / 60, 200) are not used.
+missile is a blow of kind 0 like a melee one (only a spell's kind is 3), so the
+object tick (0x45e1e0) rolls its hit rate against the **physical** evasion
+(the engine's `+0x1c0` on the player, `+0x10c` on the companion; the magic
+one, `+0x1d0` / `+0x11c`, is only for kind 3) and it hurts like that slot's
+melee blow (corrected 2026-12-10; earlier versions used the magical evasion).
+`missile_arg[1]` and `[2]` (50 / 60, 200) are not used.
 
 ## The character sheet (confirmed against the engine and one save)
 
@@ -1303,11 +1307,21 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
   - Auto-engage (`!passive`): if player-to-partner gap `< 1200` and nearest live enemy within gap `1200` exists, enters combat order (`2`), chases (`gap ≤ 150`), and attacks (`159` hit scan); breaks off if passive or player-to-partner gap ≥ `1500`.
   - Passive mode (`SPACE` or HUD click): clears active order, disables auto-aggro, makes companion untargetable, and regenerates `hp_max / 1000` HP per 33 ms tick (with remainder).
   - **Damage & stun (confirmed formulas)**: enemy → companion and companion → enemy use `(rand() % 3 + 9) × attack × elem_mult / 100 − defense`, where `elem_mult` is `10–13` if opposing, `7–10` if equal, else `10`. Non-lethal blows stagger (`state 5`, anim `3`) with knockback; at `0` HP (`state 6`), `SF_PS_COMPANION_DOWN` counts down `900` ticks (or `600` with misc item `98000002`) before respawning at the player in `state 8` (anim `7` chart `8`) at full HP.
+  - **What hits it (2026-12-10, from `0x45e1e0`, `0x45f9f0`, `0x412a40`, `0x413e00`; confirmed)**:
+    - *Who can be hit.* Every option object (missile, spell effect, trap jet) carries target flags (creation struct `+0x10`): bit 1 players, bit 2 kind 5 = the companion, 4 enemies, `0x10` breakable objects. An enemy's blow, missile and spell (`0x45a2f0` for a blow and a missile, `0x45ac90` for a spell) and a script trap (`CREATEOPTIONANGLE`) all pass `0x13` (players, the companion, breakables), so the companion is a target of everything enemies throw, not only of what is aimed at it. A body counts when its HP (`+0xfc`) is above 0 and its owner's INACTIVE flag (`+0x15a0`) is 0; an INACTIVE companion is invisible to shots as well as to enemy AI. When a shot's box touches several bodies, a strike-all object (`+0x98 = 1`) hits each and the others hit only the **nearest** to the shot's own position (player or companion); a piercing one notes each body once.
+    - *Hit roll.* `0x413e00(hit, evasion)`: `rand() % 100 < clamp(hit − evasion, 20, 98)`. Against the companion the evasion is `+0x10c` (table row 8) for blows of kind 0 (melee, enemy missiles, traps) and `+0x11c` (row 12, magic evasion) for kind 3 (spells). A trap's hit rate is 9999 (so 98 %); a spell's is table 18 + the slot's `m_hit`; a melee blow's or a missile's is the slot's `hit`.
+    - *Damage* (`0x412a40`, attacker kind 2 on target kind 1): `(rand() % 3 + 9) × attack × mult / 100 − defense`, at least 1, where `mult` is rolled first: `10 + rand() % 4` if the attack's element is the opposite (`^ 1`) of the companion's (table `800+k` row 13), `7 + rand() % 4` if it is the same, else 10. The defense is row 7 (`+0x108`) for kind 0 and row 10 (`+0x118`, magic defense) for a spell. The attack's element (`+0x80`) is the enemy's own for a melee blow or missile, the spell's table-19 element for a spell, and −1 for a trap. An attack of 0 or less deals nothing. No shield, armour or reflect applies to the companion.
+    - *Ignored states.* In states 7 (leap), 8 (respawn) and 10 (explosion), or at 0 HP, `0x45f9f0` returns at once: a missile still ends on it (the touch is counted before) but nothing is dealt. During the dash (state 9) it does hurt it.
+    - *Result.* The HP lowers (only on the machine that owns it); at 0 it becomes state 6 (knocked out, see above). Else the stagger (table 25 at `damage × 50 / hp_max`, row cap 49, or the attack's own chance/time words `+0xa4`/`+0xac`; `+0xa8`/`+0xb0` bonuses): `rand() % 100 < chance`, time at least 1, cut to 15 unless the attack holds (`+0xa0`). A spell reads chance, time and hold from its tables 70..78 **at the companion's element** (`+0x...` arrays indexed by it), where the player's slot depends on its affinity. When the attack's element is the opposite of the companion's, table 24 row 5 (a fixed level 6) adds to chance and time. The push starts after the attack's delay (word `0x4c`) and runs `(time − t) × 120 / time` a tick unless the attack holds. A pushing stagger (no hold) turns the companion to face the attacker (so it is pushed away backwards); a held one keeps its facing (OpenSF had it the other way round until 2026-12-10). It has no worn-item resistances (`0x450d90` does not apply). Ice spells (attack word 3 = 1) put the ice effects 21015..21018 on it and play sound `0x77`; Medusa's stone (word 3 = 2) freezes the stagger on frame 0 and blocks a second stagger.
+    - *Effects and sounds.* After a landed hit the attack's body effects play on the companion: word `0x22` (a melee blow's sparks `21000 + rand() % 4`, rolled when the blow object is made; a missile's by its kind, `21007 + rand() % 3` for the arrow `OPTION 0`; a spell's hit effect) and word `0x4a`; with word `0x48` set, a 20 % extra spark. A miss spawns effect `0x4e2c` (20012) on it.
+    - *Enemy blows on it (the melee state, 0x45a2f0).* The enemy picks player or companion as its target; a blow that reaches the companion rolls `0x413e00(hit[slot], +0x10c)` and then calls the same hit function, then plays sound 6 of its own bank.
+  - **OpenSF** (`game_partner_struck`, `game_shot_on_partner`, `game_enemy_hits_partner`, core `sf_combat_stagger_partner`): all of the above except what is listed under "Remaining guesses". `sfplay --test-partner-hit melee|bolt|spell:N|trap [TRIALS]` (with `--crop OUT`, offscreen) lets an enemy hit the companion TRIALS times and prints HP, stagger and knock-out; the last trial starts at 1 HP.
 - Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
 
 **Remaining guesses / differences in OpenSF:**
 - `HEALLIFE` (healers) restores the companion to full HP when knocked out or damaged; Moon also refills its HP (`game_explosion` remains in `play_game.c` using the legacy spell helper).
-- Shots and spells aimed specifically at the companion do not damage it (only melee enemy blows and passive regen alter companion HP).
+- Not done for the companion: the miss effect `20012`, the 20 % extra spark of word `0x48`, the second body effect (word `0x4a`) of enemy missiles, the stone mark's frozen frame and grey draw (a Medusa hit staggers and pushes it like any other), a stagger that interrupts the dash (OpenSF ignores it in state 9; the engine lets it through), the push delay of word `0x4c` (always 0 in the data), and the engine's `+0x228` flag set after a hit (unknown use). The partner's 'hit' sound is OpenSF's usual `0x15` (melee), or the object's own (`+0x1dc`).
+- Found while reading and fixed for the player too: enemy missiles use the physical evasion (not the magic one), and a trap's 9999 hit rate rolls (98 %) instead of never missing. Not touched: for a trap or any attack of element −1, the original's player formula (`0x412a40`, attacker 2 on target 0) indexes the elemental-resistance table with the player's magic defense (`param_2[element + 5]` with element −1); OpenSF keeps the plain defense (guess).
 - Breakable scenario objects (`+0xe8 = 1`) are not modelled, so TAB + L-click targets enemies, items, ground, or companion status.
 
 ### Orders (TAB + click; confirmed unless noted)
