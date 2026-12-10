@@ -2,10 +2,10 @@
  *
  * Table 60, one row per companion: name, Character/PARTNER folder, an RGB
  * tint in thousandths (the four dogs share folder 0 in different colours),
- * two flags. Table 800 + companion holds its growth: rows 0..12 are summed
- * over columns 0 .. level-1, rows 13..17 are read at column level-1 (the
- * engine's own loop). Which row is which value is a guess, see
- * docs/formats.md. */
+ * two flags (flags[1] enables idle bark/voice SFX). Table 800 + companion
+ * holds its growth: rows 0..12 are summed over columns 0 .. level-1,
+ * rows 13..17 are read at column level-1, and row 18 is the kill/EXP
+ * threshold per level. */
 #ifndef SF_PARTNER_H
 #define SF_PARTNER_H
 
@@ -18,15 +18,18 @@ enum { SF_PARTNER_COUNT = 6 };
 typedef struct {
     int32_t folder;     /* Character/PARTNER/<folder> */
     int16_t tint[3];    /* per mille */
-    int32_t flags[2];
+    int32_t flags[2];   /* flags[1]: 1 = has voice/bark SFX, 0 = silent (Hawk) */
     const char *name;
 } sf_partner_look;
 
 typedef struct {
-    int32_t attack_speed, walk_speed;  /* rows 0, 1 */
-    int32_t hp_max;                    /* row 3 */
-    int32_t attack, defense, hit, evasion;              /* rows 5, 6, 7, 8 */
-    int32_t m_attack, m_defense, m_hit, m_evasion;      /* rows 9, 11, 10, 12 */
+    int32_t attack_speed, walk_speed, run_speed;           /* rows 0, 1, 2 */
+    int32_t hp_max;                                        /* row 3 */
+    int32_t attack, hit, defense, evasion;                 /* rows 5, 6, 7, 8 */
+    int32_t m_attack, m_defense, m_hit, m_evasion;         /* rows 9, 10, 11, 12 */
+    int32_t element;                                       /* row 13 */
+    int32_t leap_stagger_chance, leap_stagger_time;        /* rows 14, 15 */
+    int32_t leap_knockback, leap_aoe;                      /* rows 16, 17 */
     int32_t raw[19];                   /* every row as the engine adds them up */
 } sf_partner_stats;
 
