@@ -1639,6 +1639,7 @@ void game_player_stats(sf_game *g, int32_t out[4]) {
     sf_pstat_affinity(g->aff, g->ps.stats, g->eq, &mods);
     g->walk_step = sf_pstat_walk_step(g->eff, g->eq);
     g->atk_step = sf_pstat_attack_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
+    g->cast_step = sf_pstat_cast_step(g->eff, g->eq, g->items->has_tbd ? &g->items->tbd : NULL);
     { /* the engine hands the companion the bonuses of the player's worn gear */
         static int32_t bare[SF_PSTAT_NSTATS];
         static const sf_pstat_item none[SF_PSTAT_NEQUIP];
@@ -1686,6 +1687,18 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, table) : NULL;
     return t && lv >= 1 ? sf_tbd_get_int(t, spell, lv - 1, 0) : 0;
+}
+
+float game_swing_rate(const sf_game *g) {
+    return (float)sf_pstat_step_permille(1, g->power_ticks ? SF_POWER_STEP : g->atk_step) / 1000.0f;
+}
+
+float game_cast_rate(const sf_game *g, int spell) {
+    /* table 20: the spell's own pace in thousandths (state 0x16 + spell) */
+    const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 20) : NULL;
+    int32_t base = t && spell >= 0 ? sf_tbd_get_int(t, spell, 0, 1000) : 1000;
+    if (base <= 0) base = 1000;
+    return (float)base / 1000.0f * (float)sf_pstat_step_permille(1, g->cast_step) / 1000.0f;
 }
 
 /* MP spent by a shield at work; everything kept on drops at 0. */

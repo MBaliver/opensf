@@ -1696,16 +1696,14 @@ int main(int argc, char **argv) {
             sy_in = ks[SDL_SCANCODE_DOWN] - ks[SDL_SCANCODE_UP];
         }
 
-        /* Increased-Power Mode puts walking and swinging on their top speed
-         * step. OpenSF moves at one pace whatever the character's own steps
-         * are, so the mode counts as the ratio between the two. */
-        float pw_walk = 1.0f, pw_atk = 1.0f;
-        if (game.power_ticks) {
+        /* Increased-Power Mode puts walking on its top speed step. OpenSF
+         * walks at one pace whatever the character's own step is, so the mode
+         * counts as the ratio between the two. Swings and casts follow the
+         * engine: frames per tick from the steps (game_swing_rate/cast_rate). */
+        float pw_walk = 1.0f;
+        if (game.power_ticks)
             pw_walk = (float)sf_pstat_step_permille(0, SF_POWER_STEP) /
                       (float)sf_pstat_step_permille(0, game.walk_step);
-            pw_atk = (float)sf_pstat_step_permille(1, SF_POWER_STEP) /
-                     (float)sf_pstat_step_permille(1, game.atk_step);
-        }
         if (game.hurt_new) { /* a blow staggered the player (engine state 4) */
             game.hurt_new = 0;
             if (!dead) {
@@ -1749,7 +1747,7 @@ int main(int argc, char **argv) {
         } else if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, P_ANIM_CAST, pdir);
             float t0 = panim_t;
-            panim_t += 24.0f * dt;
+            panim_t += 30.0f * dt * game_cast_rate(&game, sel_spell);
             if (!patk_hit && caf_blow(&pl.caf, P_ANIM_CAST, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
                 if (game_player_cast(&game, sel_spell, cast_tx, cast_ty, pdir, &php, pmax_hp))
@@ -1773,14 +1771,14 @@ int main(int argc, char **argv) {
             }
             int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
             if (patk_volley) { /* the special shot shakes too, without stepping */
-                patk_tick += dt * pw_atk;
+                patk_tick += dt;
                 while (patk_tick >= 1.0f / 30.0f) { patk_tick -= 1.0f / 30.0f; patk_shake ^= 1; }
             }
             int atk_len = caf_len(&pl.caf, patk_chart, pdir);
             float t0 = panim_t;
-            panim_t += 24.0f * dt * pw_atk;
+            panim_t += 30.0f * dt * game_swing_rate(&game);
             if (lunges) { /* the engine's ticks: 30 a second */
-                patk_tick += dt * pw_atk;
+                patk_tick += dt;
                 while (patk_tick >= 1.0f / 30.0f) {
                     patk_tick -= 1.0f / 30.0f;
                     patk_shake ^= 1;

@@ -465,7 +465,7 @@ typedef struct {
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int power_charge, power_ticks, power_flash;
-    int walk_step, atk_step;  /* the character's speed steps (0..9) */
+    int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
     /* Spells that stay on (their cast level; 0 = off), all paid for with MP
      * and all dropped when MP reaches 0. */
@@ -605,6 +605,10 @@ int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 /* Plays effect id (20000+, the engine's numbering) once at (x, y). */
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
+/* Animation frames per 30 Hz tick: a swing at the attack speed step (the top
+ * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
+float game_swing_rate(const sf_game *g);
+float game_cast_rate(const sf_game *g, int spell);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
 const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);

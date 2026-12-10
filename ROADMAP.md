@@ -89,9 +89,9 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)
-- ☐ Magias: ativar `Transport` (portal, `0x0043a260`), multi-acerto de `Dread Deathscythe`/
-  `Sonic Blade`/`Elemental Strike`, freeze/stun em projéteis, velocidade de
-  animação de conjuração (`Table 4`)
+- ◐ Magias: ativar `Transport` (portal, `0x0043a260`), multi-acerto de `Dread Deathscythe`/
+  `Sonic Blade`/`Elemental Strike`, freeze/stun em projéteis; velocidade de
+  conjuração e de golpe feitas (tabela 4 → passo, tabela 20 por magia)
 - ◐ Companheiro: modo INACTIVE (ignorado pelos inimigos, regen `hp_max/1000`)
   e KO temporizado (`900`/`600` ticks) feitos; falta a IA fiel ao
   `RKC_RPG_AICONTROL` / `0x0045f670`

@@ -1065,6 +1065,19 @@ their animation, everything within 150–400 units (per spell); missiles fly
 Transport (passive per its help text: it lets warp gates carry the player to nearby towns; OpenSF's gates work without it); Dread Deathscythe's sweep, Sonic Blade's 7-tick reach and Elemental Strike's mix are simplified to the shapes above; the elemental levels and
 the special effects (freezing, stun) are not applied.
 
+### Cast and swing pace (confirmed)
+
+- The player casts spell n in state 0x16 + n (n = the quick slot's spell
+  index, 0 = Transport); the state plays anim 13 and moves a frame counter
+  each 30 Hz tick: frame = tick × T20[n][0] / 1000 × (0.6 + 0.1 × step),
+  where step = table 4 [cast speed / 32] + 1, clamped 0..9, and 0 when
+  overweight (0x450cd0, stat +0x2cc). Table 20 holds 1000 for most spells,
+  700 or 800 for a few (rows 3..6).
+- A swing does the same without table 20: frame = tick × (0.6 + 0.1 ×
+  step) with the attack speed step (0x450c60, stat +0x198); Increased-Power
+  Mode forces step 9 for swings, not casts.
+- OpenSF: both, from these steps (it used a fixed 24 frames a second).
+
 ### Spells that stay on (confirmed unless noted)
 
 Each one is switched on by a cast and off by casting it again. Moon, Berserker, the two shields and Counter Burst all drop when MP reaches 0. The help texts (tables 607–620) agree with what the code does:
