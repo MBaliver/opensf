@@ -466,7 +466,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                         int ol = px + pt->rect[0], orr = ol + pt->rect[2] - 1;
                         int ot = py - dy_h + pt->rect[1], ob = ot + pt->rect[3] - 1;
                         if (ol <= ppx + 25 && orr >= ppx - 25 && ot <= ppy && ob >= ppy - 60)
-                            alpha /= 2;
+                            alpha = 500; /* 0x4032c0 sets the translucency to 500, it does not halve it */
                     }
                 }
                 sf_draw_pattern_tinted(dst, sf_map_slot(map, o->slot), o->pattern,

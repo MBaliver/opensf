@@ -135,7 +135,7 @@ Index = word number. Used by `0x412a40`, `0x459690`, `0x45e1e0`, `0x45a2f0`.
 | 3 | effect flag: 1 ice, 2 stone |
 | 4 | attack power (fixed damage when word `0x25` = 1) |
 | 7, 8 | per-element levels (attacker) used with table 24 |
-| 0x20 | "element + 1" tag for non-players |
+| 0x20 | the attack's plain element for non-players (settled in r3a: `0x459690` compares it with `target_element ^ 1`; the `+ 1` of the older note was the `- 1` of a table row index) |
 | 0x22, 0x23 | body effect id, parameter |
 | 0x24 | hit rate |
 | 0x25 | 1 = fixed damage |

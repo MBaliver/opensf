@@ -139,6 +139,18 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * `0x4022e0`: the original refuses to start a second copy (named mutex); OpenSF has no such check. Intended (the original's rule is a Windows convenience).
 * `0x4014a0`: `/w` and `/f` command-line switches are not read (OpenSF has its own video options).
 * `0x4016b0`: the original **detaches the IME** and creates `Font00/Font01.njp` at first run; OpenSF reads the files when present (formats.md "Font01.njp").
-* **Open question (not a divergence yet): word `0x20` of an attack record.** `r2-structs.md` says "`element + 1` tag for non-players"; the enemy blow creator
+* **Settled 2026-12-10 (word `0x20` of an attack record): plain element.** `r2-structs.md` says "`element + 1` tag for non-players"; the enemy blow creator
   `0x45a2f0` stores `this+0xd8` (the plain element) and `0x412a40` compares it with `target_element ^ 1` and `target_element` directly. The `+ 1` in the
   r2 stagger note (`0x459690`: "equals `(element ^ 1) + 1`") should be re-read against 0x459690 (not in this range).
+
+Answer to the open question above, read again in `0x459690` (disassembly at `0x4597e0`): with `e` the target's element the code computes
+`k = (e / 2) * 2 - (e % 2)` and then tests `attack[0x20] == k + 1`; `k + 1` is `e ^ 1` for every `e` (0 -> 1, 1 -> 0, 2 -> 3 ...), and for a player attacker the
+same `k` indexes the attacker's level word `7 + k` (= `6 + (e ^ 1)`, as in `0x412a40`). So word `0x20` is the attack's **plain element**, compared with the opposite
+of the target's: the `+ 1` in the r2 note was the `- 1` of the table row index. OpenSF already uses the plain element (`partner_opposed`, `sf_combat_spell_stagger`'s element).
+
+## Status of the rest of the list (2026-12-10, the parity branch)
+
+* **0x4032c0 occluder fade:** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
+  the translucency is **set to 500**, OpenSF halved the object's own. **Not done:** class 0 scenario objects (`+0xe0 != 1`) in front of the player are not faded (OpenSF only
+  fades the map's own objects; the actors list would need the drawn rectangle of each frame).
+* **0x4145b0 / 0x414990 (free area, swept move):** not compared with `nav.c` in this round (no time); the entry stays "unknown".
