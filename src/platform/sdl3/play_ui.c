@@ -3046,11 +3046,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const char *prefix = "obj";
         char gold_buf[48] = "";
         uint32_t fg = 0xFFE0E0E0u;
-        int ehp = 0, emax = 0, y_lift = 40;
+        int ehp = 0, emax = 0, y_lift = 40, elem = -1;
         if (hover_kind == 1 && hover_idx >= 0 && hover_idx < MAX_ENEMIES) {
             const enemy_t *e = &w->enemies[hover_idx];
             hx = e->x; hy = e->y; raw_name = e->name; prefix = "enemy";
             ehp = e->hp; emax = e->max_hp;
+            if (e->has_es && e->es.element >= 0 && e->es.element < 8) elem = e->es.element;
         } else if (hover_kind == 2 && hover_idx >= 0 && hover_idx < MAX_NPCS) {
             const npc_t *n = &w->npcs[hover_idx];
             hx = n->x; hy = n->y; raw_name = n->name; prefix = "npc";
@@ -3079,7 +3080,13 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         if (disp[0]) {
             int sx, sy;
             sf_obl_world_to_pixel(hx, hy, &sx, &sy);
-            int tw = text_px_width(disp) + 8;
+            /* An enemy's name follows a full-width space (12 px) that its
+             * element's StatusIcon.njp pattern (3 + element: Fire .. Metal)
+             * fills, 2 px left of the text. The engine puts it 1 px under the
+             * text's top in its 16 px bar; ours is 14 px, so it is centred:
+             * the 11 px orb 1–2 px from the top and bottom borders. */
+            int lead = hover_kind == 1 ? 12 : 0;
+            int tw = text_px_width(disp) + 8 + lead;
             int th = 14;
             int bx = sx - cam_x - tw / 2;
             int by = sy - cam_y - y_lift - th;
@@ -3098,7 +3105,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             blend_rect_alpha(s, bx - 1, by + th, tw + 2, 1, 0xFF000000u, 800);
             blend_rect_alpha(s, bx - 1, by, 1, th, 0xFF000000u, 800);
             blend_rect_alpha(s, bx + tw, by, 1, th, 0xFF000000u, 800);
-            draw_shadow_text(s, bx + 4, by + 3, disp, fg);
+            draw_shadow_text(s, bx + 4 + lead, by + 3, disp, fg);
+            if (elem >= 0 && ib->has_status_icon && ib->status_icon.npatterns > 3 + elem)
+                sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 2, -1);
         }
     }
 

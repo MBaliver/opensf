@@ -26,6 +26,7 @@
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
  *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
+ *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
  *
  * Controls:
  *   Left click / drag   Move to cursor (A* pathfinding), pick up loot, talk to NPCs, or use HUD
@@ -62,7 +63,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0;
+    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_pstatus = 0, crop_enemy = -1;
     int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -149,6 +150,8 @@ int main(int argc, char **argv) {
             crop_map = 1;
         } else if (!strcmp(argv[i], "--crop-shots") && i + 1 < argc) {
             crop_shots = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
+            crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
             crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
@@ -785,10 +788,33 @@ int main(int argc, char **argv) {
     if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
     sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
+    const enemy_t *crop_foe = NULL;
+    for (int i = 0, n = 0; crop_mode && crop_enemy >= 0 && i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &world.enemies[i];
+        if (!e->active || e->state == ST_DEAD || n++ != crop_enemy) continue;
+        int jx, jy;
+        sf_nav_world_to_cell(&world.nav, e->x - 250, e->y, &jx, &jy);
+        if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
+            sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+        game.px = px;
+        game.py = py;
+        px_f = (double)px;
+        py_f = (double)py;
+        crop_foe = e;
+        break;
+    }
     sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
     int map_pw0 = world.map.gnd.w * world.map.gnd.chip_w;
     int map_ph0 = world.map.gnd.h * world.map.gnd.chip_h;
     sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+    if (crop_foe) {
+        int ex, ey;
+        sf_obl_world_to_pixel(crop_foe->x, crop_foe->y, &ex, &ey);
+        crop_mx = ex - sf_cam_ix(&cam);
+        crop_my = ey - sf_cam_iy(&cam) - 24;
+        fprintf(stderr, "enemy %s, element %d, at screen %d,%d\n", crop_foe->name,
+                crop_foe->has_es ? (int)crop_foe->es.element : -1, crop_mx, crop_my);
+    }
 
     if (crop_mode) {
         uint32_t *fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);

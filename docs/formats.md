@@ -2071,7 +2071,15 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
 - 11 patterns (8-bit indexed):
   - `0` (`13×18`): Active mission indicator, drawn at `(screen_w - 24, screen_h - 120)` (or `screen_w - 48` when pattern `2` is also visible) whenever any `QUESTn == 1`. Clicking `(x, screen_h - 112, 24, 16)` toggles the Mission List.
   - `2` (`14×15`, offset `3,3`): Low/broken equipment durability warning (`durability <= max * 10 / 100` on Head, Body, Feet, Weapon, or non-2H Shield). Blinks (`tick % 20 < 10`) when low, stays solid at `0` durability; drawn at `(screen_w - 24, screen_h - 120)`. Clicking toggles the ITEM window.
-  - `3..10` (`12×11`): Overhead status/element icons.
+  - `3..10` (`12×11`): the element of an enemy, `3 + element` (Fire, Water,
+    Earth, Thunder, Holy, Dark, Gel, Metal), drawn in its hover tag
+    (0x40ee70, layer 17): the name follows a full-width space (SJIS 0x8140,
+    12 px) and the icon sits at (text left − 2, text top + 1) in the 16 px
+    bar. The element is the enemy record's +0xd8 (its opposite is
+    `element ^ 1` there too) = `Scenario.Mct` w7. Confirmed. Not a status
+    (poison, paralysis…) icon: the engine draws none over heads.
+  - `JobIcon.njp` is loaded as sheet 6 but no packet uses that sheet: the
+    class icons are unused in this build.
 - Hidden whenever a right-side window (`ITEM`, `SPECIAL ITEM`, `TRADE`) is open.
 
 ### `Status.njp` Interactive Buttons

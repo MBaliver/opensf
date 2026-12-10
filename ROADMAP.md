@@ -47,8 +47,9 @@ Tudo o que a ajuda e o executável do original listam.
   conjunto de arma/escudo
 - ☑ Captura de tela (`PrintScreen` -> `ScreenShot/%08d.Bmp`) e imagem de save
   (`Pause` -> `<save>.Bmp`, 391×114 em volta do jogador)
-- ◐ Ícone de missão e aviso de desgaste (`StatusIcon.njp` 0/2); faltam ícones
-  de estado sobre a cabeça (3..10) e `JobIcon.njp`
+- ☑ `StatusIcon.njp`: missão (0), desgaste (2) e o elemento do inimigo na
+  etiqueta do nome (3..10). Não há ícones de estado sobre a cabeça no original;
+  `JobIcon.njp` é carregado mas nunca desenhado
 - ◐ Botão "Change Career" feito; faltam os tooltips da janela `STATUS`
 - ☐ Janela de troca de cor de equipamento (`CHANGECOLOR` / `0x0040f9e0`)
 - ☐ Fonte original (`Font00/01.njp`, `RKC_FONTMAKER.dll`) no lugar da nossa
