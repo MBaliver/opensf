@@ -146,6 +146,8 @@ typedef struct {
      * from the attacker (unit vector) and the ticks the push still waits. */
     int hit_t, hit_time, hit_push, hit_delay;
     double hit_ux, hit_uy;
+    int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
+    int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
 } enemy_t;
 
@@ -873,6 +875,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
+/* A kill: state, spoils, and the corpse's clock (or the scenario told at once). */
+void game_enemy_dies(sf_game *g, enemy_t *e);
+/* One engine tick of a corpse (state 11). Returns 1 once the scenario has been told. */
+int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf);
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
 int game_has_bowgun(const sf_game *g);
 int game_attack_chart(const sf_game *g, int step);

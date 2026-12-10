@@ -2665,7 +2665,7 @@ ShadowFlare.exe,004308a0,FUN_004308a0,8,16,14,0,2,script,get_dword_0x20,document
 ShadowFlare.exe,004308b0,FUN_004308b0,8,16,9,0,2,script,get_dword_0x24,documented,,"Returns the dword at +0x24; on an item it is the height in cells, on the runner the talk window kind."
 ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
 ShadowFlare.exe,00430940,FUN_00430940,25,96,1,2,4,script,script_run_talkend,documented,src/core/scr.c sf_scr_talk_end,"Stores the talk result into the TALK result operand, then runs [TALKEND c]."
-ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,documented,,Runs the [ENEMYDEAD c] block (status type 4).
+ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,verified,game_corpse_tick,Runs the [ENEMYDEAD c] block (status type 4).
 ShadowFlare.exe,004309f0,FUN_004309f0,25,80,2,1,4,script,script_run_routin,documented,,Runs the [ROUTIN n] block (status type 6).
 ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,documented,,Network only (mode 2): stores a received net flag and runs [RECVNETFLAG f].
 ShadowFlare.exe,00430ab0,FUN_00430ab0,31,128,9,1,3,script,script_run_sentence,documented,src/core/scr.c sf_scr_run,Runs the commands of one sentence in order; stops at the first command that returns 0.
@@ -2987,7 +2987,7 @@ ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documen
 ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,documented,,"Walk state: walker move, anim 1 or 9, facing from slide."
 ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,documented,,State 9: does nothing.
 ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,documented,,"Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
-ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,documented,,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
+ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,verified,game_corpse_tick + sf_corpse_*,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
 ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
 ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,documented,,Action 1: wander in a rect anchored at the current position; events 12/1.
 ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,documented,,Actions 2..4: request melee state for slot.

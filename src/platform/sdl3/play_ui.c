@@ -3145,6 +3145,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .layer_tint = mc ? mc->layer_tint : NULL,
             .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
             .grey = e->state == ST_HIT && e->mark == SF_MARK_FREEZE,
+            .alpha = e->state == ST_DEAD ? e->fade : 0,
         };
     }
 

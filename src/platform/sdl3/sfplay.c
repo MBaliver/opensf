@@ -230,6 +230,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
+    int test_corpse = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -406,6 +407,8 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-corpse")) {
+            test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
@@ -918,7 +921,7 @@ title_session:
                     e->hp = 0;
                     e->state = ST_DEAD;
                     e->anim = E_ANIM_DIE;
-                    game_enemy_state(&game, e, 1);
+                    game_enemy_dies(&game, e);
                 }
             } else if (op >= 0) {
                 game_command(&game, op, a, na);
@@ -1213,6 +1216,27 @@ title_session:
                 fprintf(stderr, "  shot at %+d,%+d facing %d\n", (int)(sf_missile_x(&b->m) - px),
                         (int)(sf_missile_y(&b->m) - py), b->m.dir);
         }
+    }
+    for (int i = 0; crop_mode && test_corpse && i < MAX_ENEMIES; i++) {
+        enemy_t *e = &world.enemies[i];
+        if (!e->active || !e->has_es || e->hole || e->mct_idx < 0 || e->asset_idx < 0 || !game.enemy_dead) continue;
+        const sf_caf *caf = &world.enemy_cache[e->asset_idx].caf;
+        int len = caf_len(caf, E_ANIM_DIE, caf->nanims > E_ANIM_DIE &&
+                          sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0 ? 8 : 0);
+        e->hp = 0;
+        e->state = ST_DEAD;
+        e->anim = E_ANIM_DIE;
+        game_enemy_dies(&game, e);
+        int told = -1, early = game.enemy_dead[e->mct_idx];
+        for (int t = 0; t < 1000 && told < 0; t++) {
+            int before = game.enemy_dead[e->mct_idx];
+            int done = game_corpse_tick(&game, e, caf);
+            if (done || (!before && game.enemy_dead[e->mct_idx])) told = t;
+        }
+        fprintf(stderr, "corpse %s: animation %d frames, scenario told at tick %d (expected %d), told before the corpse ticked: %d\n",
+                e->name, len, told, len + 119, early);
+        fprintf(stderr, "corpse: %s\n", early == 0 && told == len + 119 ? "ok" : "WRONG");
+        break;
     }
     if (crop_mode && test_pt_hit) {
         game_player_stats(&game, NULL);
@@ -3099,7 +3123,11 @@ title_session:
             double dx = px_f - e->x, dy = py_f - e->y;
             double dist = sqrt(dx * dx + dy * dy);
 
-            if (e->state == ST_DEAD) {
+            if (e->state == ST_DEAD && e->has_es) {
+                /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
+                for (int t = 0; t < ai_ticks && e->active; t++)
+                    if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
+            } else if (e->state == ST_DEAD) {
                 e->anim_t += 20.0f * dt;
                 e->state_timer -= dt;
                 if (e->state_timer <= 0.0f) {

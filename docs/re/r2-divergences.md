@@ -9,6 +9,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 1. `[ENEMYDEAD]` and ELIV fire at the hit, not after the corpse (0x459690 / 0x45bec0)
 
+**DONE** (re-read: `0x4309a0` runs the status-block type 4 sentence, i.e. `[ENEMYDEAD]`; `ELIVn` flips in the same `0x430750(id, 0)` call, so ELIV stays 1 until then, not 0 as the entry said). `game_corpse_tick`, `sf_corpse_*`, test `--test-corpse`. The corpse fades (alpha), plays chart 8 when it has one, effect 21010 on the first tick. The loot, experience and the death cry stay at the hit (a tick early at most).
+
 * Original: the killing hit starts the death state (11). The corpse plays the
   death animation (anim 3), then fades over 120 ticks; **the scenario is told of
   the death only when the counter reaches `anim length + 119`** (`0x430750(id,

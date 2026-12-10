@@ -392,3 +392,21 @@ int sf_combat_gold_drop(sf_rng *r, const sf_enemy_stats *e, int bonus_percent) {
     int amount = (sf_rng_next(r) % span + e->gold_min) * scale / 100;
     return amount < 1 ? 1 : amount;
 }
+
+/* ---- the corpse (0x45bec0) ---- */
+
+int sf_corpse_over(int counter, int anim_len) {
+    return counter >= (anim_len < 1 ? 1 : anim_len) + 119;
+}
+
+int sf_corpse_frame(int counter, int anim_len) {
+    int last = (anim_len < 1 ? 1 : anim_len) - 1;
+    return counter < last ? counter : last;
+}
+
+int sf_corpse_opacity(int counter, int anim_len) {
+    int len = anim_len < 1 ? 1 : anim_len;
+    if (counter < len - 1) return 1000;
+    int o = ((len - counter) + 119) * 1000 / 120;
+    return o < 0 ? 0 : o > 1000 ? 1000 : o;
+}

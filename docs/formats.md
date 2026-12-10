@@ -926,7 +926,10 @@ Rules:
   values; combat uses them plus the equipment.
 * Death: the drop table at the enemy's position, then gold
   `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
-  chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
+  chance. `[ENEMYDEAD]` fires, and `ELIVn` turns 0, when the corpse's counter reaches
+  `anim length + 119` (✔ `0x45bec0`, re-read 2026-12-10): the death animation (anim 3, chart 8 when it has one) plays one frame per
+  33 ms tick, the body fades over the last 120 ticks, then `0x430750(id, 0)` and `0x4309a0(-1, id)`. Effect 21010 on the first tick.
+  `--crop X --test-corpse` checks the count headless.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
   **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
   list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every

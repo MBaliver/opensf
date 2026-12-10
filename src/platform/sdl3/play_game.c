@@ -2210,6 +2210,41 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
         sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
 }
 
+/* The kill itself: the loot and the experience come with the hit, the scenario is told when the
+ * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
+ * one of the fallback stray enemies is told at once. */
+void game_enemy_dies(sf_game *g, enemy_t *e) {
+    game_enemy_killed(g, e);
+    e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    e->fade = 0;
+    if (e->death_t < 0) game_enemy_state(g, e, 1);
+}
+
+/* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
+ * next 120, and at anim length + 119 the scenario is told of the death. */
+int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
+    if (e->death_t < 0) return 0;
+    if (e->death_t == 0) {
+        e->state = ST_DEAD;
+        e->anim = E_ANIM_DIE;
+        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&g->crng) % 8u));
+    }
+    /* A chart 8 of the death animation, when there is one, is what plays. */
+    if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)
+        e->dir = 8;
+    int len = caf_len(caf, E_ANIM_DIE, e->dir);
+    e->anim_t = (float)sf_corpse_frame(e->death_t, len);
+    e->fade = sf_corpse_opacity(e->death_t, len);
+    if (sf_corpse_over(e->death_t, len)) {
+        e->death_t = -1;
+        e->dir = 0;
+        game_enemy_state(g, e, 1);
+        return 1;
+    }
+    e->death_t++;
+    return 0;
+}
+
 /* ---- strikes and missiles ---- */
 
 /* A hit lands on an enemy (dx, dy from the attacker, d long): damage,
@@ -2244,8 +2279,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
             audio_why(g->au, "enemy death cry");
             if (clip >= 0) audio_play_sfx_at(g->au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
         }
-        game_enemy_killed(g, e);
-        game_enemy_state(g, e, 1);
+        game_enemy_dies(g, e);
         return 1;
     }
     if (st.staggered) {

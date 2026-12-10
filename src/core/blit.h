@@ -82,7 +82,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
                           const sf_upd *shadow, int anim, int dir, int frame,
                           int ax, int ay, uint32_t layer_mask, int shadow_pass,
                           const int16_t tint[3], const int16_t (*layer_tint)[3],
-                          int nlayer_tint, int flags);
+                          int nlayer_tint, int flags, int alpha);
 
 typedef struct {
     int32_t x, y;          /* world position */
@@ -100,6 +100,7 @@ typedef struct {
     int add;               /* static pattern only: added to the screen (status bit 16) */
     int height;            /* drawn height * 10 / 100 px higher (sprites only; shadows stay on ground) */
     int grey;              /* animated only: drawn petrified (SF_DRAW_GREY) */
+    int alpha;             /* animated only: opacity per mille, 0 = 1000 (a fading corpse) */
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
