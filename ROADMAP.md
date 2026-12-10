@@ -21,7 +21,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Companheiro | ◐ a IA é nossa, não a do original |
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ◐ faltam alguns campos |
-| Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`; falta decidir os volumes por chamada |
+| Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
 | Título, criar personagem, lista de saves, epílogo | ☐ |
 | Multijogador | ☐ |
 
@@ -100,8 +100,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   `extra + 1` cópias (5 no `Voice00.Voc`) e, com todas tocando, o som novo é
   descartado; música `BGM00..10` (o jogo só traz 00..06) e recomeça a cada
   troca de cenário. Conferido com `sfplay --audio-test` (driver `dummy`)
-- ☐ Áudio: os volumes por chamada do OpenSF (0,5 a 1,0) são inventados; o
-  original toca todo efeito no mesmo volume. Decidir se ficam
+- ✔ Áudio: todo efeito no mesmo volume, como o original; os volumes por som
+  do OpenSF (0,5 a 1,0) viraram opção do jogador no menu ESC ("Volume por
+  som (OpenSF)", desligada por padrão)
 - ☐ `.Ssv`: `unk_b`, `tail[5]`, slots 9..10 (armas I/II); fim dos registros
   do `Item.Ibn` (órbita/perfuração das armas)
 - ☐ Guardar o portal do Transport no save? (não estudado)

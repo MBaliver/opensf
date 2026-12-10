@@ -1437,6 +1437,7 @@ int main(int argc, char **argv) {
                 if (row == MR_DARK) g_opt.darkness = !val;
                 if (row == MR_SAVE_IMAGE) g_opt.save_image = !val;
                 if (row == MR_RANGE_BOX) g_opt.range_box = !val;
+                if (row == MR_SFX_MIX) g_opt.sfx_mix = !val;
                 if (row == MR_RANGE) g_opt.range = val;
                 if (row == MR_PRIO) opt_prio_click(&g_opt, val);
                 sf_blit_options(g_opt.shadow, g_opt.objects);

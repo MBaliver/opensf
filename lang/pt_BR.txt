@@ -50,6 +50,7 @@ ui.m_shadow = Sombra semitransparente
 ui.m_dark = Mostrar escuridão
 ui.m_save_image = Salvar imagem ao sair do jogo
 ui.m_range_box = Alcance do clique
+ui.m_sfx_mix = Volume por som (OpenSF)
 ui.m_range = Tamanho do alcance
 ui.m_prio = Prioridade do clique
 ui.m_on = SIM

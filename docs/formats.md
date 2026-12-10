@@ -281,6 +281,11 @@ integer, is at most 3000 units. The player's own sounds pass the player's
 position, so they always play; enemies, effects, missiles and the town
 portal pass their own (portal: 0x4f when it opens, 0x33 at each flare).
 
+OpenSF plays every effect at the effect volume, as the original. Its own
+per-sound mix (a gain of 0.5 to 1.0 per call) is an optional improvement the
+player turns on in the ESC menu ("Per-sound Volume (OpenSF)", off by default;
+`opensf-video.cfg` second line, 12th number).
+
 The music table lists `System/Game/Music/BGM00.Voc` .. `BGM10.Voc`, indexed
 by the `.Mct` `bgm_id` without a range check; the shipped game has only
 00..06. Every scenario load sets the music's play counter back to zero and

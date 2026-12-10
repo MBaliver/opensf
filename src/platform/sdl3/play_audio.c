@@ -111,7 +111,9 @@ static int voice_busy(SDL_AudioStream *st) {
 
 /* RKC_DSOUND's play: the first idle copy of the clip restarts from its
  * beginning at the effect volume, centred (no pan); with every copy busy
- * the play is dropped and nothing playing is cut off. */
+ * the play is dropped and nothing playing is cut off. The original plays
+ * every effect at that one volume; `gain` (OpenSF's own per-sound mix)
+ * counts only when the player turns g_opt.sfx_mix on. */
 int audio_play_sfx(sf_audio *au, int id, float gain) {
     if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count ||
         !au->sfx_voice)
@@ -137,7 +139,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
         SDL_BindAudioStream(au->dev, *slot);
     }
     SDL_ClearAudioStream(*slot);
-    SDL_SetAudioStreamGain(*slot, gain * au->sfx_vol);
+    SDL_SetAudioStreamGain(*slot, (g_opt.sfx_mix ? gain : 1.0f) * au->sfx_vol);
     SDL_PutAudioStreamData(*slot, c->pcm, (int)c->size);
     SDL_FlushAudioStream(*slot);
     return k;
