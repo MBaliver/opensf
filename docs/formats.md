@@ -1951,8 +1951,18 @@ view is wholly covered by windows (view mode 0x11):
    is not -1, part `light + 1` is added, centred on its position. Entities of
    kind 20000000 are skipped when their field +0xD4 is below 1, and of kind
    40000000 when +0xFC is not above 0 (dead enemies / spent things, guess).
-   Only scenario objects get a `light` from the data; everything else is
-   created with -1.
+   Scenario objects get their `light` from the data. The spell handlers set
+   `+0xC0` on their own objects after creating them (confirmed, round 4,
+   `0x42ae40` .. `0x42eeb0`, the dispatcher's Medusa and Mud Javelin): light 0
+   (part 1, 90x60) on the Fire Ball, Ice Bolt, Medusa and Mud Javelin missile,
+   on the third piece (10000032) of every Plasma and Lightning Storm bolt, on
+   Flame Strike's balls, on Dread Deathscythe's blades, on Elemental Strike's
+   orbs and on the Sonic Blade blade (and enemy shot kinds 3 and 6, 10015);
+   light 1 (part 2, 120x80) on Elemental Strike's four blast objects (not on
+   the two bolt graphics that stage 3 adds). Hell Fire, Ice Blast, Earth Spears
+   and the flashes set none. Everything else is created with -1. OpenSF stamps
+   them at the object's world spot (no height) in `draw_darkness`; whether the
+   original uses the raised draw spot is not checked (guess).
 4. Positions: the sheet's (320,240) is the local player's map pixel
    (`CalcRealPos` of his world position); another point lands at its map pixel
    less the player's, plus (320,240). A sprite's top-left is its centre less

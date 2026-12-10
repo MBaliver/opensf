@@ -188,6 +188,7 @@ typedef struct {
     int mine_age;        /* mine 1: ticks since it was laid (the mine object's int 0x18) */
     int mine_gone;       /* mine 1: the child ended (touched or out of life), the blast follows */
     uint32_t serial;     /* unique per object made, so a slot reused is not mistaken for it */
+    int light;           /* the object's +0xc0: Dark.njp part light + 1 lit around it, -1 = none */
     int fx_speed;        /* MS_FX: units a tick along fx_ang from (fx_x0, fx_y0), 0 = stands */
     int32_t fx_x0, fx_y0;
     int fx_n;            /* ticks it has moved */

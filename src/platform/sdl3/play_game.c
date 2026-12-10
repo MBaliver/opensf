@@ -2642,6 +2642,7 @@ static missile_t *world_new_missile(sf_world *w) {
         if (!missile_live(&w->missiles[i])) {
             memset(&w->missiles[i], 0, sizeof w->missiles[i]);
             w->missiles[i].cadence_pm = 1000;
+            w->missiles[i].light = -1;
             w->missiles[i].serial = ++w->missile_serial;
             return &w->missiles[i];
         }
@@ -4263,6 +4264,7 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
     static const int32_t folder[5] = { 0, 12000000, 11000033, 10000030, 10000060 };
     static const int32_t hit_fx[5] = { 0, 20000, 21013, 20005, 21000 };
     missile_t *f = opt_fx(g, folder[stage], x, y, 8, 0);
+    if (f) f->light = 1; /* the stage object, not the two bolt graphics of stage 3 */
     if (f && stage % 2 == 0) {
         opt_arm(r, f, -240, -240, 239, 239, 0, 20);
         f->hit_fx = hit_fx[stage];
@@ -4285,7 +4287,8 @@ static void run_bolt(sf_game *g, const spellrun_t *r, int32_t x, int32_t y) {
     missile_t *f = opt_fx_anim(g, PL_BOLT, x, y, (int)(sf_rng_next(&g->crng) % 4u), 8, 0);
     opt_arm(r, f, -100, -100, 100, 100, 0, 0);
     opt_fx(g, PL_BOLT + 1, x, y, 8, 0);
-    opt_fx(g, PL_BOLT + 2, x, y, 8, 0);
+    missile_t *l = opt_fx(g, PL_BOLT + 2, x, y, 8, 0);
+    if (l) l->light = 0; /* 0x9896a0 is the one piece that glows */
 }
 
 /* Keeps track of the run's i'th missile: 1 while it flies (its spot noted
@@ -4322,6 +4325,7 @@ static void run_missile(sf_game *g, spellrun_t *r, int32_t speed) {
         int32_t sx, sy;
         ahead(r->x, r->y, r->aim, 180.0, &sx, &sy);
         missile_t *b = opt_shot(g, r, look->missile, sx, sy, r->aim, speed, OPT_FOREVER, mud ? 80 : 50);
+        if (b) b->light = 0;
         run_orb_mark(g, r, 0, b, sx, sy);
         run_sfx(g, r->spell == SF_SPELL_ICE_BOLT ? 0x5e : r->spell == SF_SPELL_MEDUSA ? 0x16 : 0x13, sx, sy);
         if (!mud) r->active = 0;
@@ -4368,7 +4372,10 @@ static void run_step(sf_game *g, spellrun_t *r) {
             int32_t sx, sy;
             ahead(r->x, r->y, ang, 180.0, &sx, &sy);
             missile_t *b = opt_shot(g, r, sf_spell_look_of(r->spell)->missile, sx, sy, ang, speed, FS_LIFE, 80);
-            if (b) b->home = r->target;
+            if (b) {
+                b->home = r->target;
+                b->light = 0;
+            }
         }
         run_sfx(g, 0x13, r->x, r->y);
         r->active = 0;
@@ -4465,6 +4472,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
             ahead(r->x, r->y, a, 180.0, &x, &y);
             missile_t *b = opt_shot(g, r, DS_BLADE, x, y, a, speed, DS_BLADE_LIFE, 50);
             if (!b) continue;
+            b->light = 0;
             b->hit_fx = 21021; /* the blade's two marks on the body, on its facing */
             b->hit_fx2 = 21022;
             b->hit_chart = d + 1;
@@ -4488,6 +4496,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 missile_t *b = opt_shot(g, r, ES_ORB, sx, sy, ang, speed, life, 80);
                 run_orb_mark(g, r, i, b, sx, sy);
                 if (b) {
+                    b->light = 0;
                     b->home = r->target;
                     b->cadence_pm = (speed * 1000) / 30;
                 }
@@ -4535,6 +4544,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         ahead(c->x, c->y, a, 200.0, &sx, &sy);
         missile_t *b = opt_shot(g, c, SB_BLADE, sx, sy, a, sf_spell_speed(tbd, c->spell, c->level), SB_LIFE, 80);
         if (!b) return -1;
+        b->light = 0;
         b->hit_all = 1;
         b->hit_chart = dir_of_angle(a) + 1;
         b->hit_sfx = 0x9b;

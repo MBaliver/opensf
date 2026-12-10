@@ -7,7 +7,7 @@ not traced. The spell handlers themselves (`0x42a860` .. `0x42eeb0`, `0x42d380`)
 tick by tick against `run_step` and found to agree: ticks, counts, boxes, lives, sounds, effect ids
 and strike windows (details at the end).
 
-## 1. Spell objects light the darkness (`0x42ae40`, `0x42b1c0`, `0x42b540`, `0x42d6e0`, `0x42db10`, `0x42e240`, `0x42eeb0`, `0x42a300`, dispatcher; the draw loop in `0x41e4f0`) [1.2, 3 step 20]
+## 1. DONE (spell objects now light the darkness; enemy kinds 3/6 with item 4) Spell objects light the darkness (`0x42ae40`, `0x42b1c0`, `0x42b540`, `0x42d6e0`, `0x42db10`, `0x42e240`, `0x42eeb0`, `0x42a300`, dispatcher; the draw loop in `0x41e4f0`) [1.2, 3 step 20]
 
 * Original: after creating its option objects each handler sets the object's `+0xc0` (the `light`
   field) to 0 or 1: Fire Ball and Ice Bolt missiles, the third piece (10000032) of every Plasma and
