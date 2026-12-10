@@ -22,7 +22,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; confirmado que não grava o portal do Transport |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
-| Título, criar personagem, lista de saves, epílogo | ☐ |
+| Título, criar personagem, lista de saves, epílogo | ◐ título e lista de saves feitos (faltam criar personagem, saída e epílogo) |
 | Multijogador | ☐ |
 
 ## Próximos passos, em ordem
@@ -140,9 +140,9 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 
 ## Fase 4 — Começo e fim do jogo
 
-- ☐ Tela de título (`Title.njp`, fumaça `Smoke%02d`, `System/Title/Music/BGM00.Voc`)
+- ✔ Tela de título (`Title.njp`, fumaça `Smoke00..09`, `System/Title/Music/BGM00.Voc`)
 - ☐ Criar personagem: nome, sexo, aparência (`Select.njp`)
-- ☐ Lista de saves (6 slots) com a imagem `.Bmp` de cada um; apagar save
+- ✔ Lista de saves (6 slots) com a imagem `.Bmp` de cada um; carregar e apagar save (`--crop-title`, `--crop-saves`)
 - ☐ "Salvar e voltar ao título", confirmações de saída e foto final do jogo
 - ☐ Epílogo e créditos finais ligados ao fim da campanha
 

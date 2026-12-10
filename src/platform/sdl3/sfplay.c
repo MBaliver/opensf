@@ -50,6 +50,7 @@
 #include <SDL3/SDL_main.h>
 #include "play.h"
 #include "play_keys.h"
+#include "play_title.h"
 
 int SCREEN_W = 640;
 
@@ -209,6 +210,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
+    int use_title = 0, crop_title = 0, crop_saves = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
     int crop_ring = 600; /* --crop-spell's arc radius */
@@ -356,6 +358,14 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
+        } else if (!strcmp(argv[i], "--title")) {
+            use_title = 1;
+        } else if (!strcmp(argv[i], "--crop-title") && i + 1 < argc) {
+            crop_mode = 1; crop_title = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-saves") && i + 1 < argc) {
+            crop_mode = 1; crop_saves = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-saves-del") && i + 1 < argc) {
+            crop_saves_del = atoi(argv[++i]);
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
             return 2;
@@ -403,6 +413,137 @@ int main(int argc, char **argv) {
     sf_i18n_init(&i18n);
     if (cfg.lang_file[0]) sf_i18n_load_file(&i18n, cfg.lang_file);
 
+    if (crop_title || crop_saves) {
+        SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[2];
+        sf_upd font_upd;
+        int has_font = 0;
+        char fdir[1600], fpath[2048];
+        snprintf(fdir, sizeof fdir, "%s/System/Common/Pattern", gamedir);
+        if (sf_path_ci(fpath, sizeof fpath, fdir, "Font01.njp") && sf_upd_load(&font_upd, fpath) == 0) {
+            const sf_pattern *fp = font_upd.npatterns > 0 ? &font_upd.patterns[0] : NULL;
+            const sf_part *pt = fp && fp->nentries > 0 && fp->entries[0].part >= 0 &&
+                                fp->entries[0].part < font_upd.nparts ? &font_upd.parts[fp->entries[0].part] : NULL;
+            if (pt && pt->bpp == 8 && pt->w >= 96 && pt->h >= 192 && pt->pixels) {
+                has_font = 1;
+                g_font = &font_upd;
+            } else {
+                sf_upd_free(&font_upd);
+            }
+        }
+        int rc = play_title_crop(gamedir, crop_saves, crop_saves_del, crop_out, SCREEN_W, SCREEN_H);
+        if (has_font) {
+            g_font = NULL;
+            sf_upd_free(&font_upd);
+        }
+        sf_i18n_free(&i18n);
+        return rc == 0 ? 0 : 1;
+    }
+
+    sf_audio au;
+    audio_init(&au, cfg.bgm_vol, cfg.sfx_vol);
+    video_cfg video = { 0, 0, 2 };
+    { /* the original's own settings first; OpenSF's file, when there, overrides them */
+        char cfgp[1024];
+        sf_sfcfg sc;
+        if (sf_path_ci(cfgp, sizeof cfgp, gamedir, "SFlare.Cfg") && sf_sfcfg_load(&sc, cfgp) == 0) {
+            g_opt.objects = sc.fade_occluders;
+            g_opt.shadow = sc.shadow_trans;
+            g_opt.darkness = sc.darkness;
+            g_opt.range = sc.click_range;
+            g_opt.range_box = sc.click_range_on;
+            g_opt.save_image = sc.save_image;
+            if (opt_prio_ok(sc.click_priority))
+                for (int i = 0; i < 5; i++) g_opt.prio[i] = sc.click_priority[i];
+            if (!crop_mode) {
+                au.sfx_vol = sf_sfcfg_gain(sc.sfx_volume);
+                au.bgm_vol = sf_sfcfg_gain(sc.bgm_volume);
+            }
+        }
+    }
+    if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    keys_defaults(); /* the original's keys; OpenSF's file, when there, overrides them */
+    if (!crop_mode) keys_load(KEYS_FILE);
+    else if (crop_keys_file && keys_load(crop_keys_file) != 0)
+        fprintf(stderr, "cannot read %s\n", crop_keys_file);
+    sf_blit_options(g_opt.shadow, g_opt.objects);
+    SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
+
+    sf_item_bank items;
+    item_bank_init(&items, gamedir);
+    scenario_list_scan(gamedir);
+    g_frame_art = items.has_status ? &items.status : NULL;
+    g_balloon_art = items.has_balloon ? &items.balloon : NULL;
+    g_game_ui = items.has_hud;
+
+    SDL_Window *win = NULL;
+    SDL_Renderer *ren = NULL;
+    SDL_Texture *tex = NULL;
+    uint32_t *fb = NULL;
+    int sdl_ready = 0;
+    char title_save_buf[1024] = "";
+
+    if (use_title && !crop_mode) {
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+            if (!SDL_Init(SDL_INIT_VIDEO)) {
+                fprintf(stderr, "%s\n", SDL_GetError());
+                item_bank_free(&items);
+                sf_i18n_free(&i18n);
+                return 1;
+            }
+        }
+        audio_open(&au, gamedir, -1);
+        SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * video.scale, SCREEN_H * video.scale,
+                                    SDL_WINDOW_RESIZABLE, &win, &ren);
+        if (video.full) SDL_SetWindowFullscreen(win, true);
+        SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        SDL_SetRenderVSync(ren, cfg.target_fps == 0 ? 1 : 0);
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
+                                SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+        fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
+        sdl_ready = 1;
+
+        title_action tact = play_title_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
+                                           gamedir, &items, &au, &video, cfg.target_fps,
+                                           title_save_buf, sizeof title_save_buf);
+        if (tact != TITLE_ACT_LOAD_SAVE) {
+            audio_free(&au);
+            free(fb);
+            SDL_DestroyTexture(tex);
+            SDL_DestroyRenderer(ren);
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+            item_bank_free(&items);
+            sf_i18n_free(&i18n);
+            return 0;
+        }
+        save_path = title_save_buf;
+        target = NULL;
+        has_save = 0;
+        if (sf_ssv_load(&save, save_path) != 0) {
+            fprintf(stderr, "cannot read save %s\n", save_path);
+            audio_free(&au);
+            free(fb);
+            SDL_DestroyTexture(tex);
+            SDL_DestroyRenderer(ren);
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+            item_bank_free(&items);
+            sf_i18n_free(&i18n);
+            return 1;
+        }
+        has_save = 1;
+        snprintf(who, sizeof who, "%s L%d  ", save.name, (int)save.stats[SF_SSV_LEVEL]);
+        if (save.scenario_id >= 0 && save.scenario_id <= 99999999) {
+            snprintf(save_target, sizeof save_target, "%08d", (int)save.scenario_id);
+            target = save_target;
+            start_spawn = save.spawn_id;
+        } else {
+            target = "00000001";
+        }
+        if (arg_spawn >= 0) start_spawn = arg_spawn;
+    }
+
     char pdir_path[1536];
     /* The save's sex picks the sprites, as the engine does (1 male, 0 female). */
     const char *body = (has_save ? save.stats[SF_SSV_SEX] : new_sex) ? "Male" : "Female";
@@ -411,16 +552,19 @@ int main(int argc, char **argv) {
     if (load_char(pdir_path, "Animation00", &pl) != 0) {
         fprintf(stderr, "cannot load Player/%s/Animation00\n", body);
         if (has_save) sf_ssv_free(&save);
+        if (sdl_ready) {
+            audio_free(&au);
+            free(fb);
+            SDL_DestroyTexture(tex);
+            SDL_DestroyRenderer(ren);
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+        }
+        item_bank_free(&items);
         sf_i18n_free(&i18n);
         return 1;
     }
 
-    sf_item_bank items;
-    item_bank_init(&items, gamedir);
-    scenario_list_scan(gamedir);
-    g_frame_art = items.has_status ? &items.status : NULL;
-    g_balloon_art = items.has_balloon ? &items.balloon : NULL;
-    g_game_ui = items.has_hud;
     sf_inv inv;
     inv_init(&inv, &items);
     inv.bank = &items;
@@ -498,6 +642,14 @@ int main(int argc, char **argv) {
     if (game_load_world(&game, gamedir, target, start_spawn, &px, &py, &pdir, &bgm_idx) != 0) {
         fprintf(stderr, "cannot load scenario or map %s\n", target);
         game_script_stop(&game);
+        if (sdl_ready) {
+            audio_free(&au);
+            free(fb);
+            SDL_DestroyTexture(tex);
+            SDL_DestroyRenderer(ren);
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+        }
         item_bank_free(&items);
         free_char(&pl);
         sf_i18n_free(&i18n);
@@ -1166,38 +1318,10 @@ int main(int argc, char **argv) {
         if (!strncmp(base, "opensf", 6)) snprintf(own_save, sizeof own_save, "%s", save_path);
     }
 
-    sf_audio au;
-    audio_init(&au, cfg.bgm_vol, cfg.sfx_vol);
     game.au = &au;
     au.vol_open = crop_vol;
 
     sf_camera cam;
-    video_cfg video = { 0, 0, 2 };
-    { /* the original's own settings first; OpenSF's file, when there, overrides them */
-        char cfgp[1024];
-        sf_sfcfg sc;
-        if (sf_path_ci(cfgp, sizeof cfgp, gamedir, "SFlare.Cfg") && sf_sfcfg_load(&sc, cfgp) == 0) {
-            g_opt.objects = sc.fade_occluders;
-            g_opt.shadow = sc.shadow_trans;
-            g_opt.darkness = sc.darkness;
-            g_opt.range = sc.click_range;
-            g_opt.range_box = sc.click_range_on;
-            g_opt.save_image = sc.save_image;
-            if (opt_prio_ok(sc.click_priority))
-                for (int i = 0; i < 5; i++) g_opt.prio[i] = sc.click_priority[i];
-            if (!crop_mode) {
-                au.sfx_vol = sf_sfcfg_gain(sc.sfx_volume);
-                au.bgm_vol = sf_sfcfg_gain(sc.bgm_volume);
-            }
-        }
-    }
-    if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
-    keys_defaults(); /* the original's keys; OpenSF's file, when there, overrides them */
-    if (!crop_mode) keys_load(KEYS_FILE);
-    else if (crop_keys_file && keys_load(crop_keys_file) != 0)
-        fprintf(stderr, "cannot read %s\n", crop_keys_file);
-    sf_blit_options(g_opt.shadow, g_opt.objects);
-    SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
     const enemy_t *crop_foe = NULL;
     for (int i = 0, n = 0; crop_mode && crop_enemy >= 0 && i < MAX_ENEMIES; i++) {
         const enemy_t *e = &world.enemies[i];
@@ -1341,30 +1465,32 @@ int main(int argc, char **argv) {
         return ok ? 0 : 1;
     }
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-        if (!SDL_Init(SDL_INIT_VIDEO)) {
-            fprintf(stderr, "%s\n", SDL_GetError());
-            game_script_stop(&game);
-            world_free(&world);
-            item_bank_free(&items);
-            free_char(&pl);
-            sf_i18n_free(&i18n);
-            return 1;
+    if (!sdl_ready) {
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+            if (!SDL_Init(SDL_INIT_VIDEO)) {
+                fprintf(stderr, "%s\n", SDL_GetError());
+                game_script_stop(&game);
+                world_free(&world);
+                item_bank_free(&items);
+                free_char(&pl);
+                sf_i18n_free(&i18n);
+                return 1;
+            }
         }
-    }
-    audio_open(&au, gamedir, bgm_idx);
+        audio_open(&au, gamedir, bgm_idx);
 
-    SDL_Window *win;
-    SDL_Renderer *ren;
-    SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * video.scale, SCREEN_H * video.scale,
-                                SDL_WINDOW_RESIZABLE, &win, &ren);
-    if (video.full) SDL_SetWindowFullscreen(win, true);
-    SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    SDL_SetRenderVSync(ren, cfg.target_fps == 0 ? 1 : 0);
-    SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
-                                         SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
-    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-    uint32_t *fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
+        SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * video.scale, SCREEN_H * video.scale,
+                                    SDL_WINDOW_RESIZABLE, &win, &ren);
+        if (video.full) SDL_SetWindowFullscreen(win, true);
+        SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        SDL_SetRenderVSync(ren, cfg.target_fps == 0 ? 1 : 0);
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
+                                SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+        fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
+    } else {
+        audio_load_bgm(&au, gamedir, bgm_idx);
+    }
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;

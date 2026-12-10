@@ -76,6 +76,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_game.c
     src/platform/sdl3/play_ui.c
     src/platform/sdl3/play_keys.c
+    src/platform/sdl3/play_title.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()
