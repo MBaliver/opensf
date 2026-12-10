@@ -2391,39 +2391,39 @@ ShadowFlare.exe,00404e40,FUN_00404e40,36,160,1,0,2,ui,spell_slot_assign,document
 ShadowFlare.exe,00404ee0,FUN_00404ee0,76,528,1,2,2,ui,draw_spell_bar,documented,,Draws the eight quick-spell slots on the bar (x start 0x7c / 0xe0 / 0x158 by view mode) and the Attack/Magic switch.
 ShadowFlare.exe,004050f0,FUN_004050f0,181,1184,2,5,2,ui,bar_icons_click,documented,,"Bar status icons: ITEM warning icon at (0x268,0x168) and mission icon, their clicks and the taken-mission name text."
 ShadowFlare.exe,00405590,FUN_00405590,59,448,2,0,3,ui,draw_number_shadow,documented,,"Draws an integer right to left with a +1 shadow, one char per 8 px, in a colour picked by param_6."
-ShadowFlare.exe,00405750,FUN_00405750,553,4944,1,14,2,ui,draw_status_window,documented,,"Draws the STATUS window (levels, stats, class buttons, bowgun cut tooltip); see formats.md. Not re-read in r3a."
+ShadowFlare.exe,00405750,FUN_00405750,553,4944,1,14,2,ui,draw_status_window,documented,,"STATUS window: stats, class button, compass marker, bowgun cut tooltip, eight element-effect tooltips and the Next Level tooltip (r3a notes; the rest see formats.md)."
 ShadowFlare.exe,00406aa0,FUN_00406aa0,237,1744,3,3,2,ui,weapon_set_buttons,documented,,"Weapon set I/II buttons of the item window: swaps the set slots +0x4f4/+0x4f8 and +0x50c/+0x510 (indices 0x13d/0x143, 0x13e/0x144)."
-ShadowFlare.exe,00407170,FUN_00407170,358,2288,1,10,2,ui,draw_item_window,read,,"Draws worn items, backpack, belt, warehouse and tab grids, the durability gauge (33 cells) and the held item."
-ShadowFlare.exe,00407a60,FUN_00407a60,491,3408,1,9,2,ui,draw_spell_window,read,,"Draws the MAGIC window rows (Lv, Exp, MP and a per-spell effect text) from tables 17, 18, 16, 35, 21 through 0x417410."
-ShadowFlare.exe,004087b0,FUN_004087b0,33,256,1,4,1,ui,draw_cursor_and_drag,read,,"Draws the dragged item at the mouse and the mouse cursor pattern (sheet 3, +0x1624 = pressed)."
-ShadowFlare.exe,004088b0,FUN_004088b0,80,464,1,2,2,ui,bar_slide,read,,"Animates the bar bottom button (+0xa0a8 states 0..5): slide in 20 ticks, hold with a 4-frame wiggle, slide out."
+ShadowFlare.exe,00407170,FUN_00407170,358,2288,1,10,2,ui,draw_item_window,documented,,"Draws worn items, backpack, belt, warehouse and tab grids, the durability gauge (33 cells) and the held item."
+ShadowFlare.exe,00407a60,FUN_00407a60,491,3408,1,9,2,ui,draw_spell_window,documented,,"Draws the MAGIC window rows (Lv, Exp, MP and a per-spell effect text) from tables 17, 18, 16, 35, 21 through 0x417410."
+ShadowFlare.exe,004087b0,FUN_004087b0,33,256,1,4,1,ui,draw_cursor_and_drag,documented,,"Draws the dragged item at the mouse and the mouse cursor pattern (sheet 3, +0x1624 = pressed)."
+ShadowFlare.exe,004088b0,FUN_004088b0,80,464,1,2,2,ui,bar_slide,documented,,"Animates the bar bottom button (+0xa0a8 states 0..5): slide in 20 ticks, hold with a 4-frame wiggle, slide out."
 ShadowFlare.exe,00408a80,FUN_00408a80,113,816,1,7,2,ui,draw_item_texts,documented,,"Item window texts, weight/gold and mine icon. Not re-read in r3a."
-ShadowFlare.exe,00408db0,FUN_00408db0,67,416,1,3,2,ui,tooltip_item_window,read,,"Hover test over the four item-window grids (x 0x150, y 0x48/0xa8/0xe8/0x128, 32 px cells) to open the item tooltip."
-ShadowFlare.exe,00408f50,FUN_00408f50,39,176,1,3,2,ui,tooltip_warehouse,read,,"Hover test over the warehouse grid (x 0x10..0x130, y 0x48..0x188) for the tooltip."
-ShadowFlare.exe,00409000,FUN_00409000,39,176,1,3,2,ui,tooltip_backpack,read,,"Hover test over backpack grid 0x51c at (0x10, 0x48)."
-ShadowFlare.exe,004090b0,FUN_004090b0,40,176,1,3,2,ui,tooltip_tab_list,read,,Hover test over the storage tab list (0x520 + tab * 4).
-ShadowFlare.exe,00409160,FUN_00409160,673,2304,5,17,3,ui,build_item_tooltip,read,,"Builds the item tooltip: name line, the 8 elemental values in two rows, then calls 0x409a60 (base stats) and 0x40aed0 (option lines)."
+ShadowFlare.exe,00408db0,FUN_00408db0,67,416,1,3,2,ui,tooltip_item_window,documented,,"Hover test over the four item-window grids (x 0x150, y 0x48/0xa8/0xe8/0x128, 32 px cells) to open the item tooltip."
+ShadowFlare.exe,00408f50,FUN_00408f50,39,176,1,3,2,ui,tooltip_warehouse,documented,,"Hover test over the warehouse grid (x 0x10..0x130, y 0x48..0x188) for the tooltip."
+ShadowFlare.exe,00409000,FUN_00409000,39,176,1,3,2,ui,tooltip_backpack,documented,,"Hover test over backpack grid 0x51c at (0x10, 0x48)."
+ShadowFlare.exe,004090b0,FUN_004090b0,40,176,1,3,2,ui,tooltip_tab_list,documented,,Hover test over the storage tab list (0x520 + tab * 4).
+ShadowFlare.exe,00409160,FUN_00409160,673,2304,5,17,3,ui,build_item_tooltip,documented,,"Builds the item tooltip: name line, the 8 elemental values in two rows, then calls 0x409a60 (base stats) and 0x40aed0 (option lines)."
 ShadowFlare.exe,00409a60,FUN_00409a60,2549,5232,1,18,4,ui,tooltip_item_stats,documented,,"Item tooltip base lines: Attack, Defense, Hit/Evasion, magic stats, Speed of Attack, Durability, Weight, Required Level, Orbit Efficiency, prices. Not re-read in r3a."
 ShadowFlare.exe,0040aed0,FUN_0040aed0,3185,6784,1,8,4,ui,tooltip_item_options,documented,src/platform/sdl3/play_ui.c:OPT_LBL (partial),Item tooltip option lines for the 39 option triples (Attack ... Companion Magical Evasion Rate) and the High damage / Avoidance of counter attacks line.
-ShadowFlare.exe,0040c950,FUN_0040c950,150,1360,1,3,2,ui,draw_warp_list,read,,"Transport destination list (table 40): 10 per page, click sets the destination (+0x440/+0x444) and request flag +0x43c."
+ShadowFlare.exe,0040c950,FUN_0040c950,150,1360,1,3,2,ui,draw_warp_list,documented,,"Transport destination list (table 40): 10 per page, click sets the destination (+0x440/+0x444) and request flag +0x43c."
 ShadowFlare.exe,0040cea0,FUN_0040cea0,211,1584,1,2,2,ui,draw_mission_list,documented,,"Mission List window (table 41 names, table 700+n text); see formats.md. Not re-read in r3a."
-ShadowFlare.exe,0040d4d0,FUN_0040d4d0,138,1472,1,5,2,ui,draw_map_window,read,,"MAP window: scrolled mask image, the party markers (blinking 15 of 20 ticks), scroll with arrow keys, area name."
-ShadowFlare.exe,0040da90,FUN_0040da90,337,3200,2,12,2,minigame,draw_blackjack,read,,"The blackjack table (window flag 0x48ce6c): dealing timeline, hit/stand hot spots, result sounds 0x40/0x41 and the script notify."
+ShadowFlare.exe,0040d4d0,FUN_0040d4d0,138,1472,1,5,2,ui,draw_map_window,documented,,"MAP window: scrolled mask image, the party markers (blinking 15 of 20 ticks), scroll with arrow keys, area name."
+ShadowFlare.exe,0040da90,FUN_0040da90,337,3200,2,12,2,minigame,draw_blackjack,documented,,"The blackjack table (window flag 0x48ce6c): dealing timeline, hit/stand hot spots, result sounds 0x40/0x41 and the script notify."
 ShadowFlare.exe,0040e710,FUN_0040e710,177,1744,2,5,2,ui,draw_help_window,documented,,HELP window pages; see formats.md. Not re-read in r3a.
-ShadowFlare.exe,0040ede0,FUN_0040ede0,20,144,1,2,1,ui,update_pick_list,read,,Rebuilds the clickable object list (+0xa758) at the mouse via 0x4165d0.
+ShadowFlare.exe,0040ede0,FUN_0040ede0,20,144,1,2,1,ui,update_pick_list,documented,,Rebuilds the clickable object list (+0xa758) at the mouse via 0x4165d0.
 ShadowFlare.exe,0040ee70,FUN_0040ee70,545,2704,1,17,1,ui,draw_name_tag,documented,,World hover name tag with the HP fill and element icon. Not re-read in r3a.
-ShadowFlare.exe,0040f900,FUN_0040f900,25,224,1,1,2,ui,draw_dye_buttons,read,,"Dye window buttons: pattern 0x65 plus 0x72/0x73 (OK highlight at x 0x177..0x1ba, y 0x189..0x192)."
+ShadowFlare.exe,0040f900,FUN_0040f900,25,224,1,1,2,ui,draw_dye_buttons,documented,,"Dye window buttons: pattern 0x65 plus 0x72/0x73 (OK highlight at x 0x177..0x1ba, y 0x189..0x192)."
 ShadowFlare.exe,0040f9e0,FUN_0040f9e0,269,2432,2,9,2,ui,draw_dye_window,documented,,CHANGECOLOR dye window draw and clicks. Not re-read in r3a.
 ShadowFlare.exe,00410360,FUN_00410360,20,96,3,3,2,ui,dye_cancel,documented,,"Restores the saved colours (+0xa9e4 / e8 / ec) of weapon, shield and body."
 ShadowFlare.exe,004103c0,FUN_004103c0,942,7776,2,8,2,ui,draw_options_window,documented,src/platform/sdl3/play_ui.c:menu_walk (different layout),"ESC window: toggles, click range, priority, volume sliders, MISSION/MAP/HELP rows, save-and-return/exit confirmations (+0xa754 stages 0..4)."
 ShadowFlare.exe,00412220,FUN_00412220,51,352,1,0,1,ui,draw_new_mission_banner,documented,,Quest taken/done banner with the 0x1f5 animation and text fade.
 ShadowFlare.exe,00412380,FUN_00412380,156,752,1,0,1,ui,draw_credits,documented,src/platform/sdl3/play_endgame.c,"Scrolling producers list: start offset (0xf0 - t) * 2, fade after t = 800, ends at 0x578."
-ShadowFlare.exe,00412670,FUN_00412670,13,32,1,0,-1,util,shake_state_reset,read,,"Clears the camera shake state (5 fields, fields 3 and 4 = -1)."
+ShadowFlare.exe,00412670,FUN_00412670,13,32,1,0,-1,util,shake_state_reset,documented,,"Clears the camera shake state (5 fields, fields 3 and 4 = -1)."
 ShadowFlare.exe,00412690,FUN_00412690,28,128,5,3,4,world,screen_shake_start,documented,,"Starts a camera shake (axis, duration, amplitude) when it is for this player map and the source is within 4000."
-ShadowFlare.exe,00412710,FUN_00412710,9,16,1,0,3,world,screen_shake_stop,read,,Sets the shake counter (+0xc) to -1.
+ShadowFlare.exe,00412710,FUN_00412710,9,16,1,0,3,world,screen_shake_stop,documented,,Sets the shake counter (+0xc) to -1.
 ShadowFlare.exe,00412720,FUN_00412720,49,176,1,2,1,world,screen_shake_step,documented,,"Per tick: returns the shake offset (0 or the amplitude on one axis, alternating ticks) and ends at the duration."
-ShadowFlare.exe,004127d0,FUN_004127d0,68,304,1,2,2,boot,load_game_assets,read,,"Reads the game Upd list, the animation CAF list, the party sheets (2 or 4) and the AI control file; false on any failure."
-ShadowFlare.exe,00412900,FUN_00412900,27,80,1,0,2,boot,release_unused_upd,read,,Releases every Upd slot 0..8999 not in the permanent list.
+ShadowFlare.exe,004127d0,FUN_004127d0,68,304,1,2,2,boot,load_game_assets,documented,,"Reads the game Upd list, the animation CAF list, the party sheets (2 or 4) and the AI control file; false on any failure."
+ShadowFlare.exe,00412900,FUN_00412900,27,80,1,0,2,boot,release_unused_upd,documented,,Releases every Upd slot 0..8999 not in the permanent list.
 ShadowFlare.exe,00412950,FUN_00412950,39,240,4,4,6,ui,set_click_marker,documented,,"Stores the clicked target marker (+0xa95c = 8 ticks, position, object id); -1 = ground click."
 ShadowFlare.exe,00412a40,FUN_00412a40,187,992,2,1,-1,combat,damage,documented,"src/core/combat.c:sf_combat_player_hits_enemy, sf_combat_enemy_hits_player; src/core/partner.c","Damage of an attack record on a target record by attacker class, target class, spell or physical, element rolls; at least 1."
 ShadowFlare.exe,00412e20,FUN_00412e20,54,400,1,3,5,combat,companion_level_check,documented,"src/core/pstat.c (companion exp, lines 369-396)","Companion level-up: exp vs table 800+kind row 18, capped by player level / 3 + 2 (max 35); rebuilds stats and heals."
@@ -2433,27 +2433,27 @@ ShadowFlare.exe,004136f0,FUN_004136f0,95,320,4,0,4,combat,companion_stats_from_t
 ShadowFlare.exe,00413830,FUN_00413830,46,128,4,0,4,combat,companion_name_and_look,documented,src/core/partner.c:sf_partner_look_get,"Copies the companion name from table 60 and its values in columns 2, 3, 4 to +0x68/+0x6c/+0x70."
 ShadowFlare.exe,004138b0,FUN_004138b0,214,1360,3,6,4,combat,companion_gear_and_moon,documented,src/platform/sdl3/play_game.c:partner_stats (gear differs),"Adds the nine worn items companion options (idx 30..38) to the companion stats, floors at 1, then Moon table 200 percent, clamps."
 ShadowFlare.exe,00413e00,FUN_00413e00,19,64,12,0,5,combat,hit_roll,documented,src/core/combat.c:sf_combat_roll_hit,"rand() % 100 < clamp(hit - evasion, 20, 98)."
-ShadowFlare.exe,00413e40,FUN_00413e40,28,128,4,0,3,util,normalize_angle,read,,"Wraps an angle in radians into [0, 2*pi)."
+ShadowFlare.exe,00413e40,FUN_00413e40,28,128,4,0,3,util,normalize_angle,documented,,"Wraps an angle in radians into [0, 2*pi)."
 ShadowFlare.exe,00413ec0,FUN_00413ec0,65,272,19,1,4,combat,octant_of_delta,documented,src/core/obl.c:sf_world_dir8 (different sectors),"8-way facing from a world delta: angle = atan2(-dy, dx) in 0.1 degree, 45 degree sectors centred on 0, 45, ... giving 1, 2, 3, 4, 5, 6, 7, 0."
-ShadowFlare.exe,00413fd0,FUN_00413fd0,27,176,3,0,3,combat,facing_to_radians,read,,"Facing 0..7 to radians: 0 -> 315 deg, 1 -> 0, 2 -> 45, 3 -> 90, 4 -> 135, 5 -> 180, 6 -> 225, 7 -> 270."
+ShadowFlare.exe,00413fd0,FUN_00413fd0,27,176,3,0,3,combat,facing_to_radians,documented,,"Facing 0..7 to radians: 0 -> 315 deg, 1 -> 0, 2 -> 45, 3 -> 90, 4 -> 135, 5 -> 180, 6 -> 225, 7 -> 270."
 ShadowFlare.exe,00414080,FUN_00414080,11,32,23,0,4,combat,angle_of_delta,documented,src/platform/sdl3/play_game.c:906,"atan2(-dy, dx) in radians (world delta, y up)."
 ShadowFlare.exe,004140a0,FUN_004140a0,16,80,26,0,2,combat,point_from_angle,documented,,"out = (x + r cos a, y - r sin a), both truncated; used by the item ring (r = 200)."
-ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,combat,octant_of_angle,read,,"Same sector table as 0x413ec0, from an angle in radians."
-ShadowFlare.exe,004141f0,FUN_004141f0,21,160,1,1,7,combat,point_toward,read,,Point at a given distance from p2 along p2 -> p1 (through hypot normalisation 0x468007).
+ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,combat,octant_of_angle,documented,,"Same sector table as 0x413ec0, from an angle in radians."
+ShadowFlare.exe,004141f0,FUN_004141f0,21,160,1,1,7,combat,point_toward,documented,,Point at a given distance from p2 along p2 -> p1 (through hypot normalisation 0x468007).
 ShadowFlare.exe,00414290,FUN_00414290,20,128,1,1,7,combat,point_rotated_toward,documented,,Point at distance |p2-p1| from p1 along the direction p1->p2 rotated by an extra angle.
-ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,combat,distance,read,src/core/aid.c:isqrt64 (partial),"int(hypot(dx, dy)), truncated."
+ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,combat,distance,documented,src/core/aid.c:isqrt64 (partial),"int(hypot(dx, dy)), truncated."
 ShadowFlare.exe,00414350,FUN_00414350,15,112,1,0,3,combat,box_overlap,documented,,"Two boxes (position + relative rect) overlap, edges inclusive."
 ShadowFlare.exe,004143c0,FUN_004143c0,97,496,14,1,2,combat,box_gap,documented,src/core/aid.c:sf_ai_gap,"Edge-to-edge gap of two boxes: axis distance - 1, or int(hypot) - 1 at a corner, 0 if they overlap."
 ShadowFlare.exe,004145b0,FUN_004145b0,134,992,12,7,4,world,area_free,documented,src/core/nav.c:sf_nav_box_walkable (partial),"Tests a box: blocked by any wall object, by characters selected with a kind mask, or by a ground cell with attribute bit 0 (bit 1 ignored in mode 1)."
 ShadowFlare.exe,00414990,FUN_00414990,1332,7232,10,7,5,world,move_swept,documented,src/core/nav.c (partial),"Swept move from p to q with a box: steps along the dominant axis, stops before the first blocked position; slide hints 1..4; returns 1 if cut short."
-ShadowFlare.exe,004165d0,FUN_004165d0,238,1504,1,9,2,ui,build_pick_list,read,,"Builds the clickable object list under the mouse sorted by the click priority (+0xa948 ranks) and distance, players last."
+ShadowFlare.exe,004165d0,FUN_004165d0,238,1504,1,9,2,ui,build_pick_list,documented,,"Builds the clickable object list under the mouse sorted by the click priority (+0xa948 ranks) and distance, players last."
 ShadowFlare.exe,00416bb0,FUN_00416bb0,159,1024,1,8,1,ui,draw_pick_box,documented,src/platform/sdl3/play_ui.c (click range),"Draws the ""Check Targets"" square around the cursor, coloured by the target kind under it."
 ShadowFlare.exe,00416fb0,FUN_00416fb0,57,192,7,0,1,ui,window_view_mode,documented,,"Reads the open window flags into a mode: 1 left half, 0x10 right half, 0x11 both (+ x offset 0 or 0x140)."
 ShadowFlare.exe,00417070,FUN_00417070,31,128,11,4,2,ui,object_status_bits,documented,,"Status word of a character number masked: players (0..3) from +0x2d0, objects >= 10000000 from +8 of the object; else -1."
 ShadowFlare.exe,004170f0,FUN_004170f0,31,144,10,2,1,ui,close_all_windows,documented,,"Clears every window flag (0x48ce38..0x48ce6c), cancels the dye window, zeroes the trade flags (+0x588, +0x58c)."
 ShadowFlare.exe,00417180,FUN_00417180,54,224,17,0,4,combat,creation_record_defaults,documented,src/core/missile.c (creation defaults),"Fills a 0x7d-word option creation record with defaults (word 0x25 = 1, tints 1000, -1 fields)."
 ShadowFlare.exe,00417260,FUN_00417260,29,160,24,3,2,audio,play_clip_near_player,documented,,Plays a clip only if the owner is this machine local map and the source is within 3000 of the player.
-ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,read,,Positions a talk balloon above the NPC or enemy being spoken to.
+ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,documented,,Positions a talk balloon above the NPC or enemy being spoken to.
 ShadowFlare.exe,00417410,FUN_00417410,31,160,20,0,3,spells,spell_table_value,documented,src/core/spell.c,"Reads a spell table value for k = 0..4 (tables 17, 18, 16, 35, 21), k >= 5 from table 19."
 ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,spells,spell_stagger_row,documented,src/core/combat.c:sf_combat_spell_stagger,"Reads nine tables 70..78 at columns (level*3-3, -2, -1) into the chance/time/hold arrays."
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,items,roll_drop_table,documented,src/core/loot.c (drop roll),"Rolls item table 30 row for a corpse/chest: count, chance, candidate pick through the item bank and spawn."
@@ -2461,12 +2461,12 @@ ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,docu
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,ui,world_to_screen_offset,documented,,"Screen position of a world point relative to the player, centred at (0x140, 0xf0) and shifted by the view mode."
 ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,documented,src/platform/sdl3/play_endgame.c,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,combat,attack_record_defaults,documented,,"Sets +0x8c/+0x12c = 8, +0x130 = 0, +0x124 = -1 in an attack record."
-ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,read,,"Initialises a list header (count 0, current -1, data 0)."
-ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,read,,Same as 0x417ed0 (thunk).
-ShadowFlare.exe,00417ed0,FUN_00417ed0,28,96,5,2,4,util,mask_list_free,read,,Frees every DIB mask of the list and the array.
-ShadowFlare.exe,00417f30,FUN_00417f30,114,672,1,5,3,save,load_map_masks,read,src/core/msk.c,"Loads Save/M_%08d_%02d.msk automap masks into 8-bit DIBs, verified by a byte-sum checksum."
+ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,documented,,"Initialises a list header (count 0, current -1, data 0)."
+ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,documented,,Same as 0x417ed0 (thunk).
+ShadowFlare.exe,00417ed0,FUN_00417ed0,28,96,5,2,4,util,mask_list_free,documented,,Frees every DIB mask of the list and the array.
+ShadowFlare.exe,00417f30,FUN_00417f30,114,672,1,5,3,save,load_map_masks,documented,src/core/msk.c,"Loads Save/M_%08d_%02d.msk automap masks into 8-bit DIBs, verified by a byte-sum checksum."
 ShadowFlare.exe,004181d0,FUN_004181d0,50,240,2,1,3,,,documented,,
-ShadowFlare.exe,004182c0,FUN_004182c0,8,16,2,0,1,,,unread,,
+ShadowFlare.exe,004182c0,FUN_004182c0,8,16,2,0,1,,,documented,,
 ShadowFlare.exe,004182d0,FUN_004182d0,28,112,1,0,4,,,unread,,
 ShadowFlare.exe,00418340,thunk_FUN_00418350,15,16,0,2,-1,,,unread,,
 ShadowFlare.exe,00418350,FUN_00418350,15,32,3,1,5,,,unread,,
@@ -2523,8 +2523,8 @@ ShadowFlare.exe,0041cbe0,FUN_0041cbe0,146,688,2,12,4,,,unread,,
 ShadowFlare.exe,0041ce90,FUN_0041ce90,149,800,0,10,-1,,,unread,,
 ShadowFlare.exe,0041d1b0,FUN_0041d1b0,44,256,2,5,-1,,,unread,,
 ShadowFlare.exe,0041d2b0,FUN_0041d2b0,66,320,2,8,-1,,,unread,,
-ShadowFlare.exe,0041d3f0,FUN_0041d3f0,182,1168,1,7,1,,,unread,,
-ShadowFlare.exe,0041d880,FUN_0041d880,36,240,2,6,1,,,unread,,
+ShadowFlare.exe,0041d3f0,FUN_0041d3f0,182,1168,1,7,1,,,documented,,
+ShadowFlare.exe,0041d880,FUN_0041d880,36,240,2,6,1,,,documented,,
 ShadowFlare.exe,0041d970,FUN_0041d970,472,2944,1,20,1,,,unread,,
 ShadowFlare.exe,0041e4f0,FUN_0041e4f0,655,4064,0,44,0,,,documented,,
 ShadowFlare.exe,0041f4d0,FUN_0041f4d0,273,2304,1,6,1,,,unread,,
@@ -2546,7 +2546,7 @@ ShadowFlare.exe,00420df0,FUN_00420df0,26,2864,2,0,1,,,documented,,
 ShadowFlare.exe,00421920,FUN_00421920,9,48,1,0,2,,,documented,,
 ShadowFlare.exe,00421950,FUN_00421950,29,112,0,1,-1,,,unread,,
 ShadowFlare.exe,004219c0,FUN_004219c0,21,64,3,3,-1,,,unread,,
-ShadowFlare.exe,00421a00,FUN_00421a00,104,496,1,9,1,,,unread,,
+ShadowFlare.exe,00421a00,FUN_00421a00,104,496,1,9,1,,,documented,,
 ShadowFlare.exe,00421bf0,FUN_00421bf0,18,96,2,0,1,,,documented,,
 ShadowFlare.exe,00421c50,FUN_00421c50,86,448,0,9,-1,,,unread,,
 ShadowFlare.exe,00421e10,FUN_00421e10,266,2720,1,3,-1,,,documented,,
@@ -2592,13 +2592,13 @@ ShadowFlare.exe,00427a90,FUN_00427a90,8,16,1,0,3,,,unread,,
 ShadowFlare.exe,00427aa0,FUN_00427aa0,8,16,108,0,1,,,unread,,
 ShadowFlare.exe,00427ab0,FUN_00427ab0,8,16,3,0,4,,,unread,,
 ShadowFlare.exe,00427ac0,FUN_00427ac0,9,16,2,0,3,,,unread,,
-ShadowFlare.exe,00427ad0,FUN_00427ad0,8,16,13,0,2,,,unread,,
+ShadowFlare.exe,00427ad0,FUN_00427ad0,8,16,13,0,2,,,documented,,
 ShadowFlare.exe,00427ae0,FUN_00427ae0,8,16,2,0,3,,,unread,,
-ShadowFlare.exe,00427af0,FUN_00427af0,8,16,4,0,3,,,unread,,
+ShadowFlare.exe,00427af0,FUN_00427af0,8,16,4,0,3,,,documented,,
 ShadowFlare.exe,00427b00,FUN_00427b00,8,16,4,0,3,,,unread,,
 ShadowFlare.exe,00427b10,FUN_00427b10,8,16,4,0,2,,,unread,,
 ShadowFlare.exe,00427b20,FUN_00427b20,8,16,52,0,1,,,documented,,
-ShadowFlare.exe,00427b30,FUN_00427b30,8,16,2,0,3,,,unread,,
+ShadowFlare.exe,00427b30,FUN_00427b30,8,16,2,0,3,,,documented,,
 ShadowFlare.exe,00427b40,FUN_00427b40,8,16,15,0,2,,,documented,,
 ShadowFlare.exe,00427b50,FUN_00427b50,1,6784,1,0,5,,,unread,,
 ShadowFlare.exe,004295d0,FUN_004295d0,11,32,1,0,4,,,unread,,
@@ -2837,7 +2837,7 @@ ShadowFlare.exe,00450cd0,FUN_00450cd0,30,112,21,1,5,combat,spell_speed_grade,doc
 ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,documented,,"Move speed grade 0..9 = (stat+32)/32, 0 when overweight."
 ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,combat,equipment_resist_sum,documented,,Sums stagger-related item fields (+0xe/+0xf/+0x10) over worn gear and belt slots.
 ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,items,count_slots_equal,documented,,Counts entries equal to a value in the player's byte slot array.
-ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,,,unread,,
+ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,,,documented,,
 ShadowFlare.exe,00451930,FUN_00451930,35,208,1,0,4,items,weapon_set_swap,verified,src/platform/sdl3/play_ui.c inv_swap_weapon_set (sfplay --crop-ops w/L),Swaps weapon set I/II (weapon and shield) unless locked.
 ShadowFlare.exe,00451a00,FUN_00451a00,17,64,4,1,2,items,special_use_unlocked,documented,,"True at level > 49, or level >= 30 with special item flag 0x5d75c81."
 ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,documented,,Draws and shrinks the pick-up popup frame toward the HUD; clears it at the end.
@@ -2907,7 +2907,7 @@ ShadowFlare.exe,00456080,FUN_00456080,36,256,2,1,3,ui,char_node_load,read,,Loads
 ShadowFlare.exe,00456180,FUN_00456180,24,144,1,0,3,ui,char_node_unload,read,,"Unloads a character's patterns (types 3,4,5 are kept)."
 ShadowFlare.exe,00456210,FUN_00456210,8,16,99,0,1,util,get_field_c,documented,,Returns the field at +0xc (identical code folded across classes).
 ShadowFlare.exe,00456220,FUN_00456220,9,16,1,0,3,util,set_field_8,read,,Sets the field at +0x8 (identical code folded across classes).
-ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,read,,Returns the field at +0x4 (identical code folded across classes).
+ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,documented,,Returns the field at +0x4 (identical code folded across classes).
 ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,ui,cellblock_init,read,,Initialises a block of 0x1c-byte cells.
 ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,ui,cellblock_free_thunk,read,,Frees a cell block.
 ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,ui,cellblock_free,read,,Frees a cell block.
@@ -2916,7 +2916,7 @@ ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,ui,cellblock_setup,documented
 ShadowFlare.exe,004562f0,FUN_004562f0,66,288,2,0,1,,,unread,,
 ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,ui,cellblock_get,read,,Returns a cell by index (bounds-checked).
 ShadowFlare.exe,00456440,FUN_00456440,8,16,11,0,2,util,ptr_field_10,documented,,Returns a pointer to the field at +0x10 (identical code folded across classes).
-ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,read,,Returns a pointer to the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,documented,,Returns a pointer to the field at +0x8 (identical code folded across classes).
 ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,read,,Text balloon/window constructor.
 ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,read,,Text balloon/window destructor.
 ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,read,,Resets a window's fields and choice list.
