@@ -3108,13 +3108,38 @@ static int game_hit_enemy(sf_game *g, enemy_t *e) {
     return dmg;
 }
 
+/* A blow that landed on the player wears the armor: head and feet on 20 %
+ * of the hits, body and shield (unless the weapon takes both hands) on
+ * 30 %, one point each. Returns dmg. */
+static int game_player_struck(sf_game *g, int dmg) {
+    if (dmg <= 0) return dmg;
+    static const struct { int slot, chance; } WEAR[] = {
+        { SF_EQUIP_HEAD, 20 }, { SF_EQUIP_BODY, 30 }, { SF_EQUIP_SHIELD, 30 }, { SF_EQUIP_FEET, 20 },
+    };
+    sf_inv *inv = g->inv;
+    int two_hands = 0;
+    if (inv->eq[SF_EQUIP_WEAPON]) {
+        sf_pstat_item w;
+        pstat_item(&w, inv->eq[SF_EQUIP_WEAPON], &inv->eq_st[SF_EQUIP_WEAPON]);
+        two_hands = sf_pstat_two_handed(&w);
+    }
+    for (size_t i = 0; i < sizeof WEAR / sizeof WEAR[0]; i++) {
+        int s = WEAR[i].slot;
+        if (!inv->eq[s] || sf_rng_next(&g->crng) % 100 >= WEAR[i].chance) continue;
+        if (s == SF_EQUIP_SHIELD && two_hands) continue;
+        if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
+    }
+    return dmg;
+}
+
 /* An enemy strikes the player. Returns the damage, 0 on a miss. */
 static int game_enemy_hits(sf_game *g, const enemy_t *e, int slot) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
-    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], ps[1], game_elem_vs(g, e, 1));
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot], ps[1],
+                                                             game_elem_vs(g, e, 1)));
 }
 
 /* ---- enemy behaviour ---- */
@@ -3481,7 +3506,7 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     if (b->trap) { /* guess: physical defense, and the engine's 9999 hit never misses */
         int32_t ps[4];
         game_player_stats(g, ps);
-        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0));
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -3490,11 +3515,13 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
         if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
-        return sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1));
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack,
+                                                                 g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)));
     }
     /* Projectiles are dodged with the magical evasion. */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], g->eff[SF_PS_M_EVASION])) return 0;
-    return sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], game_elem_vs(g, e, 1));
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1],
+                                                             game_elem_vs(g, e, 1)));
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -5116,6 +5143,13 @@ int main(int argc, char **argv) {
         game.py = py;
     }
     static sf_audio au_off; /* no device: inventory ops run silent */
+    if (crop_mode && crop_fight > 0) {
+        fprintf(stderr, "fight: durability before");
+        for (int k = 0; k < SF_EQUIP_ACCESSORY; k++)
+            fprintf(stderr, " [%d] %d/%d", k, inv.eq[k] ? (int)inv.eq_st[k].durability : -1,
+                    inv.eq[k] ? (int)inv.eq[k]->durability : -1);
+        fprintf(stderr, "\n");
+    }
     for (int i = 0, n = 0; crop_mode && i < MAX_ENEMIES && n < crop_fight; i++) {
         /* Headless check of the combat rules: trade blows until it drops. */
         enemy_t *e = &world.enemies[i];
@@ -5137,6 +5171,13 @@ int main(int argc, char **argv) {
                 e->name, e->max_hp, e->has_es ? (int)e->es.element : -1, game_elem_vs(&game, e, 0),
                 game_elem_vs(&game, e, 1), swings, taken, (int)game.level, (int)game.exp, (int)game.gold);
         n++;
+    }
+    if (crop_mode && crop_fight > 0) {
+        fprintf(stderr, "fight: durability after ");
+        for (int k = 0; k < SF_EQUIP_ACCESSORY; k++)
+            fprintf(stderr, " [%d] %d/%d", k, inv.eq[k] ? (int)inv.eq_st[k].durability : -1,
+                    inv.eq[k] ? (int)inv.eq[k]->durability : -1);
+        fprintf(stderr, "\n");
     }
     /* Headless check of the inventory: b<n> buys stock entry n of shop 0,
      * s<n> sells bag entry n, e<n> uses (wears) it, u<slot> takes gear off. */

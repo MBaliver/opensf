@@ -816,8 +816,13 @@ Rules:
   `(rand() % (max - min + 1) + min) * (100 + gold bonus) / 100` with the given
   chance. `[ENEMYDEAD]` fires after the death animation plus 120 ticks.
   Enemies do not respawn on a timer; a script command (opcode 25) revives one.
-* A weapon loses a durability point on 30 % of the hits it lands; armor
-  pieces on 20–30 % of the hits taken.
+* A weapon loses a durability point on 30 % of the hits it lands. Each
+  blow, missile, spell or trap that hurts the player rolls the head and
+  feet on 20 %, the body on 30 % and the shield on 30 % (skipped under a
+  two-handed weapon), one point each, never below 0; the engine rebuilds the
+  stats when a piece reaches 0 (confirmed). OpenSF reads the engine's
+  in-memory slots 0x4e8/0x4ec/0x4f0 as head/body/feet (guess: 0x4f4/0x4f8
+  are weapon/shield, from the two-handed test).
 
 **Elemental levels (confirmed).** The player's level in element `e` is its
 affinity `e`: the alignment point's distance to pole `e` plus the worn items'
@@ -831,7 +836,7 @@ Traps carry element -1 and the companion has none of its own in OpenSF.
 
 OpenSF applies the hit, damage, experience, gold and drop rules (with the
 elemental levels above), follows `Control.aid` (below) without spells,
-staggers enemies but not the player, and does not wear armor.
+and staggers enemies but not the player.
 
 **New characters (guess):** `sf_ssv_new` builds a save from nothing with
 flags clear, profession levels 1, empty stores of value 0 and the two unknown
