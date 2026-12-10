@@ -20,7 +20,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Combate | ◐ faltam resistências e alguns detalhes (fase 3) |
 | Companheiro | ◐ a IA é nossa, não a do original |
 | Interface | ◐ falta conferir tudo numa janela |
-| Salvar e carregar (`.Ssv`) | ◐ faltam alguns campos |
+| Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; falta o portal do Transport (não estudado) |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
 | Título, criar personagem, lista de saves, epílogo | ☐ |
 | Multijogador | ☐ |
@@ -107,8 +107,26 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 - ✔ Áudio: todo efeito no mesmo volume, como o original; os volumes por som
   do OpenSF (0,5 a 1,0) viraram opção do jogador no menu ESC ("Volume por
   som (OpenSF)", desligada por padrão)
-- ☐ `.Ssv`: `unk_b`, `tail[5]`, slots 9..10 (armas I/II); fim dos registros
-  do `Item.Ibn` (órbita/perfuração das armas)
+- ✔ `.Ssv`: os campos que faltavam têm nome. `unk_b` é o RUN/WALK da barra
+  (`run`, 1 = correr), o antigo `unk_a` são as minas; `tail[5]` é o conjunto
+  de armas em uso (0 = I, 1 = II) e quatro travas (arma I, arma II, escudo I,
+  escudo II). Os slots 9..10 já eram gravados: o original guarda sempre o
+  conjunto em uso em 0/3 e o outro em 9/10, e o OpenSF agora grava e lê o
+  conjunto e as travas, então trocar de conjunto (CapsLock, botões I/II)
+  sobrevive a salvar e carregar. Reescrever um save sem mudanças dá o mesmo
+  corpo byte a byte (`sfinfo` confere; `sfplay --crop-ops w0,r0` troca o
+  conjunto e o RUN/WALK para testar)
+- ✔ `Item.Ibn`: o fim dos registros das armas tem nome. `tail[13]` é o
+  efeito da arma no corpo atingido (golpe ou virote); `tail[21..25]` são os
+  virotes da besta: tipo (objeto e faíscas), padrão (0 um, 1 dois lado a
+  lado, 3/5/7 leque; os pares acima de 0 teleguiados), dois parâmetros e
+  perfuração. O OpenSF toca as faíscas e o efeito da arma nos golpes e
+  virotes que acertam, deixa o virote perfurante seguir, guia os
+  teleguiados e mostra a linha "Orbit Efficiency" no tooltip
+  (`sfplay --crop-weapon ID --crop-bolt N` testa sem janela)
+- ☐ Virotes: os quatro objetos de virote (o OpenSF desenha uma flecha só),
+  `tail[23]` (60..120) e `tail[24]` (sempre 0) da arma; a curva dos
+  teleguiados é chute (nenhuma arma do jogo usa)
 - ☐ Guardar o portal do Transport no save? (não estudado)
 - ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
   queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, as

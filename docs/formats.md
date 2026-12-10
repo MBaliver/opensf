@@ -404,6 +404,45 @@ Decoded stream (`uncomp_size` bytes):
 Fields not named above inside `common[25]` and the remaining tail bytes are unmapped
 (guesses include elemental modifiers, stat requirements, and prefix/suffix IDs).
 
+**The whole weapon tail (confirmed against the loader, 0x462f80's weapon
+branch, and the accessors that read the item object back).** The loader
+spreads the 176 words over the item object; its accessors give the meaning:
+
+| tail i32 | Meaning |
+|---|---|
+| 0 | durability |
+| 1–10 | base block: attack, hit, defense, evasion, the magical four, attack speed, walk speed |
+| 11, 12 | level, required level |
+| 13 | **hit effect**: effect id (20000+) put on a body the weapon hits, -1 = none. It is the attack's word 0x4a for melee blows and bolts alike, and plays on blows that land (a miss never reaches the body). Shipped values: 20005, 21013, 22000 (OPTION 12000000) |
+| 14–16 | slash trail tint |
+| 17, 18–20 | layer on the player's animation, its tint |
+| 21 | **bolt kind** 0..3, -1 = not a bowgun: picks the bolt object (1, 0, 4, 5) and its hit sparks (kind 0: 21000 + rand % 4, the melee ones; 1–3: 21007 + rand % 3) |
+| 22 | **bolt pattern** 0..8 (below) |
+| 23 | 60..120 on bowguns, 100 elsewhere; handed to every bolt (object word 8). Unmapped |
+| 24 | handed to the fanned bolts as a double (object words 0xe/0xf); 0 everywhere. Unmapped |
+| 25 | **pierce**: 1 = handed to every bolt (object word 0xe9); the bolt strikes each body once and flies on |
+| 26 | two-handed |
+| 27–34 | the 8 fixed elemental values |
+| 35–151, 152–175 | the 39 attribute and 8 elemental `{min, max, chance}` triples |
+
+Patterns (0x437fe0): 0 one bolt; 1 two bolts side by side; 3, 5, 7 a fan of
+that many; 2, 4, 6, 8 the same as 0, 3, 5, 7 with the homing flag set and
+the target handed over. No shipped weapon uses an even pattern above 0. The
+tooltip (0x409a60) prints "Orbit Efficiency" between Durability and Weight
+when tail[21] >= 0 and there is a pattern name or pierce: names indexed by
+the pattern are 2WAY, 2WAY+homing, 3WAY, 3WAY+homing, 5WAY, 5WAY+homing,
+7WAY, 7WAY+homing ("homing" in Japanese), so pattern 2 is labelled "2WAY
+homing" though it fires one bolt; "Pierce" is appended with no space.
+One record (misc-looking weapon 80000098, subtype -1) holds values that do
+not fit this layout; nothing reads it as a bowgun's.
+
+OpenSF (`sf_item`: `hit_fx`, `bolt_kind`, `bolt_pattern`, `bolt_range`,
+`bolt_arg`, `bolt_pierce`) plays the hit sparks and the weapon's effect on
+blows and bolts that land, lets piercing bolts fly through, turns homing
+bolts with the option shots' rule (20° a tick: a guess for bolts) and shows
+the tooltip line (with a space before "Pierce"). Not done: the four bolt
+objects (OpenSF draws one arrow for all) and tail[23]/[24].
+
 ## Parameter tables, `Table.Tbd` (confirmed)
 
 Signature `TABLE DATA V000\x1a` (16 bytes) at `System/Game/Parameter/Table.Tbd`.
@@ -666,11 +705,13 @@ vars[3]:    i32 n, i32[n]                           the scripts' QUESTn (48), WA
 i32 nspells (22), then 3 x i32[nspells]             per-spell values; [0] looks like the level
 i32 quick[8]                                        spell quick slots, -1 = empty
 i32 nprofs (6), i32 level[nprofs], i32 exp[nprofs]  per-profession progress
-i32, i32                                            unknown (1, 1)
+i32 mines                                           the mines carried
+i32 run                                             1 = RUN, 0 = WALK (the bar's toggle)
 i32 scenario_id, i32 spawn_id                       passed to the scenario loader after a load
 i32 nstores (10), i32[nstores] (the scripts' EXSTRGn), then nstores x (i32 count, item[count])
-4 x (i32 count, item[count])
-i32[5]                                              unknown (all 0)
+4 x (i32 count, item[count])                        the special-item lists
+i32 weapon_set                                      0 = set I in use, 1 = set II
+i32 lock[4]                                         weapon I, weapon II, shield I, shield II
 
 item:
     i32 cat, id         Item.Ibn category and id
@@ -680,7 +721,29 @@ item:
                                 4 for gold (i32 amount), 0 for consumables
 ```
 
-* Equipment slots seen: 0 = weapon, 2 = body armor, 3 = shield, 4 = boots.
+* Equipment slots, in the writer's order (`ShadowFlare.exe` 0x44b580, the
+  player object's slot words): 0 weapon (+0x4f4), 1 helmet (+0x4e8), 2 body
+  (+0x4ec), 3 shield (+0x4f8), 4 boots (+0x4f0), 5–8 accessories
+  (+0x4fc..+0x508), 9 the other set's weapon (+0x50c), 10 its shield (+0x510).
+  Confirmed.
+* **Weapon sets (confirmed).** Slots 0 and 3 always hold the set in use and
+  slots 9 and 10 the other one. The swap (0x451930, the only caller is the
+  CapsLock key, acted on once the player is not busy) exchanges slot 0 with 9
+  unless `lock[0]` or `lock[1]` is set, slot 3 with 10 unless `lock[2]` or
+  `lock[3]` is set, and flips `weapon_set`. While `lock[weapon_set]`
+  (weapon) or `lock[2 + weapon_set]` (shield) is set, the item window refuses
+  to put anything into or take anything out of that slot. The original
+  writes the five words only from a save (load, write, reset to 0 for a new
+  game and for an older save version without them); nothing in the executable sets a
+  lock. OpenSF's right click on the I/II buttons does (its own addition): a
+  save holding a lock still loads in the original, but there that slot stays
+  fixed for the set until the lock is cleared by OpenSF again.
+* **`run` (confirmed):** the engine's global at 0x48ce80. The RUN/WALK
+  buttons on the bar set it to 1/0 and the run key toggles it; a walking
+  order runs (chart 3, the run speed) when it or the held run key is 1. It
+  lives in the executable's zeroed data, so a new character walks.
+* **`mines` (confirmed):** the player object's +0x328, the stock the mine key
+  lays from (a new character has 5).
 * Gold is an ordinary backpack item (`cat` 4, `id` 0) whose data is the amount.
 * The profession experience counts from the start of the current level: the
   engine subtracts the level's requirement (`Table.Tbd` table `0x12`) on level-up.
@@ -886,8 +949,8 @@ elemental levels above), follows `Control.aid` (below) without spells,
 and staggers enemies but not the player.
 
 **New characters (guess):** `sf_ssv_new` builds a save from nothing with
-flags clear, profession levels 1, empty stores of value 0 and the two unknown
-words as 2 and 1, as in the one real save seen. OpenSF reads these files back
+flags clear, profession levels 1, empty stores of value 0, 5 mines, WALK
+(`run` = 0, the engine's starting value), weapon set I and no locks. OpenSF reads these files back
 unchanged; loading one in the original game has not been tried.
 
 ## Enemy behaviour (`System/Game/Parameter/Control.aid`)
@@ -2245,7 +2308,7 @@ shipped character `.Caf` files use at most 7 layers).
 ### OpenSF Additions / Inferred Choices
 
 - **Double-left-click equip/unequip/use/transfer:** Original ShadowFlare uses right-click on grid items for consumable use / gold-splitting / quick-buy; OpenSF additionally supports double-left-click (`<= 350 ms`, `<= 6 px`) across equipment, backpack, belt, storage/warehouse, and shop slots to unequip, equip, use, transfer, or buy.
-- **Weapon `Orbit Efficiency` line:** Omitted in OpenSF tooltips because `sf_item` in `ibn.h` does not currently parse weapon orbit/pierce fields from `Item.Ibn`.
+- **Weapon `Orbit Efficiency` line:** shown like the original's (see the weapon tail table in the `Item.Ibn` section), with a space between the pattern and "Pierce" and English/Portuguese names for the homing patterns.
 
 ## Inventory text layout & world hover tags (confirmed)
 
@@ -2290,6 +2353,7 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
   - `3`, `4`: 3 bolts (`0°, ±15°`)
   - `5`, `6`: 5 bolts (`0°, ±10°, ±20°`)
   - `7`, `8`: 7 bolts (`0°, ±8°, ±16°, ±24°`)
+  - even patterns above 0 home in on the target; tail[25] makes every bolt pierce
 - **Spell MP cost reduction (`SF_OPT_MP_COST`, opt 19, `FUN_0044f610`)**: Summed across worn slots `0..8` (skipping shield when weapon is two-handed) and subtracted from spell cast cost as well as Magic Shield and Counter Burst per-hit MP drain, clamped to a minimum of `1`.
 - **Melee reflection (`SF_OPT_REFLECT_CHANCE` = opt 20, `SF_OPT_REFLECT_VALUE` = opt 21, `FUN_0044f7a0`)**: Across worn slots `0..8` (skipping shield if two-handed), items with `opt[20] != 0` sum `opt[20]` (chance %) and `opt[21]` (reflected damage %). On melee hits while alive, if `rand() % 100 < chance`, `opt[21]` adds to Counter Burst's `T17[19]` percentage (bosses with `rank == 100` take half; minimum 1).
 - **Shield Spell Exp (`FUN_00443cb0`)**: Magic Shield (spell `18`) grants 1 Spell Exp (`FUN_0044f6f0`) when reduced incoming damage is `> 19`; Counter Burst (spell `19`) likewise grants 1 Spell Exp on melee hits with `damage > 19`.

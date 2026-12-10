@@ -14,6 +14,7 @@ enum {
     SF_SSV_NEQUIP = 11,
     SF_SSV_NQUICK = 8,
     SF_SSV_NSTORE_EXTRA = 4,
+    SF_SSV_NSET_LOCK = 4,
 };
 
 /* Indices into sf_ssv.stats[] (confirmed against the engine's level-up screen,
@@ -71,13 +72,18 @@ typedef struct {
     int32_t quick[SF_SSV_NQUICK];        /* spell quick slots, -1 = empty */
     int nprofs;                          /* 6 */
     int32_t *prof_level, *prof_exp;
-    int32_t unk_a, unk_b;                /* unk_a: the mines carried; unk_b: unknown */
+    int32_t mines;                       /* the mines carried */
+    int32_t run;                         /* 1 = RUN, 0 = WALK: the bar's toggle */
     int32_t scenario_id, spawn_id;       /* where the game resumes */
     int nstores;                         /* 10 */
     int32_t *store_vals;                 /* the scripts' EXSTRGn */
     sf_ssv_list *stores;
     sf_ssv_list extra[SF_SSV_NSTORE_EXTRA];
-    int32_t tail[5];
+    /* The weapon sets (CapsLock). equip[0] and equip[3] always hold the set
+     * in use and equip[9], equip[10] the other one; swapping exchanges them. */
+    int32_t weapon_set;                  /* 0 = set I in use, 1 = set II */
+    int32_t set_lock[SF_SSV_NSET_LOCK];  /* weapon I, weapon II, shield I, shield II:
+                                            non-zero keeps that pair out of the swap */
 } sf_ssv;
 
 /* Parses a .Ssv buffer, verifying the body checksum. Returns bytes consumed,

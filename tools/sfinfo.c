@@ -17,6 +17,7 @@
 #include "obl.h"
 #include "scs.h"
 #include "ssv.h"
+#include "ssv_write.h"
 #include "tbd.h"
 #include "upd.h"
 #include "voc.h"
@@ -183,6 +184,10 @@ static int info_ibn(const char *path, const uint8_t *data, long len, int verbose
                i, it->cat, it->subtype, it->id, it->level, it->attack, it->defense,
                it->effect_value, it->price, it->equip_layer,
                it->name ? it->name : "", it->base_name ? it->base_name : "");
+        if (it->cat == SF_ITEM_WEAPON)
+            printf("    hit_fx=%d bolt kind=%d pattern=%d range=%d arg=%d pierce=%d two_handed=%d\n",
+                   it->hit_fx, it->bolt_kind, it->bolt_pattern, it->bolt_range, it->bolt_arg,
+                   it->bolt_pierce, it->two_handed);
     }
     sf_ibn_free(&ibn);
     return trailing ? -1 : 0;
@@ -298,13 +303,21 @@ static int info_ssv(const char *path, const uint8_t *data, long len, int verbose
     int trailing = used != len;
     int nequip = 0;
     for (int i = 0; i < SF_SSV_NEQUIP; i++) nequip += sv.has_equip[i];
+    /* Writing back what was read must give the same plain body. */
+    uint8_t *orig = NULL, *again = NULL;
+    long orig_len = 0, again_len = 0;
+    int same = sf_ssv_decode_body(data, len, &orig, &orig_len, NULL) == 0 &&
+               sf_ssv_body(&sv, &again, &again_len) == 0 && orig_len == again_len &&
+               memcmp(orig, again, (size_t)orig_len) == 0;
+    free(orig);
+    free(again);
     printf("ok   %s ssv name=\"%s\" level=%d hp=%d mp=%d prof=%d/L%d scenario=%08d:%d "
-           "equip=%d bag=%d belt=%d gold=%d%s%s\n",
+           "equip=%d bag=%d belt=%d gold=%d%s%s%s\n",
            path, sv.name, sv.stats[SF_SSV_LEVEL], sv.stats[SF_SSV_HP_MAX],
            sv.stats[SF_SSV_MP_MAX], sv.stats[SF_SSV_PROFESSION], sv.stats[SF_SSV_PROF_LEVEL],
            sv.scenario_id, sv.spawn_id, nequip, sv.lists[0].count, sv.lists[1].count,
            sf_ssv_gold(&sv), sv.header_matches ? "" : "  HEADER COPY DIFFERS",
-           trailing ? "  TRAILING BYTES" : "");
+           trailing ? "  TRAILING BYTES" : "", same ? "" : "  REWRITE DIFFERS");
     if (verbose) {
         printf("  stats");
         for (int i = 0; i < SF_SSV_NSTATS; i++) printf(" %d", sv.stats[i]);
@@ -329,15 +342,15 @@ static int info_ssv(const char *path, const uint8_t *data, long len, int verbose
         printf("\n");
         for (int i = 0; i < sv.nprofs; i++)
             printf("  profession %d level=%d exp=%d\n", i, sv.prof_level[i], sv.prof_exp[i]);
-        printf("  unk_a=%d unk_b=%d tail=%d %d %d %d %d\n", sv.unk_a, sv.unk_b, sv.tail[0],
-               sv.tail[1], sv.tail[2], sv.tail[3], sv.tail[4]);
+        printf("  mines=%d run=%d weapon_set=%d locks=%d %d %d %d\n", sv.mines, sv.run,
+               sv.weapon_set, sv.set_lock[0], sv.set_lock[1], sv.set_lock[2], sv.set_lock[3]);
         for (int i = 0; i < sv.nstores; i++)
             printf("  store %d val=%d items=%d\n", i, sv.store_vals[i], sv.stores[i].count);
         for (int i = 0; i < SF_SSV_NSTORE_EXTRA; i++)
             printf("  extra %d items=%d\n", i, sv.extra[i].count);
     }
     sf_ssv_free(&sv);
-    return trailing ? -1 : 0;
+    return trailing || !same ? -1 : 0;
 }
 
 static int ends_with(const char *s, const char *tail) {

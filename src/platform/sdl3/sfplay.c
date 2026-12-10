@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
-    int crop_bolt = 0, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
+    int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
@@ -334,6 +334,8 @@ int main(int argc, char **argv) {
             crop_input = argv[++i];
         } else if (!strcmp(argv[i], "--crop-bowgun")) {
             crop_bowgun = 1;
+        } else if (!strcmp(argv[i], "--crop-weapon") && i + 1 < argc) {
+            crop_weapon = atoi(argv[++i]); /* wear the weapon of that Item.Ibn id */
         } else if (!strcmp(argv[i], "--crop-pstatus")) {
             crop_pstatus = 1;
         } else if (!strcmp(argv[i], "--crop-card") && i + 2 < argc) {
@@ -479,7 +481,7 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; i < SF_SSV_NQUICK && i < SF_PSTAT_NQUICK; i++) game.ps.quick[i] = save.quick[i];
         game.sex = save.stats[SF_SSV_SEX];
-        game.ps.mines = save.unk_a; /* the mines carried */
+        game.ps.mines = save.mines;
         for (int i = 0; i < save.nvars[0] && i < SF_SCR_NQUEST; i++)
             game.globals.quest[i] = save.vars[0][i];
         for (int i = 0; i < save.nvars[1] && i < SF_SCR_NWARP; i++)
@@ -561,9 +563,10 @@ int main(int argc, char **argv) {
         if (crop_ticks > 0)
             fprintf(stderr, "rain: %d streaks, colour %d,%d,%d\n", game.nrain,
                     game.rain_rgb[0], game.rain_rgb[1], game.rain_rgb[2]);
-        for (int i = 0; crop_bowgun && items.has_ibn && i < items.ibn.count; i++) {
+        for (int i = 0; (crop_bowgun || crop_weapon >= 0) && items.has_ibn && i < items.ibn.count; i++) {
             const sf_item *it = &items.ibn.items[i];
-            if (it->cat != SF_ITEM_WEAPON || it->subtype != 5) continue;
+            if (it->cat != SF_ITEM_WEAPON || (crop_weapon >= 0 ? it->id != crop_weapon : it->subtype != 5))
+                continue;
             memset(&inv.eq_st[SF_EQUIP_WEAPON], 0, sizeof inv.eq_st[SF_EQUIP_WEAPON]);
             inv.eq_st[SF_EQUIP_WEAPON].durability = 100;
             inv.eq_st[SF_EQUIP_WEAPON].identified = 1;
@@ -763,8 +766,10 @@ int main(int argc, char **argv) {
             for (int t = 0; t < 30; t++, ticks++) game_missiles_tick(&game, game.px, game.py, &k, NULL);
             if (e->state == ST_HIT) e->state = ST_IDLE;
         }
-        fprintf(stderr, "bolt %s: hp %d -> %d after %d ticks, %d killed\n",
-                e->name, hp0, e->hp, ticks, k);
+        int fx = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) fx += world.missiles[m].kind == MS_FX;
+        fprintf(stderr, "bolt %s: hp %d -> %d after %d ticks, %d killed, %d effects\n",
+                e->name, hp0, e->hp, ticks, k, fx);
         game.px = px;
         game.py = py;
     }
@@ -1039,7 +1044,8 @@ int main(int argc, char **argv) {
      * s<n> sells bag entry n, e<n> uses (wears) it, u<slot> takes gear off,
      * g<id> hands over special item id (SETITEMDIRECT), d<id> takes that
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
-     * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode. */
+     * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
+     * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK. */
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -1048,6 +1054,8 @@ int main(int argc, char **argv) {
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
+        else if (*c == 'w') ok = inv_swap_weapon_set(&inv, NULL, -1);
+        else if (*c == 'r') { inv.run_mode ^= 1; ok = 1; }
         else if (*c == 'k' && n >= 0 && n < inv.bag_count && inv.bag_at[n].list == 0) {
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
@@ -1360,7 +1368,7 @@ int main(int argc, char **argv) {
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
-    int run_toggle = 0, show_objs = 1, show_judge = 0;
+    int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
     int lmb_down = 0;
     int hover_kind = 0, hover_idx = -1, pickup_drop_idx = -1;
     float repath_cd = 0.0f, elapsed = 0.0f, fps_disp = 60.0f;
@@ -1949,6 +1957,7 @@ int main(int argc, char **argv) {
         /* R switches walk/run; CTRL held runs while walking (the manual). */
         int running = run_toggle || keys_held(KA_RUN_HOLD);
         inv.running = running;
+        inv.run_mode = run_toggle;
 
         if (want_save) {
             /* Only ever over our own files: the one this game was

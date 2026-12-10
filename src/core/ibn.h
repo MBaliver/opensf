@@ -55,8 +55,17 @@ typedef struct {
     int32_t equip_tint2[3];
     /* Weapons, tail i32[14..16]: the tint of the slash trail (layer 2). */
     int32_t trail_tint[3];
-    int32_t bolt_pattern;     /* weapons, tail i32[22]: bowgun spread pattern (0..8) */
-    int32_t bolt_range;       /* weapons, tail i32[23]: bowgun bolt range parameter */
+    /* Weapons, tail i32[13]: effect id (20000+) played on a body the weapon
+     * hits, its blows and its bolts alike; -1 = none. */
+    int32_t hit_fx;
+    /* Bowguns, tail i32[21..25] ("Orbit Efficiency" in the tooltip); other
+     * weapons hold -1, 0, 100, 0, 0. */
+    int32_t bolt_kind;        /* [21]: the bolt object (0..3) and its hit sparks; -1 = no bolts */
+    int32_t bolt_pattern;     /* [22]: 0 one bolt, 1 two side by side, 3/5/7 a fan of that
+                                 many; 2/4/6/8 as 0/3/5/7 but homing (unused by the data) */
+    int32_t bolt_range;       /* [23]: 60..120 (100 elsewhere); handed to the bolt, unmapped */
+    int32_t bolt_arg;         /* [24]: handed to fanned bolts as a double; 0 everywhere */
+    int32_t bolt_pierce;      /* [25]: 1 = a bolt strikes each body once and flies on */
     int32_t two_handed;       /* weapons, tail i32[26]: non-zero hides offhand shield */
     int32_t effect_type;
     int32_t effect_value;

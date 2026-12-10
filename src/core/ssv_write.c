@@ -127,8 +127,8 @@ int sf_ssv_body(const sf_ssv *s, uint8_t **out, long *out_len) {
     for (int i = 0; i < s->nprofs; i++)
         wb_i32(&w, i == cur ? s->stats[SF_SSV_PROF_EXP] : s->prof_exp[i]);
 
-    wb_i32(&w, s->unk_a);
-    wb_i32(&w, s->unk_b);
+    wb_i32(&w, s->mines);
+    wb_i32(&w, s->run);
     wb_i32(&w, s->scenario_id);
     wb_i32(&w, s->spawn_id);
 
@@ -136,7 +136,8 @@ int sf_ssv_body(const sf_ssv *s, uint8_t **out, long *out_len) {
     wb_i32_array(&w, s->store_vals, s->nstores);
     for (int i = 0; i < s->nstores && !w.err; i++) wb_list(&w, &s->stores[i]);
     for (int i = 0; i < SF_SSV_NSTORE_EXTRA; i++) wb_list(&w, &s->extra[i]);
-    for (int i = 0; i < 5; i++) wb_i32(&w, s->tail[i]);
+    wb_i32(&w, s->weapon_set);
+    for (int i = 0; i < SF_SSV_NSET_LOCK; i++) wb_i32(&w, s->set_lock[i]);
 
     if (w.err) { free(w.p); return -1; }
     *out = w.p;
@@ -273,9 +274,9 @@ int sf_ssv_new(sf_ssv *s, const char *name) {
     }
     s->nstores = SF_SSV_WRITE_NSTORES;
     for (int i = 0; i < NPROF; i++) s->prof_level[i] = 1;
-    /* unk_a: the mines carried (a new character has 5); unk_b: unknown (the
-     * one real save holds 1). */
-    s->unk_a = 5;
-    s->unk_b = 1;
+    /* A new character carries 5 mines and walks (the engine's run flag
+     * starts at 0); set I in use, no locks. */
+    s->mines = 5;
+    s->run = 0;
     return 0;
 }

@@ -820,6 +820,25 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
         }
         int dur_warn = it->durability > 0 && st->durability <= it->durability / 10;
         TIP_KV(sf_tr(i18n, "ui.tt_dur", "Durability"), "%d", (int)st->durability, dur_warn);
+        /* A bowgun's bolts: the pattern's name, then "Pierce" (0x409a60 joins
+         * them without a space; OpenSF puts one in); shown when there is
+         * either. The original's names for the even patterns are Japanese
+         * ("homing"). */
+        if (it->cat == SF_ITEM_WEAPON && it->bolt_kind >= 0 &&
+            ((it->bolt_pattern > 0 && it->bolt_pattern <= 8) || it->bolt_pierce == 1)) {
+            static const struct { const char *key, *def; } PAT[8] = {
+                { "ui.tt_way2", "2WAY" }, { "ui.tt_way2h", "2WAY Homing" },
+                { "ui.tt_way3", "3WAY" }, { "ui.tt_way3h", "3WAY Homing" },
+                { "ui.tt_way5", "5WAY" }, { "ui.tt_way5h", "5WAY Homing" },
+                { "ui.tt_way7", "7WAY" }, { "ui.tt_way7h", "7WAY Homing" },
+            };
+            char orbit[24]; /* the size of a tooltip value */
+            int p = it->bolt_pattern;
+            const char *name = p > 0 && p <= 8 ? sf_tr(i18n, PAT[p - 1].key, PAT[p - 1].def) : "";
+            snprintf(orbit, sizeof orbit, "%s%s%s", name, name[0] && it->bolt_pierce == 1 ? " " : "",
+                     it->bolt_pierce == 1 ? sf_tr(i18n, "ui.tt_pierce", "Pierce") : "");
+            TIP_KV(sf_tr(i18n, "ui.tt_orbit", "Orbit Efficiency"), "%s", orbit, 0);
+        }
         TIP_KV(sf_tr(i18n, "ui.tt_weight", "Weight"), "%d", (int)it->weight, 0);
         TIP_KV(sf_tr(i18n, "ui.tt_req_lv", "Required Level"), "%d",
                (int)it->req_level, it->req_level > inv->level);

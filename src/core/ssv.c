@@ -97,8 +97,8 @@ static int parse_body(sf_ssv *out, const uint8_t *body, long len, const uint8_t 
     if (r.err) return -1;
     out->nprofs = (int)np;
 
-    out->unk_a = sf_rd_i32(&r);
-    out->unk_b = sf_rd_i32(&r);
+    out->mines = sf_rd_i32(&r);
+    out->run = sf_rd_i32(&r);
     out->scenario_id = sf_rd_i32(&r);
     out->spawn_id = sf_rd_i32(&r);
 
@@ -113,7 +113,8 @@ static int parse_body(sf_ssv *out, const uint8_t *body, long len, const uint8_t 
     }
     for (int i = 0; i < SF_SSV_NSTORE_EXTRA; i++)
         if (!rd_list(&r, &out->extra[i])) return -1;
-    for (int i = 0; i < 5; i++) out->tail[i] = sf_rd_i32(&r);
+    out->weapon_set = sf_rd_i32(&r);
+    for (int i = 0; i < SF_SSV_NSET_LOCK; i++) out->set_lock[i] = sf_rd_i32(&r);
 
     return r.err ? -1 : (int)r.pos;
 }
