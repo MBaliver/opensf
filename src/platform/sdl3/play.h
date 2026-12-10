@@ -421,6 +421,7 @@ typedef struct {
     SDL_AudioStream **sfx_voice;
     int sfx_copies;
     int sfx_log;              /* print every play decision to stderr (env OPENSF_SFX_LOG) */
+    const char *why;          /* what the next play is for, for that log (see audio_why) */
     int muted;
     float bgm_vol;
     float sfx_vol;
@@ -616,6 +617,8 @@ typedef struct {
     int hurt_push;            /* the stagger playing pushes the player (0x1578 == 0) */
     int hurt_delay;           /* ticks before that push starts (the attack's word 0x4c) */
     int blow_chart;           /* chart of the player's blow being settled, -1 = a bolt */
+    int strike_landed;        /* the last game_strike hit its body (a miss plays nothing) */
+    int enemy_landed;         /* the last game_enemy_hits passed the hit roll (even if a shield took it) */
     tportal_t tportal;
     int warp_at;              /* the pending warp lands on (warp_x, warp_y), not an entry */
     int32_t warp_x, warp_y;
@@ -734,6 +737,8 @@ void audio_set_sfx_vol(sf_audio *au, float v);
 void audio_update_bgm(sf_audio *au);
 /* Both return the copy that plays, or -1 when the sound is dropped. */
 int audio_play_sfx(sf_audio *au, int id, float gain);
+/* Names the next sound for OPENSF_SFX_LOG (a string that outlives the call). */
+void audio_why(sf_audio *au, const char *why);
 /* A sound placed in the world at (x, y), heard by a listener (the player)
  * at (lx, ly): dropped beyond SF_SFX_RANGE units unless `global`. */
 int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
@@ -768,6 +773,7 @@ int step_toward(const sf_nav *nav, double *x, double *y,
                        double tx, double ty, double dist, int *out_dir);
 int caf_len(const sf_caf *caf, int anim, int dir);
 int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback);
+int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
 void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng);
 void world_free(sf_world *w);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,

@@ -114,7 +114,17 @@ static int voice_busy(SDL_AudioStream *st) {
  * the play is dropped and nothing playing is cut off. The original plays
  * every effect at that one volume; `gain` (OpenSF's own per-sound mix)
  * counts only when the player turns g_opt.sfx_mix on. */
+void audio_why(sf_audio *au, const char *why) {
+    if (au && au->sfx_log) au->why = why;
+}
+
 int audio_play_sfx(sf_audio *au, int id, float gain) {
+    const char *why = au->why ? au->why : "";
+    au->why = NULL;
+    if (!au->dev && au->sfx_log) { /* headless: still say what the game asked for */
+        fprintf(stderr, "sfx 0x%02x (%d): requested  %s\n", id, id, why);
+        return -1;
+    }
     if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count ||
         !au->sfx_voice)
         return -1;
@@ -126,8 +136,8 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
         busy[i] = voice_busy(au->sfx_voice[i * au->sfx.count + id]);
     int k = sf_sfx_pick_copy(busy, au->sfx_copies);
     if (au->sfx_log) {
-        if (k < 0) fprintf(stderr, "sfx 0x%02x: dropped, all %d copies busy\n", id, au->sfx_copies);
-        else fprintf(stderr, "sfx 0x%02x: copy %d of %d\n", id, k, au->sfx_copies);
+        if (k < 0) fprintf(stderr, "sfx 0x%02x (%d): dropped, all %d copies busy  %s\n", id, id, au->sfx_copies, why);
+        else fprintf(stderr, "sfx 0x%02x (%d): copy %d of %d  %s\n", id, id, k, au->sfx_copies, why);
     }
     if (k < 0) return -1;
 
@@ -149,8 +159,9 @@ int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
                       int32_t x, int32_t y, int global) {
     if (!sf_sfx_audible(lx, ly, x, y, global)) {
         if (au->sfx_log)
-            fprintf(stderr, "sfx 0x%02x: dropped, %.0f units away\n", id,
-                    sqrt((double)sf_sfx_dist2(lx, ly, x, y)));
+            fprintf(stderr, "sfx 0x%02x (%d): dropped, %.0f units away  %s\n", id, id,
+                    sqrt((double)sf_sfx_dist2(lx, ly, x, y)), au->why ? au->why : "");
+        au->why = NULL;
         return -1;
     }
     return audio_play_sfx(au, id, gain);
@@ -273,6 +284,18 @@ int audio_selftest(const char *gamedir) {
         audio_next_bgm(&au, gamedir);
         st_check("F11 past the last track wraps to BGM00", au.bgm_index, 0);
     }
+
+    /* The fight's clips (ShadowFlare.exe tables, see docs/formats.md). */
+    st_check("Warrior grunt 1, man", sf_sfx_blow_grunt(1, 0), 0x60);
+    st_check("Warrior grunt 3, man", sf_sfx_blow_grunt(1, 2), 0x62);
+    st_check("Warrior grunt 2, woman", sf_sfx_blow_grunt(0, 1), 0x64);
+    st_check("sword of weight 59 swings 1", sf_sfx_weapon_swing(1, 59), 1);
+    st_check("axe of weight 60 swings 2", sf_sfx_weapon_swing(1, 60), 2);
+    st_check("goblin (2) death cry", sf_sfx_enemy_death(2), 104);
+    st_check("char 3 anim 7 bit 0", sf_sfx_enemy_cell(3, 7, 0), 91);
+    st_check("char 4 anim 5 bit 1", sf_sfx_enemy_cell(4, 5, 1), 89);
+    st_check("goblin attack cell: silent", sf_sfx_enemy_cell(2, 4, 0), -1);
+    st_check("any dying animation falls back to 86", sf_sfx_enemy_cell(2, 3, 0), 86);
 
     audio_free(&au);
     SDL_Quit();

@@ -1876,7 +1876,9 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
+    g->enemy_landed = 0;
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
+    g->enemy_landed = 1;
     g->hit_fx = e->x;
     g->hit_fy = e->y;
     g->hit_magic = 0;
@@ -1944,6 +1946,24 @@ static int enemy_step(sf_game *g, enemy_t *e, double tx, double ty, int speed) {
 
 /* One 33 ms engine tick of an enemy that follows a Control.aid list.
  * Returns the damage it deals to the player on this tick. */
+/* The sounds the enemy's own animation asks for: layer-0 cells with status
+ * bit 0x400, 0x800 or 0x1000 play the clip its character's table names for
+ * (animation, bit) (0x45a2a0). Looping charts pass their cells once a turn. */
+static void enemy_cell_sounds(sf_game *g, const enemy_t *e, const sf_caf *caf, float t0, float t1,
+                              sf_audio *au) {
+    if (!au || e->asset_idx < 0) return;
+    int bits = caf_cell_bits(caf, e->anim, e->dir, t0, t1);
+    if (!bits) return;
+    int ch = g->w->enemy_cache[e->asset_idx].char_id;
+    for (int b = 0; b < 3; b++) {
+        if (!(bits & (0x400 << b))) continue;
+        int clip = sf_sfx_enemy_cell(ch, e->anim, b);
+        if (clip < 0) continue;
+        audio_why(au, "enemy animation cell");
+        audio_play_sfx_at(au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
+    }
+}
+
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
 static int partner_targetable(const sf_game *g);
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
@@ -2008,6 +2028,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         int sp = e->casting ? e->es.spell_speed[e->slot] : e->es.attack_speed[e->slot];
         float t0 = e->anim_t;
         e->anim_t += (float)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0f;
+        enemy_cell_sounds(g, e, caf, t0, e->anim_t, au);
         if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
             if (e->casting) {
@@ -2021,8 +2042,12 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
             } else if (gap <= e->es.range[e->slot]) {
+                g->enemy_landed = 0;
                 dmg = game_enemy_hits(g, e, e->slot);
-                if (au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, e->x, e->y, 0);
+                if (au && g->enemy_landed) { /* clip 6 when the blow lands (0x45a2f0) */
+                    audio_why(au, "enemy blow lands");
+                    audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
+                }
                 sf_ai_attack_landed(&e->ai);
             }
         }
@@ -2120,13 +2145,17 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
     }
 
+    float c0 = e->anim_t;
     if (walking) {
         enemy_anim(e, ST_MOVE, E_ANIM_WALK);
+        if (e->anim_t == 0.0f) c0 = 0.0f;
         e->anim_t += walk / 1000.0f;
     } else {
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+        if (e->anim_t == 0.0f) c0 = 0.0f;
         e->anim_t += 0.5f;
     }
+    enemy_cell_sounds(g, e, caf, c0, e->anim_t, au); /* the cells are taken modulo the chart */
     return 0;
 }
 
@@ -2209,6 +2238,11 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->anim = E_ANIM_DIE;
         e->anim_t = 0.0f;
         e->state_timer = 5.0f;
+        if (g->au && e->asset_idx >= 0) { /* the death cry (table at 0x4815d8) */
+            int clip = sf_sfx_enemy_death(g->w->enemy_cache[e->asset_idx].char_id);
+            audio_why(g->au, "enemy death cry");
+            if (clip >= 0) audio_play_sfx_at(g->au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
+        }
         game_enemy_killed(g, e);
         game_enemy_state(g, e, 1);
         return 1;
@@ -2276,6 +2310,7 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int dmg = game_hit_enemy(g, e);
+    g->strike_landed = dmg > 0;
     if (dmg > 0) {
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
         game_weapon_fx(g, e, 21000 + (int32_t)(sf_rng_next(&g->crng) % 4), w ? w->hit_fx : -1);
@@ -3264,7 +3299,10 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     int dmg = sf_partner_calc_damage(&g->crng, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
-    if (au) audio_play_sfx_at(au, 0x15, 0.5f, g->px, g->py, pt->x, pt->y, 0);
+    if (au) {
+        audio_why(au, "enemy blow lands on the companion");
+        audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.5f, g->px, g->py, pt->x, pt->y, 0);
+    }
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     a.chance = e->es.stagger_chance[slot];
