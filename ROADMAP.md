@@ -22,15 +22,14 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 | Interface | ◐ falta conferir tudo numa janela |
 | Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; confirmado que não grava o portal do Transport |
 | Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
-| Título, criar personagem, lista de saves, epílogo | ◐ título e lista de saves feitos (faltam criar personagem, saída e epílogo) |
+| Título, criar personagem, lista de saves, epílogo | ✔ feitos e "vistos" (falta conferir numa janela) |
 | Multijogador | ☐ |
 
 ## Próximos passos, em ordem
 
-1. Fase 4 (título, lista de saves, criar personagem, saída e epílogo)
-2. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
+1. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
    teclas incluída)
-3. Fases 5 e 6, depois os extras
+2. Fases 5 e 6, depois os extras
 
 ## Fase 1 — Interface e teclas
 
@@ -141,10 +140,11 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 ## Fase 4 — Começo e fim do jogo
 
 - ✔ Tela de título (`Title.njp`, fumaça `Smoke00..09`, `System/Title/Music/BGM00.Voc`)
-- ☐ Criar personagem: nome, sexo, aparência (`Select.njp`)
+- ✔ Criar personagem: nome e sexo (o original não tem aparência), `Select.njp`, `.Ssv` novo como o `0x440f70` (`--crop-select`)
 - ✔ Lista de saves (6 slots) com a imagem `.Bmp` de cada um; carregar e apagar save (`--crop-title`, `--crop-saves`)
-- ☐ "Salvar e voltar ao título", confirmações de saída e foto final do jogo
-- ☐ Epílogo e créditos finais ligados ao fim da campanha
+- ✔ "Salvar e voltar ao título", "Salvar e sair" e "Sair sem salvar" com a confirmação YES/NO do original (`0x4103c0`), "Now saving the data" e a foto do save (`.Bmp` 391×114) antes de sair; voltar ao título funciona mesmo com o jogo aberto direto num save (`--crop-confirm`, `--test-flow title|exit`)
+- ✔ Epílogo e créditos finais ligados ao fim da campanha: o `STARTVISUAL 0` do Capitão (`QUEST10`/`SAVE11 = 2`) salva, tira a foto final do mundo, mostra o epílogo (`Waiting.njp` 4, entrada de 120 ticks, clique liberado no 300) e depois a foto e o `SHADOW FLARE STAFF` sobre preto, e volta ao título. Os créditos no fim são do OpenSF: no original só abrem com `ScrollLock` (`--crop-epilogue`, `--crop-endgame`, `--test-flow endgame`)
+- ☐ Conferir numa janela de verdade: criar personagem, as confirmações, voltar ao título e carregar outro save, e o fim da campanha jogado
 
 ## Fase 5 — Multijogador
 

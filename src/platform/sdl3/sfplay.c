@@ -22,6 +22,12 @@
  *     --crop-mission N  with --crop-missions: with mission N's text up
  *     --crop-help OUT.png N headless render with page N of the Help open
  *     --crop-staff OUT.png T headless render of the credits at tick T
+ *     --crop-confirm OUT.png headless render with the ESC exit confirm dialog open
+ *     --crop-epilogue OUT.png headless render of the epilogue screen
+ *     --crop-endgame OUT.png  headless render of the final photo and credits
+ *     --test-flow F     test hook, no input needed: one second into the game
+ *                       runs F = title (Save and Return to Title, YES),
+ *                       exit (Save and Exit, YES) or endgame (the finale)
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
@@ -52,6 +58,7 @@
 #include "play_keys.h"
 #include "play_select.h"
 #include "play_title.h"
+#include "play_endgame.h"
 
 int SCREEN_W = 640;
 
@@ -203,14 +210,15 @@ int main(int argc, char **argv) {
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
     int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
-    int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
+    int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
-    int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1;
+    int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0;
     int crop_compass = 8;
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
+    int test_flow = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -359,6 +367,11 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
+        } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
+            i++;
+            test_flow = !strcmp(argv[i], "title") ? 1 : !strcmp(argv[i], "exit") ? 2
+                      : !strcmp(argv[i], "endgame") ? 3 : 0;
+            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit or endgame\n"); return 2; }
         } else if (!strcmp(argv[i], "--title")) {
             use_title = 1;
         } else if (!strcmp(argv[i], "--crop-title") && i + 1 < argc) {
@@ -369,6 +382,12 @@ int main(int argc, char **argv) {
             crop_mode = 1; crop_select = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-saves-del") && i + 1 < argc) {
             crop_saves_del = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-confirm") && i + 1 < argc) {
+            crop_mode = 1; crop_confirm = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-epilogue") && i + 1 < argc) {
+            crop_mode = 1; crop_epilogue = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-endgame") && i + 1 < argc) {
+            crop_mode = 1; crop_epilogue = 2; crop_out = argv[++i];
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
             return 2;
@@ -416,7 +435,7 @@ int main(int argc, char **argv) {
     sf_i18n_init(&i18n);
     if (cfg.lang_file[0]) sf_i18n_load_file(&i18n, cfg.lang_file);
 
-    if (crop_title || crop_saves || crop_select) {
+    if (crop_title || crop_saves || crop_select || crop_epilogue) {
         SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[2];
         sf_upd font_upd;
         int has_font = 0;
@@ -434,7 +453,10 @@ int main(int argc, char **argv) {
             }
         }
         int rc = crop_select ? play_select_crop(gamedir, crop_out, SCREEN_W, SCREEN_H)
-                             : play_title_crop(gamedir, crop_saves, crop_saves_del, crop_out, SCREEN_W, SCREEN_H);
+               : crop_epilogue
+               ? play_endgame_crop(gamedir, NULL, NULL, &i18n, crop_out, SCREEN_W, SCREEN_H,
+                                   crop_epilogue - 1)
+               : play_title_crop(gamedir, crop_saves, crop_saves_del, crop_out, SCREEN_W, SCREEN_H);
         if (has_font) {
             g_font = NULL;
             sf_upd_free(&font_upd);
@@ -506,6 +528,22 @@ int main(int argc, char **argv) {
         SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
         fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
         sdl_ready = 1;
+    }
+
+title_session:
+    if (use_title && !crop_mode) {
+        memset(&g_win, 0, sizeof g_win);
+        g_win.mis_sel = -1;
+        g_win.staff_t = -1;
+        g_win.dye_tab = -1;
+        g_win.dye_dir = 7;
+        g_compass.t = -1;
+        g_compass.menu = 0;
+        g_compass.name[0] = '\0';
+        g_kui.open = 0;
+        g_world_shot_want = 0;
+        g_world_shot_ok = 0;
+        g_hud = NULL;
 
         int menu_done = 0;
         while (!menu_done) {
@@ -525,6 +563,8 @@ int main(int argc, char **argv) {
             }
         }
         if (menu_done < 0) {
+            video_store(&video, au.sfx_vol, au.bgm_vol);
+            if (g_kui.dirty) keys_store(KEYS_FILE);
             audio_free(&au);
             free(fb);
             SDL_DestroyTexture(tex);
@@ -538,17 +578,11 @@ int main(int argc, char **argv) {
         save_path = title_save_buf;
         target = NULL;
         has_save = 0;
+        who[0] = '\0';
+        start_spawn = 0;
         if (sf_ssv_load(&save, save_path) != 0) {
             fprintf(stderr, "cannot read save %s\n", save_path);
-            audio_free(&au);
-            free(fb);
-            SDL_DestroyTexture(tex);
-            SDL_DestroyRenderer(ren);
-            SDL_DestroyWindow(win);
-            SDL_Quit();
-            item_bank_free(&items);
-            sf_i18n_free(&i18n);
-            return 1;
+            goto title_session;
         }
         has_save = 1;
         snprintf(who, sizeof who, "%s L%d  ", save.name, (int)save.stats[SF_SSV_LEVEL]);
@@ -1323,9 +1357,10 @@ int main(int argc, char **argv) {
     enum { DEATH_WAIT = 120 };
     int pdie_t = -1, pdie_wait = 0;
     float pdie_acc = 0.0f;
-    int menu_open = 0, video_dirty = 0;
-    int want_save = 0;         /* 1 = save now, 2 = save and then quit */
-    int quit_after_shot = 0, quit_wait = 0; /* leaving once the save's picture is written */
+    int menu_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
+    int return_to_title = 0, test_flow_frames = 0;
+    int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
+    int quit_after_shot = 0, quit_wait = 0; /* 1 = exit, 2 = return to title after shot */
     char own_save[1024] = "";  /* where F5 writes without --save-out */
     char saved_name[1024] = "";
     float saved_t = 0.0f;      /* the F5 notice stays this long */
@@ -1403,9 +1438,9 @@ int main(int argc, char **argv) {
         }
         g_compass.t = crop_compass;
         g_world_shot_want = crop_shots != NULL;
-        g_compass.menu = crop_menu;
+        g_compass.menu = crop_menu || crop_confirm;
         int chk = 0, chi = -1;
-        if (!crop_inv && !crop_menu && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
+        if (!crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
@@ -1450,10 +1485,12 @@ int main(int argc, char **argv) {
             if (save_shot_write(shot) != 0) fprintf(stderr, "cannot write the save picture\n");
             if (screenshot_write(crop_shots, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
         }
-        if (g_opt.range_box && g_game_ui && !crop_inv && !crop_menu && crop_keys < 0 && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
+        if (g_opt.range_box && g_game_ui && !crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
             crop_my < SCREEN_H - HUD_H)
             draw_target_box(&s, crop_mx, crop_my, chk);
-        if (crop_menu) {
+        if (crop_confirm) {
+            confirm_walk(&s, &i18n, CONFIRM_RETURN_TITLE, crop_mx, crop_my);
+        } else if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
             menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, crop_mx, crop_my, &val);
@@ -1506,6 +1543,7 @@ int main(int argc, char **argv) {
                                 SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
         SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
         fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
+        sdl_ready = 1;
     } else {
         audio_load_bgm(&au, gamedir, bgm_idx);
     }
@@ -1580,6 +1618,36 @@ int main(int argc, char **argv) {
                 continue;
             }
             if (menu_open) {
+                if (confirm_mode == CONFIRM_SAVING) continue;
+                if (confirm_mode != CONFIRM_NONE) {
+                    if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
+                        confirm_mode = CONFIRM_NONE;
+                        audio_play_sfx(&au, 0x37, 0.7f);
+                        continue;
+                    }
+                    if (ev.type != SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                        ev.button.button != SDL_BUTTON_LEFT)
+                        continue;
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    int btn = confirm_walk(NULL, &i18n, confirm_mode, (int)lx, (int)ly);
+                    if (btn == 1) {
+                        audio_play_sfx(&au, 0x38, 0.7f);
+                        if (confirm_mode == CONFIRM_RETURN_TITLE) {
+                            want_save = 3;
+                            confirm_mode = CONFIRM_SAVING;
+                        } else if (confirm_mode == CONFIRM_SAVE_QUIT) {
+                            want_save = 2;
+                            confirm_mode = CONFIRM_SAVING;
+                        } else {
+                            goto done;
+                        }
+                    } else if (btn == 2) {
+                        confirm_mode = CONFIRM_NONE;
+                        audio_play_sfx(&au, 0x37, 0.7f);
+                    }
+                    continue;
+                }
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
                 int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 int drag = ev.type == SDL_EVENT_MOUSE_MOTION && (ev.motion.state & SDL_BUTTON_LMASK);
@@ -1615,8 +1683,18 @@ int main(int argc, char **argv) {
                     if (game.map_open) inv.open = inv.sheet_open = 0;
                 }
                 if (row == MR_SAVE) { want_save = 1; menu_open = 0; }
-                if (row == MR_SAVE_EXIT) want_save = 2;
-                if (row == MR_EXIT) goto done;
+                if (row == MR_SAVE_TITLE) {
+                    confirm_mode = CONFIRM_RETURN_TITLE;
+                    audio_play_sfx(&au, 0x38, 0.7f);
+                }
+                if (row == MR_SAVE_QUIT) {
+                    confirm_mode = CONFIRM_SAVE_QUIT;
+                    audio_play_sfx(&au, 0x38, 0.7f);
+                }
+                if (row == MR_EXIT) {
+                    confirm_mode = CONFIRM_EXIT_NOSAVE;
+                    audio_play_sfx(&au, 0x38, 0.7f);
+                }
                 continue;
             }
             if (dead) {
@@ -2105,6 +2183,16 @@ int main(int argc, char **argv) {
         inv.running = running;
         inv.run_mode = run_toggle;
 
+        if (test_flow && ++test_flow_frames == 30) { /* --test-flow: the YES click */
+            if (test_flow == 3) {
+                game_trigger_endgame(&game, 0);
+            } else {
+                menu_open = 1;
+                want_save = test_flow == 1 ? 3 : 2;
+                confirm_mode = CONFIRM_SAVING;
+            }
+            test_flow = 0;
+        }
         if (want_save) {
             /* Only ever over our own files: the one this game was
              * started from or has already written, else a new name. */
@@ -2129,13 +2217,19 @@ int main(int argc, char **argv) {
             } else {
                 fprintf(stderr, "cannot write save %s\n", out);
             }
-            if (want_save == 2 && saved_ok) {
-                if (!g_opt.save_image) goto done;
+            if ((want_save == 2 || want_save == 3) && saved_ok) {
+                int ret_title = want_save == 3;
+                if (!g_opt.save_image) {
+                    if (ret_title) return_to_title = 1;
+                    goto done;
+                }
                 /* Save Image at Game End: the picture with this frame, then out */
                 g_world_shot_ok = 0;
                 g_world_shot_want = 1;
                 pause_shot = 1;
-                quit_after_shot = 1;
+                quit_after_shot = ret_title ? 2 : 1;
+            } else if (want_save == 2 || want_save == 3) {
+                confirm_mode = CONFIRM_NONE;
             }
             want_save = 0;
         }
@@ -2771,12 +2865,40 @@ int main(int argc, char **argv) {
             win_text(&s, (SCREEN_W - text_px_width(msg)) / 2, 170, msg,
                      saved_ok ? 0xFF8080E0u : 0xFFE05050u);
         }
+        if (game.endgame_pending && !dlg.open) {
+            /* Campaign finale: capture the final 391x114 world photo, persist
+             * save/thumbnail if a safe output target is active, then launch
+             * the Epilogue + Final Photo + Credits sequence. */
+            sf_surface fs = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
+            g_world_shot_want = 1;
+            render_frame(&fs, &world, &items, &pl, &inv, px, py, pdir, P_ANIM_IDLE, 0,
+                         weapon_layer, php, pmax_hp, NULL, 0, 0, sf_cam_ix(&cam),
+                         sf_cam_iy(&cam), show_objs, show_judge, elapsed, &au, &cfg.ui,
+                         &i18n, &dlg, 0, -1, -1, -1, &game.partner);
+            const char *cur_save = save_out ? save_out : own_save;
+            if (cur_save[0] && game_save(&game, save_path, cur_save) == 0 &&
+                g_opt.save_image && g_world_shot_ok) {
+                save_shot_write(cur_save);
+            }
+            if (game.vis_loaded) {
+                sf_upd_free(&game.vis_upd);
+                game.vis_loaded = 0;
+            }
+            game.vis_len = -1;
+            game.endgame_pending = 0;
+            fprintf(stderr, "finale: epilogue %d, then the credits\n", game.endgame_vis_id);
+            endgame_action eg = play_endgame_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
+                                                 gamedir, &game, &items, &au, &i18n, cfg.target_fps);
+            if (eg == ENDGAME_RETURN_TITLE) return_to_title = 1;
+            goto done;
+        }
         if (menu_open) {
             float wx_m, wy_m, lx, ly;
             int val = 0;
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             if (g_kui.open) keys_page_walk(&s, &i18n, (int)lx, (int)ly, &val);
+            else if (confirm_mode != CONFIRM_NONE) confirm_walk(&s, &i18n, confirm_mode, (int)lx, (int)ly);
             else menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
         }
         if (want_shot) { /* the frame as composed so far: no pick box, no arrow */
@@ -2792,7 +2914,10 @@ int main(int argc, char **argv) {
                 pause_shot = 0;
             }
         }
-        if (quit_after_shot && (!pause_shot || ++quit_wait > 2)) goto done;
+        if (quit_after_shot && (!pause_shot || ++quit_wait > 2)) {
+            if (quit_after_shot == 2) return_to_title = 1;
+            goto done;
+        }
         if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
             draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         if (items.has_cursor) { /* the game's own arrow, over everything */
@@ -2833,6 +2958,22 @@ int main(int argc, char **argv) {
 
 done:
     game_map_leave(&game);
+    game_script_stop(&game);
+    if (game.vis_loaded) { sf_upd_free(&game.vis_upd); game.vis_loaded = 0; }
+    if (game.has_wait_icon) { sf_upd_free(&game.wait_icon); game.has_wait_icon = 0; }
+    if (game.card_loaded) { sf_upd_free(&game.card_upd); game.card_loaded = 0; }
+    free_char(&game.partner.ca);
+    world_free(&world);
+    free_char(&pl);
+    g_hud = NULL;
+    if (return_to_title && !crop_mode) {
+        /* back to the Title Screen, even when the game started straight from a save;
+         * the slot picked there is the one written from now on */
+        use_title = 1;
+        save_out = NULL;
+        fprintf(stderr, "back to the title screen\n");
+        goto title_session;
+    }
     video_store(&video, au.sfx_vol, au.bgm_vol);
     if (g_kui.dirty) keys_store(KEYS_FILE); /* changed, and the game closed on the page */
     audio_free(&au);
@@ -2841,10 +2982,7 @@ done:
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
     SDL_Quit();
-    game_script_stop(&game);
-    world_free(&world);
     item_bank_free(&items);
-    free_char(&pl);
     sf_i18n_free(&i18n);
     return 0;
 }

@@ -570,6 +570,8 @@ typedef struct {
     int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
     float vis_acc;
     sf_upd vis_upd;
+    int endgame_pending;      /* 1 when campaign finale (epilogue + credits) triggers */
+    int endgame_vis_id;       /* 0 = Waiting.njp pat 4 (Ep1), 2/4/6 = VisualNN.njp */
     /* STARTCARDGAME: blackjack against the house, holding the world too.
      * The fields follow the engine's: a 15-tick step per card. */
     int card_on, card_t, card_dealt, card_fly, card_pending, card_house_done, card_stood;
@@ -641,8 +643,16 @@ enum {
     MR_SCREEN, MR_ASPECT, MR_SIZE, MR_OBJECTS, MR_SHADOW, MR_DARK, MR_SAVE_IMAGE, MR_RANGE_BOX,
     MR_RANGE, MR_PRIO, MR_SFX_MIX,
     MR_SFX, MR_BGM,
-    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
-    MENU_W = 360, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+    MR_MISSIONS, MR_MAP, MR_HELP, MR_KEYS, MR_RESUME, MR_SAVE, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_EXIT, MR_ROWS,
+    MENU_W = 360, MENU_ROW = 18, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+};
+
+enum {
+    CONFIRM_NONE = 0,
+    CONFIRM_SAVING = 1,
+    CONFIRM_RETURN_TITLE = 2,
+    CONFIRM_SAVE_QUIT = 3,
+    CONFIRM_EXIT_NOSAVE = 4,
 };
 
 typedef struct {
@@ -835,6 +845,7 @@ int game_cast_hold(const sf_game *g, int spell);
 void draw_rain(sf_surface *s, const sf_game *g);
 void game_visual_tick(sf_game *g);
 void draw_visual(sf_surface *s, const sf_game *g);
+void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
@@ -923,6 +934,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value);
+int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my);
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms);

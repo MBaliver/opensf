@@ -2935,3 +2935,31 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
   - Globals & world: `vars[1][0] = 1` (`WARP0`), `store_vals[0] = 1`, `store_vals[1] = 1` (`EXSTRG0`, `EXSTRG1`), `mines = 5`, `run = 0`, `scenario_id = 0`, `spawn_id = 0`, `weapon_set = 0`, `set_lock[0..3] = 0`.
 - **OpenSF (`newchar.{c,h}`, `play_select.{c,h}`, `sfplay.c`)**: `NEW GAME` on the Title Screen transitions to `play_select_run` (omitting the online/single mode prompt and creating the `.Ssv` directly on `OK` before entering scenario `00000000`); `--crop-select OUT.png` renders the Character Creation screen headlessly.
 
+## Exit Confirmations, Save & Return to Title, and Epilogue — confirmed
+
+Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `0x41e4f0` (game frame tick), `0x4023d0` (state switcher: 0 title / 1 select / 2 game), `0x402b30` (WndProc `0x406` & `WM_CLOSE`), `0x402240` (shutdown thread), `0x417bd0` (full-screen visual / epilogue loop), `0x412380` (credits), `0x44e830` (391×114 `.Bmp` thumbnail writer), `0x4181d0` (`.msk` writer), `Scenario/01000000/Scenario.Scs`, `System/Common/Pattern/Waiting.njp`, `System/Common/Pattern/Visual01..06.njp`.
+
+### ESC Menu Exit & Return-to-Title Confirmations (`0x4103c0`, `0x41e4f0`)
+
+- **Rows**: below `"HELP"`, the original ESC menu draws `"Save and Return to Title"` (`y = 0x12e..0x139` = `302..313`, `x = 0xb0..0x1cf` = `176..463`) and `"Save and Exit"` (`y = 0x13e..0x149` = `318..329`, same `x`).
+- **Confirmation state (`ui + 0xa754`, `0x48d548`)**: reset to `0` whenever the ESC menu opens. Both confirmation prompts reuse the ESC menu frame (`Status.njp` pattern `58` at `(172, 76)`, `296×260`) over pattern `59` (`(176, 80)`, `288×252`, alpha `500` per mille):
+  - `state == 2` (`Save and Return to Title`): `"Return to the Title Screen?"` centered in `288` px from `x = 176` at `y = 170` (`0xaa`) in `(224, 224, 224)` with `(+1, +1)` black shadow.
+  - `state == 3` (`Save and Exit`): `"Is it O.K. to exit the game?"` at the same position and colour.
+  - **Buttons**: `"YES"` at `(336, 202)` (`0x150, 0xca`, hitbox `336..359 × 202..213`), `"NO"` at `(384, 202)` (`0x180, 0xca`, hitbox `384..419 × 202..213`); normal `(224, 224, 224)`, hovered `(64, 64, 224)`.
+  - **NO**: resets `state = 0` and plays `Voice00.Voc` clip `0x37` (returns to the ESC menu).
+  - **YES**: plays clip `0x38`, writes `.Ssv` (`0x44b580`) and `.msk` (`0x4181d0`), transitions `state` to `1` (return to title) or `4` (exit), and if `Save Image at Game End` (`0x48d544 == 1`) sets `0x48d70c = 1`.
+  - `state == 1` / `4`: while `0x48d70c == 1`, draws `"Now saving the data"` centered at `y = 170` in `(128, 128, 224)`. On the frame after `0x48d70c` advances to `2` (layers 20, 19, 18 rendered to the `516×279` capture buffer), `0x44e830` crops the `391×114` thumbnail (`x = 125..515, y = 165..278`, player at `(195, 75)`) to `Save/%04d.Bmp`. Then:
+    - `state == 1` sets `0x48ce90 = 1`, which in `0x41e4f0` calls `0x4023d0(0, 0)` to return cleanly to the Title Screen loop.
+    - `state == 4` posts `WM_USER+6` (`0x406`), saving `SFlare.Cfg` (`0x401d10`), releasing game/select/title assets (`0x401b90`), and calling `PostQuitMessage(0)`.
+- **Window close (`WM_CLOSE` = `0x10`)**: in `ShadowFlare.exe` WndProc (`0x402b30`), `WM_CLOSE` jumps to `0x402f9b` (returns `0`, ignoring the OS close button). OpenSF allows `SDL_EVENT_QUIT` to exit cleanly.
+
+### Campaign Finale, Epilogue & Credits (`0x417bd0`, `0x412380`, `Scenario/01000000`)
+
+- **End-of-game photo / visual assets**: there is no separate `System/End/` directory or end-of-game photo file; `"Save Image at Game End"` refers to the `391×114` `.Bmp` save thumbnail (`0x44e830`). Epilogue screens live in `System/Common/Pattern/`:
+  - `Waiting.njp` pattern `4` (`640×480` 8bpp): **Episode 1 Epilogue**.
+  - `Visual01..06.njp`: Episode 2 intro (`01`), Episode 2 epilogue (`02`, 2 pages), Episode 3 intro (`03`), Episode 3 epilogue (`04`), Episode 4 intro (`05`), Episode 4 epilogue (`06`).
+- **Campaign-end trigger**: in `Scenario/01050002/Scenario.Scs`, defeating the Gargoyles sets `QUEST10 = 2`. Returning to `Scenario/01000000/Scenario.Scs` and speaking to Captain (`12000000`) sets `SAVE11 = 2`, delivers `MSG1000030`–`MSG1000031`, and `[TALKEND 12000000]` executes `STARTVISUAL 0` (the only `STARTVISUAL` call across all 36 shipped `Scenario.Scs` files).
+- **Epilogue playback (`0x417bd0`)**: fades in from black over 120 ticks, locks input until tick `300`, then bobs `WaitIcon.njp` pattern `0` at `(590 + 0/8/16, 440)` and advances on click / Enter / Escape.
+- **Credits (`0x412380`)**: triggered in the original by `ScrollLock` (`VK_SCROLL` = `0x91`, `0x48d760 = 0`). OpenSF (`play_endgame.{c,h}`) follows the triggered epilogue with a black screen holding the `391×114` final world photo (captured, and saved beside the `.Ssv`, as the finale starts) and the `SHADOW FLARE STAFF` roll, then returns to the Title Screen. The original does not roll the credits at the end of the campaign: that is an OpenSF addition. `--crop-epilogue` / `--crop-endgame` render both screens headlessly; `--test-flow endgame` triggers the finale one second into a live session.
+
+

@@ -3902,8 +3902,8 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_missions", "Mission List" }, { "ui.m_map", "MAP" }, { "ui.m_help", "HELP" },
         { "ui.m_keys", "Key Bindings" },
         { "ui.m_resume", "Return to Game" },
-        { "ui.m_save", "Save" }, { "ui.m_save_exit", "Save and Exit" },
-        { "ui.m_exit", "Exit without Saving" },
+        { "ui.m_save", "Save" }, { "ui.m_save_title", "Save and Return to Title" },
+        { "ui.m_save_exit", "Save and Exit" }, { "ui.m_exit", "Exit without Saving" },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *kinds[5] = {
@@ -3945,11 +3945,11 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         if (r >= MR_MISSIONS) {
             if (over) hit = r;
             if (s)
-                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 7, label,
+                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 3, label,
                           over ? 0xFFFFE070u : 0xFFFFFFFFu);
             continue;
         }
-        if (s) draw_text(s, x0 + 12, y + 7, label, 0xFFFFFFFFu);
+        if (s) draw_text(s, x0 + 12, y + 3, label, 0xFFFFFFFFu);
         if (r >= MR_SFX) { /* slider */
             int sx = x0 + MENU_SLIDER_X;
             if (over && mx >= sx - 6 && mx <= sx + MENU_SLIDER_W + 6) {
@@ -3959,9 +3959,9 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
             }
             if (s) {
                 int knob = sx + (int)((r == MR_SFX ? sfx : bgm) * MENU_SLIDER_W);
-                fill_rect(s, sx, y + 10, MENU_SLIDER_W, 1, 0xFF8A8070u);
-                fill_rect(s, knob - 1, y + 4, 3, 13, 0xFFFFD8C0u);
-                fill_rect(s, knob - 4, y + 10, 9, 1, 0xFFFFD8C0u);
+                fill_rect(s, sx, y + 9, MENU_SLIDER_W, 1, 0xFF8A8070u);
+                fill_rect(s, knob - 1, y + 3, 3, 13, 0xFFFFD8C0u);
+                fill_rect(s, knob - 4, y + 9, 9, 1, 0xFFFFD8C0u);
             }
             continue;
         }
@@ -3973,12 +3973,55 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                 *value = k;
             }
             if (s)
-                draw_text(s, x, y + 7, opts[r][k],
+                draw_text(s, x, y + 3, opts[r][k],
                           k == chosen[r] || chosen[r] < 0 ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }
     return hit;
+}
+
+/* Original-style ESC confirmation dialog (0x4103c0, Status.njp pat 58/59):
+ * draws the prompt and YES/NO buttons when `s` is given. Returns 1 over YES,
+ * 2 over NO, 0 otherwise. */
+int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my) {
+    if (mode == CONFIRM_NONE) return 0;
+    int sw = s ? s->w : SCREEN_W;
+    int ox = (sw - 640) / 2;
+    if (s) {
+        if (g_frame_art && g_frame_art->npatterns > 59) {
+            sf_draw_pattern_alpha(s, g_frame_art, 59, ox, 0, -1, 500);
+            sf_draw_pattern(s, g_frame_art, 58, ox, 0, -1);
+        } else {
+            blend_rect(s, ox + 176, 80, 288, 252, 0xFF280404u, 500);
+            stroke_rect(s, ox + 172, 76, 296, 260, 0xFF8A8070u);
+        }
+    }
+    if (mode == CONFIRM_SAVING) {
+        if (s) {
+            const char *msg = sf_tr(i18n, "ui.saving", "Now saving the data");
+            win_text(s, ox + 176 + (288 - text_px_width(msg)) / 2, 170, msg, 0xFF8080E0u);
+        }
+        return 0;
+    }
+    const char *msg = mode == CONFIRM_RETURN_TITLE
+                    ? sf_tr(i18n, "ui.confirm_title", "Return to the Title Screen?")
+                    : sf_tr(i18n, "ui.confirm_exit", "Is it O.K. to exit the game?");
+    const char *yes_lbl = sf_tr(i18n, "ui.yes", "YES");
+    const char *no_lbl = sf_tr(i18n, "ui.no", "NO");
+    int yes_x = ox + 336, no_x = ox + 384, btn_y = 202;
+    int yes_w = text_px_width(yes_lbl) + 6;
+    int no_w = text_px_width(no_lbl) + 6;
+    if (yes_w < 24) yes_w = 24;
+    if (no_w < 36) no_w = 36;
+    int over_yes = pt_in(mx, my, yes_x, btn_y, yes_w, 12);
+    int over_no = pt_in(mx, my, no_x, btn_y, no_w, 12);
+    if (s) {
+        win_text(s, ox + 176 + (288 - text_px_width(msg)) / 2, 170, msg, 0xFFE0E0E0u);
+        win_text(s, yes_x, btn_y, yes_lbl, over_yes ? 0xFF6080FFu : 0xFFE0E0E0u);
+        win_text(s, no_x, btn_y, no_lbl, over_no ? 0xFF6080FFu : 0xFFE0E0E0u);
+    }
+    return over_yes ? 1 : over_no ? 2 : 0;
 }
 
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,

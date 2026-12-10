@@ -1455,6 +1455,11 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         g->vis_page = 0;
         g->vis_click = 0;
         g->vis_acc = 0.0f;
+        /* Campaign finale: Ep1 epilogue (STARTVISUAL 0 after Quest 10 / Save 11 clear)
+         * or Ep4 epilogue (STARTVISUAL 6). */
+        if ((args[0] == 0 && (g->globals.quest[10] == 2 || g->globals.save[11] == 2)) ||
+            args[0] == 6)
+            game_trigger_endgame(g, args[0]);
         break;
     case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */
         if (g->card_on) { g->card_on = 0; break; }
@@ -4235,6 +4240,12 @@ void game_visual_tick(sf_game *g) {
     sf_upd_free(&g->vis_upd);
     g->vis_loaded = 0;
     g->vis_len = -1;
+}
+
+void game_trigger_endgame(sf_game *g, int vis_id) {
+    if (!g) return;
+    g->endgame_pending = 1;
+    g->endgame_vis_id = vis_id;
 }
 
 void draw_visual(sf_surface *s, const sf_game *g) {
