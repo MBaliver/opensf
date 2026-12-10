@@ -38,6 +38,7 @@
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
  *                       player walking one way, and prints the ticks the world ran and the way walked
+ *     --test-fall       with --test-clock: the player falls on tick 30 (the world must go on without him)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
  *     --test-click      with a crop: the right click's spell refusals and aiming (0x441c00, 0x449a40)
@@ -249,7 +250,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0;
-    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0;
+    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL;
     int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
@@ -457,6 +458,8 @@ int main(int argc, char **argv) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
             test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
+        } else if (!strcmp(argv[i], "--test-fall")) { /* with --test-clock: the player falls after a second */
+            test_fall = 1;
         } else if (!strcmp(argv[i], "--test-clock") && i + 1 < argc) {
             test_clock_fps = atoi(argv[++i]);
             if (test_clock_fps < 1) { fprintf(stderr, "--test-clock: frames a second, 1 or more\n"); return 2; }
@@ -2163,6 +2166,7 @@ title_session:
     enum { TICK_NS = SF_TICK_MS * 1000000 };
     uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = 0, fake_ns = 0;
     long world_ticks = 0;     /* ticks the world has run: the one counter */
+    long test_enemy_ticks = 0;
     double ipx0 = 0.0, ipy0 = 0.0, test_walked = 0.0; /* the player's spot before this tick (drawn interpolated) */
     int test_dir_x = 0, test_dir_y = 0;
     game.map_persist = 1; /* past the headless paths: explored maps get saved */
@@ -2192,12 +2196,14 @@ title_session:
             ticked = 1;
         }
         int wtick = ticked; /* the world's tick: not while a menu, a picture or a card holds it */
+        if (test_clock_fps > 0 && test_fall && world_ticks == 30 && wtick) dead = 1; /* --test-fall */
         if (test_clock_fps > 0 && wtick && world_ticks % 60 == 0)
             fprintf(stderr, "clock: tick %ld, walked %.0f units\n", world_ticks, test_walked);
         if (test_clock_fps > 0 && fake_ns > 10000000000ull) {
             fprintf(stderr, "clock: %d frames a second for 10 s: %ld world ticks (%.2f a second), inventory ticks %d, "
-                    "walked %.0f units (%.1f a second), map ticks %d\n", test_clock_fps, world_ticks,
-                    (double)world_ticks / 10.0, (int)inv.tick, test_walked, test_walked / 10.0, game.map_tick);
+                    "walked %.0f units (%.1f a second), map ticks %d, enemy ticks %ld, player %s\n", test_clock_fps,
+                    world_ticks, (double)world_ticks / 10.0, (int)inv.tick, test_walked, test_walked / 10.0,
+                    game.map_tick, test_enemy_ticks, dead ? "down" : "up");
             goto done;
         }
 
@@ -3462,8 +3468,12 @@ title_session:
                     world.drops[i].anim_t += 12.0f * SF_TICK_S;
         }
 
-        int ai_ticks = wtick; /* the enemies, missiles, spells and companion: one tick, never caught up */
-        if (dead) { ai_ticks = 0; php = 0; }
+        /* The enemies, missiles, spells and companion: one tick, never caught up. The world goes on while
+         * the player lies fallen (0x41e4f0 runs the world tick whatever his state; the fall only waits
+         * for a click): he is no target (enemies see nobody, shots pass through him) and keeps HP 0. */
+        int ai_ticks = wtick;
+        game.player_down = dead;
+        if (dead) php = 0;
 
         game.hurt_mode = panim == P_ANIM_CAST ? SF_FLINCH_ALWAYS
                          : panim == P_ANIM_ATK && patk_step <= 1 && game_attack_lunges(&game) &&
@@ -3494,7 +3504,8 @@ title_session:
             const char_assets *ca = &world.enemy_cache[e->asset_idx];
             if (e->brain && e->state != ST_DEAD) {
                 for (int t = 0; t < ai_ticks; t++) {
-                    int hurt = enemy_tick(&game, e, &ca->caf, px, py, &au);
+                    int hurt = enemy_tick(&game, e, &ca->caf, dead ? px + 1000000 : px, py, &au);
+                    test_enemy_ticks++;
                     if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
                 }
                 continue;

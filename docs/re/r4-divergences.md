@@ -62,7 +62,7 @@ and strike windows (details at the end).
   grid. Not checked: whether `if (dead) ai_ticks = 0` (3417) matches the original, whose world tick
   keeps running while a player is down.
 
-## 4. Lightning Storm's sound is played at the centre, not at the last lane (`0x42e240`) [2.9]
+## 4. DONE Lightning Storm's sound is played at the centre, not at the last lane (`0x42e240`) [2.9]
 
 * Original: after the lanes of a ring are processed, sound 0x15 is played at the position of the
   last lane computed (`P_{N-1}`), once per ring.
@@ -70,14 +70,14 @@ and strike windows (details at the end).
 * Impact: low. The sound has no fall-off or pan (flat volume, hard cut at 3000), so it differs
   only for a listener 2800..3200 units from the caster.
 
-## 5. Where some spell sounds are placed (`0x42d6e0`, `0x42db10`, `0x42eeb0`) [2.7, 2.8, 2.11]
+## 5. DONE Where some spell sounds are placed (`0x42d6e0`, `0x42db10`, `0x42eeb0`) [2.7, 2.8, 2.11]
 
 * Original: Flame Strike's 0x13, Dread Deathscythe's 0x5e and Elemental Strike's 0x13 are played
   at the **last start spot** (180 units ahead of the caster on the last fan angle).
 * OpenSF: at the caster (`run_sfx(g, 0x13, r->x, r->y)`, play_game.c:4373, 4474, 4495).
 * Impact: negligible (same 3000 cut-off, up to 180 units apart).
 
-## 6. A spell whose caster vanished (`0x42ae40` and every handler) [1.2]
+## 6. DONE A spell whose caster vanished (`0x42ae40` and every handler) [1.2]
 
 * Original: each tick re-reads the owner from the player manager or the map object list; a
   missing player leaves the owner spot (0, 0) (the locals are zeroed first), a missing object
@@ -87,7 +87,7 @@ and strike windows (details at the end).
 * Impact: negligible for single player (the caster is the player or a living enemy at the wait);
   only reachable when an enemy dies during its wait.
 
-## 7. The chill effect with a stagger time of 0 (`0x42d380`) [2.6]
+## 7. DONE The chill effect with a stagger time of 0 (`0x42d380`) [2.6]
 
 * Original: the effect ends on its first tick (the 11000033 end piece is created at once, the
   ice piece has life 0).
@@ -122,8 +122,19 @@ and strike windows (details at the end).
   does (solid scenery is blocked in `game_sync_objects`, play_game.c:1725). Not checked: whether
   the nav grid's "blocked" bit is exactly the ground bit 0 and not also bit 1.
 
-## Not compared
+## Checked in the last round (all DONE)
 
-Enemy shot kinds 0..7 (`0x42a300` with shapes 0..4) against the enemy missile code of OpenSF
-(`game_enemy_shot`, `sf_missile_launch`): the table in section 2.1 is the reference for the next
-round.
+* **`if (dead) ai_ticks = 0` did not match** (`0x41e4f0` runs the world tick whatever the player's
+  state; the fall only waits 120 ticks for a click). Fixed: the world goes on while the player lies
+  fallen; he is no target (enemies are given nobody to see, shots and effects pass through him, the
+  blow search skips him), HP stays 0. Hook: `--test-clock 60 --test-fall` (enemy ticks do not stop).
+  Not done: the enemies' own pick of the companion as the target (the OpenSF AI only looks at the
+  player; they hit the companion by the blow search and the shots' boxes).
+* **The nav grid's "blocked" bit is exactly the ground judge's bit 0**, confirmed in `0x4145b0`
+  (mode 0: `judge & 1`; mode 1, the projectile test, adds `& 2 == 0`), which is what `nav->blocked` and
+  `nav->proj_blocked` (src/core/nav.c) already hold.
+* **Enemy shot kinds 0..7** compared with `game_enemy_throw`: they differed (folder = kind instead of
+  the table, start at the enemy instead of 50 ahead, aimed at the player at the strike instead of the
+  angle of the attack's first tick, range-limited instead of endless, no height, hit sound 0x15 instead
+  of 7, no light on kinds 3 and 6). Fixed for what the shipped enemies use (all kind 1) and for the
+  folder, box, sound and light of every kind; the rest is listed in `formats.md` ("An enemy's missile").

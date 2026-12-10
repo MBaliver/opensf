@@ -142,6 +142,7 @@ typedef struct {
     int moving;          /* its retreat or approach walk goes on */
     int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
     int casting;         /* the attack playing is a spell slot's */
+    double aim;          /* the angle to its target when the attack began (+0x260), radians (cos, -sin) */
     int mark;            /* SF_MARK_* of the spell that staggered it (ST_HIT) */
     /* The stagger playing (0x45bb20): its tick, its length, the push away
      * from the attacker (unit vector) and the ticks the push still waits. */
@@ -653,6 +654,7 @@ typedef struct sf_game {
      * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
      * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
     const char *save_base, *save_out, *own_save;
+    int player_down;          /* the player has fallen: the world goes on without him as a target */
     int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
     int32_t map_last_x, map_last_y;
     const char *gamedir;      /* for effects loaded on first use */

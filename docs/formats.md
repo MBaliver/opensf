@@ -1102,9 +1102,24 @@ The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
 (unlimited range until hit or wall), spawning 200 units ahead along the ray
 (`0x437fe0` / `0x42a300`).
 
+**An enemy's missile (confirmed, round 4: `0x45a2f0` -> `0x42fdc0` -> `0x429ec0` -> `0x42a300`).** The
+kind of the effect record is the slot's `missile_id` (w45, 0..7); the OPTION folder it draws is
+`{0, 1, 2, 3, 0, 0, 4, 0}[kind]`. It is made at the strike cell, owner = the enemy (source type 4), target
+flags `0x13`, speed `missile_arg[0]` (w46), draw height `missile_arg[2]` (w48), **start distance
+`missile_arg[1]` (w47: 50, Phantoms 60)** from the enemy's spot along the angle `+0x260` that the attack's
+first tick found toward its target (not the angle at the strike), flies `start + speed x n` (n from 0) with no
+life limit until a wall or a body, box -30..30 (kind 6: -160..159, hit effect 21023, light 0; kind 3 light 0;
+kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body effect (attack word `0x22`)
+`21007 + rand % 3` (kind 0), else `21000 + rand % 4`; kind 4 adds 20000, kind 5 is element 1 with 21013, kind
+7 is stone-marked. Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1. OpenSF
+(`game_enemy_throw`, `enemy_t.aim`): all of the above for the folder, start, angle, speed, height, endless
+flight, box, sound and light; **not done**: kind 2's strip, kind 4's, 5's and 7's extra effects, and the body
+spark on the player (OpenSF shows none on the player for any enemy blow). The companion is not picked as the
+aim (the original aims at the nearest living target within range, players first).
+
 **Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
-act in units per 33 ms tick. Enemy thrown missiles still use `SF_MISSILE_RANGE`
-= 1800 units (slot range + 200) and stop on the projectile wall grid (`judge & 1`
+act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
+= 1800 units, slot range + 200; now they fly on) stop on the projectile wall grid (`judge & 1`
 excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
 missile is a blow of kind 0 like a melee one (only a spell's kind is 3), so the
 object tick (0x45e1e0) rolls its hit rate against the **physical** evasion
