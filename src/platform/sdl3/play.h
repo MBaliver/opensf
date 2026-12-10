@@ -171,6 +171,9 @@ typedef struct {
     int strike_in;       /* MS_FX: ticks before it hurts, -1 = never */
     int impact_asset;    /* MS_SHOT: effect played where it lands, -1 = none */
     int trap;            /* a scenario trap's: `attack` against the defense, never misses */
+    int trap_fixed;      /* a trap's attack record word 0x25: `attack` is the damage, no roll against the defense */
+    int trap_hold;       /* its word 0x28 */
+    int32_t trap_chance, trap_time; /* its words 0x29 and 0x2b: the stagger, -1 = table 25 */
     int strike_for;      /* MS_FX: ticks it keeps trying to strike after strike_in */
     int chart;           /* MS_FX: chart drawn and timed (8 = the shared one) */
     int has_box;         /* MS_FX: strikes within box (relative) instead of `half` */

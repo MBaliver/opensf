@@ -1362,7 +1362,7 @@ title_session:
      * attribute medicine, q<slot*100+spell> puts a spell on a quick slot,
      * t<slot> uses a belt pocket, p<kills> counts kills and tries the power mode,
      * w0 swaps the weapon set (CapsLock), r0 flips RUN/WALK, y<n> right clicks
-     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, P<cat*1e8+id> prints its value and sale prices, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
+     * gold pile n (the amount box), v<cat*1e8+id> picks up a drop (x<n> its gold, h1 item window open), c<cat*1e8+id> / f<..> CHECKITEMEXIST / DELETEITEM, n<op> runs one command (63) into NET flags 1, 2, T<attack> a trap jet on the player (negative: fixed damage), P<cat*1e8+id> prints its value and sale prices, L<mask> sets the weapon set locks, i0 rebuilds the base stats, a<n> lets n ticks pass (the belt's press), m<n> sets MP, z<amount> types into the box, j0 / j1 Enter / Esc. */
     int32_t ops_amount = 0;
     for (const char *c = crop_mode ? crop_ops : NULL; c && *c; ) {
         int n = atoi(c + 1), ok = 0, hp = 1;
@@ -1472,6 +1472,16 @@ title_session:
                 fprintf(stderr, "price %d (%s): value %d, sells %d, at half durability %d, broken %d (base %d)\n", n,
                         it->name, (int)buy, (int)sell, (int)half, (int)broken, (int)it->price);
             }
+        }
+        else if (*c == 'T') { /* T<attack>: a jet (CREATEOPTIONANGLE kind 2, facing 1) on the player; fixed damage when
+                               * T<attack> is given as negative, else the formula; reports the damage over 40 ticks */
+            game_player_stats(&game, NULL);
+            int32_t a[14] = { game.px, game.py, 2, 0, 0, n < 0 ? -n : n, 350, 0, 1, n < 0, -1, -1, 0, 0 };
+            game_command(&game, SF_SCS_OP_CREATEOPTIONANGLE, a, 14);
+            int hurt = 0, kills = 0;
+            for (int k = 0; k < 40; k++) hurt += game_missiles_tick(&game, game.px, game.py, &kills, NULL);
+            ok = hurt > 0;
+            fprintf(stderr, "trap: attack %d (%s): %d damage to the player\n", a[5], a[9] ? "fixed" : "against the defense", hurt);
         }
         else if (*c == 'y') ok = gold_prompt_open(&inv, n, 160, 120); /* y<n>: right click on gold pile n */
         else if (*c == 'z' && inv.gprompt.open) { /* z<amount>: types it over what the box holds */

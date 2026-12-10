@@ -2737,6 +2737,7 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
     g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : SF_MARK_NONE;
     int dmg = game_shot_roll(g, b);
     g->hit_mark = SF_MARK_NONE;
+    if (b->trap && dmg > 0) game_hit_fx(g, b, 1, g->px, g->py); /* the record's word 0x22 */
     return dmg;
 }
 
@@ -2748,8 +2749,14 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         int32_t ps[4];
         game_player_stats(g, ps);
         if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) return 0;
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0),
-                                  0, NULL, NULL, 0);
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        a.chance = b->trap_chance;
+        a.time = b->trap_time;
+        a.hold = b->trap_hold;
+        int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
+                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+        return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -3258,15 +3265,30 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
     }
 }
 
-/* CREATEOPTIONANGLE x y kind angle a attack speed offset dir ...: kind 2 is
- * a jet standing on its spot, hurting a 360-long strip toward `dir` (1, 3,
- * 5, 7) for as long as its chart plays; the other kinds fly from `offset`
- * along `angle` (degrees, counter-clockwise from east, y down) at `speed`. */
+/* CREATEOPTIONANGLE (0x430f80 op 30), operand by operand as the engine reads them:
+ *   0, 1  x, y            2  the OPTION object (0: a random trap shot, its hit effect
+ *                            21007 + rand % 3, else 21000 + rand % 4)
+ *   3     angle, degrees (times 0.01745328888888889), counter-clockwise from east, y down
+ *   4, 6  handed to the object (6 is its speed, 350 for every shooter)
+ *   5     the attack's power (record word 4)
+ *   7     the start point's distance from (x, y) along the angle, truncated
+ *   8     facing, below 0 = 8 (a jet's strip direction 1, 3, 5, 7)
+ *   9     non-zero: the power is the damage as it stands (word 0x25)
+ *   10, 11, 12  the stagger: chance (word 0x29), time (0x2b), hold (0x28); -1 = table 25
+ *   13    word 0x48, "20 % extra spark" (not modelled)
+ * The record's hit rate is 9999 and its attacker class an enemy's. Kind 2 is a jet
+ * standing on its spot, hurting a 360-long strip toward `dir` for as long as its
+ * chart plays; the other kinds fly from the start point at `speed`. */
 static void game_trap(sf_game *g, const int32_t *a, int n) {
     if (n < 9) return;
     int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
     int asset = get_opt_asset(g->w, g->gamedir, kind);
     if (asset < 0) return;
+    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    int32_t spark = kind == 0 ? 21007 + (int32_t)(r % 3) : 21000 + (int32_t)(r % 4);
+    int fixed = n >= 10 && a[9] != 0;
+    int32_t chance = n >= 11 ? a[10] : -1, time = n >= 12 ? a[11] : -1;
+    int hold = n >= 13 && a[12] != 0;
     if (kind == 2) {
         static const int32_t strip[8][4] = {
             { 0 }, { 0, -60, 360, 60 }, { 0 }, { -60, -360, 60, 0 },
@@ -3279,14 +3301,19 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
         f->trap = 1;
         f->attack = attack;
+        f->trap_fixed = fixed;
+        f->trap_chance = chance;
+        f->trap_time = time;
+        f->trap_hold = hold;
+        f->hit_fx = spark;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);
         f->strike_in = 5;   /* guess: the engine's 5 and 30 */
         f->strike_for = 25;
         return;
     }
-    double rad = a[3] * 3.14159265358979 / 180.0, c = cos(rad), s = -sin(rad);
-    int32_t sx = x + (int32_t)lround(c * off), sy = y + (int32_t)lround(s * off);
+    double rad = a[3] * 0.01745328888888889, c = cos(rad), s = -sin(rad);
+    int32_t sx = x + (int32_t)(c * off), sy = y + (int32_t)(s * off); /* truncated, as the engine's */
     missile_t *b = world_new_missile(g->w);
     if (!b) return;
     if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
@@ -3295,6 +3322,11 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         return;
     b->kind = MS_SHOT;
     b->trap = 1;
+    b->trap_fixed = fixed;
+    b->trap_chance = chance;
+    b->trap_time = time;
+    b->trap_hold = hold;
+    b->hit_fx = spark;
     b->shooter = -1;
     b->asset = asset;
     b->spell = -1;

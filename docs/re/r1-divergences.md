@@ -134,7 +134,7 @@ OpenSF decides the shield with `player_two_handed` only
 (`play_ui.c:1198`). The tables' writer is outside this range; if they encode
 "the other hand is busy" or the alternate set, behaviour can differ.
 
-## 11. Open: script commands with decoded shape only
+## 11. Script commands with decoded shape only - DONE for the operand mapping (formats.md "Scenario effects and traps"; `--crop-ops T<attack>`). Correction found on re-reading: op 4 of CREATEOPTIONANGLE is not a count and op 8 alone is negative-to-8; the attack record fields are fully mapped (power 5, fixed-damage flag 9, stagger 10..12, spark 13). Left open: the consumers of CREATEEFFECT's height and rectangle, and the companion's side of fixed damage
 
 CREATEOPTIONANGLE (op 30, 14 operands) and CREATEEFFECT (op 36) build an
 attack or effect record through 0x42fdc0 with operand to field mappings that

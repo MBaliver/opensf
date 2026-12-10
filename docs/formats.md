@@ -1540,15 +1540,29 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
   | 20017 | 11000016 | 20018 | 10000020 | 21000 | 11000000 |
 
   20002–20004, 20012, 20013 and 10000+ have handlers of their own.
-- `CREATEOPTIONANGLE` (14 operands) queues an `OPTION` object:
-  - 0, 1: x, y.
-  - 2: shot kind.
-  - 3: angle in degrees. The spawn point is moved by op 7 along it.
-  - 5: placed in the attack block.
-  - 6: speed (350 for every shooter, the bowgun's constant).
-  - 8: facing (−1 → 8).
-  - 4 and 9–13: other fields of the block.
-  - The attack's effect id is 21000 + rand%4 (kind ≠ 0) or 21007 + rand%3.
+- `CREATEEFFECT effect x y height dir a b` (`0x430f80` op 36, operands read in full): the creation record
+  gets effect = op 0, position (op 1, op 2), height = op 3 (record dword 9), facing = op 4 (below 0 → 8,
+  the shared chart) and the rectangle `(0, 0, op 5, op 6)` (dwords `0x14..0x17`); no attack record. The
+  consumers of the height and of the rectangle are not read: OpenSF plays the effect at (x, y) on chart
+  `dir` and ignores both (the shipped scripts pass 150 and `(1, 1)` / `(-1, -1)` with facing 1/3/5/7 for
+  effect 20009).
+- `CREATEOPTIONANGLE` (14 operands, op 30, every operand now mapped) queues an `OPTION` object through
+  `0x42fdc0` with a 37-word attack record (docs/re/r2-structs.md) of attacker class 2, life field 9999:
+
+  | operand | goes to |
+  |---|---|
+  | 0, 1 | x, y |
+  | 2 | the OPTION object (shot kind); 0 also means the hit effect is `21007 + rand % 3`, else `21000 + rand % 4` (record word `0x22`) |
+  | 3 | angle in degrees, times `0.01745328888888889` (not exactly pi/180) |
+  | 4, 6 | object creation arguments (6 is the speed, 350 for every shooter) |
+  | 5 | attack power (word 4) |
+  | 7 | distance of the start point from (x, y) along the angle, each component truncated, y up on screen |
+  | 8 | facing (below 0 → 8) |
+  | 9 | non-zero: word `0x25`, the power is the damage as it stands (no roll, no defense) |
+  | 10, 11, 12 | stagger chance (word `0x29`), time (`0x2b`), hold (`0x28`); -1 = table 25 |
+  | 13 | word `0x48` (20 % extra spark; not modelled) |
+
+  The record's hit rate (word `0x24`) is 9999 and the target flags are `0x13`.
 - Kind 2, used by 363 of 372 commands, is a jet that stays on its spot:
   - Its box is a 120-wide, 360-long strip toward facing 1 (+x), 3 (−y), 5 (−x) or 7 (+y).
   - It lives for the frame count of its chart (`OPTION/00000002`, 40).
@@ -1557,7 +1571,7 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 - Op 5 resolves to 1–3 for jets (rising with dungeon depth) and to 10–40 for shooters.
 
 **Guesses in OpenSF:**
-- Op 5 is used as the attack. It never misses (the block's hit field is 9999), and the damage is the enemy formula against the player's physical defense. As a result, jets deal about 1 damage.
+- Op 5 is the attack power; the block's hit rate is 9999 (98 % after the evasion). With op 9 non-zero the damage is the power itself, otherwise the enemy formula against the physical defense (jets deal about 1 damage). The hit lands the stagger of ops 10..12 and the hit effect on the player's body. (On the companion a trap still uses the formula and no stagger words: that part is the companion's code.)
 - A jet strikes once, the first tick between its 5th and 30th that the player overlaps the strip.
 - Effects play their chart once at x, y. The height operand is ignored.
 - Kinds other than 2 fly in a straight line up to 1800, stopped by walls or the player. Nothing but the player is hurt.
