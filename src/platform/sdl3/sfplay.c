@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
+    int crop_mine_show = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -294,6 +294,8 @@ int main(int argc, char **argv) {
             crop_width = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine")) { /* --crop-sim lays a mine under the first enemy */
             crop_mine = 1;
+        } else if (!strcmp(argv[i], "--crop-mine-show") && i + 1 < argc) { /* lay a mine, tick N, render */
+            crop_mine_show = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-cmd") && i + 1 < argc) {
@@ -955,6 +957,7 @@ title_session:
             fprintf(stderr, "mine: %s hp %d after the blast, %d killed, %d mines left\n", first->name,
                     (int)first->hp, mkills, (int)game.ps.mines);
         }
+        game.px = px; game.py = py;
         if (game.partner.active) partner_place(&game, px, py);
         for (int t = 0; t < crop_sim && t < 100000; t++) {
             shot_hurt += game_missiles_tick(&game, px, py, NULL, NULL);
@@ -963,7 +966,7 @@ title_session:
                 enemy_t *e = &world.enemies[j];
                 if (!e->active || !e->brain || e->state == ST_DEAD) continue;
                 int was = e->state == ST_ATK, hit = e->hit_done;
-                hurt[j] += enemy_tick(&game, e, &world.enemy_cache[e->asset_idx].caf, px, py, NULL);
+                hurt[j] += enemy_tick(&game, e, &world.enemy_cache[e->asset_idx].caf, px, py, &au);
                 swings[j] += !was && e->state == ST_ATK;
                 blows[j] += was && !hit && e->hit_done;
             }
@@ -993,6 +996,20 @@ title_session:
                         (int)sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT));
         }
         break;
+    }
+    if (crop_mode && crop_mine_show >= 0) {
+        game_player_stats(&game, NULL);
+        game.px = px;
+        game.py = py;
+        if (game.ps.mines <= 0) game.ps.mines = 3;
+        int laid = game_lay_mine(&game);
+        for (int m = 0; m < MAX_MISSILES; m++) /* a step aside, so the player does not cover it */
+            if (world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1) { world.missiles[m].x += 200; world.missiles[m].y += 100; }
+        int mk = 0;
+        for (int t = 0; t < crop_mine_show; t++) game_missiles_tick(&game, px + 5000, py, &mk, &au);
+        int live = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) live += world.missiles[m].kind == MS_FX && world.missiles[m].mine == 1 && world.missiles[m].life > 0;
+        fprintf(stderr, "mine-show: laid %d, ticks %d, armed mines still lying %d\n", laid, crop_mine_show, live);
     }
     /* Headless check of the bowgun: shoot that many bolts at the nearest
      * enemy, 600 world units away, and let them fly. */
@@ -1268,6 +1285,25 @@ title_session:
         enemy_t *e = &world.enemies[i];
         if (!e->active || e->state == ST_DEAD) continue;
         int swings = 0, taken = 0;
+        if (e->has_es) { /* the numbers the rules give, for the table in the render notes */
+            int32_t ps[4];
+            game_player_stats(&game, ps);
+            int elv = game_elem_vs(&game, e, 0), rlv = game_elem_vs(&game, e, 1);
+            int pm = game.ct.elem_attack[elv + 10], em = game.ct.elem_defense[rlv + 10];
+            fprintf(stderr, "table %-10s lv%d hp %4d def %3d eva %3d | player atk %d hit %d (%d%%) elem %+d x%d.%d -> dmg %d..%d",
+                    e->name, (int)game.level, e->max_hp, e->es.defense, e->es.evasion, ps[0], ps[2],
+                    sf_combat_hit_chance(ps[2], e->es.evasion), elv, pm / 10, pm % 10,
+                    ps[0] * 9 * pm / 100 - e->es.defense > 0 ? ps[0] * 9 * pm / 100 - e->es.defense : 1,
+                    ps[0] * 11 * pm / 100 - e->es.defense > 0 ? ps[0] * 11 * pm / 100 - e->es.defense : 1);
+            for (int k = 0; k < SF_ENEMY_NATTACKS; k++) {
+                if (e->es.attack[k] <= 0) continue;
+                int def = ps[1] * em / 10, lo = 9 * e->es.attack[k] / 10 - def, hi = 11 * e->es.attack[k] / 10 - def;
+                fprintf(stderr, " | slot%d atk %d hit %d (%d%%) def %d x%d.%d -> dmg %d..%d", k, e->es.attack[k],
+                        e->es.hit[k], sf_combat_hit_chance(e->es.hit[k], ps[3]), ps[1], em / 10, em % 10,
+                        lo < 1 ? 1 : lo, hi < 1 ? 1 : hi);
+            }
+            fprintf(stderr, "\n");
+        }
         while (e->hp > 0 && swings < 10000) {
             int dmg = game_hit_enemy(&game, e);
             e->dealt += dmg < e->hp ? dmg : e->hp;
@@ -1407,7 +1443,8 @@ title_session:
     /* the cast playing: its spell (picked when it began), its chart (11 or
      * 13, then 12 or 14 held for pcast_hold frames) */
     int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
-    float patk_tick = 0.0f;
+    float patk_tick = 0.0f, patk_tacc = 0.0f;
+    int patk_ticks = 0; /* 30 Hz ticks since this blow began (the engine's +0x30c) */
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     float phurt_acc = 0.0f;
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
@@ -2319,7 +2356,6 @@ title_session:
                     panim_t = 0.0f;
                     patk_hit = 0;
                     path_n = path_i = 0;
-                    audio_play_sfx(&au, 0x16, 0.7f);
                     continue;
                 }
                 if (ev.button.button == SDL_BUTTON_LEFT) {
@@ -2385,7 +2421,6 @@ title_session:
                             panim_t = 0.0f;
                             patk_hit = 0;
                             path_n = path_i = 0;
-                            audio_play_sfx(&au, 0x16, 0.7f);
                         } else if (!P_BUSY(panim)) {
                             path_n = sf_nav_find_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
                             path_i = 0;
@@ -2444,7 +2479,6 @@ title_session:
                     panim_t = 0.0f;
                     patk_hit = 0;
                     path_n = path_i = 0;
-                    audio_play_sfx(&au, 0x16, 0.7f);
                 }
             }
             if (ev.type == SDL_EVENT_MOUSE_MOTION && au.vol_drag) {
@@ -2734,6 +2768,8 @@ title_session:
                 if (caf_len(&pl.caf, patk_chart, pdir) <= 1) patk_chart = P_ANIM_ATK;
                 patk_lunge = 0;
                 patk_tick = 0.0f;
+                patk_tacc = 0.0f;
+                patk_ticks = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
                 patk_volley = game_volley_roll(&game);
                 if (patk_volley && caf_len(&pl.caf, 10, pdir) > 1) patk_chart = 10;
@@ -2744,6 +2780,17 @@ title_session:
                 while (patk_tick >= 1.0f / 30.0f) { patk_tick -= 1.0f / 30.0f; patk_shake ^= 1; }
             }
             int atk_len = caf_len(&pl.caf, patk_chart, pdir);
+            { /* the weapon's own sound on tick 6 of every blow (0x466110 case 4) */
+                const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
+                patk_tacc += dt;
+                while (patk_tacc >= 1.0f / 30.0f) {
+                    patk_tacc -= 1.0f / 30.0f;
+                    if (++patk_ticks != 6) continue;
+                    audio_why(&au, "weapon swing, tick 6");
+                    audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
+                                        : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
+                }
+            }
             float t0 = panim_t;
             panim_t += 30.0f * dt * game_swing_rate(&game);
             if (lunges) { /* the engine's ticks: 30 a second */
@@ -2762,13 +2809,14 @@ title_session:
             }
             if (caf_blow(&pl.caf, patk_chart, pdir, t0, panim_t, 5.0f)) {
                 patk_hit = 1;
-                int hit_any = 0, killed_any = 0;
+                int hit_any = 0, killed_any = 0, landed_any = 0;
                 if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
                     game.blow_chart = -1;
                     if (!patk_volley || game_fire_volley(&game, pdir) == 0)
                         game_fire_bolt(&game, aim_enemy, pdir);
-                    audio_play_sfx(&au, 0x16, 0.6f);
                 }
+                audio_why(&au, "grunt on the blow frame");
+                audio_play_sfx(&au, sf_sfx_blow_grunt(game.sex == 1, game_has_bowgun(&game) ? 0 : patk_step), 1.0f);
                 for (int i = 0; i < MAX_ENEMIES && !game_has_bowgun(&game); i++) {
                     enemy_t *e = &world.enemies[i];
                     if (!e->active || e->state == ST_DEAD) continue;
@@ -2777,11 +2825,16 @@ title_session:
                     if (enemy_blow_dist(e, px_f, py_f) <= 260.0) {
                         hit_any = 1;
                         game.blow_chart = patk_chart;
+                        game.strike_landed = 0;
                         if (game_strike(&game, e, dx, dy, d)) { kills++; killed_any = 1; }
+                        if (game.strike_landed) landed_any = 1;
                     }
                 }
-                if (hit_any) audio_play_sfx(&au, 0x13, 0.75f);
-                if (killed_any) audio_play_sfx(&au, 0x17, 0.8f);
+                (void)hit_any; (void)killed_any;
+                if (landed_any) { /* the blow that lands: clip 6 once (0x435e60) */
+                    audio_why(&au, "player's blow lands");
+                    audio_play_sfx(&au, SF_SFX_BLOW_LANDS, 1.0f);
+                }
             }
             if ((int)panim_t >= atk_len) {
                 int next = lunges ? game_attack_chart(&game, patk_step + 1) : -1;
