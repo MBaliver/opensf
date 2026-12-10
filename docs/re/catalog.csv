@@ -927,172 +927,172 @@ RKC_NETWORK.dll,100094e0,Unwind@100094e0,12,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10009500,Unwind@10009500,12,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10009520,Unwind@10009520,11,32,0,1,-1,crt,,library,,
 RKC_NETWORK.dll,10009540,Unwind@10009540,11,0,0,1,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001000,RKC_RPGSCRN,20,64,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001040,~RKC_RPGSCRN,23,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001090,SetUpdibHost,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100010b0,Release,22,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001100,InsertObjectBlock,57,224,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100011e0,DeleteObjectBlock,40,112,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10001250,GetObjectBlockNo,25,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001270,GetObjectBlock,20,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001290,GetObjectBlockCount,18,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100012b0,InsertGroundBlock,57,224,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001390,DeleteGroundBlock,40,112,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10001400,GetGroundBlockNo,25,32,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10001000,RKC_RPGSCRN,20,64,0,0,-1,world,screen_init,documented,src/core/obl.c SF_WORLD_BASE_*,"RKC_RPGSCRN constructor: base x/y/z = 15/10/10, shadow-trans flag 1, no host, empty block lists"
+RKC_RPGSCRN.dll,10001040,~RKC_RPGSCRN,23,80,0,0,-1,world,screen_destroy,documented,,Destructor: Release()
+RKC_RPGSCRN.dll,10001090,SetUpdibHost,15,32,0,0,-1,world,screen_set_updib_host,documented,,Stores the RKC_UPDIB (pattern store) every block draws through; null rejected
+RKC_RPGSCRN.dll,100010b0,Release,22,80,0,0,-1,world,screen_release,documented,sf_map_free,"Deletes every ground block, every object block, then the whole charanim table"
+RKC_RPGSCRN.dll,10001100,InsertObjectBlock,57,224,0,0,-1,world,screen_insert_object_block,documented,,Inserts a new 0x10-byte object list at index n of the screen's singly-owned list (0..count)
+RKC_RPGSCRN.dll,100011e0,DeleteObjectBlock,40,112,0,1,-1,world,screen_delete_object_block,documented,,Unlinks and destroys object list n (0 = fail when n >= count)
+RKC_RPGSCRN.dll,10001250,GetObjectBlockNo,25,32,0,0,-1,world,screen_get_object_block_no,documented,,"Index of an object list in the screen's list, -1 if absent"
+RKC_RPGSCRN.dll,10001270,GetObjectBlock,20,32,0,0,-1,world,screen_get_object_block,documented,,Object list at index n (null past the end)
+RKC_RPGSCRN.dll,10001290,GetObjectBlockCount,18,32,0,0,-1,world,screen_get_object_block_count,documented,,Counts the object lists
+RKC_RPGSCRN.dll,100012b0,InsertGroundBlock,57,224,0,0,-1,world,screen_insert_ground_block,documented,,Inserts a new 0x3c-byte ground layer at index n
+RKC_RPGSCRN.dll,10001390,DeleteGroundBlock,40,112,0,1,-1,world,screen_delete_ground_block,documented,,Unlinks and destroys ground layer n
+RKC_RPGSCRN.dll,10001400,GetGroundBlockNo,25,32,0,0,-1,world,screen_get_ground_block_no,documented,,"Index of a ground layer, -1 if absent"
 RKC_RPGSCRN.dll,10001420,operator=,22,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001440,GetGroundBlock,20,32,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10001440,GetGroundBlock,20,32,0,0,-1,world,screen_get_ground_block,documented,,Ground layer at index n
 RKC_RPGSCRN.dll,10001460,operator=,23,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10001480,operator=,17,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100014a0,operator=,17,48,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,100014d0,GetGroundBlockCount,18,32,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,100014d0,GetGroundBlockCount,18,32,0,0,-1,world,screen_get_ground_block_count,documented,,Counts the ground layers
 RKC_RPGSCRN.dll,100014f0,operator=,22,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001510,CalcWorldPos,22,144,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10001510,CalcWorldPos,22,144,0,0,-1,world,screen_calc_world_pos,documented,sf_obl_pixel_to_world (same rule),"Screen pixel -> world: x = ((by*py + bx*px)*100)/(2*bx*by), then -1 when the numerator is negative (not a floor); y likewise with a minus"
 RKC_RPGSCRN.dll,100015a0,operator=,23,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100015c0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100015e0,operator=,18,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001600,CalcRealPos,14,80,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10001600,CalcRealPos,14,80,0,0,-1,world,screen_calc_real_pos,documented,sf_obl_world_to_pixel,"World -> map pixel: px = (x-y)*bx/100, py = (x+y)*by/100, C truncation toward zero"
 RKC_RPGSCRN.dll,10001650,operator=,20,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001670,SetBaseParam,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001690,GetBaseParam,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100016b0,GetShadowTransFlag,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100016c0,SetShadowTransFlag,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100016d0,GetCharAnimBlock,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100016e0,RKC_RPGSCRN_CHARANIM,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001700,~RKC_RPGSCRN_CHARANIM,32,16,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10001710,Release,32,96,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10001770,Get,16,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001790,ReadCafFile,218,1104,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10001be0,GetMaxPartsCount,36,96,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001c40,RKC_RPGSCRN_CHARANIMBLOCK,15,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001c50,~RKC_RPGSCRN_CHARANIMBLOCK,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001c60,Release,64,240,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10001d50,CreateIndex,56,208,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001e20,Get,16,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001e40,GetCount,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10001e50,SetObject,175,912,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100021e0,GetMaxPartsCountFromFile,34,128,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002260,SetPacket,169,832,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100025a0,RKC_RPGSCRN_CHARANIMCELL,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100025c0,SetStatus,14,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100025d0,SetPriority,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100025e0,SetTrans,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100025f0,Set,14,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002600,GetStatus,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002610,GetPriority,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002620,RKC_RPGSCRN_CHARANIMCELLBLOCK,14,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002630,~RKC_RPGSCRN_CHARANIMCELLBLOCK,22,16,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10002640,Release,21,64,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10002680,Get,16,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100026a0,GetCount,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100026b0,RKC_RPGSCRN_CHARANIMCHART,23,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100026d0,~RKC_RPGSCRN_CHARANIMCHART,29,16,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,100026e0,Release,28,64,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10002720,Get,18,48,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002750,GetCount,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002760,SetMaxFrameCount,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002780,GetMaxFrameCount,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002790,ReadMapFile,506,1280,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002c90,ReadUpdList,197,608,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002ef0,RKC_RPGSCRN_GROUNDBLOCK,26,64,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002f30,~RKC_RPGSCRN_GROUNDBLOCK,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002f40,Release,13,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002f60,ReleaseMap,26,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10002fb0,ReleaseJudge,28,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003000,SetAreaSize,88,336,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003150,SetAreaJudgeSize,75,432,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003300,GetAreaSize,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003320,GetAreaJudgeSize,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003340,GetArea,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003350,GetAreaJudge,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003360,Set,32,128,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100033e0,SetJudge,26,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003430,Get,32,128,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100034b0,GetJudge,26,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003500,CalcGroundPos,40,128,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003580,CalcRealPos,19,64,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100035c0,SetPacket,147,784,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100038d0,GetGroundRect,118,464,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003aa0,Copy,62,176,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10003b50,WriteFile,369,1824,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004270,ReadFile,440,2128,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004ac0,SetJudgeOffset,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004ae0,GetJudgeOffset,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004b00,CalcAreaJudgeFromMap,39,176,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004bb0,SetBaseMag,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004bd0,GetBaseMag,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004bf0,GetBaseParam,14,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004c40,GetCharacterNo,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004c50,SetChipHeight,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004c60,GetChipHeight,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004c70,RKC_RPGSCRN_OBJECT,29,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004cc0,~RKC_RPGSCRN_CHARANIMCELL,14,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004cd0,SetParam,40,160,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004d70,GetParam,54,208,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10004e40,SetPacket,108,544,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005060,Copy,28,144,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100050f0,CheckDisplayObject,139,784,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005400,GetUpdNo,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005410,GetPaletteNo,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005420,GetTrans,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005430,GetStatus,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005440,GetHeight,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005450,GetRStrong,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005460,GetGStrong,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005470,GetBStrong,11,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005480,GetJudgement,15,48,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100054b0,GetPosition,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100054d0,GetPositionAddr,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100054e0,GetJudgementAddr,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100054f0,SetUpdNo,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005500,SetPatternNo,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005510,SetPaletteNo,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005520,SetTrans,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005530,SetStatus,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005540,SetHeight,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005550,SetRStrong,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005560,SetGStrong,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005570,SetBStrong,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005580,SetCharacterNo,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005590,SetJudgement,15,48,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100055c0,SetPosition,15,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100057c0,RKC_RPGSCRN_OBJECTBLOCK,14,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100057d0,~RKC_RPGSCRN_OBJECTBLOCK,28,16,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100057e0,Release,28,64,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10005820,Insert,58,224,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005900,Delete,40,112,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10005970,GetNo,25,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005990,Get,19,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100059b0,GetFromCharacterNo,22,48,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100059e0,GetCount,18,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005a00,SetDisplayObject,66,352,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005b60,SetShadowObject,64,336,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005cb0,SetJudgementObject,92,496,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005ea0,Copy,27,80,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10005ef0,WriteFile,71,480,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100060d0,ReadFile,122,640,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10006350,SetDisplayObject,233,1216,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006810,RKC_RPGSCRN_OBJECTDISP,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006820,RKC_RPGSCRN_OBJECTDISP,14,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006840,~RKC_RPGSCRN_OBJECTDISP,28,16,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10006850,Release,28,64,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10006890,Insert,58,224,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006970,Delete,40,112,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100069e0,GetNo,26,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006a00,Get,21,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006a20,GetCount,18,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006a40,InsertSort,60,240,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006b30,SetPacket,57,176,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006be0,CheckExistStatus,21,48,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006c10,Copy,32,96,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006c70,GetNo,25,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006c90,InsertSortObjectNo,42,112,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006d00,SortDisplayObject,87,400,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006e90,SetHostScreen,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006ea0,RKC_RPGSCRN_OBJECTDISPCELL,17,32,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006ec0,Get,13,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006ed0,SetTrans,12,16,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006ee0,GetTrans,12,16,0,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10001670,SetBaseParam,14,32,0,0,-1,world,screen_set_base_param,documented,,"Sets the base x, y, z factors (default 15, 10, 10)"
+RKC_RPGSCRN.dll,10001690,GetBaseParam,15,32,0,0,-1,world,screen_get_base_param,documented,,Reads the three base factors
+RKC_RPGSCRN.dll,100016b0,GetShadowTransFlag,11,16,0,0,-1,world,screen_get_shadow_trans_flag,documented,g_shadow_trans,Reads the shadow translucency flag (+0x28)
+RKC_RPGSCRN.dll,100016c0,SetShadowTransFlag,12,16,0,0,-1,world,screen_set_shadow_trans_flag,documented,sf_blit_options,"Sets it; 1 = shadows drawn at 500 per mille, anything else 1000"
+RKC_RPGSCRN.dll,100016d0,GetCharAnimBlock,12,16,0,0,-1,world,screen_get_anim_table,documented,,Returns the embedded charanim table (+0xc)
+RKC_RPGSCRN.dll,100016e0,RKC_RPGSCRN_CHARANIM,15,32,0,0,-1,world,anim_init,documented,,"CHARANIM constructor: id -1, no charts"
+RKC_RPGSCRN.dll,10001700,~RKC_RPGSCRN_CHARANIM,32,16,0,1,-1,world,anim_destroy,documented,sf_caf_free,Frees the charts
+RKC_RPGSCRN.dll,10001710,Release,32,96,0,1,-1,world,anim_release,documented,sf_caf_free,"Frees every chart, id = -1"
+RKC_RPGSCRN.dll,10001770,Get,16,32,0,0,-1,world,anim_get_chart_set,documented,,Animation n of one .Caf (null when out of range)
+RKC_RPGSCRN.dll,10001790,ReadCafFile,218,1104,0,2,-1,world,anim_read_caf,documented,sf_caf_parse (caf.c),"Reads a .Caf (CHRAnimation + 3 digits): per animation i16 status then 9 facings of (i32 layers, i16 frames, per layer i32 cells of status, trans, pattern, priority) and, for version > 0, two trailing i32"
+RKC_RPGSCRN.dll,10001be0,GetMaxPartsCount,36,96,0,0,-1,world,anim_get_max_parts_count,documented,,Largest layer count over all animations and facings
+RKC_RPGSCRN.dll,10001c40,RKC_RPGSCRN_CHARANIMBLOCK,15,16,0,0,-1,world,anim_table_init,documented,,Table constructor
+RKC_RPGSCRN.dll,10001c50,~RKC_RPGSCRN_CHARANIMBLOCK,13,16,0,0,-1,world,anim_table_destroy,documented,,Release(-1)
+RKC_RPGSCRN.dll,10001c60,Release,64,240,0,1,-1,world,anim_table_release,documented,,Frees one slot (new empty CHARANIM keeping the host) or all slots
+RKC_RPGSCRN.dll,10001d50,CreateIndex,56,208,0,0,-1,world,anim_table_create_index,documented,,"Allocates n empty CHARANIM slots (the exe asks for 5000 in game, 10 on the title) and records the host screen"
+RKC_RPGSCRN.dll,10001e20,Get,16,32,0,0,-1,world,anim_table_get,documented,,"Slot n of the table, null out of range"
+RKC_RPGSCRN.dll,10001e40,GetCount,12,16,0,0,-1,world,anim_table_get_count,documented,,Number of slots
+RKC_RPGSCRN.dll,10001e50,SetObject,175,912,0,1,-1,world,anim_table_set_object,documented,play_world.c / blit.c sf_draw_caf_frame_fx (partial),Appends one object per visible layer of a .Caf frame to an object list: loops the frame by the chart's frame count when the animation status bit 0 is set; layers bucketed by priority; palette from the .Caf trailer; tint x actor tint / 1000
+RKC_RPGSCRN.dll,100021e0,GetMaxPartsCountFromFile,34,128,0,0,-1,world,anim_table_get_max_parts_count_from_file,documented,,Reads a .Caf into a scratch CHARANIM and returns its largest layer count
+RKC_RPGSCRN.dll,10002260,SetPacket,169,832,0,1,-1,world,anim_table_set_packet,documented,sf_draw_caf_frame_fx,"Draws one .Caf frame straight into the draw packet at a screen position: pass 1 shadows then pass 2 sprites, both from the highest priority bucket down"
+RKC_RPGSCRN.dll,100025a0,RKC_RPGSCRN_CHARANIMCELL,15,32,0,0,-1,world,anim_cell_init,documented,,Cell constructor: all zero
+RKC_RPGSCRN.dll,100025c0,SetStatus,14,16,0,0,-1,world,anim_cell_set_status,documented,,"Cell +0: status bits (8 shadow, 16 add, 4, 0x40 blow ...)"
+RKC_RPGSCRN.dll,100025d0,SetPriority,12,16,0,0,-1,world,anim_cell_set_priority,documented,,Cell +2: priority (the draw bucket)
+RKC_RPGSCRN.dll,100025e0,SetTrans,12,16,0,0,-1,world,anim_cell_set_trans,documented,,Cell +4: opacity per mille
+RKC_RPGSCRN.dll,100025f0,Set,14,16,0,0,-1,world,drawcell_set,documented,,Sets the object a draw-list cell points to (+8); code folded with the cell Set of the pattern index
+RKC_RPGSCRN.dll,10002600,GetStatus,13,16,0,0,-1,world,anim_cell_get_status,documented,,Reads cell status
+RKC_RPGSCRN.dll,10002610,GetPriority,11,16,0,0,-1,world,anim_cell_get_priority,documented,,Reads cell priority
+RKC_RPGSCRN.dll,10002620,RKC_RPGSCRN_CHARANIMCELLBLOCK,14,16,0,0,-1,world,anim_layer_init,documented,,Layer (CELLBLOCK) constructor
+RKC_RPGSCRN.dll,10002630,~RKC_RPGSCRN_CHARANIMCELLBLOCK,22,16,0,2,-1,world,anim_layer_destroy,documented,,Release
+RKC_RPGSCRN.dll,10002640,Release,21,64,0,2,-1,world,anim_layer_release,documented,,Frees the cell array
+RKC_RPGSCRN.dll,10002680,Get,16,32,0,0,-1,world,anim_layer_get,documented,,"Cell n of a layer (frame n), null out of range"
+RKC_RPGSCRN.dll,100026a0,GetCount,12,16,0,0,-1,world,anim_layer_get_count,documented,,Cell count of a layer
+RKC_RPGSCRN.dll,100026b0,RKC_RPGSCRN_CHARANIMCHART,23,32,0,0,-1,world,anim_chart_init,documented,,"CHARANIMCHART (0x60 bytes: status, 9 layer counts, 9 layer arrays, 9 max frames) constructor"
+RKC_RPGSCRN.dll,100026d0,~RKC_RPGSCRN_CHARANIMCHART,29,16,0,2,-1,world,anim_chart_destroy,documented,,Release
+RKC_RPGSCRN.dll,100026e0,Release,28,64,0,2,-1,world,anim_chart_release,documented,,Frees the nine layer arrays
+RKC_RPGSCRN.dll,10002720,Get,18,48,0,0,-1,world,anim_chart_get,documented,,"Layer l of facing f, null if f outside 0..8 or l >= count"
+RKC_RPGSCRN.dll,10002750,GetCount,11,16,0,0,-1,world,anim_chart_get_count,documented,,Layer count of facing f
+RKC_RPGSCRN.dll,10002760,SetMaxFrameCount,14,32,0,0,-1,world,anim_chart_set_max_frame_count,documented,,Stores the i16 frame count of facing f
+RKC_RPGSCRN.dll,10002780,GetMaxFrameCount,12,16,0,0,-1,world,anim_chart_get_max_frame_count,documented,,Reads it (the loop modulus)
+RKC_RPGSCRN.dll,10002790,ReadMapFile,506,1280,0,0,-1,world,screen_read_map_file,documented,sf_map_load (map.c),"Loads a .Map: checks ""MAPED_FILE v000"", reads four has-layer i32, then per layer 0 Pattern (.Lst via ReadUpdList if flags & 8), 1 Object (.Obl into object list n if flags & 2), 2 skipped, 3 Ground (.Gnd into ground layer n if flags & 1); any layer failing fails the whole load"
+RKC_RPGSCRN.dll,10002c90,ReadUpdList,197,608,0,0,-1,world,screen_read_upd_list,documented,load_lst (map.c),"Reads a .Lst: control bytes become NUL, each LF counts one entry, tokens other than the ? entry are loaded as pattern store slot (token index + base); a failed load shows a message box and fails the map"
+RKC_RPGSCRN.dll,10002ef0,RKC_RPGSCRN_GROUNDBLOCK,26,64,0,0,-1,world,ground_init,documented,,"Ground layer constructor: grid 0 x 0, chip 64 x 64, mag 16 x 16, judge grid empty"
+RKC_RPGSCRN.dll,10002f30,~RKC_RPGSCRN_GROUNDBLOCK,13,16,0,0,-1,world,ground_destroy,documented,,Release
+RKC_RPGSCRN.dll,10002f40,Release,13,32,0,0,-1,world,ground_release,documented,sf_gnd_free,Frees the chip grid and the judge grid
+RKC_RPGSCRN.dll,10002f60,ReleaseMap,26,80,0,0,-1,world,ground_release_map,documented,,Frees the chip rows
+RKC_RPGSCRN.dll,10002fb0,ReleaseJudge,28,80,0,0,-1,world,ground_release_judge,documented,,Frees the judge rows and zeroes the judge size and offset
+RKC_RPGSCRN.dll,10003000,SetAreaSize,88,336,0,0,-1,world,ground_set_area_size,documented,sf_gnd_parse,"Resizes the chip grid (cell = 3 u16, slot field defaults 0xFFFF, rest 0), copies the overlap, then recomputes and resizes the judge grid"
+RKC_RPGSCRN.dll,10003150,SetAreaJudgeSize,75,432,0,0,-1,world,ground_set_area_judge_size,documented,,"Resizes the judge grid (w, h, offset x0, y0), keeping the overlapping cells"
+RKC_RPGSCRN.dll,10003300,GetAreaSize,14,32,0,0,-1,world,ground_get_area_size,documented,,"Chip grid w, h"
+RKC_RPGSCRN.dll,10003320,GetAreaJudgeSize,14,32,0,0,-1,world,ground_get_area_judge_size,documented,,"Judge grid w, h"
+RKC_RPGSCRN.dll,10003340,GetArea,13,16,0,0,-1,world,ground_get_area,documented,,Row pointer table of the chip grid
+RKC_RPGSCRN.dll,10003350,GetAreaJudge,11,16,0,0,-1,world,ground_get_area_judge,documented,,Row pointer table of the judge grid
+RKC_RPGSCRN.dll,10003360,Set,32,128,0,0,-1,world,ground_set,documented,,"Writes cell (x, y): plane0, slot, pattern; false when out of range"
+RKC_RPGSCRN.dll,100033e0,SetJudge,26,80,0,0,-1,world,ground_set_judge,documented,,"Writes judge cell (x, y)"
+RKC_RPGSCRN.dll,10003430,Get,32,128,0,0,-1,world,ground_get,documented,,"Reads cell (x, y); false out of range"
+RKC_RPGSCRN.dll,100034b0,GetJudge,26,80,0,0,-1,world,ground_get_judge,documented,,"Reads judge cell (x, y); the bounds tested are the chip grid's (w, h), not the judge grid's"
+RKC_RPGSCRN.dll,10003500,CalcGroundPos,40,128,0,0,-1,world,ground_calc_ground_pos,documented,sf_gnd_pixel_to_judge (floor division instead),"Map pixel -> judge cell: with a = base_x*mag_x/100, b = base_y*mag_y/100 (integer), jx = (a*py + b*px)/(2ab), jy = (a*py - b*px)/(2ab), C truncation, minus 1 when the numerator is negative"
+RKC_RPGSCRN.dll,10003580,CalcRealPos,19,64,0,0,-1,world,ground_calc_real_pos,documented,,"Judge cell -> map pixel: ((jx - jy)*a, (jx + jy)*b)"
+RKC_RPGSCRN.dll,100035c0,SetPacket,147,784,0,0,-1,world,ground_set_packet,documented,sf_draw_ground (blit.c),"Draws the visible chips: column range clip.left/chip_w .. clip.right/chip_w clamped to the grid, rows likewise; cell (col,row) at (col*chip_w - scroll_x, row*chip_h - scroll_y), slot < 0 skipped, palette -1, opacity 1000; culled by the pattern's build rect against the screen clip"
+RKC_RPGSCRN.dll,100038d0,GetGroundRect,118,464,0,0,-1,world,ground_get_ground_rect,documented,,"Bounding box of a pixel rect in judge cells (four corners through CalcGroundPos), grown by 1 each side, optionally clamped to the judge grid"
+RKC_RPGSCRN.dll,10003aa0,Copy,62,176,0,0,-1,world,ground_copy,documented,,Deep-copies a ground layer
+RKC_RPGSCRN.dll,10003b50,WriteFile,369,1824,0,0,-1,world,ground_write_file,documented,,"Writes a .Gnd: signature, w, h, chip_w, chip_h, mag_x, mag_y, three planes (RCLIB-L when it shrinks), judge grid"
+RKC_RPGSCRN.dll,10004270,ReadFile,440,2128,0,0,-1,world,ground_read_file,documented,sf_gnd_parse,"Reads a .Gnd (header ints must be >= 0, slot field gets the slot base added as i16, LZ output size not checked)"
+RKC_RPGSCRN.dll,10004ac0,SetJudgeOffset,14,32,0,0,-1,world,ground_set_judge_offset,documented,,"Stores the judge grid origin (x0, y0)"
+RKC_RPGSCRN.dll,10004ae0,GetJudgeOffset,14,32,0,0,-1,world,ground_get_judge_offset,documented,,Reads it
+RKC_RPGSCRN.dll,10004b00,CalcAreaJudgeFromMap,39,176,0,0,-1,world,ground_calc_area_judge_from_map,documented,judge_size (gnd.c),"Judge grid size and origin from the four map corners: w = x3-x0+2, h = y2-y1+2 (x0, y1 minus 1)"
+RKC_RPGSCRN.dll,10004bb0,SetBaseMag,14,32,0,0,-1,world,ground_set_base_mag,documented,,"Stores mag_x, mag_y (percent, 160 in the data)"
+RKC_RPGSCRN.dll,10004bd0,GetBaseMag,14,32,0,0,-1,world,ground_get_base_mag,documented,,Reads them
+RKC_RPGSCRN.dll,10004bf0,GetBaseParam,14,80,0,0,-1,world,ground_get_base_param,documented,sf_gnd_judge_base,"a = screen.base_x * mag_x / 100, b = screen.base_y * mag_y / 100 (integer division)"
+RKC_RPGSCRN.dll,10004c40,GetCharacterNo,12,16,0,0,-1,world,obj_get_character_no,documented,,Reads +0xc (object id for pick de-duplication; ground layer: chip width)
+RKC_RPGSCRN.dll,10004c50,SetChipHeight,12,16,0,0,-1,world,ground_set_chip_height,documented,,Stores chip_h
+RKC_RPGSCRN.dll,10004c60,GetChipHeight,12,16,0,0,-1,world,ground_get_chip_height,documented,,Reads chip_h
+RKC_RPGSCRN.dll,10004c70,RKC_RPGSCRN_OBJECT,29,80,0,0,-1,world,obj_init,documented,,"RKC_RPGSCRN_OBJECT constructor (0x40 bytes): slot 0, pattern 0, palette -1, trans 1000, status 0, height 0, tint 1000/1000/1000, id -1"
+RKC_RPGSCRN.dll,10004cc0,~RKC_RPGSCRN_CHARANIMCELL,14,16,0,0,-1,world,anim_cell_destroy,documented,,Empty destructor shared by several cell types
+RKC_RPGSCRN.dll,10004cd0,SetParam,40,160,0,0,-1,world,obj_set_param,documented,,"Sets slot, pattern, palette, x, y, trans, status, height, rect, host, tint, id in one call"
+RKC_RPGSCRN.dll,10004d70,GetParam,54,208,0,0,-1,world,obj_get_param,documented,,Reads them all (optional outputs may be null)
+RKC_RPGSCRN.dll,10004e40,SetPacket,108,544,0,0,-1,world,obj_set_packet,documented,sf_draw_pattern_tinted / draw_scene_objects,"Draws one object into the packet: screen = real pos - scroll; sprite lifted by trunc(height*base_z/100); shadow = slot+1, 500 or 1000 opacity, no tint, no height; status 0x10 -> add, 0x4 -> flag 8, 0x200 -> flag 4, 0x4000 -> flag 0x2000"
+RKC_RPGSCRN.dll,10005060,Copy,28,144,0,0,-1,world,obj_copy,documented,,Copies the 0x40-byte object field by field (not the list links)
+RKC_RPGSCRN.dll,100050f0,CheckDisplayObject,139,784,0,0,-1,world,obj_check_display_object,documented,find_hover (box test only),"Hit test of a screen point against the object's pattern parts, bounding box or per pixel through the 1, 4 and 8 bpp part bitmaps"
+RKC_RPGSCRN.dll,10005400,GetUpdNo,11,16,0,0,-1,world,obj_get_upd_no,documented,,Pattern store slot
+RKC_RPGSCRN.dll,10005410,GetPaletteNo,11,16,0,0,-1,world,obj_get_palette_no,documented,,Palette
+RKC_RPGSCRN.dll,10005420,GetTrans,11,16,0,0,-1,world,obj_get_trans,documented,,Opacity per mille
+RKC_RPGSCRN.dll,10005430,GetStatus,11,16,0,0,-1,world,obj_get_status,documented,,Status bits
+RKC_RPGSCRN.dll,10005440,GetHeight,11,16,0,0,-1,world,obj_get_height,documented,,Height
+RKC_RPGSCRN.dll,10005450,GetRStrong,11,16,0,0,-1,world,obj_get_r_strong,documented,,Red tint
+RKC_RPGSCRN.dll,10005460,GetGStrong,11,16,0,0,-1,world,obj_get_g_strong,documented,,Green tint
+RKC_RPGSCRN.dll,10005470,GetBStrong,11,16,0,0,-1,world,obj_get_b_strong,documented,,Blue tint
+RKC_RPGSCRN.dll,10005480,GetJudgement,15,48,0,0,-1,world,obj_get_judgement,documented,,"Copies the 4-int rect (l, t, r, b)"
+RKC_RPGSCRN.dll,100054b0,GetPosition,15,32,0,0,-1,world,obj_get_position,documented,,"Copies x, y"
+RKC_RPGSCRN.dll,100054d0,GetPositionAddr,12,16,0,0,-1,world,obj_get_position_addr,documented,,"Address of x, y (+4)"
+RKC_RPGSCRN.dll,100054e0,GetJudgementAddr,12,16,0,0,-1,world,obj_get_judgement_addr,documented,,Address of the rect (+0x28)
+RKC_RPGSCRN.dll,100054f0,SetUpdNo,12,16,0,0,-1,world,obj_set_upd_no,documented,,Sets the slot
+RKC_RPGSCRN.dll,10005500,SetPatternNo,12,16,0,0,-1,world,obj_set_pattern_no,documented,,Sets the pattern index
+RKC_RPGSCRN.dll,10005510,SetPaletteNo,12,16,0,0,-1,world,obj_set_palette_no,documented,,Sets the palette
+RKC_RPGSCRN.dll,10005520,SetTrans,12,16,0,0,-1,world,obj_set_trans,documented,,Sets the opacity
+RKC_RPGSCRN.dll,10005530,SetStatus,12,16,0,0,-1,world,obj_set_status,documented,,Sets the status bits
+RKC_RPGSCRN.dll,10005540,SetHeight,12,16,0,0,-1,world,obj_set_height,documented,,Sets the height
+RKC_RPGSCRN.dll,10005550,SetRStrong,12,16,0,0,-1,world,obj_set_r_strong,documented,,Sets red tint
+RKC_RPGSCRN.dll,10005560,SetGStrong,12,16,0,0,-1,world,obj_set_g_strong,documented,,Sets green tint
+RKC_RPGSCRN.dll,10005570,SetBStrong,12,16,0,0,-1,world,obj_set_b_strong,documented,,Sets blue tint
+RKC_RPGSCRN.dll,10005580,SetCharacterNo,13,16,0,0,-1,world,obj_set_character_no,documented,,Sets the id (+0xc)
+RKC_RPGSCRN.dll,10005590,SetJudgement,15,48,0,0,-1,world,obj_set_judgement,documented,,Sets the rect
+RKC_RPGSCRN.dll,100055c0,SetPosition,15,32,0,0,-1,world,obj_set_position,documented,,"Sets x, y"
+RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,world,obj_check_clip,documented,draw_scene_objects culling,"True when the object's pattern (or, with the flag, its shadow pattern) build rect, placed at its real position and lifted by its height, overlaps a screen rect"
+RKC_RPGSCRN.dll,100057c0,RKC_RPGSCRN_OBJECTBLOCK,14,16,0,0,-1,world,objlist_init,documented,,Object list constructor
+RKC_RPGSCRN.dll,100057d0,~RKC_RPGSCRN_OBJECTBLOCK,28,16,0,1,-1,world,objlist_destroy,documented,,Release
+RKC_RPGSCRN.dll,100057e0,Release,28,64,0,1,-1,world,objlist_release,documented,,Frees every object
+RKC_RPGSCRN.dll,10005820,Insert,58,224,0,0,-1,world,objlist_insert,documented,,Allocates an object and links it at index n (0..count)
+RKC_RPGSCRN.dll,10005900,Delete,40,112,0,1,-1,world,objlist_delete,documented,,Unlinks and frees object n
+RKC_RPGSCRN.dll,10005970,GetNo,25,32,0,0,-1,world,objlist_get_no,documented,,"Index of an object, -1 if absent"
+RKC_RPGSCRN.dll,10005990,Get,19,32,0,0,-1,world,objlist_get,documented,,Object n
+RKC_RPGSCRN.dll,100059b0,GetFromCharacterNo,22,48,0,0,-1,world,objlist_get_from_character_no,documented,,First object whose id equals n
+RKC_RPGSCRN.dll,100059e0,GetCount,18,32,0,0,-1,world,objlist_get_count,documented,,Object count
+RKC_RPGSCRN.dll,10005a00,SetDisplayObject,66,352,0,0,-1,world,objlist_set_display_object,documented,draw_scene_objects,"Adds to a draw list every object whose pattern box overlaps the screen rect (strict on the right and bottom), sorted with InsertSort or pushed at the head"
+RKC_RPGSCRN.dll,10005b60,SetShadowObject,64,336,0,0,-1,world,objlist_set_shadow_object,documented,draw_scene_objects (SF_OBJ_SHADOW),"Same for shadows: status bit 8, slot+1 must be a shadow store (type & 4)"
+RKC_RPGSCRN.dll,10005cb0,SetJudgementObject,92,496,0,0,-1,world,objlist_set_judgement_object,documented,,"Adds objects by their rect (judgement), optionally only status-1 objects, skipping status-3 ones when asked, with or without the screen transform"
+RKC_RPGSCRN.dll,10005ea0,Copy,27,80,0,0,-1,world,objlist_copy,documented,,"Deep-copies a list (reversed insertion, order kept)"
+RKC_RPGSCRN.dll,10005ef0,WriteFile,71,480,0,0,-1,world,objlist_write_file,documented,,Writes an .Obl v001: 42 bytes per object
+RKC_RPGSCRN.dll,100060d0,ReadFile,122,640,0,1,-1,world,objlist_read_file,documented,sf_obl_parse (obl.c),"Reads an .Obl (RPGSCRN_OBJv + 3 digits): appends (flag 1) or replaces; per object x, y, slot (+base), pattern as 16 bits zero-extended, palette, trans, status, height, tint for version > 0, rect"
+RKC_RPGSCRN.dll,10006350,SetDisplayObject,233,1216,0,0,-1,world,objlist_pick_display_object,documented,find_hover (hand-made boxes),"Mouse pick: adds the objects with a non-transparent pattern pixel inside a screen rect (1, 4, 8 bpp part bitmaps), one per id unless asked otherwise"
+RKC_RPGSCRN.dll,10006810,RKC_RPGSCRN_OBJECTDISP,13,16,0,0,-1,world,drawlist_init_a,documented,,Draw list constructor (host null)
+RKC_RPGSCRN.dll,10006820,RKC_RPGSCRN_OBJECTDISP,14,32,0,0,-1,world,drawlist_init_b,documented,,Draw list constructor with host
+RKC_RPGSCRN.dll,10006840,~RKC_RPGSCRN_OBJECTDISP,28,16,0,1,-1,world,drawlist_destroy,documented,,Release
+RKC_RPGSCRN.dll,10006850,Release,28,64,0,1,-1,world,drawlist_release,documented,,Frees every cell
+RKC_RPGSCRN.dll,10006890,Insert,58,224,0,0,-1,world,drawlist_insert,documented,,Allocates a cell (trans 1000) and links it at index n
+RKC_RPGSCRN.dll,10006970,Delete,40,112,0,1,-1,world,drawlist_delete,documented,,Unlinks and frees cell n
+RKC_RPGSCRN.dll,100069e0,GetNo,26,32,0,0,-1,world,drawlist_get_no,documented,,Index of the cell that points at an object
+RKC_RPGSCRN.dll,10006a00,Get,21,32,0,0,-1,world,drawlist_get,documented,,Cell n
+RKC_RPGSCRN.dll,10006a20,GetCount,18,32,0,0,-1,world,drawlist_get_count,documented,,Cell count
+RKC_RPGSCRN.dll,10006a40,InsertSort,60,240,0,0,-1,world,drawlist_insert_sort,documented,obj_cmp_initial (blit.c),"Inserts before the first cell of a higher layer class, or of the same class whose key is greater; key = ((x + l) + (y + t)) * base_y / 100; class 0 none, 1 = 0x100, 2 = 0x80, 3 = 0x20; ties go after"
+RKC_RPGSCRN.dll,10006b30,SetPacket,57,176,0,0,-1,world,drawlist_set_packet,documented,draw_scene_objects,"Draws the list in order, filtered by a mask: 1 = no layer bit, 2 = 0x20, 4 = 0x80, 8 = 0x100; each cell's own opacity multiplies the object's"
+RKC_RPGSCRN.dll,10006be0,CheckExistStatus,21,48,0,0,-1,world,drawlist_check_exist_status,documented,,True when any listed object has one of the given status bits
+RKC_RPGSCRN.dll,10006c10,Copy,32,96,0,0,-1,world,drawlist_copy,documented,,Copies the cell list (same objects)
+RKC_RPGSCRN.dll,10006c70,GetNo,25,32,0,0,-1,world,drawlist_get_no_object,documented,,Index of the cell for an object (second copy of GetNo)
+RKC_RPGSCRN.dll,10006c90,InsertSortObjectNo,42,112,0,0,-1,world,drawlist_insert_sort_object_no,documented,,Inserts an object at the position of its index in an object list (skips duplicates)
+RKC_RPGSCRN.dll,10006d00,SortDisplayObject,87,400,0,0,-1,world,drawlist_sort_display_object,documented,sort_obj_list (blit.c),Selection pass: position i takes the first cell from i on that no other cell of its class blocks (higher class always blocks; same class when the rect rule holds)
+RKC_RPGSCRN.dll,10006e90,SetHostScreen,13,16,0,0,-1,world,drawlist_set_host_screen,documented,,Stores the screen used for position maths
+RKC_RPGSCRN.dll,10006ea0,RKC_RPGSCRN_OBJECTDISPCELL,17,32,0,0,-1,world,drawcell_init,documented,,"Draw cell constructor: object null, opacity 1000"
+RKC_RPGSCRN.dll,10006ec0,Get,13,16,0,0,-1,world,drawcell_get,documented,,The object a cell points at
+RKC_RPGSCRN.dll,10006ed0,SetTrans,12,16,0,0,-1,world,drawcell_set_trans,documented,,The cell's own opacity (+4)
+RKC_RPGSCRN.dll,10006ee0,GetTrans,12,16,0,0,-1,world,drawcell_get_trans,documented,,Reads it
 RKC_RPGSCRN.dll,10006ef0,RK_SetLastRoot,11,6,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10006ef6,RK_AnalyzeFilename,11,6,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10006efc,RK_CutFilenameFromFullPath,11,6,0,0,-1,crt,,library,,
@@ -1100,117 +1100,117 @@ RKC_RPGSCRN.dll,10006f02,RK_CutDirectoryFromFullPath,11,6,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10006f08,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10006f0e,RK_LzEncodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10006f14,RK_LzDecodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10006f1a,FUN_10006f1a,12,52,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006f4e,FUN_10006f4e,13,7,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006f55,FUN_10006f55,13,7,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006f5c,FUN_10006f5c,15,79,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10006fab,FUN_10006fab,13,54,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10006fe1,FUN_10006fe1,24,84,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007035,FUN_10007035,10,37,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,1000705a,FUN_1000705a,48,182,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10007110,FUN_10007110,22,117,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10007185,FUN_10007185,38,123,2,1,-1,,,unread,,
+RKC_RPGSCRN.dll,10006f1a,FUN_10006f1a,12,52,1,0,-1,crt,crt_10006f1a,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10006f4e,FUN_10006f4e,13,7,2,0,-1,crt,crt_10006f4e,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10006f55,FUN_10006f55,13,7,1,0,-1,crt,crt_10006f55,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10006f5c,FUN_10006f5c,15,79,2,0,-1,crt,crt_10006f5c,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10006fab,FUN_10006fab,13,54,0,1,-1,crt,crt_10006fab,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10006fe1,FUN_10006fe1,24,84,1,1,-1,crt,crt_10006fe1,library,,"MSVC runtime: structured exception handler glue (frame unwind, RtlUnwind call)"
+RKC_RPGSCRN.dll,10007035,FUN_10007035,10,37,1,1,-1,crt,crt_10007035,library,,"MSVC runtime: C++ exception dispatch (FindHandler, CallCatchBlock, type matching)"
+RKC_RPGSCRN.dll,1000705a,FUN_1000705a,48,182,1,2,-1,crt,crt_1000705a,library,,"MSVC runtime: C++ exception dispatch (FindHandler, CallCatchBlock, type matching)"
+RKC_RPGSCRN.dll,10007110,FUN_10007110,22,117,1,2,-1,crt,crt_10007110,library,,"MSVC runtime: C++ exception dispatch (FindHandler, CallCatchBlock, type matching)"
+RKC_RPGSCRN.dll,10007185,FUN_10007185,38,123,2,1,-1,crt,crt_10007185,library,,"MSVC runtime: C++ exception dispatch (FindHandler, CallCatchBlock, type matching)"
 RKC_RPGSCRN.dll,10007200,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10007242,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_RPGSCRN.dll,100072aa,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100072cd,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,100072d6,FUN_100072d6,14,24,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100072ee,FUN_100072ee,9,11,24,1,-1,,,unread,,
+RKC_RPGSCRN.dll,100072d6,FUN_100072d6,14,24,1,0,-1,crt,crt_100072d6,library,,MSVC runtime: stack/frame helper
+RKC_RPGSCRN.dll,100072ee,FUN_100072ee,9,11,24,1,-1,crt,crt_operator_delete,library,,MSVC runtime: stack/frame helper
 RKC_RPGSCRN.dll,100072f9,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10007307,FUN_10007307,25,106,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007371,FUN_10007371,14,24,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007389,FUN_10007389,52,139,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007414,FUN_10007414,9,12,2,1,-1,,,unread,,
+RKC_RPGSCRN.dll,10007307,FUN_10007307,25,106,1,1,-1,crt,crt_vector_ctor_iterator,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,10007371,FUN_10007371,14,24,1,1,-1,crt,crt_10007371,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,10007389,FUN_10007389,52,139,1,1,-1,crt,crt_atol_core,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,10007414,FUN_10007414,9,12,2,1,-1,crt,crt_atol,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
 RKC_RPGSCRN.dll,10007420,_strncmp,53,56,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10007458,FUN_10007458,26,104,4,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100074c0,FUN_100074c0,14,24,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100074d8,FUN_100074d8,24,104,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10007540,FUN_10007540,19,47,4,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000756f,FUN_1000756f,54,217,1,12,-1,,,unread,,
+RKC_RPGSCRN.dll,10007458,FUN_10007458,26,104,4,1,-1,crt,crt_vector_dtor_iterator,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,100074c0,FUN_100074c0,14,24,1,1,-1,crt,crt_100074c0,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,100074d8,FUN_100074d8,24,104,2,0,-1,crt,crt_100074d8,library,,"MSVC runtime: vector constructor/destructor iterators, atol"
+RKC_RPGSCRN.dll,10007540,FUN_10007540,19,47,4,0,-1,crt,crt_chkstk,library,,MSVC runtime: stack probe (chkstk)
+RKC_RPGSCRN.dll,1000756f,FUN_1000756f,54,217,1,12,-1,crt,crt_dllmain_init,library,,MSVC runtime: DllMain CRT startup/shutdown
 RKC_RPGSCRN.dll,10007648,entry,47,157,0,2,-1,crt,,library,,
 RKC_RPGSCRN.dll,100076e5,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_RPGSCRN.dll,10007718,FUN_10007718,29,155,3,3,-1,,,unread,,
-RKC_RPGSCRN.dll,100077b3,FUN_100077b3,92,435,1,9,-1,,,unread,,
-RKC_RPGSCRN.dll,10007966,FUN_10007966,35,170,1,4,-1,,,unread,,
-RKC_RPGSCRN.dll,10007a10,FUN_10007a10,29,93,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10007a6d,FUN_10007a6d,32,158,2,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007b0b,FUN_10007b0b,14,22,0,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007b21,FUN_10007b21,30,123,2,5,-1,,,unread,,
-RKC_RPGSCRN.dll,10007b9c,FUN_10007b9c,33,205,1,3,-1,,,unread,,
-RKC_RPGSCRN.dll,10007c69,FUN_10007c69,23,78,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10007cb7,FUN_10007cb7,15,42,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10007ce1,FUN_10007ce1,110,452,1,8,-1,,,unread,,
-RKC_RPGSCRN.dll,10007ea5,FUN_10007ea5,25,103,2,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007f0c,FUN_10007f0c,16,36,1,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10007718,FUN_10007718,29,155,3,3,-1,crt,crt_10007718,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,100077b3,FUN_100077b3,92,435,1,9,-1,crt,crt_100077b3,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007966,FUN_10007966,35,170,1,4,-1,crt,crt_10007966,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007a10,FUN_10007a10,29,93,1,0,-1,crt,crt_10007a10,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007a6d,FUN_10007a6d,32,158,2,1,-1,crt,crt_10007a6d,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007b0b,FUN_10007b0b,14,22,0,1,-1,crt,crt_10007b0b,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007b21,FUN_10007b21,30,123,2,5,-1,crt,crt_10007b21,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007b9c,FUN_10007b9c,33,205,1,3,-1,crt,crt_10007b9c,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007c69,FUN_10007c69,23,78,1,2,-1,crt,crt_10007c69,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007cb7,FUN_10007cb7,15,42,0,0,-1,crt,crt_10007cb7,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007ce1,FUN_10007ce1,110,452,1,8,-1,crt,crt_10007ce1,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007ea5,FUN_10007ea5,25,103,2,1,-1,crt,crt_10007ea5,library,,MSVC runtime: C++ exception handling internals
+RKC_RPGSCRN.dll,10007f0c,FUN_10007f0c,16,36,1,0,-1,crt,crt_10007f0c,library,,"MSVC runtime: per-thread data (TLS), EH state"
 RKC_RPGSCRN.dll,10007f30,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10007f7c,FUN_10007f7c,27,84,1,3,-1,,,unread,,
-RKC_RPGSCRN.dll,10007fd0,FUN_10007fd0,13,30,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10007fee,FUN_10007fee,10,19,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008001,FUN_10008001,31,103,7,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10008068,FUN_10008068,36,160,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008108,FUN_10008108,27,97,4,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10008169,FUN_10008169,24,86,5,1,-1,,,unread,,
-RKC_RPGSCRN.dll,100081bf,FUN_100081bf,21,72,7,4,-1,,,unread,,
+RKC_RPGSCRN.dll,10007f7c,FUN_10007f7c,27,84,1,3,-1,crt,crt_tls_init,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10007fd0,FUN_10007fd0,13,30,1,1,-1,crt,crt_tls_free,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10007fee,FUN_10007fee,10,19,2,0,-1,crt,crt_10007fee,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10008001,FUN_10008001,31,103,7,2,-1,crt,crt_getptd,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10008068,FUN_10008068,36,160,1,1,-1,crt,crt_10008068,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10008108,FUN_10008108,27,97,4,2,-1,crt,crt_10008108,library,,"MSVC runtime: per-thread data (TLS), EH state"
+RKC_RPGSCRN.dll,10008169,FUN_10008169,24,86,5,1,-1,crt,crt_10008169,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100081bf,FUN_100081bf,21,72,7,4,-1,crt,crt_free,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,10008207,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10008219,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_RPGSCRN.dll,10008245,FUN_10008245,22,276,1,3,-1,,,unread,,
-RKC_RPGSCRN.dll,10008359,FUN_10008359,9,27,0,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008374,FUN_10008374,30,176,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008424,FUN_10008424,13,45,1,1,-1,,,unread,,
+RKC_RPGSCRN.dll,10008245,FUN_10008245,22,276,1,3,-1,crt,crt_10008245,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008359,FUN_10008359,9,27,0,0,-1,crt,crt_10008359,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008374,FUN_10008374,30,176,1,1,-1,crt,crt_10008374,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008424,FUN_10008424,13,45,1,1,-1,crt,crt_10008424,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,10008451,__exit,14,17,0,1,-1,crt,,library,,
-RKC_RPGSCRN.dll,10008462,FUN_10008462,9,15,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008471,FUN_10008471,39,165,2,3,-1,,,unread,,
-RKC_RPGSCRN.dll,10008516,FUN_10008516,9,9,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,1000851f,FUN_1000851f,9,9,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008528,FUN_10008528,13,26,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008542,FUN_10008542,108,444,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100086fe,FUN_100086fe,31,84,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008752,FUN_10008752,52,185,1,3,-1,,,unread,,
-RKC_RPGSCRN.dll,1000880b,FUN_1000880b,32,153,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,100088a4,FUN_100088a4,151,436,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008a58,FUN_10008a58,91,306,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10008b8a,FUN_10008b8a,18,60,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008bc6,FUN_10008bc6,24,117,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008c3b,FUN_10008c3b,8,6,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008c41,FUN_10008c41,15,57,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10008c7a,FUN_10008c7a,58,339,3,3,-1,,,unread,,
-RKC_RPGSCRN.dll,10008dcd,FUN_10008dcd,23,100,0,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10008e31,FUN_10008e31,11,28,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008e4d,FUN_10008e4d,11,28,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10008e69,FUN_10008e69,11,39,2,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10008462,FUN_10008462,9,15,1,1,-1,crt,crt_10008462,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008471,FUN_10008471,39,165,2,3,-1,crt,crt_10008471,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008516,FUN_10008516,9,9,1,1,-1,crt,crt_10008516,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000851f,FUN_1000851f,9,9,1,1,-1,crt,crt_1000851f,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008528,FUN_10008528,13,26,2,0,-1,crt,crt_10008528,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008542,FUN_10008542,108,444,1,0,-1,crt,crt_10008542,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100086fe,FUN_100086fe,31,84,1,1,-1,crt,crt_100086fe,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008752,FUN_10008752,52,185,1,3,-1,crt,crt_10008752,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000880b,FUN_1000880b,32,153,1,2,-1,crt,crt_1000880b,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100088a4,FUN_100088a4,151,436,1,0,-1,crt,crt_100088a4,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008a58,FUN_10008a58,91,306,1,2,-1,crt,crt_10008a58,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008b8a,FUN_10008b8a,18,60,1,1,-1,crt,crt_10008b8a,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008bc6,FUN_10008bc6,24,117,1,0,-1,crt,crt_10008bc6,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008c3b,FUN_10008c3b,8,6,1,0,-1,crt,crt_10008c3b,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008c41,FUN_10008c41,15,57,1,1,-1,crt,crt_10008c41,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008c7a,FUN_10008c7a,58,339,3,3,-1,crt,crt_10008c7a,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008dcd,FUN_10008dcd,23,100,0,2,-1,crt,crt_10008dcd,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008e31,FUN_10008e31,11,28,2,0,-1,crt,crt_10008e31,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008e4d,FUN_10008e4d,11,28,1,0,-1,crt,crt_10008e4d,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10008e69,FUN_10008e69,11,39,2,0,-1,crt,crt_10008e69,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,10008e90,_strcmp,77,144,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10008f20,FUN_10008f20,305,821,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009255,FUN_10009255,42,141,2,4,-1,,,unread,,
-RKC_RPGSCRN.dll,100092e2,FUN_100092e2,12,41,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000930b,FUN_1000930b,24,108,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10009377,FUN_10009377,28,97,6,2,-1,,,unread,,
-RKC_RPGSCRN.dll,100093d8,FUN_100093d8,9,21,7,0,-1,,,unread,,
-RKC_RPGSCRN.dll,100093ed,FUN_100093ed,11,23,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10009404,FUN_10009404,16,62,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009442,FUN_10009442,18,43,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000946d,FUN_1000946d,161,811,1,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10009798,FUN_10009798,156,777,2,2,-1,,,unread,,
-RKC_RPGSCRN.dll,10009aa1,FUN_10009aa1,35,177,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009b52,FUN_10009b52,65,251,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009c4d,FUN_10009c4d,16,27,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009c68,FUN_10009c68,76,344,2,1,-1,,,unread,,
-RKC_RPGSCRN.dll,10009dc0,FUN_10009dc0,48,16,2,0,-1,,,unread,,
-RKC_RPGSCRN.dll,10009dd0,FUN_10009dd0,78,224,1,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10008f20,FUN_10008f20,305,821,2,0,-1,crt,crt_10008f20,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009255,FUN_10009255,42,141,2,4,-1,crt,crt_10009255,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100092e2,FUN_100092e2,12,41,1,0,-1,crt,crt_100092e2,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000930b,FUN_1000930b,24,108,1,1,-1,crt,crt_1000930b,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009377,FUN_10009377,28,97,6,2,-1,crt,crt_10009377,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100093d8,FUN_100093d8,9,21,7,0,-1,crt,crt_100093d8,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,100093ed,FUN_100093ed,11,23,1,2,-1,crt,crt_100093ed,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009404,FUN_10009404,16,62,1,0,-1,crt,crt_10009404,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009442,FUN_10009442,18,43,1,0,-1,crt,crt_10009442,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000946d,FUN_1000946d,161,811,1,1,-1,crt,crt_1000946d,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009798,FUN_10009798,156,777,2,2,-1,crt,crt_10009798,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009aa1,FUN_10009aa1,35,177,1,0,-1,crt,crt_10009aa1,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009b52,FUN_10009b52,65,251,1,0,-1,crt,crt_10009b52,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009c4d,FUN_10009c4d,16,27,2,0,-1,crt,crt_10009c4d,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009c68,FUN_10009c68,76,344,2,1,-1,crt,crt_10009c68,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009dc0,FUN_10009dc0,48,16,2,0,-1,crt,crt_10009dc0,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,10009dd0,FUN_10009dd0,78,224,1,0,-1,crt,crt_10009dd0,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,10009eb0,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10009f2b,FUN_10009f2b,137,429,1,6,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a0d8,FUN_1000a0d8,30,74,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a122,FUN_1000a122,20,51,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a155,FUN_1000a155,25,41,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a17e,FUN_1000a17e,102,389,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a303,FUN_1000a303,12,29,2,1,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a320,FUN_1000a320,305,821,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a655,FUN_1000a655,34,139,1,0,-1,,,unread,,
+RKC_RPGSCRN.dll,10009f2b,FUN_10009f2b,137,429,1,6,-1,crt,crt_10009f2b,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a0d8,FUN_1000a0d8,30,74,1,0,-1,crt,crt_1000a0d8,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a122,FUN_1000a122,20,51,1,0,-1,crt,crt_1000a122,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a155,FUN_1000a155,25,41,1,0,-1,crt,crt_1000a155,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a17e,FUN_1000a17e,102,389,1,2,-1,crt,crt_1000a17e,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a303,FUN_1000a303,12,29,2,1,-1,crt,crt_1000a303,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a320,FUN_1000a320,305,821,1,0,-1,crt,crt_1000a320,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a655,FUN_1000a655,34,139,1,0,-1,crt,crt_1000a655,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,1000a6e0,_strncpy,112,256,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000a7e0,_memset,52,88,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,1000a838,FUN_1000a838,107,386,1,4,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a9ba,FUN_1000a9ba,25,61,1,0,-1,,,unread,,
-RKC_RPGSCRN.dll,1000a9f7,FUN_1000a9f7,113,548,1,2,-1,,,unread,,
-RKC_RPGSCRN.dll,1000ac1b,FUN_1000ac1b,18,43,1,0,-1,,,unread,,
+RKC_RPGSCRN.dll,1000a838,FUN_1000a838,107,386,1,4,-1,crt,crt_1000a838,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a9ba,FUN_1000a9ba,25,61,1,0,-1,crt,crt_1000a9ba,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000a9f7,FUN_1000a9f7,113,548,1,2,-1,crt,crt_1000a9f7,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
+RKC_RPGSCRN.dll,1000ac1b,FUN_1000ac1b,18,43,1,0,-1,crt,crt_1000ac1b,library,,"MSVC runtime: terminate, heap (free, small-block heap), critical sections"
 RKC_RPGSCRN.dll,1000ac46,RtlUnwind,11,10,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ac50,Unwind@1000ac50,12,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ac70,Unwind@1000ac70,11,32,0,1,-1,crt,,library,,
@@ -2123,221 +2123,221 @@ RKC_WINDOW.dll,10003ebe,FUN_10003ebe,14,223,1,0,-1,,,unread,,
 RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,,,unread,,
 RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,,,unread,,
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,,,unread,,
-RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,,,unread,,
-RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,,,unread,,
-RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,,,unread,,
-RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,,,unread,,
-RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,crt,,library,,
-RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,crt,,library,,
-RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,crt,,library,,
-RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,crt,,library,,
-RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,crt,,library,,
-RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,crt,,library,,
-RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,crt,,library,,
-RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,crt,,library,,
-RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,,,unread,,
-RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,,,unread,,
-RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,crt,,library,,
-RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,crt,,library,,
-RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,crt,,library,,
-RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,crt,,library,,
-RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,crt,,library,,
-RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,crt,,library,,
-RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,crt,,library,,
-RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004de0,RK_MesDefineCut,35,64,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004e80,RK_CheckStringSJIS,29,64,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005630,RK_SetLastRoot,72,128,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005710,RK_CheckLastRoot,40,80,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005760,RK_DeleteTabSpaceString,52,176,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005810,RK_CutFilenameFromFullPath,33,80,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005860,RK_CutDirectoryFromFullPath,43,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,100058c0,GetSaveFileNameA,13,6,0,0,-1,,,unread,,
-RK_FUNCTION.dll,100058c6,GetOpenFileNameA,13,6,0,0,-1,,,unread,,
-RK_FUNCTION.dll,100058cc,FUN_100058cc,19,49,13,2,-1,,,unread,,
+RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,util,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
+RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,read,,"FindFirstFileA after cutting a trailing backslash; true when found, optionally copies the WIN32_FIND_DATA out"
+RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,read,,Tests a drive letter against the GetLogicalDrives bit mask
+RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,read,,"Reads a file's last-write time (FindFirstFile, converted to local time, as a SYSTEMTIME)"
+RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,read,,"Sets a file's last-write time (opens the existing file for writing, SetFileTime)"
+RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,read,,Open/Save common dialog wrapper
+RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,read,,Folder-picker dialog wrapper
+RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,read,,Builds a list of files matching a pattern (FindFirst/Next loop)
+RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,util,rk_release_files_exist,read,,Frees that list
+RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,util,rk_huffman_count_file,documented,,"Huffman: counts byte frequencies of a file (1 KiB reads) into 256 nodes of 16 bytes, then builds the tree"
+RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,util,rk_huffman_count_memory,documented,,Same from a memory block
+RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,util,rk_huffman_build_tree,documented,,"Bubble-sorts the 256 nodes by descending count, then repeatedly merges the two smallest into a new node, keeping the list ordered (a single used symbol gets a dummy sibling)"
+RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,util,rk_huffman_assign_codes,documented,,"Walks the tree writing each leaf's code length and bits (left 0, right 1)"
+RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,util,rk_huffman_header_fields,documented,,"Totals symbol count, byte size and bit size of the coded stream for the .Huf header (the signature is copied from a constant)"
+RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,read,,"Huffman encoder, file to file"
+RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,read,,"Huffman encoder, memory to file"
+RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,read,,"Huffman encoder, memory to memory"
+RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,read,,"Huffman encoder, file to memory"
+RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,read,,"Huffman decoder, file to file"
+RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,read,,"Huffman decoder, file to memory"
+RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,read,,"Huffman decoder, memory to memory"
+RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,read,,"Huffman decoder, memory to file"
+RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,read,,Bit-level writer used by the Huffman encoder
+RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,documented,,"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
+RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,documented,,LZSS encoder: unlinks ring position p from its tree
+RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,read,,"RCLIB-L encoder, file to file"
+RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,read,,"RCLIB-L encoder, file to memory"
+RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,util,rk_lz_encode_memory_to_memory,documented,,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
+RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,read,,"RCLIB-L encoder, memory to file"
+RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,read,,"RCLIB-L decoder, file to file"
+RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,read,,"RCLIB-L decoder, file to memory"
+RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,util,rk_lz_decode_memory_to_memory,documented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
+RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,read,,"RCLIB-L decoder, memory to file"
+RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,util,rk_check_sjis,documented,,True for a Shift-JIS lead byte: 0x80..0x9f or >= 0xe0 (0xa0..0xdf half-width katakana and ASCII are single bytes)
+RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,util,rk_strings_compare,documented,,"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
+RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,util,rk_mes_define_check,documented,,True when a string starts and ends with a double quote
+RK_FUNCTION.dll,10004de0,RK_MesDefineCut,35,64,0,0,-1,util,rk_mes_define_cut,documented,,Strips the surrounding double quotes in place
+RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,util,rk_mes_define_set,documented,,Adds the surrounding double quotes in place
+RK_FUNCTION.dll,10004e80,RK_CheckStringSJIS,29,64,0,0,-1,util,rk_check_string_sjis,documented,,True when character position n of a string is the lead byte of a pair
+RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,util,rk_strings_copy_auto,documented,,"Frees the old buffer, GlobalAllocs a new one and copies a string into it"
+RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,util,rk_analyze_filename,documented,,"Splits a name at its last dot (Shift-JIS aware) into base and extension; ""."" and "".."" are all base"
+RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,read,,Normalises a directory path (resolves . and .. layers) in place
+RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,read,,Matches a file name against a * ? pattern
+RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,util,rk_string_copy_number,documented,,"Copies at most n bytes without splitting a Shift-JIS pair, pads with spaces when the source ends early, always terminates"
+RK_FUNCTION.dll,10005630,RK_SetLastRoot,72,128,0,0,-1,util,rk_set_last_root,documented,,Ensures a path ends with a backslash (empty path becomes the constant dir string)
+RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,util,rk_cut_last_root,documented,,Removes a trailing backslash
+RK_FUNCTION.dll,10005710,RK_CheckLastRoot,40,80,0,0,-1,util,rk_check_last_root,documented,,True when the path ends with a backslash
+RK_FUNCTION.dll,10005760,RK_DeleteTabSpaceString,52,176,0,0,-1,util,rk_delete_tab_space_string,documented,,"Trims spaces and tabs from the front (mode 0), the back (1) or both (2)"
+RK_FUNCTION.dll,10005810,RK_CutFilenameFromFullPath,33,80,0,0,-1,util,rk_cut_filename_from_full_path,documented,,"Cuts the file name: truncates at the last backslash, leaving the directory"
+RK_FUNCTION.dll,10005860,RK_CutDirectoryFromFullPath,43,96,0,0,-1,util,rk_cut_directory_from_full_path,documented,,Keeps only the file name: moves the text after the last backslash to the front
+RK_FUNCTION.dll,100058c0,GetSaveFileNameA,13,6,0,0,-1,crt,import_getsavefilenamea,library,,Import thunk to comdlg32
+RK_FUNCTION.dll,100058c6,GetOpenFileNameA,13,6,0,0,-1,crt,import_getopenfilenamea,library,,Import thunk to comdlg32
+RK_FUNCTION.dll,100058cc,FUN_100058cc,19,49,13,2,-1,crt,crt_fclose,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
 RK_FUNCTION.dll,100058fd,__fclose_lk,30,76,0,3,-1,crt,,library,,
-RK_FUNCTION.dll,10005949,FUN_10005949,13,47,7,3,-1,,,unread,,
-RK_FUNCTION.dll,10005978,FUN_10005978,73,232,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10005a60,FUN_10005a60,17,49,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10005a91,FUN_10005a91,9,19,13,1,-1,,,unread,,
-RK_FUNCTION.dll,10005aa4,FUN_10005aa4,15,24,0,3,-1,,,unread,,
-RK_FUNCTION.dll,10005abc,FUN_10005abc,14,56,1,1,-1,,,unread,,
+RK_FUNCTION.dll,10005949,FUN_10005949,13,47,7,3,-1,crt,crt_fread,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005978,FUN_10005978,73,232,1,3,-1,crt,crt_10005978,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005a60,FUN_10005a60,17,49,1,3,-1,crt,crt_10005a60,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005a91,FUN_10005a91,9,19,13,1,-1,crt,crt_fopen,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005aa4,FUN_10005aa4,15,24,0,3,-1,crt,crt_10005aa4,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005abc,FUN_10005abc,14,56,1,1,-1,crt,crt_10005abc,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
 RK_FUNCTION.dll,10005af4,__ftol,15,39,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10005b1b,FUN_10005b1b,13,47,7,3,-1,,,unread,,
-RK_FUNCTION.dll,10005b4a,FUN_10005b4a,73,278,1,4,-1,,,unread,,
-RK_FUNCTION.dll,10005c60,FUN_10005c60,19,47,19,0,-1,,,unread,,
-RK_FUNCTION.dll,10005c8f,FUN_10005c8f,13,44,2,3,-1,,,unread,,
-RK_FUNCTION.dll,10005cbb,FUN_10005cbb,38,141,1,4,-1,,,unread,,
-RK_FUNCTION.dll,10005d48,FUN_10005d48,23,59,4,3,-1,,,unread,,
-RK_FUNCTION.dll,10005d83,FUN_10005d83,22,49,4,3,-1,,,unread,,
-RK_FUNCTION.dll,10005db4,FUN_10005db4,54,217,1,12,-1,,,unread,,
+RK_FUNCTION.dll,10005b1b,FUN_10005b1b,13,47,7,3,-1,crt,crt_10005b1b,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005b4a,FUN_10005b4a,73,278,1,4,-1,crt,crt_10005b4a,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005c60,FUN_10005c60,19,47,19,0,-1,crt,crt_10005c60,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005c8f,FUN_10005c8f,13,44,2,3,-1,crt,crt_10005c8f,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005cbb,FUN_10005cbb,38,141,1,4,-1,crt,crt_10005cbb,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005d48,FUN_10005d48,23,59,4,3,-1,crt,crt_10005d48,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005d83,FUN_10005d83,22,49,4,3,-1,crt,crt_10005d83,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
+RK_FUNCTION.dll,10005db4,FUN_10005db4,54,217,1,12,-1,crt,crt_10005db4,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"
 RK_FUNCTION.dll,10005e8d,entry,47,157,0,2,-1,crt,,library,,
 RK_FUNCTION.dll,10005f2a,__amsg_exit,18,239,0,2,-1,crt,,library,,
-RK_FUNCTION.dll,10006019,FUN_10006019,13,47,6,1,-1,,,unread,,
-RK_FUNCTION.dll,10006048,FUN_10006048,13,35,2,1,-1,,,unread,,
-RK_FUNCTION.dll,1000606b,FUN_1000606b,13,47,7,1,-1,,,unread,,
-RK_FUNCTION.dll,1000609a,FUN_1000609a,13,35,2,1,-1,,,unread,,
-RK_FUNCTION.dll,100060bd,FUN_100060bd,21,72,8,4,-1,,,unread,,
-RK_FUNCTION.dll,10006105,FUN_10006105,22,93,2,5,-1,,,unread,,
-RK_FUNCTION.dll,10006162,FUN_10006162,41,131,1,3,-1,,,unread,,
+RK_FUNCTION.dll,10006019,FUN_10006019,13,47,6,1,-1,crt,crt_lock_enter,library,,MSVC runtime: lock helpers (Enter/LeaveCriticalSection)
+RK_FUNCTION.dll,10006048,FUN_10006048,13,35,2,1,-1,crt,crt_10006048,library,,MSVC runtime: lock helpers (Enter/LeaveCriticalSection)
+RK_FUNCTION.dll,1000606b,FUN_1000606b,13,47,7,1,-1,crt,crt_lock_leave,library,,MSVC runtime: lock helpers (Enter/LeaveCriticalSection)
+RK_FUNCTION.dll,1000609a,FUN_1000609a,13,35,2,1,-1,crt,crt_1000609a,library,,MSVC runtime: lock helpers (Enter/LeaveCriticalSection)
+RK_FUNCTION.dll,100060bd,FUN_100060bd,21,72,8,4,-1,crt,crt_100060bd,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006105,FUN_10006105,22,93,2,5,-1,crt,crt_10006105,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006162,FUN_10006162,41,131,1,3,-1,crt,crt_10006162,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
 RK_FUNCTION.dll,100061e5,__freebuf,20,43,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,10006210,FUN_10006210,18,46,1,2,-1,,,unread,,
-RK_FUNCTION.dll,1000623e,FUN_1000623e,30,101,4,1,-1,,,unread,,
-RK_FUNCTION.dll,100062a3,FUN_100062a3,47,164,0,5,-1,,,unread,,
-RK_FUNCTION.dll,10006347,FUN_10006347,53,220,2,2,-1,,,unread,,
-RK_FUNCTION.dll,10006423,FUN_10006423,22,101,2,5,-1,,,unread,,
-RK_FUNCTION.dll,10006488,FUN_10006488,127,488,2,4,-1,,,unread,,
-RK_FUNCTION.dll,10006670,FUN_10006670,305,821,3,0,-1,,,unread,,
-RK_FUNCTION.dll,100069a5,FUN_100069a5,115,368,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10006b15,FUN_10006b15,52,200,1,4,-1,,,unread,,
-RK_FUNCTION.dll,10006bdd,FUN_10006bdd,9,18,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10006bef,FUN_10006bef,13,62,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10006c2d,FUN_10006c2d,20,41,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10006c56,FUN_10006c56,38,192,1,2,-1,,,unread,,
+RK_FUNCTION.dll,10006210,FUN_10006210,18,46,1,2,-1,crt,crt_10006210,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,1000623e,FUN_1000623e,30,101,4,1,-1,crt,crt_1000623e,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,100062a3,FUN_100062a3,47,164,0,5,-1,crt,crt_100062a3,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006347,FUN_10006347,53,220,2,2,-1,crt,crt_10006347,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006423,FUN_10006423,22,101,2,5,-1,crt,crt_10006423,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006488,FUN_10006488,127,488,2,4,-1,crt,crt_10006488,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006670,FUN_10006670,305,821,3,0,-1,crt,crt_10006670,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,100069a5,FUN_100069a5,115,368,1,1,-1,crt,crt_100069a5,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006b15,FUN_10006b15,52,200,1,4,-1,crt,crt_10006b15,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006bdd,FUN_10006bdd,9,18,1,1,-1,crt,crt_10006bdd,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006bef,FUN_10006bef,13,62,1,0,-1,crt,crt_10006bef,library,,"MSVC runtime: low-level file I/O (_read, _write, _close, _lseek, _commit), stream buffers"
+RK_FUNCTION.dll,10006c2d,FUN_10006c2d,20,41,1,1,-1,crt,crt_10006c2d,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
+RK_FUNCTION.dll,10006c56,FUN_10006c56,38,192,1,2,-1,crt,crt_10006c56,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
 RK_FUNCTION.dll,10006d16,__fassign,27,62,0,2,-1,crt,,library,,
-RK_FUNCTION.dll,10006d54,FUN_10006d54,15,97,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10006db5,FUN_10006db5,48,194,2,2,-1,,,unread,,
-RK_FUNCTION.dll,10006e77,FUN_10006e77,15,85,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10006ecc,FUN_10006ecc,43,167,2,1,-1,,,unread,,
-RK_FUNCTION.dll,10006f73,FUN_10006f73,33,147,1,4,-1,,,unread,,
+RK_FUNCTION.dll,10006d54,FUN_10006d54,15,97,1,3,-1,crt,crt_10006d54,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
+RK_FUNCTION.dll,10006db5,FUN_10006db5,48,194,2,2,-1,crt,crt_10006db5,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
+RK_FUNCTION.dll,10006e77,FUN_10006e77,15,85,1,3,-1,crt,crt_10006e77,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
+RK_FUNCTION.dll,10006ecc,FUN_10006ecc,43,167,2,1,-1,crt,crt_10006ecc,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
+RK_FUNCTION.dll,10006f73,FUN_10006f73,33,147,1,4,-1,crt,crt_10006f73,library,,"MSVC runtime: float support (IsProcessorFeaturePresent probe, fp formatting)"
 RK_FUNCTION.dll,10007006,__cfltcvt,27,81,0,3,-1,crt,,library,,
-RK_FUNCTION.dll,10007057,FUN_10007057,14,37,2,1,-1,,,unread,,
-RK_FUNCTION.dll,1000707c,FUN_1000707c,70,280,2,4,-1,,,unread,,
-RK_FUNCTION.dll,10007194,FUN_10007194,22,101,3,5,-1,,,unread,,
-RK_FUNCTION.dll,100071f9,FUN_100071f9,96,395,2,4,-1,,,unread,,
-RK_FUNCTION.dll,10007384,FUN_10007384,37,115,5,2,-1,,,unread,,
-RK_FUNCTION.dll,100073f7,FUN_100073f7,11,9,17,1,-1,,,unread,,
-RK_FUNCTION.dll,10007400,FUN_10007400,11,9,13,1,-1,,,unread,,
-RK_FUNCTION.dll,10007409,FUN_10007409,22,101,3,5,-1,,,unread,,
-RK_FUNCTION.dll,1000746e,FUN_1000746e,34,115,5,3,-1,,,unread,,
-RK_FUNCTION.dll,100074e1,FUN_100074e1,100,353,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10007642,FUN_10007642,13,45,1,1,-1,,,unread,,
+RK_FUNCTION.dll,10007057,FUN_10007057,14,37,2,1,-1,crt,crt_10007057,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,1000707c,FUN_1000707c,70,280,2,4,-1,crt,crt_1000707c,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,10007194,FUN_10007194,22,101,3,5,-1,crt,crt_10007194,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,100071f9,FUN_100071f9,96,395,2,4,-1,crt,crt_100071f9,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,10007384,FUN_10007384,37,115,5,2,-1,crt,crt_10007384,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,100073f7,FUN_100073f7,11,9,17,1,-1,crt,crt_100073f7,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,10007400,FUN_10007400,11,9,13,1,-1,crt,crt_10007400,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,10007409,FUN_10007409,22,101,3,5,-1,crt,crt_10007409,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,1000746e,FUN_1000746e,34,115,5,3,-1,crt,crt_1000746e,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,100074e1,FUN_100074e1,100,353,1,2,-1,crt,crt_100074e1,library,,"MSVC runtime: stream output (_output, _flsbuf), low-level I/O"
+RK_FUNCTION.dll,10007642,FUN_10007642,13,45,1,1,-1,crt,crt_10007642,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
 RK_FUNCTION.dll,1000766f,__exit,14,17,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,10007680,FUN_10007680,9,15,1,1,-1,,,unread,,
-RK_FUNCTION.dll,1000768f,FUN_1000768f,39,165,2,3,-1,,,unread,,
-RK_FUNCTION.dll,10007734,FUN_10007734,9,9,1,1,-1,,,unread,,
-RK_FUNCTION.dll,1000773d,FUN_1000773d,9,9,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10007746,FUN_10007746,13,26,2,0,-1,,,unread,,
-RK_FUNCTION.dll,10007760,FUN_10007760,27,84,1,3,-1,,,unread,,
-RK_FUNCTION.dll,100077b4,FUN_100077b4,13,30,1,1,-1,,,unread,,
-RK_FUNCTION.dll,100077d2,FUN_100077d2,10,19,2,0,-1,,,unread,,
-RK_FUNCTION.dll,100077e5,FUN_100077e5,31,103,2,2,-1,,,unread,,
-RK_FUNCTION.dll,1000784c,FUN_1000784c,36,160,1,1,-1,,,unread,,
-RK_FUNCTION.dll,100078ec,FUN_100078ec,108,444,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10007aa8,FUN_10007aa8,31,84,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10007afc,FUN_10007afc,52,185,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10007bb5,FUN_10007bb5,32,153,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10007c4e,FUN_10007c4e,151,436,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10007e02,FUN_10007e02,91,306,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10007f34,FUN_10007f34,18,60,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10007f70,FUN_10007f70,24,117,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10007fe5,FUN_10007fe5,8,6,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10007feb,FUN_10007feb,15,57,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10008024,FUN_10008024,58,339,2,3,-1,,,unread,,
-RK_FUNCTION.dll,10008177,FUN_10008177,42,270,2,4,-1,,,unread,,
-RK_FUNCTION.dll,10008285,FUN_10008285,12,41,1,0,-1,,,unread,,
-RK_FUNCTION.dll,100082ae,FUN_100082ae,24,108,1,1,-1,,,unread,,
-RK_FUNCTION.dll,1000831a,FUN_1000831a,28,97,14,2,-1,,,unread,,
-RK_FUNCTION.dll,1000837b,FUN_1000837b,9,21,15,0,-1,,,unread,,
-RK_FUNCTION.dll,10008390,FUN_10008390,16,62,1,0,-1,,,unread,,
-RK_FUNCTION.dll,100083ce,FUN_100083ce,18,43,1,0,-1,,,unread,,
-RK_FUNCTION.dll,100083f9,FUN_100083f9,161,811,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10008724,FUN_10008724,156,777,2,2,-1,,,unread,,
-RK_FUNCTION.dll,10008a2d,FUN_10008a2d,35,177,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10008ade,FUN_10008ade,65,251,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10008bd9,FUN_10008bd9,64,291,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10008cfc,FUN_10008cfc,37,124,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10008d78,FUN_10008d78,39,127,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10008df7,FUN_10008df7,18,66,4,2,-1,,,unread,,
-RK_FUNCTION.dll,10008e39,FUN_10008e39,22,95,6,2,-1,,,unread,,
-RK_FUNCTION.dll,10008e98,FUN_10008e98,11,34,6,0,-1,,,unread,,
-RK_FUNCTION.dll,10008eba,FUN_10008eba,43,147,1,5,-1,,,unread,,
-RK_FUNCTION.dll,10008f4d,FUN_10008f4d,26,68,2,0,-1,,,unread,,
-RK_FUNCTION.dll,10008f91,FUN_10008f91,167,719,1,10,-1,,,unread,,
+RK_FUNCTION.dll,10007680,FUN_10007680,9,15,1,1,-1,crt,crt_10007680,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,1000768f,FUN_1000768f,39,165,2,3,-1,crt,crt_1000768f,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007734,FUN_10007734,9,9,1,1,-1,crt,crt_10007734,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,1000773d,FUN_1000773d,9,9,1,1,-1,crt,crt_1000773d,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007746,FUN_10007746,13,26,2,0,-1,crt,crt_10007746,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007760,FUN_10007760,27,84,1,3,-1,crt,crt_10007760,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,100077b4,FUN_100077b4,13,30,1,1,-1,crt,crt_100077b4,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,100077d2,FUN_100077d2,10,19,2,0,-1,crt,crt_100077d2,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,100077e5,FUN_100077e5,31,103,2,2,-1,crt,crt_100077e5,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,1000784c,FUN_1000784c,36,160,1,1,-1,crt,crt_1000784c,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,100078ec,FUN_100078ec,108,444,1,0,-1,crt,crt_100078ec,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007aa8,FUN_10007aa8,31,84,1,1,-1,crt,crt_10007aa8,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007afc,FUN_10007afc,52,185,1,3,-1,crt,crt_10007afc,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007bb5,FUN_10007bb5,32,153,1,2,-1,crt,crt_10007bb5,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007c4e,FUN_10007c4e,151,436,1,0,-1,crt,crt_10007c4e,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007e02,FUN_10007e02,91,306,1,2,-1,crt,crt_get_environment,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007f34,FUN_10007f34,18,60,1,1,-1,crt,crt_10007f34,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007f70,FUN_10007f70,24,117,1,0,-1,crt,crt_10007f70,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007fe5,FUN_10007fe5,8,6,1,0,-1,crt,crt_10007fe5,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10007feb,FUN_10007feb,15,57,1,1,-1,crt,crt_10007feb,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10008024,FUN_10008024,58,339,2,3,-1,crt,crt_10008024,library,,"MSVC runtime: startup and exit (init, _cexit, TLS, environment, command line)"
+RK_FUNCTION.dll,10008177,FUN_10008177,42,270,2,4,-1,crt,crt_10008177,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008285,FUN_10008285,12,41,1,0,-1,crt,crt_10008285,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,100082ae,FUN_100082ae,24,108,1,1,-1,crt,crt_100082ae,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,1000831a,FUN_1000831a,28,97,14,2,-1,crt,crt_1000831a,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,1000837b,FUN_1000837b,9,21,15,0,-1,crt,crt_1000837b,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008390,FUN_10008390,16,62,1,0,-1,crt,crt_10008390,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,100083ce,FUN_100083ce,18,43,1,0,-1,crt,crt_100083ce,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,100083f9,FUN_100083f9,161,811,1,1,-1,crt,crt_100083f9,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008724,FUN_10008724,156,777,2,2,-1,crt,crt_10008724,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008a2d,FUN_10008a2d,35,177,1,0,-1,crt,crt_10008a2d,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008ade,FUN_10008ade,65,251,1,0,-1,crt,crt_10008ade,library,,"MSVC runtime: heap (HeapAlloc front, small-block heap, VirtualAlloc regions)"
+RK_FUNCTION.dll,10008bd9,FUN_10008bd9,64,291,1,3,-1,crt,crt_10008bd9,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008cfc,FUN_10008cfc,37,124,1,2,-1,crt,crt_10008cfc,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008d78,FUN_10008d78,39,127,1,2,-1,crt,crt_10008d78,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008df7,FUN_10008df7,18,66,4,2,-1,crt,crt_10008df7,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008e39,FUN_10008e39,22,95,6,2,-1,crt,crt_10008e39,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008e98,FUN_10008e98,11,34,6,0,-1,crt,crt_10008e98,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008eba,FUN_10008eba,43,147,1,5,-1,crt,crt_10008eba,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008f4d,FUN_10008f4d,26,68,2,0,-1,crt,crt_10008f4d,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10008f91,FUN_10008f91,167,719,1,10,-1,crt,crt_10008f91,library,,"MSVC runtime: handle table, _open, std handles"
 RK_FUNCTION.dll,10009260,_malloc,16,18,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,10009272,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RK_FUNCTION.dll,1000929e,FUN_1000929e,22,78,1,3,-1,,,unread,,
-RK_FUNCTION.dll,100092ec,FUN_100092ec,16,53,1,2,-1,,,unread,,
-RK_FUNCTION.dll,10009321,FUN_10009321,9,22,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10009337,FUN_10009337,51,146,1,0,-1,,,unread,,
-RK_FUNCTION.dll,100093c9,FUN_100093c9,48,137,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10009452,FUN_10009452,30,117,3,1,-1,,,unread,,
-RK_FUNCTION.dll,100094c7,FUN_100094c7,34,111,1,3,-1,,,unread,,
-RK_FUNCTION.dll,10009536,FUN_10009536,52,203,3,2,-1,,,unread,,
-RK_FUNCTION.dll,10009601,FUN_10009601,26,73,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000964a,FUN_1000964a,26,86,1,1,-1,,,unread,,
-RK_FUNCTION.dll,100096a0,FUN_100096a0,31,140,1,2,-1,,,unread,,
-RK_FUNCTION.dll,1000972c,FUN_1000972c,18,27,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10009747,FUN_10009747,11,12,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10009753,FUN_10009753,18,27,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000976e,FUN_1000976e,41,141,1,0,-1,,,unread,,
-RK_FUNCTION.dll,100097fb,FUN_100097fb,77,364,2,5,-1,,,unread,,
-RK_FUNCTION.dll,10009967,FUN_10009967,9,22,1,1,-1,,,unread,,
-RK_FUNCTION.dll,1000997d,FUN_1000997d,9,22,1,1,-1,,,unread,,
-RK_FUNCTION.dll,10009993,FUN_10009993,12,45,1,2,-1,,,unread,,
-RK_FUNCTION.dll,100099c0,FUN_100099c0,12,45,1,2,-1,,,unread,,
-RK_FUNCTION.dll,100099ed,FUN_100099ed,50,119,3,1,-1,,,unread,,
-RK_FUNCTION.dll,10009a64,FUN_10009a64,30,92,3,3,-1,,,unread,,
-RK_FUNCTION.dll,10009ac0,FUN_10009ac0,44,192,1,0,-1,,,unread,,
-RK_FUNCTION.dll,10009b80,FUN_10009b80,48,16,5,0,-1,,,unread,,
-RK_FUNCTION.dll,10009b90,FUN_10009b90,78,224,1,0,-1,,,unread,,
+RK_FUNCTION.dll,1000929e,FUN_1000929e,22,78,1,3,-1,crt,crt_1000929e,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,100092ec,FUN_100092ec,16,53,1,2,-1,crt,crt_100092ec,library,,"MSVC runtime: handle table, _open, std handles"
+RK_FUNCTION.dll,10009321,FUN_10009321,9,22,1,1,-1,crt,crt_10009321,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009337,FUN_10009337,51,146,1,0,-1,crt,crt_10009337,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100093c9,FUN_100093c9,48,137,1,0,-1,crt,crt_100093c9,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009452,FUN_10009452,30,117,3,1,-1,crt,crt_10009452,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100094c7,FUN_100094c7,34,111,1,3,-1,crt,crt_100094c7,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009536,FUN_10009536,52,203,3,2,-1,crt,crt_10009536,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009601,FUN_10009601,26,73,1,0,-1,crt,crt_10009601,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,1000964a,FUN_1000964a,26,86,1,1,-1,crt,crt_1000964a,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100096a0,FUN_100096a0,31,140,1,2,-1,crt,crt_100096a0,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,1000972c,FUN_1000972c,18,27,1,0,-1,crt,crt_1000972c,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009747,FUN_10009747,11,12,1,0,-1,crt,crt_10009747,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009753,FUN_10009753,18,27,1,0,-1,crt,crt_10009753,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,1000976e,FUN_1000976e,41,141,1,0,-1,crt,crt_1000976e,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100097fb,FUN_100097fb,77,364,2,5,-1,crt,crt_100097fb,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009967,FUN_10009967,9,22,1,1,-1,crt,crt_10009967,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,1000997d,FUN_1000997d,9,22,1,1,-1,crt,crt_1000997d,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009993,FUN_10009993,12,45,1,2,-1,crt,crt_10009993,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100099c0,FUN_100099c0,12,45,1,2,-1,crt,crt_100099c0,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,100099ed,FUN_100099ed,50,119,3,1,-1,crt,crt_100099ed,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009a64,FUN_10009a64,30,92,3,3,-1,crt,crt_10009a64,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009ac0,FUN_10009ac0,44,192,1,0,-1,crt,crt_10009ac0,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009b80,FUN_10009b80,48,16,5,0,-1,crt,crt_10009b80,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,10009b90,FUN_10009b90,78,224,1,0,-1,crt,crt_10009b90,library,,MSVC runtime: float formatting and strtod internals
 RK_FUNCTION.dll,10009c70,_memset,52,96,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10009cd0,FUN_10009cd0,305,832,3,0,-1,,,unread,,
+RK_FUNCTION.dll,10009cd0,FUN_10009cd0,305,832,3,0,-1,crt,crt_10009cd0,library,,MSVC runtime: float formatting and strtod internals
 RK_FUNCTION.dll,1000a010,_strlen,42,132,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,1000a094,FUN_1000a094,11,41,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000a0bd,FUN_1000a0bd,137,429,1,6,-1,,,unread,,
-RK_FUNCTION.dll,1000a26a,FUN_1000a26a,30,74,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000a2b4,FUN_1000a2b4,20,51,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000a2e7,FUN_1000a2e7,25,41,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000a310,FUN_1000a310,102,389,1,2,-1,,,unread,,
-RK_FUNCTION.dll,1000a495,FUN_1000a495,12,28,2,1,-1,,,unread,,
-RK_FUNCTION.dll,1000a4b1,FUN_1000a4b1,34,143,1,0,-1,,,unread,,
+RK_FUNCTION.dll,1000a094,FUN_1000a094,11,41,1,0,-1,crt,crt_1000a094,library,,MSVC runtime: float formatting and strtod internals
+RK_FUNCTION.dll,1000a0bd,FUN_1000a0bd,137,429,1,6,-1,crt,crt_1000a0bd,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a26a,FUN_1000a26a,30,74,1,0,-1,crt,crt_1000a26a,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a2b4,FUN_1000a2b4,20,51,1,0,-1,crt,crt_1000a2b4,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a2e7,FUN_1000a2e7,25,41,1,0,-1,crt,crt_1000a2e7,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a310,FUN_1000a310,102,389,1,2,-1,crt,crt_1000a310,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a495,FUN_1000a495,12,28,2,1,-1,crt,crt_setlocale_init,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a4b1,FUN_1000a4b1,34,143,1,0,-1,crt,crt_1000a4b1,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
 RK_FUNCTION.dll,1000a540,_strncpy,112,254,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,1000a63e,FUN_1000a63e,16,27,2,0,-1,,,unread,,
-RK_FUNCTION.dll,1000a659,FUN_1000a659,69,293,1,7,-1,,,unread,,
-RK_FUNCTION.dll,1000a77e,FUN_1000a77e,76,329,2,1,-1,,,unread,,
-RK_FUNCTION.dll,1000a8c7,FUN_1000a8c7,113,548,2,2,-1,,,unread,,
-RK_FUNCTION.dll,1000aaeb,FUN_1000aaeb,18,43,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000ab16,FUN_1000ab16,17,33,3,0,-1,,,unread,,
+RK_FUNCTION.dll,1000a63e,FUN_1000a63e,16,27,2,0,-1,crt,crt_1000a63e,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a659,FUN_1000a659,69,293,1,7,-1,crt,crt_1000a659,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a77e,FUN_1000a77e,76,329,2,1,-1,crt,crt_1000a77e,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000a8c7,FUN_1000a8c7,113,548,2,2,-1,crt,crt_1000a8c7,library,,"MSVC runtime: locale, code page, LCMapString, GetStringType"
+RK_FUNCTION.dll,1000aaeb,FUN_1000aaeb,18,43,1,0,-1,crt,crt_1000aaeb,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000ab16,FUN_1000ab16,17,33,3,0,-1,crt,crt_1000ab16,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
 RK_FUNCTION.dll,1000ab37,___add_12,27,94,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,1000ab95,FUN_1000ab95,16,46,3,0,-1,,,unread,,
-RK_FUNCTION.dll,1000abc3,FUN_1000abc3,14,45,2,0,-1,,,unread,,
-RK_FUNCTION.dll,1000abf0,FUN_1000abf0,48,199,1,1,-1,,,unread,,
-RK_FUNCTION.dll,1000acb7,FUN_1000acb7,378,1233,2,3,-1,,,unread,,
-RK_FUNCTION.dll,1000b188,FUN_1000b188,196,659,1,5,-1,,,unread,,
-RK_FUNCTION.dll,1000b41b,FUN_1000b41b,25,97,1,1,-1,,,unread,,
+RK_FUNCTION.dll,1000ab95,FUN_1000ab95,16,46,3,0,-1,crt,crt_1000ab95,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000abc3,FUN_1000abc3,14,45,2,0,-1,crt,crt_1000abc3,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000abf0,FUN_1000abf0,48,199,1,1,-1,crt,crt_1000abf0,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000acb7,FUN_1000acb7,378,1233,2,3,-1,crt,crt_1000acb7,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b188,FUN_1000b188,196,659,1,5,-1,crt,crt_1000b188,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b41b,FUN_1000b41b,25,97,1,1,-1,crt,crt_1000b41b,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
 RK_FUNCTION.dll,1000b47c,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,1000b4be,__local_unwind2,37,148,0,1,-1,crt,,library,,
-RK_FUNCTION.dll,1000b552,FUN_1000b552,14,223,1,0,-1,,,unread,,
-RK_FUNCTION.dll,1000b631,FUN_1000b631,9,175,0,0,-1,,,unread,,
-RK_FUNCTION.dll,1000b6e0,FUN_1000b6e0,59,64,0,0,-1,,,unread,,
+RK_FUNCTION.dll,1000b552,FUN_1000b552,14,223,1,0,-1,crt,crt_1000b552,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b631,FUN_1000b631,9,175,0,0,-1,crt,crt_1000b631,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b6e0,FUN_1000b6e0,59,64,0,0,-1,crt,crt_1000b6e0,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
 RK_FUNCTION.dll,1000b720,_strncmp,53,64,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,1000b760,FUN_1000b760,58,58,0,0,-1,,,unread,,
-RK_FUNCTION.dll,1000b79a,FUN_1000b79a,163,544,2,3,-1,,,unread,,
-RK_FUNCTION.dll,1000b9ba,FUN_1000b9ba,46,134,2,1,-1,,,unread,,
-RK_FUNCTION.dll,1000ba40,FUN_1000ba40,84,208,0,3,-1,,,unread,,
-RK_FUNCTION.dll,1000bb10,FUN_1000bb10,104,780,0,3,-1,,,unread,,
+RK_FUNCTION.dll,1000b760,FUN_1000b760,58,58,0,0,-1,crt,crt_1000b760,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b79a,FUN_1000b79a,163,544,2,3,-1,crt,crt_1000b79a,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000b9ba,FUN_1000b9ba,46,134,2,1,-1,crt,crt_1000b9ba,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000ba40,FUN_1000ba40,84,208,0,3,-1,crt,crt_1000ba40,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
+RK_FUNCTION.dll,1000bb10,FUN_1000bb10,104,780,0,3,-1,crt,crt_1000bb10,library,,MSVC runtime: 80-bit float arithmetic and printf float conversion
 RK_FUNCTION.dll,1000be1c,RtlUnwind,11,0,0,0,-1,crt,,library,,
 ShadowFlare.exe,004013a0,FUN_004013a0,33,192,0,3,-1,boot,game_destroy,documented,,"Destructor of the main game object: closes the mutex handle (+0xb150), tears down the screens and the four DIBs."
 ShadowFlare.exe,00401460,FUN_00401460,9,32,27,0,2,boot,game_lock,documented,,WaitForSingleObject on the game mutex (+0xb150); always returns 1.
