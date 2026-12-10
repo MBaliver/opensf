@@ -29,7 +29,11 @@ enum {
 int sf_mine_pattern(int age);
 /* 1 on the ticks the armed mine beeps (clip 0x36): ages 40, 60, 80... */
 int sf_mine_beeps(int age);
-/* 1 once a body in the trigger box sets it off. */
+/* The option tick tests touches only while the object's age is in [start, end] (0x45e1e0,
+ * fields +0x15c, +0x160): start -1 = never, end -1 = open. The mine's creator (0x42bd40) gives
+ * the local player's mine [45, open) and a mine laid by another player [-1, -1]. */
+int sf_mine_window(int age, int start, int end);
+/* 1 once a body in the trigger box sets it off (the local player's mine). */
 int sf_mine_can_strike(int age);
 
 /* What the mine does after its blast: it keeps counting and throws debris.

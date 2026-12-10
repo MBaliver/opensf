@@ -2627,7 +2627,7 @@ ShadowFlare.exe,0042b1c0,FUN_0042b1c0,192,896,1,12,4,,,documented,,
 ShadowFlare.exe,0042b540,FUN_0042b540,139,800,1,11,4,,,documented,,
 ShadowFlare.exe,0042b860,FUN_0042b860,105,384,1,8,4,,,unread,,
 ShadowFlare.exe,0042b9e0,FUN_0042b9e0,182,864,1,6,4,,,unread,,
-ShadowFlare.exe,0042bd40,FUN_0042bd40,455,3680,1,14,4,,,documented,,
+ShadowFlare.exe,0042bd40,FUN_0042bd40,455,3680,1,14,4,,,implemented,game_lay_mine + sf_mine_window (mine.c),
 ShadowFlare.exe,0042cba0,FUN_0042cba0,118,464,1,7,4,,,unread,,
 ShadowFlare.exe,0042cd70,FUN_0042cd70,275,1552,1,13,4,,,documented,,
 ShadowFlare.exe,0042d380,FUN_0042d380,181,864,1,8,4,,,documented,,
@@ -3016,7 +3016,7 @@ ShadowFlare.exe,0045e100,FUN_0045e100,10,32,1,0,3,world,option_init_pos,document
 ShadowFlare.exe,0045e120,FUN_0045e120,23,80,1,1,5,world,option_ctor,documented,,Option object constructor (touched-id list cleared).
 ShadowFlare.exe,0045e170,FUN_0045e170,12,32,0,2,-1,world,option_deleting_dtor,documented,,Option object deleting destructor.
 ShadowFlare.exe,0045e190,FUN_0045e190,10,80,1,1,-1,world,option_dtor,documented,,Option object destructor.
-ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,,"Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
+ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,game_missiles_tick (window: sf_mine_window),"Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
 ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,documented,,Companion constructor.
 ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,read,,Companion deleting destructor.
 ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,read,,Companion destructor.

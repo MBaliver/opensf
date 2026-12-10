@@ -116,6 +116,8 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## 8. The landmine's arming window and trigger (0x45e1e0; creator 0x42bd40 is outside this round)
 
+**DONE / CHECKED against master `31a4c72`** (2026-12-10): the option tick tests `[+0x15c, +0x160]` against the age *before* the increment (`+0xc8`, first tick = age 0) and treats start -1 as "never". `0x42bd40` builds the child with start `0x2d` (45) and end -1 (open) for the local player's mine, and -1/-1 for a mine owned by another player (network only). That is what master does (`sf_mine_can_strike` = age >= 45 on the pre-increment age, blast one tick later, 300-tick life); now written as `sf_mine_window`. The entry text below describes the code before that fix.
+
 * Original: the option object tests touches only while its age is in
   `[+0x15c, +0x160]` (`+0x160 == -1` = open end). The mine is an ordinary
   option object with target flags (enemies), "one shot" `+0x2b8`, and a judgement
