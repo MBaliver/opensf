@@ -1814,7 +1814,7 @@ screen around the player.
   60 ticks) on top.
 - **Keys:** arrows scroll 16/10 px a tick; Enter recentres.
 
-**Files.** The engine reads `Save/M<id>00.msk` when a map loads (`0x418060..`: the file is used only if its
+**Files.** The engine reads `Save/M<id>00.msk` when a map loads (the loader just above `0x4181d0`: the file is used only if its
 size matches the map's and its checksum is right, else the map starts fully hidden) and writes it with `0x4181d0`
 (path format `Save\M%08d%02d.msk`) when the player confirms "Save and Return to Title" or "Save and Exit" in the
 ESC menu and when it leaves the scenario. The file is per scenario, **not per slot**: every slot shares it
