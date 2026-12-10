@@ -383,6 +383,7 @@ typedef struct {
     const int32_t *eff;       /* its values: the character's effective block */
     const int32_t *aff;       /* the eight affinities (elemental levels) */
     sf_pstat *ps;             /* class, sex and mines carried */
+    struct sf_game *game;     /* what a drug restores besides HP: MP, the companion; NULL = HP only */
     char hero[32];
     int exp_pm;               /* experience towards the next level, per mille */
     int store_open;           /* the storage window, left half */
@@ -524,7 +525,7 @@ typedef struct {
 } rain_t;
 enum { MAX_RAIN = 2048 };
 
-typedef struct {
+typedef struct sf_game {
     sf_world *w;
     sf_item_bank *items;
     sf_inv *inv;

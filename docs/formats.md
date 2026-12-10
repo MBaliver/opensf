@@ -2158,7 +2158,19 @@ carries the request to the player's tick).
   companion HP, [7] companion HP %, [8] affinity pole (-1 none, -2 = centre),
   [9] distance. An attribute medicine moves the alignment point (stats 19,
   20) 4000 towards its pole, snapping onto it when nearer; the White
-  Medicine puts it back to (0, 0). (OpenSF reads only [2], [8], [9].)
+  Medicine puts it back to (0, 0). (OpenSF reads all of them since 2026-12-10.)
+- **Using a consumable (`0x44a240`, confirmed 2026-12-10).** Only for category 3. With HP != max: `HP += [2] * (100 + m) / 100`,
+  then `HP += ([4] * maxHP / 100) * (100 + m) / 100` (m = the worn "Effect of Stamina Medicine", option 22, summed over the
+  nine worn slots; clamp at max). MP the same with [3], [5], the max MP and option 23 ("Effect of Mental Medicine"). If HP
+  or MP changed the item is used up. Otherwise, with a living companion not at full HP: its HP `+= [6] + [7] * maxHP / 100`
+  (no gear bonus), used up if it moved. Otherwise the alignment shift of [8] / [9]. An item that changes nothing is
+  **not** consumed (an HP tablet at full HP stays). Every use plays sound 0x10 and nothing else (no effect object).
+  The shipped rows: Tablet 200 / 350 / 500 / 1000 HP; Capsule 200 / 350 / 600 / 1200 MP; Meat 500 / 1000 / 2000 / 3000
+  companion HP; Vitality Source 35 % HP, Mental Source 35 % MP; Apple 10 % HP, Green Apple 10 % MP, Walnut 15 % HP,
+  Chinese Matrimony Vine 15 % MP, Chico Nut 20 % HP, Smart Orange 20 % MP, Mandragora 50 % MP, Akebi Fruit 30 % HP.
+  The old OpenSF bug: only rows with kind [1] == 1 were read, as flat HP, defaulting to 25 when [2] was 0, so every
+  Capsule and Meat healed 25 HP and never restored MP, and a tablet was spent even at full HP. Guess: the companion must
+  be in the scene (`partner.active`), as the original looks it up among the scenario's objects.
 
 ## Increased-Power Mode (confirmed unless noted)
 

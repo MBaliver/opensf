@@ -554,6 +554,38 @@ void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_
     if (mp_pct) *mp_pct = clamp32(mp);
 }
 
+void sf_pstat_drug_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct) {
+    int64_t hp = 0, mp = 0;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        hp += equip[slot].opt[22];
+        mp += equip[slot].opt[23];
+    }
+    if (hp_pct) *hp_pct = clamp32(hp);
+    if (mp_pct) *mp_pct = clamp32(mp);
+}
+
+int sf_drug_apply(const int32_t drug[10], sf_drug_state *s) {
+    int32_t hp0 = s->hp, mp0 = s->mp;
+    if (s->hp != s->hp_max) {
+        int64_t v = (int64_t)s->hp + ((int64_t)drug[2] * (100 + s->hp_med)) / 100;
+        v += (((int64_t)drug[4] * s->hp_max) / 100 * (100 + s->hp_med)) / 100;
+        s->hp = clamp32(v > s->hp_max ? s->hp_max : v);
+    }
+    if (s->mp != s->mp_max) {
+        int64_t v = (int64_t)s->mp + ((int64_t)drug[3] * (100 + s->mp_med)) / 100;
+        v += (((int64_t)drug[5] * s->mp_max) / 100 * (100 + s->mp_med)) / 100;
+        s->mp = clamp32(v > s->mp_max ? s->mp_max : v);
+    }
+    if (s->hp != hp0 || s->mp != mp0) return 1;
+    if (s->comp_max > 0 && s->comp_hp > 0 && s->comp_hp != s->comp_max) {
+        int64_t v = (int64_t)s->comp_hp + drug[6] + ((int64_t)drug[7] * s->comp_max) / 100;
+        int32_t c = clamp32(v > s->comp_max ? s->comp_max : v);
+        if (c != s->comp_hp) { s->comp_hp = c; return 1; }
+    }
+    return 0;
+}
+
 int32_t sf_pstat_regen_step(int32_t cur, int32_t max_val, int32_t pct,
                             int32_t *acc, int32_t min_val) {
     if (pct == 0) {

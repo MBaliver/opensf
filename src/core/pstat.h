@@ -306,6 +306,19 @@ void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chanc
 int32_t sf_pstat_stagger(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int weapon, int k);
 /* Summed HP and MP regen rates (basis points per 3 ticks) from worn gear. */
 void sf_pstat_regen_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct);
+/* Summed worn "Effect of Stamina Medicine" / "Effect of Mental Medicine" (options 22 / 23):
+ * percent added to what an HP / MP drug restores (0x44a240). */
+void sf_pstat_drug_pct(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *hp_pct, int32_t *mp_pct);
+/* What a consumable restores (Item.Ibn consumable tail drug[10]: [2] HP, [3] MP, [4] HP %,
+ * [5] MP %, [6] companion HP, [7] companion HP %; 0x44a240). hp_med / mp_med are the worn
+ * medicine-effect percentages. */
+typedef struct {
+    int32_t hp, hp_max, mp, mp_max, comp_hp, comp_max; /* comp_max <= 0: no companion here */
+    int32_t hp_med, mp_med;
+} sf_drug_state;
+/* Applies the drug; returns 1 when HP, MP or the (living) companion's HP changed, i.e. when
+ * the item is used up. Nothing happens to a gauge already full. */
+int sf_drug_apply(const int32_t drug[10], sf_drug_state *s);
 /* One 3-tick fractional regen/drain step with hundredths accumulator *acc. */
 int32_t sf_pstat_regen_step(int32_t cur, int32_t max_val, int32_t pct,
                             int32_t *acc, int32_t min_val);

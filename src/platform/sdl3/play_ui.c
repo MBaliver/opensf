@@ -446,8 +446,10 @@ static void format_item_stat(const sf_item *it, char *buf, size_t sz, const sf_i
         snprintf(buf, sz, "%s %d", sf_tr(i18n, "ui.atk", "ATK"), it->attack);
     else if (it->cat == SF_ITEM_ARMOR)
         snprintf(buf, sz, "%s %d", sf_tr(i18n, "ui.def", "DEF"), it->defense);
-    else if (it->cat == SF_ITEM_CONSUMABLE && it->effect_type == 1 && it->effect_value > 0)
-        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.hp", "HP"), it->effect_value);
+    else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[2] > 0)
+        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.hp", "HP"), it->drug[2]);
+    else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[3] > 0)
+        snprintf(buf, sz, "%s +%d", sf_tr(i18n, "ui.mp", "MP"), it->drug[3]);
     else
         buf[0] = 0;
 }
@@ -1220,16 +1222,39 @@ static int is_dbl_click(const sf_inv *inv, uint64_t now_ms, int mx, int my, int 
     return now_ms - inv->dbl_ms <= 350 && dx <= 6 && dy <= 6;
 }
 
-/* Uses consumable item (it, st) if applicable. Returns 1 if spent. */
+/* Uses consumable item (it, st) if applicable. Returns 1 if spent. As in the engine
+ * (0x44a240) the item restores what its table row says (HP, MP, flat and as a percentage
+ * of the maximum, plus the worn medicine-effect bonus; the companion's HP), is spent only
+ * when a gauge moved, and otherwise falls through to an attribute medicine's shift. All
+ * of them play sound 0x10. */
 static int use_consumable(sf_inv *inv, sf_audio *au, int *php, int pmax_hp,
                           const sf_item *it, const sf_econ_state *st) {
     (void)st;
     if (!it || it->cat != SF_ITEM_CONSUMABLE) return 0;
-    if (it->effect_type == 1) {
-        int heal = it->effect_value > 0 ? it->effect_value : 25;
-        *php += heal;
-        if (*php > pmax_hp) *php = pmax_hp;
-        audio_play_sfx(au, 0x38, 0.75f);
+    sf_game *g = inv->game;
+    sf_drug_state ds;
+    memset(&ds, 0, sizeof ds);
+    ds.hp = *php;
+    ds.hp_max = pmax_hp;
+    if (g) {
+        sf_pstat_drug_pct(g->eq, &ds.hp_med, &ds.mp_med);
+        ds.mp = g->eff[SF_PS_MP];
+        ds.mp_max = g->eff[SF_PS_MP_MAX];
+        if (g->partner.active) {
+            ds.comp_hp = g->partner.hp;
+            ds.comp_max = g->partner.st.hp_max;
+        }
+    } else {
+        ds.mp = ds.mp_max = 0; /* nothing to fill */
+    }
+    if (sf_drug_apply(it->drug, &ds)) {
+        *php = ds.hp;
+        if (g) {
+            g->eff[SF_PS_MP] = ds.mp;
+            if (g->partner.active) g->partner.hp = ds.comp_hp;
+            if (g->php == php) g->eff[SF_PS_HP] = ds.hp;
+        }
+        audio_play_sfx(au, 0x10, 0.7f);
         return 1;
     }
     if (it->align_pole != -1 && inv->ps) {

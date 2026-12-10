@@ -681,6 +681,7 @@ title_session:
     game.w = &world;
     game.items = &items;
     game.inv = &inv;
+    inv.game = &game;
     game.dlg = &dlg;
     game.i18n = &i18n;
     game.rng = &rng;
@@ -1346,6 +1347,7 @@ title_session:
         if (*c == 'b') ok = shop_buy(&inv, &cfg.ui, &game.gold, n);
         else if (*c == 's') { ok = inv_use(&inv, &au_off, &hp, 100, n) == 2; game.gold = inv.gold; }
         else if (*c == 'e') { int before = inv.bag_count; inv_use(&inv, &au_off, &hp, 100, n); ok = before != inv.bag_count || hp != 1; }
+        else if (*c == 'm') { game.eff[SF_PS_MP] = n; ok = 1; } /* m<n>: MP to n */
         else if (*c == 'u' && n >= 0 && n < SF_PSTAT_NEQUIP) ok = inv_unequip(&inv, n);
         else if (*c == 'w') ok = inv_swap_weapon_set(&inv, NULL, -1);
         else if (*c == 'r') { inv.run_mode ^= 1; ok = 1; }
@@ -1383,7 +1385,7 @@ title_session:
             int before = inv.bag_count, pocket = belt_item(&inv, n);
             hp = 1;
             ok = belt_use(&inv, &au_off, &hp, 100000, n);
-            fprintf(stderr, "belt %d: bag %d -> %d, hp +%d, pocket %s\n", n, before, inv.bag_count, hp - 1,
+            fprintf(stderr, "belt %d: bag %d -> %d, hp +%d, mp %d, pocket %s\n", n, before, inv.bag_count, hp - 1, (int)game.eff[SF_PS_MP],
                     pocket >= 0 && belt_item(&inv, n) >= 0 ? "still filled" : "empty");
         } else if (*c == 'p') {
             game_player_stats(&game, NULL);
@@ -1396,8 +1398,9 @@ title_session:
         }
         inv.shop = NULL;
         game_player_stats(&game, NULL);
-        fprintf(stderr, "op %c%d: %s  gold %d bag %d atk %d def %d\n", *c, n, ok ? "ok" : "refused",
-                (int)game.gold, inv.bag_count, (int)inv.atk, (int)inv.def);
+        fprintf(stderr, "op %c%d: %s  gold %d bag %d atk %d def %d  hp %d mp %d/%d\n", *c, n, ok ? "ok" : "refused",
+                (int)game.gold, inv.bag_count, (int)inv.atk, (int)inv.def, hp, (int)game.eff[SF_PS_MP],
+                (int)game.eff[SF_PS_MP_MAX]);
         while (*c && *c != ',') c++;
         if (*c == ',') c++;
     }
@@ -1432,13 +1435,13 @@ title_session:
     if (game.eff[SF_PS_HP_MAX] > 0) php = pmax_hp = game.eff[SF_PS_HP_MAX];
     game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* a load resumes at full MP */
     int sel_spell = game_first_spell(&game); /* what a right click casts */
-    int32_t cast_tx = 0, cast_ty = 0;
-    inv.sheet_open = crop_sheet;
-    inv.magic_open = crop_magic;
     if (test_regen) {
         php = pmax_hp / 2;
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX] / 2;
     }
+    int32_t cast_tx = 0, cast_ty = 0;
+    inv.sheet_open = crop_sheet;
+    inv.magic_open = crop_magic;
     inv.special_open = crop_special;
     inv.magic_drag = -1;
     int patk_hit = 0;
