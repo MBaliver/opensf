@@ -2355,3 +2355,9 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   time - 1 it returns to idle. Frozen (+0x15f0 == 2) holds frame 0 instead.
 - OpenSF: all of the above except the resists, element bonus and
   freeze; a missile's push comes from a point behind it along its flight.
+- The attack's word 3 picks a mark for the stagger: 1 = sound 0x77 and
+  one of effects 21015..21018 on the body for the stagger's time
+  (+0x15f0 = 1), 2 = frozen (+0x15f0 = 2). An enemy's melee blow builds
+  its attack with word 3 = 0 (0x45a9xx), so only spells and missiles carry
+  one; which ones is not yet traced (the struct is copied whole from the
+  caster's spell context).

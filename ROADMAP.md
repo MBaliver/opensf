@@ -83,7 +83,9 @@ Lacunas levantadas na comparação direta com `ShadowFlare.exe`:
   subtipo da arma (bowgun no chart 10); ataque especial do Hunter no Modo de
   Força feito (33%: um virote em cada inimigo a até 2000 unidades)
 - ◐ Jogador ao sofrer dano: stagger/knockback (`0x00443cb0`) feito (tabela 25,
-  sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente); faltam veneno/sangramento
+  sempre ao conjurar, imune na corrente do Warrior, empurrão decrescente); a marca
+  (palavra 3 do ataque: 1 = efeito 21015+ e som 0x77, 2 = congelado) só vem de magias —
+  entra com o freeze/stun do item de magias; faltam veneno/sangramento
   (`+0x15f0 = 1`) e paralisia/congelamento (`+0x15f0 = 2`), bloqueio de
   `Energy Shield`/`Moon` no Modo de Força (reflexão do `Counter Burst` e Exp do
   `Magic Shield` já feitas)
