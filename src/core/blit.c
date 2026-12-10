@@ -78,6 +78,14 @@ int sf_caf_chart_length(const sf_caf_chart *chart) {
 void sf_draw_caf_frame_masked(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                               const sf_upd *shadow, int anim, int dir, int frame,
                               int ax, int ay, uint32_t layer_mask, int shadow_pass) {
+    sf_draw_caf_frame_tinted(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, layer_mask,
+                             shadow_pass, NULL);
+}
+
+void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                              const int16_t tint[3]) {
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
 
@@ -116,7 +124,7 @@ void sf_draw_caf_frame_masked(sf_surface *dst, const sf_caf *caf, const sf_upd *
     for (int i = 0; i < ns; i++) {
         const sf_caf_cell *c = &chart->layers[spr[i]].cells[frame];
         int alpha = (c->status & SF_CELL_BLEND) ? c->trans : 1000;
-        sf_draw_pattern_alpha(dst, sprites, c->object, ax, ay, -1, alpha);
+        sf_draw_pattern_tinted(dst, sprites, c->object, ax, ay, -1, alpha, tint);
     }
 }
 
@@ -408,9 +416,9 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 int px, py;
                 sf_obl_world_to_pixel(a->x, a->y, &px, &py);
                 if (a->caf) {
-                    sf_draw_caf_frame_masked(dst, a->caf, a->sprites, a->shadow,
+                    sf_draw_caf_frame_tinted(dst, a->caf, a->sprites, a->shadow,
                                              a->anim, a->dir, a->frame,
-                                             px - cam_x, py - cam_y, a->layer_mask, 0);
+                                             px - cam_x, py - cam_y, a->layer_mask, 0, a->tint);
                 } else {
                     sf_draw_pattern(dst, a->sprites, a->frame, px - cam_x, py - cam_y, -1);
                 }

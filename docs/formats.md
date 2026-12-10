@@ -1043,6 +1043,36 @@ first backpack spot it fits; a click on a backpack item, while the storage
 is open, to the first free spot of the open tab. Stored gold is kept in the
 save but not shown. `CHECKITEM` and `DELETEITEM` ignore stored items.
 
+## The companion (`Character/PARTNER`, tables 60 and 800+)
+
+Code: `src/core/partner.c`, the AI in `sfplay`.
+
+**Confirmed (engine and data):**
+- Table 60 has one row per companion. Column 0 is the name and column 1 the `Character/PARTNER` folder: 0 is the dog (Kerberos, Gravity, Dune and Fang), 1 Harley, 2 Hawk. Columns 2–4 are an RGB tint in permille, which tells the four dogs apart. Columns 5 and 6 are two flags of unknown use.
+- Table `800 + companion` holds the growth. Rows 0–12 are summed over columns 0 … level−1; rows 13–17 are read at column level−1.
+- Rows 3 and 5–12 land in the same nine slots as the equipment bonuses: HP, then attack, defense, hit, evasion, magic attack, magic hit, magic defense, magic evasion. Row 10 fills the magic-hit slot and row 11 the magic-defense slot.
+- The engine adds to those slots the bonuses of every item the **player** wears (nine slots, the same ones the equipment window draws). Each value is then raised to at least 1.
+- The companion is character `16000000 + player number`.
+- With the dog's own values alone (attack 30 at level 1), it barely scratches a level-1 enemy. Most of its strength is the player's gear.
+
+**Guesses in OpenSF:**
+- Which slot is which stat follows the player's own order (`SF_PS_ATTACK` …). That order is assumed, not traced.
+- Row 0 is taken as attack speed and row 1 as walking speed (OpenSF walks it at row 1 / 6 units per tick). Rows 2, 4 and 13–18 are unknown.
+- The gear bonus is taken as the player's effective sheet minus the same sheet without equipment.
+- Table 200, which the engine applies when a player flag at +0x15e4 is set, is not applied.
+- Animations of `PARTNER/00000000`:
+  - 0 idle (61 frames)
+  - 1 walk (22)
+  - 5 attack (20)
+  - 2, 3 and the rest unknown.
+- The AI is OpenSF's own:
+  - It teleports back if more than 2000 from the player.
+  - It attacks the nearest live enemy within 1000 of the player.
+  - It bites within 200, using the player's melee formulas with its own values at mid-animation.
+  - Otherwise it follows beyond 300.
+- Enemies never target the companion, and it cannot be hurt or knocked out (stat 77 only hides it).
+- Any kill while it is out counts toward its experience (`sf_pstat_companion_kill`). Its own kills give the player no experience and do not count toward class.
+
 ## Still to map
 
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`

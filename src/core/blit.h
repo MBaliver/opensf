@@ -50,6 +50,11 @@ void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites
 void sf_draw_caf_frame_masked(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                               const sf_upd *shadow, int anim, int dir, int frame,
                               int ax, int ay, uint32_t layer_mask, int shadow_pass);
+/* Same, with the sprite layers tinted (tint as in sf_draw_pattern_tinted). */
+void sf_draw_caf_frame_tinted(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
+                              const sf_upd *shadow, int anim, int dir, int frame,
+                              int ax, int ay, uint32_t layer_mask, int shadow_pass,
+                              const int16_t tint[3]);
 
 typedef struct {
     int32_t x, y;          /* world position */
@@ -61,6 +66,7 @@ typedef struct {
     uint32_t layer_mask;   /* 0 = all layers */
     int is_player;         /* if non-zero, occluding map objects fade to 50% */
     int floor;             /* if non-zero, drawn with the floor layer, under everything else */
+    const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the

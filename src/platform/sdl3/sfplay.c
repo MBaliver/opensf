@@ -48,6 +48,7 @@
 #include "mct.h"
 #include "missile.h"
 #include "spell.h"
+#include "partner.h"
 #include "aid.h"
 #include "nav.h"
 #include "obl.h"
@@ -353,7 +354,21 @@ typedef struct {
     int nlabels;
 } sf_world;
 
+/* The companion at the player's side. */
+typedef struct {
+    int active;
+    int kind;            /* row of table 60 */
+    char_assets ca;      /* Character/PARTNER/<folder> */
+    sf_partner_look look;
+    sf_partner_stats st;  /* its table values plus the player's gear */
+    int32_t gear[9];      /* what the player's worn gear adds: HP, then the eight combat values */
+    int32_t x, y;
+    int dir, anim, hit_done, target;
+    float anim_t;
+} partner_t;
+
 /* What the scenario scripts see and change. */
+
 typedef struct {
     sf_world *w;
     sf_item_bank *items;
@@ -389,6 +404,8 @@ typedef struct {
     sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
     int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
+    int kill_by_partner;   /* the blow being settled is the companion's */
+    partner_t partner;
     const char *gamedir;      /* for effects loaded on first use */
 } sf_game;
 
@@ -3008,6 +3025,7 @@ static void pstat_item(sf_pstat_item *e, const sf_item *it, const sf_econ_state 
 /* Rebuilds the effective sheet (g->eff) from the character's own values and
  * the worn gear, the way the engine does, and returns the four melee values
  * in out: attack, defense, hit, evasion. */
+static void partner_stats(sf_game *g);
 static void game_player_stats(sf_game *g, int32_t out[4]) {
     const sf_inv *inv = g->inv;
     static sf_pstat_item eq[SF_PSTAT_NEQUIP];
@@ -3024,6 +3042,14 @@ static void game_player_stats(sf_game *g, int32_t out[4]) {
     }
     g->inv->level = g->ps.stats[SF_PS_LEVEL];
     sf_pstat_derive(g->eff, g->ps.stats, eq, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
+    { /* the engine hands the companion the bonuses of the player's worn gear */
+        static int32_t bare[SF_PSTAT_NSTATS];
+        static const sf_pstat_item none[SF_PSTAT_NEQUIP];
+        sf_pstat_derive(bare, g->ps.stats, none, &mods, g->items->has_tbd ? &g->items->tbd : NULL);
+        g->partner.gear[0] = g->eff[SF_PS_HP_MAX] - bare[SF_PS_HP_MAX];
+        for (int i = 0; i < 8; i++) g->partner.gear[1 + i] = g->eff[SF_PS_ATTACK + i] - bare[SF_PS_ATTACK + i];
+        if (g->partner.active) partner_stats(g);
+    }
     if (out)
         for (int i = 0; i < 4; i++) out[i] = g->eff[SF_PS_ATTACK + i];
     g->inv->atk = g->eff[SF_PS_ATTACK];
@@ -3235,8 +3261,11 @@ static void game_enemy_killed(sf_game *g, const enemy_t *e) {
      * growth by class, maybe a spell, HP and MP refilled. */
     sf_pstat_levelup lu;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
-    sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
-                        g->kill_by_spell);
+    if (!g->kill_by_partner)
+        sf_pstat_count_kill(&g->ps, g->inv->eq[SF_EQUIP_WEAPON] ? g->inv->eq[SF_EQUIP_WEAPON]->subtype : 0,
+                            g->kill_by_spell);
+    /* Any kill with the companion alive trains it. */
+    if (tbd && g->partner.active && sf_pstat_companion_kill(&g->ps, tbd) > 0) partner_stats(g);
     if (tbd && sf_pstat_add_exp(&g->ps, tbd, sf_combat_exp_gain(&g->ct, &e->es, e->dealt), &lu) &&
         lu.leveled)
         g->level_up = 1;
@@ -3273,7 +3302,8 @@ static void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * long): damage, stagger and push, then death and spoils. Returns 1 if it
  * died. */
 static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d) {
-    if (e->has_es) e->dealt += dmg < e->hp ? dmg : e->hp;
+    if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
+        e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
     /* Scenario enemies flinch and are pushed only when the stagger roll says
      * so; the stray bats always do. */
@@ -3492,6 +3522,131 @@ static int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf
         }
     }
     return hurt;
+}
+
+/* ---- the companion ---- */
+
+enum { PT_ANIM_IDLE = 0, PT_ANIM_WALK = 1, PT_ANIM_ATK = 5 };
+enum { PARTNER_FOLLOW = 300, PARTNER_ENGAGE = 1000, PARTNER_REACH = 200 };
+
+/* Table values at its level, plus the player's gear, each at least 1. */
+static void partner_stats(sf_game *g) {
+    partner_t *pt = &g->partner;
+    if (!g->items->has_tbd) return;
+    sf_partner_stats_get(&g->items->tbd, pt->kind, g->ps.stats[SF_PS_COMPANION_LEVEL], &pt->st);
+    int32_t *v[9] = { &pt->st.hp_max, &pt->st.attack, &pt->st.defense, &pt->st.hit, &pt->st.evasion,
+                      &pt->st.m_attack, &pt->st.m_defense, &pt->st.m_hit, &pt->st.m_evasion };
+    for (int i = 0; i < 9; i++) {
+        *v[i] += pt->gear[i];
+        if (*v[i] < 1) *v[i] = 1;
+    }
+}
+
+/* (Re)builds the companion from the sheet: kind, level, art. */
+static void partner_setup(sf_game *g) {
+    partner_t *pt = &g->partner;
+    const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+    int kind = g->ps.stats[SF_PS_COMPANION];
+    if (!tbd || g->ps.stats[SF_PS_COMPANION_DOWN] || kind < 0 || kind >= SF_PARTNER_COUNT) {
+        pt->active = 0;
+        return;
+    }
+    sf_partner_look look;
+    if (sf_partner_look_get(tbd, kind, &look) != 0) { pt->active = 0; return; }
+    if (!pt->ca.loaded || pt->look.folder != look.folder) {
+        char dir[1536];
+        free_char(&pt->ca);
+        snprintf(dir, sizeof dir, "%s/Character/PARTNER/%08d", g->gamedir, (int)look.folder);
+        if (load_char(dir, "Animation", &pt->ca) != 0) { pt->active = 0; return; }
+    }
+    pt->look = look;
+    pt->kind = kind;
+    pt->active = 1;
+    partner_stats(g);
+    pt->target = -1;
+}
+
+/* Next to the player, after a load or a warp. */
+static void partner_place(sf_game *g, int32_t px, int32_t py) {
+    partner_t *pt = &g->partner;
+    pt->x = px + 150;
+    pt->y = py + 150;
+    if (!sf_nav_world_walkable(&g->w->nav, pt->x, pt->y)) { pt->x = px; pt->y = py; }
+    pt->anim = PT_ANIM_IDLE;
+    pt->anim_t = 0.0f;
+    pt->target = -1;
+}
+
+static void partner_step(sf_game *g, int32_t tx, int32_t ty, int speed) {
+    partner_t *pt = &g->partner;
+    double x = pt->x, y = pt->y;
+    step_toward(&g->w->nav, &x, &y, tx, ty, speed, &pt->dir);
+    pt->x = (int32_t)llround(x);
+    pt->y = (int32_t)llround(y);
+    if (pt->anim != PT_ANIM_WALK) { pt->anim = PT_ANIM_WALK; pt->anim_t = 0.0f; }
+    pt->anim_t += 1.0f;
+}
+
+/* One 33 ms tick: bite the enemy it is after, else pick the nearest one
+ * near the player, else follow. Its kills feed its own experience. */
+static void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    partner_t *pt = &g->partner;
+    if (!pt->active) return;
+    double fdx = (double)px - pt->x, fdy = (double)py - pt->y;
+    if (fdx * fdx + fdy * fdy > 2000.0 * 2000.0) partner_place(g, px, py);
+    enemy_t *tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
+    if (tg && (!tg->active || tg->state == ST_DEAD)) { tg = NULL; pt->target = -1; }
+
+    if (pt->anim == PT_ANIM_ATK) {
+        int len = caf_len(&pt->ca.caf, PT_ANIM_ATK, pt->dir);
+        pt->anim_t += 1.0f;
+        if (!pt->hit_done && pt->anim_t >= len / 2.0f) {
+            pt->hit_done = 1;
+            double dx = tg ? (double)tg->x - pt->x : 0, dy = tg ? (double)tg->y - pt->y : 0;
+            if (tg && dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH * 2) {
+                int dmg = !tg->has_es ? pt->st.attack
+                        : sf_combat_roll_hit(&g->crng, pt->st.hit, tg->es.evasion)
+                            ? sf_combat_player_hits_enemy(&g->ct, &g->crng, pt->st.attack, 0, tg->es.defense, 0)
+                            : 0;
+                g->kill_by_partner = 1;
+                int died = game_strike_dmg(g, tg, dmg, dx, dy, sqrt(dx * dx + dy * dy));
+                g->kill_by_partner = 0;
+                if (dmg && au) audio_play_sfx(au, died ? 0x17 : 0x13, 0.6f);
+                if (died && kills) (*kills)++;
+            }
+        }
+        if ((int)pt->anim_t >= len) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
+        return;
+    }
+    if (!tg) { /* the nearest live enemy close to the player */
+        double best = (double)PARTNER_ENGAGE * PARTNER_ENGAGE;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            double dx = (double)e->x - px, dy = (double)e->y - py, d2 = dx * dx + dy * dy;
+            if (d2 < best) { best = d2; pt->target = i; }
+        }
+        tg = pt->target >= 0 ? &g->w->enemies[pt->target] : NULL;
+    }
+    int run = pt->st.walk_speed > 0 ? pt->st.walk_speed / 6 : 20; /* guess: units per tick */
+    if (tg) {
+        double dx = (double)tg->x - pt->x, dy = (double)tg->y - pt->y;
+        if (dx * dx + dy * dy <= (double)PARTNER_REACH * PARTNER_REACH) {
+            pt->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            pt->anim = PT_ANIM_ATK;
+            pt->anim_t = 0.0f;
+            pt->hit_done = 0;
+        } else {
+            partner_step(g, tg->x, tg->y, run);
+        }
+        return;
+    }
+    if (fdx * fdx + fdy * fdy > (double)PARTNER_FOLLOW * PARTNER_FOLLOW) {
+        partner_step(g, px, py, run);
+        return;
+    }
+    if (pt->anim != PT_ANIM_IDLE) { pt->anim = PT_ANIM_IDLE; pt->anim_t = 0.0f; }
+    pt->anim_t += 0.5f;
 }
 
 /* ---- casting ---- */
@@ -3776,6 +3931,8 @@ static int game_load_world(sf_game *g, const char *gamedir, const char *target, 
         g->entry_spawn = spawn_id;
         g->px = *px;
         g->py = *py;
+        partner_setup(g);
+        if (g->partner.active) partner_place(g, g->px, g->py);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
         sf_scr_host host = { g, game_query, game_talk, game_command };
@@ -3977,10 +4134,10 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
                          int cam_x, int cam_y, int show_objs, int show_judge,
                          float pulse, const sf_audio *au, const sf_ui_layout *ui,
                          const sf_i18n *i18n, const sf_dlg *dlg,
-                         int hover_kind, int hover_idx, int mx, int my) {
+                         int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[1 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS];
     int nactors = 0;
 
     uint32_t pmask = player_layer_mask(inv, panim, weapon_layer);
@@ -4028,6 +4185,18 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = e->anim, .dir = e->dir, .frame = fr,
             .layer_mask = 0, .is_player = 0,
+        };
+    }
+
+    if (pt && pt->active && pt->ca.caf.nanims > 0) {
+        int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
+        actors[nactors++] = (sf_actor){
+            .x = pt->x, .y = pt->y,
+            .rect = { -60, -60, 59, 59 },
+            .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
+            .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,
+            .anim = pt->anim, .dir = pt->dir, .frame = len > 0 ? ((int)pt->anim_t) % len : 0,
+            .layer_mask = 0, .is_player = 0, .tint = pt->look.tint,
         };
     }
 
@@ -4678,9 +4847,11 @@ int main(int argc, char **argv) {
                 break;
             }
         int swings[MAX_ENEMIES] = {0}, blows[MAX_ENEMIES] = {0}, hurt[MAX_ENEMIES] = {0};
-        int shot_hurt = 0, shots = 0;
+        int shot_hurt = 0, shots = 0, pkills = 0;
+        if (game.partner.active) partner_place(&game, px, py);
         for (int t = 0; t < crop_sim && t < 100000; t++) {
             shot_hurt += game_missiles_tick(&game, px, py, NULL, NULL);
+            partner_tick(&game, px, py, &pkills, NULL);
             for (int j = 0; j < MAX_ENEMIES; j++) {
                 enemy_t *e = &world.enemies[j];
                 if (!e->active || !e->brain || e->state == ST_DEAD) continue;
@@ -4693,6 +4864,15 @@ int main(int argc, char **argv) {
                 shots += missile_live(&world.missiles[j]) && world.missiles[j].anim_t == 0.0f;
         }
         fprintf(stderr, "sim missiles: %d launched, %d damage to the player\n", shots, shot_hurt);
+        if (game.partner.active)
+            fprintf(stderr, "sim partner %s (kind %d, level %d, folder %d): %d kills, exp %d, at %d,%d anim %d\n",
+                    game.partner.look.name ? game.partner.look.name : "?", game.partner.kind,
+                    (int)game.ps.stats[SF_PS_COMPANION_LEVEL], (int)game.partner.look.folder, pkills,
+                    (int)game.ps.stats[SF_PS_COMPANION_EXP], (int)game.partner.x, (int)game.partner.y,
+                    game.partner.anim);
+        else
+            fprintf(stderr, "sim partner: none (companion %d, down %d)\n",
+                    (int)game.ps.stats[SF_PS_COMPANION], (int)game.ps.stats[SF_PS_COMPANION_DOWN]);
         for (int j = 0; j < MAX_MISSILES; j++)
             if (world.missiles[j].kind == MS_SHOT && world.missiles[j].m.active)
                 fprintf(stderr, "sim missile in flight at %d,%d facing %d\n",
@@ -4889,7 +5069,7 @@ int main(int argc, char **argv) {
         }
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
-                     &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1);
+                     &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1, &game.partner);
         if (crop_menu) {
             int val = 0;
             video_cfg v = { 0, 0, 2 };
@@ -5579,6 +5759,7 @@ int main(int argc, char **argv) {
 
         for (int t = 0; t < ai_ticks; t++) {
             int hurt = game_missiles_tick(&game, px, py, &kills, &au);
+            partner_tick(&game, px, py, &kills, &au);
             if (!dead) php -= hurt;
             if (php <= 0) { php = 0; dead = 1; }
         }
@@ -5709,7 +5890,7 @@ int main(int argc, char **argv) {
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
-                     hover_kind, hover_idx, (int)cur_mx, (int)cur_my);
+                     hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
         if (dead) {
             const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
             const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
