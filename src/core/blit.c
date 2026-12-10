@@ -491,7 +491,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 } else {
                     sf_draw_pattern_tinted(dst, a->sprites, a->frame, px - cam_x,
                                            py - sf_obl_height_offset((int16_t)a->height) - cam_y,
-                                           -1, 1000, a->tint);
+                                           -1, a->alpha > 0 ? a->alpha : 1000, a->tint);
                 }
             }
         }

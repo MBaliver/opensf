@@ -538,6 +538,20 @@ int32_t sf_pstat_mp_cost(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t bas
     return cost > 0 ? clamp32(cost) : 1;
 }
 
+void sf_pstat_absorb(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *value) {
+    int64_t ch = 0, val = 0;
+    for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {
+        if (!slot_counts(equip, slot)) continue;
+        int32_t c = equip[slot].opt[SF_OPT_ABSORB_CHANCE];
+        if (c != 0) {
+            ch += c;
+            val += equip[slot].opt[SF_OPT_ABSORB_VALUE];
+        }
+    }
+    if (chance) *chance = clamp32(ch);
+    if (value) *value = clamp32(val);
+}
+
 void sf_pstat_reflect(const sf_pstat_item equip[SF_PSTAT_NEQUIP], int32_t *chance, int32_t *pct) {
     int64_t ch = 0, val = 0;
     for (int slot = 0; equip && slot < SF_EQUIP_ALT_WEAPON; slot++) {

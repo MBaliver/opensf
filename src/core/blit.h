@@ -100,7 +100,7 @@ typedef struct {
     int add;               /* static pattern only: added to the screen (status bit 16) */
     int height;            /* drawn height * 10 / 100 px higher (sprites only; shadows stay on ground) */
     int grey;              /* animated only: drawn petrified (SF_DRAW_GREY) */
-    int alpha;             /* animated only: opacity per mille, 0 = 1000 (a fading corpse) */
+    int alpha;             /* opacity per mille, 0 = 1000 (a fading corpse; the miss text's fade) */
 } sf_actor;
 
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the

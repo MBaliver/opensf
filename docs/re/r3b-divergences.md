@@ -5,7 +5,9 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master 4d32f10),
 the impact. Details of the original are in `r3b-world-effects.md` (section
 numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
-## 1. Misses show no "MISS" text (0x429ec0 kind 20012, created by 0x417a60)
+## 1. DONE 2026-12-10: Misses show no "MISS" text (0x429ec0 kind 20012, created by 0x417a60)
+
+**Done** (see docs/formats.md, "The miss text"). Correction to the entry: the miss option object is a *pattern* (animation -1), the "height" 400 is both the start height and the floor it bounces off (the compare is strict `<`), and there are twelve call sites, not nine (the nine count the player-side ones).
 
 * Original: every failed hit roll (the player's blow, bolt or spell on an enemy,
   the companion's blow, an enemy's blow or missile on the player) calls
@@ -18,7 +20,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   20012; docs/formats.md:1439 still says "not drawn yet".
 * Impact: high on screen (every miss, both ways), none on the numbers.
 
-## 2. Energy Shield and Magic Shield apply to the wrong hits, and an absorbed hit skips the rest of the hurt routine (0x443cb0)
+## 2. DONE 2026-12-10: Energy Shield and Magic Shield apply to the wrong hits, and an absorbed hit skips the rest of the hurt routine (0x443cb0)
+
+**Done** (docs/formats.md, "Energy Shield, Magic Shield and Counter Burst"). Corrections to the entry: `0x44f6f0(0x12, 0)` is the spell-use counter (spell exp), not a cancel, so a Magic Shield is never cancelled by a big hit; and the "all five buffs off at MP 0" is **right** (the player's own tick does it, `0x443xxx` and the end of the tick function): only `game_buff_mp` calling it from the hurt routine was wrong, now each shield is switched off alone there. Also fixed: the Energy Shield's defense percentage and the x 1.2 timer apply to arrows and traps too (kind != 3).
 
 * Original [7]: the damage kind decides. Kind 3 (a spell) goes through the Magic Shield
   (`D = (100 - T17) * D / 100`, min 1, spell cancelled if D > 19). Every other kind
@@ -39,7 +43,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   shield builds; the "all buffs off at MP 0" part is not checked against the frame tick (a drain
   elsewhere may do it).
 
-## 3. Blood spray 20013 and clip 0x3d on enemy hits are missing (0x459690; handler 0x429ec0 kind 20013)
+## 3. DONE 2026-12-10: Blood spray 20013 and clip 0x3d on enemy hits are missing (0x459690; handler 0x429ec0 kind 20013)
+
+**Done** (docs/formats.md, "The blood burst"). Found: `[0x27]` is set only by the absorption roll `0x44f990` of the player's eight weapon records, and the blood needs the attacker to be the player; the five sprays start 250 units behind the enemy and fly 100 a tick.
 
 * Original [6]: when the attack record's word `[0x27]` is set and the attacker object exists, the enemy's hurt routine queues **five**
   effects 20013 (OPTION 11000012, a chart-8 missile of 60 ticks, box +-30) at angle
@@ -62,7 +68,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: high for the Witch/Wizard line's Explosion: timing, area (a 640 square against a 300 circle),
   damage formula and visuals all differ. (The magical-formula claim is read from the record kind `[1] = 3`.)
 
-## 5. Spell refusals of the click do not match (0x441c00, 0x449a40)
+## 5. DONE 2026-12-10 (except Identify): Spell refusals of the click do not match (0x441c00, 0x449a40)
+
+**Done**; the Identify busy test is moot (+0x1624 means the Identify item window is open; OpenSF has no such window). See docs/formats.md, "Right click: spell refusals and aim".
 
 * Original [10, 11]: with the plain right click (no SHIFT) only **Berserker** is refused in Power mode;
   Moon and Energy Shield are refused only with SHIFT + right click. Also refused: Sonic Blade (15) without a weapon of
@@ -75,7 +83,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: low to medium: a Power-mode player cannot cast Moon / Energy Shield with the plain click; Sonic Blade
   can be cast with a bow or no weapon (the original does nothing).
 
-## 6. Right click on an enemy casts any selected spell; the original does so for ten spells only (0x449a40)
+## 6. DONE 2026-12-10: Right click on an enemy casts any selected spell; the original does so for ten spells only (0x449a40)
 
 * Original [11]: the spell goes to the enemy under the cursor only for spells 1, 2, 3, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x15
   (Fire Ball, Ice Bolt, Plasma, Flame Strike, Dread Deathscythe, Lightning Storm, Medusa, Sonic Blade, Mud Javelin,

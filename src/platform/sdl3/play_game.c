@@ -1836,6 +1836,7 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
     }
 }
 
+
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
 int game_hit_enemy(sf_game *g, enemy_t *e) {
     int32_t ps[4];
@@ -1845,7 +1846,10 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
         if (ps[0] < 1) ps[0] = 1;
     }
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
-    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) {
+        game_miss_fx(g, e->x, e->y);
+        return 0;
+    }
     int strong = g->blow_chart == 8 || g->blow_chart == 18;
     int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
     /* The weapon wears: 3 hits in 10 cost a point of durability. */
@@ -1863,6 +1867,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
                               const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
+static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
 static void game_runs_tick(sf_game *g);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
@@ -1908,16 +1913,28 @@ int game_cast_hold(const sf_game *g, int spell) {
     return hold > 0 ? hold : 1;
 }
 
-/* MP spent by a shield at work; everything kept on drops at 0. */
-static void game_buff_mp(sf_game *g, int32_t cost) {
+/* MP spent by a shield at work (0x443cb0): the shield that ran dry goes off, and only it. */
+static void game_shield_cost(sf_game *g, int32_t cost, int *buff) {
     g->eff[SF_PS_MP] -= cost;
-    if (g->eff[SF_PS_MP] <= 0) {
+    if (g->eff[SF_PS_MP] < 1) {
         g->eff[SF_PS_MP] = 0;
-        g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+        *buff = 0;
     }
 }
 
-/* The player's physical defense against a blow: Energy Shield scales it by
+/* Nothing stays on without MP: at MP 0 the player's own tick switches off Berserker, Moon and
+ * the Energy Shield, and (0x443xxx) the Magic Shield and Counter Burst. */
+static void game_buffs_dry(sf_game *g) {
+    g->eff[SF_PS_MP] = 0;
+    g->buff_moon = g->buff_berserk = g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+}
+
+/* A clip played at the player. */
+static void game_player_sfx(sf_game *g, int clip) {
+    if (g->au) audio_play_sfx_at(g->au, clip, 0.7f, g->px, g->py, g->px, g->py, 0);
+}
+
+/* The player's physical defense against any non-spell hit (blow, arrow, trap jet): Energy Shield scales it by
  * its T17 percentage (the engine's own rule). */
 static int32_t game_blow_def(const sf_game *g, int32_t def) {
     if (g->power_ticks) def = def * 12 / 10; /* Increased-Power Mode */
@@ -1948,40 +1965,30 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
     if (mark == SF_MARK_CHILL) game_chill(g, 1, g->px, g->py, st.time);
 }
 
+/* The player is hurt (0x443cb0), in the engine's order: the Magic Shield (damage kind 3 only),
+ * the Energy Shield (every other kind: blows, arrows, trap jets; the whole hit comes off MP and
+ * none off HP), the wear rolls, Counter Burst and the equipment reflect (only if HP is still
+ * above 0 afterwards), then the stagger roll with the damage as it was before the Energy
+ * Shield. `melee`: the attack's word 0x26, an enemy's blow, the only one Counter Burst answers.
+ * Returns the HP the hit takes. */
 static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
                               const sf_stagger_attack *a, int elem_level) {
     if (dmg <= 0) return dmg;
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
-    if (melee && e && e->has_es && e->state != ST_DEAD) { /* Counter Burst & SF_OPT_REFLECT */
-        int32_t r_chance = 0, r_pct = 0;
-        sf_pstat_reflect(g->eq, &r_chance, &r_pct);
-        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
-        if (ref_pct != 0 || g->buff_counter) {
-            if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
-            int back = (int)((int64_t)dmg * ref_pct / 100);
-            if (e->es.rank == 100) back /= 2;
-            if (back < 1) back = 1;
-            double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-            sf_stagger_attack ref;
-            sf_stagger_attack_plain(&ref);
-            ref.chance = 0;
-            ref.time = 0;
-            game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
-            if (g->buff_counter) {
-                if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
-                game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)));
-            }
-        }
-    }
-    if (melee && g->buff_eshield && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
-        game_buff_mp(g, dmg);
-        return 0;
-    }
-    if (!melee && g->buff_mshield) { /* Magic Shield */
+    int magic = g->hit_magic; /* the attack's kind (word 1) is 3 */
+    if (magic && g->buff_mshield) { /* Magic Shield: spells only */
         dmg = dmg * (100 - spell_tbl(g, 17, 18, g->buff_mshield)) / 100;
         if (dmg < 1) dmg = 1;
         else if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_MAGIC_SHIELD);
-        game_buff_mp(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 18, g->buff_mshield)));
+        game_fx_at(g, 21029, g->px, g->py);
+        game_player_sfx(g, 0x3c);
+        game_shield_cost(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 18, g->buff_mshield)), &g->buff_mshield);
+    }
+    int hp_dmg = dmg;
+    if (g->buff_eshield && !magic && g->eff[SF_PS_MP] > 0) { /* Energy Shield: MP instead of HP */
+        g->eff[SF_PS_MP] -= dmg;
+        if (g->eff[SF_PS_MP] < 0) g->eff[SF_PS_MP] = 0;
+        hp_dmg = 0;
     }
     static const struct { int slot, chance; } WEAR[] = {
         { SF_EQUIP_HEAD, 20 }, { SF_EQUIP_BODY, 30 }, { SF_EQUIP_SHIELD, 30 }, { SF_EQUIP_FEET, 20 },
@@ -1999,8 +2006,44 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
     }
+    /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
+     * save item counts: the engine has used it by then). The HP of other blows of this tick
+     * is not subtracted yet (guess). */
+    int alive = !g->php || *g->php - hp_dmg > 0 || game_find_special(g, SF_REVIVE_ITEM_ID) >= 0;
+    if (alive && melee) {
+        int32_t r_chance = 0, r_pct = 0;
+        sf_pstat_reflect(g->eq, &r_chance, &r_pct);
+        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
+        if (ref_pct != 0 || g->buff_counter) {
+            if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
+            if (e && e->has_es) { /* the attacker is an enemy */
+                if (e->state != ST_DEAD) { /* ... with HP: the reflected blow */
+                    int back = (int)((int64_t)dmg * ref_pct / 100);
+                    if (e->es.rank == 100) back /= 2;
+                    if (back < 1) back = 1;
+                    double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+                    sf_stagger_attack ref;
+                    sf_stagger_attack_plain(&ref);
+                    ref.chance = 0;
+                    ref.time = 0;
+                    game_weapon_fx_id(g, e, 20015 + (int32_t)(sf_rng_next(&g->crng) % 3u)); /* word 0x22 */
+                    game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
+                }
+                game_player_sfx(g, 0x3c);
+                if (!g->buff_counter) { /* the equipment's: a spray toward the attacker */
+                    game_effect(g, 20014, g->px, g->py,
+                                sf_world_dir8((int32_t)(e->x - g->px), (int32_t)(e->y - g->py)));
+                } else {
+                    if (dmg > 19 && tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_COUNTER_BURST);
+                    game_fx_at(g, 21030, g->px, g->py);
+                    game_shield_cost(g, sf_pstat_mp_cost(g->eq, spell_tbl(g, 16, 19, g->buff_counter)),
+                                     &g->buff_counter);
+                }
+            }
+        }
+    }
     game_player_flinch(g, dmg, a, elem_level);
-    return dmg;
+    return hp_dmg;
 }
 
 /* An enemy strikes the player. Returns the damage, 0 on a miss. */
@@ -2009,7 +2052,10 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     g->enemy_landed = 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) {
+        game_miss_fx(g, g->px, g->py);
+        return 0;
+    }
     g->enemy_landed = 1;
     g->hit_fx = e->x;
     g->hit_fy = e->y;
@@ -2498,6 +2544,10 @@ static void game_weapon_fx(sf_game *g, enemy_t *e, int32_t spark, int32_t weapon
     if (weapon_fx > 0) game_body_fx(g, weapon_fx, -1, follow, e->x, e->y);
 }
 
+static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id) {
+    game_weapon_fx(g, e, id, -1);
+}
+
 /* A blow whose attack has word 0x48 set (the player's weapon blows and bolts, the companion's blow
  * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
  * (0x5213 + rand % 2), on the body (0x459690). */
@@ -2532,6 +2582,7 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
+    int32_t blood = game_blow_absorb(g);
     int dmg = game_hit_enemy(g, e);
     g->strike_landed = dmg > 0;
     if (dmg > 0) {
@@ -2541,6 +2592,7 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
+    if (dmg > 0 && blood) game_enemy_blood(g, e);
     if (dmg > 0 && !died) game_extra_spark(g, e);
     return died;
 }
@@ -2630,6 +2682,74 @@ static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
     return f;
 }
 
+/* The miss text (effect 20012, queued by 0x417a60 at every failed hit roll): a pattern of
+ * OPTION 11000011 at height 400 over the target's spot, 35 ticks of life. Its effect
+ * moves it from the tick after: +speed / 10 a tick starting at 500, speed -100 a
+ * tick; each time it falls back under 400 it is set to 400 and the speed restarts at
+ * 300, 200, then none (three small bounces); then the opacity falls 100 a tick from
+ * 1000 and the text goes when it reaches 0. */
+void game_miss_fx(sf_game *g, int32_t x, int32_t y) {
+    if (!g->items || !g->items->has_miss_pat) return;
+    missile_t *f = world_new_fx(g->w, -1, x, y);
+    if (!f) return;
+    f->miss = 1;
+    f->life = 35;
+    f->height = 400;
+    f->miss_speed = 500;
+    f->miss_alpha = 1000;
+    f->miss_shown = 1000;
+}
+
+static void game_miss_tick(missile_t *b) {
+    b->life--;
+    if (b->miss_age++ == 0) return; /* the tick the effect spawns the text */
+    b->height += b->miss_speed / 10;
+    if (b->height < 400) {
+        b->height = 400;
+        if (b->miss_phase == 0) b->miss_speed = 300;
+        if (b->miss_phase == 1) b->miss_speed = 200;
+        if (b->miss_phase != 3) b->miss_phase++;
+    }
+    b->miss_speed -= 100;
+    if (b->miss_phase == 3) {
+        b->miss_shown = b->miss_alpha < 0 ? 0 : b->miss_alpha; /* the opacity the next draw shows */
+        b->miss_alpha -= 100;
+        if (b->miss_alpha == 0) b->life = 0;
+    }
+}
+
+/* The absorption roll of a blow's attack record (0x44f990): the options 24 and 25 of the worn gear,
+ * `rand() % 100` always drawn; the value when it falls under the chance, else 0. Only the
+ * enemy's hurt routine reads it, and only to bleed. */
+int32_t game_blow_absorb(sf_game *g) {
+    int32_t chance = 0, value = 0;
+    sf_pstat_absorb(g->eq, &chance, &value);
+    return chance > (int32_t)(sf_rng_next(&g->crng) % 100u) ? value : 0;
+}
+
+/* The blood of a blow that hit an enemy (0x459690, attack word 0x27 set and the attacker the
+ * player): five effects 20013 (OPTION 11000012), each starting 250 units behind the enemy, on
+ * the line away from the attacker with a +-1.5 rad jitter (rand % 3000 - 1500, thousandths),
+ * flying 100 units a tick for 60 ticks, drawn at height 250 on the shared chart, no wall
+ * stops them; then clip 0x3d at the enemy. */
+void game_enemy_blood(sf_game *g, enemy_t *e) {
+    int asset = get_opt_asset(g->w, g->gamedir, 11000012);
+    double base = atan2(-(double)(g->py - e->y), (double)(g->px - e->x)) + 3.14159265;
+    for (int k = 0; k < 5; k++) {
+        double a = (double)((int)(sf_rng_next(&g->crng) % 3000u) - 1500) * 0.001 + base;
+        missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, e->x, e->y) : NULL;
+        if (!f) continue;
+        f->life = 60;
+        f->height = 250;
+        f->fx_free = 1;
+        f->fx_speed = 100;
+        f->fx_ang = a;
+        f->fx_x0 = f->x = e->x + (int32_t)(cos(a) * 250.0);
+        f->fx_y0 = f->y = e->y - (int32_t)(sin(a) * 250.0);
+    }
+    if (g->au) audio_play_sfx_at(g->au, 0x3d, 0.7f, g->px, g->py, e->x, e->y, 0);
+}
+
 /* The ice on a body a chilling spell staggered (effects 21015..21018,
  * 0x42d380): OPTION 11000028 once, one of 11000029..11000032 for the
  * stagger's time, then 11000033; all of them on the body. Sound 0x77. */
@@ -2672,6 +2792,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->shooter = -1;
     b->slot = 0;
     b->asset = asset;
+    b->blood = game_blow_absorb(g) != 0;
     b->layer_mask = mask;
     b->height = SF_MISSILE_BOLT_HEIGHT;
     b->anim_t = 0.0f;
@@ -2805,6 +2926,8 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
         dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
+    else
+        game_miss_fx(g, e->x, e->y);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
@@ -2838,14 +2961,17 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     if (b->trap) { /* physical defense; the engine's hit rate of 9999 is 98 % after the evasion */
         int32_t ps[4];
         game_player_stats(g, ps);
-        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) return 0;
+        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) {
+            game_miss_fx(g, g->px, g->py);
+            return 0;
+        }
         sf_stagger_attack a;
         sf_stagger_attack_plain(&a);
         a.chance = b->trap_chance;
         a.time = b->trap_time;
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
-                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, ps[1], 0);
+                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, game_blow_def(g, ps[1]), 0);
         return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
@@ -2854,7 +2980,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
-        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) return 0;
+        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) {
+            game_miss_fx(g, g->px, g->py);
+            return 0;
+        }
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
         sf_stagger_attack a;
         int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
@@ -2867,7 +2996,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     }
     /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
      * magic): it is dodged with the physical evasion. */
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) {
+        game_miss_fx(g, g->px, g->py);
+        return 0;
+    }
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -2876,7 +3008,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.hold = e->es.hold[b->slot] != 0;
     }
     int elv = game_elem_vs(g, e, 1);
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], ps[1], elv),
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
                               0, NULL, &a, elv);
 }
 
@@ -3031,7 +3163,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     if (g->mine_cooldown > 0) g->mine_cooldown--;
     if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
                                   g->buff_counter))
-        game_buff_mp(g, 0); /* nothing stays on without MP */
+        game_buffs_dry(g); /* nothing stays on without MP */
     /* Equipment % HP/MP regen, special items 98000003/98000004 (+5% each),
      * and Moon/Berserker MP drain: every 3rd tick with fractional accumulators. */
     if (++g->drain_tick % 3 == 0) {
@@ -3051,7 +3183,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                                                mp_pct, &g->mp_drain_acc, 0);
         if (g->eff[SF_PS_MP] <= 0 &&
             (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield || g->buff_counter)) {
-            game_buff_mp(g, 0);
+            game_buffs_dry(g);
             if (moon && !g->buff_moon && g->partner.active) partner_stats(g);
         }
     }
@@ -3070,6 +3202,10 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
     for (int i = 0; i < MAX_MISSILES; i++) {
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
+        if (b->miss) {
+            game_miss_tick(b);
+            continue;
+        }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
@@ -3112,7 +3248,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                 int32_t d = b->fx_speed * b->fx_n++;
                 int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
                 /* Guess: a wall stops it where it stands (the engine slides it along the wall). */
-                if (sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
+                if (b->fx_free || sf_nav_proj_box_walkable(&g->w->nav, nx - 1, ny - 1, nx + 1, ny + 1)) {
                     b->x = nx;
                     b->y = ny;
                 }
@@ -3169,6 +3305,7 @@ int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio 
                     player_blow_stagger(g, &a);
                     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
                                                   &a, game_elem_vs(g, e, 0));
+                    if (dmg > 0 && b->blood) game_enemy_blood(g, e);
                     if (dmg > 0 && !died) game_extra_spark(g, e);
                     if (died && kills) (*kills)++;
                     if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
@@ -3308,7 +3445,7 @@ static int32_t effect_folder(int32_t id) {
         { 20000, 10000011 }, { 20001, 10000001 }, { 20005, 11000003 }, { 20006, 11000004 },
         { 20007, 11000005 }, { 20008, 11000006 }, { 20009, 11000007 }, { 20010, 11000008 },
         { 20011, 11000010 }, { 20014, 11000013 }, { 20015, 11000014 }, { 20016, 11000015 },
-        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 }, { 21001, 11000001 },
+        { 20017, 11000016 }, { 20018, 10000020 }, { 21000, 11000000 }, { 21001, 11000001 }, { 21029, 11000241 }, { 21030, 11000251 }, /* Magic Shield, Counter Burst flashes */
         { 21002, 11000002 }, { 21003, 11000009 }, { 21013, 11000026 }, { 21019, 11000050 },
         { 21021, 11000080 }, { 21022, 11000081 }, /* Dread Deathscythe's blade on a body */
         { 21023, 11000090 }, { 21024, 11000200 }, { 21025, 11000100 },
@@ -3585,7 +3722,10 @@ int partner_blow_target(const sf_game *g) {
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
                                  int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
-    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) {
+        game_miss_fx(g, e->x, e->y);
+        return;
+    }
     int dmg = !e->has_es ? pt->st.attack
             : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
@@ -3665,7 +3805,10 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
     int spark = 21000 + (int)(sf_rng_next(&g->crng) % 4);
     if (partner_untouchable(g)) return 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) {
+        game_miss_fx(g, pt->x, pt->y);
+        return 0;
+    }
     int dmg = sf_partner_calc_damage(&g->crng, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
@@ -3720,7 +3863,10 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         a.time = e->es.stagger_time[b->slot];
         a.hold = e->es.hold[b->slot] != 0;
     }
-    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) return 0;
+    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
+        game_miss_fx(g, pt->x, pt->y);
+        return 0;
+    }
     int dmg = sf_partner_calc_damage(&g->crng, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
                                      pt->st.element);
     if (b->spell >= 0 && !b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y);
@@ -4646,17 +4792,35 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     p->inside[side] = in;
 }
 
-int game_can_cast(const sf_game *g, int spell, int hp, int max_hp) {
+/* The click's refusals (0x441c00): in Increased-Power Mode only Berserker with the plain right
+ * click, plus Moon and Energy Shield with SHIFT + right click; Sonic Blade without a weapon of
+ * subtype 0, 1 or 3. (Identify while its item window is open: OpenSF's Identify is instant, so
+ * that state never exists.) */
+/* A right click on an enemy casts at it only these spells (0x449a40); every other one goes to the
+ * ground point of the click. */
+int game_spell_aims_at_enemy(int spell) {
+    return (spell >= 1 && spell <= 3) || (spell >= 0xb && spell <= 0x10) || spell == 0x15;
+}
+
+int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift) {
     if (!game_spell_ok(g, spell)) return 0;
-    if (g->power_ticks && (spell == SF_SPELL_MOON || spell == SF_SPELL_BERSERKER ||
-                           spell == SF_SPELL_ENERGY_SHIELD))
-        return 0; /* refused in Increased-Power Mode (0x441c00) */
+    if (g->power_ticks && (spell == SF_SPELL_BERSERKER ||
+                           (shift && (spell == SF_SPELL_MOON || spell == SF_SPELL_ENERGY_SHIELD))))
+        return 0;
+    if (spell == SF_SPELL_SONIC_BLADE) {
+        const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+        if (!w || (w->subtype != 0 && w->subtype != 1 && w->subtype != 3)) return 0;
+    }
     if (spell == SF_SPELL_HEAL && hp >= max_hp) return 0;
     if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
     if (spell == SF_SPELL_TRANSPORT &&
         (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
         return 0;
     return 1;
+}
+
+int game_can_cast(const sf_game *g, int spell, int hp, int max_hp) {
+    return game_can_cast_ex(g, spell, hp, max_hp, 0);
 }
 
 int game_cast_spend_mp(sf_game *g, int spell) {
@@ -5137,3 +5301,91 @@ void game_script_stop(sf_game *g) {
     g->w->nlabels = 0;
 }
 
+
+/* Test hook (--test-shield): the player's hurt routine against each damage kind with the shields
+ * on, one line a case (0x443cb0): which of HP, MP, the buffs, the equipment and the attacker
+ * moved. The first live enemy with stats is the attacker. */
+void game_shield_test(sf_game *g) {
+    enemy_t *e = NULL;
+    for (int i = 0; i < MAX_ENEMIES && !e; i++)
+        if (g->w->enemies[i].active && g->w->enemies[i].has_es && g->w->enemies[i].state != ST_DEAD)
+            e = &g->w->enemies[i];
+    if (!e) {
+        fprintf(stderr, "shield-test: no enemy with stats\n");
+        return;
+    }
+    static const struct { const char *name; int e, m, c, magic, melee, mp, hp, dmg; } cases[] = {
+        { "energy shield, blow",           1, 0, 0, 0, 1, 100, 100, 30 },
+        { "energy shield, arrow or trap",  1, 0, 0, 0, 0, 100, 100, 30 },
+        { "energy shield, MP short",       1, 0, 0, 0, 1,  10, 100, 30 },
+        { "energy shield, spell",          1, 0, 0, 1, 0, 100, 100, 30 },
+        { "magic shield, spell",           0, 1, 0, 1, 0, 100, 100, 50 },
+        { "magic shield, arrow",           0, 1, 0, 0, 0, 100, 100, 50 },
+        { "magic shield, MP short",        0, 1, 0, 1, 0,   1, 100, 50 },
+        { "counter burst, HP high",        0, 0, 1, 0, 1, 100, 100, 50 },
+        { "counter burst, fatal blow",     0, 0, 1, 0, 1, 100,   5, 50 },
+        { "all three, MP short",           1, 1, 1, 1, 1,   1, 100, 50 },
+    };
+    int hp = 100;
+    int *old_hp = g->php;
+    g->php = &hp;
+    int32_t hmax = g->eff[SF_PS_HP_MAX], mmax = g->eff[SF_PS_MP_MAX];
+    for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+        hp = cases[k].hp;
+        g->eff[SF_PS_HP_MAX] = 100;
+        g->eff[SF_PS_MP_MAX] = 200;
+        g->eff[SF_PS_MP] = cases[k].mp;
+        g->buff_eshield = cases[k].e;
+        g->buff_mshield = cases[k].m;
+        g->buff_counter = cases[k].c;
+        g->hit_magic = cases[k].magic;
+        g->hurt_new = 0;
+        int ehp = e->hp;
+        actor_state saved = e->state;
+        sf_stagger_attack a;
+        sf_stagger_attack_plain(&a);
+        a.chance = 100;
+        a.time = 10;
+        int dur0 = 0, dur1 = 0;
+        for (int s = 0; s < SF_EQUIP_ACCESSORY; s++) dur0 += g->inv->eq[s] ? g->inv->eq_st[s].durability : 0;
+        int took = game_player_struck(g, cases[k].dmg, cases[k].melee, cases[k].melee ? e : NULL, &a, 0);
+        for (int s = 0; s < SF_EQUIP_ACCESSORY; s++) dur1 += g->inv->eq[s] ? g->inv->eq_st[s].durability : 0;
+        fprintf(stderr, "shield-test %-30s hit %2d -> HP loss %2d, MP %3d -> %3d, buffs e%d m%d c%d, "
+                "stagger %d, wear %d, attacker HP %d -> %d\n",
+                cases[k].name, cases[k].dmg, took, cases[k].mp, (int)g->eff[SF_PS_MP], g->buff_eshield,
+                g->buff_mshield, g->buff_counter, g->hurt_new, dur0 - dur1, ehp, e->hp);
+        e->hp = ehp;
+        e->state = saved;
+        g->hurt_new = 0;
+    }
+    g->php = old_hp;
+    g->eff[SF_PS_HP_MAX] = hmax;
+    g->eff[SF_PS_MP_MAX] = mmax;
+    g->buff_eshield = g->buff_mshield = g->buff_counter = 0;
+    g->hit_magic = 0;
+}
+
+/* Test hook (--test-click): what the right click may cast (0x441c00) and where it aims (0x449a40). */
+void game_click_rules_test(sf_game *g) {
+    int pw = g->power_ticks;
+    g->power_ticks = 900;
+    static const int sp[] = { SF_SPELL_MOON, SF_SPELL_BERSERKER, SF_SPELL_ENERGY_SHIELD };
+    for (size_t i = 0; i < 3; i++) { /* learned, so only the click's own rules refuse */
+        g->ps.spell_flags[sp[i]] = 3;
+        if (g->ps.spell_level[sp[i]] < 1) g->ps.spell_level[sp[i]] = 1;
+    }
+    g->ps.spell_flags[SF_SPELL_SONIC_BLADE] = 3;
+    if (g->ps.spell_level[SF_SPELL_SONIC_BLADE] < 1) g->ps.spell_level[SF_SPELL_SONIC_BLADE] = 1;
+    for (size_t i = 0; i < 3; i++)
+        for (int sh = 0; sh < 2; sh++)
+            fprintf(stderr, "click-rules: power mode, spell %d, %s click: %s\n", sp[i], sh ? "SHIFT" : "plain",
+                    game_can_cast_ex(g, sp[i], 1, 100, sh) ? "allowed" : "refused");
+    g->power_ticks = pw;
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    fprintf(stderr, "click-rules: Sonic Blade with weapon subtype %d: %s\n", w ? w->subtype : -1,
+            game_can_cast_ex(g, SF_SPELL_SONIC_BLADE, 1, 100, 0) ? "allowed" : "refused");
+    fprintf(stderr, "click-rules: aimed at the enemy:");
+    for (int s = 0; s < SF_PSTAT_NSPELLS; s++)
+        if (game_spell_aims_at_enemy(s)) fprintf(stderr, " %d", s);
+    fprintf(stderr, "\n");
+}

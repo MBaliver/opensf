@@ -35,6 +35,10 @@
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
+ *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
+ *     --test-click      with a crop: the right click's spell refusals and aiming (0x441c00, 0x449a40)
+ *     --test-shield     with a crop: the player's hurt routine against each damage kind, shields on
+ *     --crop-miss N     with a crop: the miss text (effect 20012) over the player and two enemies, N ticks old
  *     --crop-compass T  with a crop: the compass at tick T of its clock
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
@@ -221,7 +225,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -234,6 +238,7 @@ int main(int argc, char **argv) {
     int audio_test = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
     const char *test_pt_hit = NULL;
+    int test_shield = 0, test_click = 0;
     int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
@@ -261,6 +266,12 @@ int main(int argc, char **argv) {
             save_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-ops") && i + 1 < argc) {
             crop_ops = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-miss") && i + 1 < argc) {
+            /* the miss text over the player and the first two enemies, N ticks old */
+            crop_miss = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-blood") && i + 1 < argc) {
+            /* the blood burst of a blow on the first live enemy, N ticks old; prints the absorption roll's rate */
+            crop_blood = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-portal") && i + 1 < argc) {
             /* Transport: 1 = open it and draw the field end, 2 = walk in and come back */
             crop_portal = atoi(argv[++i]);
@@ -412,6 +423,10 @@ int main(int argc, char **argv) {
             /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-shield")) {
+            test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
+        } else if (!strcmp(argv[i], "--test-click")) {
+            test_click = 1; /* with --crop: the right click's spell refusals and aiming */
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
@@ -1085,6 +1100,46 @@ title_session:
     }
     /* Headless check of casting: spell N (-1 = the first usable one) at the
      * nearest enemy, 500 away, until MP runs out or it dies. */
+    if (crop_mode && crop_blood >= 0) {
+        game_player_stats(&game, NULL);
+        sf_pstat_item *wp = &game.eq[SF_EQUIP_WEAPON];
+        int32_t keep_c = wp->opt[SF_OPT_ABSORB_CHANCE], keep_v = wp->opt[SF_OPT_ABSORB_VALUE];
+        wp->present = 1;
+        wp->opt[SF_OPT_ABSORB_CHANCE] = 30;
+        wp->opt[SF_OPT_ABSORB_VALUE] = 1;
+        int bleeds = 0;
+        for (int t = 0; t < 10000; t++) bleeds += game_blow_absorb(&game) != 0;
+        fprintf(stderr, "blood: absorption roll with a 30 %% chance: %d of 10000 blows bleed\n", bleeds);
+        wp->opt[SF_OPT_ABSORB_CHANCE] = keep_c;
+        wp->opt[SF_OPT_ABSORB_VALUE] = keep_v;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &world.enemies[i];
+            if (!e->active || e->state == ST_DEAD) continue;
+            e->x = px + 300;
+            e->y = py + 100;
+            game_enemy_blood(&game, e);
+            break;
+        }
+        for (int t = 0; t < crop_blood; t++) game_missiles_tick(&game, px, py, NULL, NULL);
+        int live = 0;
+        for (int m = 0; m < MAX_MISSILES; m++) live += world.missiles[m].kind == MS_FX && world.missiles[m].life > 0;
+        fprintf(stderr, "blood: %d effects alive after %d ticks\n", live, crop_blood);
+    }
+    if (crop_mode && crop_miss >= 0) {
+        game_miss_fx(&game, px, py);
+        for (int i = 0, n = 0; i < MAX_ENEMIES && n < 2; i++) {
+            if (!world.enemies[i].active || world.enemies[i].state == ST_DEAD) continue;
+            game_miss_fx(&game, world.enemies[i].x, world.enemies[i].y);
+            n++;
+        }
+        for (int t = 0; t < crop_miss; t++) {
+            game_missiles_tick(&game, px, py, NULL, NULL);
+            for (int m = 0; m < MAX_MISSILES; m++)
+                if (world.missiles[m].miss && t == crop_miss - 1)
+                    fprintf(stderr, "miss: tick %d height %d shown %d life %d\n", t, world.missiles[m].height,
+                            world.missiles[m].miss_shown, world.missiles[m].life);
+        }
+    }
     if (crop_mode && crop_portal) {
         game_player_stats(&game, NULL);
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX];
@@ -1368,6 +1423,8 @@ title_session:
         }
         break;
     }
+    if (crop_mode && test_shield) game_shield_test(&game);
+    if (crop_mode && test_click) game_click_rules_test(&game);
     if (crop_mode && test_pt_hit) {
         game_player_stats(&game, NULL);
         game_partner_hit_test(&game, test_pt_hit, test_pt_trials, NULL);
@@ -2721,13 +2778,13 @@ title_session:
                     }
                 } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
                            panim != P_ANIM_CAST && sel_spell >= 0) {
-                    if (game_can_cast(&game, sel_spell, php, pmax_hp)) {
+                    if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
                         /* The selected spell, at the enemy under the cursor or the ground. */
                         int cost = game_spell_cost(&game, sel_spell, NULL);
                         find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                         cast_tx = gx;
                         cast_ty = gy;
-                        if (hover_kind == 1 && hover_idx >= 0) {
+                        if (hover_kind == 1 && hover_idx >= 0 && game_spell_aims_at_enemy(sel_spell)) {
                             cast_tx = world.enemies[hover_idx].x;
                             cast_ty = world.enemies[hover_idx].y;
                         }

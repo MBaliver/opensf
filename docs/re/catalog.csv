@@ -2457,7 +2457,7 @@ ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,doc
 ShadowFlare.exe,00417410,FUN_00417410,31,160,20,0,3,spells,spell_table_value,documented,src/core/spell.c,"Reads a spell table value for k = 0..4 (tables 17, 18, 16, 35, 21), k >= 5 from table 19."
 ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,spells,spell_stagger_row,documented,src/core/combat.c:sf_combat_spell_stagger,"Reads nine tables 70..78 at columns (level*3-3, -2, -1) into the chance/time/hold arrays."
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,items,roll_drop_table,documented,src/core/loot.c (drop roll),"Rolls item table 30 row for a corpse/chest: count, chance, candidate pick through the item bank and spawn."
-ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,documented,,"Spawns effect 0x4e2c (20012, the miss text) on a player (class 1) and an enemy (class 6)."
+ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,verified,game_miss_fx (play_game.c); --crop-miss,"Spawns effect 0x4e2c (20012, the miss text) on a player (class 1) and an enemy (class 6)."
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,ui,world_to_screen_offset,documented,,"Screen position of a world point relative to the player, centred at (0x140, 0xf0) and shifted by the view mode."
 ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,documented,src/platform/sdl3/play_endgame.c,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,combat,attack_record_defaults,documented,,"Sets +0x8c/+0x12c = 8, +0x130 = 0, +0x124 = -1 in an attack record."
@@ -2619,7 +2619,7 @@ ShadowFlare.exe,00429d30,FUN_00429d30,44,160,2,2,3,world,objlist_remove_type,doc
 ShadowFlare.exe,00429dd0,FUN_00429dd0,55,208,17,5,4,world,map_spawn_option,documented,,"Creates an option object (class 5e7) from an effect record with the next free id, copies attack record, position."
 ShadowFlare.exe,00429ea0,FUN_00429ea0,9,16,1,0,5,world,effect_init_next,documented,,Effect record constructor: next pointer +0x3a8 = 0.
 ShadowFlare.exe,00429eb0,FUN_00429eb0,9,16,1,0,5,world,effect_set_398,documented,,Stores a value in the effect record at +0x398.
-ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,,"Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
+ShadowFlare.exe,00429ec0,FUN_00429ec0,801,1088,1,31,3,world,effect_dispatch,documented,"partly: kind 20012 (game_miss_tick, play_game.c)","Per tick of an effect record: switch on the kind (enemy kinds, 1000 mine, 9000, 10001..10021 spells, 20000.. option spawners, 20012 miss text, 20013 blood, 21000.. effects); 0 deletes the record."
 ShadowFlare.exe,0042a300,FUN_0042a300,274,1376,1,10,4,,,documented,,
 ShadowFlare.exe,0042a860,FUN_0042a860,276,1504,1,13,4,,,documented,,
 ShadowFlare.exe,0042ae40,FUN_0042ae40,192,896,1,12,4,,,documented,,
@@ -2738,11 +2738,11 @@ ShadowFlare.exe,00441720,FUN_00441720,42,208,2,5,5,player,player_can_reach_chara
 ShadowFlare.exe,004417f0,FUN_004417f0,80,384,4,6,5,combat,player_collect_targets,documented,,All characters of a kind within reach and the three facing octants (five for a blow); fills an id list.
 ShadowFlare.exe,00441970,FUN_00441970,60,320,1,6,4,ui,amount_box_open_fixed,documented,,"Opens the amount text box at (120,372)..(400,...), 6 chars of text, for a prompt the player must answer."
 ShadowFlare.exe,00441ab0,FUN_00441ab0,63,336,3,7,6,ui,gold_amount_box_open,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Opens the gold amount text box next to the cursor.
-ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,documented,,"The click that starts a blow, a cast or the mine; takes MP when a cast starts."
+ShadowFlare.exe,00441c00,FUN_00441c00,423,3504,1,27,3,combat,player_click_world,implemented,game_can_cast_ex (play_game.c); --test-click,"The click that starts a blow, a cast or the mine; takes MP when a cast starts."
 ShadowFlare.exe,004429b0,FUN_004429b0,444,2784,1,33,3,ui,player_hotkeys_and_text_answer,documented,src/platform/sdl3/play_ui.c gold_prompt_*,Answers the gold amount box.
 ShadowFlare.exe,00443490,FUN_00443490,237,1520,1,36,2,player,player_tick,documented,,"One 33 ms tick of a player: network sync, state switch, aura timers, regeneration, buff expiry."
 ShadowFlare.exe,00443a80,FUN_00443a80,163,560,1,36,3,player,player_state_dispatch,documented,,"Switch on the state at +0x314: 1,2,3,4,5,7..0x2b to the handlers; others return -1."
-ShadowFlare.exe,00443cb0,FUN_00443cb0,615,3072,2,25,-1,combat,player_take_hit,documented,src/core/combat.c,"Damage, stagger and marks when an attack hits the player."
+ShadowFlare.exe,00443cb0,FUN_00443cb0,615,3072,2,25,-1,combat,player_take_hit,verified,src/core/combat.c; game_player_struck (play_game.c); --test-shield,"Damage, stagger and marks when an attack hits the player."
 ShadowFlare.exe,004448b0,FUN_004448b0,52,176,1,1,3,ui,player_draw_power_aura,documented,,"While Increased-Power (+0x1554) runs, draws sprite sheet +0x358 anim 8 on the player."
 ShadowFlare.exe,00444960,FUN_00444960,56,192,1,2,3,ui,player_draw_berserk_aura,documented,,Draws the Berserker aura (sheet +0x358) at 200 transparency while +0x15dc is set.
 ShadowFlare.exe,00444a20,FUN_00444a20,68,224,1,4,3,ui,player_draw_shield_flash_a,documented,,Draws the 10-tick flash of timer +0x1628 (Energy Shield) from the effect pattern list.
@@ -2785,7 +2785,7 @@ ShadowFlare.exe,00448aa0,FUN_00448aa0,37,176,1,2,4,combat,player_click_object_ta
 ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,documented,,TAB + left click order for the companion.
 ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click order for the companion.
 ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: attack an enemy, talk to an NPC, open a chest, or pick up."
-ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,documented,,Right click on an object.
+ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,verified,game_spell_aims_at_enemy (play_game.c); --test-click,Right click on an object.
 ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,verified,src/platform/sdl3/play_game.c game_pickup; src/platform/sdl3/play_game.c game_pickup (sfplay --crop-ops v/x/h),"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."
 ShadowFlare.exe,0044a240,FUN_0044a240,142,944,6,13,4,items,player_use_consumable,documented,src/platform/sdl3/play_ui.c use_consumable,"Uses a consumable: HP, MP, percent heals, companion heal, alignment pole move."
 ShadowFlare.exe,0044a5f0,FUN_0044a5f0,51,256,1,6,5,items,belt_right_click,documented,,"Right click on a belt pocket (bar, 4x2 cells of 32 px): uses its item and spends a matching backpack item first, else the belt item."
@@ -2815,9 +2815,9 @@ ShadowFlare.exe,0044ea60,FUN_0044ea60,339,2192,2,11,3,items,player_effective_sta
 ShadowFlare.exe,0044f2f0,FUN_0044f2f0,140,800,1,6,3,items,player_regen_tick,documented,src/platform/sdl3/play_game.c game_missiles_tick,Every 3rd tick: percent HP and MP regeneration with remainder accumulators.
 ShadowFlare.exe,0044f610,FUN_0044f610,54,224,4,5,3,items,spell_mp_cost,documented,src/core/pstat.c sf_pstat_mp_cost,"MP cost of a cast: base minus the sum of option 19 of worn items, at least 1."
 ShadowFlare.exe,0044f6f0,FUN_0044f6f0,37,176,7,1,4,spells,spell_use_counter,documented,src/core/pstat.c sf_pstat_spell_use,Counts a cast; when the counter reaches table 27 the spell level rises.
-ShadowFlare.exe,0044f7a0,FUN_0044f7a0,55,272,1,5,-1,items,equip_proc_roll_a,documented,,Rolls the chance (option 20) of the worn items; returns the sum of option 21 when it fires.
+ShadowFlare.exe,0044f7a0,FUN_0044f7a0,55,272,1,5,-1,items,equip_proc_roll_a,documented,"sf_pstat_reflect (pstat.c), game_player_struck",Rolls the chance (option 20) of the worn items; returns the sum of option 21 when it fires.
 ShadowFlare.exe,0044f8b0,FUN_0044f8b0,52,224,1,5,-1,items,equip_sum_opt26,implemented,game_gold_bonus,Sum of option 26 over the worn items.
-ShadowFlare.exe,0044f990,FUN_0044f990,55,272,8,5,5,items,equip_proc_roll_b,documented,,Rolls the chance (option 24) of the worn items; returns the sum of option 25 when it fires.
+ShadowFlare.exe,0044f990,FUN_0044f990,55,272,8,5,5,items,equip_proc_roll_b,verified,"sf_pstat_absorb (pstat.c), game_blow_absorb (play_game.c); --crop-blood",Rolls the chance (option 24) of the worn items; returns the sum of option 25 when it fires.
 ShadowFlare.exe,0044faa0,FUN_0044faa0,42,256,1,4,3,items,equip_worn_down,documented,,True when a worn weapon or armor is at or below percent of its maximum durability.
 ShadowFlare.exe,0044fba0,FUN_0044fba0,47,256,1,1,4,items,affinity_from_alignment,documented,src/core/pstat.c sf_pstat_affinity,"Per element, (20000 - distance of the alignment point to its pole) / 2000, optionally + 10."
 ShadowFlare.exe,0044fca0,FUN_0044fca0,29,112,25,2,3,items,affinity_total,documented,src/core/pstat.c sf_pstat_affinity,"Alignment term plus worn items and charms, clamped to -10..10."
@@ -2974,7 +2974,7 @@ ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,docu
 ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
 ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
 ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,implemented,enemy_tick (player only: single player),"Nearest player in a gap window, else the nearest companion."
-ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,documented,game_strike_dmg_ex + game_extra_spark (blood burst not: needs absorption),"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
+ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,implemented,game_strike_dmg_ex + game_extra_spark + game_enemy_blood (play_game.c); --crop-blood,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
 ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
 ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
 ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,verified,game_enemy_killed + game_gold_bonus,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
