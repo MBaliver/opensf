@@ -26,7 +26,7 @@
  *   V / [VOL]           Toggle Volume Menu (BGM/SFX sliders + Mute)
  *   M / - / =           Mute audio / BGM volume down / BGM volume up
  *   B / N / P           Cycle BGM track / Next scenario / Previous scenario
- *   J / O / Esc         Walkability & path overlay / Map objects / Close menu or Quit */
+ *   J / O / Esc         Walkability & path overlay / Map objects / Close window / ESC menu */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <math.h>
@@ -59,8 +59,10 @@
 #include "upd.h"
 #include "voc.h"
 
+/* The picture is always 480 lines tall; its width follows the chosen aspect. */
+static int SCREEN_W = 640;
+
 enum {
-    SCREEN_W = 640,
     SCREEN_H = 480,
     MAX_PATH = 128,
     MAX_ENEMIES = 32,
@@ -172,6 +174,7 @@ typedef struct {
     int line0;            /* first wrapped line on screen */
     int anchored;         /* a speech balloon over (wx, wy) */
     int32_t wx, wy;       /* the speaker's world position */
+    int gate;             /* the warp gate's list, drawn as its own window */
 } sf_dlg;
 
 typedef struct {
@@ -226,6 +229,8 @@ typedef struct {
     int has_hud, has_icons[ICON_FILES];
     sf_upd compass;                   /* Player/Common/compasses.Njp */
     int has_compass;
+    sf_upd cursor;                    /* System/Common/Pattern/System.njp */
+    int has_cursor;
     sf_upd status;                    /* Status.njp: the item window's art */
     int has_status;
     char gamedir[1536];
@@ -265,6 +270,7 @@ typedef struct {
     int sheet_open;           /* the STATUS window, left half */
     const int32_t *eff;       /* its values: the character's effective block */
     char hero[32];
+    int exp_pm;               /* experience towards the next level, per mille */
 } sf_inv;
 
 typedef struct {
@@ -767,6 +773,10 @@ static void item_bank_init(sf_item_bank *b, const char *gamedir) {
     b->has_hud = sf_path_ci(path, sizeof path, gdir, "Bar.njp") && sf_upd_load(&b->hud, path) == 0;
     b->has_status = sf_path_ci(path, sizeof path, gdir, "Status.njp") &&
                     sf_upd_load(&b->status, path) == 0;
+    char sdir[1600];
+    snprintf(sdir, sizeof sdir, "%s/System/Common/Pattern", gamedir);
+    b->has_cursor = sf_path_ci(path, sizeof path, sdir, "System.njp") &&
+                    sf_upd_load(&b->cursor, path) == 0 && b->cursor.npatterns > 0;
     char cdir[1600];
     snprintf(cdir, sizeof cdir, "%s/Player/Common", gamedir);
     b->has_compass = sf_path_ci(path, sizeof path, cdir, "compasses.Njp") &&
@@ -792,6 +802,7 @@ static void item_bank_free(sf_item_bank *b) {
     sf_aid_free(&b->aid);
     if (b->has_hud) sf_upd_free(&b->hud);
     if (b->has_status) sf_upd_free(&b->status);
+    if (b->has_cursor) sf_upd_free(&b->cursor);
     if (b->has_compass) sf_upd_free(&b->compass);
     for (int i = 0; i < ICON_FILES; i++)
         if (b->has_icons[i]) sf_upd_free(&b->icons[i]);
@@ -1547,7 +1558,7 @@ static int handle_volume_click(sf_audio *au, const sf_ui_layout *ui, const sf_i1
     int bw = text_px_width(sf_tr(i18n, "ui.vol_btn", "[VOL]")) + 8;
     sf_ui_rect btn = sf_ui_resolve(ui, "vol_button", SCREEN_W, SCREEN_H, bw, 14);
     if (btn.w < bw) btn.w = bw;
-    if (g_game_ui) btn = (sf_ui_rect){ 584, SCREEN_H - HUD_H - 14, 56, 20 }; /* MENU */
+    if (g_game_ui) btn = (sf_ui_rect){ 0, 0, 0, 0 }; /* the bar's MENU opens the ESC menu */
     if (pt_in(mx, my, btn.x, btn.y, btn.w, btn.h)) {
         au->vol_open ^= 1;
         au->vol_drag = 0;
@@ -1611,6 +1622,49 @@ static uint32_t item_cat_color(const sf_item *it) {
 
 /* ---- Shop window ---- */
 
+/* ---- the game's trade window ----
+ * Left half: Status.njp 7 and 8 are a 9x9 grid, 9 is the ITEM TRADE sign.
+ * Stock is packed into it in order, over as many pages as it takes. */
+static void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
+static void draw_icon(sf_surface *s, const sf_item_bank *b, const sf_item *it,
+                      int x, int y, int w, int h);
+
+enum { TRADE_X = 16, TRADE_Y = 72, TRADE_N = 9, TRADE_CELL = 32 };
+typedef struct { int page, x, y, w, h; } trade_slot;
+
+static int trade_window(const sf_inv *inv) { return inv->bank && inv->bank->has_status; }
+
+/* Fills at[] for the whole stock; returns the number of pages. */
+static int trade_layout(const sf_shop *sh, trade_slot *at) {
+    uint8_t used[TRADE_N][TRADE_N] = {{0}};
+    int page = 0;
+    for (int i = 0; i < sh->n; i++) {
+        const sf_item *it = sh->stock[i];
+        int w = it->inv_w > 0 && it->inv_w <= TRADE_N ? it->inv_w : 1;
+        int h = it->inv_h > 0 && it->inv_h <= TRADE_N ? it->inv_h : 1;
+        int placed = 0;
+        while (!placed) {
+            for (int x = 0; x + w <= TRADE_N && !placed; x++)
+                for (int y = 0; y + h <= TRADE_N && !placed; y++) {
+                    int free_here = 1;
+                    for (int b = 0; b < h; b++)
+                        for (int a = 0; a < w; a++) free_here &= !used[y + b][x + a];
+                    if (!free_here) continue;
+                    for (int b = 0; b < h; b++)
+                        for (int a = 0; a < w; a++) used[y + b][x + a] = 1;
+                    at[i] = (trade_slot){ page, TRADE_X + x * TRADE_CELL, TRADE_Y + y * TRADE_CELL,
+                                          w * TRADE_CELL, h * TRADE_CELL };
+                    placed = 1;
+                }
+            if (!placed) { /* page full */
+                memset(used, 0, sizeof used);
+                page++;
+            }
+        }
+    }
+    return page + 1;
+}
+
 static sf_ui_rect shop_panel(const sf_ui_layout *ui, int *rows) {
     sf_ui_rect pan = sf_ui_resolve(ui, "shop_panel", SCREEN_W, SCREEN_H, 250, 236);
     *rows = (pan.h - 36) / 13;
@@ -1623,6 +1677,11 @@ static void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta) {
     if (!inv->shop) return;
     shop_panel(ui, &rows);
     int max = inv->shop->n - rows;
+    if (trade_window(inv)) { /* shop_scroll counts pages */
+        trade_slot at[MAX_STOCK];
+        max = trade_layout(inv->shop, at) - 1;
+        delta = delta > 0 ? 1 : delta < 0 ? -1 : 0;
+    }
     inv->shop_scroll += delta;
     if (inv->shop_scroll > max) inv->shop_scroll = max;
     if (inv->shop_scroll < 0) inv->shop_scroll = 0;
@@ -1649,6 +1708,15 @@ static int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row)
 static int shop_row_at(const sf_inv *inv, const sf_ui_layout *ui, int mx, int my) {
     int rows;
     if (!inv->shop) return -1;
+    if (trade_window(inv)) {
+        trade_slot at[MAX_STOCK];
+        trade_layout(inv->shop, at);
+        for (int i = 0; i < inv->shop->n; i++)
+            if (at[i].page == inv->shop_scroll &&
+                pt_in(mx, my, at[i].x, at[i].y, at[i].w, at[i].h))
+                return i;
+        return -1;
+    }
     sf_ui_rect pan = shop_panel(ui, &rows);
     for (int r = 0; r < rows; r++) {
         int i = inv->shop_scroll + r;
@@ -1661,6 +1729,32 @@ static int shop_row_at(const sf_inv *inv, const sf_ui_layout *ui, int mx, int my
 static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui,
                          const sf_i18n *i18n, int mx, int my) {
     if (!inv->shop) return;
+    if (trade_window(inv)) {
+        const sf_item_bank *b = inv->bank;
+        trade_slot at[MAX_STOCK];
+        int pages = trade_layout(inv->shop, at);
+        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u); /* behind the art's holes */
+        hud_pattern(s, &b->status, 7, 0, 0);
+        hud_pattern(s, &b->status, 8, 0, 200);
+        hud_pattern(s, &b->status, 9, 88, 0);
+        for (int i = 0; i < inv->shop->n; i++)
+            if (at[i].page == inv->shop_scroll)
+                draw_icon(s, b, inv->shop->stock[i], at[i].x, at[i].y, at[i].w, at[i].h);
+        char t[96];
+        snprintf(t, sizeof t, "%d/%d", inv->shop_scroll + 1, pages);
+        draw_text(s, 300 - text_px_width(t), 380, t, 0xFFF0D880u);
+        int i = shop_row_at(inv, ui, mx, my);
+        if (i >= 0) { /* name and price beside the pointer */
+            const sf_econ_state *st = &inv->shop->st[i];
+            int32_t price = item_buy_price(inv->shop->stock[i], st, inv->price_w);
+            snprintf(t, sizeof t, "%.40s  %d G", item_label(inv->shop->stock[i], st), (int)price);
+            int tw = text_px_width(t) + 10;
+            int tx = mx + tw < s->w ? mx : s->w - tw, ty = my > 24 ? my - 18 : my + 18;
+            fill_rect(s, tx, ty, tw, 15, 0xFF000000u);
+            draw_text(s, tx + 5, ty + 4, t, price <= inv->gold ? 0xFFFFFFFFu : 0xFFF06060u);
+        }
+        return;
+    }
     int rows;
     sf_ui_rect pan = shop_panel(ui, &rows);
     fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
@@ -1742,20 +1836,21 @@ static void draw_icon(sf_surface *s, const sf_item_bank *b, const sf_item *it,
 }
 
 /* ---- the game's item window ----
- * Right half of the screen. The backpack grid is the art's own; which box
+ * Right half of the screen. The boxes are measured on the art; which one
  * takes which piece of equipment was read off the picture (a guess). */
-enum { WIN_X = 320, WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
+#define WIN_X (SCREEN_W - 320) /* the item window hugs the right edge */
+enum { WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
 
 static const struct { int slot, x, y, w, h; } EQ_BOX[] = {
-    { 0, 160, 20, 32, 120 },  /* weapon */
-    { 3, 160, 160, 32, 92 },  /* shield */
-    { 1, 226, 20, 64, 64 },   /* helmet, body, boots: over the silhouette */
-    { 2, 226, 90, 64, 92 },
-    { 4, 226, 192, 64, 60 },
-    { 5, 80, 145, 32, 32 },   /* accessories: the four small squares */
-    { 6, 120, 145, 32, 32 },
-    { 7, 80, 185, 32, 32 },
-    { 8, 120, 185, 32, 32 },
+    { 0, 160, 16, 64, 128 },  /* weapon: 2x4 cells */
+    { 3, 160, 160, 64, 96 },  /* shield: 2x3 */
+    { 1, 240, 16, 64, 64 },   /* helmet, body, boots: the right column */
+    { 2, 240, 88, 64, 96 },
+    { 4, 240, 192, 64, 64 },
+    { 5, 80, 144, 32, 32 },   /* accessories: the four small squares */
+    { 6, 120, 144, 32, 32 },
+    { 7, 80, 184, 32, 32 },
+    { 8, 120, 184, 32, 32 },
 };
 enum { NEQ_BOX = (int)(sizeof EQ_BOX / sizeof EQ_BOX[0]) };
 
@@ -2155,6 +2250,53 @@ static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_
     return n;
 }
 
+/* ---- the warp gate's window ----
+ * Status.njp pattern 13 on the left half, 11 and 12 its page arrows. The last
+ * menu item ("stay here") sits between them. */
+enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
+       GATE_PREV = -2, GATE_NEXT = -3 };
+
+static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
+    int places = d->nitems - 1, hit = -1;
+    int page = d->sel < places ? d->sel / GATE_PER : (places - 1) / GATE_PER;
+    if (page < 0) page = 0;
+    if (s) {
+        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
+        hud_pattern(s, g_frame_art, 13, 0, 0);
+    }
+    const char *line = d->text;
+    for (int i = 0; i < d->nitems; i++) {
+        const char *a = strchr(line, '~'), *b = a ? strchr(a + 1, '~') : NULL;
+        if (!b) break;
+        line = b + 1;
+        char name[64];
+        snprintf(name, sizeof name, "%.*s", (int)(b - a - 1), a + 1);
+        int y;
+        if (i == places) y = 370;
+        else if (i / GATE_PER == page) y = GATE_Y + (i % GATE_PER) * GATE_ROW;
+        else continue;
+        int x = (320 - (int)strlen(name) * 6) / 2;
+        if (pt_in(mx, my, i == places ? x - 8 : GATE_X, y,
+                  i == places ? (int)strlen(name) * 6 + 16 : GATE_W, GATE_ROW))
+            hit = i;
+        if (s)
+            for (int k = 0; name[k]; k++)
+                draw_glyph(s, x + k * 6, y + 6, (unsigned char)name[k],
+                           i == hot ? 0xFFFFE070u : 0xFFE8EEF6u);
+    }
+    if (places > GATE_PER) {
+        if (page > 0) {
+            if (pt_in(mx, my, 45, 368, 33, 16)) hit = GATE_PREV;
+            if (s) hud_pattern(s, g_frame_art, 11, 45, 368);
+        }
+        if ((page + 1) * GATE_PER < places) {
+            if (pt_in(mx, my, 243, 368, 32, 16)) hit = GATE_NEXT;
+            if (s) hud_pattern(s, g_frame_art, 12, 243, 368);
+        }
+    }
+    return hit;
+}
+
 /* Draws the box when `s` is given. Returns the menu item under (mx, my), or -1. */
 static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i18n *i18n,
                     int mx, int my, int hot) {
@@ -2162,6 +2304,7 @@ static int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, cons
     sf_ui_rect pan;
     int rows, hit = -1;
     if (!d->open) return -1;
+    if (d->gate && g_frame_art) return gate_walk(s, d, mx, my, hot);
     int n = dlg_layout(d, ui, lines, &pan, &rows);
 
     if (s && d->anchored) {
@@ -2441,6 +2584,7 @@ static void game_open_gate(sf_game *g) {
     d->cancel_item = d->nitems - 1;
     tr_text_to_latin1(d->speaker, sizeof d->speaker, sf_tr(g->i18n, "ui.gate", "WARP GATE"));
     d->open = 1;
+    d->gate = 1;
     g->gate_open = 1;
 }
 
@@ -2873,6 +3017,7 @@ static void game_enemy_killed(sf_game *g, const enemy_t *e) {
         g->level_up = 1;
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
+    g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
     if (e->es.drop_table > 0) game_drop_table(g, e->es.drop_table, e->x, e->y);
     int gold = sf_combat_gold_drop(&g->crng, &e->es, 0);
     if (gold > 0 && g->items->has_ibn) {
@@ -2880,6 +3025,13 @@ static void game_enemy_killed(sf_game *g, const enemy_t *e) {
                                     e->x + 60, e->y + 60);
         if (slot >= 0) g->w->drops[slot].amount = gold;
     }
+}
+
+/* Where the bar's EXP gauge stands. */
+static int game_exp_pm(const sf_game *g) {
+    if (g->level < 1 || g->level >= SF_LEVEL_MAX) return 0;
+    int32_t need = g->ct.next_level[g->level - 1];
+    return need > 0 && g->exp > 0 ? (int)((int64_t)g->exp * 1000 / need) : 0;
 }
 
 /* A scenario enemy died (or came back): ELIVn follows, and [ENEMYDEAD] runs. */
@@ -3188,6 +3340,11 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     if (cut.w > s->w) cut.w = s->w;
     hud_pattern(&cut, &ib->hud, 0, ox + 81, oy + 13);
     hud_pattern(s, &ib->hud, 3, ox + 106, oy + 40); /* no spells yet: MP stays full */
+    hud_pattern(s, &ib->hud, 15, ox + 515, oy - 19); /* EXP, over the MENU tab */
+    cut = *s;
+    cut.w = ox + 530 + 109 * (inv->exp_pm < 0 ? 0 : inv->exp_pm > 1000 ? 1000 : inv->exp_pm) / 1000;
+    if (cut.w > s->w) cut.w = s->w;
+    hud_pattern(&cut, &ib->hud, 14, ox + 530, oy - 17);
     char lv[16];
     snprintf(lv, sizeof lv, "%d", inv->level > 0 ? inv->level : 1);
     draw_text(s, ox + 50, oy + 53, lv, 0xFFF0E0B0u);
@@ -3549,13 +3706,117 @@ static void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *i
 const char *__asan_default_options(void);
 const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
+/* ---- ESC menu ----
+ * After the game's own: a dark box, the chosen value white and the others
+ * grey. Its options are the ones OpenSF has. */
+typedef struct { int full, aspect, scale; } video_cfg;
+
+static const int ASPECT_W[4] = { 640, 768, 854, 1138 };
+static const char *const VIDEO_FILE = "opensf-video.cfg";
+
+enum {
+    MR_SCREEN, MR_ASPECT, MR_SIZE, MR_SFX, MR_BGM,
+    MR_RESUME, MR_SAVE, MR_SAVE_EXIT, MR_EXIT, MR_ROWS,
+    MENU_W = 320, MENU_ROW = 20, MENU_SLIDER_X = 120, MENU_SLIDER_W = 184,
+};
+
+static void video_load(video_cfg *v, float *sfx, float *bgm) {
+    FILE *f = fopen(VIDEO_FILE, "r");
+    if (!f) return;
+    int full, aspect, scale, a, b;
+    if (fscanf(f, "%d %d %d %d %d", &full, &aspect, &scale, &a, &b) == 5 &&
+        aspect >= 0 && aspect < 4 && scale >= 1 && scale <= 3) {
+        *v = (video_cfg){ full != 0, aspect, scale };
+        *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
+        *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
+    }
+    fclose(f);
+}
+
+static void video_store(const video_cfg *v, float sfx, float bgm) {
+    FILE *f = fopen(VIDEO_FILE, "w");
+    if (!f) return;
+    fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
+            (int)(bgm * 100 + 0.5f));
+    fclose(f);
+}
+
+/* Draws the menu when `s` is given. Returns the row under (mx, my) or -1;
+ * *value is the option index there, or a slider's position in percent. */
+static int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
+                     float sfx, float bgm, int mx, int my, int *value) {
+    static const char *const keys[MR_ROWS][2] = {
+        { "ui.m_screen", "Screen Mode" }, { "ui.m_aspect", "Aspect" },
+        { "ui.m_size", "Window Size" }, { "ui.m_sfx", "EFF.VOLUME" },
+        { "ui.m_bgm", "BGM VOLUME" }, { "ui.m_resume", "Return to Game" },
+        { "ui.m_save", "Save" }, { "ui.m_save_exit", "Save and Exit" },
+        { "ui.m_exit", "Exit without Saving" },
+    };
+    const char *opts[3][4] = {
+        { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
+        { "4:3", "16:10", "16:9", "21:9" },
+        { "1x", "2x", "3x" },
+    };
+    const int nopts[3] = { 2, 4, 3 }, chosen[3] = { v->full, v->aspect, v->scale - 1 };
+    int h = MR_ROWS * MENU_ROW + 16;
+    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2 - 20, hit = -1;
+    if (s) { /* see-through dark red with a thin frame */
+        for (int y = y0; y < y0 + h; y++)
+            for (int x = x0; x < x0 + MENU_W; x++) {
+                uint32_t *p = &s->px[y * s->pitch + x];
+                *p = 0xFF000000u | (((*p & 0xFCFCFCu) >> 2) + 0x1C0804u);
+            }
+        stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
+    }
+    for (int r = 0; r < MR_ROWS; r++) {
+        int y = y0 + 8 + r * MENU_ROW;
+        const char *label = sf_tr(i18n, keys[r][0], keys[r][1]);
+        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
+        if (r >= MR_RESUME) {
+            if (over) hit = r;
+            if (s)
+                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 7, label,
+                          over ? 0xFFFFE070u : 0xFFFFFFFFu);
+            continue;
+        }
+        if (s) draw_text(s, x0 + 12, y + 7, label, 0xFFFFFFFFu);
+        if (r >= MR_SFX) { /* slider */
+            int sx = x0 + MENU_SLIDER_X;
+            if (over && mx >= sx - 6 && mx <= sx + MENU_SLIDER_W + 6) {
+                int pc = (mx - sx) * 100 / MENU_SLIDER_W;
+                *value = pc < 0 ? 0 : pc > 100 ? 100 : pc;
+                hit = r;
+            }
+            if (s) {
+                int knob = sx + (int)((r == MR_SFX ? sfx : bgm) * MENU_SLIDER_W);
+                fill_rect(s, sx, y + 10, MENU_SLIDER_W, 1, 0xFF8A8070u);
+                fill_rect(s, knob - 1, y + 4, 3, 13, 0xFFFFD8C0u);
+                fill_rect(s, knob - 4, y + 10, 9, 1, 0xFFFFD8C0u);
+            }
+            continue;
+        }
+        int x = x0 + MENU_W - 12;
+        for (int k = nopts[r] - 1; k >= 0; k--) { /* right aligned */
+            x -= text_px_width(opts[r][k]);
+            if (over && mx >= x - 4 && mx < x + text_px_width(opts[r][k]) + 4) {
+                hit = r;
+                *value = k;
+            }
+            if (s)
+                draw_text(s, x, y + 7, opts[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
+            x -= 12;
+        }
+    }
+    return hit;
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL;
     int crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_shop = -1, crop_fight = 0;
-    int crop_sim = 0, crop_sheet = 0;
+    int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_width = 0, crop_gate = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -3582,6 +3843,12 @@ int main(int argc, char **argv) {
             crop_fight = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
             crop_mode = 1; crop_sheet = crop_inv = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-menu") && i + 1 < argc) {
+            crop_mode = crop_menu = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
+            crop_mode = crop_gate = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
+            crop_width = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sim") && i + 1 < argc) {
             crop_sim = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-shop") && i + 1 < argc) {
@@ -3882,6 +4149,8 @@ int main(int argc, char **argv) {
     float regen_t = 0.0f;
     float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
+    int menu_open = 0, video_dirty = 0;
+    int want_save = 0;         /* 1 = save now, 2 = save and then quit */
     char own_save[1024] = "";  /* where F5 writes without --save-out */
     char saved_name[1024] = "";
     float saved_t = 0.0f;      /* the F5 notice stays this long */
@@ -3898,6 +4167,9 @@ int main(int argc, char **argv) {
     au.vol_open = crop_vol;
 
     sf_camera cam;
+    video_cfg video = { 0, 0, 2 };
+    if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
     sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
     int map_pw0 = world.map.gnd.w * world.map.gnd.chip_w;
     int map_ph0 = world.map.gnd.h * world.map.gnd.chip_h;
@@ -3907,9 +4179,19 @@ int main(int argc, char **argv) {
         uint32_t *fb = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         inv.gold = game.gold;
+        inv.exp_pm = game_exp_pm(&game);
+        if (crop_gate) {
+            for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
+            game_open_gate(&game);
+        }
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1);
+        if (crop_menu) {
+            int val = 0;
+            video_cfg v = { 0, 0, 2 };
+            menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, -1, -1, &val);
+        }
         SDL_Surface *surf = SDL_CreateSurfaceFrom(SCREEN_W, SCREEN_H, SDL_PIXELFORMAT_ARGB8888,
                                                   fb, SCREEN_W * 4);
         int ok = surf && SDL_SavePNG(surf, crop_out);
@@ -3938,7 +4220,9 @@ int main(int argc, char **argv) {
 
     SDL_Window *win;
     SDL_Renderer *ren;
-    SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * 2, SCREEN_H * 2, SDL_WINDOW_RESIZABLE, &win, &ren);
+    SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * video.scale, SCREEN_H * video.scale,
+                                SDL_WINDOW_RESIZABLE, &win, &ren);
+    if (video.full) SDL_SetWindowFullscreen(win, true);
     SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     SDL_SetRenderVSync(ren, cfg.target_fps == 0 ? 1 : 0);
     SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
@@ -3975,6 +4259,29 @@ int main(int argc, char **argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) goto done;
+            if (menu_open) {
+                if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
+                int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                int drag = ev.type == SDL_EVENT_MOUSE_MOTION && (ev.motion.state & SDL_BUTTON_LMASK);
+                if (!down && !drag) continue;
+                float lx, ly;
+                SDL_RenderCoordinatesFromWindow(ren, down ? ev.button.x : ev.motion.x,
+                                                down ? ev.button.y : ev.motion.y, &lx, &ly);
+                int val = 0;
+                int row = menu_walk(NULL, &i18n, &video, au.sfx_vol, au.bgm_vol,
+                                    (int)lx, (int)ly, &val);
+                if (row == MR_SFX) audio_set_sfx_vol(&au, val / 100.0f);
+                if (row == MR_BGM) audio_set_bgm_vol(&au, val / 100.0f);
+                if (!down) continue;
+                if (row == MR_SCREEN) { video.full = val; video_dirty = 1; }
+                if (row == MR_ASPECT) { video.aspect = val; video_dirty = 1; }
+                if (row == MR_SIZE) { video.scale = val + 1; video.full = 0; video_dirty = 1; }
+                if (row == MR_RESUME) menu_open = 0;
+                if (row == MR_SAVE) { want_save = 1; menu_open = 0; }
+                if (row == MR_SAVE_EXIT) want_save = 2;
+                if (row == MR_EXIT) goto done;
+                continue;
+            }
             if (dead) {
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) goto done;
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
@@ -3991,7 +4298,8 @@ int main(int argc, char **argv) {
                     if (inv.shop) { inv.shop = NULL; inv.open = 0; continue; }
                     if (inv.open) { inv.open = 0; continue; }
                     if (inv.sheet_open) { inv.sheet_open = 0; continue; }
-                    goto done;
+                    menu_open = 1;
+                    continue;
                 }
                 if (dlg.open) {
                     if (dlg.nitems > 0 && (key == SDLK_UP || key == SDLK_W))
@@ -4015,30 +4323,7 @@ int main(int argc, char **argv) {
                 if (key == SDLK_C && !ev.key.repeat) inv.sheet_open ^= 1;
                 if (key == SDLK_V && !ev.key.repeat) { au.vol_open ^= 1; au.vol_drag = 0; }
                 if (key == SDLK_M && !ev.key.repeat) audio_toggle_mute(&au);
-                if (key == SDLK_F5 && !ev.key.repeat) {
-                    /* Only ever over our own files: the one this game was
-                     * started from or has already written, else a new name. */
-                    const char *out = save_out ? save_out : own_save;
-                    if (!out[0]) {
-                        for (int n = 1; n < 100; n++) {
-                            if (n == 1) snprintf(own_save, sizeof own_save, "opensf.Ssv");
-                            else snprintf(own_save, sizeof own_save, "opensf-%d.Ssv", n);
-                            FILE *f = fopen(own_save, "rb");
-                            if (!f) break;
-                            fclose(f);
-                            own_save[0] = '\0';
-                        }
-                    }
-                    saved_t = 2.5f;
-                    saved_ok = out[0] && game_save(&game, save_path, out) == 0;
-                    if (saved_ok) {
-                        snprintf(saved_name, sizeof saved_name, "%s", out);
-                        fprintf(stderr, "saved to %s\n", out);
-                        audio_play_sfx(&au, 0x37, 0.7f);
-                    } else {
-                        fprintf(stderr, "cannot write save %s\n", out);
-                    }
-                }
+                if (key == SDLK_F5 && !ev.key.repeat) want_save = 1;
                 if (key == SDLK_MINUS) audio_set_bgm_vol(&au, au.bgm_vol - 0.05f);
                 if (key == SDLK_EQUALS) audio_set_bgm_vol(&au, au.bgm_vol + 0.05f);
 
@@ -4099,9 +4384,15 @@ int main(int argc, char **argv) {
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                 int mx = (int)lx, my = (int)ly;
                 if (dlg.open) {
-                    if (ev.button.button == SDL_BUTTON_LEFT)
-                        dlg_advance(&game, &cfg.ui,
-                                    dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1));
+                    if (ev.button.button == SDL_BUTTON_LEFT) {
+                        int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
+                        if (hit == GATE_PREV || hit == GATE_NEXT) { /* turn the page */
+                            int to = (dlg.sel / GATE_PER + (hit == GATE_NEXT ? 1 : -1)) * GATE_PER;
+                            dlg.sel = to < 0 ? 0 : to >= dlg.nitems - 1 ? dlg.nitems - 2 : to;
+                        } else {
+                            dlg_advance(&game, &cfg.ui, hit);
+                        }
+                    }
                     continue;
                 }
                 if (inv.shop) { /* the shop window takes every click */
@@ -4116,6 +4407,11 @@ int main(int argc, char **argv) {
                     if (!inv.open) inv.shop = NULL; /* closing the bag ends the trade */
                     continue;
                 }
+                if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT &&
+                    pt_in(mx - (SCREEN_W - 640) / 2, my, 584, SCREEN_H - HUD_H - 14, 56, 20)) {
+                    menu_open = 1; /* the bar's MENU */
+                    continue;
+                }
                 if (ev.button.button == SDL_BUTTON_LEFT &&
                     (handle_volume_click(&au, &cfg.ui, &i18n, mx, my) ||
                      handle_inv_click(&inv, &cfg.ui, &i18n, &au, &php, pmax_hp, mx, my)))
@@ -4126,9 +4422,9 @@ int main(int argc, char **argv) {
                     int slot = hud_belt_at(&screen, mx, my);
                     int n = slot >= 0 ? belt_item(&inv, slot) : -1;
                     if (n >= 0) inv_use(&inv, &au, &php, pmax_hp, n);
-                    else if (pt_in(mx, my, 590, SCREEN_H - HUD_H + 16, 46, 22))
+                    else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 590, SCREEN_H - HUD_H + 16, 46, 22))
                         inv.open ^= 1; /* the bar's ITEM */
-                    else if (pt_in(mx, my, 530, SCREEN_H - HUD_H + 2, 56, 18))
+                    else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 530, SCREEN_H - HUD_H + 2, 56, 18))
                         inv.sheet_open ^= 1; /* the bar's STATUS */
                     continue;
                 }
@@ -4246,8 +4542,66 @@ int main(int argc, char **argv) {
         const bool *ks = SDL_GetKeyboardState(NULL);
         int running = run_toggle ^ (ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT]);
 
+        if (want_save) {
+            /* Only ever over our own files: the one this game was
+             * started from or has already written, else a new name. */
+            const char *out = save_out ? save_out : own_save;
+            if (!out[0]) {
+                for (int n = 1; n < 100; n++) {
+                    if (n == 1) snprintf(own_save, sizeof own_save, "opensf.Ssv");
+                    else snprintf(own_save, sizeof own_save, "opensf-%d.Ssv", n);
+                    FILE *f = fopen(own_save, "rb");
+                    if (!f) break;
+                    fclose(f);
+                    own_save[0] = '\0';
+                }
+            }
+            saved_t = 2.5f;
+            saved_ok = out[0] && game_save(&game, save_path, out) == 0;
+            if (saved_ok) {
+                snprintf(saved_name, sizeof saved_name, "%s", out);
+                fprintf(stderr, "saved to %s\n", out);
+                audio_play_sfx(&au, 0x37, 0.7f);
+            } else {
+                fprintf(stderr, "cannot write save %s\n", out);
+            }
+            if (want_save == 2 && saved_ok) goto done;
+            want_save = 0;
+        }
+        if (video_dirty) {
+            video_dirty = 0;
+            int w = ASPECT_W[video.aspect];
+            uint32_t *nfb = malloc(sizeof(uint32_t) * (size_t)w * SCREEN_H);
+            SDL_Texture *ntex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
+                                                  SDL_TEXTUREACCESS_STREAMING, w, SCREEN_H);
+            if (nfb && ntex) {
+                SDL_SetTextureScaleMode(ntex, SDL_SCALEMODE_NEAREST);
+                free(fb);
+                SDL_DestroyTexture(tex);
+                fb = nfb;
+                tex = ntex;
+                SCREEN_W = w;
+                SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H,
+                                                 SDL_LOGICAL_PRESENTATION_LETTERBOX);
+                SDL_SetWindowFullscreen(win, video.full != 0);
+                if (!video.full)
+                    SDL_SetWindowSize(win, SCREEN_W * video.scale, SCREEN_H * video.scale);
+                sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
+                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+                            world.map.gnd.w * world.map.gnd.chip_w,
+                            world.map.gnd.h * world.map.gnd.chip_h);
+            } else {
+                free(nfb);
+                if (ntex) SDL_DestroyTexture(ntex);
+            }
+        }
+
         /* Stand-in for the game's death sequence, which is not studied yet:
          * back to this scenario's entrance with full HP. */
+        if (menu_open) { /* the world waits */
+            dt = 0.0f;
+            lmb_down = 0;
+        }
         if (respawn) {
             char here[sizeof world.scenario_id];
             int nbgm = au.bgm_index;
@@ -4620,6 +4974,7 @@ int main(int argc, char **argv) {
 
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         inv.gold = game.gold;
+        inv.exp_pm = game_exp_pm(&game);
         render_frame(&s, &world, &items, &pl, &inv, px, py, pdir, panim, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
@@ -4641,6 +4996,24 @@ int main(int argc, char **argv) {
             fill_rect(&s, 0, 48, SCREEN_W, 18, 0xFF101810u);
             draw_text(&s, (SCREEN_W - text_px_width(msg)) / 2, 53, msg,
                       saved_ok ? 0xFF70E070u : 0xFFE05050u);
+        }
+        if (menu_open) {
+            float wx_m, wy_m, lx, ly;
+            int val = 0;
+            SDL_GetMouseState(&wx_m, &wy_m);
+            SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
+            menu_walk(&s, &i18n, &video, au.sfx_vol, au.bgm_vol, (int)lx, (int)ly, &val);
+        }
+        if (items.has_cursor) { /* the game's own arrow, over everything */
+            float wx_m, wy_m, lx, ly;
+            SDL_GetMouseState(&wx_m, &wy_m);
+            SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
+            if (lx >= 0 && ly >= 0 && lx < SCREEN_W && ly < SCREEN_H) {
+                hud_pattern(&s, &items.cursor, 0, (int)lx, (int)ly);
+                SDL_HideCursor();
+            } else {
+                SDL_ShowCursor(); /* over the black bars */
+            }
         }
         SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
 
@@ -4668,6 +5041,7 @@ int main(int argc, char **argv) {
     }
 
 done:
+    video_store(&video, au.sfx_vol, au.bgm_vol);
     audio_free(&au);
     free(fb);
     SDL_DestroyTexture(tex);
