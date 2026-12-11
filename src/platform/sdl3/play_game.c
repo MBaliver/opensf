@@ -5426,6 +5426,8 @@ int game_first_spell(const sf_game *g) {
     return -1;
 }
 
+int game_mp_adjust(const sf_game *g, int raw) { return g ? (int)sf_pstat_mp_cost(g->eq, raw) : raw; }
+
 /* MP the spell costs now; -1 if it cannot be cast at all. */
 int game_spell_cost(const sf_game *g, int spell, int *level) {
     if (!game_spell_ok(g, spell)) return -1;

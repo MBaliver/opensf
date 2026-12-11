@@ -1038,6 +1038,7 @@ void partner_order_dash(sf_game *g, int32_t gx, int32_t gy);
 int game_spell_ok(const sf_game *g, int spell);
 int game_first_spell(const sf_game *g);
 int game_spell_cost(const sf_game *g, int spell, int *level);
+int game_mp_adjust(const sf_game *g, int raw); /* 0x44f610: a cost less the worn items' MP reduction, at least 1 */
 /* Test hook: enemies[k] casts `spell` at `level` from its slot 0 at the player. */
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level);
 /* Test hook: melee, bolt, spell:N or trap hits on the companion, `trials` times. */

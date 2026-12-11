@@ -3951,3 +3951,7 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
   27, 28, 29, 30, 30, 29, 28, 27 (4 ticks each); when every window is closed it slides back down in 20 ticks.
   Its "pressed" state 3 is never set anywhere in the exe: the tab is not clickable. OpenSF: `bar_tab_tick`,
   `draw_bar_tab` (play_ui.c), `--crop-sheet OUT --crop-tab T`.
+
+### Audit 0x407a60..0x41fff0 (confirmed)
+* Talk balloon (0x417300): placed at the speaker feet plus the tail t11 offset, no screen clamp. The OpenSF option "Keep Balloons On Screen" (off) restores the clamp.
+* MAGIC window (0x407a60): numbers end at column 28; the MP shown is the table cost less the worn items MP reduction (0x44f610); the description is the engine text box (0x456550).
