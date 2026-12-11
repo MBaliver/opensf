@@ -4866,11 +4866,13 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
         game_miss_fx(g, e->x, e->y);
         return;
     }
+    /* the blow's spark (rand() & 3, 0x45ffa0) is rolled after the hit and before the damage (0x412a40) */
+    int32_t spark_id = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
     int dmg = !e->has_es ? pt->st.attack
             : sf_partner_calc_damage(&sf_crt, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
     double dx = (double)e->x - ox, dy = (double)e->y - oy;
-    game_body_fx(g, 21000 + (int)(sf_rng_next(&sf_crt) % 4), -1, 0, e->x, e->y);
+    game_body_fx(g, spark_id, -1, 0, e->x, e->y);
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;

@@ -3106,11 +3106,11 @@ title_session:
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
                 static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
                 if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
-                if (pos_log) fprintf(pos_log, "%ld %.4f %.4f\n", replay_ticks, px_f, py_f);
+                if (pos_log) fprintf(pos_log, "%ld %.4f %.4f cam %d %d\n", replay_ticks, px_f, py_f, sf_cam_ix(&cam), sf_cam_iy(&cam));
                 static FILE *pt_log; /* OPENSF_PARTNER_LOG=FILE: `tick x,y,state,hp` of the companion at the start of each tick */
                 if (!pt_log && getenv("OPENSF_PARTNER_LOG")) pt_log = fopen(getenv("OPENSF_PARTNER_LOG"), "w");
-                if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
-                                    (int)game.partner.ai.state, (int)game.partner.hp);
+                if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
+                                    (int)game.partner.ai.state, (int)game.partner.hp, (int)game.partner.st.attack, (int)game.partner.st.hit);
                 static FILE *ene_log; /* OPENSF_ENEMY_LOG=FILE: `tick x,y ...` of every enemy slot at the start of each tick */
                 if (!ene_log && getenv("OPENSF_ENEMY_LOG")) ene_log = fopen(getenv("OPENSF_ENEMY_LOG"), "w");
                 if (ene_log) {
@@ -3121,6 +3121,13 @@ title_session:
                         FILE *rf = fopen(getenv("OPENSF_ENEMY_LOG") ? "enemies.rect" : "/dev/null", "w");
                         if (rf) { for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
                     }
+                }
+                static FILE *ehp_log; /* OPENSF_EHP_LOG=FILE: `tick hp ...` of every enemy slot at the start of each tick */
+                if (!ehp_log && getenv("OPENSF_EHP_LOG")) ehp_log = fopen(getenv("OPENSF_EHP_LOG"), "w");
+                if (ehp_log) {
+                    fprintf(ehp_log, "%ld", replay_ticks);
+                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(ehp_log, " %d", (int)world.enemies[k].hp);
+                    fputc('\n', ehp_log);
                 }
                 static FILE *ai_log; /* OPENSF_AI_LOG=FILE: `tick cur_action,action,event,ticks ...` of every enemy slot (tools/difftest) */
                 if (!ai_log && getenv("OPENSF_AI_LOG")) ai_log = fopen(getenv("OPENSF_AI_LOG"), "w");
