@@ -14,7 +14,7 @@ Winsock 1.1 (`WSOCK32`, `WSAStartup(0x101)`), TCP/IPv4 only.
 
 - One **host** (listens) and up to **three clients** (the game gives the server 3 connection
   slots: `Initialize(3, 3, ...)`). The host also plays, so four players in all. There is no
-  peer-to-peer traffic: clients talk only to the host (the host relays on its own).
+  peer-to-peer traffic in the DLL: clients connect only to the host (guess: any relaying between clients is done by the game on the host).
 - Port **12648** (0x3168), fixed in both constructors, TCP. The host binds `INADDR_ANY`, calls
   `listen(sock, 1)` (backlog **1**: a second simultaneous SYN beyond the one in accept can be
   refused by the OS) and accepts in a loop. The client address is given as 4 bytes; the text
@@ -99,7 +99,7 @@ the rest of the host's life (no joining timeout), still counted by `GetActiveCon
 ### 3.2 Full host / "no seat"
 
 When no slot is free the new socket is closed right after it sent `i` and `cid`. For the
-client this is a failed `Send`/`Recv` on socket 0 (it never gets an id): `Connect` returns 0.
+client this is a failed `Recv` of the id on socket 0 (the peer closed): `Connect` returns 0.
 
 ### 3.3 Login (implemented in the library, unused by the game; **guess**: never exercised)
 
@@ -166,7 +166,7 @@ Send  body[length]:  repeated records, back to back, filling exactly `length`:
   connection ends. The receiver stores `id` in the packet (`GetID`); the transport neither checks
   order nor duplicates (TCP gives ordering), and the exe can look at it.
 - Maximum size: none. `length` is used as an allocation size unchecked (`GlobalAlloc`); the
-  largest message in `docs/formats.md` is 2232 * 3 bytes of characters plus headers.
+  a character record is 2232 bytes (`docs/formats.md`), so frames of a few KB are normal.
 
 ### 5.1 Send thread timing
 
