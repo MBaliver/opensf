@@ -745,172 +745,172 @@ RKC_NETWORK.dll,10003dc0,GetFromName,48,96,0,0,-1,net,userinfoblock_get_from_nam
 RKC_NETWORK.dll,10003e20,Delete,34,96,0,1,-1,net,userinfoblock_delete,documented,,"Delete(i): unlinks and frees the i-th entry, 0 when out of range"
 RKC_NETWORK.dll,10003e80,GetCount,18,32,0,0,-1,net,userinfoblock_count,documented,,number of entries
 RKC_NETWORK.dll,10003ea0,Release,17,32,0,0,-1,net,userinfoblock_release,documented,,deletes every entry
-RKC_NETWORK.dll,10003ec0,Ordinal_3,11,6,0,0,-1,crt,wsock_closesocket,library,,"import thunk, WSOCK32 ordinal 3: closesocket"
-RKC_NETWORK.dll,10003ec6,Ordinal_22,11,6,0,0,-1,crt,wsock_shutdown,library,,"import thunk, WSOCK32 ordinal 22: shutdown"
-RKC_NETWORK.dll,10003ecc,Ordinal_116,11,6,0,0,-1,crt,wsock_wsacleanup,library,,"import thunk, WSOCK32 ordinal 116: WSACleanup"
-RKC_NETWORK.dll,10003ed2,Ordinal_115,11,6,0,0,-1,crt,wsock_wsastartup,library,,"import thunk, WSOCK32 ordinal 115: WSAStartup"
-RKC_NETWORK.dll,10003ed8,Ordinal_52,11,6,0,0,-1,crt,wsock_gethostbyname,library,,"import thunk, WSOCK32 ordinal 52: gethostbyname"
-RKC_NETWORK.dll,10003ede,Ordinal_57,11,6,0,0,-1,crt,wsock_gethostname,library,,"import thunk, WSOCK32 ordinal 57: gethostname"
-RKC_NETWORK.dll,10003ee4,Ordinal_4,11,6,0,0,-1,crt,wsock_connect,library,,"import thunk, WSOCK32 ordinal 4: connect"
-RKC_NETWORK.dll,10003eea,Ordinal_23,11,6,0,0,-1,crt,wsock_socket,library,,"import thunk, WSOCK32 ordinal 23: socket"
-RKC_NETWORK.dll,10003ef0,Ordinal_9,11,6,0,0,-1,crt,wsock_htons,library,,"import thunk, WSOCK32 ordinal 9: htons"
-RKC_NETWORK.dll,10003ef6,Ordinal_10,11,6,0,0,-1,crt,wsock_inet_addr,library,,"import thunk, WSOCK32 ordinal 10: inet_addr"
-RKC_NETWORK.dll,10003efc,Ordinal_2,11,6,0,0,-1,crt,wsock_bind,library,,"import thunk, WSOCK32 ordinal 2: bind"
-RKC_NETWORK.dll,10003f02,Ordinal_8,11,6,0,0,-1,crt,wsock_htonl,library,,"import thunk, WSOCK32 ordinal 8: htonl"
-RKC_NETWORK.dll,10003f08,Ordinal_13,11,6,0,0,-1,crt,wsock_listen,library,,"import thunk, WSOCK32 ordinal 13: listen"
-RKC_NETWORK.dll,10003f0e,Ordinal_1,11,6,0,0,-1,crt,wsock_accept,library,,"import thunk, WSOCK32 ordinal 1: accept"
-RKC_NETWORK.dll,10003f14,Ordinal_5,11,6,0,0,-1,crt,wsock_getpeername,library,,"import thunk, WSOCK32 ordinal 5: getpeername"
-RKC_NETWORK.dll,10003f1a,Ordinal_16,11,6,0,0,-1,crt,wsock_recv,library,,"import thunk, WSOCK32 ordinal 16: recv"
-RKC_NETWORK.dll,10003f20,Ordinal_19,11,6,0,0,-1,crt,wsock_send,library,,"import thunk, WSOCK32 ordinal 19: send"
-RKC_NETWORK.dll,10003f26,FUN_10003f26,9,11,26,1,-1,crt,crt_operator_delete,library,,C++ operator delete (calls free)
+RKC_NETWORK.dll,10003ec0,Ordinal_3,11,6,0,0,-1,crt,wsock_closesocket,unread,,"import thunk, WSOCK32 ordinal 3: closesocket"
+RKC_NETWORK.dll,10003ec6,Ordinal_22,11,6,0,0,-1,crt,wsock_shutdown,unread,,"import thunk, WSOCK32 ordinal 22: shutdown"
+RKC_NETWORK.dll,10003ecc,Ordinal_116,11,6,0,0,-1,crt,wsock_wsacleanup,unread,,"import thunk, WSOCK32 ordinal 116: WSACleanup"
+RKC_NETWORK.dll,10003ed2,Ordinal_115,11,6,0,0,-1,crt,wsock_wsastartup,unread,,"import thunk, WSOCK32 ordinal 115: WSAStartup"
+RKC_NETWORK.dll,10003ed8,Ordinal_52,11,6,0,0,-1,crt,wsock_gethostbyname,unread,,"import thunk, WSOCK32 ordinal 52: gethostbyname"
+RKC_NETWORK.dll,10003ede,Ordinal_57,11,6,0,0,-1,crt,wsock_gethostname,unread,,"import thunk, WSOCK32 ordinal 57: gethostname"
+RKC_NETWORK.dll,10003ee4,Ordinal_4,11,6,0,0,-1,crt,wsock_connect,unread,,"import thunk, WSOCK32 ordinal 4: connect"
+RKC_NETWORK.dll,10003eea,Ordinal_23,11,6,0,0,-1,crt,wsock_socket,unread,,"import thunk, WSOCK32 ordinal 23: socket"
+RKC_NETWORK.dll,10003ef0,Ordinal_9,11,6,0,0,-1,crt,wsock_htons,unread,,"import thunk, WSOCK32 ordinal 9: htons"
+RKC_NETWORK.dll,10003ef6,Ordinal_10,11,6,0,0,-1,crt,wsock_inet_addr,unread,,"import thunk, WSOCK32 ordinal 10: inet_addr"
+RKC_NETWORK.dll,10003efc,Ordinal_2,11,6,0,0,-1,crt,wsock_bind,unread,,"import thunk, WSOCK32 ordinal 2: bind"
+RKC_NETWORK.dll,10003f02,Ordinal_8,11,6,0,0,-1,crt,wsock_htonl,unread,,"import thunk, WSOCK32 ordinal 8: htonl"
+RKC_NETWORK.dll,10003f08,Ordinal_13,11,6,0,0,-1,crt,wsock_listen,unread,,"import thunk, WSOCK32 ordinal 13: listen"
+RKC_NETWORK.dll,10003f0e,Ordinal_1,11,6,0,0,-1,crt,wsock_accept,unread,,"import thunk, WSOCK32 ordinal 1: accept"
+RKC_NETWORK.dll,10003f14,Ordinal_5,11,6,0,0,-1,crt,wsock_getpeername,unread,,"import thunk, WSOCK32 ordinal 5: getpeername"
+RKC_NETWORK.dll,10003f1a,Ordinal_16,11,6,0,0,-1,crt,wsock_recv,unread,,"import thunk, WSOCK32 ordinal 16: recv"
+RKC_NETWORK.dll,10003f20,Ordinal_19,11,6,0,0,-1,crt,wsock_send,unread,,"import thunk, WSOCK32 ordinal 19: send"
+RKC_NETWORK.dll,10003f26,FUN_10003f26,9,11,26,1,-1,crt,crt_operator_delete,unread,,C++ operator delete (calls free)
 RKC_NETWORK.dll,10003f31,operator_new,16,14,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10003f3f,FUN_10003f3f,12,52,1,0,-1,crt,crt_eh_jump_to_frame,library,,EH helper: pops the SEH frame and jumps to the handler address passed in
-RKC_NETWORK.dll,10003f73,FUN_10003f73,13,7,2,0,-1,crt,crt_eh_call_funclet_a,library,,EH helper: locked no-op then indirect jump to the funclet
-RKC_NETWORK.dll,10003f7a,FUN_10003f7a,13,7,1,0,-1,crt,crt_eh_call_funclet_b,library,,EH helper: same as _a (second copy)
-RKC_NETWORK.dll,10003f81,FUN_10003f81,15,79,2,0,-1,crt,crt_eh_unwind_nested,library,,"EH helper: RtlUnwind to a frame, clears the unwinding flag, relinks the SEH chain"
-RKC_NETWORK.dll,10003fd0,FUN_10003fd0,13,54,0,1,-1,crt,crt_cxx_frame_handler,library,,__CxxFrameHandler: calls the internal handler with the FuncInfo passed in EAX
-RKC_NETWORK.dll,10004006,FUN_10004006,24,84,1,1,-1,crt,crt_eh_call_catch_block,library,,EH: installs a SEH frame and calls the catch funclet through __CallSettingFrame
-RKC_NETWORK.dll,1000405a,FUN_1000405a,10,37,1,1,-1,crt,crt_eh_catch_frame_handler,library,,"EH: SEH handler of the catch-block frame, forwards to the internal handler"
-RKC_NETWORK.dll,1000407f,FUN_1000407f,48,182,1,2,-1,crt,crt_call_se_translator,library,,_CallSETranslator: runs the thread-data SE translator (ptd+0x68) under a SEH frame
-RKC_NETWORK.dll,10004135,FUN_10004135,22,117,1,2,-1,crt,crt_se_translator_filter,library,,EH: SEH handler of _CallSETranslator
-RKC_NETWORK.dll,100041aa,FUN_100041aa,38,126,2,1,-1,crt,crt_eh_get_try_range,library,,_GetRangeOfTrysToCheck: finds the try-block table slice covering a state
+RKC_NETWORK.dll,10003f3f,FUN_10003f3f,12,52,1,0,-1,crt,crt_eh_jump_to_frame,unread,,EH helper: pops the SEH frame and jumps to the handler address passed in
+RKC_NETWORK.dll,10003f73,FUN_10003f73,13,7,2,0,-1,crt,crt_eh_call_funclet_a,unread,,EH helper: locked no-op then indirect jump to the funclet
+RKC_NETWORK.dll,10003f7a,FUN_10003f7a,13,7,1,0,-1,crt,crt_eh_call_funclet_b,unread,,EH helper: same as _a (second copy)
+RKC_NETWORK.dll,10003f81,FUN_10003f81,15,79,2,0,-1,crt,crt_eh_unwind_nested,unread,,"EH helper: RtlUnwind to a frame, clears the unwinding flag, relinks the SEH chain"
+RKC_NETWORK.dll,10003fd0,FUN_10003fd0,13,54,0,1,-1,crt,crt_cxx_frame_handler,unread,,__CxxFrameHandler: calls the internal handler with the FuncInfo passed in EAX
+RKC_NETWORK.dll,10004006,FUN_10004006,24,84,1,1,-1,crt,crt_eh_call_catch_block,unread,,EH: installs a SEH frame and calls the catch funclet through __CallSettingFrame
+RKC_NETWORK.dll,1000405a,FUN_1000405a,10,37,1,1,-1,crt,crt_eh_catch_frame_handler,unread,,"EH: SEH handler of the catch-block frame, forwards to the internal handler"
+RKC_NETWORK.dll,1000407f,FUN_1000407f,48,182,1,2,-1,crt,crt_call_se_translator,unread,,_CallSETranslator: runs the thread-data SE translator (ptd+0x68) under a SEH frame
+RKC_NETWORK.dll,10004135,FUN_10004135,22,117,1,2,-1,crt,crt_se_translator_filter,unread,,EH: SEH handler of _CallSETranslator
+RKC_NETWORK.dll,100041aa,FUN_100041aa,38,126,2,1,-1,crt,crt_eh_get_try_range,unread,,_GetRangeOfTrysToCheck: finds the try-block table slice covering a state
 RKC_NETWORK.dll,10004228,__global_unwind2,14,66,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,1000426a,__local_unwind2,37,104,0,1,-1,crt,,library,,
 RKC_NETWORK.dll,100042d2,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,100042f5,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,100042fe,FUN_100042fe,14,34,1,0,-1,crt,crt_nlg_notify,library,,non-local-goto notification: stores EAX/arg/EBP into the NLG globals
+RKC_NETWORK.dll,100042fe,FUN_100042fe,14,34,1,0,-1,crt,crt_nlg_notify,unread,,non-local-goto notification: stores EAX/arg/EBP into the NLG globals
 RKC_NETWORK.dll,10004320,_strncpy,112,254,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,1000441e,FUN_1000441e,26,82,1,2,-1,crt,crt_sprintf,library,,"sprintf: fake FILE on the buffer, _output, terminating NUL"
-RKC_NETWORK.dll,10004470,FUN_10004470,54,217,1,12,-1,crt,crt_init_dll,library,,"_CRT_INIT (DLL_PROCESS_ATTACH side): GetVersion, heap, TLS, command line, environment, static constructors"
+RKC_NETWORK.dll,1000441e,FUN_1000441e,26,82,1,2,-1,crt,crt_sprintf,unread,,"sprintf: fake FILE on the buffer, _output, terminating NUL"
+RKC_NETWORK.dll,10004470,FUN_10004470,54,217,1,12,-1,crt,crt_init_dll,unread,,"_CRT_INIT (DLL_PROCESS_ATTACH side): GetVersion, heap, TLS, command line, environment, static constructors"
 RKC_NETWORK.dll,10004549,entry,47,157,0,2,-1,crt,,library,,
 RKC_NETWORK.dll,100045e6,__amsg_exit,18,51,0,2,-1,crt,,library,,
-RKC_NETWORK.dll,10004619,FUN_10004619,21,72,9,4,-1,crt,crt_free,library,,"free: small-block heap first, HeapFree otherwise"
+RKC_NETWORK.dll,10004619,FUN_10004619,21,72,9,4,-1,crt,crt_free,unread,,"free: small-block heap first, HeapFree otherwise"
 RKC_NETWORK.dll,10004661,_malloc,16,18,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10004673,__nh_malloc,28,44,0,2,-1,crt,,library,,
-RKC_NETWORK.dll,1000469f,FUN_1000469f,22,78,1,3,-1,crt,crt_heap_alloc,library,,"_heap_alloc: small-block allocator for sizes up to the threshold, else HeapAlloc rounded to 16"
-RKC_NETWORK.dll,100046ed,FUN_100046ed,29,155,3,3,-1,crt,crt_cxx_frame_handler_internal,library,,__InternalCxxFrameHandler: validates FuncInfo magic 0x19930520 and dispatches
-RKC_NETWORK.dll,10004788,FUN_10004788,92,435,1,9,-1,crt,crt_eh_find_handler,library,,FindHandler: matches the thrown type against the try/catch tables
-RKC_NETWORK.dll,1000493b,FUN_1000493b,35,170,1,4,-1,crt,crt_eh_find_handler_foreign,library,,FindHandlerForForeignException: tries the SE translator then FindHandler
-RKC_NETWORK.dll,100049e5,FUN_100049e5,29,93,1,0,-1,crt,crt_eh_type_match,library,,"__TypeMatch: catch type vs thrown type (flags, const/volatile)"
-RKC_NETWORK.dll,10004a42,FUN_10004a42,32,158,2,1,-1,crt,crt_eh_unwind_to_state,library,,__UnwindNestedFrames/_UnwindInfoLoop: runs unwind actions down to a state
-RKC_NETWORK.dll,10004ae0,FUN_10004ae0,14,22,0,1,-1,crt,crt_eh_filter_cxx_exception,library,,exception filter: for code 0xE06D7363 calls terminate
-RKC_NETWORK.dll,10004af6,FUN_10004af6,30,123,2,5,-1,crt,crt_eh_catch_it,library,,"CatchIt: builds the catch object, unwinds, calls the catch funclet"
-RKC_NETWORK.dll,10004b71,FUN_10004b71,33,205,1,3,-1,crt,crt_eh_transfer_to_catch,library,,_CxxCallCatchBlock: runs the catch handler under a SEH frame
-RKC_NETWORK.dll,10004c3e,FUN_10004c3e,23,78,1,2,-1,crt,crt_eh_catch_epilogue,library,,catch-block epilogue: restores the thread-data exception fields
-RKC_NETWORK.dll,10004c8c,FUN_10004c8c,15,42,0,0,-1,crt,crt_eh_is_destroy_object,library,,_IsExceptionObjectToBeDestroyed
-RKC_NETWORK.dll,10004cb6,FUN_10004cb6,110,452,1,8,-1,crt,crt_eh_build_catch_object,library,,BuildCatchObject: copies or constructs the exception object into the handler
-RKC_NETWORK.dll,10004e7a,FUN_10004e7a,25,103,2,1,-1,crt,crt_eh_destruct_exception_object,library,,__DestructExceptionObject: calls the throw-info destructor
-RKC_NETWORK.dll,10004ee1,FUN_10004ee1,16,47,1,0,-1,crt,crt_eh_adjust_pointer,library,,__AdjustPointer: this-adjustment for a base class (PMD)
+RKC_NETWORK.dll,1000469f,FUN_1000469f,22,78,1,3,-1,crt,crt_heap_alloc,unread,,"_heap_alloc: small-block allocator for sizes up to the threshold, else HeapAlloc rounded to 16"
+RKC_NETWORK.dll,100046ed,FUN_100046ed,29,155,3,3,-1,crt,crt_cxx_frame_handler_internal,unread,,__InternalCxxFrameHandler: validates FuncInfo magic 0x19930520 and dispatches
+RKC_NETWORK.dll,10004788,FUN_10004788,92,435,1,9,-1,crt,crt_eh_find_handler,unread,,FindHandler: matches the thrown type against the try/catch tables
+RKC_NETWORK.dll,1000493b,FUN_1000493b,35,170,1,4,-1,crt,crt_eh_find_handler_foreign,unread,,FindHandlerForForeignException: tries the SE translator then FindHandler
+RKC_NETWORK.dll,100049e5,FUN_100049e5,29,93,1,0,-1,crt,crt_eh_type_match,unread,,"__TypeMatch: catch type vs thrown type (flags, const/volatile)"
+RKC_NETWORK.dll,10004a42,FUN_10004a42,32,158,2,1,-1,crt,crt_eh_unwind_to_state,unread,,__UnwindNestedFrames/_UnwindInfoLoop: runs unwind actions down to a state
+RKC_NETWORK.dll,10004ae0,FUN_10004ae0,14,22,0,1,-1,crt,crt_eh_filter_cxx_exception,unread,,exception filter: for code 0xE06D7363 calls terminate
+RKC_NETWORK.dll,10004af6,FUN_10004af6,30,123,2,5,-1,crt,crt_eh_catch_it,unread,,"CatchIt: builds the catch object, unwinds, calls the catch funclet"
+RKC_NETWORK.dll,10004b71,FUN_10004b71,33,205,1,3,-1,crt,crt_eh_transfer_to_catch,unread,,_CxxCallCatchBlock: runs the catch handler under a SEH frame
+RKC_NETWORK.dll,10004c3e,FUN_10004c3e,23,78,1,2,-1,crt,crt_eh_catch_epilogue,unread,,catch-block epilogue: restores the thread-data exception fields
+RKC_NETWORK.dll,10004c8c,FUN_10004c8c,15,42,0,0,-1,crt,crt_eh_is_destroy_object,unread,,_IsExceptionObjectToBeDestroyed
+RKC_NETWORK.dll,10004cb6,FUN_10004cb6,110,452,1,8,-1,crt,crt_eh_build_catch_object,unread,,BuildCatchObject: copies or constructs the exception object into the handler
+RKC_NETWORK.dll,10004e7a,FUN_10004e7a,25,103,2,1,-1,crt,crt_eh_destruct_exception_object,unread,,__DestructExceptionObject: calls the throw-info destructor
+RKC_NETWORK.dll,10004ee1,FUN_10004ee1,16,47,1,0,-1,crt,crt_eh_adjust_pointer,unread,,__AdjustPointer: this-adjustment for a base class (PMD)
 RKC_NETWORK.dll,10004f10,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10004f5c,FUN_10004f5c,27,84,1,3,-1,crt,crt_mtinit,library,,"__mtinit: init locks, TlsAlloc, allocates the first thread-data block"
-RKC_NETWORK.dll,10004fb0,FUN_10004fb0,13,30,1,1,-1,crt,crt_mtterm,library,,"__mtterm: deletes locks, TlsFree"
-RKC_NETWORK.dll,10004fce,FUN_10004fce,10,19,2,0,-1,crt,crt_init_ptd,library,,_initptd: default locale pointer and flags in a thread-data block
-RKC_NETWORK.dll,10004fe1,FUN_10004fe1,31,103,9,2,-1,crt,crt_getptd,library,,_getptd: thread-data block of this thread (allocates it on first use)
-RKC_NETWORK.dll,10005048,FUN_10005048,36,160,1,1,-1,crt,crt_freeptd,library,,_freeptd: frees the thread-data block and its owned strings
-RKC_NETWORK.dll,100050e8,FUN_100050e8,27,97,4,2,-1,crt,crt_terminate,library,,"terminate(): calls the terminate handler, then abort"
-RKC_NETWORK.dll,10005149,FUN_10005149,24,86,5,1,-1,crt,crt_inconsistency,library,,_inconsistency: runs the handler then terminate
-RKC_NETWORK.dll,1000519f,FUN_1000519f,70,280,2,4,-1,crt,crt_flsbuf,library,,_flsbuf: flush a full stdio buffer and store the character
-RKC_NETWORK.dll,100052b7,FUN_100052b7,436,1857,1,7,-1,crt,crt_output,library,,_output: the printf format engine
-RKC_NETWORK.dll,100059f8,FUN_100059f8,26,53,3,1,-1,crt,crt_output_putc,library,,printf helper: put one char with a running count
-RKC_NETWORK.dll,10005a2d,FUN_10005a2d,15,49,1,1,-1,crt,crt_output_pad,library,,printf helper: write the pad character n times
-RKC_NETWORK.dll,10005a5e,FUN_10005a5e,21,56,1,1,-1,crt,crt_output_write,library,,printf helper: write n chars of a string
-RKC_NETWORK.dll,10005a96,FUN_10005a96,9,13,1,0,-1,crt,crt_output_get_int,library,,printf helper: next 4-byte vararg
-RKC_NETWORK.dll,10005aa3,FUN_10005aa3,9,16,1,0,-1,crt,crt_output_get_int64,library,,printf helper: next 8-byte vararg
-RKC_NETWORK.dll,10005ab3,FUN_10005ab3,9,14,1,0,-1,crt,crt_output_get_short,library,,printf helper: next vararg as short
-RKC_NETWORK.dll,10005ac1,FUN_10005ac1,13,45,1,1,-1,crt,crt_doexit_terms,library,,doexit core: runs the onexit and terminator tables
+RKC_NETWORK.dll,10004f5c,FUN_10004f5c,27,84,1,3,-1,crt,crt_mtinit,unread,,"__mtinit: init locks, TlsAlloc, allocates the first thread-data block"
+RKC_NETWORK.dll,10004fb0,FUN_10004fb0,13,30,1,1,-1,crt,crt_mtterm,unread,,"__mtterm: deletes locks, TlsFree"
+RKC_NETWORK.dll,10004fce,FUN_10004fce,10,19,2,0,-1,crt,crt_init_ptd,unread,,_initptd: default locale pointer and flags in a thread-data block
+RKC_NETWORK.dll,10004fe1,FUN_10004fe1,31,103,9,2,-1,crt,crt_getptd,unread,,_getptd: thread-data block of this thread (allocates it on first use)
+RKC_NETWORK.dll,10005048,FUN_10005048,36,160,1,1,-1,crt,crt_freeptd,unread,,_freeptd: frees the thread-data block and its owned strings
+RKC_NETWORK.dll,100050e8,FUN_100050e8,27,97,4,2,-1,crt,crt_terminate,unread,,"terminate(): calls the terminate handler, then abort"
+RKC_NETWORK.dll,10005149,FUN_10005149,24,86,5,1,-1,crt,crt_inconsistency,unread,,_inconsistency: runs the handler then terminate
+RKC_NETWORK.dll,1000519f,FUN_1000519f,70,280,2,4,-1,crt,crt_flsbuf,unread,,_flsbuf: flush a full stdio buffer and store the character
+RKC_NETWORK.dll,100052b7,FUN_100052b7,436,1857,1,7,-1,crt,crt_output,unread,,_output: the printf format engine
+RKC_NETWORK.dll,100059f8,FUN_100059f8,26,53,3,1,-1,crt,crt_output_putc,unread,,printf helper: put one char with a running count
+RKC_NETWORK.dll,10005a2d,FUN_10005a2d,15,49,1,1,-1,crt,crt_output_pad,unread,,printf helper: write the pad character n times
+RKC_NETWORK.dll,10005a5e,FUN_10005a5e,21,56,1,1,-1,crt,crt_output_write,unread,,printf helper: write n chars of a string
+RKC_NETWORK.dll,10005a96,FUN_10005a96,9,13,1,0,-1,crt,crt_output_get_int,unread,,printf helper: next 4-byte vararg
+RKC_NETWORK.dll,10005aa3,FUN_10005aa3,9,16,1,0,-1,crt,crt_output_get_int64,unread,,printf helper: next 8-byte vararg
+RKC_NETWORK.dll,10005ab3,FUN_10005ab3,9,14,1,0,-1,crt,crt_output_get_short,unread,,printf helper: next vararg as short
+RKC_NETWORK.dll,10005ac1,FUN_10005ac1,13,45,1,1,-1,crt,crt_doexit_terms,unread,,doexit core: runs the onexit and terminator tables
 RKC_NETWORK.dll,10005aee,__exit,14,17,0,1,-1,crt,,library,,
-RKC_NETWORK.dll,10005aff,FUN_10005aff,9,15,1,1,-1,crt,crt_cexit,library,,"_cexit: _doexit(0,0,1)"
-RKC_NETWORK.dll,10005b0e,FUN_10005b0e,39,165,2,3,-1,crt,crt_doexit,library,,"_doexit: lock, run terminators, optionally TerminateProcess"
-RKC_NETWORK.dll,10005bb3,FUN_10005bb3,9,9,1,1,-1,crt,crt_lockexit,library,,takes the exit lock (13)
-RKC_NETWORK.dll,10005bbc,FUN_10005bbc,9,9,1,1,-1,crt,crt_unlockexit,library,,releases the exit lock (13)
-RKC_NETWORK.dll,10005bc5,FUN_10005bc5,13,26,2,0,-1,crt,crt_initterm,library,,"_initterm: calls every non-null function pointer in [first, last)"
-RKC_NETWORK.dll,10005bdf,FUN_10005bdf,108,444,1,0,-1,crt,crt_ioinit,library,,__ioinit: allocates the handle table and inherits the inherited handles from STARTUPINFO
-RKC_NETWORK.dll,10005d9b,FUN_10005d9b,31,84,1,1,-1,crt,crt_ioterm,library,,__ioterm: deletes the handle-table critical sections
-RKC_NETWORK.dll,10005def,FUN_10005def,52,185,1,3,-1,crt,crt_setenvp,library,,__setenvp: builds the environ array from the environment strings
-RKC_NETWORK.dll,10005ea8,FUN_10005ea8,32,153,1,2,-1,crt,crt_setargv,library,,__setargv: parses the module name and the command line into argv
-RKC_NETWORK.dll,10005f41,FUN_10005f41,151,436,1,0,-1,crt,crt_parse_cmdline,library,,"parse_cmdline: tokenises the command line (quotes, backslashes) for __setargv"
-RKC_NETWORK.dll,100060f5,FUN_100060f5,91,306,1,2,-1,crt,crt_get_environment_strings,library,,__crtGetEnvironmentStringsA: copies the process environment block
-RKC_NETWORK.dll,10006227,FUN_10006227,18,60,1,1,-1,crt,crt_heap_init,library,,_heap_init: HeapCreate and the small-block heap
-RKC_NETWORK.dll,10006263,FUN_10006263,24,117,1,0,-1,crt,crt_heap_term,library,,__sbh heap teardown: VirtualFree regions
-RKC_NETWORK.dll,100062d8,FUN_100062d8,8,6,1,0,-1,crt,crt_return_true,library,,returns 1
-RKC_NETWORK.dll,100062de,FUN_100062de,15,57,1,1,-1,crt,crt_ff_msgbanner,library,,_FF_MSGBANNER: prints the runtime-error banner when needed
-RKC_NETWORK.dll,10006317,FUN_10006317,58,339,3,3,-1,crt,crt_nmsg_write,library,,_NMSG_WRITE: writes an R60xx runtime error message to stderr or a message box
-RKC_NETWORK.dll,1000646a,FUN_1000646a,12,41,1,0,-1,crt,crt_mtinitlocks,library,,_mtinitlocks: InitializeCriticalSection for the static locks
-RKC_NETWORK.dll,10006493,FUN_10006493,24,108,1,1,-1,crt,crt_mtdeletelocks,library,,_mtdeletelocks: deletes the dynamic locks
-RKC_NETWORK.dll,100064ff,FUN_100064ff,28,97,13,2,-1,crt,crt_lock,library,,_lock(n): lazily creates and enters CRT lock n
-RKC_NETWORK.dll,10006560,FUN_10006560,9,21,14,0,-1,crt,crt_unlock,library,,_unlock(n): leaves CRT lock n
-RKC_NETWORK.dll,10006575,FUN_10006575,16,62,1,0,-1,crt,crt_sbh_heap_init,library,,__sbh_heap_init: allocates the region table
-RKC_NETWORK.dll,100065b3,FUN_100065b3,18,43,1,0,-1,crt,crt_sbh_find_block,library,,__sbh_find_block: region holding a pointer
-RKC_NETWORK.dll,100065de,FUN_100065de,161,811,1,1,-1,crt,crt_sbh_free_block,library,,"__sbh_free_block: frees a small block, coalescing"
-RKC_NETWORK.dll,10006909,FUN_10006909,156,777,2,2,-1,crt,crt_sbh_alloc_block,library,,__sbh_alloc_block: small-block allocation
-RKC_NETWORK.dll,10006c12,FUN_10006c12,35,177,1,0,-1,crt,crt_sbh_alloc_new_region,library,,__sbh_alloc_new_region: grows the region table
-RKC_NETWORK.dll,10006cc3,FUN_10006cc3,65,251,1,0,-1,crt,crt_sbh_alloc_new_group,library,,__sbh_alloc_new_group: commits a new group of pages
-RKC_NETWORK.dll,10006dbe,FUN_10006dbe,16,27,2,0,-1,crt,crt_callnewh,library,,_callnewh: runs the new-handler
-RKC_NETWORK.dll,10006dd9,FUN_10006dd9,23,100,0,2,-1,crt,crt_seh_filter_cxx,library,,SEH filter for C++ exceptions (terminate on 0xE06D7363)
-RKC_NETWORK.dll,10006e3d,FUN_10006e3d,11,28,2,0,-1,crt,crt_validate_read,library,,_ValidateRead (IsBadReadPtr)
-RKC_NETWORK.dll,10006e59,FUN_10006e59,11,28,1,0,-1,crt,crt_validate_write,library,,_ValidateWrite (IsBadWritePtr)
-RKC_NETWORK.dll,10006e75,FUN_10006e75,11,27,2,0,-1,crt,crt_validate_execute,library,,_ValidateExecute (IsBadCodePtr)
+RKC_NETWORK.dll,10005aff,FUN_10005aff,9,15,1,1,-1,crt,crt_cexit,unread,,"_cexit: _doexit(0,0,1)"
+RKC_NETWORK.dll,10005b0e,FUN_10005b0e,39,165,2,3,-1,crt,crt_doexit,unread,,"_doexit: lock, run terminators, optionally TerminateProcess"
+RKC_NETWORK.dll,10005bb3,FUN_10005bb3,9,9,1,1,-1,crt,crt_lockexit,unread,,takes the exit lock (13)
+RKC_NETWORK.dll,10005bbc,FUN_10005bbc,9,9,1,1,-1,crt,crt_unlockexit,unread,,releases the exit lock (13)
+RKC_NETWORK.dll,10005bc5,FUN_10005bc5,13,26,2,0,-1,crt,crt_initterm,unread,,"_initterm: calls every non-null function pointer in [first, last)"
+RKC_NETWORK.dll,10005bdf,FUN_10005bdf,108,444,1,0,-1,crt,crt_ioinit,unread,,__ioinit: allocates the handle table and inherits the inherited handles from STARTUPINFO
+RKC_NETWORK.dll,10005d9b,FUN_10005d9b,31,84,1,1,-1,crt,crt_ioterm,unread,,__ioterm: deletes the handle-table critical sections
+RKC_NETWORK.dll,10005def,FUN_10005def,52,185,1,3,-1,crt,crt_setenvp,unread,,__setenvp: builds the environ array from the environment strings
+RKC_NETWORK.dll,10005ea8,FUN_10005ea8,32,153,1,2,-1,crt,crt_setargv,unread,,__setargv: parses the module name and the command line into argv
+RKC_NETWORK.dll,10005f41,FUN_10005f41,151,436,1,0,-1,crt,crt_parse_cmdline,unread,,"parse_cmdline: tokenises the command line (quotes, backslashes) for __setargv"
+RKC_NETWORK.dll,100060f5,FUN_100060f5,91,306,1,2,-1,crt,crt_get_environment_strings,unread,,__crtGetEnvironmentStringsA: copies the process environment block
+RKC_NETWORK.dll,10006227,FUN_10006227,18,60,1,1,-1,crt,crt_heap_init,unread,,_heap_init: HeapCreate and the small-block heap
+RKC_NETWORK.dll,10006263,FUN_10006263,24,117,1,0,-1,crt,crt_heap_term,unread,,__sbh heap teardown: VirtualFree regions
+RKC_NETWORK.dll,100062d8,FUN_100062d8,8,6,1,0,-1,crt,crt_return_true,unread,,returns 1
+RKC_NETWORK.dll,100062de,FUN_100062de,15,57,1,1,-1,crt,crt_ff_msgbanner,unread,,_FF_MSGBANNER: prints the runtime-error banner when needed
+RKC_NETWORK.dll,10006317,FUN_10006317,58,339,3,3,-1,crt,crt_nmsg_write,unread,,_NMSG_WRITE: writes an R60xx runtime error message to stderr or a message box
+RKC_NETWORK.dll,1000646a,FUN_1000646a,12,41,1,0,-1,crt,crt_mtinitlocks,unread,,_mtinitlocks: InitializeCriticalSection for the static locks
+RKC_NETWORK.dll,10006493,FUN_10006493,24,108,1,1,-1,crt,crt_mtdeletelocks,unread,,_mtdeletelocks: deletes the dynamic locks
+RKC_NETWORK.dll,100064ff,FUN_100064ff,28,97,13,2,-1,crt,crt_lock,unread,,_lock(n): lazily creates and enters CRT lock n
+RKC_NETWORK.dll,10006560,FUN_10006560,9,21,14,0,-1,crt,crt_unlock,unread,,_unlock(n): leaves CRT lock n
+RKC_NETWORK.dll,10006575,FUN_10006575,16,62,1,0,-1,crt,crt_sbh_heap_init,unread,,__sbh_heap_init: allocates the region table
+RKC_NETWORK.dll,100065b3,FUN_100065b3,18,43,1,0,-1,crt,crt_sbh_find_block,unread,,__sbh_find_block: region holding a pointer
+RKC_NETWORK.dll,100065de,FUN_100065de,161,811,1,1,-1,crt,crt_sbh_free_block,unread,,"__sbh_free_block: frees a small block, coalescing"
+RKC_NETWORK.dll,10006909,FUN_10006909,156,777,2,2,-1,crt,crt_sbh_alloc_block,unread,,__sbh_alloc_block: small-block allocation
+RKC_NETWORK.dll,10006c12,FUN_10006c12,35,177,1,0,-1,crt,crt_sbh_alloc_new_region,unread,,__sbh_alloc_new_region: grows the region table
+RKC_NETWORK.dll,10006cc3,FUN_10006cc3,65,251,1,0,-1,crt,crt_sbh_alloc_new_group,unread,,__sbh_alloc_new_group: commits a new group of pages
+RKC_NETWORK.dll,10006dbe,FUN_10006dbe,16,27,2,0,-1,crt,crt_callnewh,unread,,_callnewh: runs the new-handler
+RKC_NETWORK.dll,10006dd9,FUN_10006dd9,23,100,0,2,-1,crt,crt_seh_filter_cxx,unread,,SEH filter for C++ exceptions (terminate on 0xE06D7363)
+RKC_NETWORK.dll,10006e3d,FUN_10006e3d,11,28,2,0,-1,crt,crt_validate_read,unread,,_ValidateRead (IsBadReadPtr)
+RKC_NETWORK.dll,10006e59,FUN_10006e59,11,28,1,0,-1,crt,crt_validate_write,unread,,_ValidateWrite (IsBadWritePtr)
+RKC_NETWORK.dll,10006e75,FUN_10006e75,11,27,2,0,-1,crt,crt_validate_execute,unread,,_ValidateExecute (IsBadCodePtr)
 RKC_NETWORK.dll,10006e90,_strcmp,77,329,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10006fd9,FUN_10006fd9,9,39,0,0,-1,crt,crt_unwind_handler_thunk,library,,calls __local_unwind2 for a frame
-RKC_NETWORK.dll,10007000,FUN_10007000,305,821,2,0,-1,crt,crt_memmove,library,,memmove: overlap-safe block copy
-RKC_NETWORK.dll,10007335,FUN_10007335,42,141,2,4,-1,crt,crt_calloc,library,,calloc: malloc + zero fill
-RKC_NETWORK.dll,100073c2,FUN_100073c2,11,23,1,2,-1,crt,crt_abort,library,,"abort(): runtime-error 10, raise(SIGABRT), exit(3)"
-RKC_NETWORK.dll,100073d9,FUN_100073d9,22,101,1,5,-1,crt,crt_lseek,library,,_lseek: locked wrapper
-RKC_NETWORK.dll,1000743e,FUN_1000743e,34,115,2,3,-1,crt,crt_lseek_lk,library,,_lseek_lk: SetFilePointer
-RKC_NETWORK.dll,100074b1,FUN_100074b1,22,101,2,5,-1,crt,crt_write,library,,_write: locked wrapper
-RKC_NETWORK.dll,10007516,FUN_10007516,96,395,1,4,-1,crt,crt_write_lk,library,,_write_lk: WriteFile with text-mode LF to CRLF
-RKC_NETWORK.dll,100076a1,FUN_100076a1,26,68,1,0,-1,crt,crt_getbuf,library,,_getbuf: allocates the 4 KB stdio buffer
-RKC_NETWORK.dll,100076e5,FUN_100076e5,11,229,1,0,-1,crt,crt_isatty,library,,_isatty: handle-table device flag
-RKC_NETWORK.dll,100077ca,FUN_100077ca,13,47,1,1,-1,crt,crt_lock_file,library,,_lock_file: stdio stream lock
-RKC_NETWORK.dll,100077f9,FUN_100077f9,13,35,1,1,-1,crt,crt_lock_file2,library,,_lock_file2
-RKC_NETWORK.dll,1000781c,FUN_1000781c,13,47,1,1,-1,crt,crt_unlock_file,library,,_unlock_file
-RKC_NETWORK.dll,1000784b,FUN_1000784b,13,37,1,1,-1,crt,crt_unlock_file2,library,,_unlock_file2
+RKC_NETWORK.dll,10006fd9,FUN_10006fd9,9,39,0,0,-1,crt,crt_unwind_handler_thunk,unread,,calls __local_unwind2 for a frame
+RKC_NETWORK.dll,10007000,FUN_10007000,305,821,2,0,-1,crt,crt_memmove,unread,,memmove: overlap-safe block copy
+RKC_NETWORK.dll,10007335,FUN_10007335,42,141,2,4,-1,crt,crt_calloc,unread,,calloc: malloc + zero fill
+RKC_NETWORK.dll,100073c2,FUN_100073c2,11,23,1,2,-1,crt,crt_abort,unread,,"abort(): runtime-error 10, raise(SIGABRT), exit(3)"
+RKC_NETWORK.dll,100073d9,FUN_100073d9,22,101,1,5,-1,crt,crt_lseek,unread,,_lseek: locked wrapper
+RKC_NETWORK.dll,1000743e,FUN_1000743e,34,115,2,3,-1,crt,crt_lseek_lk,unread,,_lseek_lk: SetFilePointer
+RKC_NETWORK.dll,100074b1,FUN_100074b1,22,101,2,5,-1,crt,crt_write,unread,,_write: locked wrapper
+RKC_NETWORK.dll,10007516,FUN_10007516,96,395,1,4,-1,crt,crt_write_lk,unread,,_write_lk: WriteFile with text-mode LF to CRLF
+RKC_NETWORK.dll,100076a1,FUN_100076a1,26,68,1,0,-1,crt,crt_getbuf,unread,,_getbuf: allocates the 4 KB stdio buffer
+RKC_NETWORK.dll,100076e5,FUN_100076e5,11,229,1,0,-1,crt,crt_isatty,unread,,_isatty: handle-table device flag
+RKC_NETWORK.dll,100077ca,FUN_100077ca,13,47,1,1,-1,crt,crt_lock_file,unread,,_lock_file: stdio stream lock
+RKC_NETWORK.dll,100077f9,FUN_100077f9,13,35,1,1,-1,crt,crt_lock_file2,unread,,_lock_file2
+RKC_NETWORK.dll,1000781c,FUN_1000781c,13,47,1,1,-1,crt,crt_unlock_file,unread,,_unlock_file
+RKC_NETWORK.dll,1000784b,FUN_1000784b,13,37,1,1,-1,crt,crt_unlock_file2,unread,,_unlock_file2
 RKC_NETWORK.dll,10007870,_strlen,42,123,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,100078eb,FUN_100078eb,24,89,1,3,-1,crt,crt_wctomb,library,,wctomb: locked wrapper
-RKC_NETWORK.dll,10007944,FUN_10007944,32,108,1,1,-1,crt,crt_wctomb_lk,library,,_wctomb_lk: WideCharToMultiByte
+RKC_NETWORK.dll,100078eb,FUN_100078eb,24,89,1,3,-1,crt,crt_wctomb,unread,,wctomb: locked wrapper
+RKC_NETWORK.dll,10007944,FUN_10007944,32,108,1,1,-1,crt,crt_wctomb_lk,unread,,_wctomb_lk: WideCharToMultiByte
 RKC_NETWORK.dll,100079b0,__aulldiv,51,112,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10007a20,__aullrem,56,128,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10007aa0,FUN_10007aa0,48,16,2,0,-1,crt,crt_strcpy,library,,strcpy (word-at-a-time)
-RKC_NETWORK.dll,10007ab0,FUN_10007ab0,78,224,1,0,-1,crt,crt_strcat,library,,strcat (word-at-a-time)
-RKC_NETWORK.dll,10007b90,FUN_10007b90,137,429,1,6,-1,crt,crt_setmbcp,library,,_setmbcp: sets the multibyte code page tables
-RKC_NETWORK.dll,10007d3d,FUN_10007d3d,30,74,1,0,-1,crt,crt_getsystemcp,library,,getSystemCP: ANSI/OEM code page choice
-RKC_NETWORK.dll,10007d87,FUN_10007d87,20,51,1,0,-1,crt,crt_cp_to_lcid,library,,CPtoLCID: Japanese/Chinese/Korean code page to LCID
-RKC_NETWORK.dll,10007dba,FUN_10007dba,25,41,1,0,-1,crt,crt_mbcp_clear,library,,clears the 0x100-byte multibyte tables
-RKC_NETWORK.dll,10007de3,FUN_10007de3,102,389,1,2,-1,crt,crt_set_sb_up_low,library,,setSBUpLow: builds the single-byte upper/lower tables
-RKC_NETWORK.dll,10007f68,FUN_10007f68,12,40,2,1,-1,crt,crt_initmbctable,library,,__initmbctable: runs _setmbcp(-3) once
-RKC_NETWORK.dll,10007f90,FUN_10007f90,305,821,1,0,-1,crt,crt_memcpy,library,,memcpy (same body as memmove)
-RKC_NETWORK.dll,100082c5,FUN_100082c5,34,139,1,0,-1,crt,crt_message_box,library,,__crtMessageBoxA: loads user32 MessageBoxA lazily
+RKC_NETWORK.dll,10007aa0,FUN_10007aa0,48,16,2,0,-1,crt,crt_strcpy,unread,,strcpy (word-at-a-time)
+RKC_NETWORK.dll,10007ab0,FUN_10007ab0,78,224,1,0,-1,crt,crt_strcat,unread,,strcat (word-at-a-time)
+RKC_NETWORK.dll,10007b90,FUN_10007b90,137,429,1,6,-1,crt,crt_setmbcp,unread,,_setmbcp: sets the multibyte code page tables
+RKC_NETWORK.dll,10007d3d,FUN_10007d3d,30,74,1,0,-1,crt,crt_getsystemcp,unread,,getSystemCP: ANSI/OEM code page choice
+RKC_NETWORK.dll,10007d87,FUN_10007d87,20,51,1,0,-1,crt,crt_cp_to_lcid,unread,,CPtoLCID: Japanese/Chinese/Korean code page to LCID
+RKC_NETWORK.dll,10007dba,FUN_10007dba,25,41,1,0,-1,crt,crt_mbcp_clear,unread,,clears the 0x100-byte multibyte tables
+RKC_NETWORK.dll,10007de3,FUN_10007de3,102,389,1,2,-1,crt,crt_set_sb_up_low,unread,,setSBUpLow: builds the single-byte upper/lower tables
+RKC_NETWORK.dll,10007f68,FUN_10007f68,12,40,2,1,-1,crt,crt_initmbctable,unread,,__initmbctable: runs _setmbcp(-3) once
+RKC_NETWORK.dll,10007f90,FUN_10007f90,305,821,1,0,-1,crt,crt_memcpy,unread,,memcpy (same body as memmove)
+RKC_NETWORK.dll,100082c5,FUN_100082c5,34,139,1,0,-1,crt,crt_message_box,unread,,__crtMessageBoxA: loads user32 MessageBoxA lazily
 RKC_NETWORK.dll,10008350,_memset,52,88,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,100083a8,FUN_100083a8,107,386,1,4,-1,crt,crt_raise,library,,raise(sig): signal handler dispatch
-RKC_NETWORK.dll,1000852a,FUN_1000852a,25,61,1,0,-1,crt,crt_siglookup,library,,siglookup: finds a signal table entry
-RKC_NETWORK.dll,10008567,FUN_10008567,37,115,3,2,-1,crt,crt_dosmaperr,library,,_dosmaperr: Win32 error to errno
-RKC_NETWORK.dll,100085da,FUN_100085da,11,9,10,1,-1,crt,crt_errno,library,,_errno: &ptd->errno
-RKC_NETWORK.dll,100085e3,FUN_100085e3,11,9,8,1,-1,crt,crt_doserrno,library,,__doserrno: &ptd->doserrno
-RKC_NETWORK.dll,100085ec,FUN_100085ec,39,127,1,2,-1,crt,crt_free_osfhnd,library,,__free_osfhnd: clears a handle-table entry (and the std handle)
-RKC_NETWORK.dll,1000866b,FUN_1000866b,18,66,3,2,-1,crt,crt_get_osfhandle,library,,_get_osfhandle
-RKC_NETWORK.dll,100086ad,FUN_100086ad,22,95,4,2,-1,crt,crt_lock_fhandle,library,,_lock_fhandle: per-fd critical section
-RKC_NETWORK.dll,1000870c,FUN_1000870c,11,163,4,0,-1,crt,crt_unlock_fhandle,library,,_unlock_fhandle
-RKC_NETWORK.dll,100087af,FUN_100087af,18,46,1,2,-1,crt,crt_fflush_lk,library,,"_fflush_lk: flush, then commit when the stream asks for it"
-RKC_NETWORK.dll,100087dd,FUN_100087dd,30,101,2,1,-1,crt,crt_flush,library,,_flush: writes the stdio buffer
-RKC_NETWORK.dll,10008842,FUN_10008842,47,164,0,5,-1,crt,crt_flsall,library,,_flsall: flushes all streams
+RKC_NETWORK.dll,100083a8,FUN_100083a8,107,386,1,4,-1,crt,crt_raise,unread,,raise(sig): signal handler dispatch
+RKC_NETWORK.dll,1000852a,FUN_1000852a,25,61,1,0,-1,crt,crt_siglookup,unread,,siglookup: finds a signal table entry
+RKC_NETWORK.dll,10008567,FUN_10008567,37,115,3,2,-1,crt,crt_dosmaperr,unread,,_dosmaperr: Win32 error to errno
+RKC_NETWORK.dll,100085da,FUN_100085da,11,9,10,1,-1,crt,crt_errno,unread,,_errno: &ptd->errno
+RKC_NETWORK.dll,100085e3,FUN_100085e3,11,9,8,1,-1,crt,crt_doserrno,unread,,__doserrno: &ptd->doserrno
+RKC_NETWORK.dll,100085ec,FUN_100085ec,39,127,1,2,-1,crt,crt_free_osfhnd,unread,,__free_osfhnd: clears a handle-table entry (and the std handle)
+RKC_NETWORK.dll,1000866b,FUN_1000866b,18,66,3,2,-1,crt,crt_get_osfhandle,unread,,_get_osfhandle
+RKC_NETWORK.dll,100086ad,FUN_100086ad,22,95,4,2,-1,crt,crt_lock_fhandle,unread,,_lock_fhandle: per-fd critical section
+RKC_NETWORK.dll,1000870c,FUN_1000870c,11,163,4,0,-1,crt,crt_unlock_fhandle,unread,,_unlock_fhandle
+RKC_NETWORK.dll,100087af,FUN_100087af,18,46,1,2,-1,crt,crt_fflush_lk,unread,,"_fflush_lk: flush, then commit when the stream asks for it"
+RKC_NETWORK.dll,100087dd,FUN_100087dd,30,101,2,1,-1,crt,crt_flush,unread,,_flush: writes the stdio buffer
+RKC_NETWORK.dll,10008842,FUN_10008842,47,164,0,5,-1,crt,crt_flsall,unread,,_flsall: flushes all streams
 RKC_NETWORK.dll,100088e6,__fptrap,14,9,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,100088ef,FUN_100088ef,113,548,2,2,-1,crt,crt_lcmapstringa,library,,__crtLCMapStringA
-RKC_NETWORK.dll,10008b13,FUN_10008b13,18,43,1,0,-1,crt,crt_strncnt,library,,_strncnt: length of a counted string
-RKC_NETWORK.dll,10008b3e,FUN_10008b3e,76,329,2,1,-1,crt,crt_getstringtypea,library,,__crtGetStringTypeA
-RKC_NETWORK.dll,10008c87,FUN_10008c87,19,49,0,2,-1,crt,crt_fclose,library,,fclose: locked wrapper
+RKC_NETWORK.dll,100088ef,FUN_100088ef,113,548,2,2,-1,crt,crt_lcmapstringa,unread,,__crtLCMapStringA
+RKC_NETWORK.dll,10008b13,FUN_10008b13,18,43,1,0,-1,crt,crt_strncnt,unread,,_strncnt: length of a counted string
+RKC_NETWORK.dll,10008b3e,FUN_10008b3e,76,329,2,1,-1,crt,crt_getstringtypea,unread,,__crtGetStringTypeA
+RKC_NETWORK.dll,10008c87,FUN_10008c87,19,49,0,2,-1,crt,crt_fclose,unread,,fclose: locked wrapper
 RKC_NETWORK.dll,10008cb8,__fclose_lk,30,76,0,3,-1,crt,,library,,
-RKC_NETWORK.dll,10008d04,FUN_10008d04,43,156,1,5,-1,crt,crt_commit,library,,_commit: FlushFileBuffers
-RKC_NETWORK.dll,10008da0,FUN_10008da0,59,64,0,0,-1,crt,crt_strcspn,library,,strcspn (bitmap)
+RKC_NETWORK.dll,10008d04,FUN_10008d04,43,156,1,5,-1,crt,crt_commit,unread,,_commit: FlushFileBuffers
+RKC_NETWORK.dll,10008da0,FUN_10008da0,59,64,0,0,-1,crt,crt_strcspn,unread,,strcspn (bitmap)
 RKC_NETWORK.dll,10008de0,_strncmp,53,64,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10008e20,FUN_10008e20,58,64,0,0,-1,crt,crt_strpbrk,library,,strpbrk (bitmap)
-RKC_NETWORK.dll,10008e60,FUN_10008e60,19,47,2,0,-1,crt,crt_chkstk,library,,_chkstk / _alloca_probe: touches stack pages
-RKC_NETWORK.dll,10008e8f,FUN_10008e8f,22,93,1,5,-1,crt,crt_close,library,,_close: locked wrapper
-RKC_NETWORK.dll,10008eec,FUN_10008eec,41,131,1,3,-1,crt,crt_close_lk,library,,_close_lk: CloseHandle
+RKC_NETWORK.dll,10008e20,FUN_10008e20,58,64,0,0,-1,crt,crt_strpbrk,unread,,strpbrk (bitmap)
+RKC_NETWORK.dll,10008e60,FUN_10008e60,19,47,2,0,-1,crt,crt_chkstk,unread,,_chkstk / _alloca_probe: touches stack pages
+RKC_NETWORK.dll,10008e8f,FUN_10008e8f,22,93,1,5,-1,crt,crt_close,unread,,_close: locked wrapper
+RKC_NETWORK.dll,10008eec,FUN_10008eec,41,131,1,3,-1,crt,crt_close_lk,unread,,_close_lk: CloseHandle
 RKC_NETWORK.dll,10008f6f,__freebuf,20,49,0,1,-1,crt,,library,,
-RKC_NETWORK.dll,10008fa0,FUN_10008fa0,84,208,0,3,-1,crt,crt_stricmp,library,,_stricmp
-RKC_NETWORK.dll,10009070,FUN_10009070,104,257,0,3,-1,crt,crt_strnicmp,library,,_strnicmp
-RKC_NETWORK.dll,10009171,FUN_10009171,30,117,1,1,-1,crt,crt_isctype,library,,_isctype
-RKC_NETWORK.dll,100091e6,FUN_100091e6,52,486,2,2,-1,crt,crt_tolower,library,,tolower
+RKC_NETWORK.dll,10008fa0,FUN_10008fa0,84,208,0,3,-1,crt,crt_stricmp,unread,,_stricmp
+RKC_NETWORK.dll,10009070,FUN_10009070,104,257,0,3,-1,crt,crt_strnicmp,unread,,_strnicmp
+RKC_NETWORK.dll,10009171,FUN_10009171,30,117,1,1,-1,crt,crt_isctype,unread,,_isctype
+RKC_NETWORK.dll,100091e6,FUN_100091e6,52,486,2,2,-1,crt,crt_tolower,unread,,tolower
 RKC_NETWORK.dll,100093cc,RtlUnwind,11,20,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,100093e0,Unwind@100093e0,11,11,0,1,-1,crt,,library,,
 RKC_NETWORK.dll,100093eb,Unwind@100093eb,11,21,0,1,-1,crt,,library,,
@@ -2124,38 +2124,38 @@ RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,crt,crt_ctype_10003f9d,unread,,
 RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,crt,crt_fatal_10003fc0,unread,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,crt,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
-RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,crt,rk_check_file_exist,read,,"FindFirstFileA after cutting a trailing backslash; true when found, optionally copies the WIN32_FIND_DATA out"
-RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,crt,rk_check_drive_effective,read,,Tests a drive letter against the GetLogicalDrives bit mask
-RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,crt,rk_get_file_last_write,read,,"Reads a file's last-write time (FindFirstFile, converted to local time, as a SYSTEMTIME)"
-RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,crt,rk_set_file_last_write,read,,"Sets a file's last-write time (opens the existing file for writing, SetFileTime)"
-RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,crt,rk_select_filename,read,,Open/Save common dialog wrapper
-RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,crt,rk_select_directory,read,,Folder-picker dialog wrapper
-RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,crt,rk_check_files_exist,read,,Builds a list of files matching a pattern (FindFirst/Next loop)
-RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,crt,rk_release_files_exist,read,,Frees that list
+RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,documented,,"FindFirstFile after cutting a trailing backslash; 0 none, 1 file, 2 directory; optionally returns the WIN32_FIND_DATA."
+RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,documented,,True when the drive letter (any case) is set in GetLogicalDrives.
+RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,documented,,"Reads a file's last-write time (FindFirstFile, wildcards allowed) as a local SYSTEMTIME."
+RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,documented,,"Sets a file's last-write time from a local SYSTEMTIME (opens it read+write, no sharing)."
+RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,documented,,"Open/Save common dialog; varargs filter list (description\npattern\n), mode 0 open, 1 save, 2 no dialog; flags 0x180c. Unused."
+RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,documented,,SHBrowseForFolder wrapper; mode 1 also lists files; preselect string via BFFM_SETSELECTION. Unused.
+RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,documented,,"FindFirst/Next twice: counts, then returns a GlobalAlloc array of WIN32_FIND_DATA (0x140 each); returns the count."
+RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,util,rk_release_files_exist,documented,,GlobalFree of the list from rk_check_files_exist and nulls the pointer.
 RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,util,rk_huffman_count_file,documented,,"Huffman: counts byte frequencies of a file (1 KiB reads) into 256 nodes of 16 bytes, then builds the tree"
 RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,util,rk_huffman_count_memory,documented,,Same from a memory block
 RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,util,rk_huffman_build_tree,documented,,"Bubble-sorts the 256 nodes by descending count, then repeatedly merges the two smallest into a new node, keeping the list ordered (a single used symbol gets a dummy sibling)"
 RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,util,rk_huffman_assign_codes,documented,,"Walks the tree writing each leaf's code length and bits (left 0, right 1)"
 RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,util,rk_huffman_header_fields,documented,,"Totals symbol count, byte size and bit size of the coded stream for the .Huf header (the signature is copied from a constant)"
-RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,crt,rk_huffman_encode_file_to_file,read,,"Huffman encoder, file to file"
-RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,crt,rk_huffman_encode_memory_to_file,read,,"Huffman encoder, memory to file"
-RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,crt,rk_huffman_encode_memory_to_memory,read,,"Huffman encoder, memory to memory"
-RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,crt,rk_huffman_encode_file_to_memory,read,,"Huffman encoder, file to memory"
-RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,crt,rk_huffman_decode_file_to_file,read,,"Huffman decoder, file to file"
-RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,crt,rk_huffman_decode_file_to_memory,read,,"Huffman decoder, file to memory"
-RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,crt,rk_huffman_decode_memory_to_memory,read,,"Huffman decoder, memory to memory"
-RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,crt,rk_huffman_decode_memory_to_file,read,,"Huffman decoder, memory to file"
-RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,crt,rk_write_bit_file,read,,Bit-level writer used by the Huffman encoder
+RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,documented,,"RCLIB-H Huffman encoder, file to file; refuses (0) unless payload + 5*(n+4) < input size; header 0x14 + 5 bytes per symbol + MSB-first bits."
+RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,documented,,"RCLIB-H Huffman encoder, memory to file (same format and refusal rule)."
+RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,documented,,"RCLIB-H Huffman encoder, memory to memory: one zero-filled GlobalAlloc block of exactly header + table + payload."
+RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,documented,,"RCLIB-H Huffman encoder, file to memory (reads the file twice)."
+RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,documented,,"RCLIB-H Huffman decoder, file to file; reads payload in 1 KiB blocks, last byte uses header bit count; no output size check."
+RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,documented,,"RCLIB-H Huffman decoder, file to GlobalAlloc(original size); unchecked against the header size."
+RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,documented,,"RCLIB-H Huffman decoder, memory to memory; -1 if len < 0x14, 0 on a wrong magic; no bounds checks."
+RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,documented,,"RCLIB-H Huffman decoder, memory to file."
+RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,documented,,"Bit writer with global state: mode 0 reset, 1 append nbits MSB first (flush each 0x400 bytes), 2 flush the pending bytes."
 RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,documented,,"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
 RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,documented,,LZSS encoder: unlinks ring position p from its tree
-RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,crt,rk_lz_encode_file_to_file,read,,"RCLIB-L encoder, file to file"
-RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,crt,rk_lz_encode_file_to_memory,read,,"RCLIB-L encoder, file to memory"
+RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,documented,,"RCLIB-L LZSS encoder, file to file (4 KiB ring from 0xFEE, matches 3..18); rewrites the 16-byte header at the end; 0 on an empty input."
+RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,documented,,"RCLIB-L LZSS encoder, file to a caller buffer (needs out_cap >= 0x10; 0 if it does not fit)."
 RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,crt,rk_lz_encode_memory_to_memory,documented,,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
-RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,crt,rk_lz_encode_memory_to_file,read,,"RCLIB-L encoder, memory to file"
-RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,crt,rk_lz_decode_file_to_file,read,,"RCLIB-L decoder, file to file"
-RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,crt,rk_lz_decode_file_to_memory,read,,"RCLIB-L decoder, file to memory"
+RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,documented,,"RCLIB-L LZSS encoder, memory to file."
+RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,documented,,"RCLIB-L LZSS decoder, file to file; header copied to a required out buffer; decodes until input end."
+RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,documented,,"RCLIB-L LZSS decoder, file to GlobalAlloc(original size); no bound check against it."
 RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,crt,rk_lz_decode_memory_to_memory,documented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
-RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,crt,rk_lz_decode_memory_to_file,read,,"RCLIB-L decoder, memory to file"
+RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,documented,,"RCLIB-L LZSS decoder, memory to file; -1 if len <= 0x10; header copied to a required buffer."
 RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,crt,rk_check_sjis,documented,,True for a Shift-JIS lead byte: 0x80..0x9f or >= 0xe0 (0xa0..0xdf half-width katakana and ASCII are single bytes)
 RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,crt,rk_strings_compare,documented,,"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
 RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,crt,rk_mes_define_check,documented,,True when a string starts and ends with a double quote
@@ -2164,8 +2164,8 @@ RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,crt,rk_mes_define_set,docu
 RK_FUNCTION.dll,10004e80,RK_CheckStringSJIS,29,64,0,0,-1,crt,rk_check_string_sjis,documented,,True when character position n of a string is the lead byte of a pair
 RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,crt,rk_strings_copy_auto,documented,,"Frees the old buffer, GlobalAllocs a new one and copies a string into it"
 RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,crt,rk_analyze_filename,documented,,"Splits a name at its last dot (Shift-JIS aware) into base and extension; ""."" and "".."" are all base"
-RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,crt,rk_set_absolute_dir_name_layer,read,,Normalises a directory path (resolves . and .. layers) in place
-RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,crt,rk_filename_compare_wild_card,read,,Matches a file name against a * ? pattern
+RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,documented,,"Normalises a directory path ending in backslash in place (drops ""."", resolves ""..""); false when "".."" has no parent; unsafe without a trailing backslash."
+RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,documented,,"DOS-style 8.3 wildcard match (? and *, split at the last dot, ASCII case-insensitive, Shift-JIS pairs exact); *.* does not match names without a dot."
 RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,crt,rk_string_copy_number,documented,,"Copies at most n bytes without splitting a Shift-JIS pair, pads with spaces when the source ends early, always terminates"
 RK_FUNCTION.dll,10005630,RK_SetLastRoot,72,128,0,0,-1,crt,rk_set_last_root,documented,,Ensures a path ends with a backslash (empty path becomes the constant dir string)
 RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,crt,rk_cut_last_root,documented,,Removes a trailing backslash
