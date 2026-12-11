@@ -4648,6 +4648,20 @@ void partner_place(sf_game *g, int32_t px, int32_t py) {
     partner_sync_fields(pt);
 }
 
+/* 0x426200 (the companion's object `16000000 + player`): after a move the companion stands 200 units from the
+ * player at angle(facing) - 2.094394666 rad, angle = {315, 0, 45, 90, 135, 180, 225, 270}[facing] degrees
+ * (0x413fd0: facing 1 and anything out of range give 0), x + cos * 200, y - sin * 200 truncated (0x4140a0), with
+ * no walkable test. Confirmed on the original's warp-in (the wolf stands up-left of the player, facing 7). */
+void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
+    static const int DEG[8] = { 315, 0, 45, 90, 135, 180, 225, 270 };
+    partner_t *pt = &g->partner;
+    double a = (dir >= 0 && dir < 8 ? DEG[dir] : 0) * 0.01745328888888889 - 2.094394666666666;
+    int32_t hp_rem = pt->ai.hp_rem;
+    sf_partner_ai_reset(&pt->ai, px + (int32_t)(cos(a) * 200), py - (int32_t)(sin(a) * 200));
+    pt->ai.hp_rem = hp_rem;
+    partner_sync_fields(pt);
+}
+
 void partner_toggle_passive(sf_game *g) {
     partner_t *pt = &g->partner;
     pt->passive ^= 1;

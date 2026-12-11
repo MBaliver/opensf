@@ -1,0 +1,17 @@
+# Scenario 5: pick up an item. Open the Inventory, take the first bag item, drop it on the ground outside the window, close it, click the item to walk to it and pick it up, Save and Exit.
+0     move 320 246
+100   shot p00
+500   key i
+1500  shot p01
+1700  click 352 281      # take the item in the first bag cell
+2500  shot p02
+2700  click 150 330      # drop it on the ground
+3500  shot p03
+3700  key i
+4700  shot p04
+5000  click 150 330      # walk to it / pick it up
+8000  shot p05
+8500  key Escape
+9500  click 320 324
+10500 click 345 208
+13000 end

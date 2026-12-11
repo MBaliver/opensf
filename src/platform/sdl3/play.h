@@ -1067,6 +1067,7 @@ int game_nav_test(void);          /* --test-nav: 0x4145b0 / 0x414990 on a made-u
 int game_lay_mine(sf_game *g);
 void partner_setup(sf_game *g);
 void partner_place(sf_game *g, int32_t px, int32_t py);
+void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir);
 void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
 void partner_toggle_passive(sf_game *g);
 void partner_order_attack(sf_game *g, int enemy_idx);

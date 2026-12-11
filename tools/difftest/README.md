@@ -21,7 +21,8 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen |
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
-| `scenarios/*.in` | walk, fight, inventory |
+| `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp |
 
 ## Safety and what the sandbox is
 
@@ -91,10 +92,41 @@ Needs the OpenSF video config of `run_osf.sh`: 640x480 (`opensf-video.cfg` in th
 
 ## Determinism: what is and is not controlled
 
-* Same save, same start map, same inputs at the same ms, OpenSF's RNG is seeded with a constant: OpenSF
-  runs repeat (up to the wall-clock/frame phase of when an event meets a tick).
-* **The original cannot be made deterministic from outside**: its RNG is not seedable, its timer is wall
-  clock, and Wine/xdotool add a few ms of jitter. Two runs of the original on the same script differ by
-  ~1 % of the pixels before the first blow and ~20 % once a fight starts (the saves came out equal).
-* t = 0 is aligned only to about +-100 ms (the polling of `waitscene.py`; OpenSF's frame 0).
+**The original's clock is read, not guessed (`tickrun.py`).** The original's game object is static (0x482df4) and
+its frame counter (`+0xa0a4`, 0x48ce98) goes up once per 33 ms logic tick. `run_original.sh` starts wine through
+`tickrun.py` (inside `unshare -Ur`: the exe is a process of the wineserver, not ours, so reading
+`/proc/PID/mem` needs CAP_SYS_PTRACE in a user namespace of our own; without `unshare` it falls back to the wall
+clock), which writes the counter to `OUT/tick`. Every script event is then fired when the counter reaches
+`t0_tick + (t + 16) / 33`, so an input meets the same tick as in OpenSF (whose replay clock is also ticks x 33 ms).
+A tick that does not move for 0.4 s (load screen, game exited after Save and Exit) hands over to the wall clock.
+`events.log` has `planned_ms actual_ms tick+N op ...`; the report shows the original's tick next to each shot.
+
+**The rand() stream is read too** (`RNG_PROBE=0` switches it off). The original never calls `srand`: the CRT
+starts `holdrand` at 1 in each thread's `_tiddata` (`{tid, thandle, errno, doserrno, fpds, holdrand}`, `+0x14`), so the
+count of `rand()` calls is the number of LCG steps from seed 1. `tickrun.py` finds the logic thread's block (tid small,
+thandle -1, holdrand a state of the first 3M draws), and logs `tick draws...` to `OUT/rng.log`; OpenSF logs `tick
+draws` of `sf_crt` (`OPENSF_RNG_LOG`, set by `run_osf.sh`). Section 4 of the report compares them at the shots.
+OpenSF seeds `sf_crt` with 1 (`--seed N` for others), the same stream.
+
+**One patch, in the sandbox copy only** (`setup.sh`, never the real folder): `RKC_DBFCONTROL.dll`'s
+`GetFramePerSecond` (0x10001ab0, `8b 41 70 c3` = `mov eax,[ecx+0x70]; ret`) is replaced by `mov eax,30; ret`. The
+HUD bar sparks (0x4039f0) draw `rand()` once per free slot of `2 * fps` slots, two bars, every logic tick, and `fps` is
+the MEASURED paint rate: the original's `rand()` stream would depend on how fast Wine paints. 30 is the logic rate
+(about 120 draws a tick; 60 would overflow the 128-entry slot arrays and hang the game). Checked byte by byte,
+idempotent.
+
+What is still not identical (measured with the RNG probe, `fight` scenario):
+
+* **Load: the original makes about 3858 `rand()` calls before its first tick, OpenSF 127** (the enemy phases,
+  `rand() % 120` each, 0x458de0). About 3730 draws of the original's load are not identified (rain objects at 0x41fe20
+  draw 5 per drop, but only while raining; a script at the map entry is the other suspect).
+* **The sparks start late in the original**: its draws begin at about tick 27 (they stay at 0 ticks 1..27 whatever
+  `GetFramePerSecond` returns, so the gate is something else in 0x4039f0), OpenSF's at tick 2. The two gaps nearly cancel,
+  which is why the streams are a nearly constant 560..740 draws apart for the whole fight (~5 ticks of sparks), and then
+  advance in step (about 122 draws a tick in both).
+* Enemy positions at the first goblin sighting still differ (shot f03), so a fight diverges from there.
+* The companion (INACTIVE) is drawn as a lighter, sideways wolf in the original and as a darker one facing the
+  camera in OpenSF; its spot is now the original's (0x426200: 200 units from the player at facing - 120 degrees).
+* t = 0 is aligned only to the tick: the original's is the tick at which `waitscene.py` sees the HUD, OpenSF's its
+  first frame, which draws a stale picture (that is why every scenario's first shot is at 100 ms).
 * Not compared: sound; the original's world state beyond what the picture and the save show.

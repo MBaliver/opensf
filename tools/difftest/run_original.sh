@@ -43,6 +43,7 @@ click() { xdotool mousemove $(( $1 + OX )) $(( $2 + OY )); sleep 0.4; xdotool mo
 TICKF=$OUT/tick
 # (`unshare -Ur`: a user namespace of its own, so the reader has CAP_SYS_PTRACE over the exe's process, which is a
 # child of the wineserver, not ours; without unshare the run still works but by the wall clock)
+rm -f "$OUT/rng.log"; [ "${RNG_PROBE:-1}" = 1 ] && export TICKRUN_RNG="$OUT/rng.log"   # tick -> number of rand() draws so far (tickrun.py)
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!

@@ -1,6 +1,6 @@
 # Scenario 3: open and close the Inventory (I), then Save and Exit through the ESC menu.
 0     move 320 246       # where the original's cursor is after the Single Mode click
-0     shot i00
+100   shot i00
 1000  key i
 2000  shot i01
 2500  key i
