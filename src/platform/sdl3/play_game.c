@@ -5573,6 +5573,27 @@ int game_nav_test(void) {
         sf_walk_move(&w, &scenery, cur, goal, goal, small, 500.0, 0, o);
         CHECK("mask 2 (the companion): the body does not block the straight try", o[0] == 600 && o[1] == 100);
     }
+    {   /* the player's steps are not whole units (the speed times the frame): the engine's truncation
+         * would make him walk slower the faster the frame rate; the carry keeps the remainder */
+        const sf_walk_env env = { &nav, NULL, 0, NULL, 0, 0, 0 };
+        const int32_t goal[2] = { 1000, 100 };
+        int32_t end[2][2];
+        for (int smooth = 0; smooth < 2; smooth++) {
+            sf_walk w = { .smooth = smooth };
+            sf_walk_start(&w, 100, 100);
+            int32_t cur[2] = { 100, 100 };
+            for (int i = 0; i < 40; i++) {
+                int32_t o[2];
+                sf_walk_move(&w, &env, cur, goal, goal, tiny, 2.5, 0, o);
+                cur[0] = o[0];
+                cur[1] = o[1];
+            }
+            end[smooth][0] = cur[0];
+            end[smooth][1] = cur[1];
+        }
+        CHECK("40 steps of 2.5 units: 80 as the engine's truncation, 100 with the carry",
+              end[0][0] == 180 && end[1][0] == 200 && end[1][1] == 100);
+    }
 #undef CHECK
     free(nav.attr);
     free(nav.walls);

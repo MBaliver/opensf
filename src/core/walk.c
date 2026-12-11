@@ -8,6 +8,7 @@ void sf_walk_start(sf_walk *w, int32_t x, int32_t y) {
     w->slide = w->back = 0;
     w->start[0] = x;
     w->start[1] = y;
+    w->carry[0] = w->carry[1] = 0.0;
 }
 
 static int ftol(double v) { return (int)v; } /* the engine truncates (control word 0xc00) */
@@ -61,8 +62,12 @@ int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], co
         int dx = aim[0] - cur[0], dy = aim[1] - cur[1];
         int d = ftol(hypot((double)dx, (double)dy));
         if (d != 0) {
-            int32_t n[2] = { cur[0] + ftol((double)dx / (double)d * speed),
-                             cur[1] + ftol((double)dy / (double)d * speed) };
+            double fx = (double)dx / (double)d * speed, fy = (double)dy / (double)d * speed;
+            if (w->smooth) {
+                fx += w->carry[0];
+                fy += w->carry[1];
+            }
+            int32_t n[2] = { cur[0] + ftol(fx), cur[1] + ftol(fy) };
             if (dx > 0 && aim[0] < n[0]) n[0] = aim[0];
             if (dx < 0 && n[0] < aim[0]) n[0] = aim[0];
             if (dy > 0 && aim[1] < n[1]) n[1] = aim[1];
@@ -70,6 +75,11 @@ int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], co
             int32_t o[2];
             int cut = sf_nav_move_slide(env->nav, cur, box, n, env->walls_only, env->first, env->nfirst,
                                         env->mode, 0, o);
+            if (w->smooth) { /* the remainder survives only a step that went through whole */
+                int whole = !cut && n[0] == cur[0] + ftol(fx) && n[1] == cur[1] + ftol(fy);
+                w->carry[0] = whole ? fx - ftol(fx) : 0.0;
+                w->carry[1] = whole ? fy - ftol(fy) : 0.0;
+            }
             if (cut) {
                 int sx = sgn(dx), sy = sgn(dy);
                 int stuck = o[0] == cur[0] && o[1] == cur[1];
@@ -126,10 +136,12 @@ int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], co
             return 0;
         }
         int mx = 0, my = 0;
-        if (s == 1) my = ftol(-speed);
-        else if (s == 2) my = ftol(speed);
-        else if (s == 3) mx = ftol(-speed);
-        else if (s == 4) mx = ftol(speed);
+        double along = speed + (w->smooth ? w->carry[0] : 0.0); /* the slide's own remainder (carry[0]) */
+        if (s == 1) my = ftol(-along);
+        else if (s == 2) my = ftol(along);
+        else if (s == 3) mx = ftol(-along);
+        else if (s == 4) mx = ftol(along);
+        if (w->smooth) w->carry[0] = along - (double)abs(mx + my);
         const int32_t n[2] = { cur[0] + mx, cur[1] + my };
         int32_t o[2];
         /* following a wall every body blocks (mask 0xff), whatever the caller's mask */

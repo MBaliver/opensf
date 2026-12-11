@@ -2221,7 +2221,7 @@ title_session:
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
-    sf_walk pwalk = { 0 };        /* the player's walker (0x454930): a fresh one for every waypoint */
+    sf_walk pwalk = { .smooth = 1 };         /* the player's walker (0x454930): a fresh one for every waypoint */
     int pw_idx = -1, pw_stuck = 0, pw_repath = 0;
     int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
