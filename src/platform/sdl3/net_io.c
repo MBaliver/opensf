@@ -274,11 +274,12 @@ void netio_stop(sf_netio *io) {
     io->quit = 1;
     SDL_UnlockMutex(io->mu);
     SDL_WaitThread(io->th, NULL);
+    /* the core lets go of the sockets first (it writes into them), then the platform frees them */
+    sf_nhost_destroy(&io->host);
+    sf_nclient_destroy(&io->client);
     while (io->nsocks > 0) drop_sock(io, io->nsocks - 1);
     if (io->listen_fd != SOCK_BAD) sock_close(io->listen_fd);
     if (io->cfd != SOCK_BAD) sock_close(io->cfd);
-    sf_nhost_destroy(&io->host);
-    sf_nclient_destroy(&io->client);
     SDL_DestroyMutex(io->mu);
     free(io);
 }
