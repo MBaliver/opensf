@@ -580,10 +580,12 @@ static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
     y -= d->lift;
     pan->x = x + 12 - pan->w / 2;
     pan->y = y - 16 - pan->h;
-    /* OpenSF keeps the whole balloon, its 9 px rim included, on screen */
-    if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
-    if (pan->x < 9) pan->x = 9;
-    if (pan->y < 9) pan->y = 9;
+    /* "Keep Balloons On Screen" (off: the engine's place, whatever the screen shows) */
+    if (g_opt.balloon_on_screen) {
+        if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
+        if (pan->x < 9) pan->x = 9;
+        if (pan->y < 9) pan->y = 9;
+    }
     return n;
 }
 
