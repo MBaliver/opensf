@@ -8,6 +8,12 @@
 #include "map.h"
 #include "upd.h"
 
+/* The engine's translucent blend of one channel, `L` per mille of the source: two truncating
+ * divisions added (RKC_DIB 7.2). Not `d + (s - d) * L / 1000`, which differs by one in 1/3 of cases. */
+static inline int sf_blend_ch(int d, int s, int L) {
+    return d * (1000 - L) / 1000 + s * L / 1000;
+}
+
 typedef struct {
     uint32_t *px;  /* 0xAARRGGBB */
     int w, h;
@@ -23,13 +29,33 @@ void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                            int palette, int alpha);
 
+/* The engine's "no colour key" draw (packet flag 1, 59 of the exe's calls use it with flag 4
+ * clear): palette index 0 is a colour like any other and is painted, tinted and blended like
+ * the rest. Window and HUD plates are drawn this way. */
+void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                           int palette, int alpha, const int16_t tint[3]);
+
+/* The engine's general pattern draw: any combination of the packet flags below, and the packet's
+ * scale per mille on each axis (1000 = none; entry scales in the file apply too). Scaled parts are
+ * sampled nearest-neighbour from the top-left, `src = (dx - x) * sw / w`, and only 8-bit parts can
+ * be scaled (1-bit and 4-bit parts draw nothing, as in the original). */
+enum {
+    SF_PAT_NOKEY = 1, /* packet flag 1: palette index 0 is painted */
+    SF_PAT_ADD = 2,   /* flag 2: added to the screen */
+    SF_PAT_GREY = 4,  /* flag 0x2000 */
+};
+void sf_draw_pattern_ex(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                        int palette, int alpha, const int16_t tint[3], int flags,
+                        int scale_x, int scale_y);
+
 /* Same, with per-channel RGB strength `tint` per mille (NULL or
  * {1000,1000,1000} = unchanged). */
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]);
 
-/* The original's two drawing options, both on by default. Shadows: a 50%
- * darkening when translucent, solid black otherwise. Occluders: map objects in
+/* The original's two drawing options, both on by default. Shadows: black at level 500 when
+ * translucent, 1000 otherwise (the screen's shadow flag; a shadow cell's own opacity and the tint
+ * of the sprite are not passed on, RKC_RPGSCRN OBJECT::SetPacket). Occluders: map objects in
  * front of the player fade to 50%. */
 void sf_blit_options(int shadow_trans, int fade_occluders);
 
@@ -45,6 +71,12 @@ enum {
     SF_CELL_ADD = 16,     /* added to the screen (glows, fire, magic); black adds nothing */
     SF_CELL_EVENT = 64,   /* layer 0: the blow lands on this frame */
 };
+
+/* The frame the engine really draws (RKC_RPGSCRN `SetObject` / `SetPacket`): when the animation's
+ * status bit 0 is set and the facing's frame count is not 0, `frame % count`; otherwise `frame` as
+ * it is (a frame past a layer's cells draws that layer as nothing, no clamp). Every sf_draw_caf_*
+ * call applies it, so callers may pass a free-running counter for a looping animation. */
+int sf_caf_wrap_frame(const sf_caf *caf, int anim, int dir, int frame);
 
 /* Number of frames of one chart (its longest layer). */
 int sf_caf_chart_length(const sf_caf_chart *chart);

@@ -37,7 +37,9 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
   (`r3b-world-effects.md` section on the click pick describes the exe half; this entry is the pixel test that
   half relies on.)
 
-## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` (not verified)
+## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` -- DONE
+
+**DONE (2026-12-10).** `sf_draw_caf_frame_fx` (`blit.c`) uses `trailer2 * animation + priority` when trailer 1 is non-zero (out of range: nothing drawn). Confirmed on the exe side: the world-item states `0x45d620`, `0x45d710`, `0x45d850` and the enemy states call `CHARANIMBLOCK::SetObject` (the DLL's only creation path for animated objects). Measured on all 8 files: the palette is in range for every cell, and differs from the pattern's default in 264 of 271 ITEM sprite cells (OPTION 11000031: palette 0 = default). Render: eight dropped items (`CREATEITEM`) before/after, brightened 3x because the scene is dark. **Open:** the exe's world-item states pass animation 0 and a facing field, which is the scenario-object class; which class draws a *dropped* item and with what animation was not found, so OpenSF keeps `ground_pat` as the animation.
 
 * Original: `CHARANIMBLOCK::SetObject` (`0x10001e50`) gives each layer object the palette
   `trailer2 * animation + bucket` when the `.Caf`'s first trailer int is non-zero, else -1. Eight shipped files have
@@ -47,7 +49,13 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
 * Impact: possibly the wrong colours for dropped items (palette per animation = item look), if the exe's item
   drawing goes through `SetObject`; not checked (the exe's item-drawing call sites were not read).
 
-## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect
+## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect -- DONE
+
+**DONE (2026-12-10).** `actor_in_view` (`blit.c`) tests each layer's cell pattern rect (lifted by the height, the shadow's not) against the view
+with the strict right and bottom edges, like the map-object test. Synthetic check: an actor whose anchor is 250 px past the
+view's right edge but whose build rect reaches into it: before nothing was drawn, now its 64 pixels are; five sample scenarios render
+identically. *Not reproduced:* the queue membership of a layer whose `vis[i] != 1` is OpenSF's `layer_mask`; the clip of the **player's own**
+box that `0x4032c0` meets is unchanged.
 
 * Original: each layer is queued only if `CheckClip` passes: the pattern's build rect (and the shadow pattern's)
   placed at the object's pixel position, lifted by its height, must overlap the view (`0x100055e0`); the same test
@@ -58,7 +66,12 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
   bosses) pops in or out at the view edge in OpenSF while the original still shows part of it; because the sort is
   topological, the set of queued objects also changes the order of its neighbours slightly at the edge.
 
-## 5. Sort tie-break between actors and map objects
+## 5. Sort tie-break between actors and map objects -- DONE
+
+**DONE (2026-12-10).** `obj_cmp_initial` (`blit.c`) now puts a map object before an actor on an exact key tie (map objects keep map
+order, actors keep the higher-slot-first order). Checked with a synthetic scene (one map object and one actor on the same
+key): before, the object was drawn over the actor; now the actor is on top. The five sample scenarios render identically (ties
+are rare). The order among actors on a tie is still OpenSF's (the engine's creation order was not traced).
 
 * Original: the pre-order is built by `InsertSort` (`0x10006a40`): a new cell goes **after** every cell with the
   same class and the same key, and the frame queues the map objects first, then the dynamic list. So on an exact key
@@ -92,7 +105,9 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
 * Impact: none on the shipped data (no `.Obl` object has a negative pattern; 381 have slot -1, which both treat as
   invisible). Mentioned because a pattern of 32768..65535 would differ.
 
-## 8. Frame wrap of looping animations (not checked)
+## 8. Frame wrap of looping animations -- DONE
+
+**DONE (2026-12-10).** `sf_caf_wrap_frame` (`blit.c`, tested on all 170 shipped `.Caf`: 1137 looping facings wrap, 1182 one-shot ones do not) is applied in `sf_draw_caf_frame_fx`, `actor_in_view` and `actor_frame_rect`. **Callers audited:** the world actors (`play_ui.c` 3394-3580) pass frames already wrapped (`% len`, `status & 1 ? raw % len`) or clamped at the last frame for one-shot animations (a hold the engine does not do; it belongs to the AI/walker rounds); `sfanim`, the title smoke, the compass, `play_ui.c:3630, 4072-4159` pass counters bounded by the chart. No shipped flow passes a frame past the count of a looping animation, so the renders are unchanged.
 
 * Original: `SetObject`/`SetPacket` take `frame % frame_count` when the animation's status bit 0 is set and the
   facing's frame count is non-zero (`0x10001e50`, `0x10002260`); otherwise a frame past a layer's cells draws that

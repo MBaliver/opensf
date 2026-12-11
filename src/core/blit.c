@@ -14,7 +14,7 @@ static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
     uint32_t out = 0xFF000000u;
     for (int s = 0; s < 24; s += 8) {
         int d = (dst >> s) & 0xFF, c = (src >> s) & 0xFF;
-        out |= (uint32_t)(d + (c - d) * alpha / 1000) << s;
+        out |= (uint32_t)sf_blend_ch(d, c, alpha) << s;
     }
     return out;
 }
@@ -26,23 +26,69 @@ void sf_blit_options(int shadow_trans, int fade_occluders) {
     g_fade_occluders = fade_occluders != 0;
 }
 
-/* The engine's add transfer: each channel gains the source's, scaled by
- * `alpha`, and saturates. Black adds nothing, which is how glows are keyed. */
+/* The engine's add transfer: each channel gains the source's, scaled by `alpha`, and saturates.
+ * Black adds nothing, which is how glows are keyed. Above 1000 the source is pushed towards white:
+ * `d + s + (255 - s) * (alpha - 1000) / 1000` (RKC_DIB 7.2, up to 2000). */
 static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
     uint32_t out = 0xFF000000u;
     for (int s = 0; s < 24; s += 8) {
-        int v = (int)((dst >> s) & 0xFF) + (int)((src >> s) & 0xFF) * alpha / 1000;
+        int c = (int)((src >> s) & 0xFF);
+        int v = (int)((dst >> s) & 0xFF) +
+                (alpha <= 1000 ? c * alpha / 1000 : c + (255 - c) * (alpha - 1000) / 1000);
         out |= (uint32_t)(v > 255 ? 255 : v) << s;
     }
     return out;
 }
 
-enum { MODE_ADD = 1, MODE_GREY = 2 };
+enum { MODE_ADD = 1, MODE_GREY = 2, MODE_NOKEY = 4 };
 
+/* One source pixel of an entry (palette index `v`, already unpacked) onto `px`. */
+static void put_px(uint32_t *px, const sf_upd *u, const sf_part *p, int pal, int v, int off,
+                   int alpha, const int16_t tint[3], int tinted, int mode) {
+    if (p->bpp == 1) {
+        /* A shadow pixel is palette entry 1 of the carrier (black unless the tint is not neutral)
+         * at the engine's shadow level: 500 with the translucent-shadow option, else 1000 (what
+         * RKC_RPGSCRN's OBJECT::SetPacket passes, whatever the object's own opacity). */
+        int cr = 0, cg = 0, cb = 0;
+        if (tinted) { /* RKC_UPDIB 4.4: G and B are computed from the R tint (a bug of the engine) */
+            int q = (tint[0] - 1000) * 255 / 1000;
+            cr = tint[0] < 1000 ? 0 : (uint8_t)q;
+            cg = tint[1] < 1000 ? 0 : (uint8_t)q;
+            cb = tint[2] < 1000 ? 0 : (uint8_t)q;
+        }
+        int level = (g_shadow_trans ? 500 : 1000) * alpha / 1000;
+        uint32_t d = *px;
+        *px = 0xFF000000u | (uint32_t)sf_blend_ch((int)((d >> 16) & 255), cr, level) << 16 |
+              (uint32_t)sf_blend_ch((int)((d >> 8) & 255), cg, level) << 8 |
+              (uint32_t)sf_blend_ch((int)(d & 255), cb, level);
+    } else if (u->npalettes) {
+        /* the palette offset shifts the index (mod 256); 4-bit parts ignore it */
+        const uint8_t *c = u->palettes[pal][p->bpp == 4 ? v : (v + off) & 0xFF];
+        int r = c[0], g = c[1], b = c[2];
+        if (tinted) {
+            r = apply_tint(r, tint[0]);
+            g = apply_tint(g, tint[1]);
+            b = apply_tint(b, tint[2]);
+        }
+        if (mode & MODE_GREY) { /* the engine's 0x2000: every channel the brightest */
+            int m = r > g ? r : g;
+            r = g = b = m > b ? m : b;
+        }
+        uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+        *px = (mode & MODE_ADD) ? add_px(*px, src, alpha) : mix(*px, src, alpha);
+    }
+}
+
+/* The engine's pattern draw (RKC_UPDIB_VSPACKET::Render, section 4.3 of dll-updib-dib.md): the
+ * entry's own scale and the packet's (psx, psy, per mille) place each part's rectangle; a part
+ * whose destination size equals its own is copied 1:1, any other is sampled nearest-neighbour,
+ * src = (dx - left) * w / dw, and only 8-bit parts are (1-bit and 4-bit scaled draw nothing). */
 static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
-                              int palette, int alpha, const int16_t tint[3], int mode) {
-    int add = mode & MODE_ADD;
+                              int palette, int alpha, const int16_t tint[3], int mode,
+                              int psx, int psy) {
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
+    /* the transfer refuses a level above 1000 (above 2000 when added): nothing is drawn */
+    if (alpha > ((mode & MODE_ADD) ? 2000 : 1000)) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
     if (pal < 0 || pal >= u->npalettes) pal = 0;
@@ -52,46 +98,65 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
         const sf_entry *en = &pt->entries[e];
         if (en->part < 0) continue;
         const sf_part *p = &u->parts[en->part];
-        for (int y = 0; y < p->h; y++) {
-            int dy = ay + en->y + y;
-            if (dy < 0 || dy >= dst->h) continue;
-            uint32_t *row = dst->px + (long)dy * dst->pitch;
-            for (int x = 0; x < p->w; x++) {
-                int dx = ax + en->x + x;
-                if (dx < 0 || dx >= dst->w) continue;
-                int v = sf_part_pixel(p, x, y);
-                if (!v) continue;
-                if (p->bpp == 1) {
-                    uint32_t c = row[dx];
-                    row[dx] = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
-                } else if (u->npalettes) {
-                    const uint8_t *c = u->palettes[pal][v];
-                    int r = c[0], g = c[1], b = c[2];
-                    if (tinted) {
-                        r = apply_tint(r, tint[0]);
-                        g = apply_tint(g, tint[1]);
-                        b = apply_tint(b, tint[2]);
-                    }
-                    if (mode & MODE_GREY) { /* the engine's 0x2000: every channel the brightest */
-                        int m = r > g ? r : g;
-                        r = g = b = m > b ? m : b;
-                    }
-                    uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
-                    row[dx] = add ? add_px(row[dx], src, alpha) : mix(row[dx], src, alpha);
+        int wsc = (int)((int64_t)en->c * p->w / 1000), hsc = (int)((int64_t)en->d * p->h / 1000);
+        int left = (int)((int64_t)psx * en->x / 1000) + ax;
+        int top = (int)((int64_t)psy * en->y / 1000) + ay;
+        int dw = (int)((int64_t)(wsc + en->x) * psx / 1000) - 1 + ax - left + 1;
+        int dh = (int)((int64_t)(hsc + en->y) * psy / 1000) - 1 + ay - top + 1;
+        if (dw <= 0 || dh <= 0) continue;
+        int nokey = mode & MODE_NOKEY;
+        if (dw == p->w && dh == p->h) {
+            for (int y = 0; y < p->h; y++) {
+                int dy = top + y;
+                if (dy < 0 || dy >= dst->h) continue;
+                uint32_t *row = dst->px + (long)dy * dst->pitch;
+                for (int x = 0; x < p->w; x++) {
+                    int dx = left + x;
+                    if (dx < 0 || dx >= dst->w) continue;
+                    int v = sf_part_pixel(p, x, y);
+                    if (!v && (!nokey || p->bpp == 1)) continue;
+                    put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
+                }
+            }
+        } else if (p->bpp == 8) {
+            for (int y = 0; y < dh; y++) {
+                int dy = top + y;
+                if (dy < 0 || dy >= dst->h) continue;
+                uint32_t *row = dst->px + (long)dy * dst->pitch;
+                int sy = (int)((int64_t)y * p->h / dh);
+                for (int x = 0; x < dw; x++) {
+                    int dx = left + x;
+                    if (dx < 0 || dx >= dst->w) continue;
+                    int v = sf_part_pixel(p, (int)((int64_t)x * p->w / dw), sy);
+                    if (!v && !nokey) continue;
+                    put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
                 }
             }
         }
     }
 }
 
+void sf_draw_pattern_ex(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                        int palette, int alpha, const int16_t tint[3], int flags,
+                        int scale_x, int scale_y) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint,
+                      (flags & SF_PAT_ADD ? MODE_ADD : 0) | (flags & SF_PAT_NOKEY ? MODE_NOKEY : 0) |
+                      (flags & SF_PAT_GREY ? MODE_GREY : 0), scale_x, scale_y);
+}
+
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0, 1000, 1000);
+}
+
+void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                           int palette, int alpha, const int16_t tint[3]) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_NOKEY, 1000, 1000);
 }
 
 void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                          int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_ADD);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_ADD, 1000, 1000);
 }
 
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
@@ -101,6 +166,14 @@ void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, 
 
 void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay, int palette) {
     sf_draw_pattern_alpha(dst, u, index, ax, ay, palette, 1000);
+}
+
+int sf_caf_wrap_frame(const sf_caf *caf, int anim, int dir, int frame) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS || frame < 0)
+        return frame;
+    const sf_caf_anim *a = &caf->anims[anim];
+    int m = a->charts[dir].frames;
+    return (a->status & 1) && m > 0 ? frame % m : frame;
 }
 
 int sf_caf_chart_length(const sf_caf_chart *chart) {
@@ -142,6 +215,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
     int grey = flags & SF_DRAW_GREY ? MODE_GREY : 0;
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
+    frame = sf_caf_wrap_frame(caf, anim, dir, frame);
 
     int order[64], n = 0;
     for (int l = 0; l < chart->nlayers && n < 64; l++) {
@@ -154,7 +228,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
         for (int i = 0; i < n; i++) {
             const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
             if (!(c->status & SF_CELL_SHADOW)) continue;
-            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, c->trans * alpha / 1000);
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, 1000); /* the cell's own opacity is not passed on */
         }
     }
     if (shadow_pass == 1 || !sprites) return;
@@ -184,8 +258,16 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
                 mixed[k] = (int16_t)((int32_t)layer_tint[spr[i]][k] * (tint ? tint[k] : 1000) / 1000);
             t = mixed;
         }
-        draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans * alpha / 1000, t,
-                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey);
+        /* CHARANIMBLOCK::SetObject: when the file's first trailer int is non-zero every layer object takes
+         * the palette `trailer2 * animation + bucket` (the bucket is the cell's priority); out of range
+         * the engine draws nothing. Else -1: the pattern's own. */
+        int pal = -1;
+        if (caf->extra[0] != 0) {
+            pal = caf->extra[1] * anim + c->priority;
+            if (pal < 0 || pal >= sprites->npalettes) continue;
+        }
+        draw_pattern_mode(dst, sprites, c->object, ax, ay, pal, c->trans * alpha / 1000, t,
+                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey, 1000, 1000);
     }
 }
 
@@ -244,6 +326,11 @@ static int obj_cmp_initial(const sf_obj *objs, const sf_actor *actors, int ia, i
     int pya = (int)(((int64_t)(ax + ra[0]) + (ay + ra[1])) * 10 / 100);
     int pyb = (int)(((int64_t)(bx + rb[0]) + (by + rb[1])) * 10 / 100);
     if (pya != pyb) return pya < pyb ? -1 : 1;
+    /* An exact tie: the engine's InsertSort puts a new cell after every cell of the same class and
+     * key, and the frame queues the map objects before the dynamic list, so a map object comes
+     * first (is drawn behind) and an actor later (in front). Map objects keep map order; actors
+     * keep OpenSF's order (the higher slot first, the engine's newest-first head insertion). */
+    if ((ia >= 0) != (ib >= 0)) return ia >= 0 ? -1 : 1;
     return ia < ib ? -1 : (ia > ib ? 1 : 0);
 }
 
@@ -371,10 +458,11 @@ static int actor_frame_rect(const sf_actor *a, int px, int py, int *l, int *t, i
     }
     if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
     const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
     for (int k = 0; k < ch->nlayers; k++) {
         const sf_caf_layer *ly = &ch->layers[k];
-        if (a->frame < 0 || a->frame >= ly->ncells) continue;
-        int32_t o = ly->cells[a->frame].object;
+        if (frame < 0 || frame >= ly->ncells) continue;
+        int32_t o = ly->cells[frame].object;
         if (o < 0 || o >= u->npatterns || u->patterns[o].rect[2] <= 0 || u->patterns[o].rect[3] <= 0) continue;
         int pl = px + u->patterns[o].rect[0], pt = py + u->patterns[o].rect[1];
         int pr = pl + u->patterns[o].rect[2] - 1, pb = pt + u->patterns[o].rect[3] - 1;
@@ -387,6 +475,45 @@ static int actor_frame_rect(const sf_actor *a, int px, int py, int *l, int *t, i
         }
     }
     return have;
+}
+
+/* Does a pattern's build rect, placed at (px, py), overlap the view (the engine's CheckClip,
+ * 0x100055e0: the right and bottom edges are exclusive)? A pattern without area draws nothing. */
+static int pattern_in_view(const sf_upd *u, int index, int px, int py, int cam_x, int cam_y,
+                           int vw, int vh) {
+    if (!u || index < 0 || index >= u->npatterns) return 0;
+    const int32_t *r = u->patterns[index].rect;
+    if (r[2] <= 0 || r[3] <= 0) return 0;
+    int left = px + r[0], top = py + r[1];
+    return left < cam_x + vw && left + r[2] > cam_x && top < cam_y + vh && top + r[3] > cam_y;
+}
+
+/* Which of an actor's two draws reach the view, as the engine decides when it queues the object
+ * (RKC_RPGSCRN `SetObject`: every layer is queued only if its cell's pattern rect, lifted by the
+ * height, overlaps the view; the shadow rect is not lifted): `body` for any sprite layer, `shade`
+ * for the shadow. */
+static void actor_in_view(const sf_actor *a, int px, int py, int cam_x, int cam_y, int vw, int vh,
+                          int *body, int *shade) {
+    int lift = sf_obl_height_offset((int16_t)a->height);
+    *body = *shade = 0;
+    if (!a->caf) {
+        *body = pattern_in_view(a->sprites, a->frame, px, py - lift, cam_x, cam_y, vw, vh);
+        *shade = a->shadow && pattern_in_view(a->shadow, a->frame, px, py, cam_x, cam_y, vw, vh);
+        return;
+    }
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
+    for (int l = 0; l < ch->nlayers; l++) {
+        if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
+        if (frame < 0 || frame >= ch->layers[l].ncells) continue;
+        const sf_caf_cell *c = &ch->layers[l].cells[frame];
+        if (c->status & SF_CELL_SHADOW) {
+            if (a->shadow && pattern_in_view(a->shadow, c->object, px, py, cam_x, cam_y, vw, vh)) *shade = 1;
+        } else if (pattern_in_view(a->sprites, c->object, px, py - lift, cam_x, cam_y, vw, vh)) {
+            *body = 1;
+        }
+    }
 }
 
 static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
@@ -439,12 +566,11 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
         if (!a->sprites) continue;
         int px, py;
         sf_obl_world_to_pixel(a->x, a->y, &px, &py);
-        if (px < cam_x - 200 || px > cam_x + dst->w + 200 ||
-            py < cam_y - 200 || py > cam_y + dst->h + 200)
-            continue;
+        int body = 0, shade = 0;
+        actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
         int id = -(k + 1);
-        if (push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
-        if (a->shadow && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
+        if (body && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
+        if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
     }
 
     const sf_obj *obl_objs = obl ? obl->objs : NULL;

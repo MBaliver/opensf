@@ -642,8 +642,7 @@ static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
     int page = d->sel < places ? d->sel / GATE_PER : (places - 1) / GATE_PER;
     if (page < 0) page = 0;
     if (s) {
-        fill_rect(s, 8, 8, 304, 400, 0xFF0C0808u);
-        hud_pattern(s, g_frame_art, 13, 0, 0);
+        hud_pattern_nokey(s, g_frame_art, 13, 0, 0);
     }
     const char *line = d->text;
     for (int i = 0; i < d->nitems; i++) {
@@ -662,7 +661,7 @@ static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
             hit = i;
         if (s)
             for (int k = 0; name[k]; k++)
-                draw_glyph(s, x + k * 6, y + 6, (unsigned char)name[k],
+                draw_glyph(s, x + k * 6, y + 4, (unsigned char)name[k],
                            i == hot ? 0xFFFFE070u : 0xFFE8EEF6u);
     }
     if (places > GATE_PER) {
@@ -701,7 +700,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
         if (d->speaker[0]) {
             char key[96];
             snprintf(key, sizeof key, "npc.%s", d->speaker);
-            draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, key, d->speaker), 0xFFF0D880u);
+            draw_text(s, pan.x + 8, pan.y + 5, sf_tr(i18n, key, d->speaker), 0xFFF0D880u);
         }
         fill_rect(s, pan.x + 6, pan.y + 17, pan.w - 12, 1, 0xFF485266u);
     }
@@ -725,7 +724,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
                 if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
                 if (d->anchored)
                     col = !in_item ? 0xFF000000u : item == hot ? 0xFFFF0000u : 0xFF606060u;
-                draw_glyph(s, x, y, *c, col);
+                draw_glyph(s, x, y - 2, *c, col);
             }
             x += 6;
         }
@@ -734,7 +733,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
 
     if (s && d->nitems == 0 && !d->anchored) {
         const char *hint = sf_tr(i18n, "ui.dlg_next", "NEXT");
-        draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 12, hint,
+        draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 14, hint,
                   0xFF98E0A0u);
     }
     return hit;
@@ -5436,7 +5435,7 @@ static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
     uint32_t *p = s->px + (long)y * s->pitch + x, d = *p, o = 0;
     for (int sh = 0; sh < 24; sh += 8) {
         int dc = (int)(d >> sh & 255), sc = (int)(rgb >> sh & 255);
-        o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
+        o |= (uint32_t)sf_blend_ch(dc, sc, alpha) << sh;
     }
     *p = 0xFF000000u | o;
 }
@@ -5600,7 +5599,7 @@ void draw_levelup_msg(sf_surface *s, const sf_game *g) {
             col = 0;
             continue;
         }
-        draw_glyph(s, x + 4 + col * LVMSG_COLW, y + 6 + row * LVMSG_LINEH, (unsigned char)*c, 0xFFE0E0E0u);
+        draw_glyph(s, x + 4 + col * LVMSG_COLW, (y + 6 + row * LVMSG_LINEH) - 2, (unsigned char)*c, 0xFFE0E0E0u);
         col++;
     }
 }
@@ -5756,8 +5755,13 @@ void game_card_tick(sf_game *g) {
 
 static void card_pat(sf_surface *s, const sf_upd *u, int idx, int x, int y, int alpha) {
     if (idx < 0 || idx >= u->npatterns) return;
-    sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
-                          -1, alpha);
+    /* the table (65) and the BLACKJACK / BUST labels (57, 58) are the engine's flag 5, no key */
+    if (idx == 65 || idx == 57 || idx == 58)
+        sf_draw_pattern_nokey(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                              -1, alpha, NULL);
+    else
+        sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
+                              -1, alpha);
 }
 
 void draw_card_game(sf_surface *s, sf_game *g) {
@@ -5772,7 +5776,7 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     const sf_upd *u = &g->card_upd;
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
     if (g->items->has_status && g->items->status.npatterns > 119) /* the backdrop */
-        sf_draw_pattern(s, &g->items->status, 119, ox, oy, -1);
+        sf_draw_pattern_nokey(s, &g->items->status, 119, ox, oy, -1, 1000, NULL);
     card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
     for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
     card_pat(s, u, 55, ox + 80, oy + 120, 1000);

@@ -84,9 +84,9 @@ int sf_upd_parse(sf_upd *u, const uint8_t *data, long len) {
             if (e->part < 0 || e->part >= u->nparts) e->part = -1;
             e->x = sf_rd_i32(&r);
             e->y = sf_rd_i32(&r);
-            e->b = sf_rd_i32(&r);
-            e->c = sf_rd_i32(&r);
-            e->d = sf_rd_i32(&r);
+            e->b = sf_rd_i32(&r); /* palette offset */
+            e->c = sf_rd_i32(&r); /* x scale per mille */
+            e->d = sf_rd_i32(&r); /* y scale per mille */
         }
         if (r.err) goto fail;
     }

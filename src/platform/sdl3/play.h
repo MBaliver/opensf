@@ -367,6 +367,8 @@ typedef struct {
     sf_upd cursor;                    /* System/Common/Pattern/System.njp */
     sf_upd font;                      /* System/Common/Pattern/Font01.njp: the engine's font 1 */
     int has_font;
+    sf_upd font0;                     /* Font00.njp: the engine's font 0 (MS Mincho) */
+    int has_font0;
     int has_cursor;
     sf_upd status;                    /* Status.njp: the item window's art */
     int has_status;
@@ -1009,7 +1011,14 @@ unsigned char next_latin1(const char **p);
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
 /* The engine's font (Font01.njp pattern 0), once loaded; NULL = OpenSF's own. */
 extern const sf_upd *g_font;
+/* Font00.njp (MS Mincho), NULL until loaded; text_face(0) draws with it, text_face(1) with Font01
+ * (the default). Returns the previous face. The engine uses Font00 for the character name box and
+ * the save cards of the title, the mission list and one top line. */
+extern const sf_upd *g_font0;
+int text_face(int face);
 int text_px_width(const char *txt);
+/* Writes a PNG of text and frame samples (a test hook of sfplay). */
+int play_text_demo(const char *out_png);
 void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
 /* The same drawn at `alpha` per mille over what is there. */
 void draw_text_alpha(sf_surface *s, int x, int y, const char *txt, uint32_t col, int alpha);
@@ -1027,6 +1036,8 @@ void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
 int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row);
 void inv_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta);
 void hud_pattern(sf_surface *s, const sf_upd *u, int index, int x, int y);
+/* The same with the engine's "no colour key" flag: palette index 0 is painted. */
+void hud_pattern_nokey(sf_surface *s, const sf_upd *u, int index, int x, int y);
 int item_move_sfx(const sf_item *it, int mode);
 void shop_return_held(sf_inv *inv);
 int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i);

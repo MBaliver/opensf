@@ -427,7 +427,7 @@ int keys_page_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *slot
             }
         stroke_rect(s, x0, y0, KP_W, KP_H, FRAME);
         const char *t = sf_tr(i18n, "ui.k_title", "Key Bindings");
-        draw_text(s, x0 + (KP_W - text_px_width(t)) / 2, y0 + 10, t, WHITE);
+        draw_text(s, x0 + (KP_W - text_px_width(t)) / 2, y0 + 8, t, WHITE);
         fill_rect(s, x0 + 8, y0 + 25, KP_W - 16, 1, FRAME);
     }
     int ry0 = y0 + 8 + 20;
@@ -439,7 +439,7 @@ int keys_page_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *slot
         if (s) {
             char lbl[128];
             kp_label(lbl, sizeof lbl, i18n, a);
-            draw_text(s, x0 + 12, y + 4, lbl, inert ? GREY : WHITE);
+            draw_text(s, x0 + 12, y + 2, lbl, inert ? GREY : WHITE);
         }
         for (int c = 0; c < 2; c++) {
             int cx = x0 + (c ? KP_C2 : KP_C1);
@@ -464,7 +464,7 @@ int keys_page_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *slot
             }
             stroke_rect(s, cx, y + 1, KP_CW, KP_ROW - 2, over || cap ? FRAME : CELL);
             while (text_px_width(name) > KP_CW - 8 && strlen(name) > 1) name[strlen(name) - 1] = 0;
-            draw_text(s, cx + 4, y + 4, name, col);
+            draw_text(s, cx + 4, y + 2, name, col);
         }
     }
     /* the warning, or how it works */
@@ -496,7 +496,7 @@ int keys_page_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *slot
                      "Click: change - Right click: clear - ESC: back"));
         }
         while (text_px_width(note) > KP_W - 24 && strlen(note) > 1) note[strlen(note) - 1] = 0;
-        draw_text(s, x0 + 12, ny + 4, note, col);
+        draw_text(s, x0 + 12, ny + 2, note, col);
     }
     /* the buttons: page back and on, the defaults, back to the menu */
     int by = ny + 16 + 4;
@@ -518,13 +518,13 @@ int keys_page_walk(sf_surface *s, const sf_i18n *i18n, int mx, int my, int *slot
     B[2] = (kp_btn){ defs, rx, KP_DEFAULTS, 1 };
     if (s) {
         fill_rect(s, x0 + 8, by - 3, KP_W - 16, 1, FRAME);
-        draw_text(s, pgx, by + 5, pg, WHITE);
+        draw_text(s, pgx, by + 3, pg, WHITE);
     }
     for (int i = 0; i < 4; i++) {
         int w = text_px_width(B[i].t);
         int over = B[i].on && mx >= B[i].x - 4 && mx < B[i].x + w + 4 && my >= by && my < by + 18;
         if (over) hit = B[i].code;
-        if (s) draw_text(s, B[i].x, by + 5, B[i].t, !B[i].on ? GREY : over ? HOT : WHITE);
+        if (s) draw_text(s, B[i].x, by + 3, B[i].t, !B[i].on ? GREY : over ? HOT : WHITE);
     }
     return hit;
 }

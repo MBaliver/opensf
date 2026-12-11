@@ -57,7 +57,7 @@ RKC_DBFCONTROL.dll,10001fb0,Unwind@10001fb0,13,32,0,0,-1,crt,,library,,
 RKC_DBFCONTROL.dll,10001fd0,Unwind@10001fd0,11,0,0,1,-1,crt,,library,,
 RKC_DIB.dll,10001000,Fill,88,448,0,0,-1,gfx,dib_fill,documented,fill_rect,"Fills the whole DIB with a colour value per bpp (1: 0/0xff, 4: nibble, 8: byte, 16, 24 as COLORREF)."
 RKC_DIB.dll,100011c0,FillByte,30,96,0,0,-1,gfx,dib_fill_byte,documented,,Sets every byte of stride * height to one value.
-RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,gfx,dib_draw_point,documented,blend_px,One pixel: clip rect (inclusive) then bounds; 8-bit writes the index; 24-bit solid / alpha / shade / add (add stores R into the G byte: bug).
+RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,gfx,dib_draw_point,implemented,"blend_px; blend_px; sf_blend_ch, blend_px",One pixel: clip rect (inclusive) then bounds; 8-bit writes the index; 24-bit solid / alpha / shade / add (add stores R into the G byte: bug).
 RKC_DIB.dll,10001a20,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10001a40,operator=,14,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10001a60,GetBitmapInfo,11,16,0,0,-1,gfx,dib_get_bitmap_info,documented,,Returns the BITMAPINFOHEADER pointer.
@@ -65,8 +65,8 @@ RKC_DIB.dll,10001a70,GetPalette,11,16,0,0,-1,gfx,dib_get_palette,documented,,Ret
 RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,gfx,dib_get_bitmap,documented,,Returns the pixel pointer.
 RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,gfx,dib_get_rect,documented,,"Fills (0, 0, w, h) for the DIB."
 RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,documented,,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
-RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,documented,stroke_rect,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
-RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,documented,fill_rect,"Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
+RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,implemented,stroke_rect; stroke_rect; blend_frame,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
+RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,implemented,"fill_rect; fill_rect; sf_blend_ch, blend_rect, blend_rect_alpha","Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
 RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,gfx,dib_read_file,documented,load_bmp_rgba,Reads a BMP of 1 / 4 / 8 / 16 / 24 bits (accepted by a mask) with the odd 24-bit stride of GetAlignWidth.
 RKC_DIB.dll,100039d0,Release,20,64,0,0,-1,gfx,dib_release,documented,,Frees the header block and the pixels.
 RKC_DIB.dll,10003a10,WriteFile,80,448,0,0,-1,gfx,dib_write_file,documented,write_bmp24,"Writes a BMP: file header, the stored 40-byte header, palette, stride * h bytes (24-bit stride is (w+1)*3 aligned)."
@@ -82,21 +82,21 @@ RKC_DIB.dll,100045d0,ClearUnusedArea,66,224,0,0,-1,gfx,dib_clear_unused_area,doc
 RKC_DIB.dll,100046b0,PaintArea,75,416,0,0,-1,gfx,dib_paint_area,documented,,Scanline flood fill for 8 / 24-bit DIBs; editor tool.
 RKC_DIB.dll,10004850,CompareBitmapColor,33,192,0,0,-1,gfx,dib_compare_bitmap_color,documented,,Tests one pixel against a colour (8-bit: index vs rgbRed).
 RKC_DIB.dll,10004910,ScreenPaintLineScan,132,720,0,0,-1,gfx,dib_screen_paint_line_scan,documented,,One scanline step of PaintArea: fills the run and queues the runs above and below.
-RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,gfx,hispeedmode_ctor,documented,,"Builds the 0x11a300-byte tables: v*k/1000, v*(1000-k)/1000, level table to 2000, saturating add, multiply v*k/255."
+RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,gfx,hispeedmode_ctor,implemented,sf_blend_ch (the tables hold the same two terms),"Builds the 0x11a300-byte tables: v*k/1000, v*(1000-k)/1000, level table to 2000, saturating add, multiply v*k/255."
 RKC_DIB.dll,10004d80,~RKC_DIBHISPEEDMODE,11,16,0,0,-1,gfx,hispeedmode_dtor,documented,,Empty.
 RKC_DIB.dll,10004d90,RKC_DIB,14,16,0,0,-1,gfx,dib_ctor,documented,,RKC_DIB constructor: three null pointers.
 RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,gfx,dib_dtor,documented,,RKC_DIB destructor: frees header block and pixels.
 RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,gfx,dib_transfer_to_ddb,documented,,"SetDIBitsToDevice of the whole DIB at (x, y); the game's final present."
 RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,gfx,dib_transfer_to_ddb_zoom,documented,,Tiled StretchDIBits at zoom 1..16 in 0x480-pixel blocks (editor view).
 RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,gfx,dib_transfer_ex_whole,documented,,"TransferToDIBEx for the whole source from (0, 0): takes the size from the source."
-RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,documented,draw_pattern_mode,"Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
+RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode; draw_pattern_mode (level range), add_px; font_cell (left/top smear)","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
 RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,gfx,dib_transfer_whole,documented,,"TransferToDIB for the whole source from (0, 0)."
 RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,gfx,dib_transfer,documented,draw_pattern_mode,"Opaque colour-keyed copy for every depth pair, same clip rules as TransferToDIBEx."
 RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,gfx,dib_transfer_fast_whole,documented,,"TransferToDIBFast for the whole source: 1 / 4-bit through TransferToDIB(-1), else row copy."
 RKC_DIB.dll,1000b850,TransferToDIBFast,218,1056,0,0,-1,gfx,dib_transfer_fast,documented,,Opaque copy without colour key (8 / 24-bit rows; 1 / 4-bit via TransferToDIB(key -1)).
-RKC_DIB.dll,1000bc70,ZoomToDIB,332,2544,0,0,-1,gfx,dib_zoom,documented,,Nearest-neighbour scaled copy with optional key: src = srect.x + (dx - drect.x) * srect.w / drect.w; 8 / 24-bit sources.
+RKC_DIB.dll,1000bc70,ZoomToDIB,332,2544,0,0,-1,gfx,dib_zoom,implemented,"draw_pattern_mode (scaled path), sf_draw_pattern_ex",Nearest-neighbour scaled copy with optional key: src = srect.x + (dx - drect.x) * srect.w / drect.w; 8 / 24-bit sources.
 RKC_DIB.dll,1000c660,Copy,41,112,0,0,-1,gfx,dib_copy,documented,,"Create with the same size / bpp, memcpy of the pixels, CopyPalette."
-RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,gfx,dib_zoom_ex,documented,,"ZoomToDIB with palette offset, level and add; multiply ignored, 1 / 4-bit sources unsupported."
+RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,gfx,dib_zoom_ex,implemented,"draw_pattern_mode (scaled path), sf_draw_pattern_ex; add_px (level above 1000)","ZoomToDIB with palette offset, level and add; multiply ignored, 1 / 4-bit sources unsupported."
 RKC_DIB.dll,1000ff10,FUN_1000ff10,12,52,1,0,-1,crt,eh_call_member_function0,unread,,C++ EH helper: tail-jumps to a handler / destructor routine.
 RKC_DIB.dll,1000ff44,FUN_1000ff44,13,7,2,0,-1,crt,eh_call_member_function1,unread,,C++ EH helper: calls a member function with one argument.
 RKC_DIB.dll,1000ff4b,FUN_1000ff4b,13,7,1,0,-1,crt,eh_call_member_function2,unread,,C++ EH helper: calls a member function with two arguments.
@@ -969,9 +969,9 @@ RKC_RPGSCRN.dll,10001c60,Release,64,240,0,1,-1,world,anim_table_release,document
 RKC_RPGSCRN.dll,10001d50,CreateIndex,56,208,0,0,-1,world,anim_table_create_index,documented,,"Allocates n empty CHARANIM slots (the exe asks for 5000 in game, 10 on the title) and records the host screen"
 RKC_RPGSCRN.dll,10001e20,Get,16,32,0,0,-1,world,anim_table_get,documented,,"Slot n of the table, null out of range"
 RKC_RPGSCRN.dll,10001e40,GetCount,12,16,0,0,-1,world,anim_table_get_count,documented,,Number of slots
-RKC_RPGSCRN.dll,10001e50,SetObject,175,912,0,1,-1,world,anim_table_set_object,documented,play_world.c / blit.c sf_draw_caf_frame_fx (partial),Appends one object per visible layer of a .Caf frame to an object list: loops the frame by the chart's frame count when the animation status bit 0 is set; layers bucketed by priority; palette from the .Caf trailer; tint x actor tint / 1000
+RKC_RPGSCRN.dll,10001e50,SetObject,175,912,0,1,-1,world,anim_table_set_object,implemented,play_world.c / blit.c sf_draw_caf_frame_fx (partial); play_world.c / blit.c sf_draw_caf_frame_fx (partial); sf_caf_wrap_frame (blit.c); sf_draw_caf_frame_fx (trailer palettes),Appends one object per visible layer of a .Caf frame to an object list: loops the frame by the chart's frame count when the animation status bit 0 is set; layers bucketed by priority; palette from the .Caf trailer; tint x actor tint / 1000
 RKC_RPGSCRN.dll,100021e0,GetMaxPartsCountFromFile,34,128,0,0,-1,world,anim_table_get_max_parts_count_from_file,documented,,Reads a .Caf into a scratch CHARANIM and returns its largest layer count
-RKC_RPGSCRN.dll,10002260,SetPacket,169,832,0,1,-1,world,anim_table_set_packet,documented,sf_draw_caf_frame_fx,"Draws one .Caf frame straight into the draw packet at a screen position: pass 1 shadows then pass 2 sprites, both from the highest priority bucket down"
+RKC_RPGSCRN.dll,10002260,SetPacket,169,832,0,1,-1,world,anim_table_set_packet,implemented,sf_draw_caf_frame_fx; sf_draw_caf_frame_fx; sf_caf_wrap_frame (blit.c),"Draws one .Caf frame straight into the draw packet at a screen position: pass 1 shadows then pass 2 sprites, both from the highest priority bucket down"
 RKC_RPGSCRN.dll,100025a0,RKC_RPGSCRN_CHARANIMCELL,15,32,0,0,-1,world,anim_cell_init,documented,,Cell constructor: all zero
 RKC_RPGSCRN.dll,100025c0,SetStatus,14,16,0,0,-1,world,anim_cell_set_status,documented,,"Cell +0: status bits (8 shadow, 16 add, 4, 0x40 blow ...)"
 RKC_RPGSCRN.dll,100025d0,SetPriority,12,16,0,0,-1,world,anim_cell_set_priority,documented,,Cell +2: priority (the draw bucket)
@@ -1028,7 +1028,7 @@ RKC_RPGSCRN.dll,10004c70,RKC_RPGSCRN_OBJECT,29,80,0,0,-1,world,obj_init,document
 RKC_RPGSCRN.dll,10004cc0,~RKC_RPGSCRN_CHARANIMCELL,14,16,0,0,-1,world,anim_cell_destroy,documented,,Empty destructor shared by several cell types
 RKC_RPGSCRN.dll,10004cd0,SetParam,40,160,0,0,-1,world,obj_set_param,documented,,"Sets slot, pattern, palette, x, y, trans, status, height, rect, host, tint, id in one call"
 RKC_RPGSCRN.dll,10004d70,GetParam,54,208,0,0,-1,world,obj_get_param,documented,,Reads them all (optional outputs may be null)
-RKC_RPGSCRN.dll,10004e40,SetPacket,108,544,0,0,-1,world,obj_set_packet,documented,sf_draw_pattern_tinted / draw_scene_objects,"Draws one object into the packet: screen = real pos - scroll; sprite lifted by trunc(height*base_z/100); shadow = slot+1, 500 or 1000 opacity, no tint, no height; status 0x10 -> add, 0x4 -> flag 8, 0x200 -> flag 4, 0x4000 -> flag 0x2000"
+RKC_RPGSCRN.dll,10004e40,SetPacket,108,544,0,0,-1,world,obj_set_packet,implemented,"sf_draw_pattern_tinted / draw_scene_objects; sf_draw_pattern_tinted / draw_scene_objects; put_px (1-bit shadow level 500/1000), sf_draw_caf_frame_fx","Draws one object into the packet: screen = real pos - scroll; sprite lifted by trunc(height*base_z/100); shadow = slot+1, 500 or 1000 opacity, no tint, no height; status 0x10 -> add, 0x4 -> flag 8, 0x200 -> flag 4, 0x4000 -> flag 0x2000"
 RKC_RPGSCRN.dll,10005060,Copy,28,144,0,0,-1,world,obj_copy,documented,,Copies the 0x40-byte object field by field (not the list links)
 RKC_RPGSCRN.dll,100050f0,CheckDisplayObject,139,784,0,0,-1,world,obj_check_display_object,documented,find_hover (box test only),"Hit test of a screen point against the object's pattern parts, bounding box or per pixel through the 1, 4 and 8 bpp part bitmaps"
 RKC_RPGSCRN.dll,10005400,GetUpdNo,11,16,0,0,-1,world,obj_get_upd_no,documented,,Pattern store slot
@@ -1055,7 +1055,7 @@ RKC_RPGSCRN.dll,10005570,SetBStrong,12,16,0,0,-1,world,obj_set_b_strong,document
 RKC_RPGSCRN.dll,10005580,SetCharacterNo,13,16,0,0,-1,world,obj_set_character_no,documented,,Sets the id (+0xc)
 RKC_RPGSCRN.dll,10005590,SetJudgement,15,48,0,0,-1,world,obj_set_judgement,documented,,Sets the rect
 RKC_RPGSCRN.dll,100055c0,SetPosition,15,32,0,0,-1,world,obj_set_position,documented,,"Sets x, y"
-RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,world,obj_check_clip,documented,draw_scene_objects culling,"True when the object's pattern (or, with the flag, its shadow pattern) build rect, placed at its real position and lifted by its height, overlaps a screen rect"
+RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,world,obj_check_clip,implemented,"draw_scene_objects culling; draw_scene_objects culling; actor_in_view, pattern_in_view (blit.c)","True when the object's pattern (or, with the flag, its shadow pattern) build rect, placed at its real position and lifted by its height, overlaps a screen rect"
 RKC_RPGSCRN.dll,100057c0,RKC_RPGSCRN_OBJECTBLOCK,14,16,0,0,-1,world,objlist_init,documented,,Object list constructor
 RKC_RPGSCRN.dll,100057d0,~RKC_RPGSCRN_OBJECTBLOCK,28,16,0,1,-1,world,objlist_destroy,documented,,Release
 RKC_RPGSCRN.dll,100057e0,Release,28,64,0,1,-1,world,objlist_release,documented,,Frees every object
@@ -1081,7 +1081,7 @@ RKC_RPGSCRN.dll,10006970,Delete,40,112,0,1,-1,world,drawlist_delete,documented,,
 RKC_RPGSCRN.dll,100069e0,GetNo,26,32,0,0,-1,world,drawlist_get_no,documented,,Index of the cell that points at an object
 RKC_RPGSCRN.dll,10006a00,Get,21,32,0,0,-1,world,drawlist_get,documented,,Cell n
 RKC_RPGSCRN.dll,10006a20,GetCount,18,32,0,0,-1,world,drawlist_get_count,documented,,Cell count
-RKC_RPGSCRN.dll,10006a40,InsertSort,60,240,0,0,-1,world,drawlist_insert_sort,documented,obj_cmp_initial (blit.c),"Inserts before the first cell of a higher layer class, or of the same class whose key is greater; key = ((x + l) + (y + t)) * base_y / 100; class 0 none, 1 = 0x100, 2 = 0x80, 3 = 0x20; ties go after"
+RKC_RPGSCRN.dll,10006a40,InsertSort,60,240,0,0,-1,world,drawlist_insert_sort,implemented,obj_cmp_initial (blit.c); obj_cmp_initial (blit.c); obj_cmp_initial (map objects before actors on a tie),"Inserts before the first cell of a higher layer class, or of the same class whose key is greater; key = ((x + l) + (y + t)) * base_y / 100; class 0 none, 1 = 0x100, 2 = 0x80, 3 = 0x20; ties go after"
 RKC_RPGSCRN.dll,10006b30,SetPacket,57,176,0,0,-1,world,drawlist_set_packet,documented,draw_scene_objects,"Draws the list in order, filtered by a mask: 1 = no layer bit, 2 = 0x20, 4 = 0x80, 8 = 0x100; each cell's own opacity multiplies the object's"
 RKC_RPGSCRN.dll,10006be0,CheckExistStatus,21,48,0,0,-1,world,drawlist_check_exist_status,documented,,True when any listed object has one of the given status bits
 RKC_RPGSCRN.dll,10006c10,Copy,32,96,0,0,-1,world,drawlist_copy,documented,,Copies the cell list (same objects)
@@ -1868,7 +1868,7 @@ RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,gfx,updib_set_packet,documented,s
 RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,gfx,updib_render,documented,,"Renders the queue into a DIB: blocks last to first, virtual screens 31 to 0, packets oldest first (the game calls Render(dib,-1,0,0,0,NULL))."
 RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,gfx,updib_flush_vsblock,documented,,Empties every virtual screen of one block (or of all blocks for -1).
 RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,gfx,updib_exchange_upd,documented,,Swaps two file slots; fails for equal or out-of-range indices.
-RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,documented,draw_text,"Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
+RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,implemented,"draw_text; draw_text; draw_text, text_face, font_cell","Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
 RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,gfx,updib_get_font_param,documented,,Cell size of a font file: part 0 width / 16 and height / 16.
 RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,gfx,updib_get_hispeed,documented,,Returns the RKC_DIBHISPEEDMODE table object (+0x28) or null.
 RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,gfx,pattern_ctor,documented,,"RKC_UPDIB_PATTERN constructor: zero fields, default palette -1."
@@ -1915,7 +1915,7 @@ RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,gfx,vspacket_ctor,documen
 RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,gfx,vspacket_dtor,documented,,VSPACKET destructor: empty.
 RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,gfx,vspacket_set_packet_copy,documented,,Copies the draw fields of a packet (not the list links).
 RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,gfx,vspacket_set_packet,documented,,"Fills a packet from 17 arguments: file, pattern, palette, flags, x, y, scales, opacity, +8, tints, optional clip rect, optional DIB."
-RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,documented,sf_draw_pattern_tinted,"Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
+RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,implemented,"sf_draw_pattern_tinted; sf_draw_pattern_tinted; draw_pattern_mode (MODE_NOKEY), sf_draw_pattern_nokey; sf_draw_pattern_ex (entry and packet scale); put_px (1-bit shadow colour and tint quirk)","Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
 RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,gfx,vspacket_render_line,documented,,"Line packet: DrawLine with colour = low bytes of the tints, mode add (flag 2) / shade (flag 0x40), clip dropped by flag 4."
 RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,gfx,vspacket_render_box,documented,stroke_rect,"Box-outline packet: DrawBox, same argument mapping as RenderLine."
 RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,gfx,vspacket_render_fill,documented,fill_rect,"Filled-rectangle packet: DrawFill, same argument mapping, hispeed tables passed."
@@ -2384,8 +2384,8 @@ ShadowFlare.exe,004036d0,FUN_004036d0,59,240,2,0,3,minigame,blackjack_hand_value
 ShadowFlare.exe,004037c0,FUN_004037c0,29,96,1,1,3,minigame,blackjack_winner,documented,src/core/card.c:sf_card_result,"Compares both hands: 1 = player (A) wins, 2 = house (B) wins, 0 = tie; a two-card 21 beats a longer 21."
 ShadowFlare.exe,00403820,FUN_00403820,26,64,1,0,3,minigame,blackjack_reveal,documented,src/core/card.c:sf_card_reveal,Clears the face-down bit (bit 31) of every card of a hand.
 ShadowFlare.exe,00403860,FUN_00403860,29,240,1,0,3,minigame,blackjack_draw_card,documented,,"Draws one card of a hand with its shadow (UPDIB sheet 0xf, pattern 0x36 shadow, 0x35 back)."
-ShadowFlare.exe,00403950,FUN_00403950,15,160,1,0,2,ui,draw_bar_digit,implemented,"src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit",Draws digit 0..9 (Bar pattern 0x13 + d) scaled by param_5 permille (the level pop).
-ShadowFlare.exe,004039f0,FUN_004039f0,380,3440,1,6,1,ui,draw_bar,implemented,"src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit","Draws the bottom bar: HP and MP bars with easing and spark particles, level digits with pop, EXP bar, companion gauge, run/walk, mine and power buttons."
+ShadowFlare.exe,00403950,FUN_00403950,15,160,1,0,2,ui,draw_bar_digit,implemented,"src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit; src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit; sf_draw_pattern_ex (scaled, keyed)",Draws digit 0..9 (Bar pattern 0x13 + d) scaled by param_5 permille (the level pop).
+ShadowFlare.exe,004039f0,FUN_004039f0,380,3440,1,6,1,ui,draw_bar,implemented,"src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit; src/platform/sdl3/play_ui.c:draw_hud, bar_step, bar_digit; sf_draw_pattern_ex (sparks: nokey+add, scale 1000/2000)","Draws the bottom bar: HP and MP bars with easing and spark particles, level digits with pop, EXP bar, companion gauge, run/walk, mine and power buttons."
 ShadowFlare.exe,00404760,FUN_00404760,230,1760,1,22,1,ui,draw_all_windows,documented,src/platform/sdl3/play_ui.c (partial),"Per-frame UI dispatcher: calls the window drawers in order (bar, status, item, spells, map, mission, help, options, dye, warp, tooltips) and the bar slide."
 ShadowFlare.exe,00404e40,FUN_00404e40,36,160,1,0,2,ui,spell_slot_assign,documented,,"Click on the quick-spell slot row (y 0x164..0x183, x from 0x1d step 0x20): puts the chosen spell in that slot, clears it elsewhere, plays clip 0x3a."
 ShadowFlare.exe,00404ee0,FUN_00404ee0,76,528,1,2,2,ui,draw_spell_bar,documented,,Draws the eight quick-spell slots on the bar (x start 0x7c / 0xe0 / 0x158 by view mode) and the Attack/Magic switch.
@@ -2920,7 +2920,7 @@ ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,documented,,Re
 ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,documented,,Text balloon/window constructor.
 ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,documented,,Text balloon/window destructor.
 ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,documented,,Resets a window's fields and choice list.
-ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,,Creates the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,"text_face(0) (name box, play_select.c)",Creates the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,ui,text_box_draw,documented,,Draws the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,ui,window_post_caret,documented,,Posts the caret position to the window.
 ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,ui,balloon_anchor,documented,,Anchors a balloon above a point.

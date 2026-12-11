@@ -61,7 +61,8 @@ pattern[npatterns]:
         i32 a          unknown, 0 in every file seen
         i32 part       index, or out of range for "nothing"
         i32 x, y       offset of the part's top-left from the anchor
-        i32 b, c, d    unknown; c = d = 1000 everywhere seen (guess: scale per mille)
+        i32 b, c, d    palette offset (added to the index, mod 256; 0 everywhere seen), x and y
+                       scale per mille (1000 everywhere seen) -- confirmed, `RKC_UPDIB_UPD::Read` / `Render`
 i32 npalettes
 palette[npalettes]: 256 × {u8 r, g, b, unused}
 [v>1] name[npatterns]: i32 len, char[len]   (optional trailer)
@@ -70,7 +71,25 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
 * Pixel rows are stored **bottom-up** (Windows DIB order).
 * 4 bpp: high nibble is the left pixel; the value indexes the first 16 palette entries.
 * 1 bpp (shadows): MSB is the left pixel; 1 = shadow.
-* Palette index 0 is transparent.
+* Palette index 0 is transparent **unless the draw says "no colour key"** (confirmed, `RKC_UPDIB`
+  packet flag `0x0001`, `dll-updib-dib.md` 4.1): then it is an ordinary colour, painted with
+  `palette[0]` (tinted and blended like the rest). The exe uses the key-less draw for 59 of its 214
+  `SetPacket` calls (flags 5): the window plates (Status.njp 0-10, 13-15, 66, 71, 73, 101, 102, 109,
+  119 and more), the HUD plates (Bar.njp 8-11), the card table, the Select.njp backdrops. 1-bit
+  shadow masks always key out their 0. OpenSF: `sf_draw_pattern_nokey`.
+* **Translucent blend** (confirmed, `RKC_DIB` 7.2): per channel `d' = d * (1000 - L) / 1000 + s * L / 1000`, two
+  truncating divisions added (not one division of the difference or of the sum: they differ by 1 in up to a third of the
+  cases). Add: `min(255, d + s * L / 1000)`. OpenSF: `sf_blend_ch`.
+* **Level range** (confirmed, `RKC_DIB` 7.1/7.2): a transfer refuses a level below 0 or above 1000 (above 2000 when
+  added) and draws nothing; an added draw above 1000 is `min(255, d + s + (255 - s) * (L - 1000) / 1000)`. No shipped
+  `.Caf` cell has `trans` above 1000. OpenSF: `draw_pattern_mode`, `add_px`.
+* **Scaled draws** (confirmed, `dll-updib-dib.md` 4.3 and 7.6): an entry's scale and the packet's
+  scale (per mille) place each part at `left = psx * x / 1000 + ax`, `right = (w * sx / 1000 + x) * psx / 1000 - 1 + ax`
+  (the same for y). A part whose destination size equals its own is copied 1:1; any other is sampled
+  nearest-neighbour from the top-left, `src = (dx - left) * sw / dw` (truncating, no half-pixel offset, no
+  filter). Only 8-bit (and 24-bit) parts can be scaled: a scaled 1-bit or 4-bit part draws **nothing**.
+  The exe scales in two places: the level digits of the bar (`0x403950`, Bar 0x13 + d, scale `s` on both axes,
+  keyed) and the bar's sparks (`0x4039f0`, Bar 6, additive, scale 1000/2000). OpenSF: `sf_draw_pattern_ex`.
 * The anchor is the character's feet for sprites, the top-left for map tiles.
 * Character `.Njp` files start with empty slots, one per shadow pattern (see `.Caf` below).
 
@@ -226,6 +245,29 @@ are drawn at `(px, py)` without the height offset.
 2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
+   **An exact tie of the key** (same layer, same `py0`): the pre-order puts a new cell after every cell of the same class
+   and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
+   actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
+   Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
+      **Palettes of `Animation.Caf` layers** (confirmed, `CHARANIMBLOCK::SetObject` `0x10001e50`; the exe's object states call it:
+   world items `0x45d620` / `0x45d710` / `0x45d850`, the enemies' `0x45a2f0` ...): when the file's first trailer int is
+   non-zero, every sprite layer takes the palette `trailer2 * animation + bucket` (the bucket is the cell's priority), and a
+   palette outside the file's range draws nothing; otherwise -1 (the pattern's own). Eight shipped files have the trailer: `Character/ITEM/00000000..00000006`
+   (1, 2) and `OPTION/11000031` (1, 1). For ITEM 0..6 the computed palette is always in range (checked on all 271 sprite cells) and
+   differs from the pattern's default in 264 of them (the item looks: steel, gold, colours), so ground items were drawn in the wrong
+   colours; OPTION 11000031 computes palette 0, the default. Shadows (palette -1) are unaffected. OpenSF: `sf_draw_caf_frame_fx`.
+   *Not confirmed:* which of the exe's object classes draws a dropped item and with which animation/facing (OpenSF
+   uses the item's `ground_pat` as the animation of chart 8, which the data supports: 58-77 one-look animations per ITEM file).
+   **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
+   facing's frame count is not 0 the frame drawn is `frame % count`; otherwise it is used as it is (a frame past a layer's cells
+   draws that layer as nothing, no clamp). OpenSF: `sf_caf_wrap_frame`, applied by every `sf_draw_caf_*` call and by the culling.
+   Of the 2319 non-empty facings of the shipped `.Caf`, 1137 loop. The game-side callers (`play_game.c:1218-1225`, `play_ui.c:3458-3505`,
+   `sfplay.c:3433`) still wrap or clamp by the chart length themselves (their rules are the AI's / the walker's, left as they are); the draw-side wrap is idempotent with them.
+**Which actors are queued** (confirmed, `RKC_RPGSCRN` `CheckClip` `0x100055e0` / `SetObject` `0x10001e50`): by the sprite's
+   **build rect**, not the anchor: each layer of the current frame is queued only if its cell's pattern rect, placed at the
+   pixel position and lifted by the height (the shadow's rect is not lifted), overlaps the view (right and bottom edges
+   exclusive); the actor is queued if any layer is, and its shadow if the shadow rect is. OpenSF: `actor_in_view`
+   (it was "anchor within 200 px of the view", which dropped big sprites early and kept small ones that were far off).
 3. Per-channel RGB tinting (`s = tint[c]`, `d = s - 1000`):
    `c + c * d / 1000` for `d <= 0`, `c + (255 - c) * d / 1000` for `d > 0`.
 
@@ -1789,8 +1831,12 @@ Then Click Range (MINI, SMAL, NORM, LARG, MAX. = field 7 values 0–4),
 Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
 "Save and Return to Title" and "Save and Exit".
 
-- **Shadows.** Translucent shadows are drawn at 50 %; with the option off
-  they are solid black.
+- **Shadows** (confirmed, `RKC_RPGSCRN` `OBJECT::SetPacket` `0x10004e40` and `RKC_UPDIB` 4.4). A shadow is a
+  1-bit pixel drawn as palette entry 1 (black) at **level 500 with the option on, 1000 with it off**; the
+  object's or cell's own opacity and the sprite's tint are not passed on (the packet's tints are 1000). With a
+  non-neutral tint the engine would colour the entry with a bug: `R = tintR >= 1000 ? (tintR - 1000) * 255 / 1000 : 0`,
+  and G and B use the **R** tint's value too (when their own tint is >= 1000); no packet of the game does that.
+  OpenSF: `put_px` in `blit.c` (the bug is reproduced for a caller that passes a tint on a shadow).
 - **Objects.** With the option on, objects sorted in front of the player
   are faded.
 - **Click range.** The pick collects the objects inside a box around the
@@ -2497,13 +2543,13 @@ Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
   (ESC, another window) cancels.
 - OpenSF: right click does nothing; ESC is Cancel.
 
-## The bottom bar's animation — confirmed except the sparks' look (`0x4039f0`, `0x403950`, 2026-12-10)
+## The bottom bar's animation — confirmed (`0x4039f0`, `0x403950`, 2026-12-10)
 
 The engine keeps the widths on show between draws (constructor values: HP 206, MP 206, level counter -1) and moves them once per draw (30 a second):
 
 - **HP bar** (Bar pattern 0, 206 px at x 81): target `w = hp * 206 / hpmax`, 1 if hp > 0 and it computes 0. The width on show `D` moves **2 px a tick** toward `w` without overshooting. Pattern 0 is drawn over `[0, w)`; while `D > w` the part `[w, D)` comes from pattern 2 (the dark trail of what was lost), while `D < w` the part `[D, w)` from pattern 1 (the bright part not yet reached).
 - **MP bar** (pattern 3, 206 px at x 106): the same target, **4 px a tick**, drawn up to `D`, no trail. (OpenSF drew this bar at most 100 px long: it took the pattern's `rect` width as `right - left`; `rect` is `x, y, w, h`.)
-- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. OpenSF draws it as an additive grey dot; the engine's brightness argument `(22 - 7 (s & 1)) * s` is not understood, so the look is a **guess**. OpenSF's spark randomness is its own (the game's random numbers are untouched).
+- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. The packet is `SetPacket(block, 10, file 5, pattern 6, -1, flags 7, x, y, scale, scale, opacity)`: flags 7 = no key + additive + no clip, the scale is 1000 for even `s` and 2000 for odd, the **opacity is `(22 - 7 (s & 1)) * s`** (105..264 per mille, an additive level). OpenSF draws exactly that through `sf_draw_pattern_ex` (nearest-neighbour scale, `src = (dx - x) * sw / w`); the look is no longer a guess. OpenSF's spark randomness is its own (the game's random numbers are untouched).
 - **Level**: Bar patterns `0x13 + d` (6 x 9) at y 0x1dd; x (+8, then minus `scale * 8 / 1000`) one digit 0x3c; two 0x38 and 0x41; three 0x33, 0x3c, 0x45; y also minus `scale * 12 / 1000`. A level counter takes the level; a different level starts a pop: counter 10000, then +1 a tick, and at 10008 it snaps to the level. Ones digit scale 1500 at 10000, `0x195ae2 - 166 c` at 10001..10003, else 1000; tens 1500 at 10004, `0x195cd4 - 166 c` at 10005..10007; hundreds 1500 at 10008. (OpenSF drew the level with its 7 px text font at x 50.)
 - **EXP bar** (pattern 14): none at level 100; `w = exp * 109 / need` (109 when `exp >= need`), nothing at 0; tint 1500 on ticks 0 and 1 of every 4 when `w * 100 / 109 > 89`.
 
@@ -2824,11 +2870,20 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
 - Patterns 1..64 are the Shift-JIS full-width pages (not used by OpenSF).
 - Inferred: the files are written at first run by `RKC_FONTMAKER.dll` (6×12)
   when missing, so their look can follow the system font of that machine.
-- OpenSF: the cell top goes 2 px above the text's cap row, so 8 px capitals in
-  the 14 px boxes leave 3 px above and below. Latin-1 letters (pt_BR) are the
-  font's base letter plus OpenSF's own two-row marks (y−3/y−2 over capitals,
-  y/y+1 over small letters, cedilla at y+8/y+9). Without the file the old
-  5×7 font is used.
+- OpenSF (2026-12-10, confirmed against `RKC_UPDIB` 5 and `RKC_DIB` 7.1): `draw_text(x, y)` puts the **cell's top
+  left** at `(x, y)`, as the engine's text packet does (the capitals' top is `y + 2`); `win_text` no longer adds 2.
+  The advance is **6 px a letter and `text_px_width` is `6 n`** (it was `6 n - 1`), which is what the engine's centring
+  and right alignment use. A cell that starts left of the surface (or above it) **smears like the original**: the
+  transfer moves the source start but keeps the width, so the next cell's first columns (rows) show on the glyph's far
+  side. **Font00.njp** (MS Mincho, `g_font0`, `text_face(0)`) is loaded and drawn where the exe uses it: the character
+  name box (`0x423ca0`, (194, 411)), the save cards (`0x421e10`), the delete-save lines (`0x4228b0`, centred with `0x140 - n * 7 / 2`:
+  the engine counts 7 px a letter there) and the mission text (`0x40cea0`). Not ported: the top-of-screen line of `0x41e4f0`
+  (Font00, y 4 / 5, shown only in the multiplayer states). Latin-1 letters (pt_BR) are the font's base letter plus
+  OpenSF's own two-row marks (over capitals: the two rows above the cell's row 2 and 1; over small letters rows 2 and 3;
+  cedilla rows 10 and 11). Without the file the old 5×7 font is used.
+- **Box outlines** (`RKC_DIB::DrawBox`, four `DrawLine` calls over the full sides): the four corner pixels are blended
+  **twice**, visible on a translucent frame (the tooltip and text-box frames, the target box, the help's picture frame, the
+  dye cell). OpenSF: `blend_frame`.
 
 ## Talk balloons: Hukidasi.njp — confirmed unless noted
 

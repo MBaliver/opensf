@@ -528,9 +528,9 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     }
 
     uint32_t ver_col = scale_rgb(128, 128, 128, ui_alpha);
-    draw_text(view, 8, 462, "User:", ver_col);
-    draw_text(view, 40, 462, "OpenSF", ver_col);
-    draw_text(view, 530, 462, "Version 2.001.000", ver_col);
+    draw_text(view, 8, 460, "User:", ver_col);
+    draw_text(view, 40, 460, "OpenSF", ver_col);
+    draw_text(view, 530, 460, "Version 2.001.000", ver_col);
 }
 
 static void render_save_card(sf_surface *view, const title_state *st, int i, int ui_alpha) {
@@ -556,8 +556,8 @@ static void render_save_card(sf_surface *view, const title_state *st, int i, int
     int16_t ct[3] = { (int16_t)bright, (int16_t)bright, (int16_t)bright };
 
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 40, sx, sy, -1, card_alpha, ct);
-        sf_draw_pattern_tinted(view, &st->select_njp, 42 + i * 4 + badge_state,
+        sf_draw_pattern_nokey(view, &st->select_njp, 40, sx, sy, -1, card_alpha, ct);
+        sf_draw_pattern_nokey(view, &st->select_njp, 42 + i * 4 + badge_state,
                                sx, sy + 28, -1, card_alpha, ct);
     }
 
@@ -565,8 +565,10 @@ static void render_save_card(sf_surface *view, const title_state *st, int i, int
     uint32_t c_val = scale_rgb(224, 224, 224, txt_bright);
     uint32_t c_lbl = scale_rgb(224, 192, 128, txt_bright);
 
+    int pf = text_face(0); /* 0x421e10: the card's text is Font00 (MS Mincho) */
     if (!occupied) {
         win_text(view, sx + 39, sy + 12, "No Data", c_val);
+        text_face(pf);
         return;
     }
 
@@ -597,6 +599,7 @@ static void render_save_card(sf_surface *view, const title_state *st, int i, int
     win_text(view, sx + 160, sy + 52, "EXP.", c_lbl);
     snprintf(buf, sizeof buf, "%d", (int)sl->exp);
     win_text(view, sx + 190, sy + 52, buf, c_val);
+    text_face(pf);
 }
 
 static void render_title_saves(sf_surface *view, const title_state *st) {
@@ -611,8 +614,8 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
 
     int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
-        sf_draw_pattern_tinted(view, &st->select_njp, 37, 0, 0, -1, bg_bright, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 37, 0, 0, -1, bg_bright, bg_tint);
     }
 
     if (st->save_sel >= 0 && st->save_sel < st->save_count)
@@ -639,14 +642,18 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
         }
 
         if (st->del_confirm && st->save_sel >= 0 && st->save_sel < st->save_count) {
-            sf_draw_pattern(view, &st->select_njp, 38, 0, 0, -1);
+            sf_draw_pattern_nokey(view, &st->select_njp, 38, 0, 0, -1, 1000, NULL);
             char l1[96];
             snprintf(l1, sizeof l1, "No.%d, %s", st->save_sel + 1, st->slots[st->save_sel].name);
             const char *l2 = "Are you sure you want to delete";
             const char *l3 = "this saved data?";
-            win_text(view, 320 - text_px_width(l1) / 2, 190, l1, 0xFFFFFFFFu);
-            win_text(view, 320 - text_px_width(l2) / 2, 210, l2, 0xFFFFFFFFu);
-            win_text(view, 320 - text_px_width(l3) / 2, 230, l3, 0xFFFFFFFFu);
+            /* 0x4228b0: Font00, x = 0x140 - n * 7 / 2 (the engine counts 7 px a letter, one more than
+             * the advance, so the lines sit a little left of centre), y 0xbe, 0xd2, 0xe6 */
+            int pf = text_face(0);
+            win_text(view, 0x140 - (int)strlen(l1) * 7 / 2, 190, l1, 0xFFFFFFFFu);
+            win_text(view, 0x140 - (int)strlen(l2) * 7 / 2, 210, l2, 0xFFFFFFFFu);
+            win_text(view, 0x140 - (int)strlen(l3) * 7 / 2, 230, l3, 0xFFFFFFFFu);
+            text_face(pf);
 
             int yes_hot = st->del_sel == 0 || pt_in(st->mx, st->my, 248, 276, 49, 12);
             int no_hot = !yes_hot && (st->del_sel == 1 || pt_in(st->mx, st->my, 349, 276, 38, 12));

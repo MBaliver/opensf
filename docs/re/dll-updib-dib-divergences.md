@@ -14,7 +14,17 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
 
 ---
 
-## 1. Patterns drawn "without colour key" are drawn with a hole where index 0 is  (HIGH)
+## 1. Patterns drawn "without colour key" are drawn with a hole where index 0 is  (HIGH) -- DONE
+
+**DONE (2026-12-10).** `sf_draw_pattern_nokey` (`blit.c`, `MODE_NOKEY`) paints index 0 of 4- and 8-bit parts
+with `palette[0]`, tinted and blended like the rest (1-bit masks keep their key). All the 59 exe
+`SetPacket` sites with flags 5 and the two with flags 1 were listed (`ShadowFlare.exe.c` lines 1762 ..
+27493) and mapped by (file, pattern): Status.njp 0-10, 13-15, 32, 58-66, 71, 73, 95-102, 106, 109-113, 119,
+Bar.njp 8-11, Select.njp 36-38, 40-47, 41, the card table and BLACKJACK/BUST (Card.Njp 57, 58, 65) now use it;
+the (12, 8, 8) rectangles are gone. Patterns the exe draws with flag 4 stay keyed. *Not drawn by OpenSF
+(nothing to port):* the loading screen's pattern (line 18393) and the scaled glows (flag 7, item 2). Only
+patterns that actually have index-0 pixels change anything (Status 0-10, 13-15, 66, 71, 73, 101, 102, 109,
+119; Bar 8): the rest were already identical.
 
 * **Original** (4.1, 4.5; `VSPACKET::Render` 0x10003550): packet flag `0x0001` passes key `-1` to the
   transfer, so palette index 0 is a normal colour and is painted. The exe sets it a lot: of the 214
@@ -34,7 +44,16 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
   Fix: a `nokey` argument to `draw_pattern_mode` (index 0 painted with `palette[pal][0]`, tinted
   and blended like the rest) used by every call the exe makes with flag 1.
 
-## 2. Scaled sprites: there is no scaled blit  (HIGH where used)
+## 2. Scaled sprites: there is no scaled blit  (HIGH where used) -- DONE
+
+**DONE (2026-12-10).** `sf_draw_pattern_ex` (`blit.c`) places every entry by the packet's and the entry's scale
+(4.3) and samples 8-bit parts nearest-neighbour `src = (dx - x) * sw / w`; 1-bit and 4-bit parts draw nothing when
+scaled; entry scales and palette offsets (`upd.h`: fields `b`, `c`, `d`) are honoured. Call sites checked
+in the exe: `0x403950` (the level digits: scale `param_5` both axes, keyed) and `0x4039f0` (the sparks: Bar 6,
+flags 7, scale 1000 / 2000, opacity `(22 - 7 (s & 1)) * s`, replacing OpenSF's guessed grey dot) are now exact.
+**Entry corrected:** `0x40ee70` does *not* scale: the packet at line 12605 passes scale 1000, 1000, opacity 1000,
+flags 4, palette -1 (the element icon of the name tag), so there is nothing to port there. Entry mirror flags
+(bits 30/31) are not honoured (0 in every shipped file).
 
 * **Original** (4.3, 7.6): entry scales and the packet's `+0x14/+0x18` scale the picture;
   nearest neighbour, `src = srect.x + (dx - drect.x) * srect.w / drect.w` (and y), top-left origin,
@@ -51,7 +70,13 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
 * **Visible impact**: wrong size or position of those effects; resampling differences (OpenSF,
   if it filters or centres the sample) shift the glyph edges by up to one source pixel.
 
-## 3. Packets other than patterns are drawn per pixel, with different rounding  (MEDIUM, everywhere)
+## 3. Packets other than patterns are drawn per pixel, with different rounding  (MEDIUM, everywhere) -- DONE
+
+**DONE (2026-12-10).** `sf_blend_ch(d, s, L) = d * (1000 - L) / 1000 + s * L / 1000` (`blit.h`) replaces every blend
+of the drawing code: `mix` (`blit.c`), `glyph_px`, `blend_rect_alpha`, `blend_rect` and the compass text
+(`play_ui.c`), `blend_px` (`play_game.c`) and `blend_rect` of `play_select.c`. The title and select fades that
+scale a colour towards black (`c * alpha / 1000`, `play_title.c`) are the same formula with `d = 0`.
+Measured: the ESC menu's translucent panel changes by one level on 40,872 pixels; black fills are unchanged.
 
 * **Original** (7.2, 7.4, 8, 9): every translucent blend is
   `d' = d * (1000 - L) / 1000 + s * L / 1000`, two truncating divisions added (also what the hispeed
@@ -65,7 +90,13 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
   one-division form 1). Black fills (`s = 0`, the shadow rectangles of the HUD) are identical. This is
   the only reason a pixel diff of a translucent window against the original is not zero.
 
-## 4. Opacity above 1000 and the "level" of add  (MEDIUM when it occurs)
+## 4. Opacity above 1000 and the "level" of add  (MEDIUM when it occurs) -- DONE
+
+**DONE (2026-12-10).** `draw_pattern_mode` returns without drawing when the level is above 1000 (above 2000 when
+added); `add_px` turns the source towards white above 1000, `d + s + (255 - s) * (L - 1000) / 1000`. *Measured:* no cell of
+the 170 shipped `.Caf` has `trans` above 1000 (so nothing changes with the shipped data); the exe's own variable
+opacities are the bar sparks (at most 264) and the card/fade packets (at most 1000). Points, lines and fills keep
+OpenSF's clamp (no caller passes above 1000).
 
 * **Original** (7.1): a non-additive transfer with `L > 1000` or `L < 0` **draws nothing**
   (`TransferToDIBEx` returns 0 at its first test); an additive one is defined up to 2000:
@@ -79,7 +110,14 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
   (converging on white), OpenSF `s * (1 + t)` (clipped at 255 per channel, keeps the hue). *Not
   measured:* whether any shipped value exceeds 1000.
 
-## 5. Shadows (1-bit) tinting and strength  (LOW-MEDIUM)
+## 5. Shadows (1-bit) tinting and strength  (LOW-MEDIUM) -- DONE
+
+**DONE (2026-12-10).** What `RKC_RPGSCRN` passes (`OBJECT::SetPacket`, `0x10004e40`, re-read): the shadow level is
+**500 when the screen's flag `+0x28` is 1, else 1000**, tint 1000 / 1000 / 1000, never the cell's or the object's opacity.
+`put_px` (`blit.c`) now draws a 1-bit pixel as black at that level (`sf_blend_ch`), with the engine's tint quirk (G and B
+from the R tint) for a caller that passes a tint; `sf_draw_caf_frame_fx` no longer passes the cell's `trans`. The shipped
+data gives the same picture as before (every shadow cell has opacity 1000); the difference shows only for a cell
+with `trans` below 1000. The tint quirk is unreachable from the game (the shadow packet's tints are always 1000).
 
 * **Original** (4.4, 7.3): a `ShadowLowPat` pixel is drawn with palette entry 1 of the carrier at opacity `L`
   (black by default, so `d * (1000 - L) / 1000` with the three-way truncation; solid black at
@@ -95,7 +133,9 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
   shadows (hit flash on an enemy) stay black in OpenSF, red-lifted in the original if a tint >= 1000 reaches
   the shadow packet.
 
-## 6. Text partly outside the left or top edge  (LOW)
+## 6. Text partly outside the left or top edge  (LOW) -- DONE
+
+**DONE (2026-12-10).** `font_cell` (`play_ui.c`) copies the cell the way `TransferToDIBEx` does: a cell starting left of or above the surface moves the source start and keeps the width / height (`sfplay --crop-text` shows it).
 
 * **Original** (7.1, 5): a glyph packet is clipped by flag `0x20` to its own cell, then by the DIB;
   because `TransferToDIB*` does not shorten `w` when it moves the source start for a
@@ -117,7 +157,9 @@ masks MSB-first (`sf_part_pixel`, `upd.c`).
   call sites pass the flags in a variable).
 * **Visible impact**: none known; listed so nobody "fixes" it into OpenSF's additive line.
 
-## 8. Box outlines draw their corners twice  (LOW)
+## 8. Box outlines draw their corners twice  (LOW) -- DONE
+
+**DONE (2026-12-10).** `blend_frame` (`play_ui.c`): four full-length blended lines; used by the tooltip and text-box frames, the "Check Targets" box (`0x416bb0` is four `0x204` line packets over the full sides), the name tag frame (`0x400`), the help picture frame and the dye cell (`0x404`), the Next Level strip. Opaque `stroke_rect` frames are unchanged (a double write of an opaque colour is invisible).
 
 * **Original** (8): `DrawBox` is four `DrawLine` calls over the full side lengths: each corner
   is blended twice, and a box whose top or bottom row lies off the DIB still draws its sides clamped

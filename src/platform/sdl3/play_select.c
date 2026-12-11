@@ -70,14 +70,13 @@ static void blend_rect(sf_surface *s, int x, int y, int w, int h,
     int y0 = y < 0 ? 0 : y;
     int x1 = x + w > s->w ? s->w : x + w;
     int y1 = y + h > s->h ? s->h : y + h;
-    int inv = 1000 - alpha;
     for (int py = y0; py < y1; py++) {
         uint32_t *row = s->px + (long)py * s->pitch;
         for (int px = x0; px < x1; px++) {
             uint32_t dst = row[px];
-            uint32_t r = (((dst >> 16) & 255u) * (uint32_t)inv + (uint32_t)cr * (uint32_t)alpha) / 1000u;
-            uint32_t g = (((dst >> 8) & 255u) * (uint32_t)inv + (uint32_t)cg * (uint32_t)alpha) / 1000u;
-            uint32_t b = ((dst & 255u) * (uint32_t)inv + (uint32_t)cb * (uint32_t)alpha) / 1000u;
+            uint32_t r = (uint32_t)sf_blend_ch((int)((dst >> 16) & 255u), cr, alpha);
+            uint32_t g = (uint32_t)sf_blend_ch((int)((dst >> 8) & 255u), cg, alpha);
+            uint32_t b = (uint32_t)sf_blend_ch((int)(dst & 255u), cb, alpha);
             row[px] = 0xFF000000u | (r << 16) | (g << 8) | b;
         }
     }
@@ -243,8 +242,8 @@ static void render_select_view(sf_surface *view, const select_state *st) {
     int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
     int16_t full[3] = { 1000, 1000, 1000 };
     if (st->has_select) {
-        sf_draw_pattern_tinted(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
-        sf_draw_pattern_tinted(view, &st->select_njp, 36, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 36, 0, 0, -1, 1000, bg_tint);
     }
 
     int can_act = st->fade_in == 0 && st->trans == 0 && st->slide_trans == 0;
@@ -314,8 +313,11 @@ static void render_select_view(sf_surface *view, const select_state *st) {
             uint8_t v = (uint8_t)(255 * ui_alpha / 1000);
             c_txt = 0xFF000000u | ((uint32_t)v << 16) | ((uint32_t)v << 8) | v;
         }
+        /* 0x423ca0: Font00 at (0xc2, 0x19b) = (BOX_X + 4, BOX_Y + 4), black at +1, +1 */
+        int pf = text_face(0);
         draw_text(view, BOX_X + 5, BOX_Y + 5, st->name, c_shd);
         draw_text(view, BOX_X + 4, BOX_Y + 4, st->name, c_txt);
+        text_face(pf);
 
         if (st->has_select && st->name_len > 0) {
             int hov_ok = can_act && pt_in(st->mx, st->my, 567, 451, 37, 12);
