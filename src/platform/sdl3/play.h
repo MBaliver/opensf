@@ -499,6 +499,7 @@ typedef struct {
     int special_open;         /* the SPECIAL ITEM window, in the item window's place */
     int sel_spell;            /* what a right click casts, -1 = the plain attack */
     int mag_none;             /* with sel_spell -1: magic mode and no spell (+0x1288 = 0), the small attack icon, the right click idle */
+    int map_open;             /* the automap: a left-half window (the spell bar slides right of it, as for the status window) */
     int full_window;          /* a full-width window (Mission List, Help, the card table): view mode 0x11 hides the spell bar */
     int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
@@ -1209,6 +1210,9 @@ void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key);
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);
+/* A function render_frame runs just before the bar is drawn (the original draws the bar over the map and the
+ * full-screen windows as well); NULL for none. */
+void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg);
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 
 /* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole

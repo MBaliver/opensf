@@ -284,6 +284,27 @@ static int crop_feed_inputs(const sf_game *g, const char *list, int sel) {
     return sel;
 }
 
+/* What the original's bar is drawn over (render_set_prehud): the automap, the credits and the full-screen windows. */
+typedef struct {
+    sf_game *game;
+    const char_assets *pl;
+    const sf_item_bank *items;
+    uint32_t weapon_layer;
+    int32_t px, py;
+    int mx, my;
+} prehud_ctx;
+
+static void prehud_draw(sf_surface *s, void *arg) {
+    prehud_ctx *c = arg;
+    game_map_reveal(c->game, c->px, c->py);
+    draw_automap(s, c->game, c->px, c->py);
+    draw_staff(s, c->items->has_hud ? HUD_H : 0);
+    g_win.mx = c->mx;
+    g_win.my = c->my;
+    g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
+    draw_windows(s, c->game, c->pl, c->weapon_layer);
+}
+
 /* The camera. Default: the engine's scroll, the player's pixel minus the screen point he stands on (cam.h),
  * no clamp and no easing. "Smooth Camera" on: OpenSF's own, eased and kept inside the map. */
 static void cam_snap_px(sf_camera *c, double px_f, double py_f, int map_w, int map_h) {
@@ -5147,17 +5168,15 @@ title_session:
         g_compass.menu = menu_open;
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
-        render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
-                     weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
-                     show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
-                     hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
-        game_map_reveal(&game, px, py);
-        draw_automap(&s, &game, px, py);
-        draw_staff(&s, items.has_hud ? HUD_H : 0);
-        g_win.mx = (int)cur_mx;
-        g_win.my = (int)cur_my;
-        g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
-        draw_windows(&s, &game, &pl, weapon_layer);
+        {
+            prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
+            render_set_prehud(prehud_draw, &pc);
+            render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
+                         weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
+                         show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
+                         hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
+            render_set_prehud(NULL, NULL);
+        }
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (saved_t > 0.0f) {

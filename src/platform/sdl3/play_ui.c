@@ -3440,7 +3440,7 @@ int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
     /* OpenSF: it only slides for a window that would really cover it, so on a
      * wide screen, where the windows leave its place free, it stays put */
     int rest = (SCREEN_W - 640) / 2 + 224;
-    int left = (inv->sheet_open || inv->magic_open || inv->store_open) && rest < 320;
+    int left = (inv->sheet_open || inv->magic_open || inv->store_open || inv->map_open) && rest < 320;
     int right = (inv->open || inv->special_open) && rest + MAGIC_BAR_W > WIN_X;
     int x = left && right ? (WIN_X - 320 >= 184 ? 324 : -1) : left ? 344 : right ? WIN_X - 196
           : rest;
@@ -3522,6 +3522,7 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     sf_inv *inv = g->inv;
     inv->sel_spell = sel_spell;
     inv->full_window = g_win.missions || g_win.help || g->card_on;
+    inv->map_open = g->map_open;
     inv->power_ready = game_power_ready(g);
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
@@ -3851,6 +3852,13 @@ int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out) {
 /* The colour a name is drawn in: the Mct's R, G, B after the name (0x40ee70). */
 static uint32_t mct_rgb(const uint8_t rgba[4]) {
     return 0xFF000000u | (uint32_t)rgba[0] << 16 | (uint32_t)rgba[1] << 8 | rgba[2];
+}
+
+static void (*g_prehud)(sf_surface *, void *);
+static void *g_prehud_arg;
+void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
+    g_prehud = fn;
+    g_prehud_arg = arg;
 }
 
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
@@ -4355,6 +4363,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
+    if (g_prehud) g_prehud(s, g_prehud_arg); /* the map, the credits and the full-screen windows: under the bar too */
     draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
     if (ib->has_hud) {
         draw_hud(s, ib, inv, php, pmax_hp, pt);
