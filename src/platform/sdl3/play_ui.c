@@ -3581,32 +3581,42 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         };
     }
 
+    static int16_t drop_tint[MAX_DROPS][2][3]; /* the ground items' layer tints, alive for the frame */
+    int ndt = 0;
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
         if (!d->active || !d->item || d->model_idx < 0 || !ib) continue;
         const char_assets *ca = &ib->models[d->model_idx];
         if (!ca->loaded) continue;
+        /* The ground-item object (0x458930, which the old notes mixed up with the stateful scenery's
+         * 0x45d620): the model is the item's ground file, the animation its ground pattern, always
+         * chart 8, frame 0 (no shipped ITEM file has a second frame); a model without animations draws
+         * the pattern with that number. Layer 0 takes the item's own tint, the height is the bounce. */
         int anim = d->item->ground_pat;
-        int dir = 0, fr = 0;
+        int fr = 0;
         if (d->is_anim) {
             if (anim < 0 || anim >= ca->caf.nanims) continue;
-            dir = ca->caf.anims[anim].charts[0].frames > 0 ? 0 : 8;
-            int len = caf_len(&ca->caf, anim, dir);
-            fr = ((int)d->anim_t) % len;
         } else {
             if (anim < 0 || anim >= ca->sprites.npatterns) continue;
             fr = anim;
             anim = 0;
         }
+        if (ndt >= MAX_DROPS) continue;
+        for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = drop_tint[ndt][1][c] = 1000;
+        for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = (int16_t)d->item->tint[c];
         actors[nactors++] = (sf_actor){
             .x = d->x, .y = d->y,
             .rect = { -20, -20, 19, 19 },
             .caf = d->is_anim ? &ca->caf : NULL,
             .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = anim, .dir = dir, .frame = fr,
+            .anim = anim, .dir = d->is_anim ? 8 : 0, .frame = fr,
             .layer_mask = 0, .is_player = 0,
+            .tint = d->is_anim ? NULL : drop_tint[ndt][0],
+            .layer_tint = d->is_anim ? drop_tint[ndt] : NULL, .nlayer_tint = d->is_anim ? 2 : 0,
+            .height = d->fall.height,
         };
+        ndt++;
     }
 
     if (show_objs) {

@@ -123,4 +123,21 @@ int sf_loot_drop_rolls(const sf_loot_ctx *ctx, int table, int party_count);
 void sf_loot_roll_attrs(sf_item_cat cat, const int32_t *triples, int32_t *out,
                         sf_loot_rng *rng);
 
+/* A dropped item's fall (the ground-item object's tick, 0x458930; confirmed): the item is made at
+ * height 0 with a speed of 1600 and a gravity of 280; every tick, after the draw, `height += speed / 10`
+ * (C division) and `speed -= 280`; when the height reaches 0 or less it is set to 0 and the item lands:
+ * the first landing gives a speed of 700 (a small hop) and asks for the landing sound, the second
+ * settles it for good. */
+typedef struct {
+    int32_t height, speed;
+    int phase;   /* 0 first fall, 1 the hop, 2 settled */
+} sf_drop_fall;
+
+void sf_drop_fall_init(sf_drop_fall *f);
+/* One tick; returns 1 on the tick of the first landing (play the sound). */
+int sf_drop_fall_step(sf_drop_fall *f);
+/* The landing clip (`0x466110` with k = 2): 0x5d for an accessory, 0x55 for gold (misc, id 0),
+ * else 0x0f. */
+int sf_drop_land_clip(sf_item_cat cat, int32_t id);
+
 #endif

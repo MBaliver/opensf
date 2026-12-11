@@ -286,3 +286,34 @@ void sf_loot_roll_attrs(sf_item_cat cat, const int32_t *triples, int32_t *out,
         out[i] = span != 0 ? (int32_t)(lo + r % span) : lo;
     }
 }
+
+void sf_drop_fall_init(sf_drop_fall *f) {
+    f->height = 0;
+    f->speed = 1600;
+    f->phase = 0;
+}
+
+int sf_drop_fall_step(sf_drop_fall *f) {
+    if (f->phase >= 2) {
+        f->height = 0;
+        f->speed = 0;
+        return 0;
+    }
+    f->height += f->speed / 10;
+    f->speed -= 280;
+    if (f->height > 0) return 0;
+    f->height = 0;
+    if (f->phase == 0) {
+        f->speed = 700;
+        f->phase = 1;
+        return 1;
+    }
+    f->phase = 2;
+    return 0;
+}
+
+int sf_drop_land_clip(sf_item_cat cat, int32_t id) {
+    if (cat == SF_ITEM_ACCESSORY) return 0x5d;
+    if (cat == SF_ITEM_MISC && id == 0) return 0x55;
+    return 0x0f;
+}

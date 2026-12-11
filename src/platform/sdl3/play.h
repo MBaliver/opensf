@@ -357,7 +357,7 @@ typedef struct {
     sf_econ_state st;    /* this instance: rolled values, durability, identified */
     int model_idx;
     int is_anim;
-    float anim_t;
+    sf_drop_fall fall;   /* the drop's bounce (0x458930) */
 } drop_t;
 
 typedef struct {

@@ -256,8 +256,11 @@ are drawn at `(px, py)` without the height offset.
    (1, 2) and `OPTION/11000031` (1, 1). For ITEM 0..6 the computed palette is always in range (checked on all 271 sprite cells) and
    differs from the pattern's default in 264 of them (the item looks: steel, gold, colours), so ground items were drawn in the wrong
    colours; OPTION 11000031 computes palette 0, the default. Shadows (palette -1) are unaffected. OpenSF: `sf_draw_caf_frame_fx`.
-   *Not confirmed:* which of the exe's object classes draws a dropped item and with which animation/facing (OpenSF
-   uses the item's `ground_pat` as the animation of chart 8, which the data supports: 58-77 one-look animations per ITEM file).
+   *Settled 2026-12-10:* the states `0x45d620` / `0x45d710` / `0x45d850` are **not** the dropped item: their class (vtable
+   `0x476dc0`, node type 1, id 10000000) is the stateful scenery (chests, levers, doors; they pass animation 0, 2, n + 3).
+   The dropped item is node type 3 (id 30000000, `0x429600` allocates 0xe4 bytes; created by `0x427970` with the item
+   pointer at `+0xcc`), vtable `0x476d70`, whose tick `0x458930` (missing from the decompiler export, read from the
+   disassembly) is the section "The dropped item" below.
    **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
    facing's frame count is not 0 the frame drawn is `frame % count`; otherwise it is used as it is (a frame past a layer's cells
    draws that layer as nothing, no clamp). OpenSF: `sf_caf_wrap_frame`, applied by every `sf_draw_caf_*` call and by the culling.
@@ -2658,6 +2661,31 @@ same as the text boxes' **guess**: R, G, B).
   below the maximum 1, above 2); weight `(471, 224)` (red when above the effective Strength).
 - OpenSF drew them at a 6 px advance, a few pixels left and up, in white. Now exact; the elemental level rows, `Max` aside,
   are not drawn by this function.
+
+## The dropped item (ground-item object, tick `0x458930`) — confirmed from the disassembly (2026-12-10)
+
+- **Which object:** node type 3 (id 30000000), made by `0x427970(map, item, mode, id)`; every caller passes mode 0
+  (`+0xc8`), so every drop bounces. The tick takes the item's position (`item +0x48 / +0x4c`) as `+0x18 / +0x1c`, a
+  judgement rectangle `(-20, -20, 19, 19)` (`+0x20`) and looks the ground model up in the character table by
+  `(kind 4, item +0x34)`; **the character is the item's ground file and the animation is `item +0x38` = `ground_pat`**
+  (OpenSF's choice was right).
+- **Draw:** if the model has animations (`CHARANIM::GetCount() != 0`): `CHARANIMBLOCK::SetObject(model, anim = ground_pat,
+  chart = 8, frame = 0, x, y, height, ...)` with the item's tint `(item +0x50, +0x54, +0x58)` as layer 0's strengths (layer 1
+  stays 1000); frame **0 always** (the shipped ITEM files have one frame in chart 8 and none in chart 0, so the
+  old looping frame changed nothing). A model without animations draws the object pattern `ground_pat`.
+  313 of the 2860 items have a tint other than 1000: the ground look used to ignore it.
+- **Bounce** (`+0xd0` phase, `+0xd4` speed = 1600, `+0xd8` gravity = 280, `+0xdc` height, set by the constructor `0x458890`): each
+  tick the object is drawn at the current height and then `height += speed / 10`, `speed -= 280`; at height 0 or below it is
+  set to 0 and lands: the **first landing** plays the sound and gives speed 700, the **second** settles it (`+0xc8 = 1`,
+  phase 2, height 0 and speed 0 from then on). The peak is 540 and the first landing comes on tick 13.
+  The sound is `0x466110(item, 2)`: `0x5d` for an accessory, `0x55` for gold (misc id 0), else `0x0f`, played in the world
+  (silent beyond 3000 units of the player, `0x417260`).
+- **Not done:** the **rarity 3 halo**: for rarity 3 the tick adds a second object, sheet 4 pattern `0x44` flag `0x10` at the
+  drop's spot, with a strength pulsing 0, 100 .. 900, 1000, 900 .. 100 over 20 ticks (`+0xe0`), at the same height (the sheet
+  is not identified: unknown which file the object table's character 4 is); the network `+0xc0` flag.
+- OpenSF: `sf_drop_fall_*` (`loot.c`), the drop's actor in `play_ui.c`, the tick and the sound in `sfplay.c`;
+  `sfplay --crop OUT --crop-drops T "$SF" 00000001` drops six items beside the player and shows them T ticks into the fall
+  (logs the landings).
 
 ## Screen shots: PrintScreen and Pause — confirmed
 

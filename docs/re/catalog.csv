@@ -2966,6 +2966,8 @@ ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,util,set_field_24,documented,,S
 ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,documented,,Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
 ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,ui,talk_object_deleting_dtor,documented,,Deleting destructor of the 0x476d70 screen object.
 ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,documented,,Destructor of the 0x476d70 screen object.
+ShadowFlare.exe,00458910,FUN_00458910,8,32,1,10,3,world,ground_item_init,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item object (node type 3, id 30000000) init: mode word and the item pointer."
+ShadowFlare.exe,00458930,FUN_00458930,112,448,1,10,3,world,ground_item_tick,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item tick and draw: SetObject(ground model, anim = ground pattern, chart 8, frame 0) with the item tint, bounce (speed 1600, gravity 280, a hop of 700), landing clip by 0x466110(2), rarity 3 pulsing halo (not done)."
 ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,documented,,Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
 ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,documented,,"Enemy constructor: state 7, event -1, random phase 0..119."
 ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,documented,,Enemy deleting destructor.
@@ -2999,14 +3001,14 @@ ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,imple
 ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,verified,src/core/aid.c choose; --test-script,"Chooses a Control.aid entry for an event by conditions, priority and weight."
 ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
 ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
-ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,world_item_ctor,documented,,World (dropped) item object constructor.
+ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,stateful_scenery_ctor,documented,,"Constructor of the stateful scenery object (node type 1, id 10000000: chests, levers, doors); not the dropped item."
 ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,documented,,World item deleting destructor.
 ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,documented,,World item destructor.
 ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,world,world_item_flags,documented,,Sets targetable bit and screen status from SHOW/MEAN.
-ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,world_item_init,documented,,Initialises a world item from a record.
-ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,world_item_state_idle,documented,,World item idle animation state.
-ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,world_item_state_pickup,documented,,World item pick-up animation state.
-ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,world_item_state_anim,documented,,World item looping animation state n.
+ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,stateful_scenery_init,documented,,Initialises a stateful scenery object from a record.
+ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,stateful_scenery_state_idle,documented,,Stateful scenery state 1: animation 0 looped (SetObject).
+ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,stateful_scenery_state_once,documented,,"Stateful scenery state 3: animation 2 once, holds the last frame."
+ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,stateful_scenery_state_anim,documented,,"Stateful scenery state n + 4: animation n + 3, with a loop window."
 ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,world,effect_obj_ctor,documented,,Screen effect object constructor.
 ShadowFlare.exe,0045dcd0,FUN_0045dcd0,12,32,0,2,-1,world,effect_obj_deleting_dtor,documented,,Screen effect deleting destructor.
 ShadowFlare.exe,0045dcf0,FUN_0045dcf0,10,224,1,1,-1,world,effect_obj_dtor,documented,,Screen effect destructor.

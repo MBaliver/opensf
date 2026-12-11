@@ -47,7 +47,7 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
 * OpenSF: `sf_caf_parse` keeps the trailer (`src/core/caf.c:48-49`) but nothing reads `extra[]`; ground drops and the
   option draw with palette -1 (`blit.c:162-176`, `play_world.c:240-262`).
 * Impact: possibly the wrong colours for dropped items (palette per animation = item look), if the exe's item
-  drawing goes through `SetObject`; not checked (the exe's item-drawing call sites were not read).
+  drawing goes through `SetObject`; the exe's drop object was read later (formats.md "The dropped item"): the ground look goes through `SetObject` with the item tint.
 
 ## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect -- DONE
 

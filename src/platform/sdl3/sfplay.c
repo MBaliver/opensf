@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_drops = -1, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -424,6 +424,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-visual") && i + 2 < argc) {
             crop_vis = atoi(argv[++i]);
             crop_vis_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-drops") && i + 1 < argc) {
+            crop_drops = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-trap") && i + 1 < argc) {
             crop_trap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--config") && i + 1 < argc) {
@@ -977,6 +979,27 @@ title_session:
             fprintf(stderr, "visual %d: %s, page %d of %d, tick %d\n", crop_vis,
                     game.vis_len >= 0 ? "on screen" : "closed", game.vis_page,
                     game.vis_loaded ? game.vis_upd.npatterns : 0, game.vis_tick);
+        }
+        if (crop_drops >= 0) { /* --crop-drops T: six drops beside the player, T ticks into their fall */
+            static const struct { int cat, rar; } WANT[6] = { { 0, 3 }, { 1, 2 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, 0 } };
+            int placed = 0, slots[6];
+            for (int k = 0; k < 6; k++) {
+                const sf_item *pick = NULL;
+                for (int n = 0; n < items.ibn.count && !pick; n++) {
+                    const sf_item *c = &items.ibn.items[n];
+                    if ((int)c->cat == WANT[k].cat && c->rarity == WANT[k].rar &&
+                        (WANT[k].cat != 4 || c->id == 0 || k != 4)) pick = c;
+                }
+                if (!pick) continue;
+                slots[placed++] = world_spawn_drop(&world, &items, pick, px + (k - 3) * 90 + 40, py + 80 + (k & 1) * 50);
+            }
+            for (int n = 0; n < crop_drops; n++)
+                for (int k = 0; k < placed; k++)
+                    if (slots[k] >= 0 && sf_drop_fall_step(&world.drops[slots[k]].fall))
+                        fprintf(stderr, "drop %d lands at tick %d: clip 0x%x\n", k, n + 1,
+                                sf_drop_land_clip(world.drops[slots[k]].item->cat, world.drops[slots[k]].item->id));
+            fprintf(stderr, "drops: %d placed, height of the first %d\n", placed,
+                    placed > 0 && slots[0] >= 0 ? (int)world.drops[slots[0]].fall.height : -1);
         }
         if (crop_trap > 0) { /* scripts and missiles; the player steps into the first jet */
             int jets = 0, shots = 0, hurt = 0, hits = 0, effects = 0, placed = 0;
@@ -3678,9 +3701,13 @@ title_session:
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim)
                     world.sobjs[i].anim_t += 16.0f * SF_TICK_S;
-            for (int i = 0; i < MAX_DROPS; i++)
-                if (world.drops[i].active && world.drops[i].is_anim)
-                    world.drops[i].anim_t += 12.0f * SF_TICK_S;
+            for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick */
+                drop_t *dr = &world.drops[i];
+                if (!dr->active || !dr->item) continue;
+                if (sf_drop_fall_step(&dr->fall))
+                    audio_play_sfx_at(&au, sf_drop_land_clip(dr->item->cat, dr->item->id), 0.7f, px, py,
+                                      dr->x, dr->y, 0);
+            }
         }
 
         /* The enemies, missiles, spells and companion: one tick, never caught up. The world goes on while

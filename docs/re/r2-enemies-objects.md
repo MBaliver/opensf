@@ -331,7 +331,9 @@ Called by every hit on an enemy (blow, missile, spell, companion).
 
 ## World item objects, effect objects (0x45d020..0x45e190)
 
-* `0x45d020`: constructor of the **world item** (dropped item) object; `0x45d5d0`
+* **Correction (2026-12-10):** `0x45d020..0x45d850` is the **stateful scenery** object (node type 1, id 10000000), not the
+  dropped item; the dropped item is node type 3 (`0x458890`, tick `0x458930`), see formats.md "The dropped item".
+* `0x45d020`: constructor of the stateful scenery object (once called the world item); `0x45d5d0`
   init from a record (position `+4/+8`, state 1); `0x45d620`: state 1 (anim 1
   looped); `0x45d710`: state 3 (anim 2 once, holds the last frame unless the
   chart loops); `0x45d850(n)`: states `n + 4`, anim `n + 3`, with a loop window
