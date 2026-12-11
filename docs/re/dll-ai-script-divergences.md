@@ -79,7 +79,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   with weights 100/50 listed A then B, roll 10 picks A in OpenSF and B in the original. No
   frame-for-frame replay of the original's fights can match.
 
-## 5. AI distance conditions ignore the companion and other player slots (exe 0x459500) [1.5]
+## 5. DONE: AI distance conditions ignored the companion and other player slots (exe 0x459500) [1.5]
 
 * Original: "use distance" asks for the nearest living player of the four slots inside
   `[min, max]` (edge-to-edge box distance) and, only if none qualifies, the companion
@@ -88,7 +88,10 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   (play_game.c:2185, `sf_ai_gap(... px, py, PLAYER_RECT)`; the other `sf_ai_gap` at 2164 is the blow target), to `sf_ai_think`
   (play_game.c:2289); `applies` (aid.c:142-150) fails the condition when that gap is outside the
   range. The companion is not considered.
-* Impact: medium in fights with a companion out: an enemy whose entry needs "a target between 300
+* DONE: `sf_ai_think` takes `cgap`, the gap to a targetable companion (`partner_targetable`: out, HP > 0, not INACTIVE;
+  `SF_PT_RECT`); `applies` passes the distance condition when either gap is in range. Other player slots: single
+  player has only slot 0. `--test-script` checks it.
+* Impact (before): medium in fights with a companion out: an enemy whose entry needs "a target between 300
   and 900 away" (archers, spell casters) keeps to the wait/approach entries while the companion is
   in the window and the player is not, where the original attacks the companion at once. No
   effect with no companion.

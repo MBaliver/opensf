@@ -1071,7 +1071,10 @@ lower priority listed *after* it still join, as in the game), by weight
 list, so `rand() % sum` is walked cumulatively over the candidates in
 **reverse file order**; the weights are summed as they are, and a sum of 0 rolls
 -1 and takes no random number, which the first one walked, the last listed,
-beats; `--test-script` checks it). If nothing applies it goes on with what it was doing.
+beats; `--test-script` checks it). A "use distance" condition (`0x459500`, confirmed) passes when the nearest living player of the four slots is
+inside `[min, max]` (edge to edge, `0x4143c0`) **or**, when none is, a companion is: out, HP above 0, its
+owner not INACTIVE (`+0x15a0` 0). OpenSF passes both gaps (`sf_ai_think`'s `gap` and `cgap`).
+If nothing applies it goes on with what it was doing.
 
 | action | meaning | | event | raised |
 |---|---|---|---|---|

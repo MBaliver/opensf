@@ -121,6 +121,16 @@ static uint32_t seed_for(long m, long want) {
     }
 }
 
+static const sf_aid_entry *think_gap(const sf_aid_list *l, int32_t gap, int32_t cgap) {
+    sf_ai ai;
+    sf_rng r;
+    int fresh;
+    memset(&ai, 0, sizeof ai);
+    ai.event = SF_AI_WAIT;
+    sf_rng_seed(&r, 1);
+    return sf_ai_think(&ai, l, 100, gap, cgap, 0, ~0u, &r, &fresh);
+}
+
 static const sf_aid_entry *think(const sf_aid_list *l, uint32_t seed, uint32_t *after) {
     sf_ai ai;
     sf_rng r;
@@ -128,7 +138,7 @@ static const sf_aid_entry *think(const sf_aid_list *l, uint32_t seed, uint32_t *
     memset(&ai, 0, sizeof ai);
     ai.event = SF_AI_WAIT;
     sf_rng_seed(&r, seed);
-    const sf_aid_entry *x = sf_ai_think(&ai, l, 100, -1, 0, ~0u, &r, &fresh);
+    const sf_aid_entry *x = sf_ai_think(&ai, l, 100, -1, -1, 0, ~0u, &r, &fresh);
     if (after) *after = r.state;
     return x;
 }
@@ -158,6 +168,23 @@ static void test_chooser(const char *gamedir) {
     x = think(&l, 12345, &after);
     st_check("weight sum 0 picks the last listed", x ? x->action : -1, SF_AI_WANDER);
     st_check("and takes no random number", after, 12345);
+
+    /* Item 5: "use distance" (300..900) also passes on the companion when no player is in range */
+    sf_aid_entry far_e;
+    memset(&far_e, 0, sizeof far_e);
+    far_e.action = SF_AI_MELEE0;
+    far_e.param[SF_AIP_WEIGHT] = 10;
+    far_e.cond[3] = 1; far_e.cond[4] = 300; far_e.cond[5] = 900;
+    sf_aid_list fl;
+    memset(&fl, 0, sizeof fl);
+    fl.entries[SF_AI_WAIT] = &far_e;
+    fl.count[SF_AI_WAIT] = 1;
+    st_check("player in range", think_gap(&fl, 500, -1) != NULL, 1);
+    st_check("player out of range, no companion", think_gap(&fl, 100, -1) != NULL, 0);
+    st_check("player out of range, companion in range", think_gap(&fl, 100, 500) != NULL, 1);
+    st_check("both out of range", think_gap(&fl, 100, 1000) != NULL, 0);
+    st_check("no player at all, companion in range", think_gap(&fl, -1, 899) != NULL, 1);
+    st_check("range edges are inclusive", think_gap(&fl, 300, -1) != NULL && think_gap(&fl, -1, 900) != NULL, 1);
 
     /* the shipped lists: every weight is positive, so the walk above is the only change */
     char path[1024];

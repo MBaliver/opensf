@@ -139,18 +139,23 @@ int32_t sf_ai_gap(int32_t ax, int32_t ay, const int32_t ar[4],
     return d > 0 ? d - 1 : 0;
 }
 
-static int applies(const sf_aid_entry *x, int hp, int32_t gap, unsigned allowed)
+static int in_range(const int32_t *c, int32_t gap)
+{
+    return gap >= 0 && (c[4] == -1 || gap >= c[4]) && (c[5] == -1 || gap <= c[5]);
+}
+
+static int applies(const sf_aid_entry *x, int hp, int32_t gap, int32_t cgap, unsigned allowed)
 {
     const int32_t *c = x->cond;
     if (x->action < 0 || x->action > 31 || !(allowed >> x->action & 1)) return 0;
-    if (c[3] == 1 && (gap < 0 || (c[4] != -1 && gap < c[4]) || (c[5] != -1 && gap > c[5])))
-        return 0;
+    /* 0x459500: the nearest living player inside [min, max], else the companion */
+    if (c[3] == 1 && !in_range(c, gap) && !in_range(c, cgap)) return 0;
     if (c[0] == 1 && ((c[1] != -1 && hp < c[1]) || (c[2] != -1 && hp > c[2]))) return 0;
     return 1;
 }
 
 static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32_t gap,
-                                  unsigned allowed, sf_rng *rng)
+                                  int32_t cgap, unsigned allowed, sf_rng *rng)
 {
     const sf_aid_entry *pick[MAX_CHOICES];
     int n = 0, best = -1;
@@ -159,7 +164,7 @@ static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32
     if (event < 0 || event >= SF_AID_NEVENTS) return NULL;
     for (int i = 0; i < l->count[event]; i++) {
         const sf_aid_entry *x = &l->entries[event][i];
-        if (!applies(x, hp, gap, allowed)) continue;
+        if (!applies(x, hp, gap, cgap, allowed)) continue;
         /* As in the game: a higher priority drops what came before it, but
          * lower ones listed after it still join. */
         if (x->param[SF_AIP_PRIORITY] > best) {
@@ -182,15 +187,15 @@ static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32
 }
 
 const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
-                                int32_t gap, int moving, unsigned allowed,
+                                int32_t gap, int32_t cgap, int moving, unsigned allowed,
                                 sf_rng *rng, int *fresh)
 {
-    const sf_aid_entry *x = choose(l, ai->event, hp_percent, gap, allowed, rng);
+    const sf_aid_entry *x = choose(l, ai->event, hp_percent, gap, cgap, allowed, rng);
 
     /* "Finished" events with nothing to offer fall back to the idle one. */
     if (!x && ((ai->event >= 1 && ai->event <= 10) || ai->event == SF_AI_EV_STAGGER_END ||
                ai->event == SF_AI_EV_ATTACK_LANDED))
-        x = choose(l, SF_AI_WAIT, hp_percent, gap, allowed, rng);
+        x = choose(l, SF_AI_WAIT, hp_percent, gap, cgap, allowed, rng);
 
     *fresh = x != NULL;
     if (x) {

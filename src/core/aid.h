@@ -109,11 +109,13 @@ int32_t sf_ai_gap(int32_t ax, int32_t ay, const int32_t ar[4],
 /* One tick of an enemy that is not mid-attack or flinching.
  *   hp_percent  0..100
  *   gap         sf_ai_gap to the nearest living player, -1 = none
+ *   cgap        sf_ai_gap to the companion that can be targeted, -1 = none; a "use distance"
+ *               condition also passes when only the companion is inside the range (0x459500)
  *   moving      its retreat or approach walk has not stopped yet
  *   allowed     bit n set = action n can be carried out
  * Returns what it is doing now (NULL = nothing); *fresh = it just started. */
 const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
-                                int32_t gap, int moving, unsigned allowed,
+                                int32_t gap, int32_t cgap, int moving, unsigned allowed,
                                 sf_rng *rng, int *fresh);
 
 void sf_ai_attack_landed(sf_ai *ai);          /* the blow reached its target */
