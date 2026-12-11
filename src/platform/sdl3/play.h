@@ -227,7 +227,12 @@ typedef struct {
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
     int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
-    double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
+    double ang;          /* MS_SHOT: heading in radians, (cos, -sin) */
+    int sh_speed;        /* MS_SHOT: units a tick along `ang` (the engine's mover, 0x45e1e0: start + speed * n) */
+    int32_t sh_x0, sh_y0; /* MS_SHOT: where it started */
+    int sh_age;          /* MS_SHOT: ticks it has lived (n) */
+    int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
+    int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */
@@ -246,6 +251,10 @@ typedef struct {
     /* The Hunter's falling arrow (effect 9000, 0x42b9e0): the effect (a wait of rand % 15, then ten ticks that
      * bring the option down on its target) and the option itself in one record. */
     int volley;          /* 1 = one of these */
+    int chill;           /* 1 = the ice effect 0x42d380 (a record with no graphic: its tick counter, its end piece) */
+    int chill_time;      /* its wait, record +0x44: the end piece is made on its tick chill_time - 1 */
+    int chill_t;         /* its tick counter, record +0x60 */
+    int chill_asset;     /* opt_cache entry of its end piece, OPTION 11000033 */
     int vol_wait;        /* -2 not yet drawn, -1 over, else the ticks it waits */
     int vol_t;           /* the effect's own tick (+0x60) */
     int vol_go;          /* the wait is over (+0x2a0) */
