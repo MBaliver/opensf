@@ -3695,7 +3695,9 @@ title_session:
          * bar's chain (0x4458c0 for the left press, 0x445a40 for the right), then the world's part with
          * the held states: the bow's hold-fire (0x4488c0), the Warrior's two buttons (0x448740), TAB's
          * orders, SHIFT's stand and attack, and the walk, the blow or the cast. */
+#define PL_BUSY() (P_BUSY(panim) && !(panim == P_ANIM_ATK && patk_done)) /* +0x2dc: the state's last frame clears it that tick */
 #define PL_ATK_BEGIN() do { \
+        patk_done = 0; \
         g_atk_starts++; \
         panim = P_ANIM_ATK; patk_begin = 1; panim_t = 0.0f; patk_hit = 0; path_n = path_i = 0; \
         walk_chase = 0; hold_req = 0; \
@@ -3853,7 +3855,7 @@ title_session:
             const int in_world = !modal && !chain_took && !over_ui && !menu_open && !game.card_on && !dlg.open &&
                                  !inv.shop && !game.identify_pick && !g_win.missions && !g_win.help &&
                                  !(g_win.dye) && game.vis_len < 0;
-            if (shift && !dead && in_world && !P_BUSY(panim) && panim != P_ANIM_CAST && !modal) {
+            if (shift && !dead && in_world && !PL_BUSY() && panim != P_ANIM_CAST && !modal) {
                 int32_t fx, fy; /* SHIFT turns to the cursor each tick (param_1[199]) */
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &fx, &fy);
                 if (fx != px || fy != py) pdir = sf_world_dir8(fx - px, fy - py);
@@ -3903,7 +3905,7 @@ title_session:
                     } else if (gx != px || gy != py) {
                         pdir = sf_world_dir8(gx - px, gy - py);
                     }
-                    if (!P_BUSY(panim) && panim != P_ANIM_CAST) PL_ATK_BEGIN();
+                    if (!PL_BUSY() && panim != P_ANIM_CAST) PL_ATK_BEGIN();
                     else hold_req = 1;
                 } else {
                     ins.hold_flag = 0; /* param_1[0x588] = 0 */
@@ -3914,7 +3916,7 @@ title_session:
                         if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                         aim_enemy = nh > 0 && hl[0].kind == 1 ? hl[0].idx : -1;
                         chain_next = 1;
-                        if (!P_BUSY(panim) && panim != P_ANIM_CAST) PL_ATK_BEGIN();
+                        if (!PL_BUSY() && panim != P_ANIM_CAST) PL_ATK_BEGIN();
                         chain_next = 0;
                     } else if (tab) {
                         /* TAB held: the companion's orders (0x448aa0 walks the list: 0x448b50 left, 0x4490b0 right) */
@@ -3936,7 +3938,7 @@ title_session:
                                         talk_partner = 0;
                                         path_n = path_i = 0;
                                         partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
-                                    } else if (!P_BUSY(panim)) {
+                                    } else if (!PL_BUSY()) {
                                         talk_partner = 1;
                                         walk_chase = 1;
                                         path_n = player_path(&world.nav, px, py, game.partner.x,
@@ -3975,13 +3977,13 @@ title_session:
                                 pickup_drop_idx = -1;
                                 const sobj_t *ho = &world.sobjs[hover_idx];
                                 if (click_in_reach(px_f, py_f, ho->x, ho->y, ho->rect)) {
-                                    if (!P_BUSY(panim) && game_check_obj(&game, hover_idx)) {
+                                    if (!PL_BUSY() && game_check_obj(&game, hover_idx)) {
                                         if (ho->x != px || ho->y != py)
                                             pdir = sf_world_dir8(ho->x - px, ho->y - py);
                                         path_n = path_i = 0;
                                         audio_play_sfx(&au, 0x37, 0.6f);
                                     }
-                                } else if (!P_BUSY(panim)) {
+                                } else if (!PL_BUSY()) {
                                     use_obj_idx = hover_idx;
                                     walk_chase = 1;
                                     path_n = player_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
@@ -3992,13 +3994,13 @@ title_session:
                                 pickup_drop_idx = -1;
                                 const npc_t *hn = &world.npcs[hover_idx];
                                 if (click_in_reach(px_f, py_f, hn->x, hn->y, hn->rect)) { /* 0x449240: the box gap within 159 */
-                                    if (!P_BUSY(panim) && game_check_npc(&game, hover_idx)) {
+                                    if (!PL_BUSY() && game_check_npc(&game, hover_idx)) {
                                         if (hn->x != px || hn->y != py)
                                             pdir = sf_world_dir8(hn->x - px, hn->y - py);
                                         path_n = path_i = 0;
                                         audio_play_sfx(&au, 0x37, 0.6f);
                                     }
-                                } else if (!P_BUSY(panim)) {
+                                } else if (!PL_BUSY()) {
                                     talk_npc_idx = hover_idx;
                                     walk_chase = 1;
                                     path_n = player_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
@@ -4010,7 +4012,7 @@ title_session:
                                 if (click_in_reach(px_f, py_f, hd->x, hd->y, DROP_RECT)) {
                                     if (!ins.hold_flag) game_pickup(&game, hd, &au); /* 0x449240: not while +0x1620 is set */
                                     pickup_drop_idx = -1;
-                                } else if (!P_BUSY(panim)) {
+                                } else if (!PL_BUSY()) {
                                     pickup_drop_idx = hover_idx;
                                     walk_chase = 1;
                                     path_n = player_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
@@ -4023,12 +4025,12 @@ title_session:
                                 int in_reach = game_has_bowgun(&game)
                                     ? enemy_blow_dist(he, px_f, py_f) <= SF_MISSILE_RANGE
                                     : sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
-                                if (in_reach && !P_BUSY(panim)) {
+                                if (in_reach && !PL_BUSY()) {
                                     aim_enemy = hover_idx;
                                     if (he->x != px || he->y != py)
                                         pdir = sf_world_dir8(he->x - px, he->y - py);
                                     PL_ATK_BEGIN();
-                                } else if (!P_BUSY(panim)) {
+                                } else if (!PL_BUSY()) {
                                     walk_chase = 1;
                                     path_n = player_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
                                     path_i = 0;
@@ -4036,7 +4038,7 @@ title_session:
                                 }
                             }
                         } else if (shift) {
-                            if (!P_BUSY(panim)) {
+                            if (!PL_BUSY()) {
                                 if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                                 aim_enemy = -1;
                                 PL_ATK_BEGIN();
@@ -4049,7 +4051,7 @@ title_session:
                             walk_chase = 0;
                             ins.walk_hold = 0;
                             hold_req = 0;
-                            if (!P_BUSY(panim)) {
+                            if (!PL_BUSY()) {
                                 path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
                                 path_i = 0;
                                 pw_repath = 0;
@@ -4061,12 +4063,12 @@ title_session:
                     } else if (!rp) {
                         if (!in_s.b[IN_LEFT].down) {
                             /* the button is up: a walk that followed the mouse for 10 ticks stops (state 1) */
-                            if (ins.walk_hold && path_i < path_n && !P_BUSY(panim)) {
+                            if (ins.walk_hold && path_i < path_n && !PL_BUSY()) {
                                 path_n = path_i = 0;
                                 walk_chase = 0;
                             }
                             ins.walk_hold = 0;
-                        } else if (!walk_chase && path_i < path_n && !P_BUSY(panim)) {
+                        } else if (!walk_chase && path_i < path_n && !PL_BUSY()) {
                             /* held: a walk to a point re-aims at the cursor every tick; ten ticks of it and the walk
                              * follows the mouse (+0x370 = 1) */
                             if (gx != last_gx || gy != last_gy) {
@@ -4085,7 +4087,7 @@ title_session:
                             int at = in_hover_walk(&in_s, IN_RIGHT, hl, nh, hv_right_takes, &rc);
                             int en = at >= 0 ? hl[at].idx : -1;
                             if (ins.attack_mode) {
-                                if (!P_BUSY(panim) && panim != P_ANIM_CAST) {
+                                if (!PL_BUSY() && panim != P_ANIM_CAST) {
                                     const enemy_t *he = en >= 0 ? &world.enemies[en] : NULL;
                                     int32_t tx = he ? he->x : gx, ty = he ? he->y : gy;
                                     if (tx != px || ty != py) pdir = sf_world_dir8(tx - px, ty - py);
@@ -4093,7 +4095,7 @@ title_session:
                                     chain_next = 1; /* 0x449a40: a right click's blow is the Warrior's 0xb/0xc/0xd */
                                     PL_ATK_BEGIN();
                                 }
-                            } else if (!P_BUSY(panim) && panim != P_ANIM_CAST && sel_spell >= 0) {
+                            } else if (!PL_BUSY() && panim != P_ANIM_CAST && sel_spell >= 0) {
                                 if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
                                     /* The selected spell, at the enemy under the cursor or the ground. */
                                     int cost = game_spell_cost(&game, sel_spell, NULL);
@@ -4640,7 +4642,8 @@ title_session:
                 patk_hit = 0;
             }
             const int warrior = patk_kind == AK_WARRIOR;
-            const double rate = (double)sf_pstat_step_permille(1, game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
+            const double rate = (double)sf_pstat_step_permille(patk_kind == AK_VOLLEY ? 4 : patk_kind == AK_BOLT ? 3 : 1,
+                                                               game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
             /* The frame of this tick: ftol(n * rate). The Warrior's first blow and the swing states
              * count first and multiply the new n; the other states multiply the old n and count after;
              * the first tick of a state enters at frame 0 (the Warrior's second and third blows run the

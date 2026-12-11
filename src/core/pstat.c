@@ -518,8 +518,13 @@ int sf_pstat_step_permille(int attack, int step) {
      * (0x439730..), 0.6, 0.7, 0.8, 1, 1.15 .. 1.9 for casts. */
     static const int WALK[10] = { 667, 750, 800, 833, 857, 1000, 1167, 1200, 1250, 1333 };
     static const int CAST[10] = { 600, 700, 800, 1000, 1150, 1300, 1450, 1600, 1750, 1900 };
+    /* The bowgun's state (0x437fe0, states 0x13 and 0x14) and the Hunter's volley (0x438a90) carry tables of
+     * their own (confirmed 2026-12-11 by the original's 12-tick hold-fire cycle at step 8). */
+    static const int BOLT[10] = { 300, 400, 500, 600, 800, 1000, 1200, 1400, 1700, 2000 };
+    static const int VOLLEY[10] = { 600, 900, 1200, 1300, 1500, 1700, 1900, 2200, 2700, 3000 };
     step = step < 0 ? 0 : step > 9 ? 9 : step;
-    return attack == 2 ? CAST[step] : attack ? 600 + 100 * step : WALK[step];
+    return attack == 4 ? VOLLEY[step] : attack == 3 ? BOLT[step] : attack == 2 ? CAST[step]
+           : attack ? 600 + 100 * step : WALK[step];
 }
 
 /* W[step] as a ratio; the engine's doubles round to the same integers after the multiply (53-bit
