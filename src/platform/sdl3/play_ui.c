@@ -5109,11 +5109,11 @@ void staff_start(const char *gamedir) {
  * on packet layer 4, with the windows and under the bar (layer 5). */
 static struct { int state, t, pat, y; } g_tab;
 
-void bar_tab_tick(const sf_game *g) {
+void bar_tab_tick(const sf_game *g, int esc_open) {
     const sf_inv *inv = g->inv;
     int any = inv && (inv->open || inv->special_open || inv->sheet_open || inv->magic_open || inv->store_open ||
                       inv->shop);
-    any = any || g->map_open || g_win.missions || g_win.help || g_win.dye || g_win.warp || (g->au && g->au->vol_open);
+    any = any || esc_open || g->map_open || g_win.missions || g_win.help || g_win.dye || g_win.warp || (g->au && g->au->vol_open);
     if (!any) {
         if (g_tab.state == 2) g_tab.state = 4;
     } else if (g_tab.state == 0) {
@@ -5392,9 +5392,17 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_shadow", "Semi-transparent Shadow" }, { "ui.m_dark", "Display Darkness" },
         { "ui.m_save_image", "Save Image at Game End" }, { "ui.m_range_box", "Click Range" },
     };
+    /* the engine's cells are 6 characters padded by hand ("  ON  ", " OFF  ", " FULL "): the text is centred in 36 px */
+    char padbuf[4][16];
+    const char *pad[4] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL"), on, off };
+    for (int k = 0; k < 4; k++) {
+        int n = (int)strlen(pad[k]), l = n < 6 ? (6 - n) / 2 : 0, r = n < 6 ? 6 - n - l : 0;
+        snprintf(padbuf[k], sizeof padbuf[k], "%*s%.8s%*s", l, "", pad[k], r, "");
+    }
     const char *cells[6][2] = {
-        { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
-        { on, off }, { on, off }, { on, off }, { on, off }, { on, off },
+        { padbuf[0], padbuf[1] },
+        { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] },
+        { padbuf[2], padbuf[3] },
     };
     const int flags[6] = { g_esc.win, g_esc.objects, g_esc.shadow, g_esc.dark, g_esc.save_image,
                            g_esc.range_box };
@@ -5463,7 +5471,7 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                 int k = (int)(g_win.tick % 100) * 10;
                 int alpha = k < 500 ? 1000 - k : k;
                 sf_draw_pattern(s, g_frame_art, 0x78, ox + x0, y + 5, -1);
-                sf_draw_pattern_alpha(s, g_frame_art, 0x44, ox + x0 + pos, y + 5, -1, alpha);
+                sf_draw_pattern_ex(s, g_frame_art, 0x44, ox + x0 + pos, y + 5, -1, alpha, NULL, SF_PAT_ADD, 1000, 1000); /* packet flags 6: added */
             }
         }
     }

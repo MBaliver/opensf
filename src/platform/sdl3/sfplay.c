@@ -2815,7 +2815,7 @@ title_session:
             find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
-        for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game); /* the bar's CLOSE tab, T ticks after a window opened */
+        for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game, menu_open); /* the bar's CLOSE tab, T ticks after a window opened */
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
                      crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
@@ -4316,7 +4316,7 @@ title_session:
         win_yield(&game, dead);
         if (ticked) { /* the windows' own tick, which a menu does not stop */
             win_tick();
-            bar_tab_tick(&game);
+            bar_tab_tick(&game, menu_open);
             compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
             const sf_item *hit = !inv.held && !au.vol_open && !dlg.open
@@ -5251,8 +5251,14 @@ title_session:
             else g_exit_cfg = 1;
             goto done;
         }
-        if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
-            draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
+        {   /* 0x416bb0: no box at y >= 408 or in the half a window covers (view mode 1: x < 320 only, 0x10: x >= 320
+             * only, 0x11: none); the ESC window and the map do not hide it from the free half */
+            int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
+            int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
+            if (g_opt.range_box && g_game_ui && !dead && free_half && by < 408 && !au.vol_open && !dlg.open &&
+                !inv.held && !g_win.dye)
+                draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
+        }
         if (items.has_cursor) { /* the game's own arrow, over everything */
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);

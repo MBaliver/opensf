@@ -1281,7 +1281,7 @@ void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
 void warp_open(sf_game *g);
 void staff_start(const char *gamedir);
 void win_tick(void);
-void bar_tab_tick(const sf_game *g);
+void bar_tab_tick(const sf_game *g, int esc_open); /* esc_open: the ESC window counts as a window */
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
