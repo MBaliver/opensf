@@ -85,6 +85,7 @@ const sf_item *sf_loot_pick(const sf_loot_ctx *ctx, const sf_loot_filter *f, int
 typedef struct {
     const sf_item *item;
     int x, y; /* top-left cell in the SF_SHOP_GRID_W x SF_SHOP_GRID_H grid */
+    int seq;  /* how many items had been instantiated (the hook called) before this one, placed or not */
 } sf_shop_slot;
 
 /* Builds the stock of shop list `row` (the INITTRADE table argument).
