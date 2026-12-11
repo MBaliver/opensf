@@ -767,7 +767,10 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
         it->icon_pat >= b->icons[f].npatterns)
         return;
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
-    int dx = x + (w - r[2]) / 2, dy = y + (h - r[3]) / 2;
+    /* The engine hands the pattern's anchor to the packet (0x465cb0): the box's corner moved by half the difference
+     * of the box and the item's own cells (`(w * 32) / 2 - (iw * 32) / 2`, 0x407xxx); the picture's own offset r[0],
+     * r[1] does the rest. Nothing is centred by the picture's size (confirmed against the original's shop window). */
+    int dx = x + (w - item_w(it) * 32) / 2 + r[0], dy = y + (h - item_h(it) * 32) / 2 + r[1];
     /* common[14] is the palette the icon is drawn with (item_icon_draw 0x465cb0); -1 = the pattern's own */
     sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat, dx - r[0], dy - r[1], it->icon_palette, alpha);
     if (!st || !b->has_status) return;
@@ -1008,6 +1011,10 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     char buf[TT_BUF];
     snprintf(buf, sizeof buf, "[%s]\n", item_label(it, st));
     tt_cat(t.a, buf);
+    tt_cat(t.b, "\n");
+    /* a blank line follows the title (confirmed against the original's tooltip, 2026-12-11: the base lines start
+     * two rows below it; 0x409160 appends its "\n" to both texts and 0x409a60 goes on from there) */
+    tt_cat(t.a, "\n");
     tt_cat(t.b, "\n");
 #define TR(key, def) sf_tr(i18n, key, def)
     /* 0x409160: an accessory wider than one cell (a special item) shows its name only */
@@ -1323,7 +1330,13 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
     draw_shadow_text(s, WIN_X + 22, 30, sf_tr(i18n, "ui.total_gold", "Total Gold"), 0xFFE0C080u);
     /* The numbers are the engine's (0x408a80 -> 0x405590): right edges at WIN_X + 151, a digit every
      * 8 px, y 28 / 80 / 116 / 224 (the glyph's top is 2 below). */
-    draw_num8(s, WIN_X + 151, 28, inv->gold, 0);
+    {
+        /* the window's total is the piles lying in the backpack: a pile in the hand is not counted (confirmed against the
+         * original's trade window); what a purchase may spend (inv_gold_total) does count it */
+        int32_t shown = inv->gold;
+        if (inv->held && !inv->held_shop && inv->held->cat == SF_ITEM_MISC && inv->held->id == 0) shown -= inv->held_st.amount;
+        draw_num8(s, WIN_X + 151, 28, shown, 0);
+    }
     if (inv->ps && inv->eff) { /* the LANDMINE box: icon, power, and stock / max */
         if (inv->ps->mines > 0 && b->status.npatterns > 67)
             sf_draw_pattern(s, &b->status, 67, WIN_X - 320, 0, -1);
@@ -3668,7 +3681,9 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
                                       int mx, int my, const sf_econ_state **out_st, int *out_shop) {
     if (out_st) *out_st = NULL;
     if (out_shop) *out_shop = 0;
-    if (!inv || inv->held || mx < 0 || my < 0) return NULL;
+    if (!inv || mx < 0 || my < 0) return NULL;
+    /* the item window's and the shop's tooltips are asked with an item in the hand too (0x408cf0, 0x408f50); the
+     * storage lists' (0x409000, 0x4090b0) and the belt's are not */
     if (inv->shop) {
         int r = shop_row_at(inv, ui, mx, my);
         if (r >= 0) {
@@ -3677,7 +3692,7 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
             return inv->shop->stock[r];
         }
     }
-    if (inv->store_open && pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
+    if (inv->store_open && !inv->held && pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
         int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
         int n = list_item_at(inv, list, (mx - STORE_GX) / CELL, (my - STORE_GY) / CELL);
         if (n >= 0) { if (out_st) *out_st = &inv->bag_st[n]; return inv->bag[n]; }
@@ -3700,7 +3715,7 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
         int n = special_item_at(inv, mx, my);
         if (n >= 0) { if (out_st) *out_st = &inv->bag_st[n]; return inv->bag[n]; }
     }
-    if (inv->bank && inv->bank->has_hud) {
+    if (inv->bank && inv->bank->has_hud && !inv->held) {
         for (int i = 0; i < BELT_W * BELT_H; i++) {
             int bx, by;
             hud_belt_slot(i, &bx, &by);
@@ -4343,13 +4358,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int hw = item_w(inv->held) * CELL, hh = item_h(inv->held) * CELL;
             draw_icon_ex(s, ib, inv->held, &inv->held_st, mx - hw / 2, my - hh / 2, hw, hh,
                          1000, inv->tick);
-        } else {
+        }
+        {
             const sf_econ_state *hst = NULL;
             int hshop = 0;
             const sf_item *hit = ui_hovered_item(s->w, s->h, inv, ui, mx, my, &hst, &hshop);
             if (hit && inv->tip_rest >= (hshop ? 2 : 3))
                 draw_item_tooltip(s, inv, i18n, hit, hst, hshop, mx, my);
-            else if (inv->sheet_open && !inv->shop && inv->eff && ib->has_status)
+            else if (!inv->held && inv->sheet_open && !inv->shop && inv->eff && ib->has_status)
                 draw_sheet_tooltip(s, inv, i18n, mx, my);
         }
     }
@@ -5071,12 +5087,13 @@ void staff_start(const char *gamedir) {
 /* ---- the CLOSE tab above the bar (0x4088b0, driven by 0x404760) ----
  * Status.njp 27..31, 39 x 16, at x 301: while any window is open it slides up from the bar's top
  * (20 ticks, y 413 -> 394), holds at y 393 blinking through patterns 27, 28, 29, 30, 30, 29, 28, 27
- * (4 ticks each), and slides back down (20 ticks) once every window is closed. In the engine
- * nothing ever sets its "pressed" state (3): the tab is drawn but not clickable. One step a tick,
+ * (4 ticks each), and slides back down (20 ticks) once every window is closed. A left click on it while it
+ * holds (0x445b50: x 301..339 y 399..408, or x 314..326 y 393..398) plays clip 0x39 and presses it (state 3):
+ * the next tick it shuts every window (0x4170f0) and falls, drawn as pattern 31 for that tick. One step a tick,
  * on layer 12 (over the bar and the windows). */
 static struct { int state, t, pat, y; } g_tab;
 
-void bar_tab_tick(const sf_game *g) {
+void bar_tab_tick(sf_game *g) {
     const sf_inv *inv = g->inv;
     int any = inv && (inv->open || inv->special_open || inv->sheet_open || inv->magic_open || inv->store_open ||
                       inv->shop);
@@ -5100,6 +5117,13 @@ void bar_tab_tick(const sf_game *g) {
         g_tab.t++;
         break;
     }
+    case 3: /* pressed (0x4088b0 case 3): every window shut, except a trade that has an unpaid shop item in the hand */
+        if (!g->inv->shop || !g->inv->held_shop) win_close_others(g);
+        g_tab.state = 5;
+        g_tab.t = 0;
+        g_tab.pat = 0x1f;
+        g_tab.y = 0x189;
+        break;
     case 4:
         g_tab.state = 5;
         g_tab.t = 0;
@@ -5112,6 +5136,15 @@ void bar_tab_tick(const sf_game *g) {
     default:
         break;
     }
+}
+
+/* 0x445b50, the left-click chain's third entry. (bx, by) in the 640 x 480 frame. Returns 1 when it took the click. */
+int ui_tab_click(sf_audio *au, int bx, int by) {
+    if (g_tab.state != 2) return 0;
+    if (!((bx > 300 && bx < 340 && by > 398 && by < 409) || (bx > 313 && bx < 327 && by > 392 && by < 399))) return 0;
+    g_tab.state = 3;
+    audio_play_sfx(au, 0x39, 0.7f);
+    return 1;
 }
 
 static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib) {

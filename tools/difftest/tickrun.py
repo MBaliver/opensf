@@ -246,6 +246,21 @@ def main():
                 dur = [(sgn(rd_u32(mem, it + 0xbc)) if it else -1) for it in (rd_u32(mem, pl + 0x4e8 + 4 * k) for k in range(9))]
                 with open(os.environ["TICKRUN_PSTAT"], "a") as pf:
                     pf.write("%d %s | %s\n" % (v, " ".join(map(str, blk)), " ".join(map(str, dur))))
+            if os.environ.get("TICKRUN_PDUMP") and pl and v != last:
+                # TICKRUN_PDUMP=FILE: `frame` then the player's dwords +0x2d0 .. +0x4a0 (position, state, walker at +0x378), hex, at the END of the previous frame
+                with open(os.environ["TICKRUN_PDUMP"], "a") as pf:
+                    pf.write("%d %s\n" % (v, " ".join("%x" % (rd_u32(mem, pl + 0x2d0 + 4 * k) or 0) for k in range(0x74))))
+        if os.environ.get("TICKRUN_NPC") and v != last and v >= 1:
+            # TICKRUN_NPC=FILE: `frame addr:x,y,dir,state,req,busy,timer,frame,movable ...` of every NPC object (vtable 0x476dc0)
+            if "npcs" not in tabs or (not tabs["npcs"] and v % 20 == 0):
+                tabs["npcs"] = sorted(find_objs(gp, mem, 0x476dc0))
+            row = []
+            for a in tabs["npcs"]:
+                w = [rd_u32(mem, a + o) for o in (0x18, 0x1c, 0x10, 0xf0, 0xf4, 0xf8, 0xfc, 0xec, 0x100)]
+                if None in w: continue
+                row.append("%x:%s" % (a, ",".join(str(x - (1 << 32) if x >= 1 << 31 else x) for x in w)))
+            with open(os.environ["TICKRUN_NPC"], "a") as nf:
+                nf.write("%d %s\n" % (v, " ".join(row)))
         if enef is not None:
             if v != last: chg = (v, time.time())
             if chg is None and enes is None and eth is None: chg = (v, 0)

@@ -68,6 +68,8 @@ endif()
 
 add_executable(sfinfo tools/sfinfo.c)
 target_link_libraries(sfinfo sfcore)
+add_executable(sfsetscen tools/sfsetscen.c)
+target_link_libraries(sfsetscen sfcore)
 
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)

@@ -2938,7 +2938,9 @@ title_session:
     sf_input in_s; /* the mouse as the tick reads it (0x4562f0): the events only feed it */
     sf_in_state ins = { 0 };
     int mag_none = 0, sel_seen = -2; /* the bar's magic mode with no spell chosen (+0x1288 = 0, +0x127c = -1) */
-    int walk_chase = 0;              /* the walk goes to an object (walker modes 1..4), not to a point (mode 0) */
+    int walk_chase = 0;             /* the walk goes to an object (walker modes 1..4), not to a point (mode 0) */
+    int chase_end = 0;               /* this tick the chase of an NPC / object / item ended: the target's check runs (0x449240 with 1) */
+    int chase_walk = 0;              /* a chase's first tick is a walk, not a run (0x449240 asks only the run key, +0x5c; the held button's handler 0x44... then takes the toggle too) */
     int hold_req = 0;                /* a blow requested by the bow's hold-fire, taken the tick the state is free (+0x318) */
     int32_t last_gx = 0x7fffffff, last_gy = 0;
     {
@@ -3077,6 +3079,16 @@ title_session:
                         FILE *rf = fopen(getenv("OPENSF_ENEMY_LOG") ? "enemies.rect" : "/dev/null", "w");
                         if (rf) { for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
                     }
+                }
+                static FILE *npc_log; /* OPENSF_NPC_LOG=FILE: `tick name:x,y,dir,state,req,busy,timer,frame,movable ...` of every NPC (tools/difftest) */
+                if (!npc_log && getenv("OPENSF_NPC_LOG")) npc_log = fopen(getenv("OPENSF_NPC_LOG"), "w");
+                if (npc_log) {
+                    fprintf(npc_log, "%ld", replay_ticks);
+                    for (int k = 0; k < MAX_NPCS; k++) {
+                        const npc_t *nn = &world.npcs[k];
+                        if (nn->active) fprintf(npc_log, " %s:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", nn->name, nn->x, nn->y, nn->dir, nn->state, nn->req, nn->busy, nn->timer, nn->frame, nn->movable, nn->wgoal[0], nn->wgoal[1]);
+                    }
+                    fputc('\n', npc_log);
                 }
                 static FILE *ai_log; /* OPENSF_AI_LOG=FILE: `tick cur_action,action,event,ticks ...` of every enemy slot (tools/difftest) */
                 if (!ai_log && getenv("OPENSF_AI_LOG")) ai_log = fopen(getenv("OPENSF_AI_LOG"), "w");
@@ -3658,7 +3670,7 @@ title_session:
 #define PL_ATK_BEGIN() do { \
         g_atk_starts++; \
         panim = P_ANIM_ATK; patk_begin = 1; panim_t = 0.0f; patk_hit = 0; path_n = path_i = 0; \
-        walk_chase = 0; hold_req = 0; \
+        walk_chase = 0; chase_walk = 0; hold_req = 0; \
         in_aim(&ins, cur_wx, cur_wy); /* +0x1268: the angle toward the click, read by the bowgun's bolt */ \
         game.bolt_aim_set = ins.aim_set; game.bolt_aim_x = ins.aim_x; game.bolt_aim_y = ins.aim_y; \
         patk_chainmode = chain_next && game.ps.stats[SF_PS_CLASS] == 6; chain_next = 0; \
@@ -3668,6 +3680,7 @@ title_session:
     } while (0)
         if (sel_spell != sel_seen) { mag_none = 0; sel_seen = sel_spell; } /* a hotkey or the wheel chose */
         if (ticked) {
+            chase_end = 0;
             in_poll(&in_s, SCREEN_W, SCREEN_H);
             int mx = in_s.cx, my = in_s.cy;
             int bar_x = mx - (SCREEN_W - 640) / 2, bar_y = my - (SCREEN_H - 480); /* the 640 x 480 frame of 0x445bd0 */
@@ -3702,6 +3715,10 @@ title_session:
                         dlg_advance(&game, &cfg.ui, hit);
                     }
                     chain_took = 1;
+                    continue;
+                }
+                if (items.has_hud && button == SDL_BUTTON_LEFT && ui_tab_click(&au, bar_x, bar_y)) {
+                    chain_took = 1; /* 0x445b50: the CLOSE tab comes before the windows and the bar */
                     continue;
                 }
                 if (inv.shop) { /* the shop window takes every click */
@@ -3895,7 +3912,7 @@ title_session:
                                         partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
                                     } else if (!P_BUSY(panim)) {
                                         talk_partner = 1;
-                                        walk_chase = 1;
+                                        walk_chase = 1; chase_walk = 1;
                                         path_n = player_path(&world.nav, px, py, game.partner.x,
                                                              game.partner.y, path, MAX_PATH);
                                         path_i = 0;
@@ -3917,7 +3934,7 @@ title_session:
                     } else if (shift && !lp && !rp) {
                         /* SHIFT held without a press: the player stands (state 1) */
                         path_n = path_i = 0;
-                        walk_chase = 0;
+                        walk_chase = 0; chase_walk = 0;
                     } else if (lp) {
                         /* 0x448690 walks the list; with nothing taking the press, SHIFT strikes in place toward the
                          * cursor and otherwise the player walks to the click */
@@ -3927,7 +3944,7 @@ title_session:
                             hover_idx = hl[at].idx;
                             talk_npc_idx = -1; talk_partner = 0;
                             use_obj_idx = -1;
-                            walk_chase = 0;
+                            walk_chase = 0; chase_walk = 0;
                             if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
                                 pickup_drop_idx = -1;
                                 const sobj_t *ho = &world.sobjs[hover_idx];
@@ -3940,7 +3957,7 @@ title_session:
                                     }
                                 } else if (!P_BUSY(panim)) {
                                     use_obj_idx = hover_idx;
-                                    walk_chase = 1;
+                                    walk_chase = 1; chase_walk = 1;
                                     path_n = player_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
@@ -3957,7 +3974,7 @@ title_session:
                                     }
                                 } else if (!P_BUSY(panim)) {
                                     talk_npc_idx = hover_idx;
-                                    walk_chase = 1;
+                                    walk_chase = 1; chase_walk = 1;
                                     path_n = player_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
@@ -3969,7 +3986,7 @@ title_session:
                                     pickup_drop_idx = -1;
                                 } else if (!P_BUSY(panim)) {
                                     pickup_drop_idx = hover_idx;
-                                    walk_chase = 1;
+                                    walk_chase = 1; chase_walk = 1;
                                     path_n = player_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
@@ -3986,7 +4003,7 @@ title_session:
                                         pdir = sf_world_dir8(he->x - px, he->y - py);
                                     PL_ATK_BEGIN();
                                 } else if (!P_BUSY(panim)) {
-                                    walk_chase = 1;
+                                    walk_chase = 1; chase_walk = 1;
                                     path_n = player_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
@@ -4003,7 +4020,7 @@ title_session:
                             pickup_drop_idx = -1;
                             talk_npc_idx = -1; talk_partner = 0;
                             use_obj_idx = -1;
-                            walk_chase = 0;
+                            walk_chase = 0; chase_walk = 0;
                             ins.walk_hold = 0;
                             hold_req = 0;
                             if (!P_BUSY(panim)) {
@@ -4020,7 +4037,7 @@ title_session:
                             /* the button is up: a walk that followed the mouse for 10 ticks stops (state 1) */
                             if (ins.walk_hold && path_i < path_n && !P_BUSY(panim)) {
                                 path_n = path_i = 0;
-                                walk_chase = 0;
+                                walk_chase = 0; chase_walk = 0;
                             }
                             ins.walk_hold = 0;
                         } else if (!walk_chase && path_i < path_n && !P_BUSY(panim)) {
@@ -4298,15 +4315,16 @@ title_session:
             bar_tab_tick(&game);
             compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
-            const sf_item *hit = !inv.held && !au.vol_open && !dlg.open
+            const sf_item *hit = !au.vol_open && !dlg.open
                 ? ui_hovered_item(SCREEN_W, SCREEN_H, &inv, &cfg.ui, imx, imy, NULL, NULL) : NULL;
-            if (hit && imx == inv.tip_mx && imy == inv.tip_my) {
-                inv.tip_rest++;
-            } else {
-                inv.tip_mx = imx;
-                inv.tip_my = imy;
-                inv.tip_rest = 0;
-            }
+            /* 0x41e6xx: the rest counter (+0xa978) goes back to 0 on a tick that follows one in which no item was
+             * hovered (the flag +0xa980 the tooltip tests set), and goes up on every tick the cursor did not move;
+             * moving from one item to the next does not reset it */
+            if (!inv.tip_flag) inv.tip_rest = 0;
+            if (imx == inv.tip_mx && imy == inv.tip_my) inv.tip_rest++;
+            inv.tip_mx = imx;
+            inv.tip_my = imy;
+            inv.tip_flag = hit != NULL;
         }
         if (ticked) { /* the map window's clock: blink and scroll per tick */
             game.map_tick++;
@@ -4724,7 +4742,42 @@ title_session:
             player_step_free(&game, &px_f, &py_f, px_f + wdx, py_f + wdy, step, &pdir);
             player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else if (path_i < path_n) {
-            double step = player_stride(&game, running, pw_walk); /* one 33 ms tick */
+            /* a chase of an NPC, a scenery object or a ground item (walker mode 1, 0x454310 case 1): each tick the
+             * box gap to the target is read first, at most the range 150 (+0x3f0) the walk ends without a step and the
+             * target's check runs (0x449240 with 1: the talk, the use, the pick-up); above it one rand() % 100 is
+             * rolled against the chance 0 (never a jitter) and the walker steps. The first tick of the chase walks,
+             * whatever the run toggle says: the click handler asks only the run key (0x449240, cfg +0x5c), the held
+             * button's handler takes the toggle from the second tick on. */
+            int chase_gap = -1;
+            if (!g_opt.path_assist) {
+                int32_t cx = (int32_t)llround(px_f), cy = (int32_t)llround(py_f);
+                if (talk_npc_idx >= 0 && talk_npc_idx < MAX_NPCS) {
+                    const npc_t *tn = &world.npcs[talk_npc_idx];
+                    chase_gap = sf_ai_gap(cx, cy, PLAYER_RECT, tn->x, tn->y, tn->rect);
+                } else if (use_obj_idx >= 0 && use_obj_idx < MAX_SOBJS) {
+                    const sobj_t *to = &world.sobjs[use_obj_idx];
+                    chase_gap = sf_ai_gap(cx, cy, PLAYER_RECT, to->x, to->y, to->rect);
+                } else if (pickup_drop_idx >= 0 && pickup_drop_idx < MAX_DROPS && world.drops[pickup_drop_idx].active) {
+                    const drop_t *td = &world.drops[pickup_drop_idx];
+                    chase_gap = sf_ai_gap(cx, cy, PLAYER_RECT, td->x, td->y, DROP_RECT);
+                }
+            }
+            if (chase_gap >= 0) {
+                if (chase_gap <= PLAYER_CHASE_RANGE) {
+                    path_n = path_i = 0;
+                    pw_idx = -1;
+                    chase_end = 1;
+                    chase_walk = 0;
+                } else {
+                    (void)sf_rng_next(&sf_crt); /* 0x454412: rand() % 100 < 0 */
+                }
+            }
+          if (chase_end) {
+            /* arrived: no step this tick */
+          } else {
+            if (chase_walk && in_s.b[IN_LEFT].held > 1) chase_walk = 0;
+            const int run_now = chase_walk ? keys_held(KA_RUN_HOLD) : running;
+            double step = player_stride(&game, run_now, pw_walk); /* one 33 ms tick */
             /* click-to-move is the engine's walker (0x454930, mode 0) toward each waypoint of
              * the path: the body's box over the exact walls and the other bodies */
             if (pw_idx != path_i || pw_gx != path[path_i].x || pw_gy != path[path_i].y) {
@@ -4764,7 +4817,9 @@ title_session:
             } else if (rc == 0) {
                 pw_stuck = 0;
             }
-            player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
+            if (chase_gap >= 0 && pwalk.ended && !g_opt.path_assist) chase_end = 1; /* any answer but 1 runs the target's check */
+            player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, run_now ? P_ANIM_RUN : P_ANIM_WALK, run_now, pw_walk);
+          }
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
             if (dlg.open && 9 < pl.caf.nanims) panim_t = 0.0f; /* the message box's pose holds the counter (0x434ef0) */
@@ -4782,10 +4837,12 @@ title_session:
             if (!td->active) {
                 pickup_drop_idx = -1;
             } else {
-                if (click_in_reach(px_f, py_f, td->x, td->y, DROP_RECT)) {
+                if (click_in_reach(px_f, py_f, td->x, td->y, DROP_RECT) && (g_opt.path_assist || chase_end)) {
                     game_pickup(&game, td, &au);
                     pickup_drop_idx = -1;
                     path_n = path_i = 0;
+                } else if (chase_end && !g_opt.path_assist) {
+                    pickup_drop_idx = -1;
                 }
             }
         }
@@ -4797,8 +4854,8 @@ title_session:
             double dx = (double)tn->x - px_f, dy = (double)tn->y - py_f;
             double d2 = dx * dx + dy * dy;
             int arrived = path_i >= path_n;
-            if (click_in_reach(px_f, py_f, tn->x, tn->y, tn->rect) ||
-                (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
+            if ((click_in_reach(px_f, py_f, tn->x, tn->y, tn->rect) && (g_opt.path_assist || chase_end)) ||
+                (g_opt.path_assist && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
                 if (game_check_npc(&game, talk_npc_idx)) {
                     if (tn->x != px || tn->y != py)
                         pdir = sf_world_dir8(tn->x - px, tn->y - py);
@@ -4830,8 +4887,8 @@ title_session:
             const sobj_t *to = &world.sobjs[use_obj_idx];
             double d2 = obj_rect_dist2(px_f, py_f, to);
             int arrived = path_i >= path_n;
-            if (click_in_reach(px_f, py_f, to->x, to->y, to->rect) ||
-                (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
+            if ((click_in_reach(px_f, py_f, to->x, to->y, to->rect) && (g_opt.path_assist || chase_end)) ||
+                (g_opt.path_assist && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
                 if (game_check_obj(&game, use_obj_idx)) {
                     if (to->x != px || to->y != py)
                         pdir = sf_world_dir8(to->x - px, to->y - py);

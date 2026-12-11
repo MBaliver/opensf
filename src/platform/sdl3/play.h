@@ -101,7 +101,7 @@ enum {
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
 /* The player's reach (+0x3f4): the gap to an object a click or CCHECKn still counts. */
-enum { PLAYER_REACH = 159 };
+enum { PLAYER_REACH = 159, PLAYER_CHASE_RANGE = 150 /* the walker's range of a chase (+0x3f0), 0x454310 case 1 */ };
 
 /* A path for the player's body: the waypoints leave out a corner only where the box still gets by. */
 static inline int player_path_astar(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
@@ -518,7 +518,8 @@ typedef struct {
     /* The amount box a right click on a gold pile opens (0x441ab0): where it
      * sits, the typed text, the caret, and the pile (bag entry and its list). */
     struct { int open, x, y, len, cur, idx, list; char text[8]; } gprompt;
-    int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
+    int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested (+0xa978) */
+    int tip_flag;        /* an item was hovered on the last tick (+0xa980) */
     uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
     int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
     int alt_set;              /* 0 = Weapon/Shield Set I, 1 = Set II (the save's weapon_set) */
@@ -1277,7 +1278,8 @@ void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
 void warp_open(sf_game *g);
 void staff_start(const char *gamedir);
 void win_tick(void);
-void bar_tab_tick(const sf_game *g);
+void bar_tab_tick(sf_game *g);
+int ui_tab_click(sf_audio *au, int bx, int by); /* 0x445b50: the CLOSE tab above the bar */
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
