@@ -1595,8 +1595,10 @@ remembers the pile and which list it came from.
   the hand took gold. The hand's gold is then placed like any held item
   (backpack, warehouse or storage cell; cells that hold gold merge). The
   box closes in every case.
-- Not known / guessed in OpenSF: whether the caret blinks (OpenSF uses the
-  character-select name box's 15-tick blink); whether the box closes when
+- Caret (confirmed, 0x456bb0): the draw has no timer and nothing in 0x4581c0 or its
+  owners toggles the box's caret flag, so the cell is drawn on every frame the box has
+  one (the gold box and the character-select name box no longer blink).
+- Not known / guessed in OpenSF: whether the box closes when
   the window under it does or the game state changes (OpenSF checks the pile
   is still there when Enter comes, and Esc cancels); the `0x403` / `0x405`
   messages it posts on opening and closing (they look like the IME's).
@@ -2871,6 +2873,14 @@ Spell 17 does not identify anything by itself: it opens the item window and wait
   three items (two unknown), starts the pick, clicks a known item, an empty cell and an unknown item (logged) and shows the
   window as it waits. **Not done:** the zeroing of the other window state words (OpenSF's windows have their own flags).
 
+## Right clicks that close windows (0x445a40 chain; confirmed 2026-12-11)
+
+The right-click chain ends with one routine per window flag: a right click with the pointer above y 412 closes the
+mission list (0x48ce54), the help (0x48ce58) and the ESC window (0x48ce5c); the dye window (0x48ce60) first puts the
+three colours back (0x410360, the same as Cancel); the warp gate and the map need the click in the left half. OpenSF
+now closes the dye and ESC windows on such a right click (the ESC window applies its toggles as when it is closed
+by ESC); the right click no longer presses a row of the ESC window.
+
 ## Screen shots: PrintScreen and Pause — confirmed
 
 Sources: ShadowFlare.exe key handlers at 0x4026e0 (down) and 0x402840 (up),
@@ -3198,6 +3208,16 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
   character's +0xe8. For a scenario NPC +0xe8 is the last word `t11` of its `Scenario.Mct` tail, -65 in all 25 (confirmed, the same value
   TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. Guess: an enemy's +0xe8 is minus its
   `label_y` (60..120), as OpenSF does; no shipped TALK has an enemy speaker with operand -1 that was checked.
+- Lines (0x456550, confirmed 2026-12-11): the text splits at every CR, LF or CRLF and each break makes a line, an
+  empty one included, menus too (OpenSF used to squeeze the blank lines out of a menu balloon); a trailing break
+  does not add a line, two do; no word wrap. The '~' pairs are removed from the width and kept as the choices.
+- Choice hit test (0x457bb0, confirmed): a choice owns the cells from its first to its last character,
+  `x in [col0 * 6 + 4, (col1 + 1) * 6 + 3]`, `y in [row * 12 + 4, (row + 1) * 12 + 3]` from the box's corner.
+- The companion's status balloon (0x4507a0 creates it, 0x4506b0 ticks it; confirmed 2026-12-11): the sheet box
+  (flags 0x261) is made at the companion's screen foot + (20, -80); every tick while the companion is in state 2 the
+  tick moves it through 0x4575f0 to `(x + 20 - w / 2 - 12, y - 80 - h + 16)` (x, y the companion's current foot),
+  i.e. 4 px left of the speaker-balloon rule and 64 px over the foot; with the companion not in state 2 (or gone) the
+  tick deletes it. OpenSF re-anchors on the same terms (`sf_dlg.status`).
 - Size (flag 0x20): `w = 6 * widest + 8`, `h = 12 * lines + 8`; box at
   `(px + 12 − w / 2, py − 16 − h)`. Text cells at `(x + 4, y + 4 + 12 * line)`,
   font 1, black.

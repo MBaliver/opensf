@@ -317,6 +317,7 @@ typedef struct {
     int anchored;         /* a speech balloon over (wx, wy) */
     int32_t wx, wy;       /* the speaker's world position */
     int lift;             /* the balloon's point this far above the speaker's feet */
+    int status;           /* the companion's status balloon (0x4507a0): re-anchored each tick by 0x4575f0 */
     int thought;          /* window 1: the bubble tail (Hukidasi 5) in place of the speech tail */
     int gate;             /* the warp gate's list, drawn as its own window */
 } sf_dlg;

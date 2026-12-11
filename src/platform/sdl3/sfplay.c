@@ -2963,6 +2963,13 @@ title_session:
                     continue;
                 }
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT) {
+                    /* 0x44adb0: a right click above the bar closes the ESC window (its toggles apply as on ESC) */
+                    float rx, ry;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &rx, &ry);
+                    if ((int)ry - (SCREEN_H - 480) < WIN_BOTTOM) menu_open = 0;
+                    continue;
+                }
                 int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 int drag = ev.type == SDL_EVENT_MOUSE_MOTION && (ev.motion.state & SDL_BUTTON_LMASK);
                 if (!down && !drag) continue;

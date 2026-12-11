@@ -2040,9 +2040,8 @@ static void draw_gold_prompt(sf_surface *s, const sf_inv *inv) {
     if (!inv->gprompt.open) return;
     int x = inv->gprompt.x, y = inv->gprompt.y;
     blend_rect_alpha(s, x, y, GP_W, GP_H, 0xFF000000u, 800);
-    /* the caret blinks as the character-select name box's does (a guess) */
-    if ((inv->tick / 15) % 2 == 0)
-        blend_rect_alpha(s, x + 4 + inv->gprompt.cur * 6, y + 4, 6, 12, 0xFF808080u, 500);
+    /* 0x456bb0 draws the caret cell whenever the box has one: no blink */
+    blend_rect_alpha(s, x + 4 + inv->gprompt.cur * 6, y + 4, 6, 12, 0xFF808080u, 500);
     draw_text(s, x + 4, y + 4, inv->gprompt.text, 0xFFE0E080u);
 }
 
@@ -4390,7 +4389,11 @@ int win_click(sf_game *g, int mx, int my, int left) {
     int x = mx - (SCREEN_W - 640) / 2;
     if (g_win.dye) {
         if (my >= WIN_BOTTOM) return 0;
-        return left ? dye_click(g, x, my) : 1;
+        if (!left) { /* 0x44ade0: a right click above the bar puts the colours back (0x410360) and closes it */
+            dye_cancel(g);
+            return 1;
+        }
+        return dye_click(g, x, my);
     }
     if ((!g_win.missions && !g_win.help) || my >= WIN_BOTTOM) return 0;
     if (!left) {
