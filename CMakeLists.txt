@@ -51,6 +51,8 @@ add_library(sfcore STATIC
   src/core/cfg.c
   src/core/map.c
   src/core/sfx.c
+  src/core/netpkt.c
+  src/core/netlink.c
 )
 target_include_directories(sfcore PUBLIC src/core)
 if(UNIX)
@@ -65,6 +67,11 @@ if(NINTENDO_3DS)
   ctr_create_3dsx(sf3ds SMDH sf3ds.smdh)
   return()
 endif()
+
+enable_testing()
+add_executable(net_test tests/net_test.c)
+target_link_libraries(net_test sfcore)
+add_test(NAME net_test COMMAND net_test)
 
 add_executable(sfinfo tools/sfinfo.c)
 target_link_libraries(sfinfo sfcore)
