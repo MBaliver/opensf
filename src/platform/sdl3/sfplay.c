@@ -27,7 +27,9 @@
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
  *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
- *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
+  *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
+ *     --test-input      headless check of the mouse input rules (hold-fire, the Warrior's two buttons, the hover walk); no game folder
+ *     --test-input-live the mouse as SDL events in the running game: a tap, a hold, a bowgun held on an enemy
  *     --crop-at X,Y|enemy  with a crop: the player stands at world X,Y (or on the first live enemy)
  *     --crop-smooth     with a crop: "Smooth Camera" ON (the default is the engine's scroll)
  *     --test-pick       with a crop: the mouse pick swept over the screen (sprite pixels in the Click Range box)
@@ -98,6 +100,7 @@
 #include "play_endgame.h"
 
 int SCREEN_W = 640;
+static int g_atk_starts; /* --test-input-live: the blows the click routine started */
 
 /* Debug builds link AddressSanitizer, whose exit-time leak report is mostly
  * system libraries and reads like a crash to a player. ASAN_OPTIONS still
@@ -338,6 +341,37 @@ static void loading_present(SDL_Renderer *ren, SDL_Texture *tex, uint32_t *fb, c
     SDL_RenderPresent(ren);
 }
 
+/* What takes a click in the hover list's walk (0x448690 -> 0x449240, 0x449a40; 0x448aa0 -> 0x448b50, 0x4490b0).
+ * The handlers act as they take and only one takes, so the walk only asks; the click then acts on that object. */
+typedef struct { const sf_world *w; int ok; } hv_ctx;
+
+/* 0x449240: an enemy, an NPC or scenery that is usable, a ground item; the companion (type 5) and
+ * scenery without a [CHECK] pass the click on to the next object. */
+static int hv_left_takes(void *u, const in_hover *h) {
+    const sf_world *w = u;
+    if (h->kind == 3) return h->idx >= 0 && w->sobjs[h->idx].usable;
+    return (h->kind == 1 || h->kind == 2 || h->kind == 4) && h->idx >= 0;
+}
+
+/* 0x449a40: only an enemy, and only when the plain attack or an enemy-aimed spell is chosen. */
+static int hv_right_takes(void *u, const in_hover *h) {
+    const hv_ctx *c = u;
+    return c->ok && h->kind == 1 && h->idx >= 0;
+}
+
+/* 0x448b50 (TAB + left): an enemy, a ground item, a lever the companion may use. */
+static int hv_tab_left_takes(void *u, const in_hover *h) {
+    const sf_world *w = u;
+    if (h->kind == 3) return h->idx >= 0 && w->sobjs[h->idx].partner_use;
+    return (h->kind == 1 || h->kind == 4) && h->idx >= 0;
+}
+
+/* 0x4490b0 (TAB + right): an enemy. */
+static int hv_tab_right_takes(void *u, const in_hover *h) {
+    (void)u;
+    return h->kind == 1 && h->idx >= 0;
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -357,7 +391,7 @@ int main(int argc, char **argv) {
     int audio_test = 0, test_nav = 0, test_script = 0, test_title = 0;
     int32_t crop_at[2] = { INT32_MIN, 0 };
     int test_pick = 0;
-    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
+    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_inlive = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
@@ -405,6 +439,8 @@ int main(int argc, char **argv) {
             g_opt.range = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-pick")) {
             test_pick = 1; /* with --crop: the pixel pick against the cursor swept over the screen */
+        } else if (!strcmp(argv[i], "--test-input")) {
+            return in_selftest() ? 1 : 0; /* timed input into hold-fire, the Warrior's two-button blow and the hover walk; no game folder */
         } else if (!strcmp(argv[i], "--test-camera")) {
             return sf_cam_selftest() ? 1 : 0; /* the engine's scroll on made-up positions; no game folder */
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
@@ -619,6 +655,8 @@ int main(int argc, char **argv) {
             test_foes = 1; /* with --crop: the enemy missile kinds, the target search, the body sparks on the player */
         } else if (!strcmp(argv[i], "--test-sector")) {
             test_sector = 1; /* with --crop: which octants around an enemy its blow reaches, per facing */
+        } else if (!strcmp(argv[i], "--test-input-live")) {
+            test_inlive = 1; /* the mouse as SDL events in the running game: a tap walks on, a held button stops on release */
         } else if (!strcmp(argv[i], "--test-dash")) {
             test_dash = 1; /* TAB + right click on an enemy, as SDL events, then report */
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_dash_off = atoi(argv[++i]); /* dog this far back */
@@ -2804,8 +2842,21 @@ title_session:
     int pw_idx = -1, pw_stuck = 0, pw_repath = 0, pwalk_k = 0;
     int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
-    int lmb_down = 0;
     int hover_kind = 0, hover_idx = -1, pickup_drop_idx = -1;
+    sf_input in_s; /* the mouse as the tick reads it (0x4562f0): the events only feed it */
+    sf_in_state ins = { 0 };
+    int mag_none = 0, sel_seen = -2; /* the bar's magic mode with no spell chosen (+0x1288 = 0, +0x127c = -1) */
+    int walk_chase = 0;              /* the walk goes to an object (walker modes 1..4), not to a point (mode 0) */
+    int hold_req = 0;                /* a blow requested by the bow's hold-fire, taken the tick the state is free (+0x318) */
+    int32_t last_gx = 0x7fffffff, last_gy = 0;
+    {
+        float mx0 = -1.0f, my0 = -1.0f, lx = -1.0f, ly = -1.0f;
+        if (ren) {
+            SDL_GetMouseState(&mx0, &my0);
+            SDL_RenderCoordinatesFromWindow(ren, mx0, my0, &lx, &ly);
+        }
+        in_init(&in_s, (int)floorf(lx), (int)floorf(ly));
+    }
     float repath_cd = 0.0f, elapsed = 0.0f, fps_disp = 60.0f;
 
     int scen_idx = 1;
@@ -2901,6 +2952,94 @@ title_session:
             else SDL_StopTextInput(win);
         }
         SDL_Event ev;
+        if (test_inlive && wtick && sdl_ready) { /* --test-input-live: left button as SDL events: a tap, then a hold */
+            static long live_t = 0;
+            static int32_t lp0x, lp0y, lpa[2], lpb[2], lpc[2], lpd[2], lpe[2];
+            static int live_ok, live_e = -1, live_s0, live_s1, live_s2, live_s3, live_s4;
+            long t = ++live_t;
+            int sx, sy;
+            sf_obl_world_to_pixel(px, py, &sx, &sy);
+            float tx = (float)(sx - cam_x) + (t < 40 ? 220.0f : -220.0f), ty = (float)(sy - cam_y) + (t < 40 ? 80.0f : -80.0f);
+#define LIVE_PUSH(typ, dn) do { \
+        float wx_, wy_; \
+        SDL_RenderCoordinatesToWindow(ren, tx, ty, &wx_, &wy_); \
+        SDL_Event e_; \
+        SDL_zero(e_); \
+        e_.type = (typ); \
+        if ((typ) == SDL_EVENT_MOUSE_MOTION) { e_.motion.x = wx_; e_.motion.y = wy_; } \
+        else { e_.button.button = SDL_BUTTON_LEFT; e_.button.down = (dn); e_.button.x = wx_; e_.button.y = wy_; } \
+        SDL_PushEvent(&e_); } while (0)
+            if (t == 3) { lp0x = px; lp0y = py; LIVE_PUSH(SDL_EVENT_MOUSE_MOTION, 0); }
+            if (t == 4) LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_DOWN, 1);
+            if (t == 5) LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_UP, 0); /* a tap */
+            if (t == 8) { lpa[0] = px; lpa[1] = py; }
+            if (t == 20) { lpb[0] = px; lpb[1] = py; }
+            if (t == 45) { LIVE_PUSH(SDL_EVENT_MOUSE_MOTION, 0); }
+            if (t == 46) LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_DOWN, 1); /* the other way, held */
+            if (t == 64) { lpc[0] = px; lpc[1] = py; }
+            if (t == 66) LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_UP, 0); /* held 20 ticks: follows the mouse, stops on release */
+            if (t == 70) { lpd[0] = px; lpd[1] = py; }
+            if (t == 80) {
+                lpe[0] = px; lpe[1] = py;
+                double tap_after = hypot((double)(lpb[0] - lpa[0]), (double)(lpb[1] - lpa[1]));
+                double held_walk = hypot((double)(lpc[0] - lpb[0]), (double)(lpc[1] - lpb[1]));
+                double after_rel = hypot((double)(lpe[0] - lpd[0]), (double)(lpe[1] - lpd[1]));
+                fprintf(stderr, "test-input-live: tap walked on after release %.0f units (want > 0); held walk %.0f; "
+                        "after the release of a 20-tick hold: %.0f units more (want 0)\n", tap_after, held_walk, after_rel);
+                live_ok = tap_after > 10.0 && after_rel < 1.0 && held_walk > 10.0;
+            }
+            /* phase 2: the bowgun, the left button held on an enemy for 40 ticks looses a bolt every time the state is
+             * free (0x4488c0); the same hold with no weapon blows once */
+            if (t == 90) {
+                for (int i = 0; i < MAX_ENEMIES && live_e < 0; i++)
+                    if (world.enemies[i].active && world.enemies[i].state != ST_DEAD && !world.enemies[i].hole) live_e = i;
+                for (int i = 0; items.has_ibn && i < items.ibn.count; i++) {
+                    const sf_item *it = &items.ibn.items[i];
+                    if (it->cat != SF_ITEM_WEAPON || it->subtype != 5) continue;
+                    memset(&inv.eq_st[SF_EQUIP_WEAPON], 0, sizeof inv.eq_st[SF_EQUIP_WEAPON]);
+                    inv.eq_st[SF_EQUIP_WEAPON].durability = 100;
+                    inv.eq_st[SF_EQUIP_WEAPON].identified = 1;
+                    inv.eq[SF_EQUIP_WEAPON] = it;
+                    game_player_stats(&game, NULL);
+                    break;
+                }
+                if (live_e < 0 || !inv.eq[SF_EQUIP_WEAPON]) { fprintf(stderr, "test-input-live: no enemy or bowgun\n"); return 3; }
+                const enemy_t *e = &world.enemies[live_e];
+                int jx, jy;
+                sf_nav_world_to_cell(&world.nav, e->x - 600, e->y, &jx, &jy);
+                if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy)) sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
+                px_f = px; py_f = py; game.px = px; game.py = py;
+                cam_snap_px(&cam, px_f, py_f, map_pw0, map_ph0);
+            }
+            if (t >= 92 && live_e >= 0 && t < 400) {
+                int ex, ey;
+                sf_obl_world_to_pixel(world.enemies[live_e].x, world.enemies[live_e].y, &ex, &ey);
+                tx = (float)(ex - cam_x);
+                ty = (float)(ey - cam_y - 24);
+                world.enemies[live_e].hp = world.enemies[live_e].max_hp > 0 ? world.enemies[live_e].max_hp : 1000; /* stay alive */
+            }
+            if (t == 95) LIVE_PUSH(SDL_EVENT_MOUSE_MOTION, 0);
+            if (t == 97) { live_s0 = g_atk_starts; LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_DOWN, 1); }
+            if (t == 140) { live_s1 = g_atk_starts; LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_UP, 0); }
+            if (t == 170) {
+                live_s2 = g_atk_starts;
+                inv.eq[SF_EQUIP_WEAPON] = NULL;
+                game_player_stats(&game, NULL);
+            }
+            if (t == 175) LIVE_PUSH(SDL_EVENT_MOUSE_MOTION, 0);
+            if (t == 177) { live_s3 = g_atk_starts; LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_DOWN, 1); }
+            if (t == 220) { live_s4 = g_atk_starts; LIVE_PUSH(SDL_EVENT_MOUSE_BUTTON_UP, 0); }
+            if (t == 225) {
+                int bow_ok = live_s1 - live_s0 >= 3 && live_s2 - live_s1 <= 1;
+                int none_ok = live_s4 - live_s3 <= 1;
+                fprintf(stderr, "test-input-live: bowgun held 43 ticks: %d blows (want >= 3), %d more after the release (want <= 1); "
+                        "no weapon held 43 ticks: %d blows (want <= 1)\n", live_s1 - live_s0, live_s2 - live_s1, live_s4 - live_s3);
+                fprintf(stderr, "test-input-live: %s\n", live_ok && bow_ok && none_ok ? "ALL PASS" : "FAIL");
+                return live_ok && bow_ok && none_ok ? 0 : 1;
+            }
+            (void)lp0x; (void)lp0y;
+#undef LIVE_PUSH
+        }
         if (test_dash) { /* --test-dash: put the player by an enemy, then press TAB and right click on it */
             static int tdf = 0, tde = -1;
             static float tdt0 = 0;
@@ -2959,6 +3098,17 @@ title_session:
         }
         while (SDL_PollEvent(&ev)) {
             keys_note_event(&ev);
+            if (ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                ev.type == SDL_EVENT_MOUSE_BUTTON_UP) { /* the events only feed the tick's input state */
+                float ex = ev.type == SDL_EVENT_MOUSE_MOTION ? ev.motion.x : ev.button.x;
+                float ey = ev.type == SDL_EVENT_MOUSE_MOTION ? ev.motion.y : ev.button.y;
+                float lx, ly;
+                SDL_RenderCoordinatesFromWindow(ren, ex, ey, &lx, &ly);
+                in_motion_event(&in_s, (int)floorf(lx), (int)floorf(ly));
+                if (ev.type != SDL_EVENT_MOUSE_MOTION && (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT))
+                    in_button_event(&in_s, ev.button.button == SDL_BUTTON_LEFT ? IN_LEFT : IN_RIGHT,
+                                    ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            }
             if (ev.type == SDL_EVENT_QUIT) goto done;
             if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) audio_set_focus(&au, 0);
             if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED) audio_set_focus(&au, 1);
@@ -2994,19 +3144,21 @@ title_session:
                     game.vis_click = 1;
                 continue;
             }
-            if (game.card_on) { /* HIT and STAND, the table's only controls */
-                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
-                    float lx, ly;
-                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                    int cx = (int)lx - (SCREEN_W - 640) / 2, cy = (int)ly - (SCREEN_H - 480) / 2;
-                    if (cy > CARD_BTN_Y && cy < CARD_BTN_Y + CARD_BTN_H) {
-                        if (cx > CARD_HIT_X && cx < CARD_HIT_X + CARD_BTN_W) game.card_click = 1;
-                        if (cx > CARD_STAND_X && cx < CARD_STAND_X + CARD_BTN_W) game.card_click = 2;
-                    }
-                }
+            if (game.card_on) { /* the card game: the buttons are the tick's (0x4484f0), the keys do nothing */
                 continue;
             }
             if (menu_open) {
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
+                    confirm_mode == CONFIRM_NONE && !osf_open) {
+                    /* 0x448550: the ESC window takes the clicks above y 412 only; the bar below is the
+                     * tick's (belts, mine and run work under it), but its tab still shuts the window */
+                    float lx, ly;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                    int bx = (int)lx - (SCREEN_W - 640) / 2, by = (int)ly - (SCREEN_H - 480);
+                    if (by >= WIN_BOTTOM && !(ev.button.button == SDL_BUTTON_LEFT && pt_in(bx, by, 589, 402, 51, 12)))
+                        continue;
+                }
                 if (confirm_mode == CONFIRM_SAVING) continue;
                 if (confirm_mode != CONFIRM_NONE) {
                     if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
@@ -3141,25 +3293,18 @@ title_session:
                     if (ev.key.key == SDLK_ESCAPE) dye_cancel(&game);
                     continue;
                 }
-                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                    float lx, ly;
-                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                    if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
-                        continue;
-                }
             }
             if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
                 if (ev.type == SDL_EVENT_KEY_DOWN) {
                     if (!ev.key.repeat) win_key(&game, ev.key.key, hit[KA_HELP], hit[KA_MISSIONS]);
                     continue;
                 }
-                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                    float lx, ly;
-                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                    if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
-                        continue;
-                }
             }
+            /* The two mouse buttons the game reads (VK 1 and 2) only feed the tick's input state
+             * (0x4562f0); what a press does is the click routine's, after this loop. */
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT))
+                continue;
             if (ev.type == SDL_EVENT_MOUSE_WHEEL) { /* the windows' lists first */
                 float wx, wy;
                 SDL_RenderCoordinatesFromWindow(ren, ev.wheel.mouse_x, ev.wheel.mouse_y, &wx, &wy);
@@ -3188,12 +3333,15 @@ title_session:
                         continue;
                     }
                     if (au.vol_open) { au.vol_open = 0; au.vol_drag = 0; continue; }
-                    if (inv.shop) { shop_return_held(&inv); inv.shop = NULL; inv.open = 0; continue; }
-                    if (inv.store_open) { inv.store_open = 0; continue; }
-                    if (inv.open) { inv.open = 0; continue; }
-                    if (inv.sheet_open) { inv.sheet_open = 0; continue; }
-                    if (inv.magic_open) { inv.magic_open = 0; continue; }
-                    if (inv.special_open) { inv.special_open = 0; continue; }
+                    /* 0x4429b0: with any window up ESC runs the close-every-window routine (0x4170f0), the trade
+                     * window (the goods in hand go back), the map, the lists and the dye included; the ESC window
+                     * opens only when none was */
+                    if (inv.shop || inv.store_open || inv.open || inv.sheet_open || inv.magic_open || inv.special_open ||
+                        game.map_open || g_win.missions || g_win.help || g_win.dye) {
+                        if (inv.shop) { shop_return_held(&inv); inv.shop = NULL; }
+                        win_close_all(&game);
+                        continue;
+                    }
                     menu_open = 1;
                     continue;
                 }
@@ -3220,26 +3368,33 @@ title_session:
                     inv_scroll_by(&inv, &cfg.ui, key == SDLK_PAGEUP ? -5 : 5);
                     continue;
                 }
-                if (hit[KA_ITEM] && !rep && !inv.shop) inv.open ^= 1;
-                if (hit[KA_STATUS] && !rep) { /* the manual's keys */
+                /* 0x4429b0: a window's key shuts the ones it is not to share the screen with: ITEM the SPECIAL
+                 * list, the map, the mission list and the help; STATUS and MAGIC (one tab of the other) the
+                 * stores, the map, the lists; SPECIAL the item window, the map, the lists. Not in a trade. */
+                if (hit[KA_ITEM] && !rep && !inv.shop) {
+                    inv.open ^= 1;
+                    if (inv.open) { inv.special_open = 0; game.map_open = 0; g_win.missions = g_win.help = 0; }
+                }
+                if (hit[KA_STATUS] && !rep && !inv.shop) { /* the manual's keys */
                     inv.sheet_open ^= 1;
                     inv.magic_open = 0;
+                    if (inv.sheet_open) { inv.store_open = 0; game.map_open = 0; g_win.missions = g_win.help = 0; }
                 }
                 if (hit[KA_MAGIC] && !rep && !inv.shop) { /* STATUS's other tab */
                     inv.magic_open ^= 1;
                     inv.sheet_open = 0;
-                    if (inv.magic_open) game.map_open = 0;
+                    if (inv.magic_open) { inv.store_open = 0; game.map_open = 0; g_win.missions = g_win.help = 0; }
                 }
                 if (hit[KA_SPECIAL] && !rep && !inv.shop) { /* in the item window's place */
                     inv.special_open ^= 1;
-                    inv.open = 0;
+                    if (inv.special_open) { inv.open = 0; game.map_open = 0; g_win.missions = g_win.help = 0; }
                 }
                 if (hit[KA_POWER] && !rep) game_power_on(&game);
                 for (int k = 0; k < BELT_W * BELT_H && k < 8 && !rep && !inv.shop; k++)
                     if (hit[KA_BELT1 + k]) belt_use(&inv, &au, &php, pmax_hp, k);
-                if (hit[KA_MAP] && !rep) {
+                if (hit[KA_MAP] && !rep) { /* 0x4429b0: the map shuts the left half's windows and the mission list only */
                     game.map_open ^= 1;
-                    if (game.map_open) inv.open = inv.sheet_open = inv.magic_open = inv.special_open = 0;
+                    if (game.map_open) { inv.sheet_open = inv.magic_open = inv.store_open = 0; g_win.missions = 0; }
                 }
                 if (hit[KA_MISSIONS] && !rep) missions_open(&game);
                 if (hit[KA_HELP] && !rep) help_open(&game);
@@ -3254,7 +3409,7 @@ title_session:
                 if (hit[KA_MUTE] && !rep) audio_toggle_mute(&au); /* OpenSF extras: */
                 if (hit[KA_QUICK_SAVE] && !rep) want_save = 1;
                 /* F1..F8: the eight spell quick slots; F9: the plain attack. */
-                if (hit[KA_ATTACK_SLOT] && !rep) sel_spell = -1;
+                if (hit[KA_ATTACK_SLOT] && !rep) { sel_spell = -1; mag_none = 0; } /* 0x442b50: F9 chooses the plain attack */
                 for (int q = 0; q < SF_PSTAT_NQUICK && q < 8 && !rep; q++)
                     if (hit[KA_SPELL1 + q] && game_spell_ok(&game, game.ps.quick[q]))
                         sel_spell = game.ps.quick[q]; /* the bar's bigger icon is all the engine shows */
@@ -3324,26 +3479,68 @@ title_session:
                     partner_toggle_passive(&game);
                 if (!is_key) continue; /* a bound wheel or button: nothing else */
             }
-            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && au.vol_drag) {
+                float lx = ev.motion.x, ly = ev.motion.y;
+                SDL_RenderCoordinatesFromWindow(ren, ev.motion.x, ev.motion.y, &lx, &ly);
+                sf_ui_rect pan = sf_ui_resolve(&cfg.ui, "vol_panel", SCREEN_W, SCREEN_H, 188, 88);
+                int sld_x, sld_w, bgm_y, sfx_y, mute_y;
+                vol_panel_geom(&pan, &sld_x, &sld_w, &bgm_y, &sfx_y, &mute_y);
+                float v = (lx - (float)sld_x) / (float)sld_w;
+                if (au.vol_drag == 1) audio_set_bgm_vol(&au, v);
+                else if (au.vol_drag == 2) audio_set_sfx_vol(&au, v);
+            }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
                 float lx = ev.button.x, ly = ev.button.y;
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                int mx = (int)lx, my = (int)ly;
-                /* 0x4562f0: the mouse buttons (VK 1 and 2) read as up while the cursor is outside the screen */
-                if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
-                    (lx < 0.0f || ly < 0.0f || lx >= (float)SCREEN_W || ly >= (float)SCREEN_H))
-                    continue;
-                if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
-                    game_lvmsg_click(&game, mx, my))
-                    continue; /* the level-up message takes the click first (0x4458c0, 0x445a40) */
-                if (game.identify_pick && ev.button.button == SDL_BUTTON_RIGHT) {
-                    game.identify_pick = 0; /* 0x445a40: a right click ends the pick and is eaten */
+                magic_drop(&inv, &game.ps, &au, (int)lx, (int)ly);
+                au.vol_drag = 0;
+            }
+        }
+        /* ---- the click routine: 0x441c00 with the chains it calls, once a 33 ms tick, from the input state ----
+         * The events above only fed `in_s` (0x4562f0). Here, in the engine's order: the windows' and the
+         * bar's chain (0x4458c0 for the left press, 0x445a40 for the right), then the world's part with
+         * the held states: the bow's hold-fire (0x4488c0), the Warrior's two buttons (0x448740), TAB's
+         * orders, SHIFT's stand and attack, and the walk, the blow or the cast. */
+#define PL_ATK_BEGIN() do { \
+        g_atk_starts++; \
+        panim = P_ANIM_ATK; patk_begin = 1; panim_t = 0.0f; patk_hit = 0; path_n = path_i = 0; \
+        walk_chase = 0; hold_req = 0; \
+        if (in_is_bow_state(in_weapon_state(inv.eq[SF_EQUIP_WEAPON] ? inv.eq[SF_EQUIP_WEAPON]->subtype : -1))) \
+            ins.hold_flag = 1; /* 0x439120 / 0x439130: entering a bow state sets +0x1620 */ \
+    } while (0)
+        if (sel_spell != sel_seen) { mag_none = 0; sel_seen = sel_spell; } /* a hotkey or the wheel chose */
+        if (ticked) {
+            in_poll(&in_s, SCREEN_W, SCREEN_H);
+            int mx = in_s.cx, my = in_s.cy;
+            int bar_x = mx - (SCREEN_W - 640) / 2, bar_y = my - (SCREEN_H - 480); /* the 640 x 480 frame of 0x445bd0 */
+            int chain_took = 0;
+            int modal = (menu_open && g_kui.open) || inv.gprompt.open || game.vis_len >= 0 || dead ||
+                        (menu_open && (confirm_mode != CONFIRM_NONE || osf_open));
+            for (int bi = 0; bi < 2 && !modal; bi++) {
+                if (!in_s.b[bi].pressed) continue;
+                const int button = bi == IN_LEFT ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                /* the dye window, the mission list and the help take the clicks above the bar */
+                if (((g_win.dye && !dlg.open) || g_win.missions || g_win.help) &&
+                    win_click(&game, mx, my, button == SDL_BUTTON_LEFT)) {
+                    chain_took = 1;
                     continue;
                 }
-                if (dlg.open) {
-                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0) &&
+                if (menu_open && bar_y < WIN_BOTTOM) continue; /* 0x448550: the ESC window's own (its events took it) */
+                if (game_lvmsg_click(&game, mx, my)) { /* the level-up message takes the click first (0x4458c0, 0x445a40) */
+                    chain_took = 1;
+                    continue;
+                }
+                if (game.identify_pick && button == SDL_BUTTON_RIGHT) {
+                    game.identify_pick = 0; /* 0x445a40: a right click ends the pick and is eaten */
+                    chain_took = 1;
+                    continue;
+                }
+                /* 0x448490: the warp gate list claims x < 320 above y 412 only; the bar and the item window stay usable */
+                if (dlg.open && (!dlg.gate || (mx < 320 && my < WIN_BOTTOM))) {
+                    if (button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0) &&
                         (!dlg.gate || (mx < 320 && my < WIN_BOTTOM))) /* the warp gate: only its half (0x44acd0) */
                         dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
-                    if (ev.button.button == SDL_BUTTON_LEFT) {
+                    if (button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
                         if (hit == GATE_PREV || hit == GATE_NEXT) { /* turn the page */
                             int to = (dlg.sel / GATE_PER + (hit == GATE_NEXT ? 1 : -1)) * GATE_PER;
@@ -3353,67 +3550,135 @@ title_session:
                             dlg_advance(&game, &cfg.ui, hit);
                         }
                     }
+                    chain_took = 1;
                     continue;
                 }
                 if (inv.shop) { /* the shop window takes every click */
                     sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
                     ui_mouse_click(&game, &inv, &au, &cfg.ui, &i18n, &screen, items.has_hud,
-                                   &php, pmax_hp, mx, my, ev.button.button, SDL_GetTicks());
+                                   &php, pmax_hp, mx, my, button, SDL_GetTicks());
+                    chain_took = 1;
                     continue;
                 }
-                int bar_x = mx - (SCREEN_W - 640) / 2, bar_y = my - (SCREEN_H - 480); /* the 640 x 480 frame of 0x445bd0 */
-                if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT && game.partner.present &&
+                if (items.has_hud && button == SDL_BUTTON_LEFT && game.partner.present &&
                     pt_in(bar_x, bar_y, 0, 393, 112, 16)) {
                     partner_toggle_passive(&game); /* 0x445bd0: the toggle is silent */
+                    chain_took = 1;
                     continue;
                 }
-                if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT &&
-                    ui_esc_tab_click(&game, &au, bar_x, bar_y, &menu_open))
+                if (items.has_hud && button == SDL_BUTTON_LEFT &&
+                    ui_esc_tab_click(&game, &au, bar_x, bar_y, &menu_open)) {
+                    chain_took = 1;
                     continue;
-                if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT) {
-                    /* the bar's Magic/Attack menu, then its power button */
+                }
+                if (items.has_hud && button == SDL_BUTTON_LEFT) {
+                    /* 0x447570: the bar's quick spells and the attack icon */
                     int pick = magic_bar_walk(NULL, &inv, mx, my);
-                    if (pick >= 0) {
-                        int to = pick == SF_PSTAT_NQUICK ? -1 : game.ps.quick[pick];
+                    if (pick >= 0 && pick < SF_PSTAT_NQUICK) {
+                        int to = game.ps.quick[pick];
                         if (to != sel_spell) audio_play_sfx(&au, 0x3a, 0.7f);
                         sel_spell = inv.sel_spell = to;
+                        mag_none = 0;
+                        sel_seen = sel_spell;
+                    } else if (pick == SF_PSTAT_NQUICK) { /* the attack icon: the big one drops to magic mode with no spell */
+                        mag_none = sel_spell < 0 && !mag_none;
+                        sel_spell = inv.sel_spell = -1;
+                        sel_seen = sel_spell;
+                        audio_play_sfx(&au, 0x3a, 0.7f);
+                    } else if (pick == -2 && sel_spell < 0) { /* an empty slot still sets the mode to magic (+0x1288 = 0) */
+                        mag_none = 1;
                     }
-                    if (pick != -1) continue;
+                    if (pick != -1) {
+                        chain_took = 1;
+                        continue;
+                    }
                     if (pt_in(mx - (SCREEN_W - 640) / 2, my, 25, 408, 34, 23) && game_power_on(&game)) {
                         audio_play_sfx(&au, 0x3a, 0.7f);
+                        chain_took = 1;
                         continue;
                     }
                 }
-                if (ev.button.button == SDL_BUTTON_LEFT && handle_volume_click(&au, &cfg.ui, &i18n, mx, my))
+                if (button == SDL_BUTTON_LEFT && handle_volume_click(&au, &cfg.ui, &i18n, mx, my)) {
+                    chain_took = 1;
                     continue;
+                }
                 {
                     sf_surface screen = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
                     if (ui_mouse_click(&game, &inv, &au, &cfg.ui, &i18n, &screen, items.has_hud,
-                                       &php, pmax_hp, mx, my, ev.button.button, SDL_GetTicks()))
+                                       &php, pmax_hp, mx, my, button, SDL_GetTicks())) {
+                        chain_took = 1;
                         continue;
+                    }
                 }
-                if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 412) continue; /* 0x4474b0, 0x447790: the window swallows its area */
-                if (game.map_open && ev.button.button == SDL_BUTTON_RIGHT && mx < 320 && my < WIN_BOTTOM) {
-                    game.map_open = 0; /* 0x44ad40: a right click in the map's half closes it */
+                if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 412) { /* 0x4474b0, 0x447790: the window swallows its area */
+                    chain_took = 1;
                     continue;
                 }
-                if (game.map_open && mx < 320 && my < 412) continue;
+                if (game.map_open && button == SDL_BUTTON_RIGHT && mx < 320 && my < WIN_BOTTOM) {
+                    game.map_open = 0; /* 0x44ad40: a right click in the map's half closes it */
+                    chain_took = 1;
+                    continue;
+                }
+                if (game.map_open && mx < 320 && my < 412) {
+                    chain_took = 1;
+                    continue;
+                }
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
-                    if (ev.button.button == SDL_BUTTON_LEFT) {
+                    if (button == SDL_BUTTON_LEFT) {
                         game.px = px; /* the MINE button lays it here */
                         game.py = py;
                         ui_bar_click(&game, &au, bar_x, bar_y, menu_open, &run_toggle);
                     }
+                    chain_took = 1;
                     continue;
                 }
-                if (items.has_hud && ev.button.button == SDL_BUTTON_RIGHT &&
-                    bar_x > 588 && bar_x < 640 && bar_y > 401 && bar_y < 414)
-                    continue; /* 0x44a9b0: the ESC tab swallows the right click too */
-                if (game.identify_pick) continue; /* 0x445a22: the pick eats the world's clicks */
+                if (items.has_hud && button == SDL_BUTTON_RIGHT &&
+                    bar_x > 588 && bar_x < 640 && bar_y > 401 && bar_y < 414) { /* 0x44a9b0: the ESC tab swallows the right click too */
+                    chain_took = 1;
+                    continue;
+                }
+                if (game.card_on) { /* 0x4484f0: the card table takes the clicks above y 412 (HIT, STAND) */
+                    if (my < WIN_BOTTOM && button == SDL_BUTTON_LEFT) {
+                        int cx = mx - (SCREEN_W - 640) / 2, cy = my - (SCREEN_H - 480) / 2;
+                        if (cy > CARD_BTN_Y && cy < CARD_BTN_Y + CARD_BTN_H) {
+                            if (cx > CARD_HIT_X && cx < CARD_HIT_X + CARD_BTN_W) game.card_click = 1;
+                            if (cx > CARD_STAND_X && cx < CARD_STAND_X + CARD_BTN_W) game.card_click = 2;
+                        }
+                    }
+                    chain_took = 1;
+                    continue;
+                }
+            }
+
+            /* ---- 0x441c00: the world's part ---- */
+            const int tab = keys_held(KA_ORDERS), shift = keys_held(KA_ATTACK_HERE);
+            ins.attack_mode = sel_spell < 0 && !mag_none;
+            in_head(&ins, &in_s, tab);
+            int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
+                          ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
+                          (inv.open && mx >= WIN_X && my < 412) ||
+                          (inv.special_open && mx >= SCREEN_W - 320 && my < 412);
+            const int in_world = !modal && !chain_took && !over_ui && !menu_open && !game.card_on && !dlg.open &&
+                                 !inv.shop && !game.identify_pick && !g_win.missions && !g_win.help &&
+                                 !(g_win.dye) && game.vis_len < 0;
+            if (shift && !dead && in_world && !P_BUSY(panim) && panim != P_ANIM_CAST && !modal) {
+                int32_t fx, fy; /* SHIFT turns to the cursor each tick (param_1[199]) */
+                sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &fx, &fy);
+                if (fx != px || fy != py) pdir = sf_world_dir8(fx - px, fy - py);
+            }
+            if (in_world) {
+                const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
+                const int wstate = in_weapon_state(wp ? wp->subtype : -1);
+                const int class6 = game.ps.stats[SF_PS_CLASS] == 6;
+                const int lp = in_s.b[IN_LEFT].pressed, rp = in_s.b[IN_RIGHT].pressed;
+                in_hover hl[96];
+                int nh = 0;
                 int32_t gx, gy;
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
-                if (inv.held) {
-                    if (ev.button.button == SDL_BUTTON_LEFT && !inv.held_shop) {
+                if (lp || rp || ins.hold_flag || (in_s.b[IN_LEFT].down && wstate >= 0x13) || ins.walk_hold)
+                    nh = find_hover_list(&world, &items, cam_x, cam_y, mx, my, hl, 96);
+                if (inv.held) { /* the carried item (DAT_0048ce34): a left press drops it, 200 units out in the click's octant */
+                    if (lp && !inv.held_shop) {
                         static const int8_t DIR_STEP[8][2] = {
                             { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 },
                             { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 },
@@ -3431,198 +3696,245 @@ title_session:
                             inv.held_shop = NULL;
                         }
                     }
-                    continue;
-                }
-                if (keys_held(KA_ORDERS)) {
-                    /* TAB modifier: direct companion orders (attack, fetch, move, dash). */
-                    if (game.partner.active && game.partner.hp > 0) {
-                        find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
-                        if (ev.button.button == SDL_BUTTON_LEFT) {
-                            if (hover_kind == 1 && hover_idx >= 0) {
-                                partner_order_attack(&game, hover_idx);
-                            } else if (hover_kind == 4 && hover_idx >= 0) {
-                                partner_order_fetch(&game, hover_idx);
-                            } else if (hover_kind == 3 && hover_idx >= 0 &&
-                                       world.sobjs[hover_idx].partner_use) {
-                                /* a lever the companion may operate (+0xe8): it leaps to it */
-                                partner_order_move(&game, world.sobjs[hover_idx].x, world.sobjs[hover_idx].y);
-                            } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
-                                /* on the companion itself: walk up to it, then its status */
-                                talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
-                                if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
-                                    talk_partner = 0;
-                                    path_n = path_i = 0;
-                                    if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                } else if (in_hold_fire(&ins, &in_s, tab, wstate)) {
+                    /* 0x4488c0: the bow looses another every tick, toward the first enemy the list has, else the cursor */
+                    int en = -1;
+                    for (int hi = nh - 1; hi >= 0 && en < 0; hi--)
+                        if (hl[hi].kind == 1 && hl[hi].idx >= 0) en = hl[hi].idx;
+                    aim_enemy = en;
+                    if (en >= 0) {
+                        const enemy_t *he = &world.enemies[en];
+                        if (he->x != px || he->y != py) pdir = sf_world_dir8(he->x - px, he->y - py);
+                    } else if (gx != px || gy != py) {
+                        pdir = sf_world_dir8(gx - px, gy - py);
+                    }
+                    if (!P_BUSY(panim) && panim != P_ANIM_CAST) PL_ATK_BEGIN();
+                    else hold_req = 1;
+                } else {
+                    ins.hold_flag = 0; /* param_1[0x588] = 0 */
+                    int wblow = in_warrior_blow(&in_s, class6, wstate);
+                    if (wblow) {
+                        /* 0x448740: left held, right pressed: the Warrior's chain blow toward the cursor, at the
+                         * last (lowest) object of the list, whatever the mode, the spell or the hover */
+                        if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
+                        aim_enemy = nh > 0 && hl[0].kind == 1 ? hl[0].idx : -1;
+                        if (!P_BUSY(panim) && panim != P_ANIM_CAST) PL_ATK_BEGIN();
+                    } else if (tab) {
+                        /* TAB held: the companion's orders (0x448aa0 walks the list: 0x448b50 left, 0x4490b0 right) */
+                        if (game.partner.active && game.partner.hp > 0) {
+                            if (lp) {
+                                int at = in_hover_walk(&in_s, IN_LEFT, hl, nh, hv_tab_left_takes, &world);
+                                int k = at >= 0 ? hl[at].kind : 0, ix = at >= 0 ? hl[at].idx : -1;
+                                if (k == 1) {
+                                    partner_order_attack(&game, ix);
+                                } else if (k == 4) {
+                                    partner_order_fetch(&game, ix);
+                                } else if (k == 3) {
+                                    /* a lever the companion may operate (+0xe8): it leaps to it */
+                                    partner_order_move(&game, world.sobjs[ix].x, world.sobjs[ix].y);
+                                } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
+                                    /* on the companion itself: walk up to it, then its status */
+                                    talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
+                                    if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
+                                        talk_partner = 0;
+                                        path_n = path_i = 0;
+                                        if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                                    } else if (!P_BUSY(panim)) {
+                                        talk_partner = 1;
+                                        walk_chase = 1;
+                                        path_n = player_path(&world.nav, px, py, game.partner.x,
+                                                             game.partner.y, path, MAX_PATH);
+                                        path_i = 0;
+                                        repath_cd = 0.1f;
+                                    }
+                                } else {
+                                    partner_order_move(&game, gx, gy);
+                                }
+                            } else if (rp) {
+                                /* 0x4490b0: an enemy under the cursor makes the order; the dash runs at where it stands;
+                                 * with none, the click's own spot is the dash's (0x441c00 under TAB) */
+                                int at = in_hover_walk(&in_s, IN_RIGHT, hl, nh, hv_tab_right_takes, &world);
+                                if (at >= 0)
+                                    partner_order_dash(&game, world.enemies[hl[at].idx].x, world.enemies[hl[at].idx].y);
+                                else
+                                    partner_order_dash(&game, gx, gy);
+                            }
+                        }
+                    } else if (shift && !lp && !rp) {
+                        /* SHIFT held without a press: the player stands (state 1) */
+                        path_n = path_i = 0;
+                        walk_chase = 0;
+                    } else if (lp) {
+                        /* 0x448690 walks the list; with nothing taking the press, SHIFT strikes in place toward the
+                         * cursor and otherwise the player walks to the click */
+                        int at = in_hover_walk(&in_s, IN_LEFT, hl, nh, hv_left_takes, &world);
+                        if (at >= 0) {
+                            hover_kind = hl[at].kind;
+                            hover_idx = hl[at].idx;
+                            talk_npc_idx = -1; talk_partner = 0;
+                            use_obj_idx = -1;
+                            walk_chase = 0;
+                            if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
+                                pickup_drop_idx = -1;
+                                const sobj_t *ho = &world.sobjs[hover_idx];
+                                if (click_in_reach(px_f, py_f, ho->x, ho->y, ho->rect)) {
+                                    if (!P_BUSY(panim) && game_check_obj(&game, hover_idx)) {
+                                        if (ho->x != px || ho->y != py)
+                                            pdir = sf_world_dir8(ho->x - px, ho->y - py);
+                                        path_n = path_i = 0;
+                                        audio_play_sfx(&au, 0x37, 0.6f);
+                                    }
                                 } else if (!P_BUSY(panim)) {
-                                    talk_partner = 1;
-                                    path_n = player_path(&world.nav, px, py, game.partner.x,
-                                                              game.partner.y, path, MAX_PATH);
+                                    use_obj_idx = hover_idx;
+                                    walk_chase = 1;
+                                    path_n = player_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
                                 }
-                            } else {
-                                partner_order_move(&game, gx, gy);
+                            } else if (hover_kind == 2 && hover_idx >= 0) {
+                                pickup_drop_idx = -1;
+                                const npc_t *hn = &world.npcs[hover_idx];
+                                if (click_in_reach(px_f, py_f, hn->x, hn->y, hn->rect)) { /* 0x449240: the box gap within 159 */
+                                    if (!P_BUSY(panim) && game_check_npc(&game, hover_idx)) {
+                                        if (hn->x != px || hn->y != py)
+                                            pdir = sf_world_dir8(hn->x - px, hn->y - py);
+                                        path_n = path_i = 0;
+                                        audio_play_sfx(&au, 0x37, 0.6f);
+                                    }
+                                } else if (!P_BUSY(panim)) {
+                                    talk_npc_idx = hover_idx;
+                                    walk_chase = 1;
+                                    path_n = player_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
+                                    path_i = 0;
+                                    repath_cd = 0.1f;
+                                }
+                            } else if (hover_kind == 4 && hover_idx >= 0) {
+                                drop_t *hd = &world.drops[hover_idx];
+                                if (click_in_reach(px_f, py_f, hd->x, hd->y, DROP_RECT)) {
+                                    if (!ins.hold_flag) game_pickup(&game, hd, &au); /* 0x449240: not while +0x1620 is set */
+                                    pickup_drop_idx = -1;
+                                } else if (!P_BUSY(panim)) {
+                                    pickup_drop_idx = hover_idx;
+                                    walk_chase = 1;
+                                    path_n = player_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
+                                    path_i = 0;
+                                    repath_cd = 0.1f;
+                                }
+                            } else if (hover_kind == 1 && hover_idx >= 0) {
+                                pickup_drop_idx = -1;
+                                const enemy_t *he = &world.enemies[hover_idx];
+                                int in_reach = game_has_bowgun(&game)
+                                    ? enemy_blow_dist(he, px_f, py_f) <= SF_MISSILE_RANGE
+                                    : sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
+                                if (in_reach && !P_BUSY(panim)) {
+                                    aim_enemy = hover_idx;
+                                    if (he->x != px || he->y != py)
+                                        pdir = sf_world_dir8(he->x - px, he->y - py);
+                                    PL_ATK_BEGIN();
+                                } else if (!P_BUSY(panim)) {
+                                    walk_chase = 1;
+                                    path_n = player_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
+                                    path_i = 0;
+                                    repath_cd = 0.1f;
+                                }
                             }
-                        } else if (ev.button.button == SDL_BUTTON_RIGHT) {
-                            /* 0x4490b0: only an enemy under the cursor (kind 2) makes the order; the
-                             * dash runs at where that enemy stands. The ground gives nothing. */
-                            if (hover_kind == 1 && hover_idx >= 0)
-                                partner_order_dash(&game, world.enemies[hover_idx].x, world.enemies[hover_idx].y);
-                        }
-                    }
-                    continue;
-                }
-                if (ev.button.button == SDL_BUTTON_LEFT && !P_BUSY(panim) &&
-                    keys_held(KA_ATTACK_HERE)) {
-                    /* SHIFT + left click: attack in place, toward the click */
-                    if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
-                    aim_enemy = -1;
-                    panim = P_ANIM_ATK;
-                    patk_begin = 1;
-                    panim_t = 0.0f;
-                    patk_hit = 0;
-                    path_n = path_i = 0;
-                    continue;
-                }
-                if (ev.button.button == SDL_BUTTON_LEFT) {
-                    find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
-                    talk_npc_idx = -1; talk_partner = 0;
-                    use_obj_idx = -1;
-                    if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
-                        pickup_drop_idx = -1;
-                        const sobj_t *ho = &world.sobjs[hover_idx];
-                        if (click_in_reach(px_f, py_f, ho->x, ho->y, ho->rect)) {
-                            if (!P_BUSY(panim) && game_check_obj(&game, hover_idx)) {
-                                if (ho->x != px || ho->y != py)
-                                    pdir = sf_world_dir8(ho->x - px, ho->y - py);
-                                path_n = path_i = 0;
-                                audio_play_sfx(&au, 0x37, 0.6f);
+                        } else if (shift) {
+                            if (!P_BUSY(panim)) {
+                                if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
+                                aim_enemy = -1;
+                                PL_ATK_BEGIN();
                             }
-                        } else if (!P_BUSY(panim)) {
-                            use_obj_idx = hover_idx;
-                            path_n = player_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
-                            path_i = 0;
-                            repath_cd = 0.1f;
-                        }
-                    } else if (hover_kind == 2 && hover_idx >= 0) {
-                        pickup_drop_idx = -1;
-                        const npc_t *hn = &world.npcs[hover_idx];
-                        if (click_in_reach(px_f, py_f, hn->x, hn->y, hn->rect)) { /* 0x449240: the box gap within 159 */
-                            if (!P_BUSY(panim) && game_check_npc(&game, hover_idx)) {
-                                if (hn->x != px || hn->y != py)
-                                    pdir = sf_world_dir8(hn->x - px, hn->y - py);
-                                path_n = path_i = 0;
-                                audio_play_sfx(&au, 0x37, 0.6f);
-                            }
-                        } else if (!P_BUSY(panim)) {
-                            talk_npc_idx = hover_idx;
-                            path_n = player_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
-                            path_i = 0;
-                            repath_cd = 0.1f;
-                        }
-                    } else if (hover_kind == 4 && hover_idx >= 0) {
-                        drop_t *hd = &world.drops[hover_idx];
-                        if (click_in_reach(px_f, py_f, hd->x, hd->y, DROP_RECT)) {
-                            game_pickup(&game, hd, &au);
+                        } else {
+                            /* nothing took it: walk to the click (walker mode 0, +0x370 = 0) */
                             pickup_drop_idx = -1;
-                        } else if (!P_BUSY(panim)) {
-                            pickup_drop_idx = hover_idx;
-                            path_n = player_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
-                            path_i = 0;
-                            repath_cd = 0.1f;
+                            talk_npc_idx = -1; talk_partner = 0;
+                            use_obj_idx = -1;
+                            walk_chase = 0;
+                            ins.walk_hold = 0;
+                            hold_req = 0;
+                            if (!P_BUSY(panim)) {
+                                path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
+                                path_i = 0;
+                                pw_repath = 0;
+                                repath_cd = 0.1f;
+                                last_gx = gx;
+                                last_gy = gy;
+                            }
                         }
-                    } else if (hover_kind == 1 && hover_idx >= 0) {
-                        pickup_drop_idx = -1;
-                        const enemy_t *he = &world.enemies[hover_idx];
-                        int in_reach = game_has_bowgun(&game)
-                            ? enemy_blow_dist(he, px_f, py_f) <= SF_MISSILE_RANGE
-                            : sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
-                        if (in_reach && !P_BUSY(panim)) {
-                            aim_enemy = hover_idx;
-                            if (he->x != px || he->y != py)
-                                pdir = sf_world_dir8(he->x - px, he->y - py);
-                            panim = P_ANIM_ATK;
-                            patk_begin = 1;
-                            panim_t = 0.0f;
-                            patk_hit = 0;
-                            path_n = path_i = 0;
-                        } else if (!P_BUSY(panim)) {
-                            path_n = player_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
-                            path_i = 0;
-                            repath_cd = 0.1f;
+                    } else if (!rp) {
+                        if (!in_s.b[IN_LEFT].down) {
+                            /* the button is up: a walk that followed the mouse for 10 ticks stops (state 1) */
+                            if (ins.walk_hold && path_i < path_n && !P_BUSY(panim)) {
+                                path_n = path_i = 0;
+                                walk_chase = 0;
+                            }
+                            ins.walk_hold = 0;
+                        } else if (!walk_chase && path_i < path_n && !P_BUSY(panim)) {
+                            /* held: a walk to a point re-aims at the cursor every tick; ten ticks of it and the walk
+                             * follows the mouse (+0x370 = 1) */
+                            if (gx != last_gx || gy != last_gy) {
+                                path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
+                                path_i = 0;
+                                pw_repath = 0;
+                                last_gx = gx;
+                                last_gy = gy;
+                            }
+                            if (in_s.b[IN_LEFT].held > 9) ins.walk_hold = 1;
                         }
-                    } else {
-                        pickup_drop_idx = -1;
-                        lmb_down = 1;
-                        if (!P_BUSY(panim)) {
-                            path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
-                            path_i = 0;
-                            repath_cd = 0.1f;
-                        }
-                    }
-                } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim) &&
-                           panim != P_ANIM_CAST && sel_spell >= 0) {
-                    if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
-                        /* The selected spell, at the enemy under the cursor or the ground. */
-                        int cost = game_spell_cost(&game, sel_spell, NULL);
-                        find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
-                        cast_tx = gx;
-                        cast_ty = gy;
-                        if (hover_kind == 1 && hover_idx >= 0 && game_spell_aims_at_enemy(sel_spell)) {
-                            cast_tx = world.enemies[hover_idx].x;
-                            cast_ty = world.enemies[hover_idx].y;
-                        }
-                        if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
-                            audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
-                        } else if (game_cast_spend_mp(&game, sel_spell)) {
-                            if (cast_tx != px || cast_ty != py)
-                                pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
-                            panim = P_ANIM_CAST;
-                            panim_t = 0.0f;
-                            patk_hit = 0;
-                            path_n = path_i = 0;
-                            pcast_spell = sel_spell;
-                            pcast_n = -1;
-                            pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
-                            pcast_hold = game_cast_hold(&game, sel_spell);
-                            /* MP is spent on click; the spell object waits for the blow
-                             * frame (0x43c490), while Sonic Blade and self spells act at blow. */
-                            if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
-                                sel_spell != SF_SPELL_SONIC_BLADE) {
-                                game.px = px;
-                                game.py = py;
-                                game_player_cast_blow(&game, sel_spell, cast_tx, cast_ty, pdir,
-                                                      game_cast_wait(&game, &pl.caf, sel_spell, pdir),
-                                                      &php, pmax_hp);
-                                patk_hit = 1;
+                    } else if (!(shift && ins.attack_mode)) {
+                        {
+                            /* the right press: 0x448690 walks the list for an enemy (0x449a40), then the plain attack or the spell */
+                            hv_ctx rc = { &world, ins.attack_mode || (sel_spell >= 0 && game_spell_aims_at_enemy(sel_spell)) };
+                            int at = in_hover_walk(&in_s, IN_RIGHT, hl, nh, hv_right_takes, &rc);
+                            int en = at >= 0 ? hl[at].idx : -1;
+                            if (ins.attack_mode) {
+                                if (!P_BUSY(panim) && panim != P_ANIM_CAST) {
+                                    const enemy_t *he = en >= 0 ? &world.enemies[en] : NULL;
+                                    int32_t tx = he ? he->x : gx, ty = he ? he->y : gy;
+                                    if (tx != px || ty != py) pdir = sf_world_dir8(tx - px, ty - py);
+                                    aim_enemy = en;
+                                    PL_ATK_BEGIN();
+                                }
+                            } else if (!P_BUSY(panim) && panim != P_ANIM_CAST && sel_spell >= 0) {
+                                if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
+                                    /* The selected spell, at the enemy under the cursor or the ground. */
+                                    int cost = game_spell_cost(&game, sel_spell, NULL);
+                                    cast_tx = gx;
+                                    cast_ty = gy;
+                                    if (en >= 0 && game_spell_aims_at_enemy(sel_spell)) {
+                                        cast_tx = world.enemies[en].x;
+                                        cast_ty = world.enemies[en].y;
+                                    }
+                                    if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
+                                        audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
+                                    } else if (game_cast_spend_mp(&game, sel_spell)) {
+                                        if (cast_tx != px || cast_ty != py)
+                                            pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
+                                        panim = P_ANIM_CAST;
+                                        panim_t = 0.0f;
+                                        patk_hit = 0;
+                                        path_n = path_i = 0;
+                                        pcast_spell = sel_spell;
+                                        pcast_n = -1;
+                                        pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
+                                        pcast_hold = game_cast_hold(&game, sel_spell);
+                                        /* MP is spent on click; the spell object waits for the blow
+                                         * frame (0x43c490), while Sonic Blade and self spells act at blow. */
+                                        if (sf_spell_look_of(sel_spell)->shape != SF_SPELL_SELF &&
+                                            sel_spell != SF_SPELL_SONIC_BLADE) {
+                                            game.px = px;
+                                            game.py = py;
+                                            game_player_cast_blow(&game, sel_spell, cast_tx, cast_ty, pdir,
+                                                                  game_cast_wait(&game, &pl.caf, sel_spell, pdir),
+                                                                  &php, pmax_hp);
+                                            patk_hit = 1;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                } else if (ev.button.button == SDL_BUTTON_RIGHT && !P_BUSY(panim)) {
-                    if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
-                    panim = P_ANIM_ATK;
-                    patk_begin = 1;
-                    panim_t = 0.0f;
-                    patk_hit = 0;
-                    path_n = path_i = 0;
                 }
-            }
-            if (ev.type == SDL_EVENT_MOUSE_MOTION && au.vol_drag) {
-                float lx = ev.motion.x, ly = ev.motion.y;
-                SDL_RenderCoordinatesFromWindow(ren, ev.motion.x, ev.motion.y, &lx, &ly);
-                sf_ui_rect pan = sf_ui_resolve(&cfg.ui, "vol_panel", SCREEN_W, SCREEN_H, 188, 88);
-                int sld_x, sld_w, bgm_y, sfx_y, mute_y;
-                vol_panel_geom(&pan, &sld_x, &sld_w, &bgm_y, &sfx_y, &mute_y);
-                float v = (lx - (float)sld_x) / (float)sld_w;
-                if (au.vol_drag == 1) audio_set_bgm_vol(&au, v);
-                else if (au.vol_drag == 2) audio_set_sfx_vol(&au, v);
-            }
-            if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) {
-                float lx = ev.button.x, ly = ev.button.y;
-                SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
-                magic_drop(&inv, &game.ps, &au, (int)lx, (int)ly);
-                lmb_down = 0;
-                au.vol_drag = 0;
             }
         }
         if (inv.open) inv.special_open = 0; /* one window a side */
@@ -3754,11 +4066,9 @@ title_session:
                 else game_card_tick(&game);
             }
             wtick = 0;
-            lmb_down = 0;
         }
         if (menu_open) { /* the world waits */
             wtick = 0;
-            lmb_down = 0;
         }
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
             respawn = 0;
@@ -3776,7 +4086,6 @@ title_session:
             use_obj_idx = -1;
         }
         if (dead) {
-            lmb_down = 0;
             path_n = path_i = 0;
             talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
             int dlen = caf_len(&pl.caf, P_ANIM_DIE, 8);
@@ -3793,24 +4102,6 @@ title_session:
             panim_t = (float)pdie_t;
         }
 
-        if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
-            float wx_m, wy_m, lx, ly;
-            SDL_GetMouseState(&wx_m, &wy_m);
-            SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
-            if (lx < 0.0f || ly < 0.0f || lx >= (float)SCREEN_W || ly >= (float)SCREEN_H)
-                lmb_down = 0; /* 0x4562f0: the button reads as up outside the screen */
-        }
-        if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
-            float wx_m, wy_m, lx, ly;
-            SDL_GetMouseState(&wx_m, &wy_m);
-            SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
-            int32_t gx, gy;
-            sf_obl_pixel_to_world(cam_x + (int)lx, cam_y + (int)ly, &gx, &gy);
-            path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
-            path_i = 0;
-            pw_repath = 0;
-            repath_cd = 0.1f;
-        }
 
         float cur_mx = -1.0f, cur_my = -1.0f;
         {
@@ -4163,6 +4454,9 @@ title_session:
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
             panim_t += g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
         }
+        if (hold_req && wtick && !dead && !P_BUSY(panim) && panim != P_ANIM_CAST && panim != P_ANIM_DIE) {
+            PL_ATK_BEGIN(); /* the bow's request (0x4488c0) is taken the tick the last blow's state is over */
+        }
         if (wtick) test_walked += hypot(px_f - ipx0, py_f - ipy0);
         px = (int32_t)llround(px_f);
         py = (int32_t)llround(py_f);
@@ -4245,6 +4539,9 @@ title_session:
         }
         /* the fall has one chart for every facing (the ninth) */
         int pdraw_dir = panim == P_ANIM_DIE ? 8 : panim == P_ANIM_ATK && patk_spin ? pspin_dir : pdir;
+        /* 0x434ef0: standing with the status balloon up (+0x410 = 1, 0x4530c0) the player shows chart 9, frame 0 */
+        int talk9 = panim == P_ANIM_IDLE && dlg.open && dlg.status && pl.caf.nanims > 9 && caf_len(&pl.caf, 9, pdir) > 0;
+        if (talk9) pchart = 9;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
         /* Every state of the engine draws the body at (x + 10 i, y - 10 i), i = +1 on an odd hit
          * counter (+0x1588, 4 for four ticks after a hit tail ran), -1 otherwise: so it stands
@@ -4252,6 +4549,7 @@ title_session:
          * (0x4351f0, 0x435870, 0x435b60, 0x4364e0 .. 0x439140 all read the one counter; nothing
          * else writes it). */
         int pframe = ((int)panim_t) % plen;
+        if (talk9) pframe = 0; /* 0x434ef0: chart 9, frame 0 */
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
             int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0
                            ? pcast_chart + 1 : pcast_chart;
@@ -4530,6 +4828,7 @@ title_session:
         game.gold = inv.gold = inv_gold_total(&inv);
         inv.exp_pm = game_exp_pm(&game);
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
+        inv.mag_none = mag_none && sel_spell < 0;
         g_compass.menu = menu_open;
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
