@@ -2504,14 +2504,19 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     if (e->state == ST_ATK) {
         int len = caf_len(caf, e->anim, e->dir), dmg = 0;
         int sp = e->casting ? e->es.spell_speed[e->slot] : e->es.attack_speed[e->slot];
-        float t0 = e->anim_t;
-        e->anim_t += (float)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0f;
-        enemy_cell_sounds(g, e, caf, t0, e->anim_t, au);
-        if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
+        float t0 = e->ctr == 0 ? -1.0f : e->anim_t; /* the entry tick's cell 0 is scanned with the first step */
+        /* 0x45a2f0 / 0x45ac90: the frame is ftol(ticks * speed) with the speed a double of the
+         * table (no running float sum). Cells are scanned only while the frame is inside the
+         * chart; the frame is then held at the last one, and reaching it ends the state. */
+        e->ctr++;
+        int frame = (int)((double)e->ctr * ((double)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0));
+        int scan = frame < len && frame != (int)t0; /* a frame is scanned once */
+        e->anim_t = (float)(scan ? frame : len - 1);
+        if (scan) enemy_cell_sounds(g, e, caf, t0, e->anim_t, au);
+        if (scan && caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
             if (e->casting) {
-                game_enemy_cast(g, e, qx, qy);
-                sf_ai_attack_landed(&e->ai);
+                game_enemy_cast(g, e, qx, qy); /* no event 17: only the end raises slot + 5 */
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
                 game_enemy_throw(g, e, px, py); /* the blow is the throw */
@@ -2529,7 +2534,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 sf_ai_attack_landed(&e->ai);
             }
         }
-        if ((int)e->anim_t >= len) {
+        if ((int)e->anim_t >= len - 1) { /* the frame reached the last one (clamped) */
             enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
             sf_ai_attack_end(&e->ai);
         }
@@ -2572,10 +2577,18 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
         if (fresh) {
             e->slot = a->action - SF_AI_SPELL0;
-            e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            /* 0x45ac90 on entry: the nearest living target (0x4593f0) sets the facing and the
+             * angle +0x260; with nobody the facing stays and the angle is the facing's. */
+            if (who0) {
+                e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+                e->aim = sf_geom_angle_of_delta((int32_t)dx, (int32_t)dy);
+            } else {
+                e->aim = octant_angle(e->dir);
+            }
             int anim = 7 + e->es.spell_anim[e->slot];
             if (anim < 0 || anim >= caf->nanims || caf_len(caf, anim, e->dir) <= 1) anim = E_ANIM_ATK;
             e->state = ST_ATK;
+            e->ctr = 0;
             e->casting = 1;
             e->anim = anim;
             e->anim_t = 0.0f;
@@ -2602,6 +2615,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             int anim = E_ANIM_ATK + e->es.attack_anim[e->slot];
             if (anim < 0 || anim >= caf->nanims) anim = E_ANIM_ATK;
             e->state = ST_ATK;
+            e->ctr = 0;
             e->anim = anim;
             e->anim_t = 0.0f;
             e->hit_done = 0;
@@ -5375,7 +5389,8 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
  * after `delay` ticks. attack and hit are the cast's own power and hit
  * rate. Returns 0 if something was made. */
 static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spell, int level, int delay,
-                     int32_t attack, int32_t hit, int32_t x, int32_t y, int32_t tx, int32_t ty, int dir) {
+                     int32_t attack, int32_t hit, int32_t x, int32_t y, int32_t tx, int32_t ty, int dir,
+                     const double *aim) {
     static const int8_t step[8][2] = { /* a world step per facing (sf_world_dir8's inverse) */
         { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 },
     };
@@ -5404,7 +5419,7 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
         dx = step[dir & 7][0];
         dy = step[dir & 7][1];
     }
-    c.aim = atan2(-(double)dy, (double)dx);
+    c.aim = aim ? *aim : atan2(-(double)dy, (double)dx);
     return game_cast_own(g, &c, tx, ty);
 }
 
@@ -5714,7 +5729,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         }
         run_sfx(g, 0x11, g->px, g->py);
     } else if (game_cast(g, 1, -1, 0, spell, lv, wait, sp.power + g->eff[SF_PS_M_ATTACK],
-                         sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir) != 0) {
+                         sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir, NULL) != 0) {
         return 0;
     }
     return 1;
@@ -5738,7 +5753,7 @@ static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
      * Deathscythe then wait 10 ticks (0x45ac90). */
     game_cast(g, 0, (int)(e - g->w->enemies), e->slot, spell, e->es.spell_level[e->slot],
               sf_spell_enemy_wait(spell), e->es.m_attack[e->slot],
-              sp.hit + e->es.m_hit[e->slot], e->x, e->y, px, py, e->dir);
+              sp.hit + e->es.m_hit[e->slot], e->x, e->y, px, py, e->dir, &e->aim);
 }
 
 void game_enemy_cast_test(sf_game *g, int k, int spell, int level) {
@@ -5820,7 +5835,7 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
             sf_spell_params sp;
             sf_spell_params_get(g->items->has_tbd ? &g->items->tbd : NULL, spell, 5, &sp);
             if (e->es.m_attack[0] <= 0) e->es.m_attack[0] = 60;
-            game_cast(g, 0, k, 0, spell, 5, 0, e->es.m_attack[0], sp.hit + 100, e->x, e->y, fx, fy, e->dir);
+            game_cast(g, 0, k, 0, spell, 5, 0, e->es.m_attack[0], sp.hit + 100, e->x, e->y, fx, fy, e->dir, NULL);
         } else {
             int32_t a[14] = { fx - 100, fy, 2, 0, 0, 400, 0, 0, 1, 0, 0, 0, 0, 0 };
             game_trap(g, a, 14);
