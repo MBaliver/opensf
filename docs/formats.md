@@ -4487,3 +4487,11 @@ Results (draws that agree index for index, best event lag): cast 61 -> all 319 (
 Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
+
+## Differential run, round 5 (2026-12-11): classes and spells (confirmed against the original's draw trace)
+
+`tools/difftest/mksave.c` writes a start save from the seed (class, level, sex, weapon id, spells, quick slots; `# mksave:` line in a scenario, built by `compare.sh`, `DIFFTEST_SEED` selects the seed dir). Saves are never committed.
+
+- **A kill's spoils fall one tick after the killing hit** (`0x45bec0`, the death state's first tick): the hit (`0x459690`) gives the experience (`0x4134a0`), the death tick draws the drop table (`0x45a000` -> `0x417550`), then the gold (`0x45a030`), then the death spark (`rand() % 8`, effect 0x5212). OpenSF rolled the table and the gold inside the hit (`game_enemy_spoils` now runs on the corpse's first tick).
+- **The ice effect draw happens on a killing blow too** (`0x459690`, attack word 3 = 1): a chilling spell that kills a staggerable enemy still draws `rand() & 3` for the ice piece.
+- Result: `mage_cast1` (Magician level 20, spells 1..8 at the goblins): 168 -> all 445 non-spark draws agree. The Magician's other spells belong to another agent; Warrior, Hunter, class change, level-up and the female character are not yet compared.

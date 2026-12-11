@@ -1,0 +1,67 @@
+/* Builds a test save for the difftest scenarios from a seed save (kept: items, flags, scenario).
+ *   mksave SEED.Ssv OUT.Ssv TABLE.Tbd CLASS LEVEL [options]
+ * CLASS: 5 Hunter, 6 Warrior, 9 Magician, 16 Novice (levels 5.. are played in CLASS, the first four as Novice,
+ * as the game does). Options:
+ *   sex=N          1 male (default), 0 female
+ *   weapon=ID      weapon id (Item.Ibn category 0) put in the weapon slot, the seed's instance data is kept
+ *   noshield=1     drop the shield (a bowgun / two-hander wearer)
+ *   spell=S:L,...  spell S learned (flag 3) at level L; all others forgotten
+ *   quick=a,b,..   the eight quick slots (-1 empty)
+ *   then=CLASS:N   N more levels as another class (a class change)
+ * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pstat.h"
+#include "ssv.h"
+#include "ssv_write.h"
+#include "tbd.h"
+
+static void level_to(sf_pstat *p, const sf_tbd *tbd, int cls, int target) {
+    while (p->stats[SF_PS_LEVEL] < target) {
+        p->stats[SF_PS_CLASS] = p->stats[SF_PS_LEVEL] < 4 ? SF_CLASS_NOVICE : cls;
+        sf_pstat_level_up(p, tbd, NULL);
+    }
+    p->stats[SF_PS_CLASS] = cls;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 6) { fprintf(stderr, "usage: mksave SEED OUT TBD CLASS LEVEL [opt...]\n"); return 2; }
+    sf_ssv s;
+    sf_tbd tbd;
+    if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
+    int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0;
+    long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
+    for (int i = 6; i < argc; i++) {
+        if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
+        else if (!strncmp(argv[i], "weapon=", 7)) weapon = atol(argv[i] + 7);
+        else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);
+        else if (!strncmp(argv[i], "then=", 5)) sscanf(argv[i] + 5, "%d:%d", &thencls, &thenn);
+        else if (!strncmp(argv[i], "quick=", 6)) {
+            char *c = argv[i] + 6; haveq = 1;
+            for (int k = 0; k < 8; k++) { quick[k] = (int)strtol(c, &c, 10); if (*c == ',') c++; }
+        } else if (!strncmp(argv[i], "spell=", 6)) {
+            char *c = argv[i] + 6; nspell = 0;
+            while (*c && nspell < 22) { sp[nspell][0] = (int)strtol(c, &c, 10); if (*c == ':') c++; sp[nspell][1] = (int)strtol(c, &c, 10); if (*c == ',') c++; nspell++; }
+        }
+    }
+    sf_pstat p;
+    memset(&p, 0, sizeof p);
+    if (sf_pstat_new(&p, &tbd, sex)) { fprintf(stderr, "pstat_new\n"); return 1; }
+    level_to(&p, &tbd, cls, level);
+    if (thenn) level_to(&p, &tbd, thencls, level + thenn);
+    memcpy(s.stats, p.stats, sizeof s.stats);
+    s.stats[SF_PS_SEX] = sex;
+    if (nspell >= 0) {
+        for (int i = 0; i < 22; i++) s.spells[0][i] = s.spells[1][i] = s.spells[2][i] = 0;
+        for (int i = 0; i < nspell; i++) { s.spells[0][sp[i][0]] = 3; s.spells[1][sp[i][0]] = sp[i][1]; }
+    } else {
+        for (int i = 0; i < 22; i++) { s.spells[0][i] = p.spell_flags[i]; s.spells[1][i] = p.spell_level[i]; s.spells[2][i] = p.spell_exp[i]; }
+    }
+    if (haveq) for (int k = 0; k < 8; k++) s.quick[k] = quick[k];
+    if (weapon >= 0) s.equip[0].id = (int32_t)weapon;
+    if (noshield && s.has_equip[3]) { s.has_equip[3] = 0; free(s.equip[3].data); memset(&s.equip[3], 0, sizeof s.equip[3]); }
+    if (sf_ssv_save(&s, argv[2])) { fprintf(stderr, "save failed\n"); return 1; }
+    return 0;
+}

@@ -1,0 +1,26 @@
+# Magician level 20: the first eight spells (F1..F8) cast at the goblins that walk in (Fire Ball, Ice Bolt, Plasma, Hell Fire, Ice Blast, Heal, Moon, Berserker).
+# mksave: 9 20 spell=1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5 quick=1,2,3,4,5,6,7,8
+0 move 320 246
+100 shot s00
+3000 key F1
+3300 click 365 235 r
+4600 key F2
+4900 click 365 235 r
+6200 key F3
+6500 click 365 235 r
+7600 shot s03
+7800 key F4
+8100 click 365 235 r
+9400 key F5
+9700 click 365 235 r
+11000 key F6
+11300 click 365 235 r
+12400 shot s06
+12600 key F7
+12900 click 365 235 r
+14200 key F8
+14500 click 365 235 r
+16300 key Escape
+17300 click 320 324
+18300 click 345 208
+20800 end

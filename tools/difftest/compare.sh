@@ -14,6 +14,17 @@ done
 NAME=$(basename "$IN" .in)
 RES=$WORK/results/$NAME
 mkdir -p "$RES"
+# a scenario may name its own start save: a line `# mksave: CLASS LEVEL [options]` (see mksave.c) builds it from the seed
+MK=$(sed -n 's/^# mksave: //p' "$IN" | head -1)
+if [ -n "$MK" ]; then
+  "$HERE/setup.sh" >&2
+  [ -x "$WORK/mksave" ] && [ "$WORK/mksave" -nt "$HERE/mksave.c" ] || cc -O1 -I"$ROOT/src/core" -o "$WORK/mksave" "$HERE/mksave.c" "$ROOT/build/libsfcore.a" -lm
+  mkdir -p "$WORK/seeds/$NAME"
+  # shellcheck disable=SC2086
+  "$WORK/mksave" "$WORK/seed/0000.Ssv" "$WORK/seeds/$NAME/0000.Ssv" "$WORK/game/System/Game/Parameter/Table.Tbd" $MK
+  cp "$WORK/seed/0000.Bmp" "$WORK/seeds/$NAME/"
+  export DIFFTEST_SEED=$WORK/seeds/$NAME
+fi
 if [ $RUN = 1 ]; then
   [ "$ONLY" = osf ]  || "$HERE/run_original.sh" "$IN" "$RES/orig"
   if [ "$ONLY" != orig ]; then

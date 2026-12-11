@@ -19,10 +19,10 @@ done
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); IN=$(cd "$(dirname "$IN")" && pwd)/$(basename "$IN")
 rm -rf "$OUT/Save" "$OUT"/*.ppm "$OUT"/*.png; mkdir -p "$OUT/Save"
 O=$WORK/osf/game
-rm -rf "$O/Save"; mkdir -p "$O/Save"; cp "$WORK/seed/0000.Ssv" "$O/Save/"
+rm -rf "$O/Save"; mkdir -p "$O/Save"; cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "$O/Save/"
 cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
 # the slot loaded is always Save/0000.Ssv of the seed (the original's Title picks its slot SLOT)
-[ "$SLOT" = 0 ] || cp "$WORK/seed/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
+[ "$SLOT" = 0 ] || cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
 cd "$WORK/osf/cwd"
 set +e
 env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
