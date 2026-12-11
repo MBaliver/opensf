@@ -1463,7 +1463,14 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
             sf_pstat_set_companion(&g->ps, args[0]);
             partner_setup(g);
-            if (g->partner.active) partner_place(g, g->px, g->py);
+            if (g->partner.active) {
+                /* 0x450500: whoever it is, the companion comes back at full HP (+0xfc = +0xf8, +0x120 = 0) */
+                partner_t *pt = &g->partner;
+                pt->hp = pt->st.hp_max;
+                pt->hp_rem = 0;
+                pt->ai.hp_rem = 0;
+                partner_place(g, g->px, g->py);
+            }
         }
         break;
     case SF_SCS_OP_STORAGE: /* 0 toggles the warehouse, else the 10-tab storage */

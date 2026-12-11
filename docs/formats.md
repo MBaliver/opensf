@@ -2877,9 +2877,11 @@ Spell 17 does not identify anything by itself: it opens the item window and wait
 
 The right-click chain ends with one routine per window flag: a right click with the pointer above y 412 closes the
 mission list (0x48ce54), the help (0x48ce58) and the ESC window (0x48ce5c); the dye window (0x48ce60) first puts the
-three colours back (0x410360, the same as Cancel); the warp gate and the map need the click in the left half. OpenSF
-now closes the dye and ESC windows on such a right click (the ESC window applies its toggles as when it is closed
-by ESC); the right click no longer presses a row of the ESC window.
+three colours back (0x410360, the same as Cancel); the warp gate (0x48ce50) and the map (0x48ce64) need the click in
+the left half (x < 320). OpenSF now closes the dye, ESC, map and warp gate windows on such a right click (the ESC window
+applies its toggles as when it is closed by ESC); the right click no longer presses a row of the ESC window, and a right
+click in the right half no longer closes the warp gate.
+CHANGEPARTNER (0x450500) always brings the companion back at full HP, the same kind included.
 
 ## Screen shots: PrintScreen and Pause — confirmed
 
