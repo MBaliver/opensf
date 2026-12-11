@@ -2018,6 +2018,7 @@ title_session:
             e->dealt += dmg < e->hp ? dmg : e->hp;
             e->hp -= dmg;
             taken += game_enemy_hits(&game, e, 0);
+            game.hp_unapplied = 0; /* the fight test never subtracts HP */
             swings++;
         }
         e->state = ST_DEAD;

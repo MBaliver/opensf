@@ -1605,7 +1605,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs < 4) break;
         for (int i = 0; i < 3; i++)
             g->rain_rgb[i] = (uint8_t)(args[i] < 0 ? 0 : args[i] > 255 ? 255 : args[i]);
-        g->rain_batch = args[3] > 0 ? (args[3] < 64 ? args[3] : 64) : 0;
+        g->rain_batch = args[3] > 0 ? args[3] : 0; /* 0x41fe20 makes n list nodes, no cap; MAX_RAIN is only the storage */
         break;
     case SF_SCS_OP_STARTVISUAL: /* picture; 0 = Waiting.njp, n = VisualNN.njp page by page */
         if (nargs < 1) break;
@@ -2163,9 +2163,12 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         sf_econ_lose_durability(&inv->eq_st[s], 1); /* no test for 0 first: 0x467550 takes it to 0 again */
     }
     /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
-     * save item counts: the engine has used it by then). The HP of other blows of this tick
-     * is not subtracted yet (guess). */
-    int alive = !g->php || *g->php - hp_dmg > 0 || game_find_special(g, SF_REVIVE_ITEM_ID) >= 0;
+     * save item counts: the engine has used it by then). 0x443cb0 takes the HP off per hit
+     * (+0x1a4 -= D at the Energy Shield step, then tests `HP < 1` before this branch), so the
+     * HP it tests is the HP after the earlier hits of the tick too: hp_unapplied holds what the
+     * hurt routine took that the caller has not subtracted yet. */
+    int alive = !g->php || *g->php - g->hp_unapplied - hp_dmg > 0 || game_find_special(g, SF_REVIVE_ITEM_ID) >= 0;
+    g->hp_unapplied += hp_dmg;
     if (alive && melee) {
         int32_t r_chance = 0, r_pct = 0;
         sf_pstat_reflect(g->eq, &r_chance, &r_pct);
@@ -2259,6 +2262,7 @@ static void game_death_drop(sf_game *g) {
  * before triggering death parity (halve gold, clear held item, death voice).
  * Returns 1 if the player is now dead, 0 if still alive. */
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au) {
+    g->hp_unapplied = 0; /* the caller subtracts what the hurt routine took */
     if (hurt <= 0) return *php <= 0;
     *php -= hurt;
     if (*php > 0) return 0;
@@ -2319,9 +2323,12 @@ static void enemy_cycle(sf_game *g, enemy_t *e, const sf_caf *caf, sf_audio *au,
 }
 
 /* The bodies that block a mover (0x4145b0's character block): every other object whose class the
- * kind mask lets through blocks with its box at its spot. The corpse and the bodiless "hole" do
- * not (guess: the engine's per-object test reads only the class and the box; a dead enemy's
- * object is gone from the list once its corpse is). */
+ * kind mask lets through blocks with its box at its spot. 0x4145b0 reads only the screen object's
+ * status bit and its judgement box (SetJudgementObject, RKC_RPGSCRN.dll 0x10005cb0) and the
+ * object's class: no HP test, and no enemy code ever clears the box (the enemy slot 0x459f60
+ * sets the judgement from +0x20 every tick), so a corpse still lying (the death
+ * animation, the fade: death_t >= 0) keeps blocking until the scenario is told it is gone and its
+ * status goes to 0. The bodiless "hole" never blocks (its EXST entry is 0). */
 int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max) {
     int n = 0;
 #define PUT(X, Y, R) do { if (n < max) { out[n].l = (X) + (R)[0]; out[n].t = (Y) + (R)[1]; \
@@ -2331,7 +2338,8 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
     if (mask & 8)
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->state == ST_DEAD || e->hp <= 0 || (self_kind == 1 && self == i)) continue;
+            if (!e->active || (self_kind == 1 && self == i)) continue;
+            if ((e->state == ST_DEAD || e->hp <= 0) && e->death_t < 0) continue; /* the corpse is gone */
             /* 0x459f60: the judgement object is on (status 1) while the EXST entry is not 0; the shipped
              * bodiless enemies have EXST 0 */
             if (e->mct_idx >= 0 && g->has_vm ? enemy_flag(g, e, 2) == 0 : e->hole) continue;
@@ -2828,6 +2836,10 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
         game_enemy_state(g, e, 1);
         return 1;
     }
+    /* 0x45bec0 / 0x45c0a7: each tick of the dying state the layer-0 cell at the counter asks for its
+     * sounds as any other animation does (0x45a2a0 with animation 3); every shipped dying chart
+     * carries bit 0x400 cells, so the fallback clip 86 plays. */
+    if (e->death_t < len) enemy_cell_sounds(g, e, caf, (float)e->death_t - 0.5f, (float)e->death_t, g->au);
     e->death_t++;
     return 0;
 }
@@ -3629,6 +3641,7 @@ static void run_step(sf_game *g, spellrun_t *r);
 /* The player's own upkeep of a tick: the mine timer, the buffs without MP, the regeneration and
  * drain every third tick, the camera shake. */
 void game_tick_begin(sf_game *g) {
+    g->hp_unapplied = 0;
     if (g->mine_cooldown > 0) g->mine_cooldown--;
     if (g->eff[SF_PS_MP] <= 0 && (g->buff_moon || g->buff_berserk || g->buff_eshield || g->buff_mshield ||
                                   g->buff_counter))
@@ -7196,6 +7209,7 @@ void game_shield_test(sf_game *g) {
         g->buff_counter = cases[k].c;
         g->hit_magic = cases[k].magic;
         g->hurt_new = 0;
+        g->hp_unapplied = 0; /* each case is a fresh tick */
         int ehp = e->hp;
         actor_state saved = e->state;
         sf_stagger_attack a;
@@ -7214,6 +7228,7 @@ void game_shield_test(sf_game *g) {
         e->state = saved;
         g->hurt_new = 0;
     }
+    g->hp_unapplied = 0;
     g->php = old_hp;
     g->eff[SF_PS_HP_MAX] = hmax;
     g->eff[SF_PS_MP_MAX] = mmax;
