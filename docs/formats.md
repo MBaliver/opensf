@@ -366,7 +366,8 @@ i32 nobjs                      placed objects / portal trigger zones
 obj[nobjs]:
     i32 id, model_id, name_len
     char[name_len] name
-    [name_len > 0] u8 rgba[4]
+    [name_len > 0] u8 rgba[4]  name colour R, G, B (confirmed, `0x40ee70`: the hover name is drawn in it over a black shadow;
+                               the 4th byte is unused). Shipped: e0e0e0 for most, 80e080, e08080, 80c0e0 and 9 more. OpenSF: sf_mct_*.rgba
     i32 label_y, x, y, rect[4]
     i32 dir                    8 = none, in every object shipped
     i32 nflags                 3
@@ -407,7 +408,7 @@ where `char_header` is:
 ```
 i32 id, char_id, name_len
 char[name_len] name
-[name_len > 0] u8 rgba[4]
+[name_len > 0] u8 rgba[4]   name colour R, G, B, as above (confirmed)
 i32 label_y, x, y, rect[4], dir
 i32 unk[4]
 i32 has_layers

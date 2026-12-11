@@ -2188,8 +2188,10 @@ title_session:
         sf_obl_world_to_pixel(crop_foe->x, crop_foe->y, &ex, &ey);
         crop_mx = ex - sf_cam_ix(&cam);
         crop_my = ey - sf_cam_iy(&cam) - 24;
-        fprintf(stderr, "enemy %s, element %d, at screen %d,%d\n", crop_foe->name,
-                crop_foe->has_es ? (int)crop_foe->es.element : -1, crop_mx, crop_my);
+        const uint8_t *nc = crop_foe->mct_idx >= 0 ? world.mct.enemies[crop_foe->mct_idx].rgba : NULL;
+        fprintf(stderr, "enemy %s, element %d, name colour %02x%02x%02x, at screen %d,%d\n", crop_foe->name,
+                crop_foe->has_es ? (int)crop_foe->es.element : -1, nc ? nc[0] : 0xE0, nc ? nc[1] : 0xE0,
+                nc ? nc[2] : 0xE0, crop_mx, crop_my);
     }
 
     if (crop_mode) {

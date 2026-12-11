@@ -3379,6 +3379,11 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
     return NULL;
 }
 
+/* The colour a name is drawn in: the Mct's R, G, B after the name (0x40ee70). */
+static uint32_t mct_rgb(const uint8_t rgba[4]) {
+    return 0xFF000000u | (uint32_t)rgba[0] << 16 | (uint32_t)rgba[1] << 8 | rgba[2];
+}
+
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -3748,14 +3753,18 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             const enemy_t *e = &w->enemies[hover_idx];
             hx = e->x; hy = e->y; raw_name = e->name; prefix = "enemy";
             ehp = e->hp; emax = e->max_hp;
+            if (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies) fg = mct_rgb(w->mct.enemies[e->mct_idx].rgba);
             if (e->has_es && e->es.element >= 0 && e->es.element < 8) elem = e->es.element;
         } else if (hover_kind == 2 && hover_idx >= 0 && hover_idx < MAX_NPCS) {
             const npc_t *n = &w->npcs[hover_idx];
             hx = n->x; hy = n->y; raw_name = n->name; prefix = "npc";
+            if (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs) fg = mct_rgb(w->mct.npcs[n->mct_idx].rgba);
         } else if (hover_kind == 3 && hover_idx >= 0 && hover_idx < MAX_SOBJS) {
             const sobj_t *so = &w->sobjs[hover_idx];
             hx = so->x; hy = so->y; raw_name = so->name; prefix = "obj";
             if (!raw_name[0] && so->usable && g_opt.usable_hint) use_tag = 1;
+            for (int k = 0; k < w->mct.nobjs; k++)
+                if (w->mct.objs[k].id == so->mct_id) { fg = mct_rgb(w->mct.objs[k].rgba); break; }
         } else if (hover_kind == 4 && hover_idx >= 0 && hover_idx < MAX_DROPS) {
             const drop_t *d = &w->drops[hover_idx];
             hx = d->x; hy = d->y;

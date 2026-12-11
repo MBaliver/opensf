@@ -30,7 +30,9 @@ Done: `play_ui.c` sets `.add`; `blit.c` has `SF_DRAW_ADD` for animated ones. Cro
   `blend` only for the `0x2000` fade test (line 3482). The glows are alpha-blended or opaque.
 * Fix: set `.add = (so->blend & 0x10) != 0` (and the `0x04` multiply, `0x200`, `0x4000` bits when the blitter has them; none ship).
 
-## 3. Names are drawn in a fixed colour; the original uses the colour stored in `Scenario.Mct`
+## 3. DONE. Names are drawn in a fixed colour; the original uses the colour stored in `Scenario.Mct`
+
+Done: `rgba` kept in `sf_mct_char` / `sf_mct_obj`, `play_ui.c` `mct_rgb`. Crop: `--crop-enemy 0` on 00000001 (prints the colour).
 
 * Original: the 4 bytes after a name in the Mct (scenery, NPC, enemy) are stored at the object's `+0xbc..+0xbe` (R, G, B) and `0x40ee70`
   (the hover tag) draws the name in that colour after a black shadow. Shipped enemies use `e0e0e0` (1,171), `80e080` (116), `e08080` (24), `80c0e0` (37)

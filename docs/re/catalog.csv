@@ -2411,7 +2411,7 @@ ShadowFlare.exe,0040d4d0,FUN_0040d4d0,138,1472,1,5,2,ui,draw_map_window,document
 ShadowFlare.exe,0040da90,FUN_0040da90,337,3200,2,12,2,minigame,draw_blackjack,documented,,"The blackjack table (window flag 0x48ce6c): dealing timeline, hit/stand hot spots, result sounds 0x40/0x41 and the script notify."
 ShadowFlare.exe,0040e710,FUN_0040e710,177,1744,2,5,2,ui,draw_help_window,documented,,HELP window pages; see formats.md. Not re-read in r3a.
 ShadowFlare.exe,0040ede0,FUN_0040ede0,20,144,1,2,1,ui,update_pick_list,documented,,Rebuilds the clickable object list (+0xa758) at the mouse via 0x4165d0.
-ShadowFlare.exe,0040ee70,FUN_0040ee70,545,2704,1,17,1,ui,draw_name_tag,documented,,World hover name tag with the HP fill and element icon. Not re-read in r3a.
+ShadowFlare.exe,0040ee70,FUN_0040ee70,545,2704,1,17,1,ui,draw_name_tag,implemented,play_ui.c hover tag: mct_rgb(sf_mct_*.rgba),World hover name tag with the HP fill and element icon. Not re-read in r3a.
 ShadowFlare.exe,0040f900,FUN_0040f900,25,224,1,1,2,ui,draw_dye_buttons,documented,,"Dye window buttons: pattern 0x65 plus 0x72/0x73 (OK highlight at x 0x177..0x1ba, y 0x189..0x192)."
 ShadowFlare.exe,0040f9e0,FUN_0040f9e0,269,2432,2,9,2,ui,draw_dye_window,documented,,CHANGECOLOR dye window draw and clicks. Not re-read in r3a.
 ShadowFlare.exe,00410360,FUN_00410360,20,96,3,3,2,ui,dye_cancel,documented,,"Restores the saved colours (+0xa9e4 / e8 / ec) of weapon, shield and body."

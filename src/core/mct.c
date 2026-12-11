@@ -46,7 +46,13 @@ static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *ta
     const uint8_t *nm = sf_rd_take(r, nlen);
     if (!nm) return -1;
     copy_cstr(c->name, sizeof c->name, nm, (size_t)nlen);
-    if (nlen > 0 && !sf_rd_take(r, 4)) return -1; /* RGBA label color */
+    c->rgba[0] = c->rgba[1] = c->rgba[2] = 0xE0;
+    c->rgba[3] = 0xFF;
+    if (nlen > 0) {
+        const uint8_t *rg = sf_rd_take(r, 4); /* the name's colour */
+        if (!rg) return -1;
+        memcpy(c->rgba, rg, 4);
+    }
 
     c->label_y = sf_rd_i32(r);
     c->x = sf_rd_i32(r);
@@ -139,7 +145,13 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
         const uint8_t *nm = sf_rd_take(&r, nlen);
         if (!nm) goto fail;
         copy_cstr(o->name, sizeof o->name, nm, (size_t)nlen);
-        if (nlen > 0 && !sf_rd_take(&r, 4)) goto fail;
+        o->rgba[0] = o->rgba[1] = o->rgba[2] = 0xE0;
+        o->rgba[3] = 0xFF;
+        if (nlen > 0) {
+            const uint8_t *rg = sf_rd_take(&r, 4);
+            if (!rg) goto fail;
+            memcpy(o->rgba, rg, 4);
+        }
         (void)sf_rd_i32(&r); /* label_y */
         o->x = sf_rd_i32(&r);
         o->y = sf_rd_i32(&r);
