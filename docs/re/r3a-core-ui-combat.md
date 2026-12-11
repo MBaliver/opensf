@@ -247,7 +247,7 @@ the engine's 640x480.
 
 All windows are drawn every tick by `0x404760` and take clicks through the same function with a different
 parameter. The mouse is `*(*(Pl+0x3fc))` (x) and `[1]` (y); `Pl+0x3f8` is the mouse state object (`+0x8` held, `+0x10` pressed
-this tick, `+0x2c` right pressed (guess), `+0x158`, `+0x17c`, `+0x198` more buttons).
+this tick, `+0x2c` right pressed (confirmed: the input entries are `.data 0x47fac0`, entry 0 = VK_LBUTTON, entry 1 = VK_RBUTTON, 0x1c bytes each, `0x4562f0` fills held `+8`, press `+0x10`), `+0x158`, `+0x17c`, `+0x198` more buttons).
 
 * **Item window** (`0x407170`, `0x406aa0`, `0x408db0`, `0x408f50`, `0x409000`, `0x4090b0`). `0x407170` draws the nine worn
   items (`Pl+0x4e8..0x508`) at the fixed cells of a table (x 0x230, 0x58 ... y 0x10, 0x1e0 ...; **the shield is drawn at 30 %

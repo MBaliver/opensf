@@ -314,7 +314,7 @@ Runs on the DBF logic thread, once per 33 ms (about 30.3 a second, no catch-up, 
 21. `DAT_0048d70c == 1` (thumbnail capture) renders layers 0x14, 0x13, 0x12 into `DAT_0048d710`
     and sets it to 2 (only when the view mode is 0).
 22. `0x417300` talk balloon, `0x4039f0` bar, `0x412220` new-mission banner, `0x404760` all
-    windows, `0x41fe20` the falling-sprite list (guess: this is the weather overlay, rain), the
+    windows, `0x41fe20` the falling-sprite list (confirmed: the rain of SETTINGRAIN, five `rand()` draws per streak), the
     network banner (`+0xa760` counter: the host address text drawn twice at y 5 and y 4, shadow
     and white), `0x457f60` window update (each window's per-tick), `0x434e30` player_after_tick_all.
 23. `DAT_0048d71c == 1` (the screenshot key): renders the frame into a 640 x 480 x 24 DIB and
@@ -462,7 +462,7 @@ client side line 1; 7/8/9/0xd/0xf/0x10/0x11 line 2.
 | `0x422e30` | title_load_page_tick | the character list: up/down/left/right over the 6 slots, delete (DELETE key, `0x4228b0`), card draw `0x421e10`, RETURN/click starts the game with sound 0x37 |
 | `0x421e10` | title_draw_save_card | draws one slot: "No Data", or Level, class (Hunter, Warrior, Witch/Wizard, Mercenary by the saved class and sex), Name, Strength etc. lines and the thumbnail |
 | `0x4228b0` | title_delete_confirm_tick | the delete box: "No.%d  %s", "Are you sure you want to delete this saved data?", YES = `0x423b60`, NO/ESC close; sounds 0x3a, 0x37 |
-| `0x41fff0` | text_color_set | stores three bytes at `+10`, `+9`, `+8` (parameters in that order); guess: a text line's R, G, B |
+| `0x41fff0` | text_color_set | stores three bytes at `+10`, `+9`, `+8` (parameters in that order); confirmed: SETTINGRAIN's r, g, b (its only caller is the script command, `0x430f80`) |
 | `0x457fa0` | window_choice_input | window `+0x10` open: no choices -> a left click confirms (`*(+0x20) = -1`, closes by id `+0x14`), a right click cancels; with choices: hover finds the choice (`0x457bb0(x, y, +0x18)`), a left click plays clip **0x39**, stores its index in `*(+0x20)` and closes; a right click stores `+0x24` when it is not -1 |
 
 ---
