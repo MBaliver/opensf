@@ -51,6 +51,9 @@
  *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
  *                       player walking one way, and prints the ticks the world ran and the way walked
  *     --test-fall       with --test-clock: the player falls on tick 30 (the world must go on without him)
+ *     --net-host        network play (phase 5): host a game (the title's ONLINE MODE > CREATE GAME); --net-bind IP limits the
+ *                       interface (default every one, as the original), --net-port N (default 12648)
+ *     --net-join IP     join the host at IP (ONLINE MODE > JOIN GAME). Without these the game is single player, unchanged
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
  *     --test-click      with a crop: the right click's spell refusals and aiming (0x441c00, 0x449a40)
@@ -102,6 +105,7 @@
 #include "play_keys.h"
 #include "play_select.h"
 #include "play_title.h"
+#include "play_net.h"
 #include "play_replay.h"
 #include "play_endgame.h"
 
@@ -712,6 +716,15 @@ int main(int argc, char **argv) {
             test_drug = 1; /* with --save: MP drugs on the belt and in the pack must raise MP (0x44a240); rc 0 = PASS */
         } else if (!strcmp(argv[i], "--test-regen")) {
             test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
+        } else if (!strcmp(argv[i], "--net-host")) {
+            g_net_req.mode = 1;
+        } else if (!strcmp(argv[i], "--net-join") && i + 1 < argc) {
+            g_net_req.mode = 2;
+            snprintf(g_net_req.ip, sizeof g_net_req.ip, "%s", argv[++i]);
+        } else if (!strcmp(argv[i], "--net-bind") && i + 1 < argc) {
+            snprintf(g_net_req.bind, sizeof g_net_req.bind, "%s", argv[++i]);
+        } else if (!strcmp(argv[i], "--net-port") && i + 1 < argc) {
+            g_net_req.port = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-fall")) { /* with --test-clock: the player falls after a second */
             test_fall = 1;
         } else if (!strcmp(argv[i], "--test-clock") && i + 1 < argc) {
@@ -1085,6 +1098,8 @@ title_session:
     game.sex = new_sex;
 
     int save_hp_max = 0;
+    sf_np_player net_rec;
+    int net_rec_ok = 0;
     if (has_save) {
         /* The save's three variable arrays are the scripts' QUEST, WARP and SAVE. */
         inv_from_save(&inv, &items, &save);
@@ -1121,6 +1136,10 @@ title_session:
             game.globals.save[i] = save.vars[2][i];
         for (int i = 0; i < save.nstores && i < SF_SCR_NEXSTRG; i++)
             game.globals.exstrg[i] = save.store_vals[i];
+        if (g_net_req.mode) { /* network play: the record the other machines get (the worn items are the save's) */
+            pnet_make_record(&net_rec, &game, save.name, &save, 0, 0, 0, 0);
+            net_rec_ok = 1;
+        }
         sf_ssv_free(&save);
     }
 
@@ -1143,6 +1162,27 @@ title_session:
         free_char(&pl);
         sf_i18n_free(&i18n);
         return 1;
+    }
+
+    play_net pnet;
+    memset(&pnet, 0, sizeof pnet);
+    if (g_net_req.mode && !crop_mode) {
+        if (!net_rec_ok) pnet_make_record(&net_rec, &game, "Player", NULL, 0, 0, 0, 0);
+        int net_map = (int)strtol(target, NULL, 10);
+        net_rec.scenario = net_map;
+        net_rec.entry = start_spawn;
+        net_rec.x = px;
+        net_rec.y = py;
+        net_rec.facing = pdir;
+        char nerr[160] = "";
+        if (pnet_start(&pnet, &g_net_req, gamedir, &net_rec, nerr, sizeof nerr) != 0) {
+            /* the original shows error 3 (host) or 1 (client) and returns to the title */
+            fprintf(stderr, "net: %s\n", nerr);
+            memset(&pnet, 0, sizeof pnet);
+        } else {
+            fprintf(stderr, "net: %s as map %d at %d,%d\n", g_net_req.mode == 1 ? "hosting" : "joining", net_map,
+                    (int)px, (int)py);
+        }
     }
 
     int talk_npc_idx = -1, use_obj_idx = -1, talk_partner = 0;
@@ -5101,6 +5141,13 @@ title_session:
         game.px = px;
         game.py = py;
         game_update_scripts(&game, wtick);
+        if (pnet.io && wtick) { /* network play: the local streams out, the other players moved */
+            int nmove = panim == P_ANIM_RUN ? 1 : panim == P_ANIM_WALK ? 0 : 2;
+            int32_t ntx = px, nty = py;
+            if (nmove != 2 && path_n > 0) { ntx = path[path_n - 1].x; nty = path[path_n - 1].y; }
+            else if (nmove != 2) nmove = 2;
+            pnet_tick(&pnet, &game, (int)strtol(world.scenario_id, NULL, 10), px, py, pdir, nmove, ntx, nty);
+        }
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;
@@ -5147,6 +5194,7 @@ title_session:
         g_compass.menu = menu_open;
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
+        if (pnet.io) pnet_apply(&pnet, &world, 0);
         render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
@@ -5279,6 +5327,7 @@ title_session:
     }
 
 done:
+    pnet_stop(&pnet);
     replay_free(replay);
     game_map_leave(&game);
     game_script_stop(&game);
