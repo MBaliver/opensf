@@ -176,7 +176,7 @@ int sf_np_dec_player_list(const uint8_t *buf, size_t n, sf_np_player *p, int max
 
 /* ---- the world snapshot parts (infos 0x15..0x1f, 0x23); a part with nothing in it is size 0 ---- */
 typedef struct { int32_t a, b, c, d, e; } sf_np_snaprec; /* up to five dwords; the meaning is per part */
-enum { SF_NP_SNAP_MAX = 512 };
+enum { SF_NP_SNAP_MAX = 2048 };
 /* 0x15 0x16 {id,x,y} (a,b,c); 0x1c {id,revive,x,y,hp} (a..e); 0x1d {id,x,y}; 0x1e {owner,x,y,serial}
  * (a..d); 0x1f 0x23 {flag,value,spare} (a,b,c). `info` selects the shape. */
 int sf_np_enc_snaplist(uint8_t *buf, size_t cap, int info, const sf_np_snaprec *r, int n);

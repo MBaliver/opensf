@@ -941,6 +941,14 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
 }
 
 
+/* The network host builds a world of its own for a map one of its clients stands on and it does not simulate
+ * (play_net.c: the snapshot, the hits and the drops of that map). */
+int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target) {
+    int32_t px = 0, py = 0;
+    int pdir = 0, bgm = 0;
+    return world_load(w, ib, gamedir, target, 0, &px, &py, &pdir, &bgm);
+}
+
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm) {
     game_script_stop(g); /* the interpreter points into the world being replaced */

@@ -598,10 +598,13 @@ typedef struct {
     int portal_shown;    /* Transport's portal has an end on this map, at (portal_x, portal_y) */
     int32_t portal_x, portal_y;
     int portal_age;      /* its tportal_t age when this end was last set */
+    struct { int active; int32_t x, y; int age; char name[25]; } rportal[4]; /* the other players' portals, an end on this map */
+    struct { int active; int32_t x, y; int age; } rmine[16];               /* and their laid mines (network play) */
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
     struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
+    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3]; } rpartner[3]; /* their companions */
 } sf_world;
 
 enum {
@@ -1012,6 +1015,7 @@ int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fal
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
 void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
+int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target); /* host: a map it does not simulate */
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
 int game_save(const sf_game *g, const char *base, const char *out);

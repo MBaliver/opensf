@@ -64,11 +64,22 @@ typedef struct play_net {
     int32_t lx, ly;
     int lmap, last_panim;
     int have_eq;
-    uint8_t eq_sent[SF_NP_EQUIP_SZ];
+    int32_t eq_sent_id[SF_NE_N]; /* the worn item ids last seen (a change is re-sent, info 0xd) */
     int eq_wait;
     /* a map change in flight (the client's +0x43c == 2) */
     int waiting, synced_once;
-    unsigned drop_seq;          /* host: the ground-object numbers handed out */
+    struct { int map; unsigned next; } drop_ctr[16]; /* host: per scenario, the next ground-object number (from 40000000) */
+    int ndrop_ctr;
+    struct { int on, map, town; int32_t x, y; int age; } rpo[4]; /* the other players' portals (info 6, 0x10 code 0x16) */
+    struct { int on, owner, serial, map; int32_t x, y; int age; } rm[16]; /* their laid mines (0x10 codes 0x2c, 0x2d) */
+    int nparent; int parent[8][2]; /* map -> its town, cached */
+    int xport_wait;             /* ticks to wait for the portal our own Transport opens before the cast goes out */
+    int cs_have, cs_map, cs_dir; int32_t cs_x, cs_y; /* client: the companion position last sent (info 0xa) */
+    struct { int map; sf_world *w; } fw[4]; /* host: worlds of its own for the maps of clients it does not stand on */
+    int nfw;
+    /* the other players' companions (id 16000000 + slot): a position from info 0xa or the snapshot, drawn when known */
+    struct { int known, present; int32_t x, y, cx, cy; int dir, anim; float t; sf_partner_look look; } rc[SF_NET_MAX_PLAYERS];
+    char_assets rca[SF_NET_MAX_PLAYERS]; int rca_kind[SF_NET_MAX_PLAYERS];
     int granting;               /* the game_pickup of a pick-up the host granted */
     int error;                  /* the page to show on the way back to the title (g_net_error) */
     sf_game *g;
@@ -90,6 +101,7 @@ typedef struct {
     int panim, spell;           /* the player's animation (P_ANIM_*) and the spell being cast (-1 none) */
     const sf_inv *inv;          /* what is worn, for info 0xd */
     int hp;
+    int32_t cast_x, cast_y;     /* the cast's target point (info 0x10 dwords 9 and 10) */
 } pnet_in;
 
 /* Builds the local player's record from the game state (stats, spells, the save's worn items). */

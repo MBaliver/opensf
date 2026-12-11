@@ -9,7 +9,7 @@
  * release KEY_HOLD_MS later (the original ignores shorter presses). run_original.sh uses the same. */
 enum { CLICK_PRESS_MS = 300, CLICK_HOLD_MS = 150, KEY_HOLD_MS = 150 };
 
-enum { OP_MOVE, OP_DOWN, OP_UP, OP_KEYDOWN, OP_KEYUP, OP_SHOT, OP_END };
+enum { OP_MOVE, OP_DOWN, OP_UP, OP_KEYDOWN, OP_KEYUP, OP_SHOT, OP_END, OP_TEXT };
 
 typedef struct { int64_t ms; int op, a, b; char name[48]; } rp_ev;
 
@@ -18,6 +18,7 @@ struct sf_replay {
     int n, cap, next;
     int mx, my;    /* last position, 640x480 game coordinates */
     char shot[48]; /* pending shot name */
+    int shift;     /* a Shift key is held (the key events' mod) */
     char dir[512]; /* OPENSF_REPLAY_OUT or "." */
 };
 
@@ -89,6 +90,10 @@ sf_replay *replay_load(const char *path) {
             else if (!strcmp(op, "keyup")) add(r, t, OP_KEYUP, (int)k, 0, NULL);
         } else if (!strcmp(op, "shot") && n >= 3) add(r, t, OP_SHOT, 0, 0, s1);
         else if (!strcmp(op, "end")) add(r, t, OP_END, 0, 0, NULL);
+        else if (!strcmp(op, "text") && n >= 3) { /* typed text (SDL text input); '_' stands for a space */
+            for (char *c = s1; *c; c++) if (*c == '_') *c = ' ';
+            add(r, t, OP_TEXT, 0, 0, s1);
+        }
         else { fprintf(stderr, "replay: %s:%d: unknown op '%s'\n", path, ln, op); bad = 1; break; }
     }
     fclose(f);
@@ -130,6 +135,13 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
             ev.key.key = (SDL_Keycode)e->a;
             ev.key.scancode = SDL_GetScancodeFromKey(ev.key.key, NULL);
             ev.key.down = e->op == OP_KEYDOWN;
+            if (e->a == SDLK_LSHIFT || e->a == SDLK_RSHIFT) r->shift = e->op == OP_KEYDOWN;
+            ev.key.mod = r->shift ? SDL_KMOD_SHIFT : 0;
+            SDL_PushEvent(&ev);
+            break;
+        case OP_TEXT:
+            ev.type = SDL_EVENT_TEXT_INPUT;
+            ev.text.text = e->name;
             SDL_PushEvent(&ev);
             break;
         case OP_SHOT:

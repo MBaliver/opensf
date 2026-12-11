@@ -86,19 +86,22 @@ static void test_layouts(void) {
     sf_np_companion co2;
     CHECK(sf_np_dec_companion(b, 0x20, &co2) == 0 && co2.id == 16000001 && co2.toggle == 1 && co2.facing == 3);
 
-    /* info 0xb: 0x1c + export by category */
+    /* info 0xb: 0x20 + export by category on the wire (the original allocates 0x20 + export, fills 0x1c + export; captured
+     * from the original: a category 3 drop is 32 bytes, category 1 is 232); the decoder takes both lengths */
     sf_np_drop dr;
     memset(&dr, 0, sizeof dr);
     dr.map = 1; dr.drop = -1; dr.x = 9; dr.y = 8; dr.category = 4; dr.item = 3; dr.identified = 1;
     dr.exp[0] = 0x55;
-    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x1c + 4);
+    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x20 + 4);
+    CHECK(memcmp(b + 0x1c, "\x55\0\0\0\0\0\0\0", 8) == 0);
     sf_np_drop dr2;
-    CHECK(sf_np_dec_drop(b, 0x1c + 4, &dr2) == 0 && dr2.exp[0] == 0x55 && dr2.drop == -1 && dr2.export_len == 4);
+    CHECK(sf_np_dec_drop(b, 0x20 + 4, &dr2) == 0 && dr2.exp[0] == 0x55 && dr2.drop == -1 && dr2.export_len == 4);
+    CHECK(sf_np_dec_drop(b, 0x1c + 4, &dr2) == 0 && dr2.exp[0] == 0x55); /* an OpenSF milestone-2 peer */
     dr.category = 0;
-    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x1c + 200);
+    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x20 + 200);
     dr.category = 3;
-    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x1c);
-    CHECK(sf_np_dec_drop(b, 0x1c + 1, &dr2) == -1);
+    CHECK(sf_np_enc_drop(b, sizeof b, &dr) == 0x20);
+    CHECK(sf_np_dec_drop(b, 0x20, &dr2) == 0 && sf_np_dec_drop(b, 0x1c, &dr2) == 0 && sf_np_dec_drop(b, 0x1c + 1, &dr2) == -1);
     dr.category = 5;
     CHECK(sf_np_enc_drop(b, sizeof b, &dr) == -1);
 
@@ -173,6 +176,10 @@ static void test_layouts(void) {
     CHECK(sf_np_enc_death(b, sizeof b, &de) == 0x30);
     sf_np_netflag nf = { 1, 2, 3 };
     CHECK(sf_np_enc_netflag(b, sizeof b, &nf) == 12);
+    sf_np_netflag nq = { -1, -1, 7 }, nq2; /* the quest-done notice (0x41be40): map -1, who -1, the quest */
+    CHECK(sf_np_enc_netflag(b, sizeof b, &nq) == 12);
+    CHECK(b[0] == 0xff && b[3] == 0xff && b[4] == 0xff && b[8] == 7 && b[9] == 0);
+    CHECK(sf_np_dec_netflag(b, 12, &nq2) == 0 && nq2.map == -1 && nq2.who == -1 && nq2.value == 7);
     sf_np_scriptreq sr = { 1, 2, 6, 4 };
     CHECK(sf_np_enc_scriptreq(b, sizeof b, &sr) == 0x10);
     sf_np_revive rv = { 1, 2, 3, 4, 5, 6 };
