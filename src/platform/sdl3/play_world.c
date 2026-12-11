@@ -619,6 +619,11 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
                 .shown = src->show != 0, .mean = src->mean != 0,
                 .rect = { src->rect[0], src->rect[1], src->rect[2], src->rect[3] },
             };
+            sf_mct_npc_tail tl;
+            if (sf_mct_npc_tail_get(&nw.mct, i, &tl)) {
+                memcpy(nw.npcs[nc].box, tl.box, sizeof tl.box);
+                nw.npcs[nc].balloon_y = tl.balloon_y;
+            }
             trim_name(nw.npcs[nc].name, sizeof nw.npcs[nc].name, src->name);
             nc++;
         }

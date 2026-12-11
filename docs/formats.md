@@ -391,7 +391,14 @@ obj[nobjs]:
     i32 strength[3]            R, G, B, 1000 everywhere
 
 i32 nnpcs                      NPCs / partners
-npc[nnpcs]:  char_header + u8[48]
+npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; names of t1..t3, t9, t10 are guesses):
+    t0   class, read first (1 for NPCs)
+    t1   8..12 (mostly 10)       t2   20..60 (mostly 30)       t3   0, 20..240 (mostly 30)
+    t4   0: the box t5..t8 is relative to (x, y); else absolute
+    t5..t8   the judgement box handed to the object's init, e.g. -124, -156, 125, 154 (OpenSF: npc_t.box, kept, not yet used)
+    t9, t10  two 0/1 flags (the object receives t9 and 1 - t10)
+    t11  -65 in all 25 shipped NPCs: the talk balloon's y offset, the character's +0xe8, added to the screen y
+         when TALK's operand is -1 (confirmed: TALKPARTNERSTATUS passes the same -65). OpenSF: sf_mct_npc_tail_get
 
 i32 nenemies                   enemies
 enemy[nenemies]: char_header + u8[320]
@@ -2966,9 +2973,9 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
   0x261.
 - Point: the speaker's screen position (world → screen at its feet) plus the
   TALK y operand, or, when it is −1 (every shipped TALK), plus the
-  character's +0xe8. Guess: +0xe8 is minus the `Scenario.Mct` entry's
-  `label_y` (the i32 after its name: 80 for people, 48 or 32 for companions,
-  60..120 for enemies); with it the tail ends at head height.
+  character's +0xe8. For a scenario NPC +0xe8 is the last word `t11` of its `Scenario.Mct` tail, -65 in all 25 (confirmed, the same value
+  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. Guess: an enemy's +0xe8 is minus its
+  `label_y` (60..120), as OpenSF does; no shipped TALK has an enemy speaker with operand -1 that was checked.
 - Size (flag 0x20): `w = 6 * widest + 8`, `h = 12 * lines + 8`; box at
   `(px + 12 − w / 2, py − 16 − h)`. Text cells at `(x + 4, y + 4 + 12 * line)`,
   font 1, black.

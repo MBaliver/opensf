@@ -50,7 +50,9 @@ Done: the object's opacity is its alpha, only 0 skips it. Crop: as item 2 with `
   that start at 0 are consistent; the ramps in scripts jump from invisible to half-visible.
 * Fix: draw with `trans` as the alpha for any value above 0.
 
-## 5. NPC tail record is discarded
+## 5. DONE. NPC tail record is discarded
+
+Done: `sf_mct_npc_tail_get`; the balloon uses t11. The box t5..t8 is stored on `npc_t.box` and still unused (its consumer in the original was not confirmed).
 
 * Original: after the header, an NPC entry carries 12 words (`data-unknowns.md` section 5): a box (`t5..t8`, relative to the position unless `t4` is non-zero) and,
   last, `t11 = -65` (-65 in all 25 shipped NPCs), plus flags and three small numbers. The engine hands the 44-byte block to the object's init as its box and balloon offset.

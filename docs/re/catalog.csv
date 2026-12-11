@@ -2600,7 +2600,7 @@ ShadowFlare.exe,00427b10,FUN_00427b10,8,16,4,0,2,world,map_get_28,documented,,Re
 ShadowFlare.exe,00427b20,FUN_00427b20,8,16,52,0,1,world,map_slot_get_loaded,documented,,Returns the first dword (loaded flag / class) of a map slot or list entry.
 ShadowFlare.exe,00427b30,FUN_00427b30,8,16,2,0,3,world,map_get_6c,documented,,Returns the field +0x6c.
 ShadowFlare.exe,00427b40,FUN_00427b40,8,16,15,0,2,world,map_slot_get_bgm,documented,,Returns +0x1c of the map slot (the BGM number).
-ShadowFlare.exe,00427b50,FUN_00427b50,1,6784,1,0,5,world,map_load_mct,documented,,"Loads Scenario.Mct and Scenario.Scs into a map slot and creates its scenery, NPC, enemy and placed-item objects."
+ShadowFlare.exe,00427b50,FUN_00427b50,1,6784,1,0,5,world,map_load_mct,implemented,mct.c sf_mct_npc_tail_get (NPC tail kept; t11 = the talk balloon's y offset in play_game.c game_talk_lift),"Loads Scenario.Mct and Scenario.Scs into a map slot and creates its scenery, NPC, enemy and placed-item objects."
 ShadowFlare.exe,004295d0,FUN_004295d0,11,32,1,0,4,world,objnode_init,documented,,"Object-list node: type -1, object null, next null."
 ShadowFlare.exe,004295f0,thunk_FUN_004297e0,62,16,0,2,-1,world,objnode_free_thunk,documented,,Thunk to objnode_free.
 ShadowFlare.exe,00429600,FUN_00429600,102,480,1,6,4,world,objnode_make_object,documented,,"Allocates the object for a node by its class base (0, 1e7, 2e7, 3e7, 4e7, 5e7)."

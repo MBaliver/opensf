@@ -773,8 +773,9 @@ static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
 
 /* How high over its feet a character's balloon points: TALK's y operand when
  * given (it is added to the screen y), else the engine's per-character value
- * (+0xe8), which for scenario NPCs and enemies is the Scenario.Mct entry's
- * label_y taken upwards (guess; 80 for people, 48 for companions). */
+ * (+0xe8). For a scenario NPC that is the tail's last word t11 (-65 in all 25, the
+ * same as TALKPARTNERSTATUS's operand), added to the screen y: 65 up. For an
+ * enemy it is the Mct entry's label_y taken upwards (guess). */
 static int game_talk_lift(const sf_game *g, const sf_scr_talk *t) {
     if (t->y_offset != -1) return -t->y_offset;
     const sf_world *w = g->w;
@@ -784,7 +785,11 @@ static int game_talk_lift(const sf_game *g, const sf_scr_talk *t) {
             if (w->mct.enemies[i].id == ch - 14000000) return w->mct.enemies[i].label_y;
     } else if (w->has_mct && ch >= 12000000 && ch < 14000000) {
         for (int i = 0; i < w->mct.nnpcs; i++)
-            if (w->mct.npcs[i].id == ch - 12000000) return w->mct.npcs[i].label_y;
+            if (w->mct.npcs[i].id == ch - 12000000) {
+                sf_mct_npc_tail tl;
+                if (sf_mct_npc_tail_get(&w->mct, i, &tl)) return -tl.balloon_y;
+                return w->mct.npcs[i].label_y;
+            }
     }
     return 80; /* the player and objects: a person's height (guess) */
 }
