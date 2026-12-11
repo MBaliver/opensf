@@ -613,6 +613,14 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             if (sf_mct_npc_tail_get(&nw.mct, i, &tl)) {
                 memcpy(nw.npcs[nc].box, tl.box, sizeof tl.box);
                 nw.npcs[nc].balloon_y = tl.balloon_y;
+                /* the tail's t1..t3 and 1 - t10 and the box (the walk area, in world coordinates: the tail's
+                 * box is relative to the NPC's place unless t4 says absolute, and sf_mct_npc_tail_get made it
+                 * relative) become the object's +0xc4.. words (0x427b50); the walk is +0xd0 == 1 */
+                nw.npcs[nc].wander = tl.t10 == 0;
+                nw.npcs[nc].wspeed = tl.t1;
+                nw.npcs[nc].wlimit = tl.t2;
+                nw.npcs[nc].widle = tl.t3;
+                for (int k = 0; k < 4; k++) nw.npcs[nc].warea[k] = tl.box[k] + (k & 1 ? src->y : src->x);
             }
             trim_name(nw.npcs[nc].name, sizeof nw.npcs[nc].name, src->name);
             nc++;

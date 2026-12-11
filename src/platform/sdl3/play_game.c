@@ -780,7 +780,10 @@ static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
     } else if (ch >= 12000000) {
         for (int i = 0; i < w->mct.nnpcs; i++)
             if (w->mct.npcs[i].id == ch - 12000000) {
-                *x = w->mct.npcs[i].x; *y = w->mct.npcs[i].y; return 1;
+                *x = w->mct.npcs[i].x; *y = w->mct.npcs[i].y;
+                for (int k = 0; k < MAX_NPCS; k++) /* a wandering NPC is where it walked to */
+                    if (w->npcs[k].active && w->npcs[k].mct_idx == i) { *x = w->npcs[k].x; *y = w->npcs[k].y; }
+                return 1;
             }
     } else if (ch >= 10000000) {
         for (int i = 0; i < w->mct.nobjs; i++)
@@ -1232,15 +1235,42 @@ static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t
     if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */
 }
 
-/* One state function of the people's class (0x45d3d0 picks it: 1 -> 0x45d620, 3 -> 0x45d710, 4..19 ->
- * 0x45d850). Entering a state zeroes the frame counter, staying in it adds one; the call then hands the
- * chart and frame to the screen (draw_anim / draw_frame) and, for an action, decides how it ends. State 2
- * (the walk, 0x45d9f0) and anything else is not run. */
+/* One walking step of a wandering NPC (the walker 0x454930 as 0x45d9f0 calls it, mode 3 of its goal step 0x454310):
+ * the counter is checked against the walk's tick limit (t2) first, the goal is drawn on its first call (x then y, two
+ * rand() calls through the shared stream, `rand() % (width + 1) + left` in the original's signed arithmetic), the
+ * counter runs on, then the walker steps with the box of the NPC's judgement rectangle against the bodies of the kind
+ * mask 0xff (everyone but the NPC itself). Returns 1 while it goes on, 0 when the walk is over; `out` is the new
+ * place. */
+static int npc_walk_step(const sf_game *g, npc_t *n, int32_t out[2]) {
+    out[0] = n->x;
+    out[1] = n->y;
+    if (n->wtick == n->wlimit) return 0;
+    if (n->wtick == 0) {
+        int32_t w = n->warea[2] - n->warea[0] + 1, h = n->warea[3] - n->warea[1] + 1;
+        int rx = sf_rng_next(&sf_crt);
+        n->wgoal[0] = (w ? rx % w : 0) + n->warea[0];
+        int ry = sf_rng_next(&sf_crt);
+        n->wgoal[1] = (h ? ry % h : 0) + n->warea[1];
+    }
+    n->wtick++;
+    sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
+    int nb = game_bodies(g, 3, (int)(n - g->w->npcs), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
+    const int32_t cur[2] = { n->x, n->y };
+    /* 0x45d9f0's call is 0x454930(walker, out, 0, 0xff, 0); the setup passed the flag +0x6c = 1 (a pass of the
+     * goal does not end the walk), jitter chance and interval 0 */
+    return sf_walk_move(&n->walk, &env, cur, n->wgoal, n->wgoal, n->rect, (double)n->wspeed, 1, out);
+}
+
+/* One state function of the people's class (0x45d3d0 picks it: 1 -> 0x45d620, 2 -> 0x45d9f0, 3 -> 0x45d710, 4..19 ->
+ * 0x45d850). Entering a state zeroes the frame counter and the idle timer (+0xfc; the walk sets it to -1), staying in
+ * it adds one to both (the walk to the counter only); the call then hands the chart and frame to the screen
+ * (draw_anim / draw_frame) and, for an action, decides how it ends. */
 static void npc_run_state(const sf_game *g, npc_t *n, int s) {
     const sf_caf *caf = &g->w->npc_cache[n->asset_idx].caf;
     if (s == 1 || s == 3) {
-        if (n->state == s) n->frame++;
-        else { n->state = s; n->frame = 0; }
+        if (n->state == s) { n->frame++; n->timer++; }
+        else { n->state = s; n->frame = 0; n->timer = 0; }
         int anim = s == 1 ? 0 : 2;
         if (s == 3 && n->shown && anim < caf->nanims) {
             /* a chart that does not loop (status bit 0) holds its last frame; the counter itself is held */
@@ -1249,11 +1279,29 @@ static void npc_run_state(const sf_game *g, npc_t *n, int s) {
         }
         n->draw_anim = anim;
         n->draw_frame = n->frame;
+    } else if (s == 2) {
+        if (n->state == 2) n->frame++;
+        else { n->state = 2; n->frame = 0; n->timer = -1; }
+        int32_t out[2];
+        if (npc_walk_step(g, n, out)) {
+            /* the facing: the wall-follow's direction (slide 1 -> 3, 2 -> 7, 3 -> 5, 4 -> 1), else the octant
+             * from where the NPC stood to the goal */
+            static const int slide_dir[5] = { -1, 3, 7, 5, 1 };
+            if (n->walk.slide >= 1 && n->walk.slide <= 4) n->dir = slide_dir[n->walk.slide];
+            else n->dir = sf_world_dir8(n->wgoal[0] - n->x, n->wgoal[1] - n->y);
+        } else {
+            n->req = 1; /* arrived or stuck: the idle pose next tick (the state is 0 meanwhile) */
+            n->state = 0;
+        }
+        n->x = out[0];
+        n->y = out[1];
+        n->draw_anim = 1;
+        n->draw_frame = n->frame;
     } else if (s >= 4 && s <= 19) {
         int chart = s - 1;
         if (chart >= caf->nanims) return; /* the engine would read a missing chart: not run */
-        if (n->state == s) n->frame++;
-        else { n->state = s; n->frame = 0; n->busy = 1; }
+        if (n->state == s) { n->frame++; n->timer++; }
+        else { n->state = s; n->frame = 0; n->timer = 0; n->busy = 1; }
         int len = caf_len(caf, chart, n->dir);
         n->draw_anim = chart;
         n->draw_frame = n->frame;
@@ -1265,15 +1313,25 @@ static void npc_run_state(const sf_game *g, npc_t *n, int s) {
     }
 }
 
-/* The people, one tick (0x45d150): a free one asks for the idle state, a stopped one (C_STOP) for the talk
- * pose unless the last talk was in the partner's window, and an action in progress (busy) is left alone;
- * then the pending request is consumed (or the current state runs again). */
+/* The people, one tick (0x45d150). A free one (movable) that wanders (the tail's t10 = 0) leaves the state alone and,
+ * once its idle timer reaches t3 and its walk area is not a point, sets the walker up (0x454210: mode 3, the area,
+ * speed t1, tick limit t2, a flag of 1, no jitter) and asks for the walk state, whose timer is -1; any other free one
+ * asks for the idle state. A stopped one (C_STOP) asks for the talk pose unless the last talk was in the partner's
+ * window, and an action in progress (busy) is left alone; then the pending request is consumed (or the current state
+ * runs again). */
 static void game_npcs_tick(sf_game *g) {
     for (int i = 0; i < MAX_NPCS; i++) {
         npc_t *n = &g->w->npcs[i];
         if (!n->active) continue;
         if (!n->busy) {
-            if (n->movable) {
+            if (n->movable && n->wander) {
+                if (n->timer == n->widle && (n->warea[0] != n->warea[2] || n->warea[1] != n->warea[3])) {
+                    sf_walk_start(&n->walk, n->x, n->y);
+                    n->wtick = 0;
+                    n->req = 2;
+                    n->timer = -1;
+                }
+            } else if (n->movable) {
                 if (n->state != 1) n->req = 1;
             } else if (n->state != 3 && n->req < 4) {
                 int want = g->talk_window == 0 ? 3 : 1;
@@ -1307,6 +1365,16 @@ static void npc_t_check(const char *what, long got, long want) {
 int game_npc_selftest(sf_game *g) {
     npc_t *n = NULL;
     int len = 0;
+    int saved_wander[MAX_NPCS];
+    for (int i = 0; i < MAX_NPCS; i++) {
+        saved_wander[i] = g->w->npcs[i].wander;
+        if (g->w->npcs[i].active && g->w->npcs[i].wander)
+            fprintf(stderr, "npc: %s at %d,%d wanders: speed %d, %d ticks, idle %d, area %d,%d..%d,%d\n", g->w->npcs[i].name, (int)g->w->npcs[i].x, (int)g->w->npcs[i].y,
+                    (int)g->w->npcs[i].wspeed, (int)g->w->npcs[i].wlimit, (int)g->w->npcs[i].widle,
+                    (int)g->w->npcs[i].warea[0], (int)g->w->npcs[i].warea[1], (int)g->w->npcs[i].warea[2],
+                    (int)g->w->npcs[i].warea[3]);
+        g->w->npcs[i].wander = 0;
+    }
     for (int i = 0; i < MAX_NPCS && !n; i++) {
         npc_t *c = &g->w->npcs[i];
         if (!c->active) continue;
@@ -1386,6 +1454,94 @@ int game_npc_selftest(sf_game *g) {
     npc_t_check("stop clears busy", n->busy, 0);
     game_command(g, SF_SCS_OP_C_MOVABLE, a, 1);
     g->talk_window = w0;
+
+    /* The wander (0x45d150's walk branch, 0x45d9f0, the walker in mode 3) on this NPC with made-up numbers: speed 10,
+     * 30 ticks, idle 5, an area 400 x 200 round where it stands. */
+    n->wander = 1;
+    n->wspeed = 10; n->wlimit = 30; n->widle = 5;
+    n->warea[0] = n->x - 200; n->warea[1] = n->y - 100; n->warea[2] = n->x + 200; n->warea[3] = n->y + 100;
+    n->state = 1; n->req = 0; n->busy = 0; n->movable = 1; n->frame = 0; n->timer = 0;
+    int32_t home_x = n->x, home_y = n->y;
+    uint64_t d0 = sf_crt.draws;
+    for (int t = 1; t <= 5; t++) {            /* the timer is checked before the state runs: 0..4 -> no walk yet */
+        game_npcs_tick(g);
+        npc_t_check("wander idles first: state", n->state, 1);
+    }
+    npc_t_check("no rand() while idle", (long)(sf_crt.draws - d0), 0);
+    npc_t_check("idle timer", n->timer, 5);
+    sf_rng ref = sf_crt;                       /* what the walk's goal must be: x then y */
+    int rx = sf_rng_next(&ref), ry = sf_rng_next(&ref);
+    int32_t wx = rx % (n->warea[2] - n->warea[0] + 1) + n->warea[0], wy = ry % (n->warea[3] - n->warea[1] + 1) + n->warea[1];
+    game_npcs_tick(g);
+    npc_t_check("walk starts when the timer reaches t3: state", n->state, 2);
+    npc_t_check("walk timer", n->timer, -1);
+    npc_t_check("walk starts with two rand() calls", (long)(sf_crt.draws - d0), 2);
+    npc_t_check("walk goal x", n->wgoal[0], wx);
+    npc_t_check("walk goal y", n->wgoal[1], wy);
+    npc_pose(n, caf, &an, &fr);
+    npc_t_check("walk chart", an, 1);
+    npc_t_check("walk first frame", fr, 0);
+    {
+        int ticks = 1, far = 0, last_x = n->x, last_y = n->y;
+        int moved = (n->x != home_x || n->y != home_y);
+        npc_t_check("first tick takes a step (or the walk is blocked at once)", moved || n->state == 0, 1);
+        while (n->state == 2 && ticks < 100) {
+            game_npcs_tick(g);
+            ticks++;
+            if (n->state == 2) {
+                npc_pose(n, caf, &an, &fr);
+                npc_t_check("walk frame counts a tick", n->frame, ticks - 1);
+            }
+            int dx = n->x - last_x, dy = n->y - last_y;
+            if (dx < 0) dx = -dx;
+            if (dy < 0) dy = -dy;
+            if (dx > 11 || dy > 11) far = 1;
+            last_x = n->x; last_y = n->y;
+        }
+        npc_t_check("no step is longer than the speed", far, 0);
+        npc_t_check("the walk ends within t2 ticks", ticks <= 31, 1);
+        npc_t_check("walk end: state 0 and the request for idle", n->state == 0 && n->req == 1, 1);
+        npc_t_check("no further rand() during the walk", (long)(sf_crt.draws - d0), 2);
+        npc_t_check("walk timer stays -1", n->timer, -1);
+        game_npcs_tick(g);
+        npc_t_check("then the idle pose again: state", n->state, 1);
+        npc_t_check("idle timer restarts", n->timer, 0);
+        npc_t_check("idle frame restarts", n->frame, 0);
+    }
+    /* C_STOP while walking: the talk pose next tick, the place stays; C_MOVABLE: idle at once, the timer 0 */
+    n->timer = 5;
+    game_npcs_tick(g);
+    npc_t_check("second walk", n->state, 2);
+    game_command(g, SF_SCS_OP_C_STOP, a, 1);
+    game_npcs_tick(g);
+    int sx = n->x, sy = n->y;
+    npc_t_check("stopped on the way: talk pose", n->state, 3);
+    for (int t = 0; t < 40; t++) game_npcs_tick(g);
+    npc_t_check("stopped NPC stays", n->x == sx && n->y == sy, 1);
+    game_command(g, SF_SCS_OP_C_MOVABLE, a, 1);
+    npc_t_check("movable again: idle", n->state, 1);
+    npc_t_check("movable again: timer", n->timer, 0);
+    /* an action blocks the walk, the timer is the action's (0 on entering) */
+    a[0] = id; a[1] = 4; a[2] = -1; a[3] = -1; a[4] = -1;
+    n->timer = 5;
+    game_command(g, SF_SCS_OP_C_ACTIONREQ, a, 5);
+    npc_t_check("an action request zeroes the timer", n->timer, 0);
+    uint64_t d2 = sf_crt.draws;
+    for (int t = 0; t < len - 1; t++) {
+        game_npcs_tick(g);
+        n->timer = n->widle; /* even with the timer at t3 a busy NPC does not walk */
+        npc_t_check("action keeps the walk away", n->state, 4);
+    }
+    npc_t_check("action draws nothing", (long)(sf_crt.draws - d2), 0);
+    /* a point as the area never walks */
+    n->state = 1; n->req = 0; n->busy = 0; n->timer = 5;
+    n->warea[2] = n->warea[0]; n->warea[3] = n->warea[1];
+    uint64_t d1 = sf_crt.draws;
+    for (int t = 0; t < 10; t++) game_npcs_tick(g);
+    npc_t_check("a point area stays put", n->state, 1);
+    npc_t_check("a point area draws nothing", (long)(sf_crt.draws - d1), 0);
+    n->x = home_x; n->y = home_y;
+    for (int i = 0; i < MAX_NPCS; i++) g->w->npcs[i].wander = saved_wander[i];
     fprintf(stderr, "npc: %s\n", npc_t_fail ? "FAIL" : "ALL PASS");
     return npc_t_fail;
 }
@@ -1403,7 +1559,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     }
     case SF_SCS_OP_C_MOVABLE: { /* NPC: free again, the idle state at once (case 0x13; the frame counter keeps running) */
         npc_t *n = nargs >= 1 ? game_npc(g, args[0]) : NULL;
-        if (n) { n->movable = 1; n->state = 1; n->busy = 0; }
+        if (n) { n->movable = 1; n->state = 1; n->timer = 0; n->busy = 0; }
         break;
     }
     case SF_SCS_OP_C_ACTIONREQ: { /* NPC, state, repeat (-1 = once), back to frame, at frame (case 0x14) */
@@ -1416,6 +1572,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         n->act_loop = args[2] != -1;
         n->act_to = args[3];
         n->act_at = args[4];
+        n->timer = 0;
         break;
     }
     case SF_SCS_OP_RESSURECT: /* enemy, x, y, facing */
@@ -2395,7 +2552,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
     if (mask & 4)
         for (int i = 0; i < MAX_NPCS; i++) {
             const npc_t *c = &g->w->npcs[i];
-            if (!c->active || !c->shown) continue;
+            if (!c->active || !c->shown || (self_kind == 3 && self == i)) continue;
             PUT(c->x, c->y, c->rect);
         }
     if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0)
