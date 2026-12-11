@@ -2448,7 +2448,7 @@ title_session:
     int chain_next = 0, patk_chainmode = 0;
     int patk_flag = 0, patk_done = 0, patk_chain = 0, patk_vol_n = 0, patk_vol_ids[100], patk_hold_prev = 0;
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
-    double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
+    double phurt_ang = 0.0; /* push angle (+0x1580): the engine angle of the player's spot minus the attacker's */
     double patk_lx = 0.0, patk_ly = 0.0;
     double patk_ang = 0.0; /* the blow's aim angle (+0x1268, 0x414080 of the click's delta), used by the Warrior's lunge */
     uint32_t weapon_layer = 0;
@@ -4356,10 +4356,9 @@ title_session:
                 phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
                 phurt_push = game.hurt_push;
                 phurt_delay = game.hurt_delay;
-                double hx = px_f - game.hit_fx, hy = py_f - game.hit_fy;
+                double hx = (int32_t)px_f - game.hit_fx, hy = (int32_t)py_f - game.hit_fy;
                 double hl = sqrt(hx * hx + hy * hy);
-                phurt_ux = hl > 0.0 ? hx / hl : 0.0;
-                phurt_uy = hl > 0.0 ? hy / hl : 0.0;
+                phurt_ang = sf_geom_angle_of_delta((int32_t)hx, (int32_t)hy); /* 0x414080 at 0x44460d */
                 if (phurt_push && hl > 0.0)
                     pdir = sf_world_dir8((int32_t)lround(-hx), (int32_t)lround(-hy));
                 path_n = path_i = 0;
@@ -4390,10 +4389,11 @@ title_session:
             /* the body is pushed (time - t) * 120 / time units a
              * tick, away from the blow. */
             if (phurt_push && phurt_delay == 0 && !game.frozen) {
-                double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
-                if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
+                int32_t d = (phurt_time - phurt_t) * 120 / phurt_time; /* integer division (0x435870) */
+                if (d > 0) { /* 0x435870: 0x4140a0 (both offsets cut toward zero), then the swept mover (0x414990) with the player's box */
                     const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
-                    const int32_t to[2] = { (int32_t)(px_f + phurt_ux * d), (int32_t)(py_f + phurt_uy * d) };
+                    int32_t to[2];
+                    sf_geom_point_from_angle(from[0], from[1], phurt_ang, d, &to[0], &to[1]);
                     int32_t out[2];
                     sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
                     px_f = out[0];
