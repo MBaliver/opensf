@@ -949,6 +949,16 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
     g->dlg->open = 0;
     g->warp_pending = 0;
     if (rc == 0) {
+        /* 0x458de0: every enemy object the map holds draws `rand() % 120` as it is built, in
+         * Scenario.Mct order, bodiless or far away or not */
+        free(g->enemy_phase);
+        g->nenemy_phase = g->w->mct.nenemies;
+        g->enemy_phase = calloc((size_t)(g->nenemy_phase ? g->nenemy_phase : 1), sizeof *g->enemy_phase);
+        for (int i = 0; g->w->has_mct && i < g->nenemy_phase; i++) g->enemy_phase[i] = game_script_rand(g) % 120;
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (e->active && e->mct_idx >= 0 && e->mct_idx < g->nenemy_phase) e->phase = g->enemy_phase[e->mct_idx];
+        }
         compass_show(NULL); /* stand-in for the entry script's SETCOMPASSES, which names it */
         g->entry_spawn = spawn_id;
         g->px = *px;

@@ -4293,8 +4293,8 @@ title_session:
             for (int i = 0; i < MAX_NPCS; i++)
                 if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * SF_TICK_S;
             for (int i = 0; i < MAX_SOBJS; i++)
-                if (world.sobjs[i].active && world.sobjs[i].is_anim)
-                    world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick (0x45d620) */
+                if (world.sobjs[i].active && world.sobjs[i].is_anim && world.sobjs[i].shown)
+                    world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick while it is shown (0x45ddd0) */
             for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick */
                 drop_t *dr = &world.drops[i];
                 if (!dr->active || !dr->item) continue;
