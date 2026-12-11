@@ -8,6 +8,7 @@
 #include "aid.h"
 #include "scr.h"
 #include "scs.h"
+#include "loot.h"
 #include "play.h"
 #include "spell.h"
 #include <dirent.h>
@@ -51,7 +52,7 @@ static void test_first_block(const char *gamedir) {
     sf_scr_globals g;
     memset(&g, 0, sizeof g);
     st_host h = { 0, 0 };
-    sf_scr_host host = { &h, NULL, NULL, st_command };
+    sf_scr_host host = { &h, NULL, NULL, st_command, NULL };
     sf_scr vm;
     sf_scr_init(&vm, &scs, &g, &host, 1);
     static const int32_t objs[] = { 10040000, 10040001, 10040010 };
@@ -66,6 +67,44 @@ static void test_first_block(const char *gamedir) {
     st_check("closed chest 10040001 hidden", sf_scr_net_flag(&vm, sf_scr_show_flag(10040001), -1), 0);
     sf_scr_free(&vm);
     sf_scs_free(&scs);
+}
+
+static sf_loot_rng st_loot;
+static int st_rand(void *user) { (void)user; return sf_loot_rand(&st_loot); }
+
+/* Item 7: GETRANDAM is lo + rand() % (hi - lo + 1) on the C runtime's stream. */
+static void test_getrandam(void) {
+    sf_scs_op ops[3] = { { 1, 0 }, { 1, 0 }, { 5, 1 } };
+    sf_scs_cmd cmd = { SF_SCS_OP_GETRANDAM, 3, ops };
+    sf_scs_sent sent = { 1, &cmd };
+    sf_scs_status stt = { 0, SF_SCS_ST_ROUTIN, 0, 0 };
+    sf_scs scs;
+    memset(&scs, 0, sizeof scs);
+    scs.nstatus = 1; scs.status = &stt;
+    scs.nsentences = 1; scs.sentences = &sent;
+    sf_scr_globals g;
+    memset(&g, 0, sizeof g);
+    static const int32_t cases[][2] = { { 1, 6 }, { -10, 10 }, { 5, 5 }, { 100, 1000 }, { 7, 3 }, { 4, 3 } };
+    for (int c = 0; c < 6; c++) {
+        sf_scr_host host = { NULL, NULL, NULL, NULL, st_rand };
+        sf_scr vm;
+        sf_scr_init(&vm, &scs, &g, &host, 1);
+        sf_scr_add_net_flag(&vm, 1, -7777);
+        sf_loot_rng ref;
+        sf_loot_seed(&ref, 4242);
+        st_loot = ref;
+        int32_t lo = cases[c][0], hi = cases[c][1], span = hi - lo + 1;
+        int32_t draw = sf_loot_rand(&ref);
+        int32_t want = span == 0 ? lo : lo + draw % span;
+        ops[0].value = lo;
+        ops[1].value = hi;
+        sf_scr_run(&vm, SF_SCS_ST_ROUTIN, 0);
+        char what[64];
+        snprintf(what, sizeof what, "GETRANDAM %d %d", (int)lo, (int)hi);
+        st_check(what, sf_scr_net_flag(&vm, 1, -1), want);
+        st_check("  took exactly one draw", st_loot.state, ref.state);
+        sf_scr_free(&vm);
+    }
 }
 
 static int hit_all(void *user, int32_t ch) { (void)user; (void)ch; return 1; }
@@ -86,7 +125,7 @@ static void test_onjudge(const char *gamedir) {
     sf_scr_globals g;
     memset(&g, 0, sizeof g);
     st_host h = { 0, 0 };
-    sf_scr_host host = { &h, NULL, NULL, st_command };
+    sf_scr_host host = { &h, NULL, NULL, st_command, NULL };
     sf_scr vm;
     sf_scr_init(&vm, &scs, &g, &host, 1);
     st_check("01020001 has ONJUDGE blocks", total > 0, 1);
@@ -270,6 +309,7 @@ int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
     test_onjudge(gamedir);
+    test_getrandam();
     test_chooser(gamedir);
     survey_slots(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);

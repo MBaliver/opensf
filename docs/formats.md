@@ -563,7 +563,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 33 | `GETNEARPLAYERPOS` | |
 | 34 | `CALCMYPLAYERDIST c dst` | ✔ 0 while the player is inside `c`'s rect, else the distance to it; -1 if `c` does not exist |
 | 35–38 | `CALCANGLE`, `CREATEEFFECT`, `WARPGATE`, `DELETEWARPGATE` | |
-| 39 | `GETRANDAM lo hi dst` | ✔ |
+| 39 | `GETRANDAM lo hi dst` | ✔ `lo + rand() % (hi - lo + 1)` on the C runtime's `rand` stream (confirmed, `0x430f80` case 0x27; OpenSF draws from `sf_loot_rand`, the same generator the loot rolls use); a span of 0 would divide by zero, OpenSF gives `lo`; a negative span takes the modulus of its magnitude |
 | 40–45 | `CREATEEFFECTCHAR`, `STORAGE`\*, `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `GETPARTNERKIND`, `CHANGEPARTNER` | |
 | 46 | `SETCHARTRANS c opacity` | opacity 0..1000, ramped by the scripts 50 per tick (guess from use) |
 | 47–49 | `GETCHARTRANS`\*, `DRAWQUESTNAME`, `SETCOMPASSES` | |

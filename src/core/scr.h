@@ -77,6 +77,10 @@ typedef struct {
     /* Every command the interpreter does not resolve by itself, with its
      * operands already evaluated (opcode numbers: SF_SCS_OP_*). */
     void (*command)(void *user, int32_t opcode, const int32_t *args, int nargs);
+    /* The C runtime's rand() (0..32767) the game shares with its other rolls; GETRANDAM
+     * draws from it. NULL: the interpreter keeps a stream of its own, the same generator
+     * (a linear congruential one, seeded from sf_scr_init's `seed`). */
+    int (*rand)(void *user);
 } sf_scr_host;
 
 typedef struct {

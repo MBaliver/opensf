@@ -903,6 +903,8 @@ void game_talk(void *user, const sf_scr_talk *t);
 void game_open_gate(sf_game *g);
 void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame);
 void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
+/* GETRANDAM's draw: the engine's C runtime generator (sf_loot_rand), shared with the loot rolls. */
+int game_script_rand(void *user);
 void dlg_finish(sf_game *g, int32_t choice);
 void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);

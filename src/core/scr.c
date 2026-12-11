@@ -71,11 +71,21 @@ static void store(sf_scr *vm, const sf_scs_op *op, int32_t val) {
     }
 }
 
+/* GETRANDAM (0x430f80 case 0x27): lo + rand() % (hi - lo + 1) in 32-bit ints, one draw
+ * from the C runtime's stream after both operands are read. A span of 0 divides by zero in
+ * the original; here it gives `lo` (the draw is still taken); a negative span takes the
+ * modulus of its magnitude, as C does for a positive dividend. */
 static int32_t rand_between(sf_scr *vm, int32_t lo, int32_t hi) {
-    vm->rng = vm->rng * 1664525u + 1013904223u;
-    int64_t span = (int64_t)hi - lo + 1;
-    if (span <= 0) return lo;
-    return (int32_t)(lo + (int64_t)((vm->rng >> 8) % (uint64_t)span));
+    int r;
+    if (vm->host.rand) {
+        r = vm->host.rand(vm->host.user);
+    } else {
+        vm->rng = vm->rng * 214013u + 2531011u;
+        r = (int)((vm->rng >> 16) & 0x7fffu);
+    }
+    int32_t span = (int32_t)((uint32_t)hi - (uint32_t)lo + 1u);
+    if (span == 0) return lo;
+    return (int32_t)((uint32_t)lo + (uint32_t)(r % span));
 }
 
 static int run_sentence(sf_scr *vm, int32_t sent, int32_t target);

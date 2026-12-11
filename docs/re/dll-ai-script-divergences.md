@@ -134,7 +134,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   falls back to a fixed behaviour; the original keeps a partial list, or none, and enemies
   with a missing list never think).
 
-## 9. Script variables and `GETRANDAM` use their own generator (exe 0x430f80 case 0x27; scr.c:74-79)
+## 9. DONE: Script variables and `GETRANDAM` used their own generator (exe 0x430f80 case 0x27; scr.c:74-79)
 
 * Original: `lo + rand() % (hi - lo + 1)` with the C runtime `rand` (no `srand` anywhere in the
   exe, so the stream of the logic thread starts from seed 1). `hi < lo` divides by zero or takes
@@ -142,7 +142,11 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * OpenSF: `rand_between` (scr.c:74-79) advances a private LCG (`1664525`, `1013904223`) seeded
   from the game rng (play_world.c:924-925), uses `(rng >> 8) % span`, and returns `lo` when the
   span is not positive.
-* Impact: low. Same range and uniform spread; not the same sequence. Scripted random outcomes
+* DONE: `sf_scr_host.rand` (scr.h) is set to `game_script_rand` (`sf_loot_rand` on the game's `loot_rng`);
+  `rand_between` computes `lo + draw % span` in 32-bit ints and keeps the same CRT generator as its own stream when
+  the host has none. A zero span (a crash in the original) gives `lo`. `--test-script` checks the draw count.
+  The original has one global stream shared with the AI and combat; OpenSF's stay separate (`crng`, `loot_rng`).
+* Impact (before): low. Same range and uniform spread; not the same sequence. Scripted random outcomes
   (random chest tables through `GETRANDAM`, random spawns) differ run to run in both.
 
 ## 10. Script step and depth limits (exe 0x430ab0) [2.3]

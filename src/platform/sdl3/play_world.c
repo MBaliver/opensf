@@ -921,7 +921,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (g->partner.active) partner_place(g, g->px, g->py);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
-        sf_scr_host host = { g, game_query, game_talk, game_command };
+        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };
         *g->rng = *g->rng * 1664525u + 1013904223u;
         if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, *g->rng) == 0) {
             const sf_mct *m = &g->w->mct;

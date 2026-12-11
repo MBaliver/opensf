@@ -1054,6 +1054,12 @@ static void game_loot_seed(sf_game *g) {
     g->loot_seeded = 1;
 }
 
+int game_script_rand(void *user) {
+    sf_game *g = user;
+    game_loot_seed(g);
+    return sf_loot_rand(&g->loot_rng);
+}
+
 static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
     if (!g->items->has_ibn || !g->items->has_tbd) return 0;
     game_loot_seed(g);
