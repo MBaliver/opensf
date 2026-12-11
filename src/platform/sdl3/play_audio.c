@@ -98,10 +98,40 @@ void audio_set_sfx_vol(sf_audio *au, float v) {
     au->sfx_vol = v;
 }
 
+/* DirectSound (DSSCL_NORMAL, buffers without GLOBALFOCUS) silences every buffer while the game's
+ * window is not the foreground one; the buffers keep playing and are heard again on return. The
+ * output gain is 0 meanwhile, unless "Sound in Background" (g_opt.bg_sound) is on. */
+void audio_set_focus(sf_audio *au, int focused) {
+    au->unfocused = !focused;
+    if (au->dev) SDL_SetAudioDeviceGain(au->dev, au->unfocused && !g_opt.bg_sound ? 0.0f : 1.0f);
+}
+
+/* The original ignores the window's close button (WM_CLOSE returns 0, 0x402b30): the game ends only
+ * through the ESC window and the title's EXIT. SDL's own quit (a signal, the session ending) still
+ * comes as SDL_EVENT_QUIT; a close request becomes one only with "Window Close Button Quits". */
+static bool SDLCALL close_watch(void *ud, SDL_Event *ev) {
+    (void)ud;
+    if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && g_opt.close_btn) {
+        SDL_Event q;
+        SDL_zero(q);
+        q.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&q);
+    }
+    return true;
+}
+
+void window_close_setup(void) {
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    SDL_AddEventWatch(close_watch, NULL);
+}
+
+/* The original's music is one buffer played with DSBPLAY_LOOPING: it never runs dry. Here the clip
+ * is kept queued a full length ahead, so only a stall longer than the track ends it. */
 void audio_update_bgm(sf_audio *au) {
+    audio_set_focus(au, !au->unfocused);
     if (!au->dev || au->muted || !au->bgm_stream || au->bgm.count <= 0) return;
     const sf_voc_clip *c = &au->bgm.clips[0];
-    if (SDL_GetAudioStreamQueued(au->bgm_stream) < (int)(c->size / 2))
+    if (c->size > 0 && SDL_GetAudioStreamQueued(au->bgm_stream) < (int)c->size)
         SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
 }
 
@@ -125,7 +155,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
         fprintf(stderr, "sfx 0x%02x (%d): requested  %s\n", id, id, why);
         return -1;
     }
-    if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count ||
+    if (!au->dev || au->muted || id < 0 || id >= au->sfx.count ||
         !au->sfx_voice)
         return -1;
     const sf_voc_clip *c = &au->sfx.clips[id];
@@ -152,7 +182,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
     SDL_SetAudioStreamGain(*slot, (g_opt.sfx_mix ? gain : 1.0f) * au->sfx_vol);
     SDL_PutAudioStreamData(*slot, c->pcm, (int)c->size);
     SDL_FlushAudioStream(*slot);
-    return k;
+    return k * au->sfx.count + id; /* DSOUND::Play returns the voice index copy * count + clip */
 }
 
 int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
@@ -241,19 +271,20 @@ int audio_selftest(const char *gamedir) {
     st_check("copies per clip", au.sfx_copies, 5);
 
     /* Polyphony: seven hits at once. */
-    const int want[7] = { 0, 1, 2, 3, 4, -1, -1 };
+    const int n = au.sfx.count;
+    const int want[7] = { 0x13, n + 0x13, 2 * n + 0x13, 3 * n + 0x13, 4 * n + 0x13, -1, -1 };
     for (int i = 0; i < 7; i++) {
         char what[64];
         snprintf(what, sizeof what, "hit 0x13 play %d", i + 1);
         st_check(what, audio_play_sfx(&au, 0x13, 1.0f), want[i]);
     }
-    st_check("another clip has its own copies (0x17)", audio_play_sfx(&au, 0x17, 1.0f), 0);
+    st_check("another clip has its own copies (0x17)", audio_play_sfx(&au, 0x17, 1.0f), 0x17);
 
     /* Range, with the listener at (1000, 1000). */
-    st_check("0x16 at 3000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4000, 1000, 0), 0);
+    st_check("0x16 at 3000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4000, 1000, 0), 0x16);
     st_check("0x16 at 3001 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4001, 1000, 0), -1);
     st_check("0x16 at 3001.67 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 3122, 3123, 0), -1);
-    st_check("0x16 global at 9000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 10000, 1000, 1), 1);
+    st_check("0x16 global at 9000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 10000, 1000, 1), n + 0x16);
 
     /* The copies come free once the clip has played out. */
     const sf_voc_clip *c = &au.sfx.clips[0x13];
@@ -261,7 +292,7 @@ int audio_selftest(const char *gamedir) {
     uint32_t ms = bps ? (uint32_t)((uint64_t)c->size * 1000u / bps) : 0;
     printf("clip 0x13 lasts %u ms; waiting %u ms\n", ms, ms + 600);
     SDL_Delay(ms + 600);
-    st_check("hit 0x13 after it played out", audio_play_sfx(&au, 0x13, 1.0f), 0);
+    st_check("hit 0x13 after it played out", audio_play_sfx(&au, 0x13, 1.0f), 0x13);
 
     /* Music: which tracks exist, restart, missing tracks, F11. */
     char dir[1536], file[64], path[2048];
@@ -296,6 +327,38 @@ int audio_selftest(const char *gamedir) {
     st_check("char 4 anim 5 bit 1", sf_sfx_enemy_cell(4, 5, 1), 89);
     st_check("goblin attack cell: silent", sf_sfx_enemy_cell(2, 4, 0), -1);
     st_check("any dying animation falls back to 86", sf_sfx_enemy_cell(2, 3, 0), 86);
+
+    /* RKC_DSOUND_VOC::Read (0x100014d0): the V001 / V002 layouts and aliases. */
+    {
+        uint8_t b[2048];
+        size_t n = 0;
+        memset(b, 0, sizeof b);
+        memcpy(b, "VoiceData  V002", 15); n = 16;
+        b[n] = 2; n += 4;                          /* count (no extra word below V003) */
+        for (int k = 0; k < 2; k++) {              /* clip 0 real, clip 1 an alias of it */
+            b[n] = (uint8_t)(k ? 1 : 0); n += 4;   /* flags */
+            memcpy(b + n, k ? "SND" : "snd", 4); n += 256;
+            if (k) continue;
+            n += 256;                              /* second name, dropped */
+            b[n] = 1; b[n + 2] = 1; b[n + 4] = 0x44; b[n + 5] = 0xAC; b[n + 14] = 8; n += 18;
+            b[n] = 3; n += 4;
+            b[n] = 7; b[n + 1] = 8; b[n + 2] = 9; n += 3;
+        }
+        sf_voc v;
+        int rc = sf_voc_parse(&v, b, (long)n);
+        st_check("V002 with an alias parses", rc == (int)n, 1);
+        st_check("an alias takes its source's size", v.count == 2 && v.clips[1].size == 3, 1);
+        st_check("an alias takes its source's samples", v.count == 2 && v.clips[1].pcm && v.clips[1].pcm[2] == 9, 1);
+        st_check("V002 has no extra word", v.extra, 0);
+        sf_voc_free(&v);
+        b[16 + 4 + 4 + 256 * 0] = 0;               /* alias flag stays; break the source name */
+        memcpy(b + 24, "x", 2);
+        st_check("an alias without a source fails the load", sf_voc_parse(&v, b, (long)n) < 0, 1);
+        sf_voc_free(&v);
+        memcpy(b, "VoiceData  V001", 15);
+        st_check("V001 with count 2 and a short body fails", sf_voc_parse(&v, b, 40) < 0, 1);
+        sf_voc_free(&v);
+    }
 
     audio_free(&au);
     SDL_Quit();

@@ -21,7 +21,7 @@ enum {
 typedef struct {
     int32_t x, y;      /* position in world units */
     int16_t slot;      /* .Lst slot (-1 = none / invisible judgement box) */
-    int16_t pattern;   /* pattern index in slots[slot] */
+    int32_t pattern;   /* pattern index in slots[slot]: 16 bits, unsigned (0xFFFF = a missing pattern, nothing drawn) */
     int16_t palette;   /* palette override (-1 = pattern default) */
     int16_t trans;     /* opacity per mille (1000 = opaque) */
     uint16_t flags;    /* SF_OBJ_* status bits */

@@ -13,7 +13,8 @@ int sf_caf_parse(sf_caf *c, const uint8_t *data, long len) {
 
     const uint8_t *magic = sf_rd_take(&r, 16);
     if (!magic || memcmp(magic, "CHRAnimation", 12)) return -1;
-    c->version = (magic[12] - '0') * 100 + (magic[13] - '0') * 10 + (magic[14] - '0');
+    char digits[4] = { (char)magic[12], (char)magic[13], (char)magic[14], 0 };
+    c->version = atoi(digits); /* the engine reads the three digits with atoi */
 
     c->nanims = sf_rd_i32(&r);
     if (r.err || c->nanims < 0 || c->nanims > 100000) return -1;
@@ -44,7 +45,7 @@ int sf_caf_parse(sf_caf *c, const uint8_t *data, long len) {
             if (r.err) goto fail;
         }
     }
-    if (c->version > 0) {
+    if (c->version != 0) {
         c->extra[0] = sf_rd_i32(&r);
         c->extra[1] = sf_rd_i32(&r);
         if (r.err) goto fail;

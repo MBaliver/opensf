@@ -169,3 +169,7 @@ platform behaviour.
   SDL3 (src/platform/sdl3/play_audio.c:146-148).
 * Impact: sample-rate conversion and mixing differ in the last bits; loudness is the same by
   construction. Unmeasured.
+
+## Audit 2026-12-10 (DLL pass)
+
+DONE: 1 (-1 cells), 2/3 (V001/V002/aliases), 5 (music kept a full clip ahead), 6 (focus mutes; "Sound in Background" option, off), 8 (Play returns the voice index), 10 (volume 0 plays), 11 (negative extra fails), 12 (lax Tbd loader). Left: 4 (non-PCM), 7, 9, 13, 14.

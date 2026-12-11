@@ -385,6 +385,8 @@ int main(int argc, char **argv) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.fixed_walk = 0;
+            g_opt.bg_sound = 0;
+            g_opt.close_btn = 0;
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
@@ -795,6 +797,7 @@ int main(int argc, char **argv) {
     int sdl_ready = 0;
     char title_save_buf[1024] = "";
 
+    window_close_setup();
     if (use_title && !crop_mode) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
             if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -2823,6 +2826,8 @@ title_session:
         while (SDL_PollEvent(&ev)) {
             keys_note_event(&ev);
             if (ev.type == SDL_EVENT_QUIT) goto done;
+            if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) audio_set_focus(&au, 0);
+            if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED) audio_set_focus(&au, 1);
             if (menu_open && g_kui.open) { /* the Key Bindings page takes every input */
                 float wx_m, wy_m, lx, ly;
                 SDL_GetMouseState(&wx_m, &wy_m);
@@ -2928,6 +2933,8 @@ title_session:
                     if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
                     if (row == OR_SMOOTH_CAM) g_opt.smooth_cam = !val;
                     if (row == OR_FIXED_WALK) g_opt.fixed_walk = !val;
+                    if (row == OR_BG_SOUND) g_opt.bg_sound = !val;
+                    if (row == OR_CLOSE_BTN) g_opt.close_btn = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

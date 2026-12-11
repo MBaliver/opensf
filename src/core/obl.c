@@ -53,15 +53,15 @@ int sf_obl_parse(sf_obl *o, const uint8_t *data, long len) {
 
     const uint8_t *magic = sf_rd_take(&r, 16);
     if (!magic || memcmp(magic, "RPGSCRN_OBJv", 12) != 0) return -1;
-    int ver = 0;
-    for (int i = 12; i < 15; i++) {
-        if (magic[i] < '0' || magic[i] > '9') return -1;
-        ver = ver * 10 + (magic[i] - '0');
-    }
+    /* ReadFile (0x100060d0): the three digits go through atol (anything else reads as 0 there);
+     * a negative count fails; no other cap (each record is at least 26 bytes, so the count is
+     * bounded by what the file holds). */
+    char digits[4] = { (char)magic[12], (char)magic[13], (char)magic[14], 0 };
+    int ver = atoi(digits);
     o->version = ver;
 
     int32_t count = sf_rd_i32(&r);
-    if (r.err || count < 0 || count > 1000000) return -1;
+    if (r.err || count < 0 || (int64_t)count * 26 > len) return -1;
 
     o->objs = calloc((size_t)count + 1, sizeof *o->objs);
     if (!o->objs) return -1;
@@ -71,7 +71,7 @@ int sf_obl_parse(sf_obl *o, const uint8_t *data, long len) {
         ob->x = sf_rd_i32(&r);
         ob->y = sf_rd_i32(&r);
         ob->slot = sf_rd_i16(&r);
-        ob->pattern = sf_rd_i16(&r);
+        ob->pattern = (uint16_t)sf_rd_i16(&r);
         ob->palette = sf_rd_i16(&r);
         ob->trans = sf_rd_i16(&r);
         ob->flags = (uint16_t)sf_rd_i16(&r);

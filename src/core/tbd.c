@@ -2,6 +2,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "fs.h"
 #include "lz.h"
@@ -43,7 +44,7 @@ static uint8_t *decode_tbd_payload(const uint8_t *data, long len, uint32_t compr
 
 int sf_tbd_parse(sf_tbd *out, const uint8_t *data, long len) {
     memset(out, 0, sizeof *out);
-    if (!data || len < 24 || memcmp(data, "TABLE DATA V000", 15) != 0) return -1;
+    if (!data || len < 24 || strncasecmp((const char *)data, "TABLE DATA V", 12) != 0) return -1;
 
     sf_rd hr;
     sf_rd_init(&hr, data + 16, len - 16);
@@ -55,10 +56,15 @@ int sf_tbd_parse(sf_tbd *out, const uint8_t *data, long len) {
     uint8_t *dec = decode_tbd_payload(data, len, compressed, &dec_sz, &file_used);
     if (!dec) return -1;
 
+    /* ReadBinaryFile (0x10001a40) reads with no checks: no cap on counts or sizes, bytes after the
+     * last table are ignored, and a stream that ends early leaves the tables read so far (the list
+     * was released first and the exe ignores the result). Here a table whose data runs past the end
+     * of the stream is dropped and the load stops there. */
     sf_rd r;
     sf_rd_init(&r, dec, (long)dec_sz);
     int32_t nt = sf_rd_i32(&r);
-    if (r.err || nt < 0 || nt > 10000) { free(dec); return -1; }
+    if (r.err || nt < 0) { free(dec); return -1; }
+    if (nt > (long)dec_sz / 12 + 1) nt = (int32_t)(dec_sz / 12 + 1);
 
     out->tables = calloc((size_t)nt + 1, sizeof *out->tables);
     if (!out->tables) { free(dec); return -1; }
@@ -68,42 +74,45 @@ int sf_tbd_parse(sf_tbd *out, const uint8_t *data, long len) {
         t->table_no = sf_rd_i32(&r);
         t->rows = sf_rd_i32(&r);
         t->cols = sf_rd_i32(&r);
-        if (r.err || t->rows < 0 || t->cols < 0 || t->rows > 100000 || t->cols > 1000) {
-            free(dec); sf_tbd_free(out); return -1;
-        }
+        if (r.err || t->rows < 0 || t->cols < 0) break;
         int64_t ncells64 = (int64_t)t->rows * (int64_t)t->cols;
-        if (ncells64 > 1000000) { free(dec); sf_tbd_free(out); return -1; }
+        if (ncells64 * 8 > (int64_t)dec_sz - r.pos) break; /* a value and a length word per cell */
         int cells = (int)ncells64;
 
         t->values = malloc((size_t)(cells ? cells : 1) * sizeof *t->values);
         t->strings = calloc((size_t)(cells ? cells : 1), sizeof *t->strings);
         if (!t->values || !t->strings) {
             free(t->values); free(t->strings);
-            free(dec); sf_tbd_free(out); return -1;
+            t->values = NULL; t->strings = NULL;
+            break;
         }
         out->count = (int)i + 1;
 
         for (int c = 0; c < cells; c++) t->values[c] = sf_rd_i32(&r);
-        if (r.err) { free(dec); sf_tbd_free(out); return -1; }
 
-        for (int c = 0; c < cells; c++) {
+        for (int c = 0; c < cells && !r.err; c++) {
             uint32_t slen = (uint32_t)sf_rd_i32(&r);
-            if (r.err || slen > 65536) { free(dec); sf_tbd_free(out); return -1; }
+            if (r.err) break;
             if (slen > 0) {
                 const uint8_t *raw_s = sf_rd_take(&r, (long)slen);
-                if (!raw_s) { free(dec); sf_tbd_free(out); return -1; }
+                if (!raw_s) break;
                 char *s = malloc((size_t)slen + 1);
-                if (!s) { free(dec); sf_tbd_free(out); return -1; }
+                if (!s) break;
                 for (uint32_t k = 0; k < slen; k++) s[k] = (char)(uint8_t)(~raw_s[k]);
                 s[slen] = 0;
                 t->strings[c] = s;
             }
         }
+        if (r.err) { /* a table cut short is not kept */
+            out->count = (int)i;
+            for (int c = 0; c < cells; c++) free(t->strings[c]);
+            free(t->strings); free(t->values);
+            memset(t, 0, sizeof *t);
+            break;
+        }
     }
 
-    int exact = (r.pos == r.len && !r.err);
     free(dec);
-    if (!exact) { sf_tbd_free(out); return -1; }
     return (int)file_used;
 }
 
@@ -139,7 +148,9 @@ const sf_tbd_table *sf_tbd_find(const sf_tbd *tbd, int32_t table_no) {
 }
 
 int32_t sf_tbd_get_int(const sf_tbd_table *t, int row, int col, int32_t fallback) {
-    if (!t || row < 0 || row >= t->rows || col < 0 || col >= t->cols) return fallback;
+    if (!t) return fallback; /* the original has no table to ask: it faults */
+    /* GetValue (0x10002520): a cell outside the table reads -1 */
+    if (row < 0 || row >= t->rows || col < 0 || col >= t->cols) return -1;
     return t->values[row * t->cols + col];
 }
 
