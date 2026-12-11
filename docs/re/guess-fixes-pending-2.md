@@ -31,3 +31,6 @@ settled from the binaries alone, with the reason, so that nobody mistakes it for
    original probably keeps the world running; OpenSF holds it. Not changed: the input paths (spell
    keys, keyboard walk) were not audited for what they would do under a table.
 9. **Net**: which side receives `ROUTINNET`'s packet 0x22 / 6 (phase 5).
+
+## Status (2026-12-11)
+Landmine first tick: settled (child age = s - 1, blast on the touch frame), implemented. Enemy missile and spell hit clips: done (option's own sound only).

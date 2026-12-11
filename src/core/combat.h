@@ -79,8 +79,8 @@ typedef struct {
     int32_t attack_anim[SF_ENEMY_NATTACKS];  /* w65..w67: Animation.Caf chart = 4 + value */
     int32_t spell_anim[SF_ENEMY_NATTACKS];   /* w68..w70: Animation.Caf chart = 7 + value */
     int32_t attack_speed[SF_ENEMY_NATTACKS]; /* w71..w73: index into sf_anim_speed_permille */
-    int32_t spell_speed[SF_ENEMY_NATTACKS];  /* w74..w76: likewise (guess) */
-    int32_t walk_anim_speed;                 /* w77: likewise (guess) */
+    int32_t spell_speed[SF_ENEMY_NATTACKS];  /* w74..w76: likewise (confirmed: enemy +0x170 + 4 * slot) */
+    int32_t walk_anim_speed;                 /* w77: likewise (confirmed: enemy +0x1d8, read by 0x45b7c0) */
     int32_t move_speed;                      /* w78: permille of the AI's own walking speed */
 } sf_enemy_stats;
 

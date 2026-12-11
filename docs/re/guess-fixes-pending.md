@@ -52,3 +52,7 @@ pointer): `y = screen y of the object - [object + 0x34]`, with `+0x34` the Mct e
 - Whether a trap jet (kind 2) strikes once or on every tick of its 5..30 window.
 - How the mouse pick list `0x48d54c` (read by `CCHECKn`) is filled.
 - The storage window's tab and CLOSE icon numbers (22, 23, 25, 27, 28).
+
+## Status (2026-12-11)
+All entries above are DONE (commit "Apply the pending guess fixes"): trap defense call site, endless trap shots, kind-6 hit_fx2, hover tag label_y, hit clips of bolts and spells (bolts clip 7, spells only their own sound).
+Also settled and implemented: storage tab/CLOSE patterns (0x49, 0x4a, 0x4b+t, 0x55+t), jet strike every tick 5..30, landmine first tick, walker flag 1 for approach and retreat, the world keeps running under visuals and the card table (0x41e4f0 has no gate). Confirmed without code change: enemy tail words 71..77, the pick list is the game object's +0xa758 rebuilt by 0x4165d0 each tick, droplets one frame a tick, CREATEEFFECT 20009 only sets height and a point box, mine blast uses the physical defense.

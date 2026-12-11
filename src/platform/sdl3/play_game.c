@@ -2328,7 +2328,7 @@ void player_step_free(const sf_game *g, double *x, double *y, double tx, double 
  * point it heads for now (+0x18, the goal or its jittered turn). Returns 0 when it cannot go on
  * or has arrived (the walk state then ends). */
 static int enemy_step(sf_game *g, enemy_t *e, int32_t gx, int32_t gy, int32_t ax, int32_t ay,
-                      int speed, int stop_at_pass) {
+                      int speed, int stop_at_pass /* the walker's flag +0x6c: 0 = a pass of the goal ends the walk */) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
     int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
@@ -2606,7 +2606,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->moving && gap > 0) {
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, qx, qy, &gx, &gy);
-            walking = enemy_step(g, e, qx, qy, gx, gy, speed, 0);
+            walking = enemy_step(g, e, qx, qy, gx, gy, speed, 1); /* 0x45c892: the walker's flag +0x6c is 1 */
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
@@ -2615,7 +2615,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, qx - dx / far * 10001.0, qy - dy / far * 10001.0, &gx, &gy);
             walking = enemy_step(g, e, (int32_t)(qx - dx / far * 10001.0), (int32_t)(qy - dy / far * 10001.0),
-                                 gx, gy, speed, 0);
+                                 gx, gy, speed, 1); /* 0x45c715: flag +0x6c 1 */
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_WANDER) {
@@ -3153,6 +3153,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->impact_asset = -1;
     b->hit_fx = fx;
     b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
+    b->hit_sfx = 7; /* 0x42a300's clip 7 */
     b->pierce = w && w->bolt_pierce == 1;
     if (home > 0) {
         b->home = home;
@@ -3304,6 +3305,7 @@ int game_fire_volley(sf_game *g, int dir, const int *ids, int n) {
         b->blood = blood;
         b->hit_fx = spark;
         b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
+        b->hit_sfx = 7;
         b->eff_serial = ++g->w->effect_serial;
         fired++;
     }
@@ -3337,10 +3339,10 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
                                   g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
     if (died && kills) (*kills)++;
-    /* An option object's own hit sound plays when its blow lands. */
-    if (au && (died || !b->hit_sfx || dmg > 0))
-        audio_play_sfx_at(au, died ? 0x17 : b->hit_sfx ? b->hit_sfx : 0x13, 0.75f, g->px, g->py,
-                          e->x, e->y, 0);
+    /* An option object's own hit sound (record words 0x76 / 0x77, -1 = none: the hurt routine 0x459690
+     * plays only 0x3d and 0x77) plays when its blow lands, and nothing else does. */
+    if (au && landed && b->hit_sfx)
+        audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
     return died;
 }
 
@@ -3390,7 +3392,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.time = b->trap_time;
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
-                                : sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), 0);
+                                : sf_combat_trap_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), g->eff[SF_PS_M_DEFENSE]);
         return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
@@ -3446,7 +3448,8 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
     if (dmg > 0 && b->blood) game_enemy_blood(g, e);
     if (dmg > 0 && !died) game_extra_spark(g, e);
     if (died && kills) (*kills)++;
-    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f, g->px, g->py, e->x, e->y, 0);
+    /* The bolt is a 0x42a300 object: its hit sound is clip 7 (record word 0x77), played when the blow lands. */
+    if (au && dmg > 0 && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -3618,7 +3621,7 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
         if (pl) {
             int dmg = game_shot_on_player(g, b);
             *hurt += dmg;
-            if (dmg && au) audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, x, y, 0);
+            if (dmg && au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, x, y, 0);
             b->struck_player = 1;
         }
         if (pa) {
@@ -3731,15 +3734,25 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 audio_why(au, "armed mine beeps");
                 audio_play_sfx_at(au, 0x36, 1.0f, g->px, g->py, b->x, b->y, 0);
             }
-            /* The child: once its strike window opens, a body in its box ends it. */
+            /* The child: once its strike window opens, a body in its box ends it. The engine's child is
+             * made by the mine's own tick (the effect pass, after the object pass), so its first tick is
+             * one frame after the mine's s = 0: its age is `age - 1` here; the mine sees it gone in the
+             * effect pass of the very frame it touched (0x429ce0 frees a finished object at once), so
+             * the blast is on that frame. */
             int touched = 0;
-            for (int k = 0; k < MAX_ENEMIES && sf_mine_can_strike(age) && !touched; k++) {
+            for (int k = 0; k < MAX_ENEMIES && age > 0 && sf_mine_can_strike(age - 1) && !touched; k++) {
                 const enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
                 touched = e->x + e->rect[2] >= b->x - SF_MINE_TRIGGER && e->x + e->rect[0] <= b->x + SF_MINE_TRIGGER &&
                           e->y + e->rect[3] >= b->y - SF_MINE_TRIGGER && e->y + e->rect[1] <= b->y + SF_MINE_TRIGGER;
             }
-            if (touched || age + 1 >= SF_MINE_LIFE) b->mine_gone = 1;
+            if (touched) {
+                int32_t x = b->x, y = b->y, attack = b->attack;
+                b->life = 0;
+                game_mine_blast(g, x, y, attack, au);
+            } else if (age + 1 >= SF_MINE_LIFE) {
+                b->mine_gone = 1;
+            }
             continue;
         }
         if (b->kind == MS_FX) {
@@ -3759,9 +3772,9 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 g->partner_struck = 0;
                 int d = game_fx_strike(g, b, px, py, kills, au);
                 hurt += d;
-                if (d > 0 || g->partner_struck || b->strike_for-- <= 0) b->strike_in = -1;
-                if (d > 0 && au)
-                    audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, b->x, b->y, 0);
+                if (b->strike_for-- <= 0) b->strike_in = -1; /* a jet (0x42a300 kind 2: strike all, +0x1e8 0, pierce 0) hits on every tick of its 5..30 window */
+                if (d > 0 && au && b->hit_sfx)
+                    audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, b->x, b->y, 0);
             }
             if (b->fx_speed) { /* flies on a line */
                 if (b->fx_free) {
@@ -4255,7 +4268,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->extra_spark = n >= 14 && a[13] != 0;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);
-        f->strike_in = 5;   /* guess: the engine's 5 and 30 */
+        f->strike_in = 5;   /* 0x42a300 kind 2: active ages 5..30, both ends included */
         f->strike_for = 25;
         return;
     }
@@ -4265,16 +4278,17 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     if (!b) return;
     if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
                           sf_world_dir8((int32_t)lround(c * 1000), (int32_t)lround(s * 1000)),
-                          speed > 0 ? speed : 250, SF_MISSILE_RANGE) != 0)
+                          speed > 0 ? speed : 250, 1 << 24) != 0)
         return;
     b->kind = MS_SHOT;
-    shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, (SF_MISSILE_RANGE + (speed > 0 ? speed : 250) - 1) / (speed > 0 ? speed : 250));
+    shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, -1); /* 0x42a300: endless but for kind 2 */
     b->trap = 1;
     b->trap_fixed = fixed;
     b->trap_chance = chance;
     b->trap_time = time;
     b->trap_hold = hold;
     b->hit_fx = spark;
+    b->hit_sfx = 7; /* 0x42a300's clip 7 */
     b->extra_spark = n >= 14 && a[13] != 0;
     b->shooter = -1;
     b->asset = asset;
@@ -4722,8 +4736,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
     int dmg = sf_partner_calc_damage(&sf_crt, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
                                      pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
-    if (au)
-        audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, pt->x, pt->y, 0);
+    if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, pt->x, pt->y, 0);
     game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
     return dmg;
 }
@@ -5214,13 +5227,9 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     b->home_deg = 0;
     b->hit_fx = spark;
     b->extra_spark = 1; /* word 0x48 */
-    b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : 0; /* word 0x4a: a second effect on the body */
+    b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : kind == 6 ? 21023 : 0; /* word 0x4a: a second effect on the body */
     b->mark = kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE; /* word 3 */
     if (kind >= 3 && kind <= 6) b->light = 0; /* 0x42a300 sets the object's +0xc0 to 0 */
-    if (kind == 6) { /* the option's own landing effect, 21023 */
-        int32_t folder = effect_folder(21023);
-        if (folder) b->impact_asset = get_opt_asset(g->w, g->gamedir, folder);
-    }
 }
 /* --test-foes: with the player fallen far away and the companion 250 units off, an enemy goes for the
  * companion (approach or blow); with no companion either it does not. Returns the enemies that did

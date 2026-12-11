@@ -4102,12 +4102,11 @@ title_session:
         }
 
         /* The pictures and cards, and the world waiting behind them. */
-        if (game.vis_len >= 0 || game.card_on) { /* pictures and cards: the world waits */
+        if (game.vis_len >= 0 || game.card_on) { /* the world keeps running (0x41e4f0 has no gate) */
             if (ticked) {
                 if (game.vis_len >= 0) game_visual_tick(&game);
                 else game_card_tick(&game);
             }
-            wtick = 0;
         }
         if (menu_open) { /* the world waits */
             wtick = 0;

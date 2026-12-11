@@ -152,7 +152,7 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
             if (!rg) goto fail;
             memcpy(o->rgba, rg, 4);
         }
-        (void)sf_rd_i32(&r); /* label_y */
+        o->label_y = sf_rd_i32(&r);
         o->x = sf_rd_i32(&r);
         o->y = sf_rd_i32(&r);
         for (int k = 0; k < 4; k++) o->rect[k] = sf_rd_i32(&r);

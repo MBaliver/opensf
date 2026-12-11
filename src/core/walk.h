@@ -37,7 +37,7 @@ typedef struct {
 
 /* 0x454930 after the goal step said "go on": `cur` is the body's position, `goal` (+0x10) the
  * point it is walking to, `aim` (+0x18) the point it heads for now (the jittered one), `box` its
- * box, `speed` the units per tick, `stop_at_pass` the walker's flag +0x6c == 0. Writes the new
+ * box, `speed` the units per tick, `stop_at_pass` is the walker's flag +0x6c itself (0x455579: the pass test runs only when it is 0). Writes the new
  * position to `out` (== cur when it does not move) and returns 1 while it can go on, 0 when it
  * has arrived, passed its goal or cannot progress. */
 int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur[2], const int32_t goal[2],

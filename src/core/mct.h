@@ -32,6 +32,7 @@ typedef struct {
     int32_t opacity;     /* tail[4]: initial SETCHARTRANS value, 0..1000 */
     int32_t raw[11];     /* the eleven ints after the rect, as stored */
     uint8_t rgba[4];     /* the name's colour (R, G, B; the 4th byte is unused), e0e0e0 when there is no name */
+    int32_t label_y;     /* after the name: the hover tag's height above the object's spot (0x40ee70) */
 } sf_mct_obj;
 
 enum { SF_MCT_NLAYERS = 32 };
