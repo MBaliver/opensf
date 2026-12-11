@@ -241,6 +241,15 @@ typedef struct {
     int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
     int fade120;         /* effects 21010..21012 (0x42cba0): green tint fades over the last 30 of 120 ticks */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
+    /* The Hunter's falling arrow (effect 9000, 0x42b9e0): the effect (a wait of rand % 15, then ten ticks that
+     * bring the option down on its target) and the option itself in one record. */
+    int volley;          /* 1 = one of these */
+    int vol_wait;        /* -2 not yet drawn, -1 over, else the ticks it waits */
+    int vol_t;           /* the effect's own tick (+0x60) */
+    int vol_go;          /* the wait is over (+0x2a0) */
+    int vol_speed;       /* +0x20 (400) */
+    int vol_target;      /* the enemy it falls on (index) */
+    int vol_asset;       /* what the arrow is drawn with */
 } missile_t;
 
 /* A spell object (10000 + spell, 0x429ec0's handlers) at work after the

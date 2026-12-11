@@ -2039,6 +2039,36 @@ title_session:
                 fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
                         inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
         }
+        else if (*c == 'V') { /* V<n>: the Hunter's volley at every enemy within 2000, then n world ticks (0x42b9e0) */
+            for (int k = 0; k < MAX_ENEMIES; k++) /* stand 500 units from the first live enemy */
+                if (world.enemies[k].active && world.enemies[k].state != ST_DEAD) {
+                    game.px = world.enemies[k].x - 500;
+                    game.py = world.enemies[k].y;
+                    break;
+                }
+            int fired = game_fire_volley(&game, 0), kills = 0, first = -1, last_live = -1, spawned_at = -1;
+            int hp0 = 0, hp1 = 0;
+            for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) hp0 += world.enemies[k].hp;
+            for (int t = 0; t < n; t++) {
+                game_tick_begin(&game);
+                game_tick_objects(&game, game.px, game.py, &kills, NULL);
+                game_tick_effects(&game);
+                int live = 0, shown = 0;
+                for (int k = 0; k < MAX_MISSILES; k++)
+                    if (missile_live(&world.missiles[k]) && world.missiles[k].volley) {
+                        live++;
+                        shown += world.missiles[k].asset >= 0;
+                    }
+                if (live) last_live = t;
+                if (shown && spawned_at < 0) spawned_at = t;
+                hp1 = 0;
+                for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) hp1 += world.enemies[k].hp;
+                if (hp1 < hp0 && first < 0) first = t;
+            }
+            fprintf(stderr, "volley: %d arrows; first drawn tick %d, first damage tick %d, last arrow tick %d, hp %d -> %d, kills %d\n",
+                    fired, spawned_at, first, last_live, hp0, hp1, kills);
+            ok = fired > 0;
+        }
         else if (*c == 'l') { /* l0: knock the companion out, l1: hurt it to 1 HP, l2: HEALLIFE (0x430f80 op 7) */
             if (n == 0) { game.ps.stats[SF_PS_COMPANION_DOWN] = SF_PT_DOWN_TICKS; partner_setup(&game); }
             else if (n == 1 && game.partner.active) game.partner.hp = 1;

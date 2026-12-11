@@ -3234,23 +3234,51 @@ int game_volley_roll(sf_game *g) {
 /* Returns the bolts loosed; none when no enemy is near (then the shot is the
  * ordinary one). The engine's volley bolts (missile 9000) draw height 400. */
 int game_fire_volley(sf_game *g, int dir) {
+    (void)dir;
     int n = 0;
-    if (g->w->arrow_asset < 0 && g->w->bolt_asset < 0) return 0;
+    int asset = g->w->arrow_asset >= 0 ? g->w->arrow_asset : g->w->bolt_asset;
+    if (asset < 0) return 0;
+    int list[100];
     for (int i = 0; i < MAX_ENEMIES && n < 100; i++) {
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
         if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
-        missile_t *b = spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir,
-                                         g->inv->eq[SF_EQUIP_WEAPON], 0);
-        if (b) {
-            if (g->w->arrow_asset >= 0) {
-                b->asset = g->w->arrow_asset;
-                b->layer_mask = 0;
-            }
-            b->height = SF_MISSILE_VOLLEY_HEIGHT;
-        }
-        n++;
+        list[n++] = i;
+    }
+    if (n == 0) return 0;
+    /* the attack record is made once (0x44f990, 0x437fe0 for the sparks) and copied into every effect */
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    int blood = game_blow_absorb(g) != 0;
+    int kind = w ? w->bolt_kind : 1;
+    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    int32_t spark = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
+    for (int k = 0; k < n; k++) {
+        missile_t *b = world_new_missile(g->w);
+        if (!b) break;
+        b->kind = MS_FX;
+        b->asset = -1; /* nothing to draw until the wait is over */
+        b->chart = 8;
+        b->life = 1000; /* the effect ends it (tick 11) */
+        b->strike_in = -1;
+        b->spell = -1;
+        b->shooter = -1;
+        b->impact_asset = -1;
+        b->from_player = 1;
+        b->opt = 1;
+        b->has_box = 1;
+        b->box[0] = b->box[1] = -5;
+        b->box[2] = b->box[3] = 5;
+        b->strike_for = 0;
+        b->volley = 1;
+        b->vol_wait = -2;
+        b->vol_speed = 400;
+        b->vol_target = list[k];
+        b->vol_asset = asset;
+        b->blood = blood;
+        b->hit_fx = spark;
+        b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
+        b->eff_serial = ++g->w->effect_serial;
     }
     return n;
 }
@@ -3376,10 +3404,45 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
                               0, NULL, &a, elv);
 }
 
+/* A player's bolt or volley arrow landing on one body: the weapon's blow, its sparks, the stagger. */
+static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t px, int32_t py, int *kills,
+                           sf_audio *au) {
+    double dx = (double)e->x - px, dy = (double)e->y - py;
+    g->blow_chart = -1;
+    int dmg = game_hit_enemy(g, e);
+    if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
+    sf_stagger_attack a;
+    player_blow_stagger(g, &a);
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, game_elem_vs(g, e, 0));
+    if (dmg > 0 && b->blood) game_enemy_blood(g, e);
+    if (dmg > 0 && !died) game_extra_spark(g, e);
+    if (died && kills) (*kills)++;
+    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f, g->px, g->py, e->x, e->y, 0);
+}
+
 /* An effect's one strike: every enemy (player's spell) or the player
  * (enemy's) within its reach. Returns the damage to the player. */
 static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py, int *kills,
                           sf_audio *au) {
+    if (f->volley) { /* the option's box of -5..5 on its tick 10: the nearest body it overlaps (0x45e1e0) */
+        enemy_t *best = NULL;
+        int64_t bd = 0;
+        for (int k = 0; k < MAX_ENEMIES; k++) {
+            enemy_t *e = &g->w->enemies[k];
+            if (!e->active || e->state == ST_DEAD) continue;
+            if (e->x + e->rect[2] < f->x + f->box[0] || e->x + e->rect[0] > f->x + f->box[2] ||
+                e->y + e->rect[3] < f->y + f->box[1] || e->y + e->rect[1] > f->y + f->box[3])
+                continue;
+            int64_t d = (int64_t)sqrt((double)(((int64_t)e->x - f->x) * ((int64_t)e->x - f->x) +
+                                                ((int64_t)e->y - f->y) * ((int64_t)e->y - f->y)));
+            if (!best || d < bd) {
+                best = e;
+                bd = d;
+            }
+        }
+        if (best) game_bolt_blow(g, f, best, px, py, kills, au);
+        return 0;
+    }
     int64_t r2 = (int64_t)f->half * f->half;
     if (!f->from_player) {
         /* An enemy's (or a trap's) effect strikes every body in reach: the
@@ -3683,19 +3746,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                         STRUCK_SET(b, k);
                         landed = on_body = 0;
                     }
-                    double dx = (double)e->x - px, dy = (double)e->y - py;
-                    g->blow_chart = -1;
-                    int dmg = game_hit_enemy(g, e);
-                    if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
-                    sf_stagger_attack a;
-                    player_blow_stagger(g, &a);
-                    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy),
-                                                  &a, game_elem_vs(g, e, 0));
-                    if (dmg > 0 && b->blood) game_enemy_blood(g, e);
-                    if (dmg > 0 && !died) game_extra_spark(g, e);
-                    if (died && kills) (*kills)++;
-                    if (au) audio_play_sfx_at(au, died ? 0x17 : 0x13, died ? 0.8f : 0.75f,
-                                              g->px, g->py, e->x, e->y, 0);
+                    game_bolt_blow(g, b, e, px, py, kills, au);
                 }
             }
         } else if (!landed) {
@@ -3736,6 +3787,54 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
     return hurt;
 }
 
+/* Effect 9000 (0x42b9e0): a wait of rand % 15 ticks, then the arrow stands 1000 up and 1000 right of its
+ * target (the speed's tenth as a height, a quarter as a distance), falls 400 and 100 a tick for ten ticks
+ * onto the target's spot + 1, strikes on its tick 10 (the object's window) and is gone at tick 11. A
+ * target that has gone at the start ends the effect; one that goes later leaves the arrow sliding on. */
+static void game_volley_tick(sf_game *g, missile_t *b) {
+    if (b->vol_wait == -2) b->vol_wait = (int)(sf_rng_next(&g->crng) % 15u);
+    if (b->vol_wait >= 0 && b->vol_wait == b->vol_t) {
+        b->vol_wait = -1;
+        b->vol_go = 1;
+        b->vol_t = 0;
+    }
+    if (!b->vol_go) {
+        b->vol_t++;
+        return;
+    }
+    const enemy_t *e = b->vol_target >= 0 && b->vol_target < MAX_ENEMIES ? &g->w->enemies[b->vol_target] : NULL;
+    int found = e && e->active;
+    int sp = b->vol_speed;
+    if (b->vol_t == 0) {
+        if (!found) {
+            b->life = 0;
+            return;
+        }
+        int h = sp * 10;
+        b->x = e->x + h / 4 + 1;
+        b->y = e->y - h / 4 + 1;
+        b->height = h;
+        b->asset = b->vol_asset;
+        b->strike_in = 10;
+        b->vol_t = 1;
+        return;
+    }
+    if (b->vol_t > 10) {
+        b->life = 0;
+        return;
+    }
+    b->height -= sp;
+    if (b->height < 0) b->height = 0;
+    if (found) {
+        b->x = e->x + (10 - b->vol_t) * sp / 4 + 1;
+        b->y = e->y - (10 - b->vol_t) * sp / 4 + 1;
+    } else {
+        b->x -= sp / 4;
+        b->y += sp / 4;
+    }
+    b->vol_t++;
+}
+
 /* The effects' part of a tick (0x42fd60): the effect list, newest first (every new effect is put
  * at the head, 0x42fbb0), so the spell objects, the blasted mines and the miss texts run in
  * the opposite order to their making. One made during this pass starts at the next tick. */
@@ -3750,7 +3849,7 @@ void game_tick_effects(sf_game *g) {
     for (int i = 0; i < MAX_MINE_RUNS; i++)
         if (w->mruns[i].active) { e[n].serial = w->mruns[i].eff_serial; e[n].kind = 1; e[n++].idx = i; }
     for (int i = 0; i < MAX_MISSILES; i++)
-        if (missile_live(&w->missiles[i]) && w->missiles[i].miss) {
+        if (missile_live(&w->missiles[i]) && (w->missiles[i].miss || w->missiles[i].volley)) {
             e[n].serial = w->missiles[i].eff_serial;
             e[n].kind = 2;
             e[n++].idx = i;
@@ -3768,7 +3867,8 @@ void game_tick_effects(sf_game *g) {
         } else if (e[i].kind == 1) {
             game_mine_tail_one(g, &w->mruns[e[i].idx]);
         } else if (missile_live(&w->missiles[e[i].idx])) {
-            game_miss_tick(&w->missiles[e[i].idx]);
+            if (w->missiles[e[i].idx].volley) game_volley_tick(g, &w->missiles[e[i].idx]);
+            else game_miss_tick(&w->missiles[e[i].idx]);
         }
     }
 }

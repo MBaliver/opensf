@@ -2606,9 +2606,14 @@ carries the request to the player's tick).
     the player, chart 8, one frame a tick. That the id held in the player
     object is 500 is inferred from the table and the counter, not traced.
 - OpenSF: movement has one pace, so the mode multiplies it by factor[9] /
-  factor[own step] (approximation). The hunter's special looses one of its
-  own bolts at each enemy, flying straight at where the enemy stood (the
-  engine's missile 9000 is given its target).
+  factor[own step] (approximation). The hunter's special makes the engine's
+  effect 9000 (`0x42b9e0`, confirmed 2026-12-11) for each enemy, in `game_volley_tick`: on its first tick `rand() % 15` is the wait;
+  at the end of the wait the arrow (OPTION 3) is made 1000 units to the right and 1000 up of the target (speed 400 times 10 as the
+  draw height 4000, a quarter of it as the distance), then for ten ticks it falls 400 in height and 100 in each
+  axis onto the target's spot + (1, 1) (following the target; if it has gone, the arrow slides on by 100); the option strikes on
+  its tick 10 (box -5..5, the nearest body it overlaps, the weapon's blow with the one attack record made for the
+  volley: one absorption roll and one spark roll) and the effect removes it at tick 11. A target gone at the end of
+  the wait ends the effect with no arrow. `--crop-ops V<n>` (with `--crop-bowgun`) prints the timing.
 
 ## Player auras and Moon (✔ 2026-12-10, `0x4448b0`, `0x444960`, `0x444a20`, `0x444b00`, `0x444be0`, `0x43d290`)
 
