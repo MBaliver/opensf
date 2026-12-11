@@ -767,10 +767,9 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
         it->icon_pat >= b->icons[f].npatterns)
         return;
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
-    /* The engine hands the pattern's anchor to the packet (0x465cb0): the box's corner moved by half the difference
-     * of the box and the item's own cells (`(w * 32) / 2 - (iw * 32) / 2`, 0x407xxx); the picture's own offset r[0],
-     * r[1] does the rest. Nothing is centred by the picture's size (confirmed against the original's shop window). */
-    int dx = x + (w - item_w(it) * 32) / 2 + r[0], dy = y + (h - item_h(it) * 32) / 2 + r[1];
+    /* 0x465cb0 gives the pattern the item's CELL box (item w * 32 by h * 32, centred in the slot) as its origin, and
+     * the pattern keeps its own trim offset inside it (rect[0], rect[1]); it is not centred by its own size */
+    int dx = x + (w - item_w(it) * CELL) / 2 + r[0], dy = y + (h - item_h(it) * CELL) / 2 + r[1];
     /* common[14] is the palette the icon is drawn with (item_icon_draw 0x465cb0); -1 = the pattern's own */
     sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat, dx - r[0], dy - r[1], it->icon_palette, alpha);
     if (!st || !b->has_status) return;
@@ -1019,6 +1018,10 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
 #define TR(key, def) sf_tr(i18n, key, def)
     /* 0x409160: an accessory wider than one cell (a special item) shows its name only */
     if (!(it->cat == SF_ITEM_ACCESSORY && it->inv_w != 1)) {
+        /* 0x409160 appends "\n" (0x47d884) to both columns once more before the base lines: the blank row under
+         * the title (dropped again below when no base line follows) */
+        tt_cat(t.a, "\n");
+        tt_cat(t.b, "\n");
         size_t la = strlen(t.a), lb = strlen(t.b);
         /* ---- 0x409a60: the base lines ---- */
         if (it->cat == SF_ITEM_WEAPON || it->cat == SF_ITEM_ARMOR) {
@@ -2463,12 +2466,13 @@ int save_shot_write(const char *save_name) {
  * that enemy is gone), yellow (224, 224, 0) over an item on the ground, white
  * otherwise. The caller leaves it out over the windows, the bar, a dialogue,
  * the menu and while an item is held, as the engine does. */
+int g_box_any; /* set by render_frame: some object's pixel is inside the pick box */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
     int h = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
     if (h < 1) return;
     uint32_t col = hover_kind == 1 || hover_kind == 5 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
-    int a = hover_kind ? 300 : 100;
+    int a = hover_kind || g_box_any ? 300 : 100;
     blend_frame(s, mx - h, my - h, 2 * h + 1, 2 * h + 1, col, a); /* four line packets: the corners twice */
 }
 
@@ -2676,15 +2680,20 @@ void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int po
 }
 
 /* The pattern's columns a..b-1 only, its top-left at (x0, y0). */
-static void bar_range(sf_surface *s, const sf_upd *u, int pat, int x0, int y0, int a, int b, int16_t tint) {
+static void bar_range(sf_surface *s, const sf_upd *u, int pat, int x0, int y0, int a, int b, int16_t tint, int nokey, int ybot) {
     if (b > s->w - x0) b = s->w - x0;
     if (a < 0) a = 0;
     if (b <= a || x0 + a >= s->w || y0 >= s->h || pat >= u->npatterns) return;
     sf_surface c = *s;
     c.px = s->px + x0 + a;
     c.w = b - a;
+    if (ybot > 0 && ybot < c.h) c.h = ybot; /* the packet's clip rect: its bottom row is inclusive */
     int16_t t3[3] = { tint, tint, tint };
-    sf_draw_pattern_tinted(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3);
+    if (nokey) /* packet flags 0x25 (HP and MP bars): palette index 0 is painted, black, not skipped */
+        sf_draw_pattern_ex(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3,
+                           SF_PAT_NOKEY, 1000, 1000);
+    else
+        sf_draw_pattern_tinted(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3);
 }
 
 /* A digit of the level (Bar pattern 0x13 + d, 6 x 9) scaled by `scale` permille: drawn at
@@ -2717,7 +2726,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                 int cx0 = ox + (0x6e - w);
                 int cy0 = base_y + 0x18c;
                 int cx1 = ox + 0x6e;
-                int cy1 = base_y + 0x196;
+                int cy1 = base_y + 0x197; /* SetRect bottom 0x196 is inclusive (0x4039f0) */
                 if (cx0 < 0) cx0 = 0;
                 if (cy0 < 0) cy0 = 0;
                 if (cx1 > s->w) cx1 = s->w;
@@ -2742,10 +2751,10 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
          * from pattern 2 while it falls (the trail) or pattern 1 while it rises; 2 px a tick */
         int w = bar_target(php, pmax_hp), d = g_bar.hp_d;
         int lo = w < d ? w : d, hi = w < d ? d : w;
-        bar_range(s, &ib->hud, 0, ox + 81, oy + 13, 0, lo, 1000);
-        bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 13, lo, hi, 1000);
+        bar_range(s, &ib->hud, 0, ox + 81, oy + 14, 0, lo, 1000, 1, oy + 25);
+        bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 14, lo, hi, 1000, 1, oy + 25);
         /* MP: pattern 3 at the width on show, 4 px a tick, no trail */
-        bar_range(s, &ib->hud, 3, ox + 106, oy + 40, 0, g_bar.mp_d, 1000);
+        bar_range(s, &ib->hud, 3, ox + 106, oy + 41, 0, g_bar.mp_d, 1000, 1, oy + 52);
         /* sparks over the filled parts (Bar pattern 6, a dot; the look is the engine's, the motion is read) */
         for (int bar = 0; bar < 2 && ib->hud.npatterns > 6; bar++)
             for (int k = 0; k < BAR_SLOTS; k++) {
@@ -2768,7 +2777,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
             uint32_t nd = (uint32_t)sf_tbd_get_int(need, lvl - 1, 0, 0), ex = (uint32_t)inv->eff[SF_PS_EXP];
             int w = ex >= nd ? 109 : nd ? (int)((uint64_t)ex * 109 / nd) : 0;
             if (w > 0)
-                bar_range(s, &ib->hud, 14, ox + 530, oy - 17, 0, w, w * 100 / 109 > 89 && (inv->tick & 3) < 2 ? 1500 : 1000);
+                bar_range(s, &ib->hud, 14, ox + 530, oy - 17, 0, w, w * 100 / 109 > 89 && (inv->tick & 3) < 2 ? 1500 : 1000, 0, 0);
         }
     } else if (inv->level != 100) {
         sf_surface cut = *s;
@@ -2803,7 +2812,9 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
             const sf_econ_state *st = n >= 0 ? &inv->bag_st[n] : &inv->belt_press_st[i];
             draw_icon_pressed(s, ib, it, st, ox + x, oy + y, 24, 24);
         } else if (n >= 0) {
-            draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y, 24, 24, 1000, inv->tick);
+            /* 0x407400: the icon's 32 x 32 box starts at (357 + 32 i, 413) / (405 + 32 i, 445); the 24 px slot
+             * centres it at -4, so the slot's y is one lower than the box's (-5) */
+            draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y - 1, 24, 24, 1000, inv->tick);
         }
     }
 }
@@ -2964,11 +2975,10 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
 static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     const sf_item_bank *b = inv->bank;
     const int32_t *v = inv->eff;
-    char t[48];
     hud_pattern_nokey(s, &b->status, 5, 0, 0);
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
-    draw_text(s, 94, 42, inv->hero, 0xFFFFFFFFu);
+    draw_shadow_text(s, 94, 42, inv->hero, 0xFFE0E0E0u); /* 0x405750: black at +1,+1, then (E0,E0,E0) */
     /* Every number is the engine's 0x405590 (8 px a digit, a black shadow, the palette by effective
      * against base: equal white, above gold, below red; 0x405750). */
     const int32_t *bs = inv->ps ? inv->ps->stats : v;
@@ -3018,7 +3028,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         int cls = inv->ps->stats[SF_PS_CLASS], female = inv->ps->stats[SF_PS_SEX] == 0;
         const char *name = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
                          : cls == SF_CLASS_WIZARD ? (female ? "Witch" : "Wizard") : "Mercenary";
-        draw_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFFFFFFFu);
+        draw_shadow_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFE0E0E0u);
         if (inv_has_class_offer(inv) && b->status.npatterns > 64) {
             int offer = inv->ps->stats[SF_PS_CLASS_OFFER];
             int pat = offer == SF_CLASS_HUNTER ? 61
@@ -3028,21 +3038,19 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         }
     }
     if (!inv->aff) return;
-    /* The eight elements: a bar for the level (-10..10, red below zero) and
-     * the number; rows in the art's order, which is the affinities' order. */
+    /* The eight elements (0x405750): Status.njp pattern 0x24 + clamp(level + 10, 0, 20), a full-width bar in
+     * the art's own colours, at (0, 16 i), no colour key; there is no number. */
     for (int i = 0; i < 8; i++) {
-        int a = inv->aff[i], y = 266 + 16 * i;
-        int w = (a < 0 ? -a : a) * 58 / 10;
-        if (w > 0) fill_rect(s, 172, y + 3, w, 9, a < 0 ? 0xFFB03020u : 0xFF40A0E0u);
-        snprintf(t, sizeof t, "%+d", a);
-        if (a == 0) snprintf(t, sizeof t, "0");
-        draw_text(s, 298 - text_px_width(t), y + 2, t, 0xFFFFFFFFu);
+        int k = inv->aff[i] + 10;
+        k = k < 0 ? 0 : k > 20 ? 20 : k;
+        if (b->status.npatterns > 0x24 + k) sf_draw_pattern_nokey(s, &b->status, 0x24 + k, 0, 16 * i, -1, 1000, NULL);
     }
-    if (inv->ps) { /* the alignment point on the compass (poles 20000 out = 57 px) */
-        int cx = 78, cy = 328;
-        int dx = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_X] * 57 / 20000);
-        int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 57 / 20000);
-        fill_rect(s, cx + dx - 2, cy - dy - 2, 5, 5, 0xFFFFE060u);
+    if (inv->ps && b->status.npatterns > 0x39) { /* the alignment point on the compass: pattern 0x39 at
+         * (x * 0x30 / 20000 + 0x50, 0x14a - y * 0x30 / 20000), its opacity pulsing over 50 ticks */
+        int dx = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_X] * 0x30 / 20000);
+        int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 0x30 / 20000);
+        int ph = inv->tick % 50, op = ph < 25 ? ph * 1000 / 25 : (25 - ph) * 1000 / 25 + 1000;
+        sf_draw_pattern_alpha(s, &b->status, 0x39, 0x50 + dx, 0x14a - dy, -1, op);
     }
 }
 
@@ -3442,7 +3450,7 @@ int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
     /* OpenSF: it only slides for a window that would really cover it, so on a
      * wide screen, where the windows leave its place free, it stays put */
     int rest = (SCREEN_W - 640) / 2 + 224;
-    int left = (inv->sheet_open || inv->magic_open || inv->store_open) && rest < 320;
+    int left = (inv->sheet_open || inv->magic_open || inv->store_open || inv->map_open) && rest < 320;
     int right = (inv->open || inv->special_open) && rest + MAGIC_BAR_W > WIN_X;
     int x = left && right ? (WIN_X - 320 >= 184 ? 324 : -1) : left ? 344 : right ? WIN_X - 196
           : rest;
@@ -3524,6 +3532,7 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     sf_inv *inv = g->inv;
     inv->sel_spell = sel_spell;
     inv->full_window = g_win.missions || g_win.help || g->card_on;
+    inv->map_open = g->map_open;
     inv->power_ready = game_power_ready(g);
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
@@ -3857,6 +3866,13 @@ static uint32_t mct_rgb(const uint8_t rgba[4]) {
     return 0xFF000000u | (uint32_t)rgba[0] << 16 | (uint32_t)rgba[1] << 8 | rgba[2];
 }
 
+static void (*g_prehud)(sf_surface *, void *);
+static void *g_prehud_arg;
+void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
+    g_prehud = fn;
+    g_prehud_arg = arg;
+}
+
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -4082,6 +4098,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .height = d->fall.height,
         };
         ndt++;
+    }
+
+    {   /* 0x416bb0: the pick box is bright (300, else 100) when ANY object of the screen's pick list is in it, the
+         * player and the companion included, not only what a click would act on */
+        int h = pick_half();
+        g_box_any = 0;
+        for (int i = 0; h > 0 && i < nactors && !g_box_any; i++)
+            if (!actors[i].floor && sf_actor_pick(&actors[i], cam_x, cam_y, mx - h, my - h, mx + h, my + h)) g_box_any = 1;
     }
 
     if (show_objs) {
@@ -4325,9 +4349,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
      * bar (13), the windows (14) and the menu (12); layers compose from 20 to 0. */
     if (g_game_ui) draw_compass(s, ib, aname);
 
+    /* The bar is layer 13 and the windows 14, composed from 20 to 0: the bar, its EXP and MENU tabs included,
+     * is drawn OVER the windows (0x4039f0 packets layer 5 against the windows' 4, where the larger is later),
+     * so the windows come first here. */
     if (ib->has_hud) {
-        draw_hud(s, ib, inv, php, pmax_hp, pt);
-        magic_bar_walk(s, inv, -1, -1);
         if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
             draw_sheet(s, inv, php, pmax_hp);
         else if (inv->magic_open && !inv->shop && ib->has_status && inv->eff && inv->ps)
@@ -4369,7 +4394,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
-    draw_bar_tab(s, ib);
+    if (g_prehud) g_prehud(s, g_prehud_arg); /* the map, the credits and the full-screen windows: under the bar too */
+    draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
+    if (ib->has_hud) {
+        draw_hud(s, ib, inv, php, pmax_hp, pt);
+        magic_bar_walk(s, inv, -1, -1);
+    }
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
@@ -5109,14 +5139,14 @@ void staff_start(const char *gamedir) {
  * (4 ticks each), and slides back down (20 ticks) once every window is closed. A left click on it while it
  * holds (0x445b50: x 301..339 y 399..408, or x 314..326 y 393..398) plays clip 0x39 and presses it (state 3):
  * the next tick it shuts every window (0x4170f0) and falls, drawn as pattern 31 for that tick. One step a tick,
- * on layer 12 (over the bar and the windows). */
+ * on packet layer 4, with the windows and under the bar (layer 5). */
 static struct { int state, t, pat, y; } g_tab;
 
-void bar_tab_tick(sf_game *g) {
+void bar_tab_tick(sf_game *g, int esc_open) {
     const sf_inv *inv = g->inv;
     int any = inv && (inv->open || inv->special_open || inv->sheet_open || inv->magic_open || inv->store_open ||
                       inv->shop);
-    any = any || g->map_open || g_win.missions || g_win.help || g_win.dye || g_win.warp || (g->au && g->au->vol_open);
+    any = any || esc_open || g->map_open || g_win.missions || g_win.help || g_win.dye || g_win.warp || (g->au && g->au->vol_open);
     if (!any) {
         if (g_tab.state == 2) g_tab.state = 4;
     } else if (g_tab.state == 0) {
@@ -5411,9 +5441,17 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         { "ui.m_shadow", "Semi-transparent Shadow" }, { "ui.m_dark", "Display Darkness" },
         { "ui.m_save_image", "Save Image at Game End" }, { "ui.m_range_box", "Click Range" },
     };
+    /* the engine's cells are 6 characters padded by hand ("  ON  ", " OFF  ", " FULL "): the text is centred in 36 px */
+    char padbuf[4][16];
+    const char *pad[4] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL"), on, off };
+    for (int k = 0; k < 4; k++) {
+        int n = (int)strlen(pad[k]), l = n < 6 ? (6 - n) / 2 : 0, r = n < 6 ? 6 - n - l : 0;
+        snprintf(padbuf[k], sizeof padbuf[k], "%*s%.8s%*s", l, "", pad[k], r, "");
+    }
     const char *cells[6][2] = {
-        { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
-        { on, off }, { on, off }, { on, off }, { on, off }, { on, off },
+        { padbuf[0], padbuf[1] },
+        { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] }, { padbuf[2], padbuf[3] },
+        { padbuf[2], padbuf[3] },
     };
     const int flags[6] = { g_esc.win, g_esc.objects, g_esc.shadow, g_esc.dark, g_esc.save_image,
                            g_esc.range_box };
@@ -5482,7 +5520,7 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                 int k = (int)(g_win.tick % 100) * 10;
                 int alpha = k < 500 ? 1000 - k : k;
                 sf_draw_pattern(s, g_frame_art, 0x78, ox + x0, y + 5, -1);
-                sf_draw_pattern_alpha(s, g_frame_art, 0x44, ox + x0 + pos, y + 5, -1, alpha);
+                sf_draw_pattern_ex(s, g_frame_art, 0x44, ox + x0 + pos, y + 5, -1, alpha, NULL, SF_PAT_ADD, 1000, 1000); /* packet flags 6: added */
             }
         }
     }

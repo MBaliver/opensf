@@ -1,0 +1,36 @@
+# Scenario 7: picture only, nobody moves: a shot every 100 ms from the start (compass, idle frame, HUD). Mouse parked over empty ground.
+0 move 560 120
+0 shot p00
+100 shot p01
+200 shot p02
+300 shot p03
+400 shot p04
+500 shot p05
+600 shot p06
+700 shot p07
+800 shot p08
+900 shot p09
+1000 shot p10
+1100 shot p11
+1200 shot p12
+1300 shot p13
+1400 shot p14
+1500 shot p15
+1600 shot p16
+1700 shot p17
+1800 shot p18
+1900 shot p19
+2000 shot p20
+2100 shot p21
+2200 shot p22
+2300 shot p23
+2400 shot p24
+2500 shot p25
+2600 shot p26
+2700 shot p27
+2800 shot p28
+2900 shot p29
+3000 shot p30
+3100 shot p31
+3200 shot p32
+3500 end

@@ -288,6 +288,27 @@ static int crop_feed_inputs(const sf_game *g, const char *list, int sel) {
     return sel;
 }
 
+/* What the original's bar is drawn over (render_set_prehud): the automap, the credits and the full-screen windows. */
+typedef struct {
+    sf_game *game;
+    const char_assets *pl;
+    const sf_item_bank *items;
+    uint32_t weapon_layer;
+    int32_t px, py;
+    int mx, my;
+} prehud_ctx;
+
+static void prehud_draw(sf_surface *s, void *arg) {
+    prehud_ctx *c = arg;
+    game_map_reveal(c->game, c->px, c->py);
+    draw_automap(s, c->game, c->px, c->py);
+    draw_staff(s, c->items->has_hud ? HUD_H : 0);
+    g_win.mx = c->mx;
+    g_win.my = c->my;
+    g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
+    draw_windows(s, c->game, c->pl, c->weapon_layer);
+}
+
 /* The camera. Default: the engine's scroll, the player's pixel minus the screen point he stands on (cam.h),
  * no clamp and no easing. "Smooth Camera" on: OpenSF's own, eased and kept inside the map. */
 static void cam_snap_px(sf_camera *c, double px_f, double py_f, int map_w, int map_h) {
@@ -2836,7 +2857,7 @@ title_session:
             find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
-        for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game); /* the bar's CLOSE tab, T ticks after a window opened */
+        for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game, menu_open); /* the bar's CLOSE tab, T ticks after a window opened */
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
                      crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
@@ -4364,7 +4385,7 @@ title_session:
         win_yield(&game, dead);
         if (ticked) { /* the windows' own tick, which a menu does not stop */
             win_tick();
-            bar_tab_tick(&game);
+            bar_tab_tick(&game, menu_open);
             compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
             const sf_item *hit = !au.vol_open && !dlg.open
@@ -5250,7 +5271,7 @@ title_session:
         double dpx_f = px_f, dpy_f = py_f;
         if (!(menu_open || game.vis_len >= 0 || game.card_on) && fabs(px_f - ipx0) < 300.0 &&
             fabs(py_f - ipy0) < 300.0) {
-            double al = (double)tick_ns / (double)TICK_NS;
+            double al = replay ? 1.0 : (double)tick_ns / (double)TICK_NS; /* --replay: the picture at the tick's end, as the original paints it */
             dpx_f = ipx0 + (px_f - ipx0) * al;
             dpy_f = ipy0 + (py_f - ipy0) * al;
         }
@@ -5288,17 +5309,15 @@ title_session:
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         if (pnet.io) pnet_apply(&pnet, &world, 0);
-        render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
-                     weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
-                     show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
-                     hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
-        game_map_reveal(&game, px, py);
-        draw_automap(&s, &game, px, py);
-        draw_staff(&s, items.has_hud ? HUD_H : 0);
-        g_win.mx = (int)cur_mx;
-        g_win.my = (int)cur_my;
-        g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
-        draw_windows(&s, &game, &pl, weapon_layer);
+        {
+            prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
+            render_set_prehud(prehud_draw, &pc);
+            render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
+                         weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
+                         show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
+                         hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
+            render_set_prehud(NULL, NULL);
+        }
         if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
@@ -5374,8 +5393,14 @@ title_session:
             else g_exit_cfg = 1;
             goto done;
         }
-        if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
-            draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
+        {   /* 0x416bb0: no box at y >= 408 or in the half a window covers (view mode 1: x < 320 only, 0x10: x >= 320
+             * only, 0x11: none); the ESC window and the map do not hide it from the free half */
+            int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
+            int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
+            if (g_opt.range_box && g_game_ui && !dead && free_half && by < 408 && !au.vol_open && !dlg.open &&
+                !inv.held && !g_win.dye)
+                draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
+        }
         if (items.has_cursor) { /* the game's own arrow, over everything */
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);

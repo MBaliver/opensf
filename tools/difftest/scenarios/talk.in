@@ -1,0 +1,17 @@
+# Scenario 9: walk to the NPC beside the sandbags (Ostare) and talk: balloon / dialogue pictures, then Save and Exit.
+0     move 320 246
+100   shot t00
+500   click 590 330
+4000  shot t01
+4500  click 362 130
+6500  shot t02
+7500  shot t03
+8500  key Return
+9500  shot t04
+10500 key Return
+11500 shot t05
+12500 key Return
+13500 shot t06
+14500 key Return
+15500 shot t07
+16500 end
