@@ -458,6 +458,7 @@ typedef struct {
     int magic_drag;           /* spell on the cursor, -1 = none */
     int special_open;         /* the SPECIAL ITEM window, in the item window's place */
     int sel_spell;            /* what a right click casts, -1 = the plain attack */
+    int full_window;          /* a full-width window (Mission List, Help, the card table): view mode 0x11 hides the spell bar */
     int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
     int run_mode;             /* the toggle alone (without the hold key): the save's run flag */
@@ -742,10 +743,9 @@ typedef struct sf_game {
  * usable scenery object (a chest, a lever) under the cursor is brightened and
  * tagged "Use" when it has no name of its own (the original shows only the
  * pick box). belt_press, on by default: a belt pocket's icon is drawn pressed (1 px down and
- * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). set_buttons,
- * off by default: the I / II buttons of the item window swap the weapon set on a left click and lock
- * the slots on a right click (the original has the CapsLock key only, and nothing but a save
- * can set a lock). fixed_walk, off by default: OpenSF's old fixed walk and run strides and
+ * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). The I / II buttons of
+ * the item window are the original's (0x406aa0: a left click swaps the weapon set, a right click on the
+ * active set's button locks its slot; no switch, the 19th number of the file is retired). fixed_walk, off by default: OpenSF's old fixed walk and run strides and
  * animation paces for every character instead of the engine's (trunc(W[r] * 20) units a tick from
  * the walking-speed stat, 0x450080).
  * close_btn, off by default: the window's close button quits (the original ignores it: WM_CLOSE returns 0 in 0x402b30,
@@ -755,7 +755,7 @@ typedef struct sf_game {
  * stands on, no clamp, no easing (cam.h). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons, smooth_cam;
+    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, smooth_cam;
     int fixed_walk;
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
@@ -791,7 +791,10 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+
+/* The window's title, the one string the engine gives it (0x402520, for every state). */
+#define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */

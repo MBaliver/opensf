@@ -220,7 +220,7 @@ the object as a **plain struct** for its main window and never calls a method ex
 | `+0x000` | `HWND` |
 | `+0x004` | `HMENU` (`GetMenu`) |
 | `+0x008` | class name, 0x100 bytes (the exe copies `"SHADOW FLARE"`) |
-| `+0x108` | window title, 0x400 bytes (the exe copies `"ShadowFlare for Window98/Me/2000/XP"`) |
+| `+0x108` | window title, 0x400 bytes (the exe copies `"ShadowFlare for Window98/Me/2000" (confirmed, the whole string)`) |
 | `+0x508` | `WNDCLASSA` (10 dwords, style 8 = `CS_DBLCLKS`, window procedure `0x402b30`, icon resource 0x65, arrow cursor) |
 | `+0x530` | shown flag |
 | `+0x534` | scroll-bars-in-use flag |

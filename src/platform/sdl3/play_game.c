@@ -1627,7 +1627,8 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (g->card_on) { g->card_on = 0; break; }
         memset(&g->card, 0, sizeof g->card);
         g->card_on = 1;
-        g->card_t = g->card_dealt = g->card_fly = g->card_pending = 0;
+        g->card_t = g->card_dealt = g->card_pending = 0;
+        g->card_fly = 1; /* 0x403560 sets the hand flag (0x48d888) to 1: the first card flies towards the house's row */
         g->card_house_done = g->card_stood = g->card_end = g->card_click = 0;
         g->card_acc = 0.0f;
         break;
@@ -6984,7 +6985,9 @@ void game_script_tick(sf_game *g) {
     if (!g->has_vm) return;
     g->w->nlabels = 0;
     g->unlock_sw = 0;
-    if (g->quest_flash > 0) g->quest_flash--;
+    /* 0x4050f0 counts the name down only on a draw of the icons: not in view mode 1 or 0x11 (item window, trade, full-width windows) */
+    if (g->quest_flash > 0 && !(g->inv && (g->inv->open || g->inv->special_open || g->inv->shop || g->inv->full_window)))
+        g->quest_flash--;
     game_npcs_tick(g);
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
     sf_scr_run_onjudge(&g->vm, judge_hit, g);

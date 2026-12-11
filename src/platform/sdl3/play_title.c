@@ -910,7 +910,6 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
             else SDL_ShowCursor();
         }
         SDL_UpdateTexture(tex, NULL, fb, sw * 4);
-        SDL_SetWindowTitle(win, st->screen == TS_MAIN ? "ShadowFlare - Title" : "ShadowFlare - Load Data");
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);

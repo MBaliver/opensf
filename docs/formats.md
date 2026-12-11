@@ -925,16 +925,16 @@ item:
   to put anything into or take anything out of that slot. The original
   writes the five words only from a save (load, write, reset to 0 for a new
   game and for an older save version without them); re-read in full: no code in
-  the executable sets a lock, the item window's region map (`0x447290`) has no
-  region for the I / II buttons, and the swap's only caller is the CapsLock key.
-  So the original's locks can only come from a save, and OpenSF refuses to put
+  the executable sets a lock, **Correction (2026-12-11, `0x406aa0`, confirmed):** `0x406aa0` draws the four I / II buttons
+  (item window, Status.njp patterns 95..100) and is the left-click (mode 1, called from the item
+  window's click routine) and right-click (mode 2) handler of their 21x7 hot spots: a click on the
+  other set's button swaps (as CapsLock) and plays clip `0x3a`, a right click on the active set's
+  button sets or clears the lock of its slot (moving a stored item in or out). So the original's
+  locks come from those clicks as well as from a save, and OpenSF has the buttons always on (the
+  "Weapon Set Buttons" switch is gone from the OpenSF Options page and the 19th number of
+  `opensf-video.cfg` is read and ignored; written 0). OpenSF refuses to put
   an item in or take one out of a locked weapon or shield slot (the right and
-  left clicks, the double click and the equip helpers). The I / II buttons'
-  left click (swap) and right click (lock) are OpenSF's own: they sit behind the
-  "Weapon Set Buttons" switch of the OpenSF Options page, off by default; a save
-  holding a lock still loads in the original, where that slot stays fixed for
-  the set. Whether the original draws the I / II indicator at all is not
-  confirmed (no code reads the set index to draw it); OpenSF still draws it.
+  left clicks, the double click and the equip helpers).
 * **`run` (confirmed):** the engine's global at 0x48ce80. The RUN/WALK
   buttons on the bar set it to 1/0 and the run key toggles it; a walking
   order runs (chart 3, the run speed) when it or the held run key is 1. It
@@ -2071,7 +2071,8 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   objects, shadow, darkness, range, the five ranks, save image, range box,
   then OpenSF's own switches: per-sound volume, a retired number (written 0,
   ignored when read), steady attack, double click, end credits, highlight
-  usable objects, belt blink (18th number; 16-number and 17-number files still load)
+  usable objects, belt blink (18th number; 16-number and 17-number files still load), a retired number
+  (the 19th, once "Weapon Set Buttons"; written 0, ignored when read)
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is written back on exit (next section).
 - OpenSF's own switches, which the original does not have, live on the ESC
@@ -3212,7 +3213,7 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
 
 ### `Status.njp` Interactive Buttons
 - **Change Career (`STATUS` window)**: patterns `60` (male Wizard), `61` (Hunter), `62` (female Witch), `64` (Warrior), all with baked-in `rect=(16, 64, 104, 16)`. Shown when `SF_PS_CLASS_OFFER != SF_PS_CLASS`; click hitbox `(17..112, 64..79)` accepts the offered class and plays SFX `0x40`.
-- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). With "Weapon Set Buttons" on (OpenSF's own, off by default; the original has the CapsLock key only), left-clicking swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
+- **Weapon / Shield Set `I` / `II` (`ITEM` window)**: patterns `95..100` (`0x5f..0x64`, `21×7`) at `(WIN_X + 170, 145)`, `(WIN_X + 193, 145)` (weapon) and `(WIN_X + 170, 257)`, `(WIN_X + 193, 257)` (shield). Left-clicking (as the original, `0x406aa0`; also the CapsLock key) swaps `SF_EQUIP_WEAPON`/`SF_EQUIP_SHIELD` with `SF_EQUIP_ALT_WEAPON`/`SF_EQUIP_ALT_SHIELD` (slots `9`/`10`) and plays SFX `0x3a`; right-clicking an active button toggles shared-slot lock.
 
 ### `Bar.njp` Mine Button
 - Pattern `9` (`rect=(496, 424, 16, 16)`) lights up the bar's `MINE` button when carried mines > 0; clicking `(496..511, 424..439)` relative to the 640×480 bar origin lays a mine and plays SFX `0x3a`.
@@ -3841,7 +3842,7 @@ Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `
   - `Visual01..06.njp`: Episode 2 intro (`01`), Episode 2 epilogue (`02`, 2 pages), Episode 3 intro (`03`), Episode 3 epilogue (`04`), Episode 4 intro (`05`), Episode 4 epilogue (`06`).
 - **Campaign-end trigger**: in `Scenario/01050002/Scenario.Scs`, defeating the Gargoyles sets `QUEST10 = 2`. Returning to `Scenario/01000000/Scenario.Scs` and speaking to Captain (`12000000`) sets `SAVE11 = 2`, delivers `MSG1000030`–`MSG1000031`, and `[TALKEND 12000000]` executes `STARTVISUAL 0` (the only `STARTVISUAL` call across all 36 shipped `Scenario.Scs` files).
 - **Epilogue playback (`0x417bd0`)**: fades in from black over 120 ticks, locks input until tick `300`, then bobs `WaitIcon.njp` pattern `0` at `(590 + 0/8/16, 440)` and advances on click / Enter / Escape.
-- **There is no loading screen** (2026-12-10, confirmed): the pattern drawn at `0x417bd0` (`Waiting.njp` pattern 4, or `VisualNN.njp` page n) is the STARTVISUAL picture and nothing else. `0x417bd0` returns 0 straight away unless its length word (`0x48d778`) was set, and the only writer of it is script op `0x40` (STARTVISUAL, length 300); a map load resets it to -1 (`0x41d3f0`, `+0xa984 = -1`). `Waiting.njp` is also read once at start-up (`0x4016b0`) only to paint the four window bitmaps (patterns 0..3) and is deleted again. Map loads in the original show no picture at all, so OpenSF draws none. The earlier divergence note that called pattern 4 "the loading screen" was wrong.
+- **The loading screen and the new-game wait (✔ 2026-12-11, `0x402920`, `0x41d3f0`, `0x426200`, `0x41e4f0` step 11, `0x402840`, `0x4028a0`; `loading_present`, `--crop` none):** the redraw state `0x48d8d4` is 0 when a game starts (`0x41d3f0`) and when a map change begins (`0x426200` sets it from -1 to 0 and invalidates the window), 1 once the map is loaded (`0x426200`; not on a client). While it is 0..3 the draw thread paints nothing and the window's repaint (`0x402920`) shows: black, the crossed swords (`Waiting.njp` pattern 1, 240x240 at 200,120) and the **LOADING** plate (pattern 3, 64x32 at 572,443). Its first tick (`0x41e4f0` step 11) moves 1 to 2; with `0x48d8d8` = 0 it goes straight on to -1 (the game runs, no pause), so a map change or a loaded save shows the plate only for as long as the load takes. `0x48d8d8` is set at game start to `(0x482dd0 != 1)`: `0x482dd0` is the character-select page (0 = the new-character page, 1 = the save list), so a **new game** has it 1: the state stays 2, the logic tick returns before doing anything (the game is frozen), and every repaint draws the arrow (pattern 2, 22x22) at (592 + n, 450) in place of the plate. The counter `0x48d8e0` runs 0..15 a tick and the picture is repainted when it is a multiple of 4, so the arrow steps 4 px every 4 ticks. **Enter** (released, `0x402840`) or a click in x 592..627, y 450..471 (`0x4028a0`) makes it 3 and the next tick -1: the game starts. OpenSF presents the plate once before a map load (the first one of a title session and every warp; not in crops or with a scenario on the command line) and, after a new character, holds the arrow screen on the same keys. The earlier note here that the original shows no picture on map loads was wrong: the four bitmaps `0x4016b0` paints from `Waiting.njp` (patterns 0..3) are kept for this repaint (pattern 0, the full-screen picture, is used only when `0x48d720` is 1, which nothing sets). `Waiting.njp` pattern 4 is still the epilogue picture of `0x417bd0` (above).
 - **Draw details, as the original (fixed 2026-12-10):** the picture's packet has flags 5, **no colour key** (palette index 0 is painted: `sf_draw_pattern_nokey`); the icon is flag 4 (keyed). The fade uses the counter *before* the frame's increment (0 on the first frame: black), the icon uses the counter after it.
 - **Credits (`0x412380`)**: triggered in the original by `ScrollLock` (`VK_SCROLL` = `0x91`, `0x48d760 = 0`). With "Credits after the Last Epilogue" on (OpenSF Options, off by default) OpenSF (`play_endgame.{c,h}`) follows the triggered epilogue with a black screen holding the `391×114` final world photo (captured, and saved beside the `.Ssv`, as the finale starts) and the `SHADOW FLARE STAFF` roll, then returns to the Title Screen. The original does not roll the credits at the end of the campaign: that is an OpenSF addition. `--crop-epilogue` / `--crop-endgame` render both screens headlessly; `--test-flow endgame` triggers the finale one second into a live session.
 
@@ -4123,3 +4124,21 @@ Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, 
   the warp gate list leaves the item window usable (OpenSF's gate dialog takes every click); the bar's belts, mine and run
   buttons work under the ESC window and the card game.
 
+
+## Bar, banner and title details, as the original (✔ 2026-12-11)
+
+Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`, `0x4026e0`/`0x402840`.
+
+- **View mode 0x11 (a full-width window: Mission List, Help, the card table, or trade) hides the quick spell bar and
+  the bar's alert icons** (durability, mission, the mission name), and **the mission name's 600-tick count does not run
+  down while it lasts** or while the item window is open (mode 1): `0x4050f0` returns before drawing and counting. The
+  icons are not clickable then either.
+- **The mission name** (`DRAWQUESTNAME`): the engine prints the name inside double-byte corner brackets (12 px cells), ending 4 px left of
+  the icons (icon x - 4), colour at y 0x170 (368) with the black copy at +1, +1. OpenSF draws the brackets as quotes in the
+  half of their cell the glyphs fill, so the name sits where the engine puts it. A click on the line (the name and both
+  brackets, y 368..379) opens or closes the Mission List like the mission icon (`0x4050f0`).
+- **The SPECIAL ITEM button** (Status pattern 0x74) stays drawn, unlit, while trading (`Pl+0x588`); it is only hidden from the click.
+- **The card table**: `0x403560` leaves the next-card flag (`0x48d888`) at 1, so before the first deal (ticks 1..14) the card
+  flies towards the house's row (OpenSF showed it going to the player's).
+- **The window title** is one string for every state, `ShadowFlare for Window98/Me/2000` (`0x402520`); OpenSF's per-state titles and
+  the FPS line are gone (`SFPLAY_DEBUG_TITLE=1` brings the old line back).
