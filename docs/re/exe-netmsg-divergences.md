@@ -22,17 +22,16 @@ behaviour already differs from the original.
   occupied maps; client: the local one). Everything below assumes this split exists. The serial
   (`player+0x15d8`) must be kept per player: packets with a stale serial are dropped (info 7, 8, 0x10).
 
-## 2. Single player is host mode in the original (`DAT_00482db0`, title `+0x20`) [exe-netmsg 1]
+## 2. Play modes (`DAT_00482db0`, title `+0x20`) [exe-netmsg 1] (CORRECTED)
 
-* Original: the title's first button sets mode 1; `0x41d970` mode 1 starts a TCP server on port 12648 and shows
-  `HOST IP Address ...` for 300 ticks. Script operand `PLAYMODE` returns 1 in a normal session
-  (`0x4346b0`). Unverified by running the game.
-* OpenSF: `game_query` answers 0 for `SF_SCR_Q_PLAY_MODE` (play_game.c:943, the default arm; the query is read at
-  scr.c:45 and scr.c:192) and has no banner.
-* Needed: decide whether OpenSF's single player reports PLAYMODE 1 (original) or 0 (current); check the
-  shipped scripts for `PLAYMODE` tests first (none of the opcodes read here compare it with 0, only
-  `ROUTINNET` and the 0x22 sender test for 2). Host mode needs the listening socket and the banner
-  (`Game+0xa760` 300 ticks) behind an option; with the option off the game is single-player as today.
+* Original: single player is **mode 0** (the mode dialog `0x424d80` writes 0); CREATE GAME on the ONLINE page
+  `0x4253c0` writes 1, JOIN GAME writes 2. Only mode 1 starts a TCP server on 12648 and shows
+  `HOST IP Address ...` for 300 ticks. `PLAYMODE` (`0x4346b0`) returns 0 / 1 / 2. (The earlier text of this
+  item claimed single player is mode 1; refuted, see `exe-netmsg.md` section 1.)
+* OpenSF: `game_query` still answers 0 for `SF_SCR_Q_PLAY_MODE` in every session, including hosted/joined ones
+  (`g_net_req.mode` is set by `--net-host` / `--net-join` and the ONLINE pages, but the query does not read it
+  yet). The banner is missing.
+* Needed (milestone 2): answer `g_net_req.mode` in `game_query`, and the HOST IP banner (300 ticks) when hosting.
 * Offline difference, scr.c:189-194: `ROUTINNET n` runs `[ROUTIN n]` **locally when mode is 2**. In the original
   mode 2 sends info 0x22 kind 6 to the host and runs nothing locally; modes 0 and 1 do nothing
   (`0x419050` returns unless mode 2; the host runs the block only when the request arrives, `0x41bf00`).
