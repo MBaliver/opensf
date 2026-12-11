@@ -4572,3 +4572,20 @@ Still apart:
 - **holes**: not measured; the probe found no enemy objects with the hole's vtable (`ai.log` missing).
 - Reported by the classes agent, not reproduced here: two walker wander-goal draws (`0x4545d5`) at frame 141 in the original against tick 150 in OpenSF with a mksave Hunter/Warrior L15; the draws agree to frame 137.
 - Enemy hurt/death/drops from the player's blows are not covered: the Warrior's first swing is off by one tick (round 4).
+
+## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker, bolt hits (confirmed against the original's draw trace and positions)
+
+Seed note: the user's live `Save/0000.Ssv` now rests in Remote Town (`00000000:0`); every field scenario (walk, fight, pickup, ...) needs the seed moved with `build/sfsetscen SEED OUT 1 0` (the original's enemy list is then the field's 127). `compare.sh` also tries 10, 11 and 12 title-loop draws (`OSF_TITLE_DRAWS`): the original's title loop draws 10 or 11 times, run to run.
+
+Found and fixed:
+- **A held left button re-aims the walk without restarting the walker** (`0x442523`, state walk/run, walker mode 0): the walker keeps its wall-follow (`+0x3c0`, `+0x3c4`); only when the new goal lies across the old one (old goal minus old start, times new goal minus position, negative on either axis) are they zeroed; then goal := cursor, start := the body's position, every tick. OpenSF planned a fresh path every tick, so the straight try ran again each tick (a first step of 43 instead of the original's 40, 40, 39).
+- **The companion does not block the player's walker**: the wall-follow of the player passes through the box where the companion stands (the swept move for the player uses mask 0xff without 0x40, like the enemies').
+- **A landed bolt rolls no weapon wear** (bowgun, one bolt, kill): after the hurt routine the original draws only the extra-spark roll, then the death tick's drop table. `game_hit_enemy` no longer rolls wear (only the melee blow does, in `game_strike`).
+- **A bolt made by the player's state first steps in the next tick** (the object pass of the tick has gone by): `sh_fresh`.
+
+Results (non-spark draws that agree index for index, best lag/title draws): walk 200 -> all 415 (positions agree to the end); bolt_wear (Hunter 15, Wood Bowgun) 166 -> 194.
+
+Not explained / still apart:
+- `bolt_wear`: the second shot. OpenSF fires it 15 ticks after the first (a repeat while the first press is held), the original 21 (press, then the blow frame five ticks later). Belongs to the Hunter's attack state.
+- warp: the "Save and Exit one tick" is harness timing: the original took the YES press (fired at tick+494) in its own frame, while the other events needed lag 1; with the click one tick earlier in the script (15967 instead of 16000) OpenSF agrees on all 469 draws. Not an order difference in the save path.
+- `en_heavy` (golem/gargoyle approach): from frame 62 an approach step ends 3 units further west in the original (x of the cut point after a south-west step against a wall: -10/-11 against OpenSF's -7 over 20 rows). Enemy speeds there are param * move_speed / 1000 = 24 and 36 (move_speed 1200), so rounding of the speed is not it; the step direction toward the player gives -7 and the original's is steeper, as if the aim were another point (the companion?). The AI states and draws agree, the step cannot be told apart in the original's log (frames 60-62 are missing there). Open.

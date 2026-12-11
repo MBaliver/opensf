@@ -240,6 +240,7 @@ typedef struct {
     int sh_speed;        /* MS_SHOT: units a tick along `ang` (the engine's mover, 0x45e1e0: start + speed * n) */
     int32_t sh_x0, sh_y0; /* MS_SHOT: where it started */
     int sh_age;          /* MS_SHOT: ticks it has lived (n) */
+    int sh_fresh;        /* MS_SHOT of the player's bowgun: made this tick, its first step is the next tick's (confirmed against the original) */
     int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
     int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */

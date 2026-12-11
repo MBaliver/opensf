@@ -2230,9 +2230,9 @@ int game_hit_enemy(sf_game *g, enemy_t *e) {
     game_blow_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!game_hit_roll(g, e, ps)) return 0;
-    int dmg = game_hit_damage(g, e, ps);
-    game_weapon_wear(g);
-    return dmg;
+    return game_hit_damage(g, e, ps);
+    /* no wear roll here: a bolt that lands rolls none (the original's draws after the hurt routine are the extra spark's
+     * alone), and the melee blow rolls it itself after the hurt routine (game_strike) */
 }
 
 /* A blow that landed on the player wears the armor: head and feet on 20 %
@@ -3513,6 +3513,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->kind = MS_SHOT;
     shot_fly(b, sx, sy, -ang, speed, -1); /* the bolt's angle is (cos, sin) in the world; the engine's is (cos, -sin) */
     b->from_player = 1;
+    b->sh_fresh = 1;
     b->shooter = -1;
     b->slot = 0;
     b->asset = asset;
@@ -4096,6 +4097,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
         if (b->miss) continue; /* an effect: ticked with the others */
+        if (b->sh_fresh) { /* the player's bolt made in this tick: the object list's pass has gone by */
+            b->sh_fresh = 0;
+            continue;
+        }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
