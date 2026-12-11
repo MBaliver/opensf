@@ -182,7 +182,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
     SDL_SetAudioStreamGain(*slot, (g_opt.sfx_mix ? gain : 1.0f) * au->sfx_vol);
     SDL_PutAudioStreamData(*slot, c->pcm, (int)c->size);
     SDL_FlushAudioStream(*slot);
-    return k;
+    return k * au->sfx.count + id; /* DSOUND::Play returns the voice index copy * count + clip */
 }
 
 int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
@@ -271,19 +271,20 @@ int audio_selftest(const char *gamedir) {
     st_check("copies per clip", au.sfx_copies, 5);
 
     /* Polyphony: seven hits at once. */
-    const int want[7] = { 0, 1, 2, 3, 4, -1, -1 };
+    const int n = au.sfx.count;
+    const int want[7] = { 0x13, n + 0x13, 2 * n + 0x13, 3 * n + 0x13, 4 * n + 0x13, -1, -1 };
     for (int i = 0; i < 7; i++) {
         char what[64];
         snprintf(what, sizeof what, "hit 0x13 play %d", i + 1);
         st_check(what, audio_play_sfx(&au, 0x13, 1.0f), want[i]);
     }
-    st_check("another clip has its own copies (0x17)", audio_play_sfx(&au, 0x17, 1.0f), 0);
+    st_check("another clip has its own copies (0x17)", audio_play_sfx(&au, 0x17, 1.0f), 0x17);
 
     /* Range, with the listener at (1000, 1000). */
-    st_check("0x16 at 3000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4000, 1000, 0), 0);
+    st_check("0x16 at 3000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4000, 1000, 0), 0x16);
     st_check("0x16 at 3001 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 4001, 1000, 0), -1);
     st_check("0x16 at 3001.67 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 3122, 3123, 0), -1);
-    st_check("0x16 global at 9000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 10000, 1000, 1), 1);
+    st_check("0x16 global at 9000 units", audio_play_sfx_at(&au, 0x16, 1.0f, 1000, 1000, 10000, 1000, 1), n + 0x16);
 
     /* The copies come free once the clip has played out. */
     const sf_voc_clip *c = &au.sfx.clips[0x13];
@@ -291,7 +292,7 @@ int audio_selftest(const char *gamedir) {
     uint32_t ms = bps ? (uint32_t)((uint64_t)c->size * 1000u / bps) : 0;
     printf("clip 0x13 lasts %u ms; waiting %u ms\n", ms, ms + 600);
     SDL_Delay(ms + 600);
-    st_check("hit 0x13 after it played out", audio_play_sfx(&au, 0x13, 1.0f), 0);
+    st_check("hit 0x13 after it played out", audio_play_sfx(&au, 0x13, 1.0f), 0x13);
 
     /* Music: which tracks exist, restart, missing tracks, F11. */
     char dir[1536], file[64], path[2048];

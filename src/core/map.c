@@ -12,7 +12,7 @@
  * file and each turn takes the next token: a pattern is slot `token index`, not line number (blank
  * lines take no slot), a last line without its LF is never counted, and the token "?" takes a slot
  * but loads nothing. A pattern file that fails to load fails the whole map. */
-static int sjis_lead(unsigned char c) { return c == 0x80 || (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfd); }
+static int sjis_lead(unsigned char c) { return c == 0x80 || (c >= 0x81 && c <= 0x9f) || c >= 0xe0; }
 
 static int load_lst(sf_map *m, const char *lst_path, const char *pattern_dir) {
     long len;
