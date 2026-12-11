@@ -1,0 +1,5 @@
+# Stat check (derived stats at load, tools/difftest/pstatcmp.py): stats_chg_hw_f
+# mksave: 5 12 sex=0 then=6:12
+0 move 320 246
+1500 shot s00
+2500 end
