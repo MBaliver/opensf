@@ -3939,6 +3939,33 @@ static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t di
     return 1;
 }
 
+/* The leap's blow on one enemy (0x460420, at the anim-7 cell with status 0x40): the companion's hit
+ * roll (a miss shows no text: the leap never calls 0x417a60), then a record of its own: kind 1,
+ * physical, power **0** (so the blow does 1), the companion's element and level, hit effect 21000 +
+ * rand % 4, melee flag 1, **word 0x48 = 1** (the 20 % extra spark), the stagger words of the leap
+ * (table 800 + k rows 14, 15, 16: chance, time, hold = no push when non-zero), no hit-stop and no
+ * clip (the 0x2e of the cell is the only sound). The attacker point is the companion. */
+static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
+    partner_t *pt = &g->partner;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* made with the record, before the hurt routine */
+    int dmg = !e->has_es ? 1
+            : sf_partner_calc_damage(&g->crng, 0, pt->st.element, e->es.defense, e->es.element);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    a.chance = pt->st.leap_stagger_chance;
+    a.time = pt->st.leap_stagger_time;
+    a.hold = pt->st.leap_knockback;
+    double dx = (double)e->x - pt->ai.x, dy = (double)e->y - pt->ai.y;
+    game_body_fx(g, fx, -1, 0, e->x, e->y);
+    g->kill_by_partner = 1;
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
+    g->kill_by_partner = 0;
+    if (!died) game_extra_spark(g, e);
+    if (died && kills) (*kills)++;
+    return 1;
+}
+
 static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
     int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
@@ -4288,22 +4315,29 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1, 1);
     }
     if (out.leap_aoe) {
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->state == ST_DEAD) continue;
-            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 0);
-        }
-        /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
-         * the player would (0x4604xx: the check of its [CHECK] block). */
+        /* Everything the strike box meets (0x460420, the same resolver as the dash's): a scenery
+         * object with +0xe8 = 1 and no link runs its [CHECK]; one with a link stands in for its
+         * enemy; an enemy with HP and a passing hit roll takes the leap's own record. */
+        unsigned char struck[MAX_ENEMIES] = { 0 };
+        const int32_t h = out.leap_half;
         for (int i = 0; i < MAX_SOBJS; i++) {
             const sobj_t *so = &g->w->sobjs[i];
-            if (!so->active || !so->partner_use || !so->usable || so->link >= 0) continue;
-            int32_t h = out.leap_half;
+            if (!so->active || !so->mean) continue; /* the selection mask, as in the dash */
             if (pt->ai.x + h < so->x + so->rect[0] || pt->ai.x - h > so->x + so->rect[2] ||
                 pt->ai.y + h < so->y + so->rect[1] || pt->ai.y - h > so->y + so->rect[3])
                 continue;
-            if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+            if (so->link >= 0) {
+                int slot = world_enemy_slot(g->w, so->link);
+                if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
+            } else if (so->partner_use && so->usable) {
+                if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+            }
+        }
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+            if (!struck[i] && !partner_box_hits(g, e, pt->ai.x, pt->ai.y, h)) continue;
+            partner_leap_strike(g, e, kills);
         }
     }
     if (out.explosion) game_explosion_blast(g, out.explosion_half, kills, au);
@@ -5265,8 +5299,8 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
     if (!pt->active) partner_setup(g);
     if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
-    int dash = !strcmp(what, "dash");
-    if (strcmp(what, "explosion") && !dash) { fprintf(stderr, "--test-partner: explosion or dash\n"); return; }
+    int dash = !strcmp(what, "dash"), leap = !strcmp(what, "leap");
+    if (strcmp(what, "explosion") && !dash && !leap) { fprintf(stderr, "--test-partner: explosion, dash or leap\n"); return; }
     int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
     int cx, cy;
     sf_nav_world_to_cell(&g->w->nav, tx, ty, &cx, &cy);
@@ -5314,6 +5348,10 @@ void game_partner_ability_test(sf_game *g, const char *what) {
             }
         }
         cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
+        partner_sync_fields(pt);
+    } else if (leap) { /* the enemies stand 100, 380 and 1000 east of the landing point (+-450 box) */
+        for (int j = 0; j < n; j++) g->w->enemies[idx[j]].hp = g->w->enemies[idx[j]].max_hp = 5000;
+        cast = sf_partner_ai_order_leap(&pt->ai, idx[0], tx, ty, &g->w->nav);
         partner_sync_fields(pt);
     } else {
         g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
