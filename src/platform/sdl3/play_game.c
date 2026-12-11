@@ -5406,7 +5406,9 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
     c.level = level;
     c.attack = attack;
     c.hit = hit;
-    c.hit_fx = sf_spell_hit_effect(spell, from_player, (uint32_t)sf_rng_next(&g->crng));
+    /* An enemy's record (0x45ac90) draws rand() for Earth Spears only; the others draw nothing. */
+    c.hit_fx = sf_spell_hit_effect(spell, from_player,
+                                   from_player || spell == SF_SPELL_EARTH_SPEARS ? (uint32_t)sf_rng_next(&g->crng) : 0u);
     c.x = x;
     c.y = y;
     if (from_player) {
