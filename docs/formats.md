@@ -1059,6 +1059,13 @@ Rules:
   octant from the enemy is its facing or one off (±1 mod 8); else the companion within range in
   **exactly** the facing octant (not an INACTIVE one). The facing is fixed when the attack starts. No
   sector, no hit. `--crop X --test-sector` prints the sectors.
+  **The AI's own target (✔ 2026-12-10, `0x459500`, `0x4593f0`).** `enemy_tick` takes its target from `enemy_pick`:
+  the nearest living player, else the companion that can be targeted (out, HP above 0, not INACTIVE), else nobody.
+  While the player lies fallen (HP 0, `player_down`) the enemy therefore approaches, retreats from, faces and casts
+  at the companion, and the chooser's player distance is "none" (-1) with the companion's as the second
+  chance; with neither alive it has nobody to see (it goes home). Before, the AI looked only at the player and a
+  fallen player was faked as a spot 1000000 units off. `--crop X --test-foes` stands the player far off and down
+  with the companion 250 units from an enemy, and checks that the enemy goes for it and not for nobody.
   **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
   list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
   entry of the list exists from the moment the scenario loads, at its `x, y`

@@ -2331,12 +2331,18 @@ static double octant_angle(int dir) {
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
     /* Every "who is my target" search takes the nearest living player at any distance and looks
-     * at the companion only when no player qualifies (0x4593f0); the player of this single-player
-     * game is alive whenever the enemies think. The companion is hit only by the blow search
-     * below, when it stands in the exact facing octant and the player is not in the sector. */
-    double dx = (double)px - e->x, dy = (double)py - e->y;
+     * at the companion only when no player qualifies (0x4593f0, 0x459500): so while the player
+     * lies fallen (px, py is then nobody) the companion is the one the enemy approaches, flees,
+     * faces and casts at, and with neither there is nobody to see. (qx, qy) is that target. */
+    int32_t qx = px, qy = py;
+    const int32_t *qrect = PLAYER_RECT;
+    int who0 = enemy_pick(g, e, px, py, -1, -1, &qx, &qy);
+    if (who0 == 2) qrect = SF_PT_RECT;
+    else if (!who0) qx = px + 1000000; /* nobody: out of everyone's reach */
+    double dx = (double)qx - e->x, dy = (double)qy - e->y;
     double far = sqrt(dx * dx + dy * dy);
-    int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+    int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
+    int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
     int walk = (int)(sf_anim_speed_permille[e->es.walk_anim_speed >= 0 &&
                                             e->es.walk_anim_speed < 10
                                                 ? e->es.walk_anim_speed : 4]);
@@ -2382,7 +2388,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
             if (e->casting) {
-                game_enemy_cast(g, e, px, py);
+                game_enemy_cast(g, e, qx, qy);
                 sf_ai_attack_landed(&e->ai);
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
@@ -2434,7 +2440,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                        : -1;
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, cgap, e->moving,
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, e->moving,
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
@@ -2483,16 +2489,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (fresh) e->moving = 1;
         if (e->moving && gap > 0) {
             int32_t gx, gy;
-            enemy_walk_goal(g, e, a, fresh, px, py, &gx, &gy);
-            walking = enemy_step(g, e, (int32_t)px, (int32_t)py, gx, gy, speed, 0);
+            enemy_walk_goal(g, e, a, fresh, qx, qy, &gx, &gy);
+            walking = enemy_step(g, e, qx, qy, gx, gy, speed, 0);
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
         if (fresh) e->moving = 1;
         if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
             int32_t gx, gy;
-            enemy_walk_goal(g, e, a, fresh, px - dx / far * 10001.0, py - dy / far * 10001.0, &gx, &gy);
-            walking = enemy_step(g, e, (int32_t)(px - dx / far * 10001.0), (int32_t)(py - dy / far * 10001.0),
+            enemy_walk_goal(g, e, a, fresh, qx - dx / far * 10001.0, qy - dy / far * 10001.0, &gx, &gy);
+            walking = enemy_step(g, e, (int32_t)(qx - dx / far * 10001.0), (int32_t)(qy - dy / far * 10001.0),
                                  gx, gy, speed, 0);
         }
         e->moving = walking;
@@ -4632,6 +4638,61 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
         if (folder) b->impact_asset = get_opt_asset(g->w, g->gamedir, folder);
     }
 }
+/* --test-foes: with the player fallen far away and the companion 250 units off, an enemy goes for the
+ * companion (approach or blow); with no companion either it does not. Returns the enemies that did
+ * (of the first six with a brain), restoring everything it touched. */
+int game_foes_chase_test(sf_game *g, int32_t px, int32_t py) {
+    int went = 0, tried = 0, idle_moved = 0;
+    for (int i = 0; i < MAX_ENEMIES && tried < 6; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->hole || !e->brain || !e->has_es || e->asset_idx < 0 || e->state == ST_DEAD) continue;
+        tried++;
+        enemy_t saved = *e;
+        partner_t psaved = g->partner;
+        int down0 = g->player_down;
+        const sf_caf *caf = &g->w->enemy_cache[e->asset_idx].caf;
+        int32_t fx = e->x + 20000, fy = e->y;
+        g->player_down = 1;
+        (void)px;
+        (void)py;
+        g->partner.active = 1;
+        g->partner.passive = 0;
+        g->partner.hp = 100;
+        g->partner.x = e->x + 250;
+        g->partner.y = e->y;
+        double d0 = 250.0, best = d0;
+        int hurt = 0;
+        for (int t = 0; t < 150; t++) {
+            enemy_tick(g, e, caf, fx, fy, NULL);
+            double dx = (double)e->x - g->partner.x, dy = (double)e->y - g->partner.y;
+            double d = sqrt(dx * dx + dy * dy);
+            if (d < best) best = d;
+            hurt |= g->partner.hp < 100 || e->state == ST_ATK;
+        }
+        int ok = best < d0 - 60.0 || hurt;
+        *e = saved;
+        g->partner.active = 0; /* no companion, no player: nobody to go for */
+        int idle_atk = 0;
+        for (int t = 0; t < 150; t++) {
+            enemy_tick(g, e, caf, fx, fy, NULL);
+            idle_atk |= e->state == ST_ATK;
+        }
+        ok = ok && !idle_atk;
+        double mx = (double)e->x - saved.x, my = (double)e->y - saved.y;
+        idle_moved += sqrt(mx * mx + my * my) > 400.0;
+        *e = saved;
+        g->partner = psaved;
+        g->player_down = down0;
+        for (int k = 0; k < MAX_MISSILES; k++) g->w->missiles[k].m.active = 0, g->w->missiles[k].kind = MS_FX, g->w->missiles[k].life = 0;
+        fprintf(stderr, "foes chase: enemy %d (%s): closes on the companion to %d of 250 / %s\n", i, saved.name,
+                (int)best, ok ? "goes for it" : "does not");
+        went += ok;
+    }
+    fprintf(stderr, "foes chase: %d of %d went for the companion while the player was down, %d wandered far with nobody: %s\n",
+            went, tried, idle_moved, tried == 0 || went > 0 ? "ok" : "WRONG");
+    return tried != 0 && went == 0;
+}
+
 
 /* --test-foes: every enemy missile kind through game_enemy_throw, against the record 0x45a2f0 and
  * 0x42a300 build; and the target search. Returns the number of wrong results. */

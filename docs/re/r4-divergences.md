@@ -128,8 +128,7 @@ and strike windows (details at the end).
   state; the fall only waits 120 ticks for a click). Fixed: the world goes on while the player lies
   fallen; he is no target (enemies are given nobody to see, shots and effects pass through him, the
   blow search skips him), HP stays 0. Hook: `--test-clock 60 --test-fall` (enemy ticks do not stop).
-  Not done: the enemies' own pick of the companion as the target (the OpenSF AI only looks at the
-  player; they hit the companion by the blow search and the shots' boxes).
+  The enemies' own pick of the companion as the target: DONE, see 10 below.
 * **The nav grid's "blocked" bit is exactly the ground judge's bit 0**, confirmed in `0x4145b0`
   (mode 0: `judge & 1`; mode 1, the projectile test, adds `& 2 == 0`), which is what `nav->blocked` and
   `nav->proj_blocked` (src/core/nav.c) already hold.
@@ -164,3 +163,14 @@ and strike windows (details at the end).
 * Now: `game_player_sparks`, from `game_enemy_hits` and `game_shot_roll` after the roll. Hook:
   `--crop OUT --test-foes "$SF" 00000001` (400 blows: a spark on every landed one, none on misses, the extra
   one about 20 %; a kind-4 missile leaves both effects).
+
+### 10. DONE Enemies choose the companion when no player qualifies, also while the player is down (`0x459500`, `0x4593f0`)
+
+* Original: every target search (approach, retreat, facing, spells, distance conditions) takes the
+  nearest living player, else the nearest companion that can be targeted; a fallen player (HP 0) is not
+  a candidate, so the enemies go for the companion.
+* OpenSF before: `enemy_tick` looked only at the player (a fallen one became a point 1000000 units off); the
+  companion was hit only by the blow search and the shots' boxes.
+* Now: `enemy_tick` takes `enemy_pick`'s target (the player, else the companion, else nobody); the chooser
+  gets the player's gap or -1 and the companion's separately; sfplay passes the player's real spot. Hook:
+  `--crop OUT --test-foes "$SF" 00000001` (`foes chase` lines).

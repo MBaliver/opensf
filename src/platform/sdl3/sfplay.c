@@ -1495,7 +1495,7 @@ title_session:
     for (int i = 0; crop_mode && test_foes && i < MAX_ENEMIES; i++) {
         enemy_t *e = &world.enemies[i];
         if (!e->active || !e->has_es) continue;
-        int bad = game_foes_test(&game, e, px, py);
+        int bad = game_foes_test(&game, e, px, py) + game_foes_chase_test(&game, px, py);
         fprintf(stderr, "foes: %s\n", bad ? "WRONG" : "ok");
         break;
     }
@@ -3722,7 +3722,7 @@ title_session:
                 if (!e->active || e->hole) continue;
                 const char_assets *ca = &world.enemy_cache[e->asset_idx];
                 if (e->brain && e->state != ST_DEAD) {
-                    int eh = enemy_tick(&game, e, &ca->caf, dead ? px + 1000000 : px, py, &au);
+                    int eh = enemy_tick(&game, e, &ca->caf, px, py, &au); /* a fallen player is no target: enemy_pick */
                     test_enemy_ticks++;
                     if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
                 } else if (e->state == ST_DEAD && e->has_es) {
