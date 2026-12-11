@@ -3204,6 +3204,10 @@ int game_power_on(sf_game *g) {
 
 void game_power_tick(sf_game *g, sf_audio *au) {
     if (g->power_flash) g->power_flash--;
+    /* The aura drawers run once per player tick and step their own counter after the draw. */
+    if (g->power_ticks) g->aura_t[0]++;
+    if (g->buff_berserk) g->aura_t[1]++;
+    if (g->buff_eshield) g->aura_t[2]++;
     if (!g->power_ticks) return;
     if (g->power_ticks % 15 == 0 && au) audio_play_sfx(au, 0x4c, 0.5f);
     g->power_ticks--;
@@ -3217,6 +3221,10 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
     inv->unlock_on = g->unlock_sw != 0 && idle;
+    inv->aura_on[0] = g->power_ticks > 0;
+    inv->aura_on[1] = g->buff_berserk != 0;
+    inv->aura_on[2] = g->buff_eshield != 0;
+    for (int i = 0; i < 3; i++) inv->aura_t[i] = g->aura_t[i];
 }
 
 /* Key 1..8 or a click on the bar: uses the item in that belt pocket. As in
@@ -3708,14 +3716,24 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         g_world_shot_ok = 1;
     }
 
-    /* Engine animations 500 and 502, played on the player's spot (chart 8). */
-    for (int k = 0; k < 2; k++) {
-        const char_assets *fx = k ? &ib->unlock : &ib->powerup;
-        if (!fx->loaded || !(k ? inv->unlock_on : inv->power_on) || fx->caf.nanims < 1) continue;
+    /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
+     * for Increased Power (0x4448b0), tinted (1000, 200, 200) for Berserker (0x444960) and
+     * (1000, 1000, 300) for Energy Shield (0x444be0), each on its own frame counter; and the lock
+     * animation 502 (SETUNLOCKSW). */
+    for (int k = 0; k < 4; k++) {
+        static const int16_t TINT[4][3] = { { 1000, 1000, 1000 }, { 1000, 200, 200 },
+                                            { 1000, 1000, 300 }, { 1000, 1000, 1000 } };
+        const char_assets *fx = k == 3 ? &ib->unlock : &ib->powerup;
+        if (!fx->loaded || !(k == 3 ? inv->unlock_on : inv->aura_on[k]) || fx->caf.nanims < 1) continue;
         int ax, ay;
         sf_obl_world_to_pixel(px, py, &ax, &ay);
-        sf_draw_caf_frame(s, &fx->caf, &fx->sprites, NULL, 0, 8, inv->tick % caf_len(&fx->caf, 0, 8),
-                          ax - cam_x, ay - cam_y);
+        int len = caf_len(&fx->caf, 0, 8);
+        int frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len;
+        if (k == 0 || k == 3)
+            sf_draw_caf_frame(s, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - cam_x, ay - cam_y);
+        else
+            sf_draw_caf_frame_tinted(s, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - cam_x, ay - cam_y,
+                                     0, -1, TINT[k]);
     }
 
     if (show_judge) {
