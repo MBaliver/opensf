@@ -3076,40 +3076,40 @@ ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,implemented,"play_ui.c item_move_sfx, play_game.c item_pickup_clip","Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."
 ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
-ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
-ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
-ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,util,ptr_field_48,documented,,Returns a pointer to the field at +0x48 (identical code folded across classes).
-ShadowFlare.exe,004663c0,FUN_004663c0,9,16,8,0,3,util,set_field_1c,documented,,Sets the field at +0x1c (identical code folded across classes).
-ShadowFlare.exe,004663d0,FUN_004663d0,8,16,2,0,7,util,get_field_78,documented,,Returns the field at +0x78 (identical code folded across classes).
-ShadowFlare.exe,004663e0,FUN_004663e0,10,32,20,0,3,util,set_field_48_4c,documented,,"Sets the field at +0x48,4c (identical code folded across classes)."
-ShadowFlare.exe,00466400,FUN_00466400,8,16,0,0,-1,util,get_field_50,documented,,Returns the field at +0x50 (identical code folded across classes).
-ShadowFlare.exe,00466410,FUN_00466410,8,16,18,0,2,util,get_field_58,documented,,Returns the field at +0x58 (identical code folded across classes).
-ShadowFlare.exe,00466420,FUN_00466420,8,16,36,0,2,util,get_field_5c,documented,,Returns the field at +0x5c (identical code folded across classes).
-ShadowFlare.exe,00466430,FUN_00466430,8,16,4,0,4,util,get_field_60,documented,,Returns the field at +0x60 (identical code folded across classes).
-ShadowFlare.exe,00466440,FUN_00466440,9,16,8,0,4,util,set_field_40,documented,,Sets the field at +0x40 (identical code folded across classes).
-ShadowFlare.exe,00466450,FUN_00466450,8,16,1,0,4,util,get_field_68,documented,,Returns the field at +0x68 (identical code folded across classes).
-ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,util,get_field_70,documented,,Returns the field at +0x70 (identical code folded across classes).
-ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,util,get_field_74,documented,,Returns the field at +0x74 (identical code folded across classes).
-ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,util,get_field_7c,documented,,Returns the field at +0x7c (identical code folded across classes).
-ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,util,ptr_field_80,documented,,Returns a pointer to the field at +0x80 (identical code folded across classes).
-ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,util,get_field_88,documented,,Returns the field at +0x88 (identical code folded across classes).
+ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x14 (identical code folded across classes).
+ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,004663b0,FUN_004663b0,8,16,5,0,3,util,ptr_field_48,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x48 (identical code folded across classes).
+ShadowFlare.exe,004663c0,FUN_004663c0,9,16,8,0,3,util,set_field_1c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Sets the field at +0x1c (identical code folded across classes).
+ShadowFlare.exe,004663d0,FUN_004663d0,8,16,2,0,7,util,get_field_78,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x78 (identical code folded across classes).
+ShadowFlare.exe,004663e0,FUN_004663e0,10,32,20,0,3,util,set_field_48_4c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields","Sets the field at +0x48,4c (identical code folded across classes)."
+ShadowFlare.exe,00466400,FUN_00466400,8,16,0,0,-1,util,get_field_50,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x50 (identical code folded across classes).
+ShadowFlare.exe,00466410,FUN_00466410,8,16,18,0,2,util,get_field_58,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x58 (identical code folded across classes).
+ShadowFlare.exe,00466420,FUN_00466420,8,16,36,0,2,util,get_field_5c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x5c (identical code folded across classes).
+ShadowFlare.exe,00466430,FUN_00466430,8,16,4,0,4,util,get_field_60,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x60 (identical code folded across classes).
+ShadowFlare.exe,00466440,FUN_00466440,9,16,8,0,4,util,set_field_40,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Sets the field at +0x40 (identical code folded across classes).
+ShadowFlare.exe,00466450,FUN_00466450,8,16,1,0,4,util,get_field_68,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x68 (identical code folded across classes).
+ShadowFlare.exe,00466460,FUN_00466460,8,16,2,0,4,util,get_field_70,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x70 (identical code folded across classes).
+ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,util,get_field_74,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x74 (identical code folded across classes).
+ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,util,get_field_7c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x7c (identical code folded across classes).
+ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,util,ptr_field_80,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x80 (identical code folded across classes).
+ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,util,get_field_88,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x88 (identical code folded across classes).
 ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,items,item_kind1_ctor,documented,,Item kind 1 record constructor.
 ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dtor,documented,,Item kind 1 deleting destructor.
 ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,documented,,Item kind 1 destructor.
-ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,items,item_kind1_roll_or_import,documented,,Kind 1 item: rolls its 39 + 8 triples (src 0) or imports a saved item clamped to the template.
+ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,items,item_kind1_roll_or_import,implemented,src/core/econ.c sf_econ_state_roll (armor always 2nd draw) + sf_econ_state_clamp,Kind 1 item: rolls its 39 + 8 triples (src 0) or imports a saved item clamped to the template.
 ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,documented,,Exports kind 1 bonus triples and extras.
 ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,implemented,src/core/econ.c sf_econ_repair_price,"Repair cost = (max-cur)*(value/10)/max, min 1."
 ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,implemented,src/core/econ.c sf_econ_repair,Sets durability to its maximum.
 ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,items,item_kind1_copy,documented,,"Copies a kind 1 item from another one (strings, 39 + 8 triples, durability)."
-ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,documented,,Returns a pointer to the field at +0xec+12i (identical code folded across classes).
-ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,documented,,Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
-ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,util,get_field_320,documented,,Returns the field at +0x320 (identical code folded across classes).
-ShadowFlare.exe,00466950,FUN_00466950,9,16,2,0,3,util,set_field_320,documented,,Sets the field at +0x320 (identical code folded across classes).
+ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0xec+12i (identical code folded across classes).
+ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
+ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,util,get_field_320,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x320 (identical code folded across classes).
+ShadowFlare.exe,00466950,FUN_00466950,9,16,2,0,3,util,set_field_320,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Sets the field at +0x320 (identical code folded across classes).
 ShadowFlare.exe,00466960,FUN_00466960,11,32,2,1,4,items,item_kind3_ctor,documented,,Item kind 3 record constructor.
 ShadowFlare.exe,00466980,FUN_00466980,12,32,0,2,-1,items,item_kind3_deleting_dtor,documented,,Item kind 3 deleting destructor.
 ShadowFlare.exe,004669a0,FUN_004669a0,10,16,1,1,-1,items,item_kind3_dtor,documented,,Item kind 3 destructor.
 ShadowFlare.exe,004669b0,FUN_004669b0,21,64,1,1,4,items,item_kind3_copy,documented,,Copies a kind 3 item record.
-ShadowFlare.exe,004669f0,FUN_004669f0,8,16,3,0,5,util,ptr_field_94,documented,,Returns a pointer to the field at +0x94 (identical code folded across classes).
+ShadowFlare.exe,004669f0,FUN_004669f0,8,16,3,0,5,util,ptr_field_94,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x94 (identical code folded across classes).
 ShadowFlare.exe,00466a00,FUN_00466a00,10,32,2,1,4,items,item_kind4_ctor,documented,,Item kind 4 record constructor.
 ShadowFlare.exe,00466a20,FUN_00466a20,12,32,0,2,-1,items,item_kind4_deleting_dtor,documented,,Item kind 4 deleting destructor.
 ShadowFlare.exe,00466a40,FUN_00466a40,10,16,1,1,-1,items,item_kind4_dtor,documented,,Item kind 4 destructor.
@@ -3127,40 +3127,40 @@ ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,items,item_list_get,documented
 ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,items,coin_stack_fullest,implemented,play_game.c pickup_gold (fullest non-full pile),Fullest non-full coin stack.
 ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,items,coin_stack_emptiest,implemented,play_game.c inv_spend_gold (emptiest pile first),Emptiest coin stack.
 ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,documented,,Counts the list's items.
-ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,documented,,Sum of coins over all stacks.
+ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,implemented,src/platform/sdl3/play_game.c inv_gold_total,Sum of coins over all stacks.
 ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,implemented,play_game.c inv_spend_gold (OpenSF total also counts the held pile),Removes n coins from the stacks.
-ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,documented,,"Adds coins to stacks (max 10000 each), creating stacks in free cells."
+ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,implemented,"src/platform/sdl3/play_game.c inv_add_gold (top-up in list order, new piles row-major; fixed 2026-12-11)","Adds coins to stacks (max 10000 each), creating stacks in free cells."
 ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,items,item_grid_find_free,documented,,"Finds the first free iw x ih rectangle in an inventory grid, row- or column-major."
 ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,documented,,Sets a field on every item of the list.
 ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,items,item_list_any_unflagged,documented,,True when some item in the list has flag +0x1c (0x427b40) equal to 0 (guess: any unidentified item); 0 for an empty list.
-ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,items,item_list_repair_all,documented,,Repairs every item of kinds 0 and 1.
-ShadowFlare.exe,00467180,FUN_00467180,28,64,1,1,5,items,item_list_repair_cost,documented,,Sums the repair cost of kinds 0 and 1.
+ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,items,item_list_repair_all,implemented,"src/core/econ.c sf_econ_cmd_repair (operand -1, bag)",Repairs every item of kinds 0 and 1.
+ShadowFlare.exe,00467180,FUN_00467180,28,64,1,1,5,items,item_list_repair_cost,implemented,src/core/econ.c sf_econ_cmd_repair_price (default operand),Sums the repair cost of kinds 0 and 1.
 ShadowFlare.exe,004671c0,FUN_004671c0,14,48,11,0,3,items,item_list_find,documented,,Finds an item by kind and number.
 ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,items,item_kind0_ctor,documented,,Item kind 0 record constructor.
 ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,items,item_kind0_deleting_dtor,documented,,Item kind 0 deleting destructor.
 ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,items,item_kind0_dtor,documented,,Item kind 0 destructor.
-ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,items,item_is_two_handed,documented,,"True for weapon subtype 1 or 3, else the +0x110 flag."
-ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,items,item_kind0_roll_or_import,documented,,Kind 0 (weapon) item: rolls its 39 + 8 triples (no second draw when min = max) or imports a saved item.
+ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,items,item_is_two_handed,implemented,src/core/pstat.c sf_pstat_two_handed,"True for weapon subtype 1 or 3, else the +0x110 flag."
+ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,items,item_kind0_roll_or_import,implemented,src/core/econ.c sf_econ_state_roll (weapon skips 2nd draw) + sf_econ_state_clamp,Kind 0 (weapon) item: rolls its 39 + 8 triples (no second draw when min = max) or imports a saved item.
 ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,items,item_kind0_export,documented,,Exports kind 0 bonus triples and extras.
 ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,items,item_lose_durability,documented,,Lowers durability; returns 0 when it reaches 0.
 ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,items,item_kind0_copy,documented,,"Copies a kind 0 item record (bonus triples, durability, flags); formats.md names it the Mct scenery copy."
-ShadowFlare.exe,00467710,FUN_00467710,8,16,4,0,3,util,get_field_b8,documented,,Returns the field at +0xb8 (identical code folded across classes).
-ShadowFlare.exe,00467720,FUN_00467720,8,16,14,0,3,util,get_field_bc,documented,,Returns the field at +0xbc (identical code folded across classes).
-ShadowFlare.exe,00467730,FUN_00467730,8,16,2,0,3,util,get_field_c4,documented,,Returns the field at +0xc4 (identical code folded across classes).
-ShadowFlare.exe,00467740,FUN_00467740,8,16,11,0,3,util,ptr_field_114_p_12i,documented,,Returns a pointer to the field at +0x114+12i (identical code folded across classes).
-ShadowFlare.exe,00467750,FUN_00467750,8,16,2,0,4,util,get_field_c8_p_4i,documented,,Returns the field at +0xc8+4i (identical code folded across classes).
-ShadowFlare.exe,00467760,FUN_00467760,8,32,4,0,3,util,ptr_field_2e8_p_12i,documented,,Returns a pointer to the field at +0x2e8+12i (identical code folded across classes).
-ShadowFlare.exe,00467780,FUN_00467780,8,16,2,0,5,util,get_field_e8,documented,,Returns the field at +0xe8 (identical code folded across classes).
-ShadowFlare.exe,00467790,FUN_00467790,8,16,8,0,5,util,get_field_ec,documented,,Returns the field at +0xec (identical code folded across classes).
-ShadowFlare.exe,004677a0,FUN_004677a0,8,16,2,0,4,util,ptr_field_90,documented,,Returns a pointer to the field at +0x90 (identical code folded across classes).
-ShadowFlare.exe,004677b0,FUN_004677b0,8,16,1,0,4,util,ptr_field_f0,documented,,Returns a pointer to the field at +0xf0 (identical code folded across classes).
-ShadowFlare.exe,004677c0,FUN_004677c0,8,16,2,0,5,util,get_field_fc,documented,,Returns the field at +0xfc (identical code folded across classes).
-ShadowFlare.exe,004677d0,FUN_004677d0,8,16,2,0,5,util,get_field_100,documented,,Returns the field at +0x100 (identical code folded across classes).
-ShadowFlare.exe,004677e0,FUN_004677e0,8,16,1,0,6,util,get_field_104,documented,,Returns the field at +0x104 (identical code folded across classes).
-ShadowFlare.exe,004677f0,FUN_004677f0,8,16,1,0,6,util,get_field_108,documented,,Returns the field at +0x108 (identical code folded across classes).
-ShadowFlare.exe,00467800,FUN_00467800,8,16,3,0,3,util,get_field_348,documented,,Returns the field at +0x348 (identical code folded across classes).
-ShadowFlare.exe,00467810,FUN_00467810,9,16,2,0,3,util,set_field_348,documented,,Sets the field at +0x348 (identical code folded across classes).
-ShadowFlare.exe,00467820,FUN_00467820,8,16,2,0,5,util,get_field_10c,documented,,Returns the field at +0x10c (identical code folded across classes).
+ShadowFlare.exe,00467710,FUN_00467710,8,16,4,0,3,util,get_field_b8,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xb8 (identical code folded across classes).
+ShadowFlare.exe,00467720,FUN_00467720,8,16,14,0,3,util,get_field_bc,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xbc (identical code folded across classes).
+ShadowFlare.exe,00467730,FUN_00467730,8,16,2,0,3,util,get_field_c4,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xc4 (identical code folded across classes).
+ShadowFlare.exe,00467740,FUN_00467740,8,16,11,0,3,util,ptr_field_114_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x114+12i (identical code folded across classes).
+ShadowFlare.exe,00467750,FUN_00467750,8,16,2,0,4,util,get_field_c8_p_4i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xc8+4i (identical code folded across classes).
+ShadowFlare.exe,00467760,FUN_00467760,8,32,4,0,3,util,ptr_field_2e8_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x2e8+12i (identical code folded across classes).
+ShadowFlare.exe,00467780,FUN_00467780,8,16,2,0,5,util,get_field_e8,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xe8 (identical code folded across classes).
+ShadowFlare.exe,00467790,FUN_00467790,8,16,8,0,5,util,get_field_ec,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xec (identical code folded across classes).
+ShadowFlare.exe,004677a0,FUN_004677a0,8,16,2,0,4,util,ptr_field_90,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x90 (identical code folded across classes).
+ShadowFlare.exe,004677b0,FUN_004677b0,8,16,1,0,4,util,ptr_field_f0,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0xf0 (identical code folded across classes).
+ShadowFlare.exe,004677c0,FUN_004677c0,8,16,2,0,5,util,get_field_fc,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xfc (identical code folded across classes).
+ShadowFlare.exe,004677d0,FUN_004677d0,8,16,2,0,5,util,get_field_100,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x100 (identical code folded across classes).
+ShadowFlare.exe,004677e0,FUN_004677e0,8,16,1,0,6,util,get_field_104,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x104 (identical code folded across classes).
+ShadowFlare.exe,004677f0,FUN_004677f0,8,16,1,0,6,util,get_field_108,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x108 (identical code folded across classes).
+ShadowFlare.exe,00467800,FUN_00467800,8,16,3,0,3,util,get_field_348,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x348 (identical code folded across classes).
+ShadowFlare.exe,00467810,FUN_00467810,9,16,2,0,3,util,set_field_348,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Sets the field at +0x348 (identical code folded across classes).
+ShadowFlare.exe,00467820,FUN_00467820,8,16,2,0,5,util,get_field_10c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x10c (identical code folded across classes).
 ShadowFlare.exe,00467830,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 ShadowFlare.exe,00467836,RK_CheckFileExist,11,6,0,0,-1,crt,,library,,
 ShadowFlare.exe,0046783c,RK_ReleaseFilesExist,11,6,0,0,-1,crt,,library,,

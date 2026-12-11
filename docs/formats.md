@@ -3951,3 +3951,5 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
   27, 28, 29, 30, 30, 29, 28, 27 (4 ticks each); when every window is closed it slides back down in 20 ticks.
   Its "pressed" state 3 is never set anywhere in the exe: the tab is not clickable. OpenSF: `bar_tab_tick`,
   `draw_bar_tab` (play_ui.c), `--crop-sheet OUT --crop-tab T`.
+
+Gold piles (confirmed 2026-12-11, `0x466e10`): a new pile goes in the first free backpack cell scanning row by row (y outer, x inner), unlike items, which fill the backpack column by column.
