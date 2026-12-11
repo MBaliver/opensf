@@ -120,7 +120,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * OpenSF: `choose` returns NULL when `total <= 0` (aid.c:173).
 * Impact: none on the shipped file (no entry has weight 0); matters for modded lists only.
 
-## 8. Control.aid loader: strict where the original is lax, and a different failure mode (`ReadFile` 0x10001600) [1.3]
+## 8. DONE: Control.aid loader: strict where the original is lax, and a different failure mode (`ReadFile` 0x10001600) [1.3]
 
 * Original: reads only the first 12 bytes of the magic ("RKC_AIDATA v"), atoi of the next three;
   does not check `nevents` (an event number >= 18 is read as nothing and desynchronises); no
@@ -130,8 +130,14 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   18 events (aid.c:35), at most 4096 lists and 256 entries per event, truncates names to
   `SF_AID_NAME_LEN`, and rejects the whole file on trailing bytes (aid.c:69) or any short read;
   play_world.c:123-124 then runs "the fallback behaviour" for every enemy.
-* Impact: none on the shipped file. A damaged or extended file behaves differently (OpenSF
-  falls back to a fixed behaviour; the original keeps a partial list, or none, and enemies
+* DONE: `sf_aid_parse` compares 12 bytes, takes the version as an atoi, reads events 0..17 only (events past 17 read
+  nothing, as the original), no caps (it grows with the file), ignores trailing bytes, keeps the lists of a short
+  read (`truncated`); only a name of 1024+ bytes (stack overrun in the original) ends the read. The fallback
+  behaviour is now only for a missing file or a wrong header. `--test-script` runs every prefix of the shipped file
+  and wild counts under ASan/UBSan. Not changed: an enemy whose list name is absent still gets the fallback where
+  the original's would never think (no shipped enemy lacks its list).
+* Impact (before): none on the shipped file. A damaged or extended file behaved differently (OpenSF
+  fell back to a fixed behaviour; the original keeps a partial list, or none, and enemies
   with a missing list never think).
 
 ## 9. DONE: Script variables and `GETRANDAM` used their own generator (exe 0x430f80 case 0x27; scr.c:74-79)
@@ -149,14 +155,14 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * Impact (before): low. Same range and uniform spread; not the same sequence. Scripted random outcomes
   (random chest tables through `GETRANDAM`, random spawns) differ run to run in both.
 
-## 10. Script step and depth limits (exe 0x430ab0) [2.3]
+## 10. DONE (kept as safety nets): Script step and depth limits (exe 0x430ab0) [2.3]
 
 * Original: none. A sentence runs to the end; recursion through `ROUTIN` or `IF` has no cap
   (a self-calling routine would overflow the stack).
 * OpenSF: `MAX_DEPTH 64` and `MAX_STEPS 200000` per run abort the run (scr.c:8-9, checks at 112 and 324).
-* Impact: none for shipped scripts (not checked for the longest ROUTIN chain; none of the
-  36 files has a recursive routine as far as the headers show). A safety limit, not a fidelity
-  switch; it should stay but be documented as such.
+* DONE: proved by `--test-script`: over all 36 scripts the call graph (IF bodies, ROUTIN with a variable operand taken
+  as any routine) has no cycle; the worst case is 243 commands in one run (`00000000`) against the 200000 cap and 7 nested
+  sentences against 64. The caps stay, documented in scr.c as safety nets that no shipped script can reach.
 
 ## 11. Script clock catch-up (exe 0x41e4f0; `RKC_DBFCONTROL`) (see r4-divergences 3)
 
@@ -166,13 +172,16 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * Impact: low at 60 Hz; on a slow machine OpenSF's scripts run faster than the game would have
   (up to 4 ticks per frame) where the original would slow down.
 
-## 12. Scs loader limits (`ReadBinary` 0x10005590) [2.2]
+## 12. DONE: Scs loader limits (`ReadBinary` 0x10005590) [2.2]
 
 * Original: checks 12 magic bytes, no validation of counts or indices.
 * OpenSF: `sf_scs_parse` (src/core/scs.c:23-109) requires `ScenaScriptV000` (15 bytes), at most
   100000 flags and statuses, 200000 sentences, 10000 commands per sentence, 1000 operands per
   command, strings up to 65536 bytes, and rejects any short read.
-* Impact: none for shipped files. Other `ScenaScriptVnnn` versions are rejected by OpenSF and
+* DONE: `sf_scs_parse` compares 12 bytes, has no count caps (each count is bounded by the bytes left), keeps what a
+  short file held (`truncated`); sfinfo reports TRUNCATED. `--test-script` runs every prefix and wild counts under
+  ASan/UBSan; sfinfo output over the 36 shipped files is byte-identical to before.
+* Impact (before): none for shipped files. Other `ScenaScriptVnnn` versions are rejected by OpenSF and
   accepted by the original.
 
 ## 13. Smaller points

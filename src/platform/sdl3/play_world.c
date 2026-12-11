@@ -120,7 +120,7 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
         b->has_ibn = 1;
     if (sf_path_ci(path, sizeof path, pdir, "Table.Tbd") && sf_tbd_load(&b->tbd, path) == 0)
         b->has_tbd = 1;
-    if (sf_path_ci(path, sizeof path, pdir, "Control.aid") && sf_aid_load(&b->aid, path) != 0)
+    if (sf_path_ci(path, sizeof path, pdir, "Control.aid") && sf_aid_load(&b->aid, path) < 0)
         fprintf(stderr, "cannot read %s: enemies use the fallback behaviour\n", path);
     char gdir[1600];
     snprintf(gdir, sizeof gdir, "%s/System/Game/Pattern", gamedir);

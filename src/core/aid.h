@@ -71,9 +71,12 @@ typedef struct {
     int version;
     int nlists;
     sf_aid_list *lists;
+    int truncated; /* the file ended or went wrong inside a record: the lists read before it were kept */
 } sf_aid;
 
-/* 0 on success; the whole buffer has to be consumed. */
+/* Parses a Control.aid buffer as the original's reader does: lax about counts, versions and
+ * trailing bytes, keeping what a short file held (`truncated`). 0 unless there is no usable
+ * header (-1). */
 int sf_aid_parse(sf_aid *a, const uint8_t *data, long len);
 int sf_aid_load(sf_aid *a, const char *path);
 void sf_aid_free(sf_aid *a);

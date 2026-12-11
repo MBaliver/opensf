@@ -148,9 +148,11 @@ typedef struct {
     sf_scs_status *status;
     int nsentences;
     sf_scs_sent *sentences;
+    int truncated;    /* the file ended inside a record: everything read before it was kept */
 } sf_scs;
 
-/* Parses a Scenario.Scs buffer. Returns bytes consumed, or -1 on error. */
+/* Parses a Scenario.Scs buffer as the original's reader does (no limits on counts; a short file
+ * keeps what it held, `truncated` set). Returns bytes consumed, or -1 when the header is wrong. */
 int sf_scs_parse(sf_scs *out, const uint8_t *data, long len);
 /* Loads and parses a Scenario.Scs file. Returns 0 on success, -1 on error. */
 int sf_scs_load(sf_scs *out, const char *path);

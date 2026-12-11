@@ -472,6 +472,13 @@ table[ntables]:
 ## Scenario scripts, `Scenario.Scs` (container and core commands confirmed)
 
 Signature `ScenaScriptV000\0` (16 bytes) at `Scenario/<id>/Scenario.Scs`.
+The game's reader (confirmed, `ReadBinary` `0x10005590`) compares only the first 12
+bytes (`ScenaScriptV`, so any version number passes), checks no count or index, and a
+short read keeps what it had read. OpenSF's reader does the same (`sf_scs.truncated`); it
+only refuses what would read past the end of the file. The runner's caps (64 nested
+sentences, 200000 commands a run) are safety nets the original lacks: the worst case over
+the 36 shipped scripts is 243 commands and 7 nested sentences, with no recursion
+(`--test-script` proves it).
 Uncompressed little-endian. All 36 shipped files parse to the exact last byte.
 It is the compiled form of a text script; `RKC_RPG_SCRIPT.dll` still contains
 the compiler, which is where every name below comes from.
@@ -1052,6 +1059,12 @@ list * nlists
         i32 n
         entry * n         i32 action, i32 param[9], i32 cond[6]
 ```
+The game's reader (confirmed, `ReadFile` `0x10001600`) compares the first 12 bytes only and
+reads the version as an `atoi`; checks no count (an event number past 17 reads nothing, so the
+rest desynchronises); ignores trailing bytes; and keeps the lists read before a short read.
+OpenSF's does the same (`sf_aid.truncated`) and caps nothing; a name of 1024 bytes or more
+(which overruns the original's buffer) ends the read.
+
 
 `cond` = use hit points?, minimum %, maximum %, use distance?, minimum,
 maximum (-1 = open). `param` = priority, ticks, weight, speed, walk ticks,

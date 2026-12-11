@@ -305,6 +305,195 @@ static void survey_slots(const char *gamedir) {
     sf_aid_free(&a);
 }
 
+/* Item 8: the runner's depth and step caps are safety nets. For every shipped scenario this
+ * bounds, over all the sentences a block can start, the deepest nesting and the most commands one
+ * run can execute if every IF is taken and every ROUTIN (a variable operand counts as any of
+ * them) is called. An acyclic call graph with both bounds under the caps proves no run reaches
+ * them. */
+enum { SCR_MAX_DEPTH = 64, SCR_MAX_STEPS = 200000 };
+
+typedef struct {
+    const sf_scs *scs;
+    int *state;       /* 0 new, 1 on the stack, 2 done */
+    long *steps;      /* worst case commands of the sentence and everything it can start */
+    int *depth;       /* worst case nesting below and including it */
+    int cyclic;
+} bound_t;
+
+static void bound_sentence(bound_t *b, int s);
+
+static void bound_child(bound_t *b, int child, long *steps, int *depth) {
+    if (child < 0 || child >= b->scs->nsentences) return;
+    bound_sentence(b, child);
+    *steps += b->steps[child];
+    if (b->depth[child] > *depth) *depth = b->depth[child];
+}
+
+static void bound_sentence(bound_t *b, int s) {
+    if (b->state[s] == 2) return;
+    if (b->state[s] == 1) { b->cyclic = 1; return; }
+    b->state[s] = 1;
+    long steps = 0;
+    int deepest = 0;
+    const sf_scs_sent *sent = &b->scs->sentences[s];
+    for (int i = 0; i < sent->ncmds; i++) {
+        const sf_scs_cmd *c = &sent->cmds[i];
+        steps++;
+        if (c->opcode == SF_SCS_OP_IF && c->nops >= 4) {
+            bound_child(b, c->ops[3].value, &steps, &deepest);
+        } else if ((c->opcode == SF_SCS_OP_ROUTIN || c->opcode == SF_SCS_OP_ROUTINNET) && c->nops >= 1) {
+            int constant = c->ops[0].type == 0 || c->ops[0].type == 1;
+            long best_steps = 0;
+            int best_depth = 0;
+            for (int k = 0; k < b->scs->nstatus; k++) {
+                const sf_scs_status *st = &b->scs->status[k];
+                long cs = 0;
+                int cd = 0;
+                if (st->type != SF_SCS_ST_ROUTIN || (constant && st->target != c->ops[0].value)) continue;
+                bound_child(b, st->sentence, &cs, &cd);
+                if (cs > best_steps) best_steps = cs;
+                if (cd > best_depth) best_depth = cd;
+                if (constant) break; /* the first block with that id is the one that runs */
+            }
+            steps += best_steps; /* one routine runs, whichever the variable names */
+            if (best_depth > deepest) deepest = best_depth;
+        }
+    }
+    b->steps[s] = steps;
+    b->depth[s] = deepest + 1;
+    b->state[s] = 2;
+}
+
+static void check_limits(const char *gamedir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/Scenario", gamedir);
+    DIR *d = opendir(path);
+    struct dirent *de;
+    int files = 0, cyclic = 0;
+    long worst_steps = 0;
+    int worst_depth = 0;
+    char worst_at[300] = "";
+    while (d && (de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        sf_scs scs;
+        snprintf(path, sizeof path, "%s/Scenario/%s/Scenario.Scs", gamedir, de->d_name);
+        if (sf_scs_load(&scs, path) != 0) continue;
+        files++;
+        bound_t b = { &scs, calloc((size_t)scs.nsentences + 1, sizeof(int)),
+                      calloc((size_t)scs.nsentences + 1, sizeof(long)),
+                      calloc((size_t)scs.nsentences + 1, sizeof(int)), 0 };
+        for (int k = 0; k < scs.nstatus; k++) {
+            int s = scs.status[k].sentence;
+            if (s < 0 || s >= scs.nsentences) continue;
+            bound_sentence(&b, s);
+            if (b.steps[s] > worst_steps) { worst_steps = b.steps[s]; snprintf(worst_at, sizeof worst_at, "%s", de->d_name); }
+            if (b.depth[s] > worst_depth) worst_depth = b.depth[s];
+        }
+        cyclic += b.cyclic;
+        free(b.state); free(b.steps); free(b.depth);
+        sf_scs_free(&scs);
+    }
+    if (d) closedir(d);
+    printf("     %d scripts, worst run %ld commands (%s), deepest nesting %d\n", files, worst_steps, worst_at, worst_depth);
+    st_check("shipped scripts with a recursive ROUTIN or IF", cyclic, 0);
+    st_check("worst-case commands per run below the cap (200000)", worst_steps < SCR_MAX_STEPS, 1);
+    st_check("deepest nesting below the cap (64)", worst_depth < SCR_MAX_DEPTH, 1);
+}
+
+/* Item 8: the loaders are as lax as the originals and never read out of bounds (run under
+ * ASan/UBSan: every prefix of a shipped file, and files with wild counts, must parse). */
+static uint8_t *slurp(const char *path, long *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    *len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc((size_t)*len + 1);
+    if (buf && fread(buf, 1, (size_t)*len, f) != (size_t)*len) { free(buf); buf = NULL; }
+    fclose(f);
+    return buf;
+}
+
+static void put32(uint8_t *p, int32_t v) {
+    for (int i = 0; i < 4; i++) p[i] = (uint8_t)((uint32_t)v >> (8 * i));
+}
+
+static void test_loaders(const char *gamedir) {
+    char path[1024];
+    long len;
+    snprintf(path, sizeof path, "%s/System/Game/Parameter/Control.aid", gamedir);
+    uint8_t *aid = slurp(path, &len);
+    if (!aid) { printf("FAIL read %s\n", path); st_fail++; return; }
+    sf_aid a;
+    st_check("Control.aid parses whole", sf_aid_parse(&a, aid, len), 0);
+    st_check("  not truncated", a.truncated, 0);
+    int lists = a.nlists;
+    sf_aid_free(&a);
+    int ok = 1, cuts = 0, kept = 0;
+    for (long n = 0; n < len; n += (n < 4096 ? 1 : 97)) { /* every prefix at the start, then a stride */
+        int rc = sf_aid_parse(&a, aid, n);
+        if (rc == 0 && a.truncated) { cuts++; kept += a.nlists > 0; }
+        if (rc != 0 && n >= 16) ok = 0;
+        sf_aid_free(&a);
+    }
+    st_check("every prefix from the header on parses", ok, 1);
+    printf("     (%d truncated prefixes, %d of them kept at least one list)\n", cuts, kept);
+    /* trailing bytes, a version other than 001, a bigger version, an event count of 40 */
+    uint8_t *big = malloc((size_t)len + 64);
+    memcpy(big, aid, (size_t)len);
+    memset(big + len, 0xAB, 64);
+    st_check("trailing bytes are ignored", sf_aid_parse(&a, big, len + 64) == 0 && a.nlists == lists && !a.truncated, 1);
+    sf_aid_free(&a);
+    memcpy(big + 12, "007", 3);
+    st_check("a version number of 007 parses", sf_aid_parse(&a, big, len) == 0 && a.version == 7, 1);
+    sf_aid_free(&a);
+    put32(big + 20, 40); /* 40 events: those past 17 read nothing, so the file desynchronises */
+    st_check("an event count of 40 parses without a fault", sf_aid_parse(&a, big, len), 0);
+    sf_aid_free(&a);
+    put32(big + 16, 2000000000); /* two billion lists */
+    st_check("two billion lists parse without a fault", sf_aid_parse(&a, big, len), 0);
+    st_check("  and keep what the file held", a.truncated && a.nlists > 0 && a.nlists < 100000, 1);
+    sf_aid_free(&a);
+    put32(big + 16, -5);
+    st_check("a negative list count reads no list", sf_aid_parse(&a, big, len) == 0 && a.nlists == 0, 1);
+    sf_aid_free(&a);
+    memcpy(big, "NOT_AIDATA v", 12);
+    st_check("a wrong header is refused", sf_aid_parse(&a, big, len), -1);
+    free(big);
+    free(aid);
+
+    snprintf(path, sizeof path, "%s/Scenario/01020001/Scenario.Scs", gamedir);
+    uint8_t *scs_buf = slurp(path, &len);
+    if (!scs_buf) { printf("FAIL read %s\n", path); st_fail++; return; }
+    sf_scs scs;
+    st_check("Scenario.Scs parses whole", sf_scs_parse(&scs, scs_buf, len), (int)len);
+    st_check("  not truncated", scs.truncated, 0);
+    int nsent = scs.nsentences;
+    sf_scs_free(&scs);
+    ok = 1;
+    cuts = 0;
+    for (long n = 0; n < len; n += (n < 4096 ? 1 : 53)) {
+        int rc = sf_scs_parse(&scs, scs_buf, n);
+        if (rc >= 0 && scs.truncated) cuts++;
+        if (rc < 0 && n >= 16) ok = 0;
+        sf_scs_free(&scs);
+    }
+    st_check("every prefix from the header on parses", ok, 1);
+    printf("     (%d truncated prefixes)\n", cuts);
+    uint8_t *sb = malloc((size_t)len + 16);
+    memcpy(sb, scs_buf, (size_t)len);
+    memcpy(sb + 12, "123", 3);
+    st_check("a version number other than 000 parses", sf_scs_parse(&scs, sb, len) == len && scs.nsentences == nsent, 1);
+    sf_scs_free(&scs);
+    put32(sb + 16, 2000000000); /* two billion TEMP flags */
+    st_check("two billion flags parse without a fault", sf_scs_parse(&scs, sb, len) > 0 && scs.truncated, 1);
+    sf_scs_free(&scs);
+    memcpy(sb, "ScenaScriptX", 12);
+    st_check("a wrong header is refused", sf_scs_parse(&scs, sb, len), -1);
+    free(sb);
+    free(scs_buf);
+}
+
 int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
@@ -312,6 +501,8 @@ int script_selftest(const char *gamedir) {
     test_getrandam();
     test_chooser(gamedir);
     survey_slots(gamedir);
+    check_limits(gamedir);
+    test_loaders(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);
     return st_fail ? 1 : 0;
 }
