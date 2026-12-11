@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
+    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -446,6 +446,8 @@ int main(int argc, char **argv) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
             test_loot = 1; /* with --crop: where gold lands, and how often a blow sparks */
+        } else if (!strcmp(argv[i], "--test-chase")) {
+            test_chase = 1; /* with --crop: the enemies nearest the player chase him for 300 ticks with the engine's walker */
         } else if (!strcmp(argv[i], "--test-reach")) {
             test_reach = 1; /* with --crop: every zone, NPC, object and item reached the old way and with the walker */
         } else if (!strcmp(argv[i], "--test-walker")) {
@@ -1371,6 +1373,39 @@ title_session:
         fprintf(stderr, "loot: extra spark on %d of %d blows (expected about 20%%)\n", sparks, trials);
         fprintf(stderr, "loot: %s\n", wrong == 0 && golds > 0 && sparks > trials * 15 / 100 && sparks < trials * 25 / 100 ? "ok" : "WRONG");
         break;
+    }
+    if (crop_mode && test_chase) {
+        /* The five enemies nearest the spawn walk at the player (who stands still) through the real
+         * walls and the other bodies: the gap to him every 50 ticks. */
+        int idx[5], n = 0;
+        for (int pass = 0; pass < 5; pass++) {
+            int best = -1;
+            for (int i = 0; i < MAX_ENEMIES; i++) {
+                const enemy_t *e = &world.enemies[i];
+                if (!e->active || e->state == ST_DEAD || e->hole || !e->has_es || e->asset_idx < 0) continue;
+                int taken = 0;
+                for (int k = 0; k < n; k++) taken |= idx[k] == i;
+                if (taken) continue;
+                if (best < 0 || llabs((long long)e->x - px) + llabs((long long)e->y - py) <
+                                llabs((long long)world.enemies[best].x - px) + llabs((long long)world.enemies[best].y - py))
+                    best = i;
+            }
+            if (best >= 0) idx[n++] = best;
+        }
+        game.px = px;
+        game.py = py;
+        for (int k = 0; k < n; k++) {
+            enemy_t *e = &world.enemies[idx[k]];
+            fprintf(stderr, "chase: enemy %d (%s) starts %d units away", idx[k], e->name,
+                    (int)sqrt(((double)e->x - px) * ((double)e->x - px) + ((double)e->y - py) * ((double)e->y - py)));
+            for (int t = 1; t <= 300; t++) {
+                enemy_tick(&game, e, &world.enemy_cache[e->asset_idx].caf, px, py, NULL);
+                if (e->state == ST_ATK && e->anim_t > 0.0f) e->state = ST_IDLE; /* no blows: only the walk is measured */
+                if (t % 50 == 0)
+                    fprintf(stderr, ", %d", (int)sqrt(((double)e->x - px) * ((double)e->x - px) + ((double)e->y - py) * ((double)e->y - py)));
+            }
+            fprintf(stderr, " (slide %d)\n", e->walk.slide);
+        }
     }
     if (crop_mode && test_reach) {
         game.px = px;
