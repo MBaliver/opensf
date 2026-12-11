@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 typedef struct {
-    char name[64];
+    char name[256];
     int32_t flags;       /* 0 in all shipped files */
     uint16_t format_tag; /* 1 = PCM */
     uint16_t channels;   /* 1 = mono, 2 = stereo */

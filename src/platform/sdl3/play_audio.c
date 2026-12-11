@@ -98,10 +98,21 @@ void audio_set_sfx_vol(sf_audio *au, float v) {
     au->sfx_vol = v;
 }
 
+/* DirectSound (DSSCL_NORMAL, buffers without GLOBALFOCUS) silences every buffer while the game's
+ * window is not the foreground one; the buffers keep playing and are heard again on return. The
+ * output gain is 0 meanwhile, unless "Sound in Background" (g_opt.bg_sound) is on. */
+void audio_set_focus(sf_audio *au, int focused) {
+    au->unfocused = !focused;
+    if (au->dev) SDL_SetAudioDeviceGain(au->dev, au->unfocused && !g_opt.bg_sound ? 0.0f : 1.0f);
+}
+
+/* The original's music is one buffer played with DSBPLAY_LOOPING: it never runs dry. Here the clip
+ * is kept queued a full length ahead, so only a stall longer than the track ends it. */
 void audio_update_bgm(sf_audio *au) {
+    audio_set_focus(au, !au->unfocused);
     if (!au->dev || au->muted || !au->bgm_stream || au->bgm.count <= 0) return;
     const sf_voc_clip *c = &au->bgm.clips[0];
-    if (SDL_GetAudioStreamQueued(au->bgm_stream) < (int)(c->size / 2))
+    if (c->size > 0 && SDL_GetAudioStreamQueued(au->bgm_stream) < (int)c->size)
         SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
 }
 
@@ -125,7 +136,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
         fprintf(stderr, "sfx 0x%02x (%d): requested  %s\n", id, id, why);
         return -1;
     }
-    if (!au->dev || au->muted || au->sfx_vol <= 0.001f || id < 0 || id >= au->sfx.count ||
+    if (!au->dev || au->muted || id < 0 || id >= au->sfx.count ||
         !au->sfx_voice)
         return -1;
     const sf_voc_clip *c = &au->sfx.clips[id];
@@ -296,6 +307,38 @@ int audio_selftest(const char *gamedir) {
     st_check("char 4 anim 5 bit 1", sf_sfx_enemy_cell(4, 5, 1), 89);
     st_check("goblin attack cell: silent", sf_sfx_enemy_cell(2, 4, 0), -1);
     st_check("any dying animation falls back to 86", sf_sfx_enemy_cell(2, 3, 0), 86);
+
+    /* RKC_DSOUND_VOC::Read (0x100014d0): the V001 / V002 layouts and aliases. */
+    {
+        uint8_t b[2048];
+        size_t n = 0;
+        memset(b, 0, sizeof b);
+        memcpy(b, "VoiceData  V002", 15); n = 16;
+        b[n] = 2; n += 4;                          /* count (no extra word below V003) */
+        for (int k = 0; k < 2; k++) {              /* clip 0 real, clip 1 an alias of it */
+            b[n] = (uint8_t)(k ? 1 : 0); n += 4;   /* flags */
+            memcpy(b + n, k ? "SND" : "snd", 4); n += 256;
+            if (k) continue;
+            n += 256;                              /* second name, dropped */
+            b[n] = 1; b[n + 2] = 1; b[n + 4] = 0x44; b[n + 5] = 0xAC; b[n + 14] = 8; n += 18;
+            b[n] = 3; n += 4;
+            b[n] = 7; b[n + 1] = 8; b[n + 2] = 9; n += 3;
+        }
+        sf_voc v;
+        int rc = sf_voc_parse(&v, b, (long)n);
+        st_check("V002 with an alias parses", rc == (int)n, 1);
+        st_check("an alias takes its source's size", v.count == 2 && v.clips[1].size == 3, 1);
+        st_check("an alias takes its source's samples", v.count == 2 && v.clips[1].pcm && v.clips[1].pcm[2] == 9, 1);
+        st_check("V002 has no extra word", v.extra, 0);
+        sf_voc_free(&v);
+        b[16 + 4 + 4 + 256 * 0] = 0;               /* alias flag stays; break the source name */
+        memcpy(b + 24, "x", 2);
+        st_check("an alias without a source fails the load", sf_voc_parse(&v, b, (long)n) < 0, 1);
+        sf_voc_free(&v);
+        memcpy(b, "VoiceData  V001", 15);
+        st_check("V001 with count 2 and a short body fails", sf_voc_parse(&v, b, 40) < 0, 1);
+        sf_voc_free(&v);
+    }
 
     audio_free(&au);
     SDL_Quit();
