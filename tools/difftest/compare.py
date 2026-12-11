@@ -170,7 +170,7 @@ def main():
     out = ["# difftest report: %s" % name, "", "Input: `%s`. Original = Wine + the unpatched ShadowFlare.exe, OpenSF = `sfplay --replay`." % inp, ""]
 
     out.append("## 1. Saves (field by field, `sfinfo -v`)")
-    seed = os.path.join(os.path.dirname(os.path.dirname(res)), "seed", "0000.Ssv")
+    seed = os.path.join(os.environ.get("DIFFTEST_SEED") or os.path.join(os.path.dirname(os.path.dirname(res)), "seed"), "0000.Ssv")
     L, nd = compare_saves(sfinfo_bin, seed, os.path.join(res, "orig", "Save", "0000.Ssv"), os.path.join(res, "osf", "Save", "0000.Ssv"))
     out += L if nd or len(L) > 1 else ["- identical"]
     out.append("")
