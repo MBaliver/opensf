@@ -19,6 +19,7 @@ add_library(sfcore STATIC
   src/core/gnd.c
   src/core/obl.c
   src/core/nav.c
+  src/core/walk.c
   src/core/voc.c
   src/core/aid.c
   src/core/mct.c

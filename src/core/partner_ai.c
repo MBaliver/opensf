@@ -63,47 +63,6 @@ static void unit_vec_1000(int32_t dx, int32_t dy, int32_t *ux, int32_t *uy) {
     *uy = (int32_t)(y * 1000 / (int64_t)len);
 }
 
-/* Steps toward (tx, ty) by up to `speed` world units using nav walkability
- * with axis sliding. Returns 1 if arrived, 0 if moved, -1 if blocked. */
-static int step_toward_nav(const sf_nav *nav, int32_t *x, int32_t *y,
-                           int32_t tx, int32_t ty, int32_t speed, int *out_dir) {
-    int64_t dx = (int64_t)tx - *x;
-    int64_t dy = (int64_t)ty - *y;
-    if (dx == 0 && dy == 0) return 1;
-    if (out_dir) *out_dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
-
-    int64_t sx = dx, sy = dy;
-    while (sx > 1000000 || sx < -1000000 || sy > 1000000 || sy < -1000000) {
-        sx /= 2;
-        sy /= 2;
-    }
-    uint32_t dist = sf_isqrt64((uint64_t)(sx * sx + sy * sy));
-    if (dist <= 1) return 1;
-
-    int32_t step = speed < 1 ? 1 : speed;
-    if ((uint32_t)step >= dist) {
-        if (!nav || sf_nav_world_walkable(nav, tx, ty)) {
-            *x = tx;
-            *y = ty;
-            return 1;
-        }
-    }
-
-    int32_t nx = *x + (int32_t)(sx * step / (int64_t)dist);
-    int32_t ny = *y + (int32_t)(sy * step / (int64_t)dist);
-    if (!nav || sf_nav_world_walkable(nav, nx, ny)) {
-        *x = nx;
-        *y = ny;
-    } else if (nx != *x && sf_nav_world_walkable(nav, nx, *y)) {
-        *x = nx;
-    } else if (ny != *y && sf_nav_world_walkable(nav, *x, ny)) {
-        *y = ny;
-    } else {
-        return -1;
-    }
-    return (uint32_t)step + 1 >= dist ? 1 : 0;
-}
-
 static void find_walkable_near(const sf_nav *nav, int32_t px, int32_t py,
                                int32_t pref_dx, int32_t pref_dy,
                                int32_t *out_x, int32_t *out_y) {
@@ -426,6 +385,7 @@ static void exec_move(sf_partner_ai *ai, const sf_pt_host *host,
         ai->state = target_state;
         ai->state_ticks = 0;
         ai->anim_t = 0.0f;
+        sf_walk_start(&ai->walk, ai->x, ai->y); /* 0x454210, mode 1 / 4 */
     }
 
     int32_t tx = in->px, ty = in->py;
@@ -463,8 +423,23 @@ static void exec_move(sf_partner_ai *ai, const sf_pt_host *host,
     if (valid) {
         int32_t gap = sf_ai_gap(ai->x, ai->y, SF_PT_RECT, tx, ty, trg_rect);
         if (gap > stop_gap) {
-            int rc = step_toward_nav(host->nav, &ai->x, &ai->y, tx, ty, spd, &ai->facing);
-            keep = rc == 0;
+            /* 0x454930 with the companion's arguments: mask 2 (only scenery blocks the straight
+             * try), every body while it follows a wall, the flag 1 (no stop on passing) */
+            sf_nav_rect bodies[256];
+            int nb = host->get_bodies ? host->get_bodies(host->user, bodies, 256) : 0;
+            const sf_walk_env env = { host->nav, NULL, 0, bodies, nb, 0, 0 };
+            const int32_t cur[2] = { ai->x, ai->y }, goal[2] = { tx, ty };
+            int32_t out[2];
+            keep = host->nav ? sf_walk_move(&ai->walk, &env, cur, goal, goal, SF_PT_RECT, (double)spd, 1, out)
+                             : 0;
+            if (host->nav) {
+                /* the facing: the wall-follow's side (1 -> 3, 2 -> 7, 3 -> 5, 4 -> 1), else the goal */
+                static const int slide_dir[5] = { -1, 3, 7, 5, 1 };
+                if (ai->walk.slide >= 1 && ai->walk.slide <= 4) ai->facing = slide_dir[ai->walk.slide];
+                else if (keep) ai->facing = sf_world_dir8(tx - out[0], ty - out[1]);
+                ai->x = out[0];
+                ai->y = out[1];
+            }
         }
     }
 

@@ -28,6 +28,7 @@
 #include "msk.h"
 #include "aid.h"
 #include "nav.h"
+#include "walk.h"
 #include "obl.h"
 #include "pstat.h"
 #include "scr.h"
@@ -99,6 +100,12 @@ enum {
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
 
+/* A path for the player's body: the waypoints leave out a corner only where the box still gets by. */
+static inline int player_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                              sf_wp *out, int max_out) {
+    return sf_nav_find_path_box(nav, sx, sy, gx, gy, out, max_out, PLAYER_RECT);
+}
+
 static const double TALK_RANGE = 300.0;
 static const double TALK_RANGE_BLOCKED = 520.0;
 
@@ -151,6 +158,7 @@ typedef struct {
                           * another action is anchored where the enemy stands (0x45c3c0) */
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
+    sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
@@ -269,6 +277,7 @@ typedef struct {
     int mct_idx;         /* index in Scenario.Mct's NPC list, -1 = not from the scenario */
     int32_t mct_id;      /* Scenario.Mct NPC id: scripts target 12000000 + mct_id */
     char name[64];
+    int32_t rect[4];     /* its body box around (x, y), the Scenario.Mct character's */
     int stopped;         /* C_STOP: held for a talk until C_MOVABLE */
     int talking;         /* shows chart 2, the pose of a stopped NPC */
     int shown, mean;     /* its SHOW and MEAN flags: drawn, and picked / talked to */
@@ -821,6 +830,17 @@ void audio_free(sf_audio *au);
 int load_char(const char *dir, const char *base, char_assets *out);
 void free_char(char_assets *a);
 int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
+/* The bodies that block a mover (0x4145b0's kind mask: 1 the player, 4 people, 8 enemies, 0x40 the
+ * companion; scenery is in the nav's solid rectangles). `self_kind` 0 the player, 1 enemies[self],
+ * 2 the companion, is left out. Returns how many were written. */
+int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max);
+/* One step of the player's walk to (gx, gy) with the engine's walker (0x454930, mode 0, mask 0xff):
+ * the box over the exact walls and the other bodies, wall-follow state in `w`. `x, y` is the
+ * player's position and is moved. Returns 1 at the goal, -1 when it did not move, else 0; `dir`
+ * gets the facing. */
+void player_step_free(const sf_game *g, double *x, double *y, double tx, double ty, double dist, int *dir);
+int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
+                     double speed, int *dir);
 /* Places the bodiless enemy `mi` (Mct index) in enemies[slot]. */
 int world_enemy_slot(const sf_world *w, int32_t id);
 double enemy_blow_dist(const enemy_t *e, double px, double py);
@@ -949,6 +969,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
 void game_tick_effects(sf_game *g);
 extern void (*g_effect_trace)(uint32_t serial);
 void game_order_test(sf_game *g); /* --test-order */
+int game_reach_test(sf_game *g, int32_t sx, int32_t sy); /* --test-reach: places reached the old way and with the walker */
 int game_nav_test(void);          /* --test-nav: 0x4145b0 / 0x414990 on a made-up grid, returns the wrong answers */
 int game_lay_mine(sf_game *g);
 void partner_setup(sf_game *g);

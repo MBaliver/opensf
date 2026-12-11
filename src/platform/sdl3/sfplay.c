@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
+    int test_reach = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -446,6 +446,8 @@ int main(int argc, char **argv) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
             test_loot = 1; /* with --crop: where gold lands, and how often a blow sparks */
+        } else if (!strcmp(argv[i], "--test-reach")) {
+            test_reach = 1; /* with --crop: every zone, NPC, object and item reached the old way and with the walker */
         } else if (!strcmp(argv[i], "--test-walker")) {
             test_walker = 1; /* with --crop: the approach/retreat jitter of 0x454310, as numbers */
         } else if (!strcmp(argv[i], "--test-sector")) {
@@ -1370,6 +1372,11 @@ title_session:
         fprintf(stderr, "loot: %s\n", wrong == 0 && golds > 0 && sparks > trials * 15 / 100 && sparks < trials * 25 / 100 ? "ok" : "WRONG");
         break;
     }
+    if (crop_mode && test_reach) {
+        game.px = px;
+        game.py = py;
+        game_reach_test(&game, px, py);
+    }
     if (crop_mode && test_walker) {
         /* A walker at the origin and a target 1000 east, standing still, so that every tick is a
          * roll (interval 1) or a keep (interval 4): the rolls land inside -60..+60 degrees. */
@@ -2204,6 +2211,9 @@ title_session:
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
+    sf_walk pwalk = { 0 };        /* the player's walker (0x454930): a fresh one for every waypoint */
+    int pw_idx = -1, pw_stuck = 0, pw_repath = 0;
+    int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
     int lmb_down = 0;
     int hover_kind = 0, hover_idx = -1, pickup_drop_idx = -1;
@@ -2746,7 +2756,7 @@ title_session:
                                     if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
                                 } else if (!P_BUSY(panim)) {
                                     talk_partner = 1;
-                                    path_n = sf_nav_find_path(&world.nav, px, py, game.partner.x,
+                                    path_n = player_path(&world.nav, px, py, game.partner.x,
                                                               game.partner.y, path, MAX_PATH);
                                     path_i = 0;
                                     repath_cd = 0.1f;
@@ -2791,7 +2801,7 @@ title_session:
                             }
                         } else if (!P_BUSY(panim)) {
                             use_obj_idx = hover_idx;
-                            path_n = sf_nav_find_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
+                            path_n = player_path(&world.nav, px, py, ho->x, ho->y, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
@@ -2808,7 +2818,7 @@ title_session:
                             }
                         } else if (!P_BUSY(panim)) {
                             talk_npc_idx = hover_idx;
-                            path_n = sf_nav_find_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
+                            path_n = player_path(&world.nav, px, py, hn->x, hn->y, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
@@ -2820,7 +2830,7 @@ title_session:
                             pickup_drop_idx = -1;
                         } else if (!P_BUSY(panim)) {
                             pickup_drop_idx = hover_idx;
-                            path_n = sf_nav_find_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
+                            path_n = player_path(&world.nav, px, py, hd->x, hd->y, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
@@ -2839,7 +2849,7 @@ title_session:
                             patk_hit = 0;
                             path_n = path_i = 0;
                         } else if (!P_BUSY(panim)) {
-                            path_n = sf_nav_find_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
+                            path_n = player_path(&world.nav, px, py, he->x, he->y, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
@@ -2847,7 +2857,7 @@ title_session:
                         pickup_drop_idx = -1;
                         lmb_down = 1;
                         if (!P_BUSY(panim)) {
-                            path_n = sf_nav_find_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
+                            path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
                             path_i = 0;
                             repath_cd = 0.1f;
                         }
@@ -3089,8 +3099,9 @@ title_session:
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             int32_t gx, gy;
             sf_obl_pixel_to_world(cam_x + (int)lx, cam_y + (int)ly, &gx, &gy);
-            path_n = sf_nav_find_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
+            path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
             path_i = 0;
+            pw_repath = 0;
             repath_cd = 0.1f;
         }
 
@@ -3307,17 +3318,43 @@ title_session:
             double wdx = sy_in * 150.0 + sx_in * 100.0;
             double wdy = sy_in * 150.0 - sx_in * 100.0;
             double spd = (running ? 720.0 : 420.0) * pw_walk;
-            step_toward(&world.nav, &px_f, &py_f, px_f + wdx, py_f + wdy, spd * dt, &pdir);
+            game.px = px;
+            game.py = py;
+            player_step_free(&game, &px_f, &py_f, px_f + wdx, py_f + wdy, spd * dt, &pdir);
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
             panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;
         } else if (path_i < path_n) {
             double spd = (running ? 720.0 : 420.0) * pw_walk;
-            int rc = step_toward(&world.nav, &px_f, &py_f,
-                                 (double)path[path_i].x, (double)path[path_i].y,
-                                 spd * dt, &pdir);
-            if (rc > 0) path_i++;
-            else if (rc < 0) path_n = path_i = 0;
+            /* click-to-move is the engine's walker (0x454930, mode 0) toward each waypoint of
+             * the path: the body's box over the exact walls and the other bodies */
+            if (pw_idx != path_i || pw_gx != path[path_i].x || pw_gy != path[path_i].y) {
+                sf_walk_start(&pwalk, px, py);
+                pw_idx = path_i;
+                pw_gx = path[path_i].x;
+                pw_gy = path[path_i].y;
+                pw_stuck = 0;
+            }
+            game.px = px;
+            game.py = py;
+            int rc = player_walk_step(&game, &pwalk, &px_f, &py_f, pw_gx, pw_gy, spd * dt, &pdir);
+            if (rc > 0) {
+                path_i++;
+                pw_repath = 0;
+            } else if (rc < 0 && ++pw_stuck > 20) {
+                /* walled in by a body or a corner the path did not see: aim the path again from
+                 * here once, then give up (the click is dropped, as the engine's walker would) */
+                int32_t fx = path[path_n - 1].x, fy = path[path_n - 1].y;
+                path_n = path_i = 0;
+                pw_idx = -1;
+                if (!pw_repath) {
+                    pw_repath = 1;
+                    path_n = player_path(&world.nav, (int32_t)llround(px_f), (int32_t)llround(py_f), fx, fy,
+                                         path, MAX_PATH);
+                }
+            } else if (rc == 0) {
+                pw_stuck = 0;
+            }
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
             panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;

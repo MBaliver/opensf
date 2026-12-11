@@ -68,6 +68,16 @@ int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t bo
                       const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
                       int mode, int32_t out[2]);
 
+/* The same with the engine's slide hint (`slide` 1 up, 2 down, 3 left, 4 right; only for a move
+ * along one axis, else ignored). The hint extends the candidate blockers one unit toward its side
+ * and notes at each step whether the box shifted that way touches one; afterwards `out` is moved
+ * one unit toward the hint side where the contact is lost (the first step it is clear of every
+ * blocker, which also pulls `out` back to that step when the move ran on), or at once when no
+ * blocker is near at all. That is how the walker follows a wall round a corner. */
+int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                      int mode, int slide, int32_t out[2]);
+
 /* Finds nearest walkable cell to (jx, jy) within `max_radius` cells.
  * Returns 1 if found (writing *out_jx, *out_jy), 0 otherwise. */
 int sf_nav_nearest_walkable(const sf_nav *nav, int jx, int jy, int max_radius,
@@ -82,5 +92,10 @@ int sf_nav_los(const sf_nav *nav, int jx0, int jy0, int jx1, int jy1);
  * Returns number of waypoints (0 if already there or unreachable). */
 int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
                      sf_wp *out, int max_out);
+
+/* The same, but a waypoint is dropped only where a body with `box` (l, t, r, b around its centre)
+ * can still go straight over the exact walls: for the walker (walk.h) that follows the points. */
+int sf_nav_find_path_box(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                         sf_wp *out, int max_out, const int32_t box[4]);
 
 #endif

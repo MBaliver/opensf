@@ -15,6 +15,7 @@
 #include "caf.h"
 #include "combat.h"
 #include "nav.h"
+#include "walk.h"
 
 /* Companion bounding box relative to its world origin (-80..79, matching player). */
 extern const int32_t SF_PT_RECT[4];
@@ -88,9 +89,13 @@ typedef struct {
     int (*get_enemy)(void *user, int idx, sf_pt_target_info *out);
     int (*find_nearest_enemy)(void *user, int32_t cx, int32_t cy, int32_t max_gap);
     int (*get_drop)(void *user, int idx, sf_pt_target_info *out);
+    /* The player, the enemies and the people, as the rectangles that block the companion while it
+     * follows a wall (0x4145b0's mask 0xff); NULL = none. */
+    int (*get_bodies)(void *user, sf_nav_rect *out, int max);
 } sf_pt_host;
 
 typedef struct {
+    sf_walk walk;        /* the walker (0x454930) of the follow, fetch and attack approach */
     int32_t x, y;
     int facing;          /* 0..7 logical world facing */
     int draw_dir;        /* 0..7 or 8 (non-directional chart-8 animations) */

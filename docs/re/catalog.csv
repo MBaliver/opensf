@@ -2445,7 +2445,7 @@ ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,combat,distance,documented,sr
 ShadowFlare.exe,00414350,FUN_00414350,15,112,1,0,3,combat,box_overlap,documented,,"Two boxes (position + relative rect) overlap, edges inclusive."
 ShadowFlare.exe,004143c0,FUN_004143c0,97,496,14,1,2,combat,box_gap,documented,src/core/aid.c:sf_ai_gap,"Edge-to-edge gap of two boxes: axis distance - 1, or int(hypot) - 1 at a corner, 0 if they overlap."
 ShadowFlare.exe,004145b0,FUN_004145b0,134,992,12,7,4,world,area_free,implemented,"src/core/nav.c:sf_nav_box_walkable (partial); src/core/nav.c:sf_nav_area_free (walls, judge cells, characters given); used by the companion Explosion order","Free-area test: wall objects by their exact rectangles, characters picked by a 7-bit kind mask (the caller passes them), judge cells with attribute bit 0 (bit 1 clear in mode 1); edges inclusive; a cell outside the grid blocks."
-ShadowFlare.exe,00414990,FUN_00414990,1332,7232,10,7,5,world,move_swept,implemented,"src/core/nav.c (partial); src/core/nav.c:sf_nav_move_swept (no slide hints); used by the companion dash, option-object flight, the player's and enemies' stagger push","Swept move from p to q with a box: steps one unit along the longer axis (the other interpolated, truncated, clamped), stops before the first overlap with anything the box did not already overlap at the start; returns 1 if cut short. The slide hints (1..4) are not implemented."
+ShadowFlare.exe,00414990,FUN_00414990,1332,7232,10,7,5,world,move_swept,verified,"src/core/nav.c:sf_nav_move_slide (slide hints), sf_nav_move_swept; used by the walker, the companion dash, option-object flight, the staggers; --test-nav","Swept move from p to q with a box: steps one unit along the longer axis (the other interpolated, truncated, clamped), stops before the first overlap with anything the box did not already overlap at the start; returns 1 if cut short. The slide hints (1..4) are not implemented."
 ShadowFlare.exe,004165d0,FUN_004165d0,238,1504,1,9,2,ui,build_pick_list,documented,,"Builds the clickable object list under the mouse sorted by the click priority (+0xa948 ranks) and distance, players last."
 ShadowFlare.exe,00416bb0,FUN_00416bb0,159,1024,1,8,1,ui,draw_pick_box,documented,src/platform/sdl3/play_ui.c (click range),"Draws the ""Check Targets"" square around the cursor, coloured by the target kind under it."
 ShadowFlare.exe,00416fb0,FUN_00416fb0,57,192,7,0,1,ui,window_view_mode,documented,,"Reads the open window flags into a mode: 1 left half, 0x10 right half, 0x11 both (+ x offset 0 or 0x140)."
@@ -2890,10 +2890,10 @@ ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_clas
 ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,verified,"partner_blow_target, sf_blow_sector","Same, but the target must be in the exact facing octant with bit 31 set."
 ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,documented,,Replaces the object's name string.
 ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,implemented,enemy_flag,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
-ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,documented,,"Initialises the goal controller (mode, speed, range, rect, jitter)."
+ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,implemented,"src/core/walk.c:sf_walk_start (slide, back, start); aid.c:sf_walker_start for the goal step","Initialises the goal controller (mode, speed, range, rect, jitter)."
 ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,ai,walker_reset,documented,,Resets the walker's mode field and position.
 ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,verified,sf_walker_goal (modes 4 and 5),"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
-ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,documented,,Wall-checked step toward the goal with 4-axis wall following.
+ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,verified,"src/core/walk.c:sf_walk_move (entry rules, wall-follow, corner turn, pass test); play_game.c:player_walk_step, enemy_step; partner_ai.c:exec_move; --test-nav","Walker step: straight step with truncated heading, entry rules from the first free neighbour, wall-follow along slide 1..4 with the hint side, clear conditions, pass test; the player, the enemies and the companion use it."
 ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,documented,,Frees the character list.
 ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,ui,character_list_scan,documented,,"Scans Character/OBJECT, PEOPLE, ENEMY, ITEM, PARTNER and Option folders into the character list nodes."
 ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,ui,char_list_append,documented,,Appends a node to the character sheet list.
@@ -2984,18 +2984,18 @@ ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,docume
 ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,enemy_tick blow branch,"Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
 ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
 ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documented,,Idle state: anim 0 and cell sounds.
-ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,implemented,enemy_tick (E_ANIM_RUN),"Walk state: walker move, anim 1 or 9, facing from slide."
+ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,implemented,"play_game.c:enemy_tick (enemy_step: the walker, facing from the slide)","Walk state: walker move, anim 1 or 9, facing from slide."
 ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,documented,,State 9: does nothing.
 ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,documented,,"Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
 ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,verified,game_corpse_tick + sf_corpse_*,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
 ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
-ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,implemented,enemy_tick wander branch (wander_x/y anchor),Action 1: wander in a rect anchored at the current position; events 12/1.
+ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,implemented,"play_game.c:enemy_tick wander branch (sf_walk_start at each new goal, enemy_step)",Action 1: wander in a rect anchored at the current position; events 12/1.
 ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,documented,,Actions 2..4: request melee state for slot.
 ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,ai,ai_action_spell,documented,,Actions 5..7: request spell state for slot.
 ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,documented,,Action 8: only resets the timer.
-ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,documented,,Action 9: walker mode 5/2 with jitter; events 14/9.
-ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,documented,,Action 10: walker mode 4/1 with jitter; events 15/10.
-ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,documented,,Action 11: walks to the home point; event 0 after 90 ticks.
+ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,implemented,play_game.c:enemy_tick retreat branch (enemy_walk_goal + enemy_step),Action 9: walker mode 5/2 with jitter; events 14/9.
+ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,implemented,play_game.c:enemy_tick approach branch (enemy_walk_goal + enemy_step),Action 10: walker mode 4/1 with jitter; events 15/10.
+ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,implemented,"play_game.c:enemy_tick walk-home branch (sf_walk_start, enemy_step)",Action 11: walks to the home point; event 0 after 90 ticks.
 ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,documented,,"Chooses a Control.aid entry for an event by conditions, priority and weight."
 ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
 ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
