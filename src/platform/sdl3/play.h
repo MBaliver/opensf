@@ -227,7 +227,12 @@ typedef struct {
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
     int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
-    double ang;          /* MS_SHOT + home: heading in radians, (cos, -sin) */
+    double ang;          /* MS_SHOT: heading in radians, (cos, -sin) */
+    int sh_speed;        /* MS_SHOT: units a tick along `ang` (the engine's mover, 0x45e1e0: start + speed * n) */
+    int32_t sh_x0, sh_y0; /* MS_SHOT: where it started */
+    int sh_age;          /* MS_SHOT: ticks it has lived (n) */
+    int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
+    int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */
@@ -246,6 +251,10 @@ typedef struct {
     /* The Hunter's falling arrow (effect 9000, 0x42b9e0): the effect (a wait of rand % 15, then ten ticks that
      * bring the option down on its target) and the option itself in one record. */
     int volley;          /* 1 = one of these */
+    int chill;           /* 1 = the ice effect 0x42d380 (a record with no graphic: its tick counter, its end piece) */
+    int chill_time;      /* its wait, record +0x44: the end piece is made on its tick chill_time - 1 */
+    int chill_t;         /* its tick counter, record +0x60 */
+    int chill_asset;     /* opt_cache entry of its end piece, OPTION 11000033 */
     int vol_wait;        /* -2 not yet drawn, -1 over, else the ticks it waits */
     int vol_t;           /* the effect's own tick (+0x60) */
     int vol_go;          /* the wait is over (+0x2a0) */
@@ -330,7 +339,6 @@ typedef struct {
     int lift;             /* the balloon's point this far above the speaker's feet */
     int status;           /* the companion's status balloon (0x4507a0): re-anchored each tick by 0x4575f0 */
     int thought;          /* window 1: the bubble tail (Hukidasi 5) in place of the speech tail */
-    int gate;             /* the warp gate's list, drawn as its own window */
 } sf_dlg;
 
 typedef struct {
@@ -384,7 +392,6 @@ typedef struct {
     sf_tbd tbd;
     int32_t price_w[SF_ECON_NWEIGHT]; /* Table.Tbd 0x22: what each rolled value adds to the price */
     int has_price_w;
-    sf_loot_rng roll_rng;             /* rolls new item instances */
     int has_ibn;
     int has_tbd;
     sf_aid aid;                       /* enemy behaviour (Control.aid) */
@@ -619,7 +626,6 @@ typedef struct sf_game {
     sf_inv *inv;
     sf_dlg *dlg;
     const sf_i18n *i18n;
-    unsigned *rng;
     sf_scr vm;
     int has_vm;
     sf_scr_globals globals;   /* quest/save/warp variables, kept across scenarios */
@@ -635,11 +641,8 @@ typedef struct sf_game {
     int nenemy_dead;
     int heal_pending;         /* a script asked for HEALLIFE */
     sf_audio *au;             /* for PLAYSOUND; NULL = silent */
-    int gate_open;            /* the box on screen is the warp gate's list */
-    int gate_row[DLG_MAX_LINES]; /* Table.Tbd 40 row of each entry listed */
     sf_shop shops[MAX_SHOPS];
     sf_combat_tables ct;      /* damage and experience curves (Table.Tbd) */
-    sf_rng crng;              /* combat rolls */
     sf_pstat ps;              /* the character sheet: base values, as a save stores them */
     sf_pstat_item eq[SF_PSTAT_NEQUIP]; /* worn gear snapshot, rebuilt by game_player_stats */
     int32_t eff[SF_PSTAT_NSTATS]; /* base + worn gear; rebuilt by game_player_stats */
@@ -650,8 +653,6 @@ typedef struct sf_game {
     char lvmsg[1800];         /* the level-up message (0x450fb0): its text, newline-ended lines */
     int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
     int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
-    sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
-    int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
     int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
     int hurt_mark;            /* SF_MARK_* of the player's stagger playing */
@@ -775,6 +776,7 @@ typedef struct {
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
     int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
+    int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -788,9 +790,6 @@ enum { PLAYER_NLAYERS = 32 };
 
 #define WIN_X (SCREEN_W - 320) /* the item window hugs the right edge */
 enum { WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
-
-enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
-       GATE_PREV = -2, GATE_NEXT = -3 };
 
 enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
 
@@ -806,7 +805,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
@@ -839,6 +838,7 @@ enum {
 typedef struct {
     int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
     int help, help_page, tick;
+    int warp, warp_page, mdown; /* the warp list (0x40c950) and its page (+0xa934, kept between openings); the left button is held */
     /* The dye window (CHANGECOLOR): tab 0 weapon, 1 shield, 2 body armor,
      * -1 none; the preview's facing; the colours to put back on Cancel. */
     int dye, dye_tab, dye_dir, dye_save[3];
@@ -936,13 +936,13 @@ double game_cast_rate(const sf_game *g, int spell);
 void game_portal_tick(sf_game *g, sf_audio *au);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
-const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);
+const sf_item *pick_random_loot(const sf_item_bank *b);
 int step_toward(const sf_nav *nav, double *x, double *y,
                        double tx, double ty, double dist, int *out_dir);
 int caf_len(const sf_caf *caf, int anim, int dir);
 int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback);
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
-void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng);
+void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
@@ -956,6 +956,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
 void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st);
 int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
 int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
+int32_t item_tip_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
 const char *item_label(const sf_item *it, const sf_econ_state *st);
 int item_w(const sf_item *it);
 int item_h(const sf_item *it);
@@ -987,7 +988,6 @@ void draw_dialogue_ui(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui,
                              const sf_i18n *i18n, int mx, int my);
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b);
 void game_talk(void *user, const sf_scr_talk *t);
-void game_open_gate(sf_game *g);
 void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame);
 void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
 /* GETRANDAM's draw: the engine's C runtime generator (sf_loot_rand), shared with the loot rolls. */
@@ -1216,7 +1216,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
 void missions_open(sf_game *g);
 void help_open(sf_game *g);
-void win_yield(const sf_game *g, int dead);
+void win_yield(sf_game *g, int dead);
+void ui_close_all(sf_game *g);
 int mission_state(const sf_game *g, int n);
 void dye_open(sf_game *g);
 void dye_cancel(sf_game *g);
@@ -1224,6 +1225,7 @@ const int16_t *equip_dye(int i);
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer);
 int win_click(sf_game *g, int mx, int my, int left);
 void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
+void warp_open(sf_game *g);
 void staff_start(const char *gamedir);
 void win_tick(void);
 void bar_tab_tick(const sf_game *g);

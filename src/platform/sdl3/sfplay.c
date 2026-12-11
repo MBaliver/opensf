@@ -433,6 +433,7 @@ int main(int argc, char **argv) {
             g_opt.close_btn = 0;
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
+            g_opt.help_extra = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
@@ -460,6 +461,8 @@ int main(int argc, char **argv) {
             crop_mine_boom = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine-show") && i + 1 < argc) { /* lay a mine, tick N, render */
             crop_mine_show = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { /* the C rand() stream's start; the original's is 1 */
+            sf_crt_srand((uint32_t)strtoul(argv[++i], NULL, 0));
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-cmd") && i + 1 < argc) {
@@ -975,7 +978,6 @@ title_session:
     memset(&world, 0, sizeof world);
     sf_dlg dlg;
     memset(&dlg, 0, sizeof dlg);
-    unsigned rng = 0x13572468u;
 
     static sf_game game;
     memset(&game, 0, sizeof game);
@@ -985,7 +987,6 @@ title_session:
     inv.game = &game;
     game.dlg = &dlg;
     game.i18n = &i18n;
-    game.rng = &rng;
     game.gamedir = gamedir;
     game.vis_len = -1;
     game.mask_scen = -1;
@@ -1009,7 +1010,6 @@ title_session:
     }
     if (!items.has_tbd || !sf_combat_tables_from_tbd(&game.ct, &items.tbd))
         sf_combat_tables_neutral(&game.ct);
-    sf_rng_seed(&game.crng, rng);
     game.sex = new_sex;
 
     int save_hp_max = 0;
@@ -2671,7 +2671,7 @@ title_session:
         game_show(&game, sel_spell, 1);
         if (crop_gate) {
             for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
-            game_open_gate(&game);
+            warp_open(&game);
         }
         g_compass.t = crop_compass;
         g_world_shot_want = crop_shots != NULL;
@@ -2711,11 +2711,17 @@ title_session:
         }
         if (crop_help >= 0) {
             help_open(&game);
-            g_win.help_page = crop_help % HELP_PAGES;
+            g_win.help_page = g_opt.help_extra ? crop_help % HELP_PAGES : 0;
         }
         g_win.mx = crop_mx;
         g_win.my = crop_my;
         draw_windows(&s, &game, &pl, weapon_layer);
+        if (crop_gate && crop_mx >= 0) { /* --crop-mx / --crop-my: left-press there afterwards and report */
+            int page0 = g_win.warp_page;
+            int took = win_click(&game, crop_mx, crop_my, 1);
+            fprintf(stderr, "gate click at %d,%d: took %d, page %d -> %d, open %d, warp %d to %d spawn %d\n", crop_mx, crop_my,
+                    took, page0, g_win.warp_page, g_win.warp, game.warp_pending, (int)game.warp_scen, (int)game.warp_spawn);
+        }
         if (crop_icon) {
             const sf_item *ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 80000098);
             if (!ic) ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 98);
@@ -3091,6 +3097,7 @@ title_session:
                     if (row == OR_CLOSE_BTN) g_opt.close_btn = !val;
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
                     if (row == OR_LATIN1) g_opt.latin1_accents = !val;
+                    if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -3163,6 +3170,12 @@ title_session:
                     if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
                         continue;
                 }
+            }
+            if (g_win.warp && ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) { /* the warp list: clicks in the left half above the bar */
+                float lx, ly;
+                SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
+                    continue;
             }
             if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
                 if (ev.type == SDL_EVENT_KEY_DOWN) {
@@ -3356,18 +3369,12 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
-                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0) &&
-                        (!dlg.gate || (mx < 320 && my < WIN_BOTTOM))) /* the warp gate: only its half (0x44acd0) */
+                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0))
                         dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
-                        if (hit == GATE_PREV || hit == GATE_NEXT) { /* turn the page */
-                            int to = (dlg.sel / GATE_PER + (hit == GATE_NEXT ? 1 : -1)) * GATE_PER;
-                            dlg.sel = to < 0 ? 0 : to >= dlg.nitems - 1 ? dlg.nitems - 2 : to;
-                        } else {
-                            if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
-                            dlg_advance(&game, &cfg.ui, hit);
-                        }
+                        if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
+                        dlg_advance(&game, &cfg.ui, hit);
                     }
                     continue;
                 }
@@ -3807,7 +3814,7 @@ title_session:
                 g_win.help = 0;
                 if (g_win.dye >= 0) dye_cancel(&game);
                 game.map_open = 0;
-                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&game.crng) % 8u)); /* 0x435b60: facing by a draw */
+                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {
                 pdie_draw = pdie_t; /* this tick draws the frame, then the counter moves on (0x435b60) */
@@ -3973,6 +3980,8 @@ title_session:
             if (pcast_n < 0) {
                 pcast_n = 0;
                 panim_t = 0.0f;
+                /* 0x43f8d0, the state's first tick: Identify raises effect 21028 (OPTION 11000230, height 0) on the caster */
+                if (pcast_spell == SF_SPELL_IDENTIFY) game_fx_at(&game, 21028, px, py);
             } else {
                 panim_t = (float)(int)((double)pcast_n * game_cast_rate(&game, pcast_spell));
                 pcast_n++;
@@ -4521,7 +4530,7 @@ title_session:
                         e->anim = E_ANIM_IDLE;
                         e->anim_t = 0.0f;
                     } else {
-                        spawn_random_bat(&world.nav, e, px, py, &rng);
+                        spawn_random_bat(&world.nav, e, px, py);
                     }
                 }
             } else if (e->state == ST_HIT) {
@@ -4567,11 +4576,9 @@ title_session:
                 e->anim_t += 16.0f * wdt;
                 e->state_timer -= wdt;
                 if (e->state_timer <= 0.0f) {
-                    rng = rng * 1664525u + 1013904223u;
-                    e->state_timer = 1.5f + (float)(rng & 255) / 128.0f;
-                    int32_t wx = e->home_x + (int32_t)((rng >> 16) % 400) - 200;
-                    rng = rng * 1664525u + 1013904223u;
-                    int32_t wy = e->home_y + (int32_t)((rng >> 16) % 400) - 200;
+                    e->state_timer = 1.5f + (float)(sf_rng_next(&sf_crt) & 255) / 128.0f;
+                    int32_t wx = e->home_x + (int32_t)(sf_rng_next(&sf_crt) % 400) - 200;
+                    int32_t wy = e->home_y + (int32_t)(sf_rng_next(&sf_crt) % 400) - 200;
                     if (sf_nav_world_walkable(&world.nav, wx, wy)) {
                         e->goal_x = wx; e->goal_y = wy; e->has_goal = 1;
                     }
@@ -4648,6 +4655,7 @@ title_session:
         draw_staff(&s, items.has_hud ? HUD_H : 0);
         g_win.mx = (int)cur_mx;
         g_win.my = (int)cur_my;
+        g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);

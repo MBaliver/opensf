@@ -5,14 +5,9 @@
 
 /* ---- RNG ---------------------------------------------------------------- */
 
-void sf_loot_seed(sf_loot_rng *rng, uint32_t seed) {
-    rng->state = seed;
-}
+void sf_loot_seed(sf_loot_rng *rng, uint32_t seed) { sf_rng_seed(rng, seed); }
 
-int sf_loot_rand(sf_loot_rng *rng) {
-    rng->state = rng->state * 214013u + 2531011u;
-    return (int)((rng->state >> 16) & 0x7FFFu);
-}
+int sf_loot_rand(sf_loot_rng *rng) { return sf_rng_next(rng); }
 
 int32_t sf_loot_rand9(sf_loot_rng *rng) {
     int32_t v = 0;

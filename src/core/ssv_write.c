@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crt_rand.h"
 #include "sbox.h"
 
 enum {
@@ -149,7 +150,7 @@ int sf_ssv_serialize_key(const sf_ssv *s, int key, uint8_t **out, long *out_len)
     if (out) *out = NULL;
     if (out_len) *out_len = 0;
     if (!out || !out_len) return -1;
-    if (key == SF_SSV_KEY_RANDOM) key = rand() & 0xff;
+    if (key == SF_SSV_KEY_RANDOM) key = sf_crt_rand() & 0xff;
     if (key < 0 || key > 0xff) return -1;
 
     uint8_t *body;

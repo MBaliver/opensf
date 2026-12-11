@@ -65,7 +65,6 @@ typedef struct {
     int trans;
     int tick;
     int smoke_start[NUM_SMOKE];
-    uint32_t rng;
 
     int sfx_intro_played;
     int bgm_started;
@@ -108,10 +107,6 @@ typedef struct {
     char result_save[2048];
 } title_state;
 
-static uint32_t rng_next(uint32_t *s) {
-    *s = *s * 1664525u + 1013904223u;
-    return (*s >> 16) & 0x7FFFu;
-}
 
 static int clamp_pm(int v) {
     return v < 0 ? 0 : (v > 1000 ? 1000 : v);
@@ -342,7 +337,7 @@ static void enter_main_screen(title_state *st) {
     st->title_sel = st->has_free_slot ? 0 : (st->has_saves ? 1 : 2);
     st->mouse_locked = 1;
     for (int i = 0; i < NUM_SMOKE; i++)
-        st->smoke_start[i] = (int)(rng_next(&st->rng) % 90u);
+        st->smoke_start[i] = (int)((uint32_t)sf_rng_next(&sf_crt) % 90u);
 }
 
 static void enter_saves_screen(title_state *st) {
@@ -378,7 +373,6 @@ static int delete_save_slot(title_state *st, int idx) {
 static void title_init(title_state *st, const char *gamedir) {
     memset(st, 0, sizeof *st);
     snprintf(st->gamedir, sizeof st->gamedir, "%s", gamedir);
-    st->rng = 0x5F7171Eu;
     enter_main_screen(st);
 }
 
@@ -705,7 +699,7 @@ static void title_tick_step(title_state *st, sf_audio *au) {
             if (!st->has_smoke[i]) continue;
             int nf = sf_caf_chart_length(&st->smoke_caf[i].anims[0].charts[8]);
             if (nf > 0 && st->tick == st->smoke_start[i] + nf - 1)
-                st->smoke_start[i] = st->tick + nf + 30 + (int)(rng_next(&st->rng) % 100u);
+                st->smoke_start[i] = st->tick + nf + 30 + (int)((uint32_t)sf_rng_next(&sf_crt) % 100u);
         }
         st->tick++;
         if (st->trans > 0) {

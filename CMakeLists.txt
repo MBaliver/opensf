@@ -29,6 +29,7 @@ add_library(sfcore STATIC
   src/core/sbox.c
   src/core/scs.c
   src/core/scr.c
+  src/core/crt_rand.c
   src/core/combat.c
   src/core/missile.c
   src/core/mine.c
