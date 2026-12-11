@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run OpenSF (build/sfplay) on the same save and input script, offscreen, no sound.
+#   run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]
+# Writes OUTDIR/<shot>.png, OUTDIR/Save/0000.Ssv (what Save and Exit wrote), OUTDIR/osf.log.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+WORK=${DIFFTEST_WORK:-/tmp/opensf-difftest}
+SFPLAY=${SFPLAY:-$ROOT/build/sfplay}
+SLOT=0; SECS=60
+IN=${1:?usage: run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]}
+OUT=${2:?outdir}; shift 2
+while [ $# -gt 0 ]; do
+  case $1 in --slot) SLOT=$2; shift 2;; --seconds) SECS=$2; shift 2;; *) echo "unknown $1" >&2; exit 2;; esac
+done
+"$HERE/setup.sh" >&2
+mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); IN=$(cd "$(dirname "$IN")" && pwd)/$(basename "$IN")
+rm -rf "$OUT/Save" "$OUT"/*.ppm "$OUT"/*.png; mkdir -p "$OUT/Save"
+O=$WORK/osf/game
+rm -rf "$O/Save"; mkdir -p "$O/Save"; cp "$WORK/seed/0000.Ssv" "$O/Save/"
+cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
+# the slot loaded is always Save/0000.Ssv of the seed (the original's Title picks its slot SLOT)
+[ "$SLOT" = 0 ] || cp "$WORK/seed/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
+cd "$WORK/osf/cwd"
+set +e
+env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" \
+  timeout "$SECS" "$SFPLAY" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
+  --save-out "$OUT/Save/0000.Ssv" "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
+echo "rc=$?" >>"$OUT/osf.log"
+set -e
+for p in "$OUT"/*.ppm; do
+  [ -e "$p" ] || continue
+  ffmpeg -loglevel error -y -i "$p" "${p%.ppm}.png" && rm -f "$p"
+done
+echo "run_osf: done -> $OUT"

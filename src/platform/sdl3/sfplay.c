@@ -25,6 +25,8 @@
  *     --crop-confirm OUT.png headless render with the ESC exit confirm dialog open
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
+ *     --replay FILE     scripted input at game-time ms (tools/difftest/README.md); its `shot` pictures go to
+ *                       $OPENSF_REPLAY_OUT; the same file drives the original (tools/difftest/run_original.sh)
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
  *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
  *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
@@ -95,6 +97,7 @@
 #include "play_keys.h"
 #include "play_select.h"
 #include "play_title.h"
+#include "play_replay.h"
 #include "play_endgame.h"
 
 int SCREEN_W = 640;
@@ -308,7 +311,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    const char *test_sfcfg_dir = NULL;
+    const char *test_sfcfg_dir = NULL, *replay_path = NULL;
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
@@ -352,6 +355,8 @@ int main(int argc, char **argv) {
             crop_goto = crop_use = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--save-out") && i + 1 < argc) {
             save_out = argv[++i];
+        } else if (!strcmp(argv[i], "--replay") && i + 1 < argc) {
+            replay_path = argv[++i];
         } else if (!strcmp(argv[i], "--crop-ops") && i + 1 < argc) {
             crop_ops = argv[++i];
         } else if (!strcmp(argv[i], "--crop-miss") && i + 1 < argc) {
@@ -2741,6 +2746,9 @@ title_session:
     enum { TICK_NS = SF_TICK_MS * 1000000 };
     uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = 0, fake_ns = 0;
     long world_ticks = 0;     /* ticks the world has run: the one counter */
+    sf_replay *replay = replay_path ? replay_load(replay_path) : NULL; /* --replay */
+    long replay_ticks = 0;    /* ticks the frames have run, menus too: the replay's clock */
+    if (replay_path && !replay) return 2;
     long test_enemy_ticks = 0;
     double ipx0 = 0.0, ipy0 = 0.0, test_walked = 0.0; /* the player's spot before this tick (drawn interpolated) */
     int test_dir_x = 0, test_dir_y = 0;
@@ -2790,6 +2798,14 @@ title_session:
             else SDL_StopTextInput(win);
         }
         SDL_Event ev;
+        if (replay) {
+            if (ticked) replay_ticks++;
+            if (replay_step(replay, (int64_t)replay_ticks * SF_TICK_MS, win, ren, (SCREEN_W - 640) / 2,
+                            (SCREEN_H - 480) / 2)) {
+                fprintf(stderr, "replay: end at tick %ld (world ticks %ld)\n", replay_ticks, world_ticks);
+                goto done;
+            }
+        }
         if (test_dash) { /* --test-dash: put the player by an enemy, then press TAB and right click on it */
             static int tdf = 0, tde = -1;
             static float tdt0 = 0;
@@ -4507,6 +4523,9 @@ title_session:
                 SDL_ShowCursor(); /* over the black bars */
             }
         }
+        if (replay && replay_shot(replay, fb, SCREEN_W, (SCREEN_W - 640) / 2, (SCREEN_H - 480) / 2))
+            fprintf(stderr, "replay: shot at tick %ld (world ticks %ld, %.0f ms)\n", replay_ticks, world_ticks,
+                    (double)SDL_GetTicks());
         SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
 
         const char *bgm_name = au.bgm.count > 0 ? au.bgm.clips[0].name : "none";
@@ -4533,6 +4552,7 @@ title_session:
     }
 
 done:
+    replay_free(replay);
     game_map_leave(&game);
     game_script_stop(&game);
     if (game.vis_loaded) { sf_upd_free(&game.vis_upd); game.vis_loaded = 0; }

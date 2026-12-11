@@ -1,0 +1,169 @@
+#include "play_replay.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* click = move at T, press at T + CLICK_PRESS_MS, release CLICK_HOLD_MS later; key = press at T,
+ * release KEY_HOLD_MS later (the original ignores shorter presses). run_original.sh uses the same. */
+enum { CLICK_PRESS_MS = 300, CLICK_HOLD_MS = 150, KEY_HOLD_MS = 150 };
+
+enum { OP_MOVE, OP_DOWN, OP_UP, OP_KEYDOWN, OP_KEYUP, OP_SHOT, OP_END };
+
+typedef struct { int64_t ms; int op, a, b; char name[48]; } rp_ev;
+
+struct sf_replay {
+    rp_ev *ev;
+    int n, cap, next;
+    int mx, my;    /* last position, 640x480 game coordinates */
+    char shot[48]; /* pending shot name */
+    char dir[512]; /* OPENSF_REPLAY_OUT or "." */
+};
+
+static void add(sf_replay *r, int64_t ms, int op, int a, int b, const char *name) {
+    if (r->n == r->cap) {
+        int c = r->cap ? r->cap * 2 : 64;
+        rp_ev *e = realloc(r->ev, (size_t)c * sizeof *e);
+        if (!e) return;
+        r->ev = e;
+        r->cap = c;
+    }
+    rp_ev *e = &r->ev[r->n++];
+    memset(e, 0, sizeof *e);
+    e->ms = ms; e->op = op; e->a = a; e->b = b;
+    if (name) snprintf(e->name, sizeof e->name, "%s", name);
+}
+
+static int button_of(const char *s) { return s[0] == 'r' || s[0] == 'R' ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT; }
+
+/* Key names as xdotool spells them (what run_original.sh sends), to SDL keycodes. */
+static SDL_Keycode key_of(const char *s) {
+    static const struct { const char *n; SDL_Keycode k; } T[] = {
+        { "Escape", SDLK_ESCAPE }, { "Return", SDLK_RETURN }, { "space", SDLK_SPACE }, { "Tab", SDLK_TAB },
+        { "Shift_L", SDLK_LSHIFT }, { "Control_L", SDLK_LCTRL }, { "Caps_Lock", SDLK_CAPSLOCK },
+        { "Left", SDLK_LEFT }, { "Right", SDLK_RIGHT }, { "Up", SDLK_UP }, { "Down", SDLK_DOWN },
+        { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
+    };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++)
+        if (!strcmp(s, T[i].n)) return T[i].k;
+    if (s[0] == 'F' && s[1] >= '1' && s[1] <= '9') return SDLK_F1 + (SDL_Keycode)(atoi(s + 1) - 1);
+    if (s[0] && !s[1]) return (SDL_Keycode)tolower((unsigned char)s[0]);
+    return SDLK_UNKNOWN;
+}
+
+sf_replay *replay_load(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) { fprintf(stderr, "replay: cannot read %s\n", path); return NULL; }
+    sf_replay *r = calloc(1, sizeof *r);
+    if (!r) { fclose(f); return NULL; }
+    const char *out = getenv("OPENSF_REPLAY_OUT");
+    snprintf(r->dir, sizeof r->dir, "%s", out && out[0] ? out : ".");
+    char line[256];
+    int ln = 0, bad = 0;
+    long long last = 0;
+    while (fgets(line, sizeof line, f)) {
+        ln++;
+        char *h = strchr(line, '#');
+        if (h) *h = 0;
+        long long t;
+        char op[24] = "", s1[48] = "", s2[48] = "", s3[8] = "";
+        int n = sscanf(line, "%lld %23s %47s %47s %7s", &t, op, s1, s2, s3);
+        if (n < 1) continue;
+        if (n < 2 || t < last) { fprintf(stderr, "replay: %s:%d: bad or out-of-order line\n", path, ln); bad = 1; break; }
+        last = t;
+        int x = atoi(s1), y = atoi(s2);
+        if (!strcmp(op, "move") && n >= 4) add(r, t, OP_MOVE, x, y, NULL);
+        else if (!strcmp(op, "click") && n >= 4) {
+            int bt = button_of(s3);
+            add(r, t, OP_MOVE, x, y, NULL);
+            add(r, t + CLICK_PRESS_MS, OP_DOWN, bt, 0, NULL);
+            add(r, t + CLICK_PRESS_MS + CLICK_HOLD_MS, OP_UP, bt, 0, NULL);
+        } else if (!strcmp(op, "down")) add(r, t, OP_DOWN, button_of(s1), 0, NULL);
+        else if (!strcmp(op, "up")) add(r, t, OP_UP, button_of(s1), 0, NULL);
+        else if ((!strcmp(op, "key") || !strcmp(op, "keydown") || !strcmp(op, "keyup")) && n >= 3) {
+            SDL_Keycode k = key_of(s1);
+            if (k == SDLK_UNKNOWN) { fprintf(stderr, "replay: %s:%d: unknown key %s\n", path, ln, s1); bad = 1; break; }
+            if (strcmp(op, "keyup")) add(r, t, OP_KEYDOWN, (int)k, 0, NULL);
+            if (!strcmp(op, "key")) add(r, t + KEY_HOLD_MS, OP_KEYUP, (int)k, 0, NULL);
+            else if (!strcmp(op, "keyup")) add(r, t, OP_KEYUP, (int)k, 0, NULL);
+        } else if (!strcmp(op, "shot") && n >= 3) add(r, t, OP_SHOT, 0, 0, s1);
+        else if (!strcmp(op, "end")) add(r, t, OP_END, 0, 0, NULL);
+        else { fprintf(stderr, "replay: %s:%d: unknown op '%s'\n", path, ln, op); bad = 1; break; }
+    }
+    fclose(f);
+    if (bad) { replay_free(r); return NULL; }
+    for (int i = 1; i < r->n; i++) /* click and key expand to later times: insertion sort, stable */
+        for (int j = i; j > 0 && r->ev[j - 1].ms > r->ev[j].ms; j--) {
+            rp_ev t = r->ev[j]; r->ev[j] = r->ev[j - 1]; r->ev[j - 1] = t;
+        }
+    fprintf(stderr, "replay: %s: %d events\n", path, r->n);
+    return r;
+}
+
+int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, int ox, int oy) {
+    while (r->next < r->n && r->ev[r->next].ms <= ms) {
+        const rp_ev *e = &r->ev[r->next++];
+        SDL_Event ev;
+        SDL_zero(ev);
+        float wx = 0, wy = 0;
+        switch (e->op) {
+        case OP_MOVE:
+            r->mx = e->a; r->my = e->b;
+            SDL_RenderCoordinatesToWindow(ren, (float)(e->a + ox), (float)(e->b + oy), &wx, &wy);
+            SDL_WarpMouseInWindow(win, wx, wy); /* what SDL_GetMouseState reads */
+            ev.type = SDL_EVENT_MOUSE_MOTION;
+            ev.motion.x = wx; ev.motion.y = wy;
+            SDL_PushEvent(&ev);
+            break;
+        case OP_DOWN:
+        case OP_UP:
+            SDL_RenderCoordinatesToWindow(ren, (float)(r->mx + ox), (float)(r->my + oy), &wx, &wy);
+            ev.type = e->op == OP_DOWN ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            ev.button.button = (Uint8)e->a; ev.button.down = e->op == OP_DOWN; ev.button.clicks = 1;
+            ev.button.x = wx; ev.button.y = wy;
+            SDL_PushEvent(&ev);
+            break;
+        case OP_KEYDOWN:
+        case OP_KEYUP:
+            ev.type = e->op == OP_KEYDOWN ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            ev.key.key = (SDL_Keycode)e->a;
+            ev.key.scancode = SDL_GetScancodeFromKey(ev.key.key, NULL);
+            ev.key.down = e->op == OP_KEYDOWN;
+            SDL_PushEvent(&ev);
+            break;
+        case OP_SHOT:
+            snprintf(r->shot, sizeof r->shot, "%s", e->name);
+            break;
+        case OP_END:
+            return 1;
+        }
+        fprintf(stderr, "replay: t=%lld op=%d (%d,%d)\n", (long long)e->ms, e->op, e->a, e->b);
+    }
+    return 0;
+}
+
+int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
+    if (!r->shot[0]) return 0;
+    char path[640];
+    snprintf(path, sizeof path, "%s/%s.ppm", r->dir, r->shot);
+    r->shot[0] = 0;
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "replay: cannot write %s\n", path); return 0; }
+    fprintf(f, "P6\n640 480\n255\n");
+    for (int y = 0; y < 480; y++)
+        for (int x = 0; x < 640; x++) {
+            uint32_t p = fb[(size_t)(y + oy) * (size_t)fb_w + (size_t)(x + ox)];
+            unsigned char c[3] = { (unsigned char)(p >> 16), (unsigned char)(p >> 8), (unsigned char)p };
+            fwrite(c, 1, 3, f);
+        }
+    fclose(f);
+    fprintf(stderr, "replay: shot %s\n", path);
+    return 1;
+}
+
+void replay_free(sf_replay *r) {
+    if (!r) return;
+    free(r->ev);
+    free(r);
+}
