@@ -1872,24 +1872,44 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
 
 
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
-int game_hit_enemy(sf_game *g, enemy_t *e) {
-    int32_t ps[4];
+/* The player's blow on an enemy in the engine's order (0x435e60): the hit roll, the spark's
+ * rand() & 3 (the caller draws it), the damage (the target's take-hit), then the weapon's wear:
+ * with a weapon in hand rand() % 100 < 30 is drawn whether it has durability left or not, and
+ * only then a point is taken (0x467720, 0x467550). `ps` are the player's stats. */
+static int game_hit_roll(sf_game *g, enemy_t *e, const int32_t ps[4]) {
+    if (!e->has_es) return 1;
+    if (sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 1;
+    game_miss_fx(g, e->x, e->y);
+    return 0;
+}
+
+static int game_hit_damage(sf_game *g, enemy_t *e, const int32_t ps[4]) {
+    if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
+    int strong = g->blow_chart == 8 || g->blow_chart == 18;
+    return sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
+}
+
+static void game_weapon_wear(sf_game *g) {
+    if (!g->inv->eq[SF_EQUIP_WEAPON]) return;
+    if (sf_rng_next(&g->crng) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0)
+        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+}
+
+static void game_blow_stats(sf_game *g, int32_t ps[4]) {
     game_player_stats(g, ps);
     if (game_has_bowgun(g)) {
         ps[0] = (int32_t)((int64_t)ps[0] * sf_pstat_bowgun_pct(g->eff) / 100);
         if (ps[0] < 1) ps[0] = 1;
     }
+}
+
+int game_hit_enemy(sf_game *g, enemy_t *e) {
+    int32_t ps[4];
+    game_blow_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
-    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) {
-        game_miss_fx(g, e->x, e->y);
-        return 0;
-    }
-    int strong = g->blow_chart == 8 || g->blow_chart == 18;
-    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
-    /* The weapon wears: 3 hits in 10 cost a point of durability. */
-    if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
-        sf_rng_next(&g->crng) % 100 < 30)
-        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+    if (!game_hit_roll(g, e, ps)) return 0;
+    int dmg = game_hit_damage(g, e, ps);
+    game_weapon_wear(g);
     return dmg;
 }
 
@@ -2766,12 +2786,19 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int32_t blood = game_blow_absorb(g);
-    int dmg = game_hit_enemy(g, e);
-    g->strike_landed = dmg > 0;
-    if (dmg > 0) {
+    int32_t ps[4];
+    game_blow_stats(g, ps);
+    int dmg = 0;
+    if (!e->has_es) {
+        dmg = ps[0] > 0 ? ps[0] : 1;
+    } else if (game_hit_roll(g, e, ps)) {
+        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* drawn before the damage */
+        dmg = game_hit_damage(g, e, ps);
+        game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
-        game_weapon_fx(g, e, 21000 + (int32_t)(sf_rng_next(&g->crng) % 4), w ? w->hit_fx : -1);
+        if (dmg > 0) game_weapon_fx(g, e, spark, w ? w->hit_fx : -1);
     }
+    g->strike_landed = dmg > 0;
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
