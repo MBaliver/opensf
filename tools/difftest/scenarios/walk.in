@@ -1,0 +1,25 @@
+# Scenario 1: walk only. Two long walks (right, then back up-left), shots every 500 ms, then Save and Exit.
+0     move 320 246       # where the original's cursor is after the Single Mode click
+0     shot w00
+500   click 590 330
+1000  shot w01
+1500  shot w02
+2000  shot w03
+2500  shot w04
+3000  shot w05
+3500  shot w06
+4000  shot w07
+4500  click 50 140
+5000  shot w08
+5500  shot w09
+6000  shot w10
+6500  shot w11
+7000  shot w12
+7500  shot w13
+8000  shot w14
+8500  key Escape
+9500  shot w15
+9700  click 320 324      # Save and Exit
+10700 shot w16
+10900 click 345 208      # YES
+13000 end

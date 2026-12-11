@@ -1,0 +1,22 @@
+/* --replay FILE: scripted input for sfplay (tools/difftest/README.md has the file format). The
+ * same file drives the original under xdotool (tools/difftest/run_original.sh), so both can be
+ * compared. Self-contained: sfplay.c only calls replay_load, replay_step and replay_shot. */
+#ifndef OPENSF_PLAY_REPLAY_H
+#define OPENSF_PLAY_REPLAY_H
+
+#include <SDL3/SDL.h>
+#include <stdint.h>
+
+typedef struct sf_replay sf_replay;
+
+sf_replay *replay_load(const char *path); /* NULL = unreadable or malformed (says why on stderr) */
+/* Feed every event due at game time `ms` (ticks * 33) as SDL events and warp the mouse.
+ * ox, oy: where the 640x480 game screen starts in the logical screen. Returns 1 when the script
+ * said `end` (the caller leaves the loop as for a window close). */
+int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, int ox, int oy);
+/* If a `shot NAME` fell due, write the 640x480 game screen at (ox, oy) of the ARGB frame as
+ * $OPENSF_REPLAY_OUT/NAME.ppm (default: the current folder), once. Returns 1 if it did. */
+int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy);
+void replay_free(sf_replay *r);
+
+#endif

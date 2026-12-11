@@ -88,6 +88,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_mode.c
     src/platform/sdl3/play_endgame.c
     src/platform/sdl3/play_scrtest.c
+    src/platform/sdl3/play_replay.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()
