@@ -117,7 +117,7 @@ Offsets are byte offsets from the object pointer (`this`). "R" = read by,
 | +0x2f8 | slide | slide axis copy | 0x45b7c0 |
 | +0x328 | hold | stagger holds (no push) | 0x459690 W, 0x45bb20 |
 | +0x330 (8) | push angle | double | 0x459690 W, 0x45bb20 |
-| +0x338 | | set to 4 if 0 after a hit (guess: damage-text counter) | 0x459690 |
+| +0x338 | hit shake | set to 4 when 0 after a hit (`0x459f44`); counts down one a tick to 0 (`0x45927f`); the draw of each state offsets the body by (+10, -10) when the counter is odd and (-10, +10) when it is even or 0 (confirmed 2026-12-11), a four-tick flinch | 0x459f44, 0x459279 W; 0x45ab82, 0x45b4c1, 0x45b70d, 0x45ba62, 0x45bd55, 0x45c206 R |
 | +0x33c | home | home point (2 words) | 0x45c900 |
 | +0x344 | mark | 0 none, 1 ice, 2 stone | 0x459690, 0x45bb20 |
 | +0x348 | push delay | | 0x459690, 0x45bb20 |
@@ -252,8 +252,8 @@ saved companion arrays; `+0x156c` saved companion HP; `+0x170` stat block;
 stat; `+0x2d0` bit 0 = local player; `+0x2d8` slot in use; `+0x2e0/+0x2e4`
 position; `+0x31c` facing; `+0x4e8/+0x4ec/+0x4f0` head/body/feet; `+0x4f4`
 weapon; `+0x4f8` shield; `+0x4fc..` belt slots; `+0x50c/+0x510` weapon set II;
-`+0x1498` skill levels; `+0x1548` pickup request; `+0x1550` level;
-`+0x155c/+0x1560` pickup frame; `+0x15dc/+0x15e4/+0x15ec` HUD flags.
+`+0x1498` skill levels; `+0x1548` pickup request; `+0x1550` total kills (not the level; the Increased-Power gate `0x451a00`);
+`+0x155c/+0x1560` level-up message window id and counter (900 down; `0x451a40`); `+0x15dc/+0x15e4/+0x15ec` HUD flags.
 
 ## Item objects (0x462d30)
 

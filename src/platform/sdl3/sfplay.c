@@ -4132,7 +4132,10 @@ title_session:
                 else game_card_tick(&game);
             }
         }
-        if (menu_open) { /* the world waits */
+        /* The original's ESC window (0x48ce5c) is a window like the status window: the object tick 0x4274f0 and the frame
+         * 0x41e4f0 have no gate on it, so the world keeps running under it (only the input is gated). Only OpenSF's own
+         * pages (Options, Key Bindings), which the engine does not have, hold the world. */
+        if (menu_open && (osf_open || g_kui.open)) {
             wtick = 0;
         }
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */

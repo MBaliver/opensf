@@ -72,8 +72,7 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   power) as damage, with no rand, no defense, no elemental factor.
 * OpenSF: not modelled (also noted in formats.md); all hits go through the
   normal roll.
-* Impact: medium; depends on which records set the word (not found in this
-  range; likely some scripted traps and special spells).
+* Impact: none in this round (confirmed 2026-12-11): the only builder that sets the word is the player's reflect in `0x443cb0` (damage taken x reflect percent / 100 onto a melee attacker, see r2-enemies-objects.md); no spell, trap, mine or enemy sets it.
 
 ## 5. Wander rectangle is anchored where the wander begins (0x45c3c0)
 
@@ -88,8 +87,7 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * OpenSF: `enemy_tick` (play_game.c:2128-2146) picks `home + rect` every cycle,
   so wandering enemies stay inside a fixed box around the spawn.
 * Impact: medium. Different patrol behaviour; enemies in the original wander
-  farther and meet the player at odd places. Guess: the drift is bounded in
-  practice by `Control.aid` lists that alternate wander with "approach".
+  farther and meet the player at odd places. Measured 2026-12-11: all 61 shipped `Control.aid` lists that contain wander also contain an approach entry, and the engine itself adds the walk-home action 11 (never in the data); the wander code has no bound of its own, so the drift is only cut by those interruptions.
 
 ## 6. Approach and retreat jitter (params 7, 8 of `Control.aid`) (0x454310)
 
@@ -126,13 +124,12 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   pattern is drawn from `+0x128 < 0` with pattern index `+0x144`; no code in the
   tick switches the pattern at the arming age. What kind of object `0x3e9` the
   blast is, and whether the end of life itself explodes, belongs to the creator
-  (open: read `0x42bd40` to settle).
+  (settled 2026-12-11: the creator `0x42bd40` builds the child with window 45..open and blasts when the child is gone; see the DONE note above).
 * OpenSF: `src/platform/sdl3/play_game.c:2837-2860`: the first enemy box inside
   +-150 triggers it **at any age** (only the beep waits for age 40), and it also
   blasts when its life runs out (`life <= 1`).
 * Impact: medium. A mine laid under an enemy detonates at once in OpenSF; in the
-  original it should be inert until the window opens (guess: age 40, from the
-  documented arming tick). The explosion on timeout is unconfirmed.
+  original it is inert until the window opens at age 45 (confirmed 2026-12-11, `0x42bd40`; the beep and the pattern change come at 40). The blast also happens when the child's 300-tick life runs out: the mine blasts whenever its child is gone, whatever ended it.
 
 ## 9. The companion's blow: facing octant, sound, reach (0x45fff0)
 
@@ -194,9 +191,9 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * Original: waits and walks raise events 11, 12, 14, 15 each tick while their
   timer is below `param[1]`; action 8 does nothing; the walk-home action (11)
   walks at `list.walk_speed` for 90 ticks then raises event 0. A new enemy
-  starts with `+0x298 = rand % 120` (guess: spreads some idle effect).
+  starts with `+0x298 = rand % 120` (confirmed 2026-12-11: the phase of the 120-tick network position sync `0x45cd80`).
 * OpenSF: `sf_ai_think` (src/core/aid.c) already mirrors the event chain
-  (docs); the `+0x298` phase has no counterpart and its use is unknown.
+  (docs); the `+0x298` phase is only used by the network sync (settled above; the `rand()` draw is kept).
 * Impact: negligible.
 
 ## Open questions settled
@@ -220,8 +217,7 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   getters `0x467780/0x467790` are identical code folded across classes, so they also serve the
   scenery's `+0xe8/+0xec`.
 * The dash and explosion bodies (`0x460a00`, `0x461c40`) were not re-derived.
-* `0x45e1e0` flag bit 3 (people) and the object ids `+0x2cc` are described but
-  their producers (scenario people shots) were not traced.
+* `0x45e1e0` target flag bit 3 (people): checked 2026-12-11 over all 49 call sites of the effect creator `0x42fdc0` (its 4th argument is the target flags): the literals are 0, 1, 4, 0x13 and 0x14, the registers resolve to 0, 1 or 0x13, none has bit 3. The sites at `0x433316` and `0x4334c3` take it from variables (script operands, not followed), so only scenario data can make a people shot - still open (data). The ids `+0x2cc..` are only written by the option object's own tick (settled: the constructor fills 500 words with -1).
 
 * **Dropped items (0x458930) DONE 2026-12-10:** the class that draws a dropped item is the ground-item object (node type 3), not `0x45d620` (stateful scenery). Animation `ground_pat`, chart 8, frame 0, the item tint, the two-bounce fall with its landing clip; the rarity 3 halo is not done. Hook: `--crop-drops T`.
 

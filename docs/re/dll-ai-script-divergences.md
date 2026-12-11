@@ -34,8 +34,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   `find_hover` in sfplay.c): left button held, topmost mean object under the cursor is `c`, gap to the player's 160 x 160
   box at most 159. All 27 operands traced with `--crop-ops H<id>`: each is one hold-to-use lever (formats.md "Hold-to-use
   levers"). **Entry corrected**: the `+0x3f8` `+8` field is the held left button, not "the item window is up"
-  (r1-player-items.md and dll-ai-script.md fixed). Not matched exactly: the picture hit test and click-range box of the
-  original's pick list (a guess, noted in formats.md).
+  (r1-player-items.md and dll-ai-script.md fixed). The pick list is the game object's `+0xa758`, rebuilt each tick by `0x4165d0` (confirmed; formats.md "Hold-to-use levers").
 * Impact (before the fix): high where used. 27 operands in 11 scenarios (`00000004`, `00010000`, `00010001`,
   `00010003`, `01020000`, `01020001`, `01030000`, `01030001`, `01040000`, `01040001`,
   `01050000`), all on `10041000..10041003`, all read by an `[EXECFUNCTION]` every tick; every

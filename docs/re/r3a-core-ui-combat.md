@@ -44,17 +44,15 @@ DSOUND, `DAT_0048d4e4` the RPG_TABLE (`Table.Tbd`), `DAT_00482db0` the network m
   ShowWindow, UpdateWindow, SetFocus; `0x4016b0` loads the resources; then a loop that
   `WaitMessage()`s whenever the queue is empty (the game logic does not run on the
   message loop: it runs in the DBFCONTROL thread's frame callback, `0x41e4f0`).
-* `0x402520`. Window class name "SHADOW FLARE", style 8 (CS_DBLCLKS), WndProc `0x402b30`,
-  icon resource 0x65, arrow cursor. Caption "ShadowFlare for Window98/Me/2000/XP"
-  (string at `0x47d4fc`, guess of the exact text). The window is 640x480 created with the
+* `0x402520`. Window class name "SHADOW_FLARE" (string `0x47d520`, underscore; read from the exe 2026-12-11), style 8 (CS_DBLCLKS), WndProc `0x402b30`,
+  icon resource 0x65, arrow cursor. Caption "ShadowFlare for Window98/Me/2000" (string at `0x47d4fc`, read from the exe 2026-12-11; there is no "/XP"). The window is 640x480 created with the
   style and ex-style that DBFCONTROL gives for the mode in `DAT_0048d8b8`, at the
   position DBFCONTROL gives; then `0x401580` resizes so that the **client** area is 640x480.
 * `0x4016b0` (resources, confirmed). Creates `System/Common/Pattern/Font00.njp` and
   `Font01.njp` with FONTMAKER (6x12 cells, font name string `0x47d104`/`0x47d0d0`) if
   they are missing; creates an IME context and **detaches IME from the window**
   (`ImmAssociateContext(hwnd, 0)`), sets the composition font; sets up a text-input
-  object (`0x4562d0`, size 100), DSOUND (1000 voices?), UPDIB (2 sheets? params
-  `2, 0x20, 9000, 1`: 9000 Upd slots), reads the permanent Upd list at `0x47d158`
+  object (`0x4562d0`, size 100), DSOUND (`Initialize(hwnd, 1000)`: 1000 sound slots of 0x114 bytes, read in `RKC_DSOUND`), UPDIB (`Initialize(2, 0x20, 9000, 1)`: 2 video-surface blocks of 0x20 (32) surfaces each, 9000 Upd slots, and the last `1` creates the high-speed-mode object; read in `RKC_UPDIB`), reads the permanent Upd list at `0x47d158`
   (pairs id / file until id -1), reads `Waiting.njp` into slot 2, draws three full-window
   bitmaps (640x480 24-bit title picture, 640x480 black, 64x32 and 24x24 cursor
   pictures), starts DBFCONTROL with a 640x480 surface and a paint callback, plays
@@ -91,9 +89,7 @@ DSOUND, `DAT_0048d4e4` the RPG_TABLE (`Table.Tbd`), `DAT_00482db0` the network m
   `+0xb174` and `+0xb178` (sfx and bgm volume, clamped to -10000..0). Each read
   failure aborts the load. The writer writes the same 16 ints, **only when the game exits through
   "Save and Exit"** (WM_USER+6 path). The Esc window edits other globals (`0x48d8b8`, `0x48d534`, ...); the
-  object fields above are what the file keeps. Mapping guess: `+0xadc0 = 0x48d530`, `+0xadc4 = 0x48d534`,
-  `+0xadc8 = 0x48d538`, `+0xadd4 = 0x48d544`, `+0xafc4 = 0x48d734`, `+0xafc8 = 0x48d738`, `+0xb148 = 0x48d8b8`
-  (copied at load / save by the state set-up, not read in this range).
+  object fields above are what the file keeps. Mapping (confirmed 2026-12-11): there is no copy. The object is the static application object at `0x482770` (`0x402260..` pass `ecx = 0x482770`; `+0x8` is the window handle `0x482778`; the game object sits inside it at `+0x684 = 0x482df4`), so its fields ARE the globals: `+0xb148 = 0x48d8b8` (windowed), `+0xadc0 = 0x48d530`, `+0xadc4 = 0x48d534`, `+0xadc8 = 0x48d538`, `+0xadb8 = 0x48d528`, `+0xadd0 = 0x48d540`, `+0xadd4 = 0x48d544`, `+0xafc4 = 0x48d734`, `+0xafc8 = 0x48d738`, `+0xafcc = 0x48d73c`, `+0xb174 = 0x48d8e4`, `+0xb178 = 0x48d8e8`.
 * `0x4021b0`: finds the first of `Save/0000.Ssv` .. `Save/0005.Ssv` that cannot be opened and returns its name
   (6 slots; returns 0 when all exist, the title then hides NEW GAME).
 * `0x401600`: copies CF_TEXT from the clipboard into a buffer (used by the text-input box for paste).
@@ -135,14 +131,14 @@ DSOUND, `DAT_0048d4e4` the RPG_TABLE (`Table.Tbd`), `DAT_00482db0` the network m
 * `0x417070(this, charno, mask)`: status word AND mask: for a player (0..3) from `+0x2d0` of the player object; for
   an object (>= 10000000) the object's `+8`; any other number returns -1 (all bits set).
 * `0x416fb0` / `0x417b10`: the **view mode**. `0x416fb0` reads the window flags into one word: bit 0 (value 1) =
-  a left-half window: `0x48ce3c` (STATUS?), `0x48ce68`; bit 4 (0x10) = right-half windows `0x48ce38`, `0x48ce40`, `0x48ce48`,
+  a left-half window: `0x48ce3c` (the ITEM window, `+0xa048` of the game object at `0x482df4`; confirmed 2026-12-11), `0x48ce68` (`+0xa074`); bit 4 (0x10) = right-half windows `0x48ce38`, `0x48ce40`, `0x48ce48`,
   `0x48ce4c`, `0x48ce50`, `0x48ce64`; `0x11` = full-width windows: `0x48ce44` (trade / game table), `0x48ce54` (mission list),
   `0x48ce6c` (blackjack), `0x48ce58` (help). It also outputs the world shift: mode 0x10 -> x 0x140, mode 0/1 -> 0.
   `0x417b10(world_x, world_y)` turns a world point into a screen offset relative to the player
   (`CalcRealPos`) and re-centres it on `(0x140, 0xf0)` shifted by `+-0xa0` for left/right-half windows (the
   camera moves half a window so the player stays in the free half).
 * `0x417300`: puts the dialog balloon of the NPC or enemy being talked to (`+0xa01c` item 1 kind) next to its head
-  using the same projection. (read, guess of purpose.)
+  using the same projection. Read 2026-12-11: when the item at `+0xa01c` is of class 1 (`0x4663a0`), it takes that item's balloon window (`0x457f10`), finds the speaker on the current map (the object id the map keeps, `0x4308a0`), projects the speaker with `0x417b10`, and places the balloon (rectangle x, y, w, h from `0x457690`) centred on the speaker's screen x plus 12, with its bottom edge 16 px above the speaker's screen y plus the map's y offset (`+0x28`); `0x4576b0` stores the rectangle. Called once a tick from `0x41e4f0`.
 
 ## 3. The blackjack table (0x403560, 0x4035a0, 0x4036d0, 0x4037c0, 0x403820, 0x403860, 0x40da90)
 
@@ -210,6 +206,10 @@ the engine's 640x480.
 * `0x404760` (the dispatcher, `this`, tick, the mouse and 50 draw parameters passed through): `Pl = 0x434cb0(+0xa018)`;
   if the ITEM / STATUS window flags `+0xa044` (item) or `+0xa04c` are set: draw Status.njp pattern 5/6 then `0x405750` and
   `0x407a60`; `+0xa054` (the warehouse, flag `0x48ce48`) or `+0xa058` (the tabbed storage, flag `0x48ce4c`; corrected 2026-12-11, they were taken for the magic and class-tab windows): Status 14, 15, then for the tabbed one pattern 0x49 and ten tab icons (`0x4b + i`, lit `0x55 + i`, `0x4a` when the tab is unavailable; the tab list is `Pl+0x55c`, current `Pl+0x558`), `0x409000`, `0x4090b0`; `+0xa050` (flag `0x48ce44`, the trade window by the object base `0x482df4`): patterns 7, 8, 9 and `0x408f50`;
+
+  if the STATUS window flags `+0xa044` (page 1) or `+0xa04c` (page 2) are set (2026-12-11: these are the STATUS pages, the ITEM window is `+0xa048`): draw Status.njp pattern 5/6 then `0x405750` and
+  `0x407a60`; `+0xa054` (magic left) or `+0xa058` (...): Status 14, 15, +0x49, ten slot icons (`0x4b + i`, lit `0x55 + i`, `0x4a` empty) for the
+  spell classes (`Pl+0x55c`, current `Pl+0x558`), `0x409000`, `0x4090b0`; `+0xa050`: patterns 7, 8, 9 and `0x408f50`;
   `+0xa074`: `0x40f900` + `0x408db0`; `+0xa048`: patterns 2, 3, 0/1, 0x74/0x75, `0x406aa0`, `0x408a80`; always `0x407170`; `+0xa05c`
   warp list `0x40c950`; `+0xa060` mission `0x40cea0`; `+0xa070` map `0x40d4d0`; `+0xa078` blackjack; `+0xa064` help `0x40e710`;
   `+0xa068` options `0x4103c0`; `+0xa06c` dye `0x40f9e0`. The slide state `+0xa0a8` is advanced:
@@ -220,8 +220,7 @@ the engine's 640x480.
 * `0x4088b0` (bar slide, `+0xa0a8` / `+0xa0ac`): Status.njp pattern `0x1b..0x1f` at x 0x12d: state 1 slides the button
   from y `0x19d - t` for 20 ticks; state 2 cycles patterns `0x1b, 0x1c, 0x1d, 0x1e, 0x1e, 0x1d, 0x1c, 0x1b` (4 ticks each);
   state 3 closes all windows (`0x4170f0`) unless the trade / table window is open and the player is not trading
-  (`Pl+0x588`), shows 0x1f, goes to 5; state 5 / 4 slides down from y `0x189 + t` for 20 ticks then to 0. (Confirmed
-  motion; these are the ESC / bar "tab" animation: guess that it is the MENU tab drawn above the bar.)
+  (`Pl+0x588`), shows 0x1f, goes to 5; state 5 / 4 slides down from y `0x189 + t` for 20 ticks then to 0. (Confirmed motion. Read 2026-12-11: it is a decorative marker above the middle of the bar, not a button: it slides up while any window is open and down when all are closed. State 3, the one that closes all windows, is never entered (the only writers of `+0xa0a8` store 0, 1, 2, 4 and 5) and no click test exists for the marker.)
 * `0x404ee0` (spell bar): eight slots from `+0xa714` (spell index or -1): start x `0xe0`, `0x158` with a right half window,
   `0x7c` with the left half; each slot is `0x10` px wide (`0x1a` for the selected one `Pl+0x127c`), `+4` px before slot 0 and
   every four slots; known spells (`Pl+0x1440 + 4 * i == 3`): pattern `4 + i` of sheet 0xa, the chosen one pattern `2 + i` of
@@ -237,7 +236,7 @@ the engine's 640x480.
   `0x48ce54` (calls `0x4170f0` first). The name of a mission just taken (`+0xa90c` frames, row `+0xa908`, table 41 string
   inside Japanese quotes, `0x47d530`) is drawn centred right of the icons at y 0x170 and is clickable the same way.
 * `0x405590(tick, layer, value, x, y, colour)`: integer printer; value 0 prints "0"; digits are drawn right to left, 8 px
-  apart, black at `(+1, +1)` first, then the colour (colour index 0..? from small tables, e.g. white, green/red variants).
+  apart, black at `(+1, +1)` first, then the colour (colour index 0, 1 or 2 from a small table, read 2026-12-11: 0 = (0xe0, 0xe0, 0xe0) white, 1 = (0xe0, 0x40, 0x40) red, 2 = (0xe0, 0xc0, 0x80) tan; the black shadow is drawn at (+1, +1); the value 0 prints a single "0").
   Used by the STATUS window's numbers.
 * `0x403950(tick, x, y, digit, scale)`: digit 0..9 -> Bar pattern `0x13 + digit` of sheet 0xb with tint 1000, scaled by `scale / 1000`
   around `(x - scale * 8 / 1000, y - scale * 12 / 1000)`.
@@ -254,7 +253,7 @@ this tick, `+0x2c` right pressed (confirmed: the input entries are `.data 0x47fa
   (a 32 px grid), the four tab lists (`Pl+0x548..0x554`) at `0x150` + `{0x48, 0xa8, 0xe8, 0x128}`, the warehouse (`Pl+0x51c`)
   at `(0x10, 0x48)`, the storage tab (`Pl+0x520 + tab * 4`), the belt (`Pl+0x518`) at `(x * 0x20 + 0x165 or 0x195, 0x19d or 0x1bd)`, and
   the dragged item (`+0xa040`) last. The **durability gauge** of the carried weight (`Pl+0x1b0` = limit): fill percent
-  `0x445630(Pl) * 100 / limit` (`0x445630` = current weight, guess), 33 cells (0x21) of 4 px from x 0x152, y 0xef; cell
+  `0x445630(Pl) * 100 / limit` (`0x445630` = current weight, confirmed 2026-12-11: the sum of the weight field `+0x28` of the worn head, body, feet, weapon, the shield (not counted when the weapon is a two-hander, `0x4672f0`) and the four belt slots; the bag is not counted), 33 cells (0x21) of 4 px from x 0x152, y 0xef; cell
   patterns 0x12 (left of 0x1b6), 0x13 (up to 0x1c9) and 0x14 beyond; tint 1000 less `1000/n` per cell when it animates
   (`+0xa030` moves 1 cell a tick toward the target); pattern 0x15 when settled and `+0xa034`. The mouse highlight
   `+0xa03c` (0..10) fades the pattern 4 overlay (tint `+0xa03c * 100`) while a dragged item is over the item area
@@ -272,7 +271,7 @@ this tick, `+0x2c` right pressed (confirmed: the input entries are `.data 0x47fa
   names are the 22 spell names (`Transport, Fire Ball, Ice Bolt, Plasma, Hell Fire, Ice Blast, ..., Elemental Strike`).
   Details are in formats.md "MAGIC window". Not re-read in full this round.
 * **Item tooltip** (`0x409160` builder, `0x409a60` base stats, `0x40aed0` option lines, `0x408a80` item window texts).
-  `0x409160` builds 2 text buffers: the name (`" %s"`, item name; unidentified items show a blank name?), then two
+  `0x409160` builds 2 text buffers: the name (`" %s"`; confirmed 2026-12-11: never blank - the identified flag `+0x1c` (`0x427b40`) only chooses the source: identified takes the item's `+4` word, unidentified its `+8` word, both through the same format; a class-2 item (`0x465e60(item, 2, -1, -1)`) whose `+0x20` is not 1 draws nothing at all), then two
   element rows `"Fire %3d Water %3d Earth %3d Thunder %3d"` and `"Holy %3d Dark %3d Gel %3d Metal %3d"`
   (strings `0x47dda4` / `0x47dd70`), draws a panel of size by text, then calls `0x409a60` and `0x40aed0`. The
   **option lines** (`0x40aed0`, confirmed list; `piVar4` = the item's option block, triple `k` = word `3 k`, nonzero only):
@@ -326,7 +325,7 @@ this tick, `+0x2c` right pressed (confirmed: the input entries are `.data 0x47fa
      Magical Defense`, `Gel / Magical Hit Rate`, `Metal / Magical Evasion Rate` (strings `0x47d758 .. 0x47d5ec`; the value is the row's level, so the percent equals the level). Colour (three bytes, channel order not known): `(0x80, 0xc0, 0xe0)` for a positive level, `(0xe0, 0xe0, 0xe0)` for 0, `(0, 0, 0xe0)` for a negative one (red in OpenSF's reading of the bar). **When the level is exactly 10** a second
      line is appended and the pair rule applies: rows 0/1 (Fire, Water) `"Maximum HP      +10%"`, rows 2/3 `"Speed of Attack +10%"`, rows 4/5 `"Maximum MP      +10%"`, rows 6/7
      `"Speed of Chant  +10%"` (only if the partner pole's level is 10 as well for the checks the code makes: row 0 needs `param_13 == 10`, row 1 `param_12`, ... i.e. **both poles of
-     the pair at 10**; guess of what this means: the level-10 bonus of an element pair).
+     the pair at 10**; confirmed 2026-12-11: the same rule is applied by the stat recompute `0x44ea60`, which adds 10 % of base to max HP (`+0x1a0`) for Fire and Water both at 10, to the attack-speed stat (`+0x198`) for Earth and Thunder, to max MP (`+0x1a8`) for Holy and Dark, and to the spell-speed stat (`+0x2cc`) for Gel and Metal; OpenSF has it in `pstat.c`).
   2. **Next Level**: mouse in x 0xab..0x138, y 0x3b..0x55 and level != 100: the box `"Next Level"` followed by the number `T13[level - 1]` (exp needed for the next level) in the same text
      style, drawn with `0x405590` at x `0x9f + 6 * len`, y 0x4f.
   3. The status pattern 0x39 (the alignment marker on the compass) at `(0x50 + align_x * 0x30 / 20000, 0x14a - align_y * 0x30 / 20000)` with a pulsing tint `(+0xa0a4 % 0x32) * 1000 / 0x19`
@@ -379,8 +378,7 @@ Window `+0xa068`; background Status.njp pattern `0x3b` (tint 500, pattern `0x3a`
 
 ## 6. Credits, epilogue and banners (0x412380, 0x417bd0, 0x412220)
 
-* `0x412380` (credits, counter `+0xa96c`, started by ScrollLock -> `DAT_0048d760 = 0`; guess that something copies it to
-  `+0xa96c`): a table of ~25 lines, each a flag char then text (`0` = job title in `(0xc0, 0xc0, 0x40)`, `1` = a name in grey
+* `0x412380` (credits, counter `+0xa96c`, started by ScrollLock -> `DAT_0048d760 = 0`; confirmed 2026-12-11: `0x48d760` is `+0xa96c` of the game object at `0x482df4`, so ScrollLock writes the counter directly, no copy): a table of ~25 lines, each a flag char then text (`0` = job title in `(0xc0, 0xc0, 0x40)`, `1` = a name in grey
   `(0xc0, 0xc0, 0xc0)`, `2` = the title line in `(0xe0, 0xe0, 0x40)`, `3` = grey 0xb0; empty text advances 8 px; other lines 13 px). The text
   block's top is `(0xf0 - t) * 2` (never below 8) so it **scrolls up 2 px a tick** from the bottom; tint 1000 until `t = 800`,
   then fades `(0x33e - t) * 1000 / 30` down to nothing at `t = 830`; each line drawn twice (black shadow +1/+1 then colour) with
@@ -530,7 +528,7 @@ Let `P` = the local player object (`0x434c90(DAT_0048ce0c, 0x434cd0)`), `i` its 
 ### 8.6 Spell and drop helpers
 
 * `0x417410(spell, level, k)`: `k < 5`: table `{0x11, 0x12, 0x10, 0x23, 0x15}[k]` row `spell` column `level - 1`; `k >= 5`: table `0x13` (19) row `spell` column 0; missing table -> -1.
-  So `k = 0` power (T17), 1 hit (T18), 2 (T16), 3 (T35), 4 (T21: spell MP cost, guess), `k >= 5` the element (T19).
+  So `k = 0` power (T17), 1 hit (T18), 2 (T16), 3 (T35), 4 (T21: the pierce switch of the spell object, confirmed 2026-12-11: its result is the last argument of the effect creator `0x42fdc0`, stored at `+0x3a4`), `k >= 5` the element (T19).
 * `0x4174b0(spell, level, hold_out, chance_out, time_out)`: for tables `0x46..0x4e` (70..78) i = 0..8 reads columns `level * 3 - 3` (chance), `- 2` (time),
   `- 1` (hold) into three arrays (`chance[i]`, `time[i]`, `hold[i]`): the nine **slots** (the target element 0..5, then three player-slots).
 * `0x417260(clip, bank, pos, owner, ...)`: plays a clip (`RKC_DSOUND::Play`) only when the source belongs to this machine's local map and, if a
@@ -558,7 +556,7 @@ Let `P` = the local player object (`0x434c90(DAT_0048ce0c, 0x434cd0)`), `i` its 
   `< 226` -> 1, `< 676` -> 2, `< 1126` -> 3, `< 1576` -> 4, `< 2026` -> 5, `< 2476` -> 6, `< 2926` -> 7, `< 3376` -> 0, else 1. **The classification is on the raw WORLD delta**
   (45-degree sectors in world space).
 * `0x4140a0(p, angle, dist_in_stack, out)`: `out = (p.x + int(r * cos a), p.y - int(r * sin a))`; the radius is the FPU argument (200 for the item ring).
-* `0x4141f0(p1, p2, ?, out)`: `out = p2 + int(unit(p1 - p2) * r)` (normalised by `0x468007`, hypot): the point at distance `r` from `p2` toward `p1`.
+* `0x4141f0(p1, p2, r, out)` (`r` is an integer argument; confirmed 2026-12-11, the walker's keep-away mode passes range + 1): `out = p2 + int(unit(p1 - p2) * r)` (normalised by `0x468007`, hypot): the point at distance `r` from `p2` toward `p1`.
   `0x414290(p1, p2, a, out)`: `d = |p2 - p1|`; `out = p1 + (d cos(atan2(dy, dx) + a), d sin(...))` (rotated by `a`; note this one uses y **down**).
   `0x414310(x1, y1, x2, y2)`: `int(hypot(x1 - x2, y1 - y2))` (truncation).
 * `0x414350(posA, boxA, posB, boxB)`: edges-inclusive overlap of `pos + box` rectangles (box = l, t, r, b).
@@ -570,7 +568,7 @@ Let `P` = the local player object (`0x434c90(DAT_0048ce0c, 0x434cd0)`), `i` its 
   with `mode`) -> blocked; if `only_walls == 0`: the character block (`0x427ad0`): every object whose character number is not `ignore_charno` blocks when: a player (0..3) and `kind_mask & 1`; or an
   object class 0 and `kind_mask & 2` (and, in `mode 1`, only if its `+0xf8 != 1`), class 1 & 4, class 2 & 8, class 4 & 0x10, class 3 & 0x20, class 5 & 0x40. Then every ground cell (cell rect
   from `GetGroundRect`) whose attribute word bit 0 is set (**and, in `mode 1`, bit 1 clear**) and whose cell box intersects the rect blocks. Returns 1 free / 0 blocked.
-* `0x414990(map, ignore, p_from, box, p_to, out, slide, ?, kind_mask, mode)` ("move swept"): `out = p_to` initially; the swept rect = the union of both positions plus the box (extended by 1 px on the
+* `0x414990(map, ignore, p_from, box, p_to, out, slide, skip_characters, kind_mask, mode)` (the eighth argument, confirmed 2026-12-11: when it is 0 a second pass also tests the characters and other objects against the move; non-zero skips that pass, `0x454930` passes its own argument) ("move swept"): `out = p_to` initially; the swept rect = the union of both positions plus the box (extended by 1 px on the
   `slide` side for slide 1 up / 2 down / 3 left / 4 right); `local_64 = |dy| < |dx|` picks the dominant axis; for each wall object in the swept rect and then characters (as above) and ground
   cells it steps one pixel at a time along the dominant axis, **linearly interpolating the other axis with integer division** (clamped between start and end), and records the **last position
   before the first overlap** in `out` (the candidate nearest to the start wins: smaller |out - from| on either axis replaces the stored one). The `slide` mode (1..4: only when the move is purely vertical or

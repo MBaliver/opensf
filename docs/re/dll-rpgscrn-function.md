@@ -154,8 +154,7 @@ at slot 1023 become 8023, also not loaded). The pattern field of an `.Obl` recor
 * `GetGroundRect` (`0x100038d0`): the bounding box, in judge cells, of a pixel rect (corners through
   `CalcGroundPos`), grown by one cell on every side, optionally clamped to `[origin, origin + size - 1]`.
 * `GetJudge` (`0x100034b0`) tests its x against the **chip grid's** width and y against the chip grid's height
-  (`+4`, `+8`), not the judge grid's (`+0x20`, `+0x24`); whether the exe ever calls it is not traced (the exe keeps
-  its own judge reads, see `r3b`).
+  (`+4`, `+8`), not the judge grid's (`+0x20`, `+0x24`); the exe never calls it (checked 2026-12-11: no `GetJudge` call in the exe decompile; it keeps its own judge reads, see `r3b`).
 
 ---
 
@@ -226,8 +225,7 @@ and the per-frame dynamic list) into one list; sort; the display objects of both
 `SetPacket(shadows, mask 0xe)`, `SetPacket(objects, 0xe)`, `SetPacket(shadows, 1)`, `SetPacket(objects, 1)`: the
 four passes of `formats.md`. The dynamic list is double-buffered: the draw reads the frame object's current dynamic list (`param_1[3].right`, filled by
 this frame's world tick) and, after drawing, swaps it with the spare (`param_1[3].bottom`) and empties the new
-current one. The list just drawn therefore stays available until the next swap (guess: this is the list the click
-pick `0x4165d0` reads).
+current one. The list just drawn therefore stays available until the next swap. The click pick `0x4165d0` does **not** read it (confirmed 2026-12-11): it builds its own list at click time with `OBJECTBLOCK::SetDisplayObject` from the object block, sorts it and tests the cursor with `CheckDisplayObject`, then keeps the result in the exe's own `OBJECTDISP` at `+0xa758` of the game object.
 
 `InsertSortObjectNo` (`0x10006c90`) orders cells by the object's index in its block instead (and refuses
 duplicates); `CheckExistStatus` asks whether any listed object has one of the given status bits.
@@ -318,7 +316,7 @@ library as in the other DLLs.
   raw bytes).
 * **Huffman** (`RK_Huffman*`, `FUN_10001660..10001b50`, `RK_WriteBitFile`): a byte-wise static Huffman coder
   (256 nodes of 16 bytes, counts, bubble-sorted descending, merge the two smallest, left 0 / right 1) with a
-  `.Huf`-style header. No shipped file uses it (not traced beyond the tree building).
+  `.Huf`-style header. No shipped file uses it and the game never calls it (confirmed 2026-12-11: no exe or sibling DLL reference to any `RK_Huffman*` / `RK_WriteBitFile`).
 * **Strings**: `RK_StringsCompare(a, b, _, nocase)` (`0x10004d00`) compares byte by byte, a Shift-JIS pair as a
   unit (the compare is signed `char`), optional ASCII case folding (`A..Z` only), returns -1/0/1, and 1 as soon as
   `b` ends first. `RK_CheckStringSJIS(s, n)`, `RK_StringCopyNumber(src, dst, n)` (never splits a pair, pads with
@@ -328,12 +326,12 @@ library as in the other DLLs.
   (`.`/`..` are all base); `RK_SetLastRoot` adds a trailing `\` when missing (an empty path becomes a constant),
   `RK_CutLastRoot` removes it, `RK_CheckLastRoot` tests it; `RK_CutFilenameFromFullPath` truncates at the last `\`
   (leaving the directory), `RK_CutDirectoryFromFullPath` keeps what follows it. `RK_SetAbsoluteDirNameLayer` and
-  `RK_FilenameCompareWildCard` are named from their use (not traced).
+  `RK_FilenameCompareWildCard` (a `?` / `*` pattern match on base and extension separately, names must both have or both lack a dot) are never called by the game (confirmed 2026-12-11).
 * **Files**: `RK_CheckFileExist(path, finddata*)` cuts a trailing `\` then `FindFirstFileA`;
   `RK_CheckDriveEffective(c)` tests the `GetLogicalDrives` bit; `RK_GetFileLastWrite` / `RK_SetFileLastWrite`
   convert between the file time and local `SYSTEMTIME`; `RK_SystemTimeCompare` compares year, month, day, hour,
   minute, second, millisecond (skipping day-of-week) and returns -1/0/1. `RK_SelectFilename/Directory` are the
-  Win32 open/folder dialogs (not traced).
+  Win32 open/folder dialogs; the game never calls them (confirmed 2026-12-11). The only `RK_` functions the exe and its sibling DLLs call are `RK_CheckSJIS`, `RK_CheckStringSJIS`, `RK_Lz{En,De}codeMemoryToMemory`, `RK_SetLastRoot`, `RK_CheckFileExist`, `RK_CheckFilesExist` / `RK_ReleaseFilesExist`, `RK_DeleteTabSpaceString`, `RK_CutFilenameFromFullPath`, `RK_CutDirectoryFromFullPath` and `RK_AnalyzeFilename`.
 * No random, angle or distance helper lives in this DLL: the exe has its own (`0x413ec0` facing, the 3600-circle
   tables in `r4-effects-tick.md` 1.2).
 

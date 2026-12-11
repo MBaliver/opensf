@@ -118,28 +118,41 @@ Impact: none with unmodified saves and the shipped tables (rows 10 and 12 are
 equal in tables 900..907). Edited saves and mods that change the tables
 behave differently.
 
-## 9. Unverified: base HP and MP regeneration - open
+## 9. Base HP and MP regeneration - DONE (settled 2026-12-11: the original has none besides 0x44f2f0)
 
 OpenSF adds 1 HP and 1 MP every 1.5 s (`src/platform/sdl3/sfplay.c:3023`).
-The percent regeneration in 0x44f2f0 is reproduced exactly, but a base
-regeneration, if any, lives in 0x451eb0 or 0x4506b0 (called by the player tick
-at 0x443490 with HP above 0, in the next range). Check there before keeping
-the fixed 1.5 s rule.
+The percent regeneration in 0x44f2f0 is reproduced exactly. Checked: 0x451eb0
+only sends the player's position to the network (0x452160 / 0x452060 and the
+0x452f30 / 0x452e00 senders) and 0x4506b0 only places the chat line's balloon
+above the player's screen object; neither touches HP or MP. The writers of
+`+0x1a4` / `+0x1ac` in the whole exe are damage, potions (0x44a240), the
+percent regeneration 0x44f2f0, the heal spell 0x43ca60, full restore on level
+change / revive (0x440c20, 0x450080) and script ops. So there is no fixed base
+regeneration in the original and the 1.5 s rule is an invention (already removed,
+see the note at the top).
 
 ## 10. Equip restrictions in the item window - DONE (`slot_locked`; `--crop-ops L`). Finding: nothing in the executable writes the flags except the load; they are the saved weapon / shield set locks (c0, c4 weapon I, II; c8, cc shield I, II; 0x48d7bc the set in use). They block placing into and taking out of the set's weapon / shield slot. OpenSF's I / II button clicks, which set them, are now behind a switch, off by default
 
 0x446320 refuses placing a weapon or a shield when a flag in the tables
 0x48d7c0 / 0x48d7c8 (indexed by 0x48d7bc, cleared on load by 0x44cac0) is set.
-OpenSF decides the shield with `player_two_handed` only
-(`play_ui.c:1198`). The tables' writer is outside this range; if they encode
-"the other hand is busy" or the alternate set, behaviour can differ.
+Settled: they are the saved weapon / shield set locks (see the finding in the
+heading); the only writers in the exe are the load 0x44cac0 and the new-game
+reset, and the set swap 0x451930 reads them. They do not encode "the other hand
+is busy".
 
-## 11. Script commands with decoded shape only - DONE for the operand mapping (formats.md "Scenario effects and traps"; `--crop-ops T<attack>`). Correction found on re-reading: op 4 of CREATEOPTIONANGLE is not a count and op 8 alone is negative-to-8; the attack record fields are fully mapped (power 5, fixed-damage flag 9, stagger 10..12, spark 13). Left open: the consumers of CREATEEFFECT's height and rectangle, and the companion's side of fixed damage
+## 11. Script commands with decoded shape only - DONE for the operand mapping (formats.md "Scenario effects and traps"; `--crop-ops T<attack>`). Correction found on re-reading: op 4 of CREATEOPTIONANGLE is not a count and op 8 alone is negative-to-8; the attack record fields are fully mapped (power 5, fixed-damage flag 9, stagger 10..12, spark 13). The two items left open were settled on 2026-12-11 (see the text)
 
 CREATEOPTIONANGLE (op 30, 14 operands) and CREATEEFFECT (op 36) build an
-attack or effect record through 0x42fdc0 with operand to field mappings that
-this round did not decode (OpenSF's `play_game.c:1338`, `1327` use the
-docs' reading). Compare them in the 0x42xxxx round.
+attack or effect record through 0x42fdc0. The operand to field mapping is
+decoded in formats.md ("Scenario effects and traps"). The two remaining items
+are settled: the consumers of CREATEEFFECT's height and rectangle are only the
+effect 20009 handler (formats.md); and the fixed-damage flag (record word 0x25,
+byte `+0x94`) is read only by 0x412a40 (compare at 0x412a4b, which returns the
+record's attack value unchanged), called from three places: the player's hit
+routine 0x443cb0 (0x443d8b), the enemy hit routine 0x459690 (0x459742) and the
+companion's hit routine 0x45f9f0 (0x45fa6a). So a fixed-damage record is
+applied to the companion exactly as to the player and enemies: no roll, no
+defense, no element multiplier.
 
 ## What matched (no entry needed)
 

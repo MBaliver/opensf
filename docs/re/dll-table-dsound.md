@@ -88,7 +88,7 @@ Read:
    failed read leaves a partial or empty list). Allocates a 0x1fa000-byte scratch buffer.
 2. Opens the file, reads 16 bytes, forces byte 15 to 0 and compares the **first 12 bytes**
    (`"TABLE DATA V"`, `0x10007860`, case-insensitive: it takes the CRT lock, so it is
-   `_strnicmp`; guess for the exact name, confirmed for the length 12) against the signature
+   the C runtime `_strnicmp`: confirmed 2026-12-11 at `0x10007860`: compares at most 12 bytes, stops at either NUL, folds `A..Z` by `+0x20` in the C-locale path (the locale `tolower` otherwise), returns -1 / 0 / 1) against the signature
    `"TABLE DATA V000"`. The three version digits and the `0x1a` terminator are **not checked**.
 3. Reads an i32 flag. `0`: reads an i32 size, then that many raw bytes. Non-zero (any value):
    reads a 16-byte LZ header (`+8` = decoded size, `+12` = packed payload size, the same two
