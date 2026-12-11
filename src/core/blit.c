@@ -26,12 +26,15 @@ void sf_blit_options(int shadow_trans, int fade_occluders) {
     g_fade_occluders = fade_occluders != 0;
 }
 
-/* The engine's add transfer: each channel gains the source's, scaled by
- * `alpha`, and saturates. Black adds nothing, which is how glows are keyed. */
+/* The engine's add transfer: each channel gains the source's, scaled by `alpha`, and saturates.
+ * Black adds nothing, which is how glows are keyed. Above 1000 the source is pushed towards white:
+ * `d + s + (255 - s) * (alpha - 1000) / 1000` (RKC_DIB 7.2, up to 2000). */
 static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
     uint32_t out = 0xFF000000u;
     for (int s = 0; s < 24; s += 8) {
-        int v = (int)((dst >> s) & 0xFF) + (int)((src >> s) & 0xFF) * alpha / 1000;
+        int c = (int)((src >> s) & 0xFF);
+        int v = (int)((dst >> s) & 0xFF) +
+                (alpha <= 1000 ? c * alpha / 1000 : c + (255 - c) * (alpha - 1000) / 1000);
         out |= (uint32_t)(v > 255 ? 255 : v) << s;
     }
     return out;
@@ -71,6 +74,8 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
                               int palette, int alpha, const int16_t tint[3], int mode,
                               int psx, int psy) {
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
+    /* the transfer refuses a level above 1000 (above 2000 when added): nothing is drawn */
+    if (alpha > ((mode & MODE_ADD) ? 2000 : 1000)) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
     if (pal < 0 || pal >= u->npalettes) pal = 0;

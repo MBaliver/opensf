@@ -80,6 +80,9 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
 * **Translucent blend** (confirmed, `RKC_DIB` 7.2): per channel `d' = d * (1000 - L) / 1000 + s * L / 1000`, two
   truncating divisions added (not one division of the difference or of the sum: they differ by 1 in up to a third of the
   cases). Add: `min(255, d + s * L / 1000)`. OpenSF: `sf_blend_ch`.
+* **Level range** (confirmed, `RKC_DIB` 7.1/7.2): a transfer refuses a level below 0 or above 1000 (above 2000 when
+  added) and draws nothing; an added draw above 1000 is `min(255, d + s + (255 - s) * (L - 1000) / 1000)`. No shipped
+  `.Caf` cell has `trans` above 1000. OpenSF: `draw_pattern_mode`, `add_px`.
 * **Scaled draws** (confirmed, `dll-updib-dib.md` 4.3 and 7.6): an entry's scale and the packet's
   scale (per mille) place each part at `left = psx * x / 1000 + ax`, `right = (w * sx / 1000 + x) * psx / 1000 - 1 + ax`
   (the same for y). A part whose destination size equals its own is copied 1:1; any other is sampled

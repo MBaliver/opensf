@@ -90,7 +90,13 @@ Measured: the ESC menu's translucent panel changes by one level on 40,872 pixels
   one-division form 1). Black fills (`s = 0`, the shadow rectangles of the HUD) are identical. This is
   the only reason a pixel diff of a translucent window against the original is not zero.
 
-## 4. Opacity above 1000 and the "level" of add  (MEDIUM when it occurs)
+## 4. Opacity above 1000 and the "level" of add  (MEDIUM when it occurs) -- DONE
+
+**DONE (2026-12-10).** `draw_pattern_mode` returns without drawing when the level is above 1000 (above 2000 when
+added); `add_px` turns the source towards white above 1000, `d + s + (255 - s) * (L - 1000) / 1000`. *Measured:* no cell of
+the 170 shipped `.Caf` has `trans` above 1000 (so nothing changes with the shipped data); the exe's own variable
+opacities are the bar sparks (at most 264) and the card/fade packets (at most 1000). Points, lines and fills keep
+OpenSF's clamp (no caller passes above 1000).
 
 * **Original** (7.1): a non-additive transfer with `L > 1000` or `L < 0` **draws nothing**
   (`TransferToDIBEx` returns 0 at its first test); an additive one is defined up to 2000:

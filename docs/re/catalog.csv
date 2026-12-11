@@ -89,14 +89,14 @@ RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,gfx,dib_dtor,documented,,RKC_DIB dest
 RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,gfx,dib_transfer_to_ddb,documented,,"SetDIBitsToDevice of the whole DIB at (x, y); the game's final present."
 RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,gfx,dib_transfer_to_ddb_zoom,documented,,Tiled StretchDIBits at zoom 1..16 in 0x480-pixel blocks (editor view).
 RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,gfx,dib_transfer_ex_whole,documented,,"TransferToDIBEx for the whole source from (0, 0): takes the size from the source."
-RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
+RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode; draw_pattern_mode (level range), add_px","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
 RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,gfx,dib_transfer_whole,documented,,"TransferToDIB for the whole source from (0, 0)."
 RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,gfx,dib_transfer,documented,draw_pattern_mode,"Opaque colour-keyed copy for every depth pair, same clip rules as TransferToDIBEx."
 RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,gfx,dib_transfer_fast_whole,documented,,"TransferToDIBFast for the whole source: 1 / 4-bit through TransferToDIB(-1), else row copy."
 RKC_DIB.dll,1000b850,TransferToDIBFast,218,1056,0,0,-1,gfx,dib_transfer_fast,documented,,Opaque copy without colour key (8 / 24-bit rows; 1 / 4-bit via TransferToDIB(key -1)).
 RKC_DIB.dll,1000bc70,ZoomToDIB,332,2544,0,0,-1,gfx,dib_zoom,implemented,"draw_pattern_mode (scaled path), sf_draw_pattern_ex",Nearest-neighbour scaled copy with optional key: src = srect.x + (dx - drect.x) * srect.w / drect.w; 8 / 24-bit sources.
 RKC_DIB.dll,1000c660,Copy,41,112,0,0,-1,gfx,dib_copy,documented,,"Create with the same size / bpp, memcpy of the pixels, CopyPalette."
-RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,gfx,dib_zoom_ex,implemented,"draw_pattern_mode (scaled path), sf_draw_pattern_ex","ZoomToDIB with palette offset, level and add; multiply ignored, 1 / 4-bit sources unsupported."
+RKC_DIB.dll,1000c6d0,ZoomToDIBEx,1535,14400,0,0,-1,gfx,dib_zoom_ex,implemented,"draw_pattern_mode (scaled path), sf_draw_pattern_ex; add_px (level above 1000)","ZoomToDIB with palette offset, level and add; multiply ignored, 1 / 4-bit sources unsupported."
 RKC_DIB.dll,1000ff10,FUN_1000ff10,12,52,1,0,-1,crt,eh_call_member_function0,library,,C++ EH helper: tail-jumps to a handler / destructor routine.
 RKC_DIB.dll,1000ff44,FUN_1000ff44,13,7,2,0,-1,crt,eh_call_member_function1,library,,C++ EH helper: calls a member function with one argument.
 RKC_DIB.dll,1000ff4b,FUN_1000ff4b,13,7,1,0,-1,crt,eh_call_member_function2,library,,C++ EH helper: calls a member function with two arguments.
