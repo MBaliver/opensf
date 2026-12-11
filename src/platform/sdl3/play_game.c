@@ -342,6 +342,29 @@ static void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind 
     if (rc == 0 && it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_clamp(st, k, it->attr, it->elem);
 }
 
+/* The engine builds every item of a save as a NEW item first (0x462d30 with no data: weapons, armor and
+ * accessories roll all 47 attribute slots, `rand() % 100` against the chance, and a second `rand()` for
+ * the value) and only then lays the saved record over it (0x465f80). The values are thrown away, the draws
+ * stay: a 3-weapon-2-armor kit is 238 draws before the first tick. The order is the file's: the worn
+ * slots, the three lists, the ten storage tabs, the special-item lists (0x44cac0). */
+static void burn_load_roll(const sf_item_bank *b, const sf_ssv_item *e) {
+    const sf_item *it = save_item(b, e);
+    if (!it || it->cat > SF_ITEM_ACCESSORY) return;
+    sf_econ_state scratch;
+    item_roll((sf_item_bank *)b, it, &scratch);
+}
+
+static void burn_load_rolls(const sf_item_bank *b, const sf_ssv *sv) {
+    for (int i = 0; i < SF_SSV_NEQUIP; i++)
+        if (sv->has_equip[i]) burn_load_roll(b, &sv->equip[i]);
+    for (int l = 0; l < 3; l++)
+        for (int i = 0; i < sv->lists[l].count; i++) burn_load_roll(b, &sv->lists[l].items[i]);
+    for (int t = 0; t < sv->nstores && sv->stores; t++)
+        for (int i = 0; i < sv->stores[t].count; i++) burn_load_roll(b, &sv->stores[t].items[i]);
+    for (int l = 0; l < SF_SSV_NSTORE_EXTRA; l++)
+        for (int i = 0; i < sv->extra[l].count; i++) burn_load_roll(b, &sv->extra[l].items[i]);
+}
+
 /* Replaces the starter kit with everything an original save carries. */
 void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     int open = inv->open;
@@ -356,6 +379,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     inv->alt_set = sv->weapon_set == 1;
     for (int i = 0; i < 4 && i < SF_SSV_NSET_LOCK; i++) inv->alt_lock[i] = sv->set_lock[i];
     if (!b->has_ibn) return;
+    burn_load_rolls(b, sv);
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
         const sf_ssv_item *e = &sv->equip[i];
         const sf_item *it = sv->has_equip[i] ? save_item(b, e) : NULL;
@@ -2511,7 +2535,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         return dmg;
     }
 
-    if (far > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
+    /* 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
+     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
+     * 4932 away still thinks (and draws its rand()s) */
+    if (gap > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
         double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
         double home = sqrt(hx * hx + hy * hy);
         memset(&e->ai, 0, sizeof e->ai);
