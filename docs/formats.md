@@ -4423,3 +4423,15 @@ Fixed after the first harness run (each confirmed by running the original):
 - Companions (0x4501c0 / 0x450500) appear at the owner's exact position. TALK start (0x4530c0) closes the gold amount box first and is dropped while another talk balloon is up. The answer report (0x453220) stores and runs only when the speaker has a TALKEND block.
 - Text boxes (RK_CheckStringSJIS 0x10004e80): lead bytes are 0x80..0x9f and 0xe0..0xff; backspace, delete and the cursor keys move over a whole pair.
 - Scenery ACTIONREQ states (0x45d710 / 0x45d850) are decoded (opcodes 0x12..0x15, states 1 idle, 3 once on chart 2, n >= 4 chart n - 1 with an optional loop window) but not implemented; no shipped script uses them.
+
+## Differential run, round 3 (2026-12-11): exact draw trace, walk and wander (confirmed against the original's memory)
+
+Method (tools/difftest): `patch_trace.py` puts a cave on the exe's `rand()` (sandbox copy only) that logs {caller, frame counter, thread} of every draw to a ring; `tickrun.py` copies it out, plus the player's and every enemy's position and AI fields (`+0x1fc/+0x200/+0x204/+0x208/+0x278`); `sites.py` compares the non-spark draws index by index (`--seq`, `--score`). The original is **not deterministic by one frame**: an input fired at counter k is taken in frame k or k+1, run to run (not fixable with a faster injector or a delay), so `compare.sh` runs OpenSF with event lag 0 and 1 (`OPENSF_REPLAY_LAG`) and keeps the better. With the right lag OpenSF's tick k is the original's frame k (same draws, same states).
+
+Found and fixed:
+- **The original has no path search.** A click walk heads straight for the click and slides along walls; OpenSF's A* made the player walk another way from the first step. The A* is now the off-by-default option "Path Finding on Clicks" (`g_opt.path_assist`, 27th number of opensf-video.cfg); off, the one waypoint is the click.
+- **The bar sparks step on every logic tick from the first** (frame 1 draws 144); OpenSF skipped the first tick, which shifted every later spark count by one step.
+- **Wander (0x45c3c0, counter `+0x278`)**: the first tick sets the counter to WALK + PAUSE (which starts a walk at once); while not walking a counter below WALK is raised to WALK; a counter equal to WALK + PAUSE picks the goal (x, then y) and zeroes it; it goes up by one at the end of each tick. So a walk lasts until the goal is reached and the pause that follows is PAUSE ticks, not a fixed WALK + PAUSE period (OpenSF used the fixed period).
+- Enemy rects match the original's for all 127 enemies.
+
+Result (walk scenario, best lag): the non-spark draws agree index for index through 66 draws (frame 43). Still apart: an approaching enemy that slides along a wall steps (-10,-11) in the original and (-9/-10,-11) in OpenSF from frame 42 (wall-follow rounding in `sf_walk_move`, 0x454930 not compared yet), after which its jitter draws start at a different tick.

@@ -163,6 +163,7 @@ typedef struct {
     int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
                           * another action is anchored where the enemy stands (0x45c3c0) */
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
+    int wcount;          /* the wander's counter (+0x278): see game's wander block */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
     int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0); the

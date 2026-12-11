@@ -264,6 +264,10 @@ def main():
                         with open(os.environ["TICKRUN_ENEMIES"] + ".rect", "w") as rf:
                             for a in enes:
                                 rf.write(" ".join(str(((lambda x: x - (1 << 32) if x >= 1 << 31 else x)(rd_u32(mem, a + 0x20 + 4 * k) or 0))) for k in range(4)) + "\n")
+                    if os.environ.get("TICKRUN_AI"):   # `frame cur,action,event,timer ...`: +0x1fc, +0x200, +0x204, +0x208 of each enemy
+                        sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                        with open(os.environ["TICKRUN_AI"], "a") as af:
+                            af.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg(rd_u32(mem, a + o))) for o in (0x1fc, 0x200, 0x204, 0x208, 0x1f4, 0x1f8, 0x278)) for a in enes)))
                     enef.write("%d %s\n" % (chg[0], " ".join(row)))
                     enef.flush()
                 chg = None

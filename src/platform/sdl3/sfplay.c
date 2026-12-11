@@ -3029,6 +3029,16 @@ title_session:
                         if (rf) { for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
                     }
                 }
+                static FILE *ai_log; /* OPENSF_AI_LOG=FILE: `tick cur_action,action,event,ticks ...` of every enemy slot (tools/difftest) */
+                if (!ai_log && getenv("OPENSF_AI_LOG")) ai_log = fopen(getenv("OPENSF_AI_LOG"), "w");
+                if (ai_log) {
+                    fprintf(ai_log, "%ld", replay_ticks);
+                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) {
+                        const enemy_t *en = &world.enemies[k];
+                        fprintf(ai_log, " %d,%d,%d,%d", en->cur_action, en->ai.act ? en->ai.act->action : -1, en->ai.event, en->ai.ticks);
+                    }
+                    fputc('\n', ai_log);
+                }
                 rng_trace_tick = replay_ticks;
                 if (!sf_crt_trace_hook && getenv("OPENSF_RNG_TRACE")) {
                     rng_trace_file = fopen(getenv("OPENSF_RNG_TRACE"), "w");

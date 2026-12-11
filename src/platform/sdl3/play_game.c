@@ -2646,25 +2646,34 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_WANDER) {
-        int pace = a->param[SF_AIP_WALK] + a->param[SF_AIP_PAUSE];
-        int t = e->ai.ticks - 1;
-        int phase = pace > 0 ? t % pace : t;
+        /* 0x45c3c0 and the counter +0x278 (confirmed against the original's memory, difftest): the first tick of a wander sets
+         * the counter to WALK + PAUSE, which starts a walk at once; while the enemy is not walking a counter below WALK is
+         * raised to WALK; a counter equal to WALK + PAUSE (checked every tick, walking or not) picks a goal in the roam rect
+         * (x, then y), restarts the walker and zeroes the counter; the counter goes up by one at the end of every tick. So the
+         * walk lasts until the goal is reached (or the counter wraps round to WALK + PAUSE) and the pause that follows is
+         * PAUSE ticks (or less when the walk itself took longer than WALK). */
+        int walk = a->param[SF_AIP_WALK], pause = a->param[SF_AIP_PAUSE];
         if (fresh && prev_action != SF_AI_WANDER) { /* the rect is anchored where the wander begins */
             e->wander_x = e->x;
             e->wander_y = e->y;
+            e->wcount = pause + walk;
+        } else if (!e->has_goal && e->wcount < walk) {
+            e->wcount = walk;
         }
-        if (phase == 0) {
+        if (e->wcount == pause + walk) {
             const int32_t *r = e->es.roam;
             int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
             e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&sf_crt) % w : 0);
             e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&sf_crt) % h : 0);
             e->has_goal = 1;
             sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
+            e->wcount = 0;
         }
-        if (e->has_goal && (pace <= 0 || phase < a->param[SF_AIP_WALK])) {
+        if (e->has_goal) {
             walking = enemy_step(g, e, e->goal_x, e->goal_y, e->goal_x, e->goal_y, speed, 1);
             if (!walking) e->has_goal = 0;
         }
+        e->wcount++;
     }
 
     if (walking) {
