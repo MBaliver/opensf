@@ -6148,7 +6148,7 @@ int game_nav_test(void) {
         cut = sf_nav_move_swept(&nav, a, tiny, b, 1, &body, 1, 0, out);
         CHECK("walls only: the character is not in the way", cut == 0 && out[0] == 600);
     }
-    CHECK("outside the grid blocks", !sf_nav_area_free(&nav, (const int32_t[2]){ -500, -500 }, tiny, 0, NULL, 0, 0));
+    CHECK("outside the grid does not block (GetGroundRect clamps)", sf_nav_area_free(&nav, (const int32_t[2]){ -500, -500 }, tiny, 0, NULL, 0, 0));
     /* a debris chunk's flight (0x45e1e0): each tick the line's next point, swept from where it stands:
      * a wall stops it where it stands, and each tick tries again from there */
     {

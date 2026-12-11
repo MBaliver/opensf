@@ -179,6 +179,14 @@ block decoding to them (flag 1).
 Chips form a plain rectangular grid: chip (x, y) is drawn with its pattern's
 top-left at (x*chip_w, y*chip_h). Only walkability is isometric.
 
+**Which chips are drawn (confirmed, `GroundBlock::SetPacket` `0x100035c0`, exe frame `0x4030f0`).** The view rect (scroll .. scroll + view size - 1)
+gives columns `max(left,0)/chip_w .. right/chip_w` and rows likewise (a negative bound counts as 0, far bounds clamp to the grid, an empty
+range draws nothing); a chip whose slot field is negative is skipped. A chip outside that range is not drawn even when its pattern spills into the
+view: 3472 chips of `ruin4_04` (72-wide patterns on a 64-wide chip) would show 8 px at the left edge otherwise. OpenSF follows this exactly.
+
+**Cells outside the judge grid (confirmed, `GetGroundRect` `0x100038d0`).** Every caller (`0x4145b0`, `0x414990`, and a third scan that goes through `CalcGroundPos`) passes the clamp
+flag, so the scanned cell range is pulled into the judge grid and a cell outside it is never read: it does not block. (OpenSF used to treat it as blocking.)
+
 **Judge grid.** Map pixel (px, py) maps to judge cell
 
 ```

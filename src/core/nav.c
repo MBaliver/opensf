@@ -580,8 +580,10 @@ static int rect_hits(int32_t al, int32_t at, int32_t ar, int32_t ab, const sf_na
 /* Does a judge cell block in this mode? (attribute bit 0, and in mode 1 bit 1 clear) */
 static int cell_blocks(const sf_nav *nav, int cx, int cy, int mode, sf_nav_rect *out) {
     int lx = cx - nav->x0, ly = cy - nav->y0;
-    int outside = lx < 0 || ly < 0 || lx >= nav->w || ly >= nav->h;
-    uint8_t a = outside ? 1 : nav->attr[(size_t)ly * nav->w + lx];
+    /* GetGroundRect (0x100038d0, always called with the clamp on) pulls the scanned cell range into
+     * the judge grid, so a cell outside it is never read: it does not block. */
+    if (lx < 0 || ly < 0 || lx >= nav->w || ly >= nav->h) return 0;
+    uint8_t a = nav->attr[(size_t)ly * nav->w + lx];
     if (!(a & 1) || (mode == 1 && (a & 2))) return 0;
     out->l = (int32_t)((int64_t)cx * nav->mag_x);
     out->t = (int32_t)((int64_t)cy * nav->mag_y);
