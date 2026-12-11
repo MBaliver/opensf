@@ -235,6 +235,8 @@ typedef struct {
     int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
     uint32_t eff_serial; /* the miss text is an effect: where it stands in the effect list (newest ticks first) */
     int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
+    int extra_spark;     /* the attack's word 0x48: 20 % of the time a second spark on the body (0x443cb0, 0x459690) */
+    int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
 } missile_t;
 
@@ -725,12 +727,16 @@ typedef struct sf_game {
  * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). set_buttons,
  * off by default: the I / II buttons of the item window swap the weapon set on a left click and lock
  * the slots on a right click (the original has the CapsLock key only, and nothing but a save
- * can set a lock). smooth_cam, off by default: the camera follows the player smoothly and stops at the
+ * can set a lock). fixed_walk, off by default: OpenSF's old fixed walk and run strides and
+ * animation paces for every character instead of the engine's (trunc(W[r] * 20) units a tick from
+ * the walking-speed stat, 0x450080).
+ * smooth_cam, off by default: the camera follows the player smoothly and stops at the
  * map's edge (OpenSF's own); off, it is the engine's scroll: the player's pixel minus the screen point he
  * stands on, no clamp, no easing (cam.h). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
     int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons, smooth_cam;
+    int fixed_walk;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -761,7 +767,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */
@@ -952,6 +958,14 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au);
+/* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion
+ * that can be targeted; 0 nobody, 1 player, 2 companion, spot in *tx, *ty. */
+extern void (*g_partner_sfx_trace)(int id, int32_t x, int32_t y); /* test hook: each companion clip asked for */
+int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32_t lo, int32_t hi,
+               int32_t *tx, int32_t *ty);
+/* --test-foes: the enemy missile kinds, the target search ...; returns the number of wrong results. */
+int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py);
+int game_foes_chase_test(sf_game *g, int32_t px, int32_t py);
 void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 /* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start

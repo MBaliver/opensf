@@ -1896,6 +1896,8 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
                               const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
+static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra);
+static int game_shot_on_player(sf_game *g, const missile_t *b);
 static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
@@ -2080,11 +2082,13 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     g->enemy_landed = 0;
+    int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u); /* the blow object's word 0x22, rolled as it is made */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
     g->enemy_landed = 1;
+    game_player_sparks(g, spark, -1, -1, 1); /* the hurt routine's tail, word 0x48 set */
     g->hit_fx = e->x;
     g->hit_fy = e->y;
     g->hit_magic = 0;
@@ -2297,15 +2301,51 @@ int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int3
     return 0;
 }
 
+/* The engine's target search (0x459500 with the living-only flag): the nearest living player whose
+ * edge-to-edge gap (0x4143c0) is inside [lo, hi] (-1 = open), else, only when no player qualifies,
+ * the nearest companion that can be targeted (the nearest of one, in this single-player game).
+ * Returns 0 for nobody, 1 for the player, 2 for the companion, and its spot in *tx, *ty. */
+int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32_t lo, int32_t hi,
+               int32_t *tx, int32_t *ty) {
+    if (player_targetable(g)) {
+        int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+        if ((lo == -1 || lo <= gap) && (hi == -1 || gap <= hi)) {
+            *tx = px;
+            *ty = py;
+            return 1;
+        }
+    }
+    if (partner_targetable(g)) {
+        int32_t gap = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
+        if ((lo == -1 || lo <= gap) && (hi == -1 || gap <= hi)) {
+            *tx = g->partner.x;
+            *ty = g->partner.y;
+            return 2;
+        }
+    }
+    return 0;
+}
+
+/* The angle of a facing octant (0x413fd0), radians in the (cos, -sin) convention. */
+static double octant_angle(int dir) {
+    return (double)((dir + 7) % 8) * 0.78539816339744831;
+}
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
     /* Every "who is my target" search takes the nearest living player at any distance and looks
-     * at the companion only when no player qualifies (0x4593f0); the player of this single-player
-     * game is alive whenever the enemies think. The companion is hit only by the blow search
-     * below, when it stands in the exact facing octant and the player is not in the sector. */
-    double dx = (double)px - e->x, dy = (double)py - e->y;
+     * at the companion only when no player qualifies (0x4593f0, 0x459500): so while the player
+     * lies fallen (px, py is then nobody) the companion is the one the enemy approaches, flees,
+     * faces and casts at, and with neither there is nobody to see. (qx, qy) is that target. */
+    int32_t qx = px, qy = py;
+    const int32_t *qrect = PLAYER_RECT;
+    int who0 = enemy_pick(g, e, px, py, -1, -1, &qx, &qy);
+    if (who0 == 2) qrect = SF_PT_RECT;
+    else if (!who0) qx = px + 1000000; /* nobody: out of everyone's reach */
+    double dx = (double)qx - e->x, dy = (double)qy - e->y;
     double far = sqrt(dx * dx + dy * dy);
-    int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
+    int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
+    int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
     int walk = (int)(sf_anim_speed_permille[e->es.walk_anim_speed >= 0 &&
                                             e->es.walk_anim_speed < 10
                                                 ? e->es.walk_anim_speed : 4]);
@@ -2351,7 +2391,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
             if (e->casting) {
-                game_enemy_cast(g, e, px, py);
+                game_enemy_cast(g, e, qx, qy);
                 sf_ai_attack_landed(&e->ai);
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
@@ -2403,7 +2443,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                        : -1;
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, cgap, e->moving,
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, e->moving,
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
@@ -2427,8 +2467,19 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (fresh) {
             e->casting = 0;
             e->slot = a->action - SF_AI_MELEE0;
-            e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
-            e->aim = atan2(-dy, dx); /* a missile flies along the angle this tick found (0x45a2f0) */
+            /* The first tick of the attack (0x45a2f0): the nearest living target within
+             * [0, range] (players first, the companion when none qualifies) sets the facing; a
+             * missile slot also keeps the angle to it. With nobody in range the facing stays and
+             * a missile's angle is the facing's own (0x413fd0). */
+            int32_t tx, ty;
+            int who = enemy_pick(g, e, px, py, 0, e->has_es ? e->es.range[e->slot] : -1, &tx, &ty);
+            int missile_slot = e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot;
+            if (who) {
+                e->dir = sf_world_dir8(tx - e->x, ty - e->y);
+                if (missile_slot) e->aim = atan2(-(double)(ty - e->y), (double)(tx - e->x));
+            } else if (missile_slot) {
+                e->aim = octant_angle(e->dir);
+            }
             int anim = E_ANIM_ATK + e->es.attack_anim[e->slot];
             if (anim < 0 || anim >= caf->nanims) anim = E_ANIM_ATK;
             e->state = ST_ATK;
@@ -2441,16 +2492,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (fresh) e->moving = 1;
         if (e->moving && gap > 0) {
             int32_t gx, gy;
-            enemy_walk_goal(g, e, a, fresh, px, py, &gx, &gy);
-            walking = enemy_step(g, e, (int32_t)px, (int32_t)py, gx, gy, speed, 0);
+            enemy_walk_goal(g, e, a, fresh, qx, qy, &gx, &gy);
+            walking = enemy_step(g, e, qx, qy, gx, gy, speed, 0);
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
         if (fresh) e->moving = 1;
         if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
             int32_t gx, gy;
-            enemy_walk_goal(g, e, a, fresh, px - dx / far * 10001.0, py - dy / far * 10001.0, &gx, &gy);
-            walking = enemy_step(g, e, (int32_t)(px - dx / far * 10001.0), (int32_t)(py - dy / far * 10001.0),
+            enemy_walk_goal(g, e, a, fresh, qx - dx / far * 10001.0, qy - dy / far * 10001.0, &gx, &gy);
+            walking = enemy_step(g, e, (int32_t)(qx - dx / far * 10001.0), (int32_t)(qy - dy / far * 10001.0),
                                  gx, gy, speed, 0);
         }
         e->moving = walking;
@@ -3068,12 +3119,26 @@ static int game_shot_roll(sf_game *g, const missile_t *b);
 /* What an enemy's missile or spell does to the player; a spell's hit
  * carries its mark into the stagger. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
-    if (b->spell >= 0) game_hit_fx(g, b, 1, g->px, g->py);
-    g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : SF_MARK_NONE;
+    g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : b->mark;
     int dmg = game_shot_roll(g, b);
     g->hit_mark = SF_MARK_NONE;
-    if (b->trap && dmg > 0) game_hit_fx(g, b, 1, g->px, g->py); /* the record's word 0x22 */
     return dmg;
+}
+
+/* What the hurt routine (0x443cb0) leaves on the player's body whenever an attack passed its hit
+ * roll (a miss never reaches it), shield or no shield, damage or none: the attack's words 0x22 and
+ * 0x4a, then with word 0x48 set, 20 % of the time 21011 or 21012 on a random chart. */
+static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra) {
+    if (fx > 0) game_body_fx(g, fx, chart, 1, g->px, g->py);
+    if (fx2 > 0) game_body_fx(g, fx2, chart, 1, g->px, g->py);
+    if (extra && (int)(sf_rng_next(&g->crng) % 100u) < 20) {
+        int ch = (int)(sf_rng_next(&g->crng) % 8u);
+        game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u), ch, 1, g->px, g->py);
+    }
+}
+
+static void game_shot_sparks(sf_game *g, const missile_t *b) {
+    game_player_sparks(g, b->hit_fx, b->hit_fx2, b->hit_chart - 1, b->extra_spark);
 }
 
 static int game_shot_roll(sf_game *g, const missile_t *b) {
@@ -3087,6 +3152,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
+        game_shot_sparks(g, b);
         sf_stagger_attack a;
         sf_stagger_attack_plain(&a);
         a.chance = b->trap_chance;
@@ -3106,6 +3172,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
+        game_shot_sparks(g, b);
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
         sf_stagger_attack a;
         int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
@@ -3122,6 +3189,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
+    game_shot_sparks(g, b);
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -3719,6 +3787,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->trap_time = time;
         f->trap_hold = hold;
         f->hit_fx = spark;
+        f->extra_spark = n >= 14 && a[13] != 0;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);
         f->strike_in = 5;   /* guess: the engine's 5 and 30 */
@@ -3740,6 +3809,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     b->trap_time = time;
     b->trap_hold = hold;
     b->hit_fx = spark;
+    b->extra_spark = n >= 14 && a[13] != 0;
     b->shooter = -1;
     b->asset = asset;
     b->spell = -1;
@@ -3842,6 +3912,14 @@ static int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
     int32_t ch = 14000000 + c->id;
     if (index == 0) return sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
     return sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
+}
+
+/* Test hook (PTEMASK): the enemy's MEAN entry set to 0, so its selection bit is clear. */
+static void enemy_mean_off(sf_game *g, const enemy_t *e) {
+    if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return;
+    int32_t id = sf_scr_mean_flag(14000000 + g->w->mct.enemies[e->mct_idx].id);
+    for (int i = 0; i < g->vm.nnet; i++)
+        if (g->vm.net[i].id == id) g->vm.net[i].init_val = 0;
 }
 
 /* The companion's auto-engage filter (0x453e50 with filter 1): an enemy is skipped only when its
@@ -3980,6 +4058,8 @@ static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
     return 1;
 }
 
+void (*g_partner_sfx_trace)(int id, int32_t x, int32_t y);
+
 static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
     int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
@@ -4109,6 +4189,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         a.chance = e->es.stagger_chance[b->slot];
         a.time = e->es.stagger_time[b->slot];
         a.hold = e->es.hold[b->slot] != 0;
+        mark = b->mark; /* the record's word 3 (kinds 5 and 7) */
     }
     if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
         game_miss_fx(g, pt->x, pt->y);
@@ -4116,11 +4197,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
     }
     int dmg = sf_partner_calc_damage(&g->crng, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
                                      pt->st.element);
-    if (b->spell >= 0 && !b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y);
-    else if (!b->trap) {
-        int r = (int)(sf_rng_next(&g->crng) % 4);
-        game_body_fx(g, e && e->es.missile_id == 0 ? 21007 + r % 3 : 21000 + r, -1, FOLLOW_PARTNER, pt->x, pt->y);
-    }
+    if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     if (au)
         audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, pt->x, pt->y, 0);
     game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
@@ -4310,12 +4387,21 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             pt->ai.hp_rem = 0;
         }
     }
+    if (g_partner_sfx_trace) { /* test hook: the clips this tick asks for, in order, with or without audio */
+        if (out.sfx_pre_id >= 0) g_partner_sfx_trace(out.sfx_pre_id, out.sfx_pre_x, out.sfx_pre_y);
+        if (out.sfx_id >= 0) g_partner_sfx_trace(out.sfx_id, pt->ai.x, pt->ai.y);
+        if (out.sfx_post_id >= 0) g_partner_sfx_trace(out.sfx_post_id, pt->ai.x, pt->ai.y);
+    }
+    if (out.sfx_pre_id >= 0 && au) /* the leap's first clip 0x2d, at the spot it leaves */
+        audio_play_sfx_at(au, out.sfx_pre_id, 0.6f, g->px, g->py, out.sfx_pre_x, out.sfx_pre_y, 0);
     if (out.sfx_id >= 0 && au) {
         if (out.sfx_positional)
             audio_play_sfx_at(au, out.sfx_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
         else
             audio_play_sfx(au, out.sfx_id, 0.7f);
     }
+    if (out.sfx_post_id >= 0 && au) /* and the second, once it has landed */
+        audio_play_sfx_at(au, out.sfx_post_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
         drop_t *d = &g->w->drops[out.pickup_drop];
         if (d->active) game_pickup(g, d, au);
@@ -4347,7 +4433,10 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
-            if (!struck[i] && !partner_box_hits(g, e, pt->ai.x, pt->ai.y, h)) continue;
+            /* the selection mask 0x417070(id, 0x80000000) for an enemy the box finds itself: its bit 31
+             * is set while its MEAN entry is not 0 (0x459f60; none counts as set); one a linked scenery
+             * object stands in for comes through that object's own mask */
+            if (!struck[i] && !(partner_box_hits(g, e, pt->ai.x, pt->ai.y, h) && enemy_flag(g, e, 1) != 0)) continue;
             partner_leap_strike(g, e, kills);
         }
     }
@@ -4379,7 +4468,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
-            if (!struck[i] && !partner_rect_hits(e, pt->ai.x, pt->ai.y, bx)) continue;
+            if (!struck[i] && !(partner_rect_hits(e, pt->ai.x, pt->ai.y, bx) && enemy_flag(g, e, 1) != 0)) continue; /* the enemy's mask, as in the leap */
             if (partner_dash_strike(g, e, out.dash_dx, out.dash_dy, kills)) hit_any = 1;
         }
         if (hit_any) {
@@ -4541,13 +4630,217 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
     int32_t sx, sy;
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
+    /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
+     * the others one of 21000..21003; rolled as the object is made. */
+    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
+                                                                       : 21000 + (int32_t)(r % 4u);
+    if (kind == 2) {
+        /* 0x42a300 case 2: a strip stands at the start spot for the length of its chart; its box is
+         * set only for the cardinal directions 1, 3, 5 and 7 and the enemy's record passes 8, so it
+         * strikes nothing (the trap's strip, game_trap, is the one that hurts). */
+        int asset = get_opt_asset(g->w, g->gamedir, FOLDER[kind]);
+        missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sx, sy) : NULL;
+        if (f) f->life = caf_len(&g->w->opt_cache[asset].caf, 0, 8);
+        return;
+    }
     missile_t *b = opt_shot(g, &c, FOLDER[kind], sx, sy, e->aim, speed, OPT_FOREVER, kind == 6 ? 160 : 30);
     if (!b) return;
     b->height = e->es.missile_arg[2];
     b->hit_sfx = kind == 6 ? 20 : 7;
     b->pierce = 0;
     b->home_deg = 0;
-    if (kind == 3 || kind == 6) b->light = 0;
+    b->hit_fx = spark;
+    b->extra_spark = 1; /* word 0x48 */
+    b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : 0; /* word 0x4a: a second effect on the body */
+    b->mark = kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE; /* word 3 */
+    if (kind >= 3 && kind <= 6) b->light = 0; /* 0x42a300 sets the object's +0xc0 to 0 */
+    if (kind == 6) { /* the option's own landing effect, 21023 */
+        int32_t folder = effect_folder(21023);
+        if (folder) b->impact_asset = get_opt_asset(g->w, g->gamedir, folder);
+    }
+}
+/* --test-foes: with the player fallen far away and the companion 250 units off, an enemy goes for the
+ * companion (approach or blow); with no companion either it does not. Returns the enemies that did
+ * (of the first six with a brain), restoring everything it touched. */
+int game_foes_chase_test(sf_game *g, int32_t px, int32_t py) {
+    int went = 0, tried = 0, idle_moved = 0;
+    for (int i = 0; i < MAX_ENEMIES && tried < 6; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->hole || !e->brain || !e->has_es || e->asset_idx < 0 || e->state == ST_DEAD) continue;
+        tried++;
+        enemy_t saved = *e;
+        partner_t psaved = g->partner;
+        int down0 = g->player_down;
+        const sf_caf *caf = &g->w->enemy_cache[e->asset_idx].caf;
+        int32_t fx = e->x + 20000, fy = e->y;
+        g->player_down = 1;
+        (void)px;
+        (void)py;
+        g->partner.active = 1;
+        g->partner.passive = 0;
+        g->partner.hp = 100;
+        g->partner.x = e->x + 250;
+        g->partner.y = e->y;
+        double d0 = 250.0, best = d0;
+        int hurt = 0;
+        for (int t = 0; t < 150; t++) {
+            enemy_tick(g, e, caf, fx, fy, NULL);
+            double dx = (double)e->x - g->partner.x, dy = (double)e->y - g->partner.y;
+            double d = sqrt(dx * dx + dy * dy);
+            if (d < best) best = d;
+            hurt |= g->partner.hp < 100 || e->state == ST_ATK;
+        }
+        int ok = best < d0 - 60.0 || hurt;
+        *e = saved;
+        g->partner.active = 0; /* no companion, no player: nobody to go for */
+        int idle_atk = 0;
+        for (int t = 0; t < 150; t++) {
+            enemy_tick(g, e, caf, fx, fy, NULL);
+            idle_atk |= e->state == ST_ATK;
+        }
+        ok = ok && !idle_atk;
+        double mx = (double)e->x - saved.x, my = (double)e->y - saved.y;
+        idle_moved += sqrt(mx * mx + my * my) > 400.0;
+        *e = saved;
+        g->partner = psaved;
+        g->player_down = down0;
+        for (int k = 0; k < MAX_MISSILES; k++) g->w->missiles[k].m.active = 0, g->w->missiles[k].kind = MS_FX, g->w->missiles[k].life = 0;
+        fprintf(stderr, "foes chase: enemy %d (%s): closes on the companion to %d of 250 / %s\n", i, saved.name,
+                (int)best, ok ? "goes for it" : "does not");
+        went += ok;
+    }
+    fprintf(stderr, "foes chase: %d of %d went for the companion while the player was down, %d wandered far with nobody: %s\n",
+            went, tried, idle_moved, tried == 0 || went > 0 ? "ok" : "WRONG");
+    return tried != 0 && went == 0;
+}
+
+
+/* --test-foes: every enemy missile kind through game_enemy_throw, against the record 0x45a2f0 and
+ * 0x42a300 build; and the target search. Returns the number of wrong results. */
+int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    int bad = 0;
+    int saved_id = e->es.missile_id, saved_slot = e->slot;
+    double saved_aim = e->aim;
+    e->slot = 0;
+    e->aim = 0.0;
+    for (int kind = 0; kind < 8; kind++) {
+        for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+        e->es.missile_id = kind;
+        game_enemy_throw(g, e, px, py);
+        const missile_t *b = NULL, *f = NULL;
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            if (!missile_live(&g->w->missiles[i])) continue;
+            if (g->w->missiles[i].kind == MS_SHOT) b = &g->w->missiles[i];
+            else f = &g->w->missiles[i];
+        }
+        if (kind == 2) {
+            int ok = !b && f && !f->has_box && f->strike_in < 0;
+            fprintf(stderr, "foes kind 2: strip %s (stands, strikes nothing)\n", ok ? "ok" : "WRONG");
+            bad += !ok;
+            continue;
+        }
+        if (!b) {
+            fprintf(stderr, "foes kind %d: no missile (art missing?)\n", kind);
+            continue;
+        }
+        int fx_ok = kind == 6 || kind == 3 || kind == 1 || kind == 2 ? b->hit_fx >= 21000 && b->hit_fx <= 21003
+                                                                      : b->hit_fx >= 21007 && b->hit_fx <= 21009;
+        int fx2_ok = b->hit_fx2 == (kind == 4 ? 20000 : kind == 5 ? 21013 : 0);
+        int mark_ok = b->mark == (kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE);
+        int light_ok = (b->light == 0) == (kind >= 3 && kind <= 6);
+        fprintf(stderr, "foes kind %d: spark %d, second %d, mark %d, light %d, half %d: %s\n", kind, (int)b->hit_fx,
+                (int)b->hit_fx2, b->mark, b->light, (int)b->half, fx_ok && fx2_ok && mark_ok && light_ok ? "ok" : "WRONG");
+        bad += !(fx_ok && fx2_ok && mark_ok && light_ok);
+    }
+    for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+    e->es.missile_id = saved_id;
+    e->slot = saved_slot;
+    e->aim = saved_aim;
+
+    /* The hurt routine's tail (0x443cb0) on the player: a landed blow leaves its spark on the body,
+     * a missile its two effects, and word 0x48 adds a third 20 % of the time; a miss leaves none. */
+    {
+        int32_t hit0 = e->es.hit[0];
+        int trials = 400, landed = 0, sparks = 0, extra = 0, miss_sparks = 0, mfx = 0, mlanded = 0;
+        sf_rng_seed(&g->crng, 777);
+        for (int t = 0; t < trials; t++) {
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            e->es.hit[0] = 9999;
+            g->enemy_landed = 0;
+            game_enemy_hits(g, e, 0);
+            int n = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) n += missile_live(&g->w->missiles[i]) && g->w->missiles[i].follow == 1 && !g->w->missiles[i].miss;
+            if (g->enemy_landed) {
+                landed++;
+                sparks += n >= 1;
+                extra += n >= 2;
+            } else miss_sparks += n;
+        }
+        e->es.hit[0] = hit0;
+        /* a kind-4 missile (two effects) on the player */
+        e->es.missile_id = 4;
+        e->slot = 0;
+        e->es.hit[0] = 9999;
+        for (int t = 0; t < 100; t++) {
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            game_enemy_throw(g, e, px, py);
+            const missile_t *b = NULL;
+            for (int i = 0; i < MAX_MISSILES; i++)
+                if (missile_live(&g->w->missiles[i]) && g->w->missiles[i].kind == MS_SHOT) b = &g->w->missiles[i];
+            if (!b) break;
+            missile_t copy = *b;
+            copy.m.active = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            game_shot_on_player(g, &copy);
+            int n = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) n += missile_live(&g->w->missiles[i]) && g->w->missiles[i].follow == 1 && !g->w->missiles[i].miss;
+            mlanded++;
+            mfx += n >= 2;
+        }
+        for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+        e->es.hit[0] = hit0;
+        e->es.missile_id = saved_id;
+        e->slot = saved_slot;
+        int sok = landed > 300 && sparks == landed && miss_sparks == 0 && extra * 100 >= landed * 10 && extra * 100 <= landed * 35;
+        int mok = mlanded == 0 || mfx * 100 >= mlanded * 90; /* a roll that misses leaves none: about 98 % land */
+        fprintf(stderr, "foes player sparks: %d of %d blows landed, %d with a spark, %d with the extra one (about 20 %%), %d on misses: %s\n",
+                landed, trials, sparks, extra, miss_sparks, sok ? "ok" : "WRONG");
+        fprintf(stderr, "foes player missile: %d of %d landed missiles left both body effects: %s\n", mfx, mlanded, mok ? "ok" : "WRONG");
+        bad += !sok + !mok;
+    }
+
+    /* The target search, 0x459500: players first (alive), the companion only when none qualifies. */
+    int32_t tx, ty;
+    int down0 = g->player_down, pas0 = g->partner.passive, act0 = g->partner.active, hp0 = g->partner.hp;
+    int32_t pxs = g->partner.x, pys = g->partner.y;
+    g->partner.active = 1;
+    g->partner.hp = 100;
+    g->partner.passive = 0;
+    g->partner.x = e->x + 40;
+    g->partner.y = e->y;
+    g->player_down = 0;
+    int w1 = enemy_pick(g, e, e->x + 60, e->y, 0, 200, &tx, &ty);
+    int w2 = enemy_pick(g, e, e->x + 5000, e->y, 0, 200, &tx, &ty);
+    g->player_down = 1;
+    int w3 = enemy_pick(g, e, e->x + 60, e->y, 0, 200, &tx, &ty);
+    int w3x = tx == g->partner.x;
+    g->partner.passive = 1;
+    int w4 = enemy_pick(g, e, e->x + 60, e->y, 0, 200, &tx, &ty);
+    g->partner.passive = 0;
+    g->partner.hp = 0;
+    int w5 = enemy_pick(g, e, e->x + 60, e->y, 0, 200, &tx, &ty);
+    int ok = w1 == 1 && w2 == 2 && w3 == 2 && w3x && w4 == 0 && w5 == 0;
+    fprintf(stderr, "foes pick: player %d, far player -> companion %d, player down %d, passive %d, knocked out %d: %s\n",
+            w1, w2, w3, w4, w5, ok ? "ok" : "WRONG");
+    bad += !ok;
+    g->player_down = down0;
+    g->partner.passive = pas0;
+    g->partner.active = act0;
+    g->partner.hp = hp0;
+    g->partner.x = pxs;
+    g->partner.y = pys;
+    return bad;
 }
 
 static void run_sfx(sf_game *g, int id, int32_t x, int32_t y) {
@@ -5352,6 +5645,13 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
 /* --test-partner explosion|dash: casts the Explosion at a point 700 east of the player with three
  * enemies set around it (inside the box, at its edge, outside), then ticks the companion and
  * reports its states, where it lands, and each enemy's HP. */
+static int test_sfx_tick, test_sfx_n_2d, test_sfx_n_2e;
+static void test_sfx_trace(int id, int32_t x, int32_t y) {
+    fprintf(stderr, "  tick %3d: companion clip 0x%02x at %d,%d\n", test_sfx_tick, id, (int)x, (int)y);
+    test_sfx_n_2d += id == 0x2d;
+    test_sfx_n_2e += id == 0x2e;
+}
+
 void game_partner_ability_test(sf_game *g, const char *what) {
     partner_t *pt = &g->partner;
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
@@ -5405,10 +5705,14 @@ void game_partner_ability_test(sf_game *g, const char *what) {
                 break;
             }
         }
+        if (getenv("PTEMASK")) /* PTEMASK=1: the enemies' selection bit (their MEAN entry = 0) clear: the dash must pass them by */
+            for (int j = 0; j < n; j++) enemy_mean_off(g, &g->w->enemies[idx[j]]);
         cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
         partner_sync_fields(pt);
     } else if (leap) { /* the enemies stand 100, 380 and 1000 east of the landing point (+-450 box) */
         for (int j = 0; j < n; j++) g->w->enemies[idx[j]].hp = g->w->enemies[idx[j]].max_hp = 5000;
+        if (getenv("PTEMASK")) /* as for the dash: the leap must pass them by */
+            for (int j = 0; j < n; j++) enemy_mean_off(g, &g->w->enemies[idx[j]]);
         cast = sf_partner_ai_order_leap(&pt->ai, idx[0], tx, ty, &g->w->nav);
         partner_sync_fields(pt);
     } else {
@@ -5420,11 +5724,13 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     fprintf(stderr, "partner-test %s: target %d,%d cast=%d order %d (5 dash, 6 explosion), companion at %d,%d\n", what, tx, ty,
             cast, pt->ai.order, (int)pt->ai.x, (int)pt->ai.y);
     int last = -1, hp0[3] = { 0, 0, 0 };
+    g_partner_sfx_trace = test_sfx_trace;
     for (int j = 0; j < n; j++) hp0[j] = g->w->enemies[idx[j]].hp;
     int k = 0, hits = 0, ticks = getenv("PTTICKS") ? atoi(getenv("PTTICKS")) : 200; /* PTTICKS: stop early, for a picture */
     for (int t = 0; t < ticks; t++) {
         int before[3] = { 0, 0, 0 };
         for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
+        test_sfx_tick = t;
         partner_tick(g, px, py, &k, NULL);
         game_missiles_tick(g, px, py, &k, NULL);
         if (getenv("PTFLINCH")) { /* a blow at tick N: the draw offset is (-10, +10), mirrored on an odd shake counter */
@@ -5453,6 +5759,10 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     for (int j = 0; j < n; j++)
         fprintf(stderr, "partner-test %s: enemy %d hp %d -> %d\n", what, j, hp0[j], g->w->enemies[idx[j]].hp);
     fprintf(stderr, "partner-test %s: %d hits\n", what, hits);
+    g_partner_sfx_trace = NULL;
+    if (leap)
+        fprintf(stderr, "partner-test leap: clip 0x2d asked for %d times (two on the landing tick), 0x2e %d: %s\n",
+                test_sfx_n_2d, test_sfx_n_2e, test_sfx_n_2d == 2 && test_sfx_n_2e >= 1 ? "ok" : "WRONG");
 }
 
 /* --test-order (with --crop): the tick's parts (0x4274f0) and the effect list's order. Effects of

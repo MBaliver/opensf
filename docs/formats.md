@@ -1059,6 +1059,13 @@ Rules:
   octant from the enemy is its facing or one off (±1 mod 8); else the companion within range in
   **exactly** the facing octant (not an INACTIVE one). The facing is fixed when the attack starts. No
   sector, no hit. `--crop X --test-sector` prints the sectors.
+  **The AI's own target (✔ 2026-12-10, `0x459500`, `0x4593f0`).** `enemy_tick` takes its target from `enemy_pick`:
+  the nearest living player, else the companion that can be targeted (out, HP above 0, not INACTIVE), else nobody.
+  While the player lies fallen (HP 0, `player_down`) the enemy therefore approaches, retreats from, faces and casts
+  at the companion, and the chooser's player distance is "none" (-1) with the companion's as the second
+  chance; with neither alive it has nobody to see (it goes home). Before, the AI looked only at the player and a
+  fallen player was faked as a spot 1000000 units off. `--crop X --test-foes` stands the player far off and down
+  with the companion 250 units from an enemy, and checks that the enemy goes for it and not for nobody.
   **Spawning (confirmed 2026-12-10).** The scenario's enemy list *is* the spawn
   list: there are no spawn areas, counts or timers in `Scenario.Mct`. Every
   entry of the list exists from the moment the scenario loads, at its `x, y`
@@ -1207,12 +1214,21 @@ flags `0x13`, speed `missile_arg[0]` (w46), draw height `missile_arg[2]` (w48), 
 first tick found toward its target (not the angle at the strike), flies `start + speed x n` (n from 0) with no
 life limit until a wall or a body, box -30..30 (kind 6: -160..159, hit effect 21023, light 0; kind 3 light 0;
 kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body effect (attack word `0x22`)
-`21007 + rand % 3` (kind 0), else `21000 + rand % 4`; kind 4 adds 20000, kind 5 is element 1 with 21013, kind
-7 is stone-marked. Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1. OpenSF
-(`game_enemy_throw`, `enemy_t.aim`): all of the above for the folder, start, angle, speed, height, endless
-flight, box, sound and light; **not done**: kind 2's strip, kind 4's, 5's and 7's extra effects, and the body
-spark on the player (OpenSF shows none on the player for any enemy blow). The companion is not picked as the
-aim (the original aims at the nearest living target within range, players first).
+`21007 + rand % 3` (kinds 0, 4, 5, 7), else `21000 + rand % 4`; the record's second body effect (word `0x4a`) is
+20000 for kind 4 and 21013 for kind 5, and its word 3 (the mark) is 1 (ice) for kind 5 and 2 (stone) for kind 7.
+`0x42a300` sets the object's light (`+0xc0`) to 0 for kinds 3, 4, 5 and 6 (kinds 0, 1, 2, 7 get none). It also
+writes two words of the object's `+0x3c` record, `(+8, +0xc)` = `(1, 0)` for kind 4 and `(0, 1)` for kind 5
+(0, 0 for kinds 0 and 7): **their use is unknown (not modelled)**. Kind 2: the strip's box is set only for the
+directions 1, 3, 5, 7 and the enemy's record passes direction 8 (`0x45a2f0` -> `0x42fdc0`, the `+0x40` word), so the
+strip **stands and draws its chart but strikes nothing** (confirmed branch; that the box then stays empty is
+a guess). Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1.
+OpenSF (`game_enemy_throw`, `enemy_t.aim`): all of the above (folder, start, angle, speed, height, endless
+flight, box, sound, light, sparks and both body effects, the marks, kind 2's standing strip, kind 6's landing
+effect 21023 as its impact effect (guess)). **The aim** (confirmed, `0x45a2f0` first tick, `0x459500`): at the start
+of the attack the nearest living target inside `[0, range[slot]]`, players first and the companion (not
+INACTIVE) only when no player is in range, gives the facing and, for the missile slot, the angle `+0x260`; with
+nobody in range the facing stays and the angle is that facing's own octant (`0x413fd0`: 0, 45, .. degrees, facing
+1 = east). `enemy_pick` (play_game.c); `--crop X --test-foes` checks it and every kind's record. The body spark on the player: see "The hurt routine's tail" under the player's stagger.
 
 **Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
 act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
@@ -2062,14 +2078,30 @@ windows, the map window and the full-screen pictures on the tick itself. No othe
 real time and the player is **drawn** between the last tick's start and end (nothing reads that position).
 
 Where it is not the original, and why:
-* Walk and run pace: OpenSF keeps its own strides (420 and 720 units a second, 13.86 and 23.76 a tick) and its
-  animation paces (22, 24 and 20 frames a second); they were measured on elapsed time, not read. The engine's
-  step (`0x450080`, `0x4351f0`) is `trunc(W[r] * 20)` units a tick, run twice that, with the animation at
-  `tick * W[r]` frames, `W` = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3 and `r` the walking-speed row
-  (`(speed + 32) / 32` clamped to 0..9, 0 when overloaded, 9 in Increased-Power Mode): 13 to 26 units a tick
-  walking. OpenSF uses the row only for Increased-Power Mode. Switching to the engine's values would change
-  how fast the character walks, so it is a separate decision (guess: the stride constant is what the original
-  uses for a new character, not checked).
+* Walk and run pace (✔ 2026-12-10, `0x450080`, `0x450d40`, walk state `0x4351f0`, run state `0x435530`; confirmed
+  by the disassembly, including the constants 20.0 at `0x475200` and 40.0 at `0x475208`): the player's walk step is
+  `+0x300 = trunc(W[r] * 20)` world units a 33 ms tick and the run step `+0x304` is twice that, with
+  `W = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3` (doubles at `0x450080`'s frame) and `r` the walking-speed row,
+  `(walking speed stat + 32) / 32` clamped to 0..9, **0 when the worn weight is over the strength** (`0x450d40`).
+  So walking is 13, 15, 16, 16, 17, 20, 23, 24, 25, 26 units a tick for r = 0..9 and running 26, 30, 32, 32, 34, 40, 46,
+  48, 50, 52 (394 to 788 units a second walking; the stat 160..191 of r = 5 is 20 a tick = 606 a second). The animation
+  frame is `floor(ticks * W[r])` with `ticks` the counter of the state (0 on its first tick, reset when the state
+  changes: idle, walk and run each restart it), so the walk plays faster than one frame a tick above r = 5. In
+  **Increased-Power Mode** (`+0x1554`) both states use row 9 for the animation and the step is `trunc(W[9] * 20)` = 26
+  walking and `trunc(W[9] * 40)` = **53** running (not 52). (The double 1.2 is a hair under 1.2, so `W[7] * 20` is 23.999999999999999 in x87 extended precision
+  (a step of 23) and exactly 24.0 at the 53-bit precision the Windows runtime sets, which gives 24.
+  Guess: that setting is what the shipped game runs with.) The footstep sound is every 12th tick of the walk and
+  every 8th of the run (`0x4456d0`), not modelled here.
+  **The companion and the enemies do not use this**: the companion walks `walk_speed / 5` and runs `run_speed / 5` units
+  a tick from its own table (800 + k rows 1 and 2) and the enemies at the entry's speed times their `move_speed` (see
+  their sections), their animations at their own rates; the row `r` belongs to the player's stat block.
+  OpenSF: `sf_pstat_walk_units` / `sf_pstat_walk_frame` (`core/pstat.c`), used by `player_stride` and `player_walk_anim`
+  (`sfplay.c`) by default. Its old pace, 420 and 720 units a second (13.86 and 23.76 a tick) with the animation at 22 and
+  24 frames a second, measured on elapsed time and the same for every character (Increased-Power Mode a ratio on
+  top), is kept behind **"Fixed Walk Speed"** on the OpenSF Options page (`g_opt.fixed_walk`, off by default; the 21st
+  number of the second line of `opensf-video.cfg`; `--fixed-walk` forces it for a test run). `--crop X --test-walkstep` prints
+  the table above and the first twelve frames of each row; `--test-clock 60` walks 5036 units in ten seconds by default
+  and 3825 with `--fixed-walk` (walls included).
 * A display slower than a tick (under 30.3 Hz) runs one tick a frame, so a 30 Hz display runs the game 1 %
   slow (30.0 ticks a second) and a 15 Hz one at half speed, as the original on a machine that slow.
 * Fallback enemies without an AI brain, the NPC, object and drop animations and the title, select and ending
@@ -3132,6 +3164,17 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   or `push_delay` (`+0x161c`) is still counting down. At tick `time - 1`
   it returns to idle. Petrified (`+0x15f0 == 2`) holds frame 0 instead and
   does not push.
+- **The hurt routine's tail (`0x443cb0`, confirmed; implemented 2026-12-10).** Every attack that passed its hit
+  roll in its caller (`0x413e00`; a miss never calls the routine) reaches the end of the routine whatever
+  happened to it (a shield took it all, 0 damage, the player died): it creates the attack's word `0x22` effect
+  on the player's body (chart = word `0x23`, -1 = the shared one), then the word `0x4a` effect, then, when word
+  `0x48` is non-zero, with `rand() % 100 < 20` a third effect `21011 + rand % 2` on chart `rand % 8`. The
+  attacks the enemies make set `0x22` and `0x48 = 1`: a blow `21000 + rand % 4` (rolled as the blow object is
+  made, before the hit roll); a missile per kind (see "An enemy's missile"); a spell's own hit effect (word
+  `0x48` 0); a trap's from its script (operand 13 sets `0x48`). OpenSF: `game_player_sparks` (play_game.c),
+  called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
+  before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
+  own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
 - Enemy staggers (`0x459690`, state 10 = `0x45bb20`) work the same way:
   table 24 adds by the attacker's level (`1..10`) in `enemy.element ^ 1`,
   Warrior chain steps 0 and 1 (`0x4364e0`, `0x436c20`) set `hold = 1`,
@@ -3551,7 +3594,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **The blast:** clip `0x2e`; the effect 21031 (`0x5227`: `OPTION 10000000` twice, animations 1 and 0 at height 200, the screen shake, clips `0x1d` and `0x17`, the same as Hell Fire's burst) on the companion; then the attack record is built from the **player's**: attacker class 0, kind 3 (magical), attacker id = the companion's, **word 4 (power) the literal 1**, the player's eight element levels, level `+0x34`, element = table 19 row 20 (6), hit word `0x24` = table 18 row 20 at the level + the player's magic hit (this word is not read by the enemy's hurt routine), the stagger arrays of `0x4174b0(20, level)`, word `0x49` = 20 (the spell exp counter, see below), hit effect (`0x22`) `21000 + rand % 4`. Every object in the 640 x 640 box that is an enemy with HP > 0 and passes `0x413e00(companion hit, enemy evasion)` is hurt (vtable `+0x14`, attacker point = the companion), so the damage is `max(1, (rand % 3 + 9) * 1 * m / 100 - magic defense)` = **1** (`m` as for any spell on an enemy); the stagger is the spell's (tables 70.. of the enemy's element, column `3 * level - 3`).
 - **The level is the Elemental Strike's.** `0x451e60(owner, 0x15)` (slot 0x15 = Elemental Strike, +0x1498 array) feeds the table row 0x14 (Explosion): the player's own cast uses slot 0x14, so this is an original quirk, confirmed in the disassembly (`push 0x15` before `0x451e60`); OpenSF keeps it (`g->ps.spell_level[SF_SPELL_ELEMENTAL_STRIKE]`).
 - **Found:** `0x417410(spell, level, column)` selects the table by the column: 0 -> table 17, 1 -> 18, 2 -> 16, 3 -> 35, 4 -> 21, and **every column from 5 up (5, 0x1c, 0x1d, 0x1e) returns table 19 row `spell`, column 0** (the element). So in the Explosion's record the "hold", "stagger chance" and "stagger time" words (`0x28`, `0x29`, `0x2b`) are all 6 (the element); for a spell record the hurt routine reads the per-element arrays instead, so only `hold != 0` matters.
-- **Spell exp:** done, see "Spell experience" (the Explosion earns one use per enemy the blast hits). **Not done / differences:** clip `0x2d` plays once at counter `N6` (the original plays it twice on that tick); (the draw offset of the dash and explosion: done, see "The companion's draw offset"); the free-area test is `sf_nav_box_walkable`, not `0x4145b0` (its characters mask is not modelled, see the swept-move entry).
+- **Spell exp:** done, see "Spell experience" (the Explosion earns one use per enemy the blast hits). **Not done / differences:** (clip `0x2d` twice on the landing tick: done, see "The windup and the landing"); (the draw offset of the dash and explosion: done, see "The companion's draw offset"); the free-area test is `sf_nav_box_walkable`, not `0x4145b0` (its characters mask is not modelled, see the swept-move entry).
 - **OpenSF:** `sf_partner_ai_order_explosion` and `exec_leap` (`src/core/partner_ai.c`; `sf_pt_tick_out.explosion`), `game_explosion` (the order), `game_explosion_blast`, `game_blast_fx` (`play_game.c`). `sfplay --crop OUT --test-partner explosion "$SF" 00000001` casts it at a point 700 east of the player with three enemies (inside the box, at its edge, outside) and prints the states, the landing and each enemy's HP; `PTTICKS=N` stops after N ticks for a picture.
 
 ### The companion's dash (state 9, `0x460a00`; ✔ confirmed, implemented 2026-12-10)
@@ -3559,7 +3602,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **The hit box** is not a fixed 152: it is the companion's own box `+0x138..+0x144` times 19 / 10 (C division) added to its position, so `(-80, -80, 79, 79)` gives **(-152, -152, +150, +150)** (every companion has that box: the stat block `0x4503d0` builds it as -80, -80, 79, 79; `0x45f670` copies it to `+0x20` every tick). Tested on counter >= 10 and `counter % 4 == 0`, not during a hit-stop.
 - **What the box meets** (`SetJudgementObject` on the main object block; the object must not be the companion and must pass the selection mask `0x417070(id, 0x80000000)`): a scenery object (type 0) with no link (`+0xec == -1`) and `+0xe8 == 1` runs its **`[CHECK]` block** (`0x4308c0(runner, owner % 10, id)`) when the owner is the local player, on **every** hit-test tick it stays in the box (no once-only guard); a scenery object with a link stands in for its enemy (`14000000 + link`, as for a click), and the enemy is struck as below; an enemy with HP > 0 is struck when `0x413e00(companion hit, enemy evasion)` passes (no miss text: the dash never calls `0x417a60`).
 - **The record** of a strike: class 1, kind 0, power `+0x100` (`pt->st.attack`), the companion's element and level, hit effect `21000 + rand % 4`, melee flag (word `0x26`) 1, **stagger chance 100, time 10, push delay 3**, word `0x48` 0 (**no extra spark**). The attacker point is **100 units behind the enemy along the dash** (`enemy - 100 * direction`), so the push runs the way the companion does. A strike that landed sets the hit-stop `+0x250` to 5 ticks (the counter and the frame stand still), `+0x238 = 1`, and after the loop plays clip **6** once at the companion.
-- **The selection mask** (✔ 2026-12-10): every object the box finds must pass `0x417070(id, 0x80000000)`, the object's status `+8` bit 31. For a scenery object that bit is its MEAN flag (**guess** from the people and enemies, whose `+8` is set from their MEAN entry by `0x45d420` and `0x459f60`: the pick list of `0x4165d0` wants the same bit for any object the mouse may pick), so a scenery object whose MEAN flag is off is neither operated nor redirected to its enemy. OpenSF tests `sobj_t.mean` (the net flag already folded in, `forced` flags included) before both branches. `PTMASK=1 PTCHECK=1 sfplay --crop OUT --test-partner dash "$SF" 00010001` clears it on the object the companion stands at: no `[CHECK]` runs. **Not done:** the same mask for the enemies the box finds (an enemy's bit 31 comes from the existence and the value of its MEAN entry, `0x459f60`; OpenSF places enemies the scenario has no entry for, so it is left out). **Not done otherwise:** (the dash now heads along the exact angle and moves by the swept mover `0x414990`, see its entry); (the draw offset: done, see "The companion's draw offset").
+- **The selection mask** (✔ 2026-12-10): every object the box finds must pass `0x417070(id, 0x80000000)`, the object's status `+8` bit 31. For a scenery object that bit is its MEAN flag (**guess** from the people and enemies, whose `+8` is set from their MEAN entry by `0x45d420` and `0x459f60`: the pick list of `0x4165d0` wants the same bit for any object the mouse may pick), so a scenery object whose MEAN flag is off is neither operated nor redirected to its enemy. OpenSF tests `sobj_t.mean` (the net flag already folded in, `forced` flags included) before both branches. `PTMASK=1 PTCHECK=1 sfplay --crop OUT --test-partner dash "$SF" 00010001` clears it on the object the companion stands at: no `[CHECK]` runs. **Enemies (✔ 2026-12-10, confirmed from `0x459f60`):** an enemy's bit 31 is set when its MEAN entry (`300000000 + id`, `0x4541c0` index 1) is not 0 (no entry reads -1, so it passes) **and** its scenario record is registered live (the `+4` of its `14000000 + id` entry, set to 1 when it spawns and to 0 when its corpse is gone); the box strikes an enemy it finds itself only when that bit is set, in the dash and in the leap. An enemy a linked scenery object stands in for is struck through that object's own bit, not the enemy's. OpenSF: `enemy_flag(g, e, 1) != 0` (enemies with no scenario entry pass); `PTEMASK=1 sfplay --crop OUT --test-partner dash|leap "$SF" 00000001` clears the MEAN entry of the three test enemies: no strike lands (without it the dash and the leap hit them). **Not done otherwise:** (the dash now heads along the exact angle and moves by the swept mover `0x414990`, see its entry); (the draw offset: done, see "The companion's draw offset").
 - **OpenSF:** `sf_pt_tick_out.dash_box` / `dash_dx` / `dash_dy` (`partner_ai.c`), and in `partner_tick` (`play_game.c`) the scenery loop and `partner_dash_strike`. `sfplay --crop OUT --test-partner dash "$SF" 00000001` runs a dash through three enemies and prints each hit; with `PTCHECK=1` and scenario `00010001` it starts at a scenery object the companion can operate and prints each `[CHECK]` run.
 
 ### The walker (`0x454930`; goal controller `0x454310`, setup `0x454210`; ✔ confirmed from the disassembly, implemented 2026-12-10)
@@ -3601,7 +3644,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 ### The companion's leap (state 7, `0x460420`; ✔ confirmed from the disassembly, implemented 2026-12-10)
 
-- **The windup and the landing:** anim 6 (chart 8) for `N6` ticks; at the counter `N6` clip `0x2d` is played (twice on that tick: once inside the `==` test, once after the block, a quirk OpenSF plays once) and the companion lands at the target enemy if it still exists and `0x4145b0` (mask 2, mode 0) lets its box stand there, else at the order's ground point. Then anim 7; on its cell with status `0x40` clip `0x2e`, and the strike box is `+-(+0x154 / 2)` on both axes (table `800 + k` row 17: 900 / 600 / 800 / 500, so +-450 .. +-250; C division).
+- **The windup and the landing:** anim 6 (chart 8) for `N6` ticks; at the counter `N6` clip `0x2d` is played **twice** on that tick (confirmed in `0x460420`: `0x453c60(this, 0, 0x2d, 0)` first thing inside the `==` test, at the spot the companion is leaving, and again after the strike block, at the spot it has landed on; the strike's `0x2e` falls between them; OpenSF `sfx_pre_id` / `sfx_id` / `sfx_post_id` in `sf_pt_tick_out`, `--test-partner leap` prints the clips with their ticks and spots; the Explosion's state does not do it) and the companion lands at the target enemy if it still exists and `0x4145b0` (mask 2, mode 0) lets its box stand there, else at the order's ground point. Then anim 7; on its cell with status `0x40` clip `0x2e`, and the strike box is `+-(+0x154 / 2)` on both axes (table `800 + k` row 17: 900 / 600 / 800 / 500, so +-450 .. +-250; C division).
 - **What the box meets** is the dash's resolver: every object the box finds (`SetJudgementObject` mode 0) other than the companion that passes the selection mask: a scenery object with `+0xec == -1` and `+0xe8 == 1` runs its `[CHECK]` when the owner is the local player; one with a link stands in for its enemy `14000000 + link`; an enemy with HP above 0 and a passing `0x413e00(+0x104, enemy +0xec)` (the companion's hit against the enemy's evasion) takes the strike. **No miss text** (`0x417a60` is not called).
 - **The leap's own record** (read from the stores in the disassembly): kind (word 0) 1, word 1 = 0 (physical), the companion's id, **power (word 4) = 0**, so the blow does **1** (`max(1, (rand % 3 + 9) * 0 * mult / 100 - defense)`, the element multiplier rolled first as for any blow); word `0x1f` = the owner's `+0x154` and word `0x20` = the companion's element `+0xe0` (both as in the normal blow's record); hit effect (`0x22`) `21000 + rand % 4` (rolled when the record is made, before the hurt routine); melee flag (`0x26`) 1; blood word (`0x27`) 0; **extra spark word (`0x48`) 1** (the 20 % spark `0x5213 + rand % 2` of `0x459690`); spell exp word (`0x49`) -1; the stagger words: `0x29` (chance) = `+0x148` = table row 14, `0x2b` (time) = `+0x14c` = row 15, `0x28` (hold) = `+0x150` = row 16 (non-zero: the enemy is not pushed); the bonuses (`0x2a`, `0x2c`) and the push delay (`0x4c`) 0. The attacker point is the companion's spot (`+0x18`, so the push runs away from it). The flag `+0x238` is set; **no hit-stop, no clip 6 or `0x2c`** (the dash's and the normal blow's): the only sound is the `0x2e` of the cell.
 - The normal blow (`0x45fff0`) differs: power `+0x100`, stagger words `-1` (table 25 by the damage), word `0x48` 1, a miss shows the text, clip `0x2c`; the dash (`0x460a00`): power `+0x100`, stagger 100 / 10 / push delay 3, word `0x48` 0, no miss text, clip 6 once.

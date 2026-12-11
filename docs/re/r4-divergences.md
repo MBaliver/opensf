@@ -128,8 +128,7 @@ and strike windows (details at the end).
   state; the fall only waits 120 ticks for a click). Fixed: the world goes on while the player lies
   fallen; he is no target (enemies are given nobody to see, shots and effects pass through him, the
   blow search skips him), HP stays 0. Hook: `--test-clock 60 --test-fall` (enemy ticks do not stop).
-  Not done: the enemies' own pick of the companion as the target (the OpenSF AI only looks at the
-  player; they hit the companion by the blow search and the shots' boxes).
+  The enemies' own pick of the companion as the target: DONE, see 10 below.
 * **The nav grid's "blocked" bit is exactly the ground judge's bit 0**, confirmed in `0x4145b0`
   (mode 0: `judge & 1`; mode 1, the projectile test, adds `& 2 == 0`), which is what `nav->blocked` and
   `nav->proj_blocked` (src/core/nav.c) already hold.
@@ -138,3 +137,66 @@ and strike windows (details at the end).
   angle of the attack's first tick, range-limited instead of endless, no height, hit sound 0x15 instead
   of 7, no light on kinds 3 and 6). Fixed for what the shipped enemies use (all kind 1) and for the
   folder, box, sound and light of every kind; the rest is listed in `formats.md` ("An enemy's missile").
+
+## Combat leftovers (2026-12-10)
+
+### 8. DONE Enemy missile kinds 2, 4, 5, 7 and the aim at the nearest target (`0x45a2f0`, `0x42a300`, `0x459500`)
+
+* Original: kind 2 is a strip that stands and draws (its box is set only for directions 1, 3, 5, 7 and
+  an enemy passes 8); kinds 4 and 5 carry a second body effect (20000, 21013), kind 5 leaves the ice mark and kind 7
+  the stone mark; the record's body spark is `21007 + rand % 3` for kinds 0, 4, 5, 7, else `21000 + rand % 4`;
+  kinds 3 to 6 glow (`+0xc0` = 0). At the first tick of the attack the facing and the missile's angle come from
+  the nearest living target in `[0, range]`, players first, the companion when none qualifies; with nobody
+  in range they stay (the angle is the facing's own).
+* OpenSF before: kind 2 flew as a shot, kinds 4/5/7 had no extra effect or mark, the facing and aim always
+  pointed at the player.
+* Now: `game_enemy_throw`, `enemy_pick`, `enemy_tick` (melee start); `missile_t.mark`. Hook:
+  `--crop OUT --test-foes "$SF" 00000001`. Not modelled: the `+0x3c` record words of kinds 4 and 5 (unknown use).
+
+### 9. DONE The body spark on the player for every blow and missile that lands (`0x443cb0` tail)
+
+* Original: after the hit roll passes (a miss never calls the hurt routine) the routine always creates the
+  attack's word `0x22` effect on the player, then word `0x4a`, then with word `0x48` set 20 % of the time
+  21011 / 21012 on a random chart; shields, 0 damage and death change nothing.
+* OpenSF before: no spark on the player for an enemy's blow or missile; a spell's hit effect was made before
+  its roll (shown on a miss), a trap's only if it dealt damage.
+* Now: `game_player_sparks`, from `game_enemy_hits` and `game_shot_roll` after the roll. Hook:
+  `--crop OUT --test-foes "$SF" 00000001` (400 blows: a spark on every landed one, none on misses, the extra
+  one about 20 %; a kind-4 missile leaves both effects).
+
+### 10. DONE Enemies choose the companion when no player qualifies, also while the player is down (`0x459500`, `0x4593f0`)
+
+* Original: every target search (approach, retreat, facing, spells, distance conditions) takes the
+  nearest living player, else the nearest companion that can be targeted; a fallen player (HP 0) is not
+  a candidate, so the enemies go for the companion.
+* OpenSF before: `enemy_tick` looked only at the player (a fallen one became a point 1000000 units off); the
+  companion was hit only by the blow search and the shots' boxes.
+* Now: `enemy_tick` takes `enemy_pick`'s target (the player, else the companion, else nobody); the chooser
+  gets the player's gap or -1 and the companion's separately; sfplay passes the player's real spot. Hook:
+  `--crop OUT --test-foes "$SF" 00000001` (`foes chase` lines).
+
+### 11. DONE The selection mask for the enemies in the companion's dash and leap (`0x460a00`, `0x460420`, `0x459f60`)
+
+* Original: every object the strike box finds must pass `0x417070(id, 0x80000000)`; an enemy's bit 31 is its MEAN
+  entry being non-zero (none counts as set) with its scenario record registered live.
+* OpenSF before: only scenery objects were masked; every enemy in the box was struck.
+* Now: `enemy_flag(g, e, 1) != 0` for an enemy the box finds itself (a linked scenery object's enemy is struck
+  through that object's bit). Hook: `PTEMASK=1 --test-partner dash|leap` (no strike lands; without it they do).
+
+### 12. DONE The leap's doubled clip 0x2d (`0x460420`)
+
+* Original: at the landing tick the clip is played twice, at the old spot before the companion moves and at
+  the new one after the strike block (`0x2e` in between).
+* OpenSF before: one play, at the new spot.
+* Now: `sf_pt_tick_out.sfx_pre_id` / `sfx_post_id` (Leap only). Hook: `--crop OUT --test-partner leap "$SF" 00000001`
+  prints each clip with its tick and spot and checks the two `0x2d`.
+
+### 13. DONE The player's walk step is the engine's, with a switch for OpenSF's old fixed stride (`0x450080`, `0x450d40`, `0x4351f0`, `0x435530`)
+
+* Original: `trunc(W[r] * 20)` units a tick (run: twice; Increased-Power Mode 26 and 53), the animation at
+  `floor(ticks * W[r])` frames, `r` from the walking-speed stat (0 when overloaded). Only the player's: the
+  companion and the enemies have their own tables.
+* OpenSF before: 420 and 720 units a second and 22 / 24 frames a second whatever the stat.
+* Now: the engine's by default (`sf_pstat_walk_units`, `sf_pstat_walk_frame`); the old pace behind "Fixed Walk
+  Speed" on the OpenSF Options page, off by default. Hooks: `--crop OUT --test-walkstep`, `--test-clock 60 [--fixed-walk]`,
+  `--crop-osf OUT` (the page).

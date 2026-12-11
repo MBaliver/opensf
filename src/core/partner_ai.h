@@ -162,6 +162,11 @@ typedef struct {
     int pickup_drop;         /* >= 0 if Fetch reached this drop index, else -1 */
     int sfx_id;              /* >= 0 if a sound effect should play, else -1 */
     int sfx_positional;      /* 1 = positional at partner, 0 = non-positional */
+    /* The Leap plays clip 0x2d twice on its landing tick (0x460420): once before the companion is
+     * moved (at its old spot: sfx_pre_*), once after the strike block (at the new one: sfx_post_id,
+     * played after sfx_id, which is the strike's 0x2e); -1 = none. */
+    int sfx_pre_id, sfx_post_id;
+    int32_t sfx_pre_x, sfx_pre_y;
     int ko_started;          /* 1 if companion HP <= 0 triggered KO state */
     int respawned;           /* 1 if KO timer hit 0 and companion revived */
 } sf_pt_tick_out;
