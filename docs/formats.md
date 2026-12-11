@@ -1184,6 +1184,8 @@ list * nlists
     i32  name_len
     char name[name_len]   Shift-JIS
     i32  walk_speed       (version >= 1) units per tick on the way home
+                          a list starts as "No ActionList Name" with walk speed 10 (AILIST
+                          constructor 0x10001dc0, confirmed): a version 0 file keeps 10
     event * nevents
         i32 n
         entry * n         i32 action, i32 param[9], i32 cond[6]

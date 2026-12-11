@@ -59,10 +59,15 @@ int sf_aid_parse(sf_aid *a, const uint8_t *data, long len)
         }
         l = &a->lists[a->nlists];
         memset(l, 0, sizeof *l);
+        /* the AILIST constructor (0x10001dc0): name "No ActionList Name", walk speed 10; a version 0
+         * file keeps the speed, and a read cut short before the name keeps both */
+        strcpy(l->name, "No ActionList Name");
+        l->walk_speed = 10;
         a->nlists++; /* the list exists from here on, as after Insert */
         if (end - p < 4) goto cut;
         n = rd32(&p);
         if (n < 0 || n >= 1024 || n > end - p) goto cut;
+        memset(l->name, 0, sizeof l->name);
         memcpy(l->name, p, n < SF_AID_NAME_LEN ? (size_t)n : SF_AID_NAME_LEN);
         p += n;
         if (a->version > 0) {

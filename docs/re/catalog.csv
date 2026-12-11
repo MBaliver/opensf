@@ -1236,15 +1236,15 @@ RKC_RPGSCRN.dll,1000ae30,Unwind@1000ae30,11,32,0,1,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae50,Unwind@1000ae50,13,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae70,Unwind@1000ae70,13,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,1000ae90,Unwind@1000ae90,11,0,0,1,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10001000,RKC_RPG_AICONTROL,12,16,0,0,-1,ai,aicontrol_ctor,documented,,RKC_RPG_AICONTROL constructor: empty list of AI behaviours (head pointer 0).
-RKC_RPG_AICONTROL.dll,10001010,~RKC_RPG_AICONTROL,28,16,0,1,-1,ai,aicontrol_dtor,documented,,Destructor: destroys every AI list node and clears the head.
-RKC_RPG_AICONTROL.dll,10001020,Get,21,48,0,0,-1,ai,aicontrol_get_list,documented,,"AI list by index (singly linked, walks from the head); NULL for a negative or too large index. The exe calls it with the enemy +0x1a4."
-RKC_RPG_AICONTROL.dll,10001050,GetNo,28,48,0,0,-1,ai,aicontrol_get_list_index,documented,,"Position of a list node in the chain, -1 if absent (editor)."
-RKC_RPG_AICONTROL.dll,10001080,GetCount,18,16,0,0,-1,ai,aicontrol_get_count,documented,,Number of AI lists (64 in the shipped Control.aid).
-RKC_RPG_AICONTROL.dll,10001090,Insert,62,256,0,0,-1,ai,aicontrol_insert_list,documented,,Inserts a new (or given) AI list after node index-1; index 0 = new head; NULL if the previous node is missing.
-RKC_RPG_AICONTROL.dll,10001190,Delete,41,96,0,1,-1,ai,aicontrol_delete_list,documented,,Unlinks the list at an index; hands it back through the out pointer or destroys it (editor).
-RKC_RPG_AICONTROL.dll,100011f0,Copy,55,208,0,0,-1,ai,aicontrol_copy,documented,,"Releases this, then deep-copies every list of the source (editor)."
-RKC_RPG_AICONTROL.dll,100012c0,Release,28,64,0,1,-1,ai,aicontrol_release,documented,,Destroys all lists and empties the chain.
+RKC_RPG_AICONTROL.dll,10001000,RKC_RPG_AICONTROL,12,16,0,0,-1,ai,aicontrol_ctor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",RKC_RPG_AICONTROL constructor: empty list of AI behaviours (head pointer 0).
+RKC_RPG_AICONTROL.dll,10001010,~RKC_RPG_AICONTROL,28,16,0,1,-1,ai,aicontrol_dtor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Destructor: destroys every AI list node and clears the head.
+RKC_RPG_AICONTROL.dll,10001020,Get,21,48,0,0,-1,ai,aicontrol_get_list,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","AI list by index (singly linked, walks from the head); NULL for a negative or too large index. The exe calls it with the enemy +0x1a4."
+RKC_RPG_AICONTROL.dll,10001050,GetNo,28,48,0,0,-1,ai,aicontrol_get_list_index,implemented,unused by the game,"Position of a list node in the chain, -1 if absent (editor)."
+RKC_RPG_AICONTROL.dll,10001080,GetCount,18,16,0,0,-1,ai,aicontrol_get_count,implemented,unused by the game,Number of AI lists (64 in the shipped Control.aid).
+RKC_RPG_AICONTROL.dll,10001090,Insert,62,256,0,0,-1,ai,aicontrol_insert_list,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Inserts a new (or given) AI list after node index-1; index 0 = new head; NULL if the previous node is missing.
+RKC_RPG_AICONTROL.dll,10001190,Delete,41,96,0,1,-1,ai,aicontrol_delete_list,implemented,unused by the game,Unlinks the list at an index; hands it back through the out pointer or destroys it (editor).
+RKC_RPG_AICONTROL.dll,100011f0,Copy,55,208,0,0,-1,ai,aicontrol_copy,implemented,unused by the game,"Releases this, then deep-copies every list of the source (editor)."
+RKC_RPG_AICONTROL.dll,100012c0,Release,28,64,0,1,-1,ai,aicontrol_release,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Destroys all lists and empties the chain.
 RKC_RPG_AICONTROL.dll,10001300,WriteFile,139,640,0,0,-1,ai,aicontrol_write_file,implemented,unused by the game,"Writes Control.aid: header ""RKC_AIDATA v001""+0x1A, list count, 18, per list name, walk speed, 18 events each with entries (action, 9 params, 6 conditions). Always writes v001 (editor only)."
 RKC_RPG_AICONTROL.dll,10001580,operator=,21,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015a0,operator=,15,32,0,0,-1,crt,,library,,
@@ -1252,38 +1252,38 @@ RKC_RPG_AICONTROL.dll,100015c0,operator=,16,48,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015f0,operator=,14,16,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,ai,aicontrol_read_file,verified,src/core/aid.c sf_aid_parse; --test-script,"Reads Control.aid: matches the first 12 bytes ""RKC_AIDATA v"", atoi of the next 3 digits is the version (walk speed only when > 0), builds lists by appending; any short read returns 0 with a partial chain. The exe ignores the result."
 RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,ai,aicontrol_get_from_name,implemented,unused by the game,"First list whose name equals the argument (byte compare), NULL if none. Never imported by the exe."
-RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,ai,aidata_ctor,documented,,"AI entry (0x48 bytes) constructor: next 0, action 0, event 0, conditions 0, params priority 100, ticks -1, weight 100, speed 0, walk 60, pause 15, rest 0."
-RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,ai,aidata_dtor,documented,,AI entry destructor: resets the same defaults as the constructor.
-RKC_RPG_AICONTROL.dll,10001990,Copy,31,64,0,0,-1,ai,aidata_copy,documented,,"Copies action, event, 6 condition words and 9 parameter words from another entry (not the link). The exe uses it for its candidate list."
-RKC_RPG_AICONTROL.dll,100019d0,Release,27,64,0,0,-1,ai,aidata_release,documented,,Resets an AI entry to the constructor defaults.
-RKC_RPG_AICONTROL.dll,10001a10,SetActionNo,13,16,0,0,-1,ai,aidata_set_action_no,documented,,Stores the action number (+8). Same address is AILIST::SetWalkPointSpeed.
-RKC_RPG_AICONTROL.dll,10001a20,GetCondition,11,16,0,0,-1,ai,aidata_get_condition,documented,,"Pointer to the 6 condition words (+0xc): use HP?, min %, max %, use distance?, min, max."
-RKC_RPG_AICONTROL.dll,10001a30,SetCondition,20,32,0,0,-1,ai,aidata_set_condition,documented,,Copies 6 condition words in.
-RKC_RPG_AICONTROL.dll,10001a50,SetEventNo,12,16,0,0,-1,ai,aidata_set_event_no,documented,,Stores the event number (+4).
-RKC_RPG_AICONTROL.dll,10001a60,GetParameter,11,16,0,0,-1,ai,aidata_get_parameter,documented,,"Pointer to the 9 parameter words (+0x24): priority, ticks, weight, speed, walk, pause, run flag, jitter interval, jitter chance."
-RKC_RPG_AICONTROL.dll,10001a70,SetParameter,20,32,0,0,-1,ai,aidata_set_parameter,documented,,Copies 9 parameter words in.
-RKC_RPG_AICONTROL.dll,10001a90,RKC_RPG_AIEVENT,13,16,0,0,-1,ai,aievent_ctor,documented,,"Event list constructor: empty entry chain (8-byte object, head at +4)."
-RKC_RPG_AICONTROL.dll,10001aa0,~RKC_RPG_AIEVENT,28,16,0,1,-1,ai,aievent_dtor,documented,,Destroys every entry of the event.
-RKC_RPG_AICONTROL.dll,10001ab0,Get,21,48,0,0,-1,ai,aievent_get,documented,,Entry by index in file order; NULL if negative or too large.
-RKC_RPG_AICONTROL.dll,10001ae0,GetNo,28,48,0,0,-1,ai,aievent_get_index,documented,,"Index of an entry in the event, -1 if absent."
-RKC_RPG_AICONTROL.dll,10001b10,GetCount,19,32,0,0,-1,ai,aievent_get_count,documented,,Number of entries of the event.
-RKC_RPG_AICONTROL.dll,10001b30,Insert,61,256,0,0,-1,ai,aievent_insert,documented,,Inserts a new (or given) entry after index-1; index 0 = head. ReadFile appends with index = count.
-RKC_RPG_AICONTROL.dll,10001c30,Delete,40,112,0,1,-1,ai,aievent_delete,documented,,Unlinks the entry at an index; returns it or destroys it.
-RKC_RPG_AICONTROL.dll,10001ca0,Copy,55,224,0,0,-1,ai,aievent_copy,documented,,"Releases, then deep-copies the entries of another event."
-RKC_RPG_AICONTROL.dll,10001d80,Release,28,64,0,1,-1,ai,aievent_release,documented,,Destroys all entries.
-RKC_RPG_AICONTROL.dll,10001dc0,RKC_RPG_AILIST,35,160,0,1,-1,ai,ailist_ctor,documented,,"AI list constructor: name ""No ActionList Name"", walk speed 10, array of 18 event objects (count word 0x12 before the array)."
-RKC_RPG_AICONTROL.dll,10001e60,~RKC_RPG_AILIST,24,16,0,2,-1,ai,ailist_dtor,documented,,Destroys the 18 events and frees the name.
-RKC_RPG_AICONTROL.dll,10001e70,Release,24,80,0,2,-1,ai,ailist_release,documented,,"Same body as the destructor (events, name, walk speed back to 10)."
-RKC_RPG_AICONTROL.dll,10001ec0,GetCount,11,16,0,0,-1,ai,ailist_get_event_count,documented,,Always 18 (0x12).
-RKC_RPG_AICONTROL.dll,10001ed0,Get,14,32,0,0,-1,ai,ailist_get_event,documented,,Event object by number 0..17 (8-byte stride); NULL outside.
-RKC_RPG_AICONTROL.dll,10001ef0,Copy,22,80,0,0,-1,ai,ailist_copy,documented,,"Copies the 18 events, the name and the walk speed."
-RKC_RPG_AICONTROL.dll,10001f40,GetEventNoFromAIDataNo,25,64,0,0,-1,ai,ailist_get_event_no_from_data_no,documented,,Which event holds the n-th entry when all 18 events are counted in order.
-RKC_RPG_AICONTROL.dll,10001f80,GetAIDataFromAIDataNo,31,96,0,0,-1,ai,ailist_get_data_from_data_no,documented,,The n-th entry counting all events in order (editor flat index).
-RKC_RPG_AICONTROL.dll,10001fe0,GetEventNo,12,16,0,0,-1,ai,aidata_get_event_no,documented,,Event number (+4). Same address is AILIST::GetName (name pointer at +4).
-RKC_RPG_AICONTROL.dll,10001ff0,SetName,51,96,0,0,-1,ai,ailist_set_name,documented,,"Replaces the name: GlobalFree the old one, GlobalAlloc and copy the new string."
-RKC_RPG_AICONTROL.dll,10002050,GetAIDataCount,22,48,0,0,-1,ai,ailist_get_data_count,documented,,Total entries over the 18 events.
-RKC_RPG_AICONTROL.dll,10002080,GetAIData,18,48,0,0,-1,ai,ailist_get_data,documented,,"Entry (event, index). Bug: the bounds check 0..17 is applied to the second argument, not the event."
-RKC_RPG_AICONTROL.dll,100020b0,GetActionNo,12,16,0,0,-1,ai,aidata_get_action_no,documented,,Action number (+8). Same address is AILIST::GetWalkPointSpeed (walk speed at list +8).
+RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,ai,aidata_ctor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","AI entry (0x48 bytes) constructor: next 0, action 0, event 0, conditions 0, params priority 100, ticks -1, weight 100, speed 0, walk 60, pause 15, rest 0."
+RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,ai,aidata_dtor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",AI entry destructor: resets the same defaults as the constructor.
+RKC_RPG_AICONTROL.dll,10001990,Copy,31,64,0,0,-1,ai,aidata_copy,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","Copies action, event, 6 condition words and 9 parameter words from another entry (not the link). The exe uses it for its candidate list."
+RKC_RPG_AICONTROL.dll,100019d0,Release,27,64,0,0,-1,ai,aidata_release,implemented,unused by the game,Resets an AI entry to the constructor defaults.
+RKC_RPG_AICONTROL.dll,10001a10,SetActionNo,13,16,0,0,-1,ai,aidata_set_action_no,implemented,unused by the game,Stores the action number (+8). Same address is AILIST::SetWalkPointSpeed.
+RKC_RPG_AICONTROL.dll,10001a20,GetCondition,11,16,0,0,-1,ai,aidata_get_condition,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","Pointer to the 6 condition words (+0xc): use HP?, min %, max %, use distance?, min, max."
+RKC_RPG_AICONTROL.dll,10001a30,SetCondition,20,32,0,0,-1,ai,aidata_set_condition,implemented,unused by the game,Copies 6 condition words in.
+RKC_RPG_AICONTROL.dll,10001a50,SetEventNo,12,16,0,0,-1,ai,aidata_set_event_no,implemented,unused by the game,Stores the event number (+4).
+RKC_RPG_AICONTROL.dll,10001a60,GetParameter,11,16,0,0,-1,ai,aidata_get_parameter,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","Pointer to the 9 parameter words (+0x24): priority, ticks, weight, speed, walk, pause, run flag, jitter interval, jitter chance."
+RKC_RPG_AICONTROL.dll,10001a70,SetParameter,20,32,0,0,-1,ai,aidata_set_parameter,implemented,unused by the game,Copies 9 parameter words in.
+RKC_RPG_AICONTROL.dll,10001a90,RKC_RPG_AIEVENT,13,16,0,0,-1,ai,aievent_ctor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","Event list constructor: empty entry chain (8-byte object, head at +4)."
+RKC_RPG_AICONTROL.dll,10001aa0,~RKC_RPG_AIEVENT,28,16,0,1,-1,ai,aievent_dtor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Destroys every entry of the event.
+RKC_RPG_AICONTROL.dll,10001ab0,Get,21,48,0,0,-1,ai,aievent_get,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Entry by index in file order; NULL if negative or too large.
+RKC_RPG_AICONTROL.dll,10001ae0,GetNo,28,48,0,0,-1,ai,aievent_get_index,implemented,unused by the game,"Index of an entry in the event, -1 if absent."
+RKC_RPG_AICONTROL.dll,10001b10,GetCount,19,32,0,0,-1,ai,aievent_get_count,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Number of entries of the event.
+RKC_RPG_AICONTROL.dll,10001b30,Insert,61,256,0,0,-1,ai,aievent_insert,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Inserts a new (or given) entry after index-1; index 0 = head. ReadFile appends with index = count.
+RKC_RPG_AICONTROL.dll,10001c30,Delete,40,112,0,1,-1,ai,aievent_delete,implemented,unused by the game,Unlinks the entry at an index; returns it or destroys it.
+RKC_RPG_AICONTROL.dll,10001ca0,Copy,55,224,0,0,-1,ai,aievent_copy,implemented,unused by the game,"Releases, then deep-copies the entries of another event."
+RKC_RPG_AICONTROL.dll,10001d80,Release,28,64,0,1,-1,ai,aievent_release,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Destroys all entries.
+RKC_RPG_AICONTROL.dll,10001dc0,RKC_RPG_AILIST,35,160,0,1,-1,ai,ailist_ctor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","AI list constructor: name ""No ActionList Name"", walk speed 10, array of 18 event objects (count word 0x12 before the array)."
+RKC_RPG_AICONTROL.dll,10001e60,~RKC_RPG_AILIST,24,16,0,2,-1,ai,ailist_dtor,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Destroys the 18 events and frees the name.
+RKC_RPG_AICONTROL.dll,10001e70,Release,24,80,0,2,-1,ai,ailist_release,implemented,unused by the game,"Same body as the destructor (events, name, walk speed back to 10)."
+RKC_RPG_AICONTROL.dll,10001ec0,GetCount,11,16,0,0,-1,ai,ailist_get_event_count,implemented,unused by the game,Always 18 (0x12).
+RKC_RPG_AICONTROL.dll,10001ed0,Get,14,32,0,0,-1,ai,ailist_get_event,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Event object by number 0..17 (8-byte stride); NULL outside.
+RKC_RPG_AICONTROL.dll,10001ef0,Copy,22,80,0,0,-1,ai,ailist_copy,implemented,unused by the game,"Copies the 18 events, the name and the walk speed."
+RKC_RPG_AICONTROL.dll,10001f40,GetEventNoFromAIDataNo,25,64,0,0,-1,ai,ailist_get_event_no_from_data_no,implemented,unused by the game,Which event holds the n-th entry when all 18 events are counted in order.
+RKC_RPG_AICONTROL.dll,10001f80,GetAIDataFromAIDataNo,31,96,0,0,-1,ai,ailist_get_data_from_data_no,implemented,unused by the game,The n-th entry counting all events in order (editor flat index).
+RKC_RPG_AICONTROL.dll,10001fe0,GetEventNo,12,16,0,0,-1,ai,aidata_get_event_no,implemented,unused by the game,Event number (+4). Same address is AILIST::GetName (name pointer at +4).
+RKC_RPG_AICONTROL.dll,10001ff0,SetName,51,96,0,0,-1,ai,ailist_set_name,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think","Replaces the name: GlobalFree the old one, GlobalAlloc and copy the new string."
+RKC_RPG_AICONTROL.dll,10002050,GetAIDataCount,22,48,0,0,-1,ai,ailist_get_data_count,implemented,unused by the game,Total entries over the 18 events.
+RKC_RPG_AICONTROL.dll,10002080,GetAIData,18,48,0,0,-1,ai,ailist_get_data,implemented,unused by the game,"Entry (event, index). Bug: the bounds check 0..17 is applied to the second argument, not the event."
+RKC_RPG_AICONTROL.dll,100020b0,GetActionNo,12,16,0,0,-1,ai,aidata_get_action_no,implemented,"replaced: src/core/aid.c arrays (sf_aid_list, entries in file order); sf_aid_parse, sf_ai_think",Action number (+8). Same address is AILIST::GetWalkPointSpeed (walk speed at list +8).
 RKC_RPG_AICONTROL.dll,100020c0,FUN_100020c0,9,11,17,1,-1,ai,crt_free,library,,"Thin wrapper of operator delete / free (CRT, not game code)."
 RKC_RPG_AICONTROL.dll,100020cb,operator_new,16,14,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100020d9,FUN_100020d9,12,52,1,0,-1,crt,eh_unwind_jump_stub,library,,"MSVC runtime, not game code: SEH unwind jump stub (exception chain pop and indirect jump)."
@@ -1407,9 +1407,9 @@ RKC_RPG_AICONTROL.dll,10005e8b,Unwind@10005e8b,11,21,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005ea0,Unwind@10005ea0,11,11,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005eab,Unwind@10005eab,11,21,0,1,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10005ec0,Unwind@10005ec0,11,0,0,1,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10001000,RKC_RPG_SCRIPT,55,192,0,0,-1,script,script_ctor,documented,,"RKC_RPG_SCRIPT constructor: TEMP and NET flag counts and arrays 0, allocates the sentence, status and message blocks (4 bytes each, list heads)."
-RKC_RPG_SCRIPT.dll,100010c0,~RKC_RPG_SCRIPT,31,96,0,1,-1,script,script_dtor,documented,,"Destructor: Release, then destroys the three blocks."
-RKC_RPG_SCRIPT.dll,10001120,Release,24,96,0,0,-1,script,script_release,documented,,"Frees the TEMP and NET flag arrays (GlobalFree), zeroes the counts, releases the three blocks."
+RKC_RPG_SCRIPT.dll,10001000,RKC_RPG_SCRIPT,55,192,0,0,-1,script,script_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","RKC_RPG_SCRIPT constructor: TEMP and NET flag counts and arrays 0, allocates the sentence, status and message blocks (4 bytes each, list heads)."
+RKC_RPG_SCRIPT.dll,100010c0,~RKC_RPG_SCRIPT,31,96,0,1,-1,script,script_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Destructor: Release, then destroys the three blocks."
+RKC_RPG_SCRIPT.dll,10001120,Release,24,96,0,0,-1,script,script_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Frees the TEMP and NET flag arrays (GlobalFree), zeroes the counts, releases the three blocks."
 RKC_RPG_SCRIPT.dll,10001180,AnalyzeCharacterNo,83,256,0,1,-1,script,script_analyze_character_no,implemented,unused by the game,"Compiler: ""PLAYER"" -> 0; E<n> -> 14000000+n, I<n> -> 16000000+n, O<n> -> 10000000+n, P<n> -> 12000000+n, R<n> -> 4+n; digits only after the letter, else -1."
 RKC_RPG_SCRIPT.dll,10001280,AnalyzeOperator,35,192,0,0,-1,script,script_analyze_operator,implemented,unused by the game,"Compiler: ""="" 0, ""!"" 1, "">"" 2, ""<"" 3 into an operand (type 0); anything else fails."
 RKC_RPG_SCRIPT.dll,10001340,AnalyzeCommand,1675,11552,0,2,-1,script,script_analyze_command,implemented,unused by the game,"Compiler: matches a command name by prefix (longest names first), fills opcode, operand count and operands through sscanf; unwritten optional operands get fixed defaults (TALK result -1, cancel -1, speaker -1, y -1; TALKPARTNER fixes window 1)."
@@ -1421,57 +1421,57 @@ RKC_RPG_SCRIPT.dll,100040e0,operator=,21,32,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10004100,AnalyzeOPERAND,214,1184,0,1,-1,script,script_analyze_operand,implemented,unused by the game,"Compiler: operand text to (type, value). Order: message name (type 2), declared TEMP name (4), declared NET name (5), then prefixes TEMP, NET, ELIV, MSG, PLAYMODE, EXSTRG, CPOSX, CPOSY, CCHECK, SHOW/EXST/MEAN (NET +1e8/+2e8/+3e8), WARP, SAVE, QUEST, then a character name or a plain number."
 RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,script,script_analyze_operand_netflag,implemented,unused by the game,"Compiler: ""SHOW/EXST/MEAN<c>"" -> NET id c+1e8/2e8/3e8, ""NET<n>"" -> n, else -1 (used by [RECVNETFLAG])."
 RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,script,script_read_sentence,implemented,unused by the game,"Compiler: reads source lines until [END]/end of file/a new header; skips empty and "";"" lines; an IF line becomes command 0 with 4 operands whose 4th is a new sentence read recursively."
-RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,script,script_split_at_char,documented,,Copies the text before the first unquoted (not a Shift-JIS trail byte) separator into a buffer; returns its length or -1.
+RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,script,script_split_at_char,implemented,unused by the game,Copies the text before the first unquoted (not a Shift-JIS trail byte) separator into a buffer; returns its length or -1.
 RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,script,script_read_text,implemented,unused by the game,"Compiler: reads the text script: [MSGn]/[MSG name] blocks, [INITTEMP] and [INITNET] flag lists (sorted ascending by id afterwards), and every block header ([CHECK], [CHECKNET], [TALKEND], [ONJUDGE], [EXECFUNCTION], [ENTRYSCENARIO], [ENDCARDGAME], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]) with its sentence."
 RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,script,script_read_binary,verified,src/core/scs.c sf_scs_parse; --test-script,"Loads Scenario.Scs: checks ""ScenaScriptV"" (12 bytes, version digits parsed and ignored), then TEMP flags, NET flags, strings (bytes inverted), statuses, sentences. No range checks; a short read returns 0 and leaves a partial script."
 RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,script,script_write_binary,implemented,unused by the game,"Writes the same layout back (compiler output); strings are written with strlen bytes, inverted, without the NUL."
-RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,script,script_get_sentence_block,documented,,Returns the sentence block (+0x10).
-RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,script,script_get_status_block,documented,,Returns the status (trigger) block (+0x14).
-RKC_RPG_SCRIPT.dll,10005de0,GetMessageBlock,12,16,0,0,-1,script,script_get_message_block,documented,,Returns the message (string) block (+0x18).
-RKC_RPG_SCRIPT.dll,10005df0,GetName,14,16,0,0,-1,script,script_message_get_name,documented,,"Field +4: message name (compile only). Same address: COMMAND::GetOperandCount, STATUS::GetStatus (block type), SCRIPT::GetTempFlag() (array)."
-RKC_RPG_SCRIPT.dll,10005e00,GetNetFlag,12,16,0,0,-1,script,script_get_net_flag_array,documented,,Field +0xc of the script: NET flag array. Same address: STATUS::GetSentence (+0xc).
-RKC_RPG_SCRIPT.dll,10005e10,GetID,14,16,0,0,-1,script,script_message_get_id,documented,,"Field +0: message id. Same address: COMMAND::GetOpecode, STATUS::GetNetworkFlag (+0, the ""param""), SCRIPT::GetTempFlagCount."
-RKC_RPG_SCRIPT.dll,10005e20,GetTempFlag,25,64,0,0,-1,script,script_get_temp_flag_init,documented,,Initial value of the TEMP flag with an id (linear scan of 12-byte entries); -1 if absent.
-RKC_RPG_SCRIPT.dll,10005e60,GetCharacterNo,13,16,0,0,-1,script,script_status_get_character_no,documented,,"Field +8: character number the block belongs to. Same address: MESSAGE::GetData (text), SCRIPT::GetNetFlagCount."
-RKC_RPG_SCRIPT.dll,10005e70,GetNetFlag,25,64,0,0,-1,script,script_get_net_flag_init,documented,,Initial value of the NET flag with an id; -1 if absent.
-RKC_RPG_SCRIPT.dll,10005eb0,RKC_RPG_SCRIPT_COMMAND,15,32,0,0,-1,script,script_command_ctor,documented,,"Command constructor: opcode -1, 0 operands, no operand array."
-RKC_RPG_SCRIPT.dll,10005ed0,~RKC_RPG_SCRIPT_COMMAND,17,16,0,0,-1,script,script_command_dtor,documented,,"Frees the operand array, opcode back to -1."
-RKC_RPG_SCRIPT.dll,10005ee0,Release,17,48,0,0,-1,script,script_command_release,documented,,Same as the destructor.
-RKC_RPG_SCRIPT.dll,10005f10,GetOperand,18,32,0,0,-1,script,script_command_get_operand,documented,,"Operand i (8 bytes: type, value) or NULL if out of range."
-RKC_RPG_SCRIPT.dll,10005f30,RKC_RPG_SCRIPT_MESSAGE,15,32,0,0,-1,script,script_message_ctor,documented,,"Message constructor: id -1, name and data null."
-RKC_RPG_SCRIPT.dll,10005f50,~RKC_RPG_SCRIPT_MESSAGE,21,16,0,0,-1,script,script_message_dtor,documented,,Frees data and name.
-RKC_RPG_SCRIPT.dll,10005f60,Release,21,64,0,0,-1,script,script_message_release,documented,,Same as the destructor.
-RKC_RPG_SCRIPT.dll,10005fa0,~RKC_RPG_SCRIPT_MESSAGEBLOCK,29,16,0,1,-1,script,script_messageblock_dtor,documented,,Destroys every message of the block.
-RKC_RPG_SCRIPT.dll,10005fb0,Release,28,64,0,1,-1,script,script_messageblock_release,documented,,Same body: destroys every message.
-RKC_RPG_SCRIPT.dll,10005ff0,GetCount,19,32,0,0,-1,script,script_messageblock_get_count,documented,,Counts the nodes. Same address: SENTENCE::GetCount (commands of a sentence).
-RKC_RPG_SCRIPT.dll,10006010,Insert,65,272,0,0,-1,script,script_messageblock_insert,documented,,Inserts a message at an index (index 0 = head). ReadBinary appends.
-RKC_RPG_SCRIPT.dll,10006120,Delete,44,112,0,1,-1,script,script_messageblock_delete,documented,,Unlinks a message by index.
-RKC_RPG_SCRIPT.dll,10006190,GetMessageNoFromName,51,112,0,0,-1,script,script_messageblock_get_message_no_from_name,documented,,"Id of the first message with this name (compile time), -1 if none."
-RKC_RPG_SCRIPT.dll,10006200,GetFromID,23,32,0,0,-1,script,script_messageblock_get_from_id,documented,,"First message with this id, NULL if none. The exe uses it to fetch the text of MSG operands."
-RKC_RPG_SCRIPT.dll,10006220,RKC_RPG_SCRIPT_SENTENCE,13,16,0,0,-1,script,script_sentence_ctor,documented,,Sentence constructor: empty command chain (next sentence at +4).
-RKC_RPG_SCRIPT.dll,10006230,~RKC_RPG_SCRIPT_SENTENCE,28,16,0,1,-1,script,script_sentence_dtor,documented,,Destroys every command.
-RKC_RPG_SCRIPT.dll,10006240,Release,28,64,0,1,-1,script,script_sentence_release,documented,,Same body: destroys every command.
-RKC_RPG_SCRIPT.dll,10006280,Get,26,48,0,0,-1,script,script_sentence_get,documented,,Command by index (chain walk); NULL if out of range. Same address: MESSAGEBLOCK::Get.
-RKC_RPG_SCRIPT.dll,100062b0,GetNo,33,48,0,0,-1,script,script_sentence_get_no,documented,,"Index of a command in the sentence, -1 if absent."
-RKC_RPG_SCRIPT.dll,100062e0,Insert,64,272,0,0,-1,script,script_sentence_insert,documented,,Inserts a command at an index; ReadBinary appends.
-RKC_RPG_SCRIPT.dll,100063f0,Delete,43,112,0,1,-1,script,script_sentence_delete,documented,,Unlinks a command by index.
-RKC_RPG_SCRIPT.dll,10006460,RKC_RPG_SCRIPT_MESSAGEBLOCK,15,16,0,0,-1,script,script_messageblock_ctor,documented,,Message block constructor: empty chain. Shared by the sentence and status blocks.
-RKC_RPG_SCRIPT.dll,10006470,~RKC_RPG_SCRIPT_SENTENCEBLOCK,29,16,0,1,-1,script,script_sentenceblock_dtor,documented,,Destroys every sentence.
-RKC_RPG_SCRIPT.dll,10006480,Release,28,64,0,1,-1,script,script_sentenceblock_release,documented,,Same body: destroys every sentence.
-RKC_RPG_SCRIPT.dll,100064c0,Get,24,48,0,0,-1,script,script_sentenceblock_get,documented,,Sentence by index (walks from the head); NULL for negative or too large. Sentence indices in IF bodies and status blocks are these.
-RKC_RPG_SCRIPT.dll,100064f0,GetNo,31,48,0,0,-1,script,script_sentenceblock_get_no,documented,,"Index of a sentence, -1 if absent."
-RKC_RPG_SCRIPT.dll,10006520,GetCount,18,32,0,0,-1,script,script_sentenceblock_get_count,documented,,Number of sentences.
-RKC_RPG_SCRIPT.dll,10006540,Insert,66,272,0,0,-1,script,script_sentenceblock_insert,documented,,Inserts a sentence at an index; ReadBinary and ReadSentence append.
-RKC_RPG_SCRIPT.dll,10006650,Delete,45,112,0,1,-1,script,script_sentenceblock_delete,documented,,Unlinks a sentence by index.
-RKC_RPG_SCRIPT.dll,100066c0,RKC_RPG_SCRIPT_STATUS,15,32,0,0,-1,script,script_status_ctor,documented,,"Status (trigger block) constructor: type, character and sentence -1, parameter 0 (0x14-byte node, next at +0x10)."
-RKC_RPG_SCRIPT.dll,100066e0,~RKC_RPG_SCRIPT_STATUS,11,16,0,0,-1,script,script_status_dtor,documented,,Empty destructor.
-RKC_RPG_SCRIPT.dll,100066f0,~RKC_RPG_SCRIPT_STATUSBLOCK,29,16,0,1,-1,script,script_statusblock_dtor,documented,,Destroys every status node.
-RKC_RPG_SCRIPT.dll,10006700,Release,28,64,0,1,-1,script,script_statusblock_release,documented,,Same body: destroys every status node.
-RKC_RPG_SCRIPT.dll,10006740,Get,24,48,0,0,-1,script,script_statusblock_get,documented,,Status node by position in file order; NULL out of range.
-RKC_RPG_SCRIPT.dll,10006770,GetNo,30,48,0,0,-1,script,script_statusblock_get_no,documented,,"Position of a status node, -1 if absent."
-RKC_RPG_SCRIPT.dll,100067a0,GetCount,18,32,0,0,-1,script,script_statusblock_get_count,documented,,Number of status nodes.
-RKC_RPG_SCRIPT.dll,100067c0,Insert,64,272,0,0,-1,script,script_statusblock_insert,documented,,Inserts a status node at a position; ReadBinary appends so file order is kept.
-RKC_RPG_SCRIPT.dll,100068d0,Delete,44,112,0,1,-1,script,script_statusblock_delete,documented,,Unlinks a status node by position.
+RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,script,script_get_sentence_block,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Returns the sentence block (+0x10).
+RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,script,script_get_status_block,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Returns the status (trigger) block (+0x14).
+RKC_RPG_SCRIPT.dll,10005de0,GetMessageBlock,12,16,0,0,-1,script,script_get_message_block,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Returns the message (string) block (+0x18).
+RKC_RPG_SCRIPT.dll,10005df0,GetName,14,16,0,0,-1,script,script_message_get_name,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Field +4: message name (compile only). Same address: COMMAND::GetOperandCount, STATUS::GetStatus (block type), SCRIPT::GetTempFlag() (array)."
+RKC_RPG_SCRIPT.dll,10005e00,GetNetFlag,12,16,0,0,-1,script,script_get_net_flag_array,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Field +0xc of the script: NET flag array. Same address: STATUS::GetSentence (+0xc).
+RKC_RPG_SCRIPT.dll,10005e10,GetID,14,16,0,0,-1,script,script_message_get_id,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Field +0: message id. Same address: COMMAND::GetOpecode, STATUS::GetNetworkFlag (+0, the ""param""), SCRIPT::GetTempFlagCount."
+RKC_RPG_SCRIPT.dll,10005e20,GetTempFlag,25,64,0,0,-1,script,script_get_temp_flag_init,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Initial value of the TEMP flag with an id (linear scan of 12-byte entries); -1 if absent.
+RKC_RPG_SCRIPT.dll,10005e60,GetCharacterNo,13,16,0,0,-1,script,script_status_get_character_no,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Field +8: character number the block belongs to. Same address: MESSAGE::GetData (text), SCRIPT::GetNetFlagCount."
+RKC_RPG_SCRIPT.dll,10005e70,GetNetFlag,25,64,0,0,-1,script,script_get_net_flag_init,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Initial value of the NET flag with an id; -1 if absent.
+RKC_RPG_SCRIPT.dll,10005eb0,RKC_RPG_SCRIPT_COMMAND,15,32,0,0,-1,script,script_command_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Command constructor: opcode -1, 0 operands, no operand array."
+RKC_RPG_SCRIPT.dll,10005ed0,~RKC_RPG_SCRIPT_COMMAND,17,16,0,0,-1,script,script_command_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Frees the operand array, opcode back to -1."
+RKC_RPG_SCRIPT.dll,10005ee0,Release,17,48,0,0,-1,script,script_command_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same as the destructor.
+RKC_RPG_SCRIPT.dll,10005f10,GetOperand,18,32,0,0,-1,script,script_command_get_operand,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Operand i (8 bytes: type, value) or NULL if out of range."
+RKC_RPG_SCRIPT.dll,10005f30,RKC_RPG_SCRIPT_MESSAGE,15,32,0,0,-1,script,script_message_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Message constructor: id -1, name and data null."
+RKC_RPG_SCRIPT.dll,10005f50,~RKC_RPG_SCRIPT_MESSAGE,21,16,0,0,-1,script,script_message_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Frees data and name.
+RKC_RPG_SCRIPT.dll,10005f60,Release,21,64,0,0,-1,script,script_message_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same as the destructor.
+RKC_RPG_SCRIPT.dll,10005fa0,~RKC_RPG_SCRIPT_MESSAGEBLOCK,29,16,0,1,-1,script,script_messageblock_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Destroys every message of the block.
+RKC_RPG_SCRIPT.dll,10005fb0,Release,28,64,0,1,-1,script,script_messageblock_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same body: destroys every message.
+RKC_RPG_SCRIPT.dll,10005ff0,GetCount,19,32,0,0,-1,script,script_messageblock_get_count,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Counts the nodes. Same address: SENTENCE::GetCount (commands of a sentence).
+RKC_RPG_SCRIPT.dll,10006010,Insert,65,272,0,0,-1,script,script_messageblock_insert,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Inserts a message at an index (index 0 = head). ReadBinary appends.
+RKC_RPG_SCRIPT.dll,10006120,Delete,44,112,0,1,-1,script,script_messageblock_delete,implemented,unused by the game,Unlinks a message by index.
+RKC_RPG_SCRIPT.dll,10006190,GetMessageNoFromName,51,112,0,0,-1,script,script_messageblock_get_message_no_from_name,implemented,unused by the game,"Id of the first message with this name (compile time), -1 if none."
+RKC_RPG_SCRIPT.dll,10006200,GetFromID,23,32,0,0,-1,script,script_messageblock_get_from_id,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","First message with this id, NULL if none. The exe uses it to fetch the text of MSG operands."
+RKC_RPG_SCRIPT.dll,10006220,RKC_RPG_SCRIPT_SENTENCE,13,16,0,0,-1,script,script_sentence_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Sentence constructor: empty command chain (next sentence at +4).
+RKC_RPG_SCRIPT.dll,10006230,~RKC_RPG_SCRIPT_SENTENCE,28,16,0,1,-1,script,script_sentence_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Destroys every command.
+RKC_RPG_SCRIPT.dll,10006240,Release,28,64,0,1,-1,script,script_sentence_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same body: destroys every command.
+RKC_RPG_SCRIPT.dll,10006280,Get,26,48,0,0,-1,script,script_sentence_get,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Command by index (chain walk); NULL if out of range. Same address: MESSAGEBLOCK::Get.
+RKC_RPG_SCRIPT.dll,100062b0,GetNo,33,48,0,0,-1,script,script_sentence_get_no,implemented,unused by the game,"Index of a command in the sentence, -1 if absent."
+RKC_RPG_SCRIPT.dll,100062e0,Insert,64,272,0,0,-1,script,script_sentence_insert,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Inserts a command at an index; ReadBinary appends.
+RKC_RPG_SCRIPT.dll,100063f0,Delete,43,112,0,1,-1,script,script_sentence_delete,implemented,unused by the game,Unlinks a command by index.
+RKC_RPG_SCRIPT.dll,10006460,RKC_RPG_SCRIPT_MESSAGEBLOCK,15,16,0,0,-1,script,script_messageblock_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Message block constructor: empty chain. Shared by the sentence and status blocks.
+RKC_RPG_SCRIPT.dll,10006470,~RKC_RPG_SCRIPT_SENTENCEBLOCK,29,16,0,1,-1,script,script_sentenceblock_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Destroys every sentence.
+RKC_RPG_SCRIPT.dll,10006480,Release,28,64,0,1,-1,script,script_sentenceblock_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same body: destroys every sentence.
+RKC_RPG_SCRIPT.dll,100064c0,Get,24,48,0,0,-1,script,script_sentenceblock_get,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Sentence by index (walks from the head); NULL for negative or too large. Sentence indices in IF bodies and status blocks are these.
+RKC_RPG_SCRIPT.dll,100064f0,GetNo,31,48,0,0,-1,script,script_sentenceblock_get_no,implemented,unused by the game,"Index of a sentence, -1 if absent."
+RKC_RPG_SCRIPT.dll,10006520,GetCount,18,32,0,0,-1,script,script_sentenceblock_get_count,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Number of sentences.
+RKC_RPG_SCRIPT.dll,10006540,Insert,66,272,0,0,-1,script,script_sentenceblock_insert,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Inserts a sentence at an index; ReadBinary and ReadSentence append.
+RKC_RPG_SCRIPT.dll,10006650,Delete,45,112,0,1,-1,script,script_sentenceblock_delete,implemented,unused by the game,Unlinks a sentence by index.
+RKC_RPG_SCRIPT.dll,100066c0,RKC_RPG_SCRIPT_STATUS,15,32,0,0,-1,script,script_status_ctor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup","Status (trigger block) constructor: type, character and sentence -1, parameter 0 (0x14-byte node, next at +0x10)."
+RKC_RPG_SCRIPT.dll,100066e0,~RKC_RPG_SCRIPT_STATUS,11,16,0,0,-1,script,script_status_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Empty destructor.
+RKC_RPG_SCRIPT.dll,100066f0,~RKC_RPG_SCRIPT_STATUSBLOCK,29,16,0,1,-1,script,script_statusblock_dtor,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Destroys every status node.
+RKC_RPG_SCRIPT.dll,10006700,Release,28,64,0,1,-1,script,script_statusblock_release,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Same body: destroys every status node.
+RKC_RPG_SCRIPT.dll,10006740,Get,24,48,0,0,-1,script,script_statusblock_get,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Status node by position in file order; NULL out of range.
+RKC_RPG_SCRIPT.dll,10006770,GetNo,30,48,0,0,-1,script,script_statusblock_get_no,implemented,unused by the game,"Position of a status node, -1 if absent."
+RKC_RPG_SCRIPT.dll,100067a0,GetCount,18,32,0,0,-1,script,script_statusblock_get_count,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Number of status nodes.
+RKC_RPG_SCRIPT.dll,100067c0,Insert,64,272,0,0,-1,script,script_statusblock_insert,implemented,"replaced: src/core/scs.h arrays (file order); sf_scs_parse, sf_scs_string, scr.c flags and status lookup",Inserts a status node at a position; ReadBinary appends so file order is kept.
+RKC_RPG_SCRIPT.dll,100068d0,Delete,44,112,0,1,-1,script,script_statusblock_delete,implemented,unused by the game,Unlinks a status node by position.
 RKC_RPG_SCRIPT.dll,10006940,Get,23,48,0,0,-1,script,script_statusblock_find,verified,src/core/scr.c sf_scr_run; --test-script,"First status node with a given type and character number (file order). This is how the exe selects [CHECK], [TALKEND], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]: only the first match runs."
 RKC_RPG_SCRIPT.dll,10006970,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006976,RK_DeleteTabSpaceString,11,6,0,0,-1,crt,,library,,
