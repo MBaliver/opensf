@@ -2167,6 +2167,10 @@ windows, the map window and the full-screen pictures on the tick itself. No othe
 5 ticks and the script's own accumulator are gone). Rendering runs at the display's rate: the camera glides on
 real time and the player is **drawn** between the last tick's start and end (nothing reads that position).
 
+The title and the character select run the same way (2026-12-11, confirmed `RKC_DBFCONTROL` logic thread): one tick a frame at most, the surplus dropped, never caught up.
+
+Command line (confirmed `0x4014a0`): `/w` or `/W` starts windowed, `/f` or `/F` full screen, the last one wins, over `SFlare.Cfg` and `opensf-video.cfg`.
+
 Where it is not the original, and why:
 * Walk and run pace (✔ 2026-12-10, `0x450080`, `0x450d40`, walk state `0x4351f0`, run state `0x435530`; confirmed
   by the disassembly, including the constants 20.0 at `0x475200` and 40.0 at `0x475208`): the player's walk step is

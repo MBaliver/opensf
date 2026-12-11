@@ -178,3 +178,5 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
 ## Audit 2026-12-10 (DLL pass)
 
 DONE: 2 (close button ignored; "Window Close Button Quits" option, off), 11 (focus handled for sound only).
+
+Audit 2026-12-11: 1 DONE (title and select also tick once a frame, no catch-up); 8 partly DONE (`/w` `/f` command line honoured). Left: 7 (missing-font generation, RKC_FONTMAKER rows stay documented), 6, 12, 13.

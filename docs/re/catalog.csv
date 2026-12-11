@@ -1,46 +1,46 @@
 bin,addr,ghidra,lines,bytes,callers,callees,depth,subsystem,name,status,opensf,summary
-RKC_DBFCONTROL.dll,10001000,RKC_DBF,14,32,0,0,-1,boot,dbf_ctor,documented,,"RKC_DBF: constructs its 24-bit DIB, packet block id and updib pointer = 0"
-RKC_DBFCONTROL.dll,10001020,~RKC_DBF,23,80,0,0,-1,boot,dbf_dtor,documented,,RKC_DBF: Release then the DIB destructor
-RKC_DBFCONTROL.dll,10001070,Release,14,32,0,0,-1,boot,dbf_release,documented,,"RKC_DBF: frees the DIB, clears updib and block id"
-RKC_DBFCONTROL.dll,10001090,GetDIBitmap,11,16,0,0,-1,ui,dbf_get_dibitmap,documented,,RKC_DBF: returns its DIB (+8)
-RKC_DBFCONTROL.dll,100010a0,Draw,13,32,0,0,-1,ui,dbf_draw,documented,,RKC_DBF: RKC_UPDIB::Render of its packet block into its DIB with its clip rectangle
-RKC_DBFCONTROL.dll,100010c0,Flush,12,16,0,0,-1,ui,dbf_flush,documented,,RKC_DBF: RKC_UPDIB::FlushVSBlock of its packet block (empties the queue)
-RKC_DBFCONTROL.dll,100010d0,GetVSBlockNo,11,16,0,0,-1,ui,dbf_get_vsblock_no,documented,,RKC_DBF: returns the packet block id (+4)
-RKC_DBFCONTROL.dll,100010e0,SetClipRect,15,32,0,0,-1,ui,dbf_set_clip_rect,documented,,RKC_DBF: stores the clip rectangle (+0x14)
-RKC_DBFCONTROL.dll,10001100,GetClipRect,15,32,0,0,-1,ui,dbf_get_clip_rect,documented,,RKC_DBF: reads the clip rectangle
+RKC_DBFCONTROL.dll,10001000,RKC_DBF,14,32,0,0,-1,boot,dbf_ctor,implemented,replaced: SDL present/draw-thread plumbing,"RKC_DBF: constructs its 24-bit DIB, packet block id and updib pointer = 0"
+RKC_DBFCONTROL.dll,10001020,~RKC_DBF,23,80,0,0,-1,boot,dbf_dtor,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: Release then the DIB destructor
+RKC_DBFCONTROL.dll,10001070,Release,14,32,0,0,-1,boot,dbf_release,implemented,replaced: SDL present/draw-thread plumbing,"RKC_DBF: frees the DIB, clears updib and block id"
+RKC_DBFCONTROL.dll,10001090,GetDIBitmap,11,16,0,0,-1,ui,dbf_get_dibitmap,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: returns its DIB (+8)
+RKC_DBFCONTROL.dll,100010a0,Draw,13,32,0,0,-1,ui,dbf_draw,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: RKC_UPDIB::Render of its packet block into its DIB with its clip rectangle
+RKC_DBFCONTROL.dll,100010c0,Flush,12,16,0,0,-1,ui,dbf_flush,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: RKC_UPDIB::FlushVSBlock of its packet block (empties the queue)
+RKC_DBFCONTROL.dll,100010d0,GetVSBlockNo,11,16,0,0,-1,ui,dbf_get_vsblock_no,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: returns the packet block id (+4)
+RKC_DBFCONTROL.dll,100010e0,SetClipRect,15,32,0,0,-1,ui,dbf_set_clip_rect,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: stores the clip rectangle (+0x14)
+RKC_DBFCONTROL.dll,10001100,GetClipRect,15,32,0,0,-1,ui,dbf_get_clip_rect,implemented,replaced: SDL present/draw-thread plumbing,RKC_DBF: reads the clip rectangle
 RKC_DBFCONTROL.dll,10001120,operator=,20,32,0,0,-1,crt,dbf_operator_assign,library,,compiler copy of an RKC_DBF (9 dwords)
 RKC_DBFCONTROL.dll,10001140,operator=,21,32,0,0,-1,crt,dbfcontrol_operator_assign,library,,compiler copy of the control object (0x51 dwords)
-RKC_DBFCONTROL.dll,10001160,RKC_DBFCONTROL,34,144,0,1,-1,boot,dbfcontrol_ctor,documented,,"builds the two RKC_DBF, default 640x480, creates the mutex"
-RKC_DBFCONTROL.dll,100011f0,Release,37,144,0,0,-1,boot,dbfcontrol_release,documented,,"closes thread handles, kills the 1 ms timer, releases the DirectDraw surfaces and the window bitmap"
-RKC_DBFCONTROL.dll,10001280,~RKC_DBFCONTROL,24,112,0,1,-1,boot,dbfcontrol_dtor,documented,,"Release, close the mutex, destroy the two RKC_DBF"
-RKC_DBFCONTROL.dll,100012f0,Initialize,98,560,0,0,-1,boot,dbfcontrol_initialize,documented,,"stores window, packet source, tick and clip; two 24-bit DIBs; windowed = compatible bitmap, else DirectDraw exclusive 640x480x16 with a flip chain; the fps argument (30) is never used"
-RKC_DBFCONTROL.dll,10001520,GetCurrentDBF,11,16,0,0,-1,boot,dbfcontrol_get_current_dbf,documented,,the buffer the tick is building (index at +0xc)
-RKC_DBFCONTROL.dll,10001530,GetDrawingFlag,16,48,0,0,-1,boot,dbfcontrol_get_drawing_flag,documented,,reads the drawing flag under the mutex
-RKC_DBFCONTROL.dll,10001560,Redraw,22,112,0,0,-1,boot,dbfcontrol_redraw,documented,,"end of a tick: flips the buffers and requests a draw unless the previous frame is still drawing (then the new frame is dropped), then flushes the current packet block"
-RKC_DBFCONTROL.dll,100015d0,Draw,16,112,0,0,-1,ui,dbfcontrol_draw,documented,,"optional clear to the clear colour, then renders the other buffer (the one the tick just built)"
-RKC_DBFCONTROL.dll,10001640,DrawEnd,17,64,0,0,-1,ui,dbfcontrol_draw_end,documented,,"frames painted += 1, drawing flag = 0 (under the mutex)"
-RKC_DBFCONTROL.dll,10001680,FlushDrawCount,12,16,0,0,-1,boot,dbfcontrol_flush_draw_count,documented,,frames painted = 0
-RKC_DBFCONTROL.dll,10001690,GetDrawCount,11,16,0,0,-1,boot,dbfcontrol_get_draw_count,documented,,returns frames painted
-RKC_DBFCONTROL.dll,100016a0,Paint,66,432,0,0,-1,ui,dbfcontrol_paint,documented,,"presents the frame: windowed BitBlt of the back bitmap; full screen restore if lost, GetDC, TransferToDDB, paint callback, Flip(DDFLIP_WAIT); ends in DrawEnd"
-RKC_DBFCONTROL.dll,10001850,SetPaintFunction,12,16,0,0,-1,ui,dbfcontrol_set_paint_function,documented,,stores the paint callback (+0x138)
-RKC_DBFCONTROL.dll,10001860,GetStyle,14,32,0,0,-1,boot,dbfcontrol_get_style,documented,,windowed: WS_CAPTION|SYSMENU|MINIMIZEBOX (0xca0000); else WS_POPUP
-RKC_DBFCONTROL.dll,10001880,GetExStyle,14,32,0,0,-1,boot,dbfcontrol_get_ex_style,documented,,windowed: WS_EX_ACCEPTFILES (0x10); else WS_EX_TOPMOST (8)
-RKC_DBFCONTROL.dll,100018a0,GetPosition,23,64,0,0,-1,boot,dbfcontrol_get_position,documented,,"windowed: CW_USEDEFAULT both ways; else (0, 0)"
-RKC_DBFCONTROL.dll,100018e0,SetClipRect,19,64,0,0,-1,ui,dbfcontrol_set_clip_rect,documented,,sets the clip rectangle of both buffers
-RKC_DBFCONTROL.dll,10001920,GetClipRect,18,48,0,0,-1,ui,dbfcontrol_get_clip_rect,documented,,reads the clip rectangle of buffer i
-RKC_DBFCONTROL.dll,10001950,DisableDraw,19,48,0,0,-1,boot,dbfcontrol_disable_draw,documented,,"draw enabled = 0, waits until the drawing flag is 0"
-RKC_DBFCONTROL.dll,10001980,EnableDraw,12,16,0,0,-1,boot,dbfcontrol_enable_draw,documented,,draw enabled = 1
-RKC_DBFCONTROL.dll,10001990,StopAll,34,128,0,0,-1,boot,dbfcontrol_stop_all,documented,,"stops the logic and draw threads (acknowledged handshake, SuspendThread) and DisableDraw"
-RKC_DBFCONTROL.dll,10001a10,StartAll,36,160,0,1,-1,boot,dbfcontrol_start_all,documented,,"creates the logic thread (priority HIGHEST), the draw thread and the 1 ms periodic multimedia timer that is the frame clock, EnableDraw"
-RKC_DBFCONTROL.dll,10001ab0,GetFramePerSecond,11,16,0,0,-1,boot,dbfcontrol_get_fps,documented,,returns frames painted per second as last measured (used by the bottom bar sparks)
-RKC_DBFCONTROL.dll,10001ac0,Clear,18,112,0,0,-1,ui,dbfcontrol_clear,documented,,"fills both buffers with a colour, or zero when null"
-RKC_DBFCONTROL.dll,10001b30,SetScreenClear,17,48,0,0,-1,ui,dbfcontrol_set_screen_clear,documented,,turns the per-frame clear and its colour on or off
-RKC_DBFCONTROL.dll,10001b60,GetSurface,14,32,0,0,-1,boot,dbfcontrol_get_surface,documented,,"0 = DirectDraw back buffer, else the primary surface"
-RKC_DBFCONTROL.dll,10001b80,GetDrawThreadHandle,11,16,0,0,-1,boot,dbfcontrol_get_draw_thread_handle,documented,,returns the draw thread handle
-RKC_DBFCONTROL.dll,10001b90,DrawFunction,15,32,0,0,-1,ui,dbfcontrol_draw_function,documented,,"body of the draw thread step: Draw if enabled, then clears the has-work flag"
-RKC_DBFCONTROL.dll,10001bb0,GetWindowHandle,11,16,0,0,-1,boot,dbfcontrol_get_window_handle,documented,,returns the HWND
-RKC_DBFCONTROL.dll,10001bc0,GetThreadDrawFlag,11,16,0,0,-1,boot,dbfcontrol_get_thread_draw_flag,documented,,returns the has-work flag
-RKC_DBFCONTROL.dll,10001bd0,FUN_10001bd0,37,224,1,0,-1,boot,dbfcontrol_logic_thread,documented,,"the game clock: calls the tick callback, counts fps, Redraw, waits until 33 ms of the 1 kHz counter passed, no catch-up"
+RKC_DBFCONTROL.dll,10001160,RKC_DBFCONTROL,34,144,0,1,-1,boot,dbfcontrol_ctor,implemented,replaced: SDL present/draw-thread plumbing,"builds the two RKC_DBF, default 640x480, creates the mutex"
+RKC_DBFCONTROL.dll,100011f0,Release,37,144,0,0,-1,boot,dbfcontrol_release,implemented,replaced: SDL present/draw-thread plumbing,"closes thread handles, kills the 1 ms timer, releases the DirectDraw surfaces and the window bitmap"
+RKC_DBFCONTROL.dll,10001280,~RKC_DBFCONTROL,24,112,0,1,-1,boot,dbfcontrol_dtor,implemented,replaced: SDL present/draw-thread plumbing,"Release, close the mutex, destroy the two RKC_DBF"
+RKC_DBFCONTROL.dll,100012f0,Initialize,98,560,0,0,-1,boot,dbfcontrol_initialize,implemented,replaced: SDL window; /w /f and SFlare.Cfg mode honoured (sfplay.c cmd_mode),"stores window, packet source, tick and clip; two 24-bit DIBs; windowed = compatible bitmap, else DirectDraw exclusive 640x480x16 with a flip chain; the fps argument (30) is never used"
+RKC_DBFCONTROL.dll,10001520,GetCurrentDBF,11,16,0,0,-1,boot,dbfcontrol_get_current_dbf,implemented,replaced: SDL present/draw-thread plumbing,the buffer the tick is building (index at +0xc)
+RKC_DBFCONTROL.dll,10001530,GetDrawingFlag,16,48,0,0,-1,boot,dbfcontrol_get_drawing_flag,implemented,replaced: SDL present/draw-thread plumbing,reads the drawing flag under the mutex
+RKC_DBFCONTROL.dll,10001560,Redraw,22,112,0,0,-1,boot,dbfcontrol_redraw,implemented,replaced: SDL present/draw-thread plumbing,"end of a tick: flips the buffers and requests a draw unless the previous frame is still drawing (then the new frame is dropped), then flushes the current packet block"
+RKC_DBFCONTROL.dll,100015d0,Draw,16,112,0,0,-1,ui,dbfcontrol_draw,implemented,replaced: SDL present/draw-thread plumbing,"optional clear to the clear colour, then renders the other buffer (the one the tick just built)"
+RKC_DBFCONTROL.dll,10001640,DrawEnd,17,64,0,0,-1,ui,dbfcontrol_draw_end,implemented,replaced: SDL present/draw-thread plumbing,"frames painted += 1, drawing flag = 0 (under the mutex)"
+RKC_DBFCONTROL.dll,10001680,FlushDrawCount,12,16,0,0,-1,boot,dbfcontrol_flush_draw_count,implemented,replaced: SDL present/draw-thread plumbing,frames painted = 0
+RKC_DBFCONTROL.dll,10001690,GetDrawCount,11,16,0,0,-1,boot,dbfcontrol_get_draw_count,implemented,replaced: SDL present/draw-thread plumbing,returns frames painted
+RKC_DBFCONTROL.dll,100016a0,Paint,66,432,0,0,-1,ui,dbfcontrol_paint,implemented,replaced: SDL present/draw-thread plumbing,"presents the frame: windowed BitBlt of the back bitmap; full screen restore if lost, GetDC, TransferToDDB, paint callback, Flip(DDFLIP_WAIT); ends in DrawEnd"
+RKC_DBFCONTROL.dll,10001850,SetPaintFunction,12,16,0,0,-1,ui,dbfcontrol_set_paint_function,implemented,replaced: SDL present/draw-thread plumbing,stores the paint callback (+0x138)
+RKC_DBFCONTROL.dll,10001860,GetStyle,14,32,0,0,-1,boot,dbfcontrol_get_style,implemented,replaced: SDL window; /w /f and SFlare.Cfg mode honoured (sfplay.c cmd_mode),windowed: WS_CAPTION|SYSMENU|MINIMIZEBOX (0xca0000); else WS_POPUP
+RKC_DBFCONTROL.dll,10001880,GetExStyle,14,32,0,0,-1,boot,dbfcontrol_get_ex_style,implemented,replaced: SDL window; /w /f and SFlare.Cfg mode honoured (sfplay.c cmd_mode),windowed: WS_EX_ACCEPTFILES (0x10); else WS_EX_TOPMOST (8)
+RKC_DBFCONTROL.dll,100018a0,GetPosition,23,64,0,0,-1,boot,dbfcontrol_get_position,implemented,replaced: SDL window; /w /f and SFlare.Cfg mode honoured (sfplay.c cmd_mode),"windowed: CW_USEDEFAULT both ways; else (0, 0)"
+RKC_DBFCONTROL.dll,100018e0,SetClipRect,19,64,0,0,-1,ui,dbfcontrol_set_clip_rect,implemented,replaced: SDL present/draw-thread plumbing,sets the clip rectangle of both buffers
+RKC_DBFCONTROL.dll,10001920,GetClipRect,18,48,0,0,-1,ui,dbfcontrol_get_clip_rect,implemented,replaced: SDL present/draw-thread plumbing,reads the clip rectangle of buffer i
+RKC_DBFCONTROL.dll,10001950,DisableDraw,19,48,0,0,-1,boot,dbfcontrol_disable_draw,implemented,replaced: SDL present/draw-thread plumbing,"draw enabled = 0, waits until the drawing flag is 0"
+RKC_DBFCONTROL.dll,10001980,EnableDraw,12,16,0,0,-1,boot,dbfcontrol_enable_draw,implemented,replaced: SDL present/draw-thread plumbing,draw enabled = 1
+RKC_DBFCONTROL.dll,10001990,StopAll,34,128,0,0,-1,boot,dbfcontrol_stop_all,implemented,replaced: SDL present/draw-thread plumbing,"stops the logic and draw threads (acknowledged handshake, SuspendThread) and DisableDraw"
+RKC_DBFCONTROL.dll,10001a10,StartAll,36,160,0,1,-1,boot,dbfcontrol_start_all,implemented,replaced: SDL present/draw-thread plumbing,"creates the logic thread (priority HIGHEST), the draw thread and the 1 ms periodic multimedia timer that is the frame clock, EnableDraw"
+RKC_DBFCONTROL.dll,10001ab0,GetFramePerSecond,11,16,0,0,-1,boot,dbfcontrol_get_fps,implemented,replaced: bar sparks use a fixed 60 slots (fps 30 * 2),returns frames painted per second as last measured (used by the bottom bar sparks)
+RKC_DBFCONTROL.dll,10001ac0,Clear,18,112,0,0,-1,ui,dbfcontrol_clear,implemented,replaced: SDL present/draw-thread plumbing,"fills both buffers with a colour, or zero when null"
+RKC_DBFCONTROL.dll,10001b30,SetScreenClear,17,48,0,0,-1,ui,dbfcontrol_set_screen_clear,implemented,replaced: SDL present/draw-thread plumbing,turns the per-frame clear and its colour on or off
+RKC_DBFCONTROL.dll,10001b60,GetSurface,14,32,0,0,-1,boot,dbfcontrol_get_surface,implemented,replaced: SDL present/draw-thread plumbing,"0 = DirectDraw back buffer, else the primary surface"
+RKC_DBFCONTROL.dll,10001b80,GetDrawThreadHandle,11,16,0,0,-1,boot,dbfcontrol_get_draw_thread_handle,implemented,replaced: SDL present/draw-thread plumbing,returns the draw thread handle
+RKC_DBFCONTROL.dll,10001b90,DrawFunction,15,32,0,0,-1,ui,dbfcontrol_draw_function,implemented,replaced: SDL present/draw-thread plumbing,"body of the draw thread step: Draw if enabled, then clears the has-work flag"
+RKC_DBFCONTROL.dll,10001bb0,GetWindowHandle,11,16,0,0,-1,boot,dbfcontrol_get_window_handle,implemented,replaced: SDL present/draw-thread plumbing,returns the HWND
+RKC_DBFCONTROL.dll,10001bc0,GetThreadDrawFlag,11,16,0,0,-1,boot,dbfcontrol_get_thread_draw_flag,implemented,replaced: SDL present/draw-thread plumbing,returns the has-work flag
+RKC_DBFCONTROL.dll,10001bd0,FUN_10001bd0,37,224,1,0,-1,boot,dbfcontrol_logic_thread,implemented,"one fixed 33 ms tick a frame, no catch-up (sfplay.c main loop, play_title.c, play_select.c)","the game clock: calls the tick callback, counts fps, Redraw, waits until 33 ms of the 1 kHz counter passed, no catch-up"
 RKC_DBFCONTROL.dll,10001cb0,DirectDrawCreate,11,16,0,0,-1,crt,directdraw_create,library,,import thunk: ddraw.dll DirectDrawCreate
 RKC_DBFCONTROL.dll,10001cc0,FUN_10001cc0,25,106,1,1,-1,crt,vector_constructor_iterator,library,,MSVC array new: constructs RKC_DBF[2]
 RKC_DBFCONTROL.dll,10001d2a,FUN_10001d2a,14,24,1,1,-1,crt,vector_constructor_cleanup,library,,SEH cleanup of the vector constructor loop
@@ -366,16 +366,16 @@ RKC_DSOUND.dll,10006550,Unwind@10006550,11,32,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,10006570,Unwind@10006570,13,12,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,1000657c,Unwind@1000657c,11,14,0,1,-1,crt,,library,,
 RKC_DSOUND.dll,1000658a,Unwind@1000658a,11,0,0,1,-1,crt,,library,,
-RKC_FILE.dll,10001000,Create,34,256,0,0,-1,util,file_create,documented,sf_read_file (read mode only),"CreateFileA by mode: 0 read (open existing), 1 write (CREATE_ALWAYS, truncates), 2 read/write open-or-create, 3 as 2 + seek to end"
-RKC_FILE.dll,10001100,Close,20,48,0,0,-1,util,file_close,documented,,"CloseHandle if open, handle = 0"
-RKC_FILE.dll,10001130,Write,19,48,0,0,-1,util,file_write,documented,,WriteFile; a short write counts as failure
-RKC_FILE.dll,10001160,Read,19,48,0,0,-1,util,file_read,documented,sf_rd_bytes,ReadFile; a short read counts as failure (the whole load fails)
-RKC_FILE.dll,10001190,Seek,26,80,0,0,-1,util,file_seek,documented,,"SetFilePointer, whence 0/1/2 = begin/current/end, else fails (never called)"
-RKC_FILE.dll,100011e0,GetSize,19,32,0,0,-1,util,file_get_size,documented,,"GetFileSize (low dword), -1 when closed (never called)"
+RKC_FILE.dll,10001000,Create,34,256,0,0,-1,util,file_create,implemented,sf_read_file (read mode only),"CreateFileA by mode: 0 read (open existing), 1 write (CREATE_ALWAYS, truncates), 2 read/write open-or-create, 3 as 2 + seek to end"
+RKC_FILE.dll,10001100,Close,20,48,0,0,-1,util,file_close,implemented,replaced: stdio,"CloseHandle if open, handle = 0"
+RKC_FILE.dll,10001130,Write,19,48,0,0,-1,util,file_write,implemented,replaced: stdio,WriteFile; a short write counts as failure
+RKC_FILE.dll,10001160,Read,19,48,0,0,-1,util,file_read,implemented,sf_rd_bytes,ReadFile; a short read counts as failure (the whole load fails)
+RKC_FILE.dll,10001190,Seek,26,80,0,0,-1,util,file_seek,implemented,unused by the game,"SetFilePointer, whence 0/1/2 = begin/current/end, else fails (never called)"
+RKC_FILE.dll,100011e0,GetSize,19,32,0,0,-1,util,file_get_size,implemented,unused by the game,"GetFileSize (low dword), -1 when closed (never called)"
 RKC_FILE.dll,10001200,operator=,12,16,0,0,-1,crt,file_operator_assign,library,,compiler copy of the handle (never called)
-RKC_FILE.dll,10001210,GetHandle,11,16,0,0,-1,util,file_get_handle,documented,,returns the HANDLE (never called)
-RKC_FILE.dll,10001220,RKC_FILE,12,16,0,0,-1,util,file_ctor,documented,,handle = 0
-RKC_FILE.dll,10001230,~RKC_FILE,15,32,0,0,-1,util,file_dtor,documented,,closes the handle if open
+RKC_FILE.dll,10001210,GetHandle,11,16,0,0,-1,util,file_get_handle,implemented,unused by the game,returns the HANDLE (never called)
+RKC_FILE.dll,10001220,RKC_FILE,12,16,0,0,-1,util,file_ctor,implemented,replaced: stdio,handle = 0
+RKC_FILE.dll,10001230,~RKC_FILE,15,32,0,0,-1,util,file_dtor,implemented,replaced: stdio,closes the handle if open
 RKC_FILE.dll,10001250,FUN_10001250,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_FILE.dll,10001329,entry,47,157,0,2,-1,crt,,library,,
 RKC_FILE.dll,100013c6,__amsg_exit,18,51,0,2,-1,crt,,library,,
@@ -560,14 +560,14 @@ RKC_FONTMAKER.dll,1000567c,Unwind@1000567c,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005688,Unwind@10005688,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,10005694,Unwind@10005694,13,12,0,0,-1,crt,,library,,
 RKC_FONTMAKER.dll,100056a0,Unwind@100056a0,13,0,0,0,-1,crt,,library,,
-RKC_MEMORY.dll,10001000,RKC_MEMORY,13,16,0,0,-1,util,memory_ctor,documented,,size = pointer = 0
-RKC_MEMORY.dll,10001010,~RKC_MEMORY,16,16,0,0,-1,util,memory_dtor,documented,,GlobalFree the block
-RKC_MEMORY.dll,10001020,Release,16,32,0,0,-1,util,memory_release,documented,,"GlobalFree the block, size = 0"
-RKC_MEMORY.dll,10001040,Allocation,30,80,0,0,-1,util,memory_allocation,documented,,"Release then GlobalAlloc(n): zero-filled (GPTR) when the flag is 1, uninitialised otherwise; n < 1 gives null"
-RKC_MEMORY.dll,10001090,Copy,31,80,0,0,-1,util,memory_copy,documented,,bounds-checked copy into the block (never called)
-RKC_MEMORY.dll,100010e0,Clear,32,96,0,0,-1,util,memory_clear,documented,,"bounds-checked fill of the block, n < 0 = whole block (never called)"
-RKC_MEMORY.dll,10001140,GetSize,11,16,0,0,-1,util,memory_get_size,documented,,returns the size
-RKC_MEMORY.dll,10001150,Get,11,16,0,0,-1,util,memory_get,documented,,returns the pointer
+RKC_MEMORY.dll,10001000,RKC_MEMORY,13,16,0,0,-1,util,memory_ctor,implemented,replaced: malloc/calloc,size = pointer = 0
+RKC_MEMORY.dll,10001010,~RKC_MEMORY,16,16,0,0,-1,util,memory_dtor,implemented,replaced: malloc/calloc,GlobalFree the block
+RKC_MEMORY.dll,10001020,Release,16,32,0,0,-1,util,memory_release,implemented,replaced: malloc/calloc,"GlobalFree the block, size = 0"
+RKC_MEMORY.dll,10001040,Allocation,30,80,0,0,-1,util,memory_allocation,implemented,replaced: malloc/calloc,"Release then GlobalAlloc(n): zero-filled (GPTR) when the flag is 1, uninitialised otherwise; n < 1 gives null"
+RKC_MEMORY.dll,10001090,Copy,31,80,0,0,-1,util,memory_copy,implemented,unused by the game,bounds-checked copy into the block (never called)
+RKC_MEMORY.dll,100010e0,Clear,32,96,0,0,-1,util,memory_clear,implemented,unused by the game,"bounds-checked fill of the block, n < 0 = whole block (never called)"
+RKC_MEMORY.dll,10001140,GetSize,11,16,0,0,-1,util,memory_get_size,implemented,replaced: malloc/calloc,returns the size
+RKC_MEMORY.dll,10001150,Get,11,16,0,0,-1,util,memory_get,implemented,replaced: malloc/calloc,returns the pointer
 RKC_MEMORY.dll,10001160,operator=,13,32,0,0,-1,crt,memory_operator_assign,library,,shallow copy of size and pointer (never called)
 RKC_MEMORY.dll,10001180,FUN_10001180,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_MEMORY.dll,10001259,entry,47,157,0,2,-1,crt,,library,,
@@ -2052,12 +2052,12 @@ RKC_UPDIB.dll,1000808a,Unwind@1000808a,11,11,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,10008095,Unwind@10008095,11,27,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,100080b0,Unwind@100080b0,11,32,0,1,-1,crt,,library,,
 RKC_UPDIB.dll,100080d0,Unwind@100080d0,11,0,0,1,-1,crt,,library,,
-RKC_WINDOW.dll,10001000,RKC_WINDOW,31,96,0,0,-1,ui,window_ctor,documented,,"zeroes the window object (hwnd, menu, class and title strings, WNDCLASS block, scroll state); the exe fills it itself"
-RKC_WINDOW.dll,10001060,~RKC_WINDOW,11,16,0,0,-1,ui,window_dtor,documented,,does nothing
-RKC_WINDOW.dll,10001070,Show,26,96,0,0,-1,ui,window_show,documented,,"SetWindowPos SHOWWINDOW / HIDEWINDOW, then Resize if scroll bars are in use (never called)"
-RKC_WINDOW.dll,100010d0,Resize,69,368,0,0,-1,ui,window_resize,documented,,sets or clears the scroll bars for the content size (never called)
-RKC_WINDOW.dll,10001240,VScroll,71,368,0,0,-1,ui,window_vscroll,documented,,"handles an SB_* code for the vertical bar, clamps and SetScrollInfo (never called)"
-RKC_WINDOW.dll,100013b0,HScroll,71,368,0,0,-1,ui,window_hscroll,documented,,same for the horizontal bar (never called)
+RKC_WINDOW.dll,10001000,RKC_WINDOW,31,96,0,0,-1,ui,window_ctor,implemented,replaced: SDL window (plain struct in the exe),"zeroes the window object (hwnd, menu, class and title strings, WNDCLASS block, scroll state); the exe fills it itself"
+RKC_WINDOW.dll,10001060,~RKC_WINDOW,11,16,0,0,-1,ui,window_dtor,implemented,replaced: SDL window (plain struct in the exe),does nothing
+RKC_WINDOW.dll,10001070,Show,26,96,0,0,-1,ui,window_show,implemented,unused by the game,"SetWindowPos SHOWWINDOW / HIDEWINDOW, then Resize if scroll bars are in use (never called)"
+RKC_WINDOW.dll,100010d0,Resize,69,368,0,0,-1,ui,window_resize,implemented,unused by the game,sets or clears the scroll bars for the content size (never called)
+RKC_WINDOW.dll,10001240,VScroll,71,368,0,0,-1,ui,window_vscroll,implemented,unused by the game,"handles an SB_* code for the vertical bar, clamps and SetScrollInfo (never called)"
+RKC_WINDOW.dll,100013b0,HScroll,71,368,0,0,-1,ui,window_hscroll,implemented,unused by the game,same for the horizontal bar (never called)
 RKC_WINDOW.dll,10001520,operator=,20,32,0,0,-1,crt,window_operator_assign,library,,compiler copy of the 0x550-byte object (never called)
 RKC_WINDOW.dll,10001540,FUN_10001540,54,217,1,12,-1,crt,crt_dll_init,library,,"CRT start-up (GetVersion, heap, TLS, stdio, command line, environment)"
 RKC_WINDOW.dll,10001619,entry,47,157,0,2,-1,crt,,library,,
