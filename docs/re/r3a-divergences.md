@@ -157,3 +157,5 @@ of the target's: the `+ 1` in the r2 note was the `- 1` of the table row index. 
 * **0x4032c0 occluder fade (DONE 2026-12-10 for class-0 scenario objects too, see formats.md "The occluder fade"; `+0xe0` is the floor-layer flag):** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
   the translucency is **set to 500**, OpenSF halved the object's own. ~~Not done: class 0 scenario objects~~ now done: the actor list carries a `fadeable` flag and the drawn rectangle of each frame is taken from its patterns.
 * **0x4145b0 / 0x414990 (free area, swept move):** compared and partly fixed 2026-12-10, see entry 11.
+
+* **Digit advance (0x405590) DONE 2026-12-10 (`draw_num8`):** the STATUS and ITEM windows draw every number at 8 px a digit with the engine's positions, black shadow and stat palette (formats.md, "The number drawer"). Hooks: `--crop-sheet`, `--crop-inv`.

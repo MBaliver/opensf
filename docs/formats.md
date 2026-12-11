@@ -2632,6 +2632,33 @@ Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
   excepted, and the ten tooltips above).
 - OpenSF draws all ten (`draw_sheet_tooltip`); `--crop-sheet OUT --crop-mx X --crop-my Y` hovers a spot, `--crop-bowgun` wields the bank's first bowgun for a test render. The text box's line height (12 px, 3 px of padding) is OpenSF's: only the single-line size (15 px) is confirmed.
 
+### The number drawer `0x405590` — confirmed (2026-12-10, `draw_num8`)
+
+Every number of the STATUS window and of the ITEM window (and so of the store, which is the same window with the
+shop's list) goes through `0x405590(x, y, value, palette)`: the digits of `value` from the right, **one every 8 px**
+(the font's cell is 6 px, so the digits have a 2 px gap), the last digit's cell at `x - 8`. Each digit is drawn twice, in
+black at `(x - 8 - 8 i + 1, y + 3)` and in the colour at `(x - 8 - 8 i, y + 2)`. A digit is `'0' + value % 10` with C's
+truncating `%`, so a negative value draws characters under `'0'` (`-3` gives `'-'`); `0` draws `0`. Palettes: 0 white
+`(E0,E0,E0)`, 1 red `(E0,40,40)`, 2 gold `(E0,C0,80)` (read from the three byte tables on the stack; the byte order is the
+same as the text boxes' **guess**: R, G, B).
+
+- STATUS (`x, y` as the engine passes them): level `(0x12f, 0x29)` (gold at level 100, then the word `Max` at `(0x11b, 0x43)`,
+  gold, its black shadow on the same spot so it never shows, **instead of** the experience); experience `(0x12f, 0x41)` white,
+  **the number alone** (the older OpenSF drew `exp / next`; the need is only in the Next Level tooltip, drawn at
+  `(0x9f + 6 * 24, 0x4f)`); HP: the maximum `(0x7c, 0x59)`, a `/` (black `(0x54, 0x5c)`, white `(0x53, 0x5b)`) and the current
+  value `(0x51, 0x59)`, both in the maximum's palette; Strength `(0x5f, 0x71)`, Attack `(0xc6, 0x71)`, Defense `(0x12f, 0x71)`,
+  Hit `(0x96, 0x89)`, Evasion `(0x12f, 0x89)`, Walking Speed `(0x96, 0xa1)`, Attack Speed `(0x12f, 0xa1)`, MP like the HP
+  at y `0xc0` (slash `y + 3` / `+ 2`), Magical Attack `(0x96, 0xd9)`, Defense `(0x12f, 0xd9)`, Hit `(0x96, 0xf1)`, Evasion
+  `(0x12f, 0xf1)`.
+- Palette of a stat: the effective value against the base one (`+0x38..+0x70` against the locals the gear block built):
+  equal 0, above 2 (gold), below 1 (red). With a bowgun in the hand of a class other than Hunter the Attack is drawn at
+  `pct` percent **in palette 2** (the code writes the constant 2; the earlier note called it the "lower" colour).
+- ITEM window (`0x408a80`, window x = 320): gold `(471, 28)` white; mine power `(471, 80)` (palette from the option bonus sign:
+  above 0 gold, below 0 red); stock `(446, 116)` / `/` black `(446, 118)`, white `(445, 117)` / maximum `(471, 116)` (current
+  below the maximum 1, above 2); weight `(471, 224)` (red when above the effective Strength).
+- OpenSF drew them at a 6 px advance, a few pixels left and up, in white. Now exact; the elemental level rows, `Max` aside,
+  are not drawn by this function.
+
 ## Screen shots: PrintScreen and Pause — confirmed
 
 Sources: ShadowFlare.exe key handlers at 0x4026e0 (down) and 0x402840 (up),

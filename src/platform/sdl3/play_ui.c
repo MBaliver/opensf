@@ -854,6 +854,26 @@ static void draw_shadow_text(sf_surface *s, int x, int y, const char *txt, uint3
     draw_text(s, x, y, txt, col);
 }
 
+/* The engine's number drawer (0x405590): the digits of v from the right, one every 8 px (the font's
+ * cell is 6 px wide), the last digit at px - 8; each is drawn twice, in black at (+1, +1) and in
+ * the colour at (px - 8 - 8 i, py + 2). A digit is '0' + v % 10 with C's truncating %, so a negative
+ * value draws the characters below '0' ('-' for -3). pal: 0 white, 1 red (E0,40,40), 2 gold (E0,C0,80). */
+static void draw_num8(sf_surface *s, int px, int py, int32_t v, int pal) {
+    static const uint32_t COL[3] = { 0xFFE0E0E0u, 0xFFE04040u, 0xFFE0C080u };
+    uint32_t col = COL[pal < 0 || pal > 2 ? 0 : pal];
+    int x = px;
+    do {
+        x -= 8;
+        char d[2] = { (char)('0' + v % 10), 0 };
+        draw_text(s, x + 1, py + 3, d, 0xFF000000u);
+        draw_text(s, x, py + 2, d, col);
+        v /= 10;
+    } while (v != 0);
+}
+
+/* The palette index of a stat: 0 when it equals its base, 2 above it, 1 below it (0x405750). */
+static int stat_pal(int32_t eff, int32_t base) { return eff == base ? 0 : (base <= eff) + 1; }
+
 static uint32_t item_rarity_color(int rarity) {
     switch (rarity) {
     case 1: return 0xFF8080C0u;
@@ -1152,12 +1172,10 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         hud_pattern_nokey(s, &b->status, si, WIN_X + 170, 257);
         hud_pattern_nokey(s, &b->status, sii, WIN_X + 193, 257);
     }
-    char line[96];
-    /* Shadowed text is 8 px tall: centred in each box, the shadow 4 px short of
-     * the right border (WIN_X + 150). */
     draw_shadow_text(s, WIN_X + 22, 30, sf_tr(i18n, "ui.total_gold", "Total Gold"), 0xFFE0C080u);
-    snprintf(line, sizeof line, "%d", (int)inv->gold);
-    draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 30, line, 0xFFE0E0E0u);
+    /* The numbers are the engine's (0x408a80 -> 0x405590): right edges at WIN_X + 151, a digit every
+     * 8 px, y 28 / 80 / 116 / 224 (the glyph's top is 2 below). */
+    draw_num8(s, WIN_X + 151, 28, inv->gold, 0);
     if (inv->ps && inv->eff) { /* the LANDMINE box: icon, power, and stock / max */
         if (inv->ps->mines > 0 && b->status.npatterns > 67)
             sf_draw_pattern(s, &b->status, 67, WIN_X - 320, 0, -1);
@@ -1168,24 +1186,16 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
             int lv = inv->eff[SF_PS_LEVEL];
             if (mt && lv >= 1 && lv <= mt->rows) mpow_base = sf_tbd_get_int(mt, lv - 1, 0, 0);
         }
-        uint32_t pcol = mpow > mpow_base ? 0xFFE0C080u
-                      : mpow < mpow_base ? 0xFFE04040u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)mpow);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 81, line, pcol);
+        draw_num8(s, WIN_X + 151, 80, mpow, mpow > mpow_base ? 2 : mpow < mpow_base ? 1 : 0);
         int32_t cur_m = inv->ps->mines, max_m = inv->eff[SF_PS_MINE_MAX];
-        uint32_t mcol = cur_m < max_m ? 0xFFE04040u
-                      : cur_m > max_m ? 0xFFE0C080u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)cur_m);
-        draw_shadow_text(s, WIN_X + 118 - text_px_width(line), 117, line, mcol);
-        draw_shadow_text(s, WIN_X + 120, 117, "/", 0xFFE0E0E0u);
-        snprintf(line, sizeof line, "%d", (int)max_m);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 117, line, mcol);
+        int mpal = cur_m < max_m ? 1 : cur_m > max_m ? 2 : 0;
+        draw_num8(s, WIN_X + 126, 116, cur_m, mpal);
+        draw_text(s, WIN_X + 126, 118, "/", 0xFF000000u);
+        draw_text(s, WIN_X + 125, 117, "/", 0xFFE0E0E0u);
+        draw_num8(s, WIN_X + 151, 116, max_m, mpal);
     }
-    if (inv->eff) {
-        uint32_t wcol = inv->weight > inv->eff[SF_PS_STRENGTH] ? 0xFFE04040u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)inv->weight);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 228, line, wcol);
-    }
+    if (inv->eff)
+        draw_num8(s, WIN_X + 151, 224, inv->weight, inv->eff[SF_PS_STRENGTH] < inv->weight ? 1 : 0);
     if (!inv->shop) /* to the SPECIAL ITEM window; lit under the cursor */
         hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
                     WIN_X + 41, 393);
@@ -2696,21 +2706,13 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
         if (!need || lvl < 1 || lvl > need->rows) return;
         /* A strip under the box at (160, 81), 24 characters of 6 px: the words, a shadow 2 px
          * right and 1 down, and the exp the next level asks for at its right end. */
-        char num[16];
-        snprintf(num, sizeof num, "%d", (int)sf_tbd_get_int(need, lvl - 1, 0, 0));
         const char *name = sf_tr(i18n, "ui.tt_next_level", "Next Level");
         blend_rect_alpha(s, 160, 81, 144, 13, 0xFF000000u, 600);
         blend_frame(s, 159, 80, 146, 15, 0xFFFFFFFFu, 500);
         draw_text(s, 165, 80, name, 0xFF000000u);
         draw_text(s, 163, 79, name, 0xFFE0E0E0u);
-        draw_text(s, 301 - text_px_width(num), 81, num, 0xFFE0E0E0u);
+        draw_num8(s, 0x9f + 6 * 24, 0x4f, (int32_t)sf_tbd_get_int(need, lvl - 1, 0, 0), 0);
     }
-}
-
-static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
-    char t[16];
-    snprintf(t, sizeof t, "%d", (int)v);
-    draw_text(s, right - text_px_width(t), y - 2, t, 0xFFFFFFFFu);
 }
 
 static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
@@ -2721,35 +2723,49 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
     draw_text(s, 94, 42, inv->hero, 0xFFFFFFFFu);
-    sheet_value(s, 299, 44, v[SF_PS_LEVEL]);
-    const sf_tbd_table *need = b->has_tbd ? sf_tbd_find(&b->tbd, 13) : NULL;
+    /* Every number is the engine's 0x405590 (8 px a digit, a black shadow, the palette by effective
+     * against base: equal white, above gold, below red; 0x405750). */
+    const int32_t *bs = inv->ps ? inv->ps->stats : v;
     int lv = v[SF_PS_LEVEL];
-    if (need && lv > 0 && lv <= need->rows)
-        snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_EXP], (int)sf_tbd_get_int(need, lv - 1, 0, 0));
-    else
-        snprintf(t, sizeof t, "%d", (int)v[SF_PS_EXP]);
-    draw_text(s, 299 - text_px_width(t), 66, t, 0xFFFFFFFFu);
-    snprintf(t, sizeof t, "%d/%d", php, pmax_hp);
-    draw_text(s, 123 - text_px_width(t), 90, t, 0xFFFFFFFFu);
-    sheet_value(s, 91, 116, v[SF_PS_STRENGTH]);
+    draw_num8(s, 0x12f, 0x29, lv, lv == 100 ? 2 : 0);
+    if (lv == 100) { /* "Max", the shadow on the same spot as the text */
+        draw_text(s, 0x11b, 0x43, "Max", 0xFF000000u);
+        draw_text(s, 0x11b, 0x43, "Max", 0xFFE0C080u);
+    } else {
+        draw_num8(s, 0x12f, 0x41, v[SF_PS_EXP], 0);
+    }
+    int hpal = stat_pal(pmax_hp, bs[SF_PS_HP_MAX]);
+    draw_num8(s, 0x7c, 0x59, pmax_hp, hpal);
+    draw_text(s, 0x54, 0x5c, "/", 0xFF000000u);
+    draw_text(s, 0x53, 0x5b, "/", 0xFFE0E0E0u);
+    draw_num8(s, 0x51, 0x59, php, hpal);
+    draw_num8(s, 0x5f, 0x71, v[SF_PS_STRENGTH], stat_pal(v[SF_PS_STRENGTH], bs[SF_PS_STRENGTH]));
     {
         int32_t disp_atk = v[SF_PS_ATTACK];
+        int apal = stat_pal(disp_atk, bs[SF_PS_ATTACK]);
         if (inv->eq[SF_EQUIP_WEAPON] && inv->eq[SF_EQUIP_WEAPON]->subtype == 5 &&
-            inv->eq_st[SF_EQUIP_WEAPON].durability > 0)
-            disp_atk = (int32_t)((int64_t)disp_atk * sf_pstat_bowgun_pct(v) / 100);
-        sheet_value(s, 195, 116, disp_atk);
+            inv->eq_st[SF_EQUIP_WEAPON].durability > 0) {
+            int pct = sf_pstat_bowgun_pct(v);
+            disp_atk = (int32_t)((int64_t)disp_atk * pct / 100);
+            if (pct != 100) apal = 2; /* the engine forces the gold palette here */
+        }
+        draw_num8(s, 0xc6, 0x71, disp_atk, apal);
     }
-    sheet_value(s, 299, 116, v[SF_PS_DEFENSE]);
-    sheet_value(s, 146, 140, v[SF_PS_HIT]);
-    sheet_value(s, 299, 140, v[SF_PS_EVASION]);
-    sheet_value(s, 146, 164, v[SF_PS_WALK_SPEED]);
-    sheet_value(s, 299, 164, v[SF_PS_ATTACK_SPEED]);
-    snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_MP], (int)v[SF_PS_MP_MAX]);
-    draw_text(s, 123 - text_px_width(t), 194, t, 0xFFFFFFFFu);
-    sheet_value(s, 147, 220, v[SF_PS_M_ATTACK]);
-    sheet_value(s, 299, 220, v[SF_PS_M_DEFENSE]);
-    sheet_value(s, 147, 244, v[SF_PS_M_HIT]);
-    sheet_value(s, 299, 244, v[SF_PS_M_EVASION]);
+    draw_num8(s, 0x12f, 0x71, v[SF_PS_DEFENSE], stat_pal(v[SF_PS_DEFENSE], bs[SF_PS_DEFENSE]));
+    draw_num8(s, 0x96, 0x89, v[SF_PS_HIT], stat_pal(v[SF_PS_HIT], bs[SF_PS_HIT]));
+    draw_num8(s, 0x12f, 0x89, v[SF_PS_EVASION], stat_pal(v[SF_PS_EVASION], bs[SF_PS_EVASION]));
+    draw_num8(s, 0x96, 0xa1, v[SF_PS_WALK_SPEED], stat_pal(v[SF_PS_WALK_SPEED], bs[SF_PS_WALK_SPEED]));
+    draw_num8(s, 0x12f, 0xa1, v[SF_PS_ATTACK_SPEED],
+              stat_pal(v[SF_PS_ATTACK_SPEED], bs[SF_PS_ATTACK_SPEED]));
+    int mpal = stat_pal(v[SF_PS_MP_MAX], bs[SF_PS_MP_MAX]);
+    draw_num8(s, 0x7c, 0xc0, v[SF_PS_MP_MAX], mpal);
+    draw_text(s, 0x54, 0xc3, "/", 0xFF000000u);
+    draw_text(s, 0x53, 0xc2, "/", 0xFFE0E0E0u);
+    draw_num8(s, 0x51, 0xc0, v[SF_PS_MP], mpal);
+    draw_num8(s, 0x96, 0xd9, v[SF_PS_M_ATTACK], stat_pal(v[SF_PS_M_ATTACK], bs[SF_PS_M_ATTACK]));
+    draw_num8(s, 0x12f, 0xd9, v[SF_PS_M_DEFENSE], stat_pal(v[SF_PS_M_DEFENSE], bs[SF_PS_M_DEFENSE]));
+    draw_num8(s, 0x96, 0xf1, v[SF_PS_M_HIT], stat_pal(v[SF_PS_M_HIT], bs[SF_PS_M_HIT]));
+    draw_num8(s, 0x12f, 0xf1, v[SF_PS_M_EVASION], stat_pal(v[SF_PS_M_EVASION], bs[SF_PS_M_EVASION]));
 
     /* Class, by sex as the engine names them (its status text). */
     if (inv->ps) {
