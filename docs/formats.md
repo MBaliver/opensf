@@ -257,6 +257,10 @@ are drawn at `(px, py)` without the height offset.
    fall's last frame facing 0..7, the companion, some options) is drawn in the underlay pass, below everything that stands, shadows
    included; the same actor's other cells stay in the standing pass. OpenSF queues an actor once for its standing cells and once per
    underlay class it has (`blit.c` `actor_classes`, `sf_cell_class`).
+   **Sort rewritten literally (2026-12-11, `sort_obj_list`, blit.c):** the pre-order is class ascending then key ascending
+   (`InsertSort`), then `SortDisplayObject` takes for each position the first candidate no cell of the remaining list blocks
+   (a higher class always blocks, a same-class cell by the rule below); a cycle leaves the position as it was. Before, the
+   groups were sorted per class separately, which differs only in a cycle (confirmed `0x10006d00`).
 2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
