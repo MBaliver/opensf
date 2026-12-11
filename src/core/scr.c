@@ -446,6 +446,8 @@ void sf_scr_talk_end(sf_scr *vm, int32_t choice) {
     vm->talk_pending = 0;
     /* The engine always writes: -1 after a plain message. Scripts pass a
      * constant as the operand when they do not want it (a no-op store). */
+    /* 0x453220 -> 0x430940: the answer is written only when the speaker has a TALKEND block to run. */
+    if (!sf_scr_has_block(vm, SF_SCS_ST_TALKEND, vm->talk_speaker)) return;
     store(vm, &vm->talk_result, choice);
     sf_scr_run(vm, SF_SCS_ST_TALKEND, vm->talk_speaker);
 }

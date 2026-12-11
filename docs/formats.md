@@ -4377,3 +4377,14 @@ Fixed after the first harness run (each confirmed by running the original):
   `+0xa9f8 = 1000`, width `iVar5 != 0` outside view mode 0x11; `DAT_0048d538` is read only by the options window), so on Windows
   the original draws it whatever the option says. The original under Wine draws none (screenshots at the game start show bright
   corners); why was not found (Wine's DIB / hispeed path is the suspect, unverified). OpenSF is unchanged.
+
+## Window audit corrections (confirmed 2026-12-11)
+
+- Flags 0x48ce48 / 0x48ce4c (GameObj +0xa054 / +0xa058) are the warehouse and the tabbed storage windows, not magic or class-tab windows. The storage window draws patterns 14 and 15, then (tabbed only) pattern 73 (the 320x72 strip with the close X; no separate CLOSE sprite) and ten key-less 20x23 icons at x = 24 + 24 i, y = 41: pattern 74 when the tab is unavailable, 85 + i on the current tab, 75 + i otherwise. A tab is available when its EXSTRGn variable is exactly 1.
+- 0x4170f0 also closes the trade window (dropping the held shop state) and the card game. The per-tick check closes everything while a modal text window (the TALK box) exists, except while the gold amount box is active (text box mode DAT_0048d708 == 1). Quest-banner and dur-icon clicks play no sound; the banner opens the mission list without resetting the selection, the icon opens the item window. STARTCARDGAME does nothing while the trade window is up.
+- Special item window right click (0x44ae20): outside the window (x >= 320, y < 412 is inside) it closes and the click continues; inside, medicine in list 3 is used, the four cell areas keep it open, anything else closes it; left clicks inside are swallowed and never use drugs.
+- Quick buy (0x44b020): a mine at its maximum buys nothing; a consumable with a drug attribute goes to the belt first (row by row) then the pack; the sound is the item's own clip.
+- 0x44b400: right clicks on the bottom-left spell strip (x 0..15 plus eight slots from x = 16, 16 px each, 26 for the selected one, y 392..407) are swallowed unless the magic window is open.
+- Companions (0x4501c0 / 0x450500) appear at the owner's exact position. TALK start (0x4530c0) closes the gold amount box first and is dropped while another talk balloon is up. The answer report (0x453220) stores and runs only when the speaker has a TALKEND block.
+- Text boxes (RK_CheckStringSJIS 0x10004e80): lead bytes are 0x80..0x9f and 0xe0..0xff; backspace, delete and the cursor keys move over a whole pair.
+- Scenery ACTIONREQ states (0x45d710 / 0x45d850) are decoded (opcodes 0x12..0x15, states 1 idle, 3 once on chart 2, n >= 4 chart n - 1 with an optional loop window) but not implemented; no shipped script uses them.

@@ -534,23 +534,29 @@ static void handle_key_down(select_state *st, SDL_Keycode key, const sf_item_ban
         if (st->name_len > 0) confirm_name(st, au);
     } else if (key == SDLK_BACKSPACE) {
         if (st->cursor > 0) {
-            memmove(st->name + st->cursor - 1, st->name + st->cursor,
+            int w = sf_text_width_before(st->name, st->cursor);
+            memmove(st->name + st->cursor - w, st->name + st->cursor,
                     (size_t)(st->name_len - st->cursor + 1));
-            st->cursor--;
-            st->name_len--;
+            st->cursor -= w;
+            st->name_len -= w;
             st->error_msg[0] = '\0';
         }
     } else if (key == SDLK_DELETE) {
         if (st->cursor < st->name_len) {
-            memmove(st->name + st->cursor, st->name + st->cursor + 1,
-                    (size_t)(st->name_len - st->cursor));
-            st->name_len--;
+            int w = sf_text_width_at(st->name, st->cursor);
+            if (w > st->name_len - st->cursor) w = st->name_len - st->cursor;
+            memmove(st->name + st->cursor, st->name + st->cursor + w,
+                    (size_t)(st->name_len - st->cursor - w + 1));
+            st->name_len -= w;
             st->error_msg[0] = '\0';
         }
     } else if (key == SDLK_LEFT) {
-        if (st->cursor > 0) st->cursor--;
+        if (st->cursor > 0) st->cursor -= sf_text_width_before(st->name, st->cursor);
     } else if (key == SDLK_RIGHT) {
-        if (st->cursor < st->name_len) st->cursor++;
+        if (st->cursor < st->name_len) {
+            st->cursor += sf_text_width_at(st->name, st->cursor);
+            if (st->cursor > st->name_len) st->cursor = st->name_len;
+        }
     } else if (key == SDLK_HOME) {
         st->cursor = 0;
     } else if (key == SDLK_END) {

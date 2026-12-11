@@ -63,29 +63,6 @@ static void unit_vec_1000(int32_t dx, int32_t dy, int32_t *ux, int32_t *uy) {
     *uy = (int32_t)(y * 1000 / (int64_t)len);
 }
 
-static void find_walkable_near(const sf_nav *nav, int32_t px, int32_t py,
-                               int32_t pref_dx, int32_t pref_dy,
-                               int32_t *out_x, int32_t *out_y) {
-    static const int32_t OFF[8][2] = {
-        { 150, 150 }, { 200, 0 }, { 0, 200 }, { -200, 0 },
-        { 0, -200 }, { -150, -150 }, { 150, -150 }, { -150, 150 },
-    };
-    if (!nav || sf_nav_world_walkable(nav, px + pref_dx, py + pref_dy)) {
-        *out_x = px + pref_dx;
-        *out_y = py + pref_dy;
-        return;
-    }
-    for (int i = 0; i < 8; i++) {
-        if (sf_nav_world_walkable(nav, px + OFF[i][0], py + OFF[i][1])) {
-            *out_x = px + OFF[i][0];
-            *out_y = py + OFF[i][1];
-            return;
-        }
-    }
-    *out_x = px;
-    *out_y = py;
-}
-
 void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
     memset(ai, 0, sizeof *ai);
     ai->x = x;
@@ -99,11 +76,12 @@ void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
     ai->prev_frame = -1;
 }
 
+/* 0x4501c0 (the companion's creation, also from CHANGEPARTNER 0x450500): the object is made at the owner's
+ * exact position (+0x2e0 / +0x2e4 copied to +0x18 / +0x1c), not beside it; the follow logic moves it off. */
 void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py) {
-    int32_t x = px, y = py;
-    find_walkable_near(nav, px, py, 150, 150, &x, &y);
+    (void)nav;
     int32_t hp_rem = ai->hp_rem;
-    sf_partner_ai_reset(ai, x, y);
+    sf_partner_ai_reset(ai, px, py);
     ai->hp_rem = hp_rem;
 }
 
