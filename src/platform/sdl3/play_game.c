@@ -661,7 +661,7 @@ static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
             hit = i;
         if (s)
             for (int k = 0; name[k]; k++)
-                draw_glyph(s, x + k * 6, y + 6, (unsigned char)name[k],
+                draw_glyph(s, x + k * 6, y + 4, (unsigned char)name[k],
                            i == hot ? 0xFFFFE070u : 0xFFE8EEF6u);
     }
     if (places > GATE_PER) {
@@ -700,7 +700,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
         if (d->speaker[0]) {
             char key[96];
             snprintf(key, sizeof key, "npc.%s", d->speaker);
-            draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, key, d->speaker), 0xFFF0D880u);
+            draw_text(s, pan.x + 8, pan.y + 5, sf_tr(i18n, key, d->speaker), 0xFFF0D880u);
         }
         fill_rect(s, pan.x + 6, pan.y + 17, pan.w - 12, 1, 0xFF485266u);
     }
@@ -724,7 +724,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
                 if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
                 if (d->anchored)
                     col = !in_item ? 0xFF000000u : item == hot ? 0xFFFF0000u : 0xFF606060u;
-                draw_glyph(s, x, y, *c, col);
+                draw_glyph(s, x, y - 2, *c, col);
             }
             x += 6;
         }
@@ -733,7 +733,7 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
 
     if (s && d->nitems == 0 && !d->anchored) {
         const char *hint = sf_tr(i18n, "ui.dlg_next", "NEXT");
-        draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 12, hint,
+        draw_text(s, pan.x + pan.w - text_px_width(hint) - 8, pan.y + pan.h - 14, hint,
                   0xFF98E0A0u);
     }
     return hit;
@@ -5560,7 +5560,7 @@ void draw_levelup_msg(sf_surface *s, const sf_game *g) {
             col = 0;
             continue;
         }
-        draw_glyph(s, x + 4 + col * LVMSG_COLW, y + 6 + row * LVMSG_LINEH, (unsigned char)*c, 0xFFE0E0E0u);
+        draw_glyph(s, x + 4 + col * LVMSG_COLW, (y + 6 + row * LVMSG_LINEH) - 2, (unsigned char)*c, 0xFFE0E0E0u);
         col++;
     }
 }

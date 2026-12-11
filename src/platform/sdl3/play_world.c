@@ -177,6 +177,18 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
             b->has_font = 0;
         }
     }
+    b->has_font0 = sf_path_ci(path, sizeof path, sdir, "Font00.njp") && sf_upd_load(&b->font0, path) == 0;
+    if (b->has_font0) {
+        const sf_pattern *fp = b->font0.npatterns > 0 ? &b->font0.patterns[0] : NULL;
+        const sf_part *pt = fp && fp->nentries > 0 && fp->entries[0].part >= 0 &&
+                            fp->entries[0].part < b->font0.nparts ? &b->font0.parts[fp->entries[0].part] : NULL;
+        if (pt && pt->bpp == 8 && pt->w >= 96 && pt->h >= 192 && pt->pixels) {
+            g_font0 = &b->font0;
+        } else {
+            sf_upd_free(&b->font0);
+            b->has_font0 = 0;
+        }
+    }
     char cdir[1600];
     snprintf(cdir, sizeof cdir, "%s/Player/Common", gamedir);
     b->has_compass = sf_path_ci(path, sizeof path, cdir, "compasses.Njp") &&
@@ -227,6 +239,10 @@ void item_bank_free(sf_item_bank *b) {
     if (b->has_font) {
         if (g_font == &b->font) g_font = NULL;
         sf_upd_free(&b->font);
+    }
+    if (b->has_font0) {
+        if (g_font0 == &b->font0) g_font0 = NULL;
+        sf_upd_free(&b->font0);
     }
     if (b->has_compass) { sf_upd_free(&b->compass); sf_caf_free(&b->compass_caf); }
     if (b->has_magic) { sf_upd_free(&b->magic_icon); sf_upd_free(&b->magic_bar); }

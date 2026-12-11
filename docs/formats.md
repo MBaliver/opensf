@@ -2778,11 +2778,20 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
 - Patterns 1..64 are the Shift-JIS full-width pages (not used by OpenSF).
 - Inferred: the files are written at first run by `RKC_FONTMAKER.dll` (6×12)
   when missing, so their look can follow the system font of that machine.
-- OpenSF: the cell top goes 2 px above the text's cap row, so 8 px capitals in
-  the 14 px boxes leave 3 px above and below. Latin-1 letters (pt_BR) are the
-  font's base letter plus OpenSF's own two-row marks (y−3/y−2 over capitals,
-  y/y+1 over small letters, cedilla at y+8/y+9). Without the file the old
-  5×7 font is used.
+- OpenSF (2026-12-10, confirmed against `RKC_UPDIB` 5 and `RKC_DIB` 7.1): `draw_text(x, y)` puts the **cell's top
+  left** at `(x, y)`, as the engine's text packet does (the capitals' top is `y + 2`); `win_text` no longer adds 2.
+  The advance is **6 px a letter and `text_px_width` is `6 n`** (it was `6 n - 1`), which is what the engine's centring
+  and right alignment use. A cell that starts left of the surface (or above it) **smears like the original**: the
+  transfer moves the source start but keeps the width, so the next cell's first columns (rows) show on the glyph's far
+  side. **Font00.njp** (MS Mincho, `g_font0`, `text_face(0)`) is loaded and drawn where the exe uses it: the character
+  name box (`0x423ca0`, (194, 411)), the save cards (`0x421e10`), the delete-save lines (`0x4228b0`, centred with `0x140 - n * 7 / 2`:
+  the engine counts 7 px a letter there) and the mission text (`0x40cea0`). Not ported: the top-of-screen line of `0x41e4f0`
+  (Font00, y 4 / 5, shown only in the multiplayer states). Latin-1 letters (pt_BR) are the font's base letter plus
+  OpenSF's own two-row marks (over capitals: the two rows above the cell's row 2 and 1; over small letters rows 2 and 3;
+  cedilla rows 10 and 11). Without the file the old 5×7 font is used.
+- **Box outlines** (`RKC_DIB::DrawBox`, four `DrawLine` calls over the full sides): the four corner pixels are blended
+  **twice**, visible on a translucent frame (the tooltip and text-box frames, the target box, the help's picture frame, the
+  dye cell). OpenSF: `blend_frame`.
 
 ## Talk balloons: Hukidasi.njp — confirmed unless noted
 

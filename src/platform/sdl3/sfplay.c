@@ -26,6 +26,7 @@
  *     --crop-epilogue OUT.png headless render of the epilogue screen
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
+ *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
  *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
@@ -230,7 +231,7 @@ int main(int argc, char **argv) {
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
-    int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0;
+    int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0, crop_text = 0;
     int crop_compass = 8;
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
@@ -485,6 +486,8 @@ int main(int argc, char **argv) {
             crop_mode = 1; crop_confirm = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-epilogue") && i + 1 < argc) {
             crop_mode = 1; crop_epilogue = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-text") && i + 1 < argc) {
+            crop_mode = 1; crop_text = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-endgame") && i + 1 < argc) {
             crop_mode = 1; crop_epilogue = 2; crop_out = argv[++i];
         } else if (argv[i][0] == '-') {
@@ -535,7 +538,7 @@ int main(int argc, char **argv) {
     sf_i18n_init(&i18n);
     if (cfg.lang_file[0]) sf_i18n_load_file(&i18n, cfg.lang_file);
 
-    if (crop_title || crop_saves || crop_select || crop_epilogue) {
+    if (crop_title || crop_saves || crop_select || crop_epilogue || crop_text) {
         SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[2];
         sf_upd font_upd;
         int has_font = 0;
@@ -552,7 +555,21 @@ int main(int argc, char **argv) {
                 sf_upd_free(&font_upd);
             }
         }
-        int rc = crop_select ? play_select_crop(gamedir, crop_out, SCREEN_W, SCREEN_H)
+        sf_upd font0_upd;
+        int has_font0 = 0;
+        if (sf_path_ci(fpath, sizeof fpath, fdir, "Font00.njp") && sf_upd_load(&font0_upd, fpath) == 0) {
+            const sf_pattern *fp = font0_upd.npatterns > 0 ? &font0_upd.patterns[0] : NULL;
+            const sf_part *pt = fp && fp->nentries > 0 && fp->entries[0].part >= 0 &&
+                                fp->entries[0].part < font0_upd.nparts ? &font0_upd.parts[fp->entries[0].part] : NULL;
+            if (pt && pt->bpp == 8 && pt->w >= 96 && pt->h >= 192 && pt->pixels) {
+                has_font0 = 1;
+                g_font0 = &font0_upd;
+            } else {
+                sf_upd_free(&font0_upd);
+            }
+        }
+        int rc = crop_text ? play_text_demo(crop_out)
+               : crop_select ? play_select_crop(gamedir, crop_out, SCREEN_W, SCREEN_H)
                : crop_epilogue
                ? play_endgame_crop(gamedir, NULL, NULL, &i18n, crop_out, SCREEN_W, SCREEN_H,
                                    crop_epilogue - 1)
@@ -560,6 +577,10 @@ int main(int argc, char **argv) {
         if (has_font) {
             g_font = NULL;
             sf_upd_free(&font_upd);
+        }
+        if (has_font0) {
+            g_font0 = NULL;
+            sf_upd_free(&font0_upd);
         }
         sf_i18n_free(&i18n);
         return rc == 0 ? 0 : 1;
@@ -3679,9 +3700,9 @@ title_session:
             const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
             const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
             fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
-            draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 14, t1, 0xFFE05050u);
+            draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 16, t1, 0xFFE05050u);
             if (pdie_wait >= DEATH_WAIT)
-                draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 6, t2, 0xFFC0C0C0u);
+                draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 4, t2, 0xFFC0C0C0u);
         }
         if (saved_t > 0.0f) {
             char msg[1100];

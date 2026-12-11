@@ -65,7 +65,7 @@ RKC_DIB.dll,10001a70,GetPalette,11,16,0,0,-1,gfx,dib_get_palette,documented,,Ret
 RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,gfx,dib_get_bitmap,documented,,Returns the pixel pointer.
 RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,gfx,dib_get_rect,documented,,"Fills (0, 0, w, h) for the DIB."
 RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,documented,,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
-RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,documented,stroke_rect,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
+RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,implemented,stroke_rect; blend_frame,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
 RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,implemented,"fill_rect; sf_blend_ch, blend_rect, blend_rect_alpha","Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
 RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,gfx,dib_read_file,documented,load_bmp_rgba,Reads a BMP of 1 / 4 / 8 / 16 / 24 bits (accepted by a mask) with the odd 24-bit stride of GetAlignWidth.
 RKC_DIB.dll,100039d0,Release,20,64,0,0,-1,gfx,dib_release,documented,,Frees the header block and the pixels.
@@ -89,7 +89,7 @@ RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,gfx,dib_dtor,documented,,RKC_DIB dest
 RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,gfx,dib_transfer_to_ddb,documented,,"SetDIBitsToDevice of the whole DIB at (x, y); the game's final present."
 RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,gfx,dib_transfer_to_ddb_zoom,documented,,Tiled StretchDIBits at zoom 1..16 in 0x480-pixel blocks (editor view).
 RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,gfx,dib_transfer_ex_whole,documented,,"TransferToDIBEx for the whole source from (0, 0): takes the size from the source."
-RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode; draw_pattern_mode (level range), add_px","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
+RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode; draw_pattern_mode (level range), add_px; font_cell (left/top smear)","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
 RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,gfx,dib_transfer_whole,documented,,"TransferToDIB for the whole source from (0, 0)."
 RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,gfx,dib_transfer,documented,draw_pattern_mode,"Opaque colour-keyed copy for every depth pair, same clip rules as TransferToDIBEx."
 RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,gfx,dib_transfer_fast_whole,documented,,"TransferToDIBFast for the whole source: 1 / 4-bit through TransferToDIB(-1), else row copy."
@@ -1868,7 +1868,7 @@ RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,gfx,updib_set_packet,documented,s
 RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,gfx,updib_render,documented,,"Renders the queue into a DIB: blocks last to first, virtual screens 31 to 0, packets oldest first (the game calls Render(dib,-1,0,0,0,NULL))."
 RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,gfx,updib_flush_vsblock,documented,,Empties every virtual screen of one block (or of all blocks for -1).
 RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,gfx,updib_exchange_upd,documented,,Swaps two file slots; fails for equal or out-of-range indices.
-RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,documented,draw_text,"Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
+RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,implemented,"draw_text; draw_text, text_face, font_cell","Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
 RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,gfx,updib_get_font_param,documented,,Cell size of a font file: part 0 width / 16 and height / 16.
 RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,gfx,updib_get_hispeed,documented,,Returns the RKC_DIBHISPEEDMODE table object (+0x28) or null.
 RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,gfx,pattern_ctor,documented,,"RKC_UPDIB_PATTERN constructor: zero fields, default palette -1."
@@ -2920,7 +2920,7 @@ ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,documented,,Re
 ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,documented,,Text balloon/window constructor.
 ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,documented,,Text balloon/window destructor.
 ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,documented,,Resets a window's fields and choice list.
-ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,,Creates the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,"text_face(0) (name box, play_select.c)",Creates the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,ui,text_box_draw,documented,,Draws the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,ui,window_post_caret,documented,,Posts the caret position to the window.
 ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,ui,balloon_anchor,documented,,Anchors a balloon above a point.

@@ -171,28 +171,50 @@ static void glyph_px(sf_surface *s, long idx, uint32_t col) {
     s->px[idx] = o;
 }
 
+/* The face in use: Font01 (MS Gothic, `g_font`) or Font00 (MS Mincho, `g_font0`: lower case drawn as
+ * small capitals). The engine picks the file per string; a missing Font00 falls back to Font01. */
+const sf_upd *g_font0;
+static int g_face = 1;
+
+int text_face(int face) {
+    int prev = g_face;
+    g_face = face;
+    return prev;
+}
+
+/* One 6 x 12 cell of the sheet at (x, y) = the cell's top left, copied the way the engine's transfer
+ * does it (RKC_DIB 7.1): a cell that starts left of the surface (or above it) moves the source start
+ * instead of shortening the copy, so the columns (rows) after the cell's own are drawn at its far
+ * side: the neighbouring glyph smears in, as in the original. Right and bottom edges clip exactly. */
 static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
-    const sf_part *pt = &g_font->parts[g_font->patterns[0].entries[0].part];
-    int cx = (c % 16) * 6, cy = (c / 16) * 12;
-    for (int r = 0; r < 12; r++) {
-        int yy = y - 2 + r;
-        if (yy < 0 || yy >= s->h) continue;
-        const uint8_t *src = pt->pixels + (long)(pt->h - 1 - (cy + r)) * pt->stride + cx;
-        for (int k = 0; k < 6; k++) {
-            int xx = x + k;
-            if (src[k] && xx >= 0 && xx < s->w) glyph_px(s, (long)yy * s->pitch + xx, col);
-        }
+    const sf_upd *face = g_face == 0 && g_font0 ? g_font0 : g_font;
+    const sf_part *pt = &face->parts[face->patterns[0].entries[0].part];
+    int sx = (c % 16) * 6, sy = (c / 16) * 12, dx = x, dy = y, w = 6, h = 12;
+    if (dx < 0) { sx -= dx; dx = 0; }
+    if (dy < 0) { sy -= dy; dy = 0; }
+    if (dx >= s->w || sx >= pt->w) return;
+    if (w > s->w - dx) w = s->w - dx;
+    if (w > pt->w - sx) w = pt->w - sx;
+    if (h > s->h - dy) h = s->h - dy;
+    if (h > pt->h - sy) h = pt->h - sy;
+    if (w < 1 || h < 1) return;
+    for (int r = 0; r < h; r++) {
+        const uint8_t *src = pt->pixels + (long)(pt->h - 1 - (sy + r)) * pt->stride + sx;
+        for (int k = 0; k < w; k++)
+            if (src[k]) glyph_px(s, (long)(dy + r) * s->pitch + dx + k, col);
     }
 }
 
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
     char accent;
+    const int ytop = y; /* the cell's top, as the engine's text packet; the geometry below is relative to the capitals' top */
+    y += 2;
     if (g_font) { /* the engine's letter, with OpenSF's marks for Latin-1 */
         unsigned char b = code < 0x80 ? code : (unsigned char)latin1_base(code, &accent);
         if (code < 0x80) accent = 0;
         if (code >= 0xE0 && code != 0xF7 && b >= 'A' && b <= 'Z') b = (unsigned char)(b + 32); /* small letter */
         if (code < 0x20) return; /* control bytes leave a blank cell */
-        font_cell(s, x, y, b >= 0x20 && b < 0x7f ? b : '?', col);
+        font_cell(s, x, ytop, b >= 0x20 && b < 0x7f ? b : '?', col);
         if (!accent) return;
         uint8_t m[2] = { 0, 0 };
         switch (accent) {
@@ -260,7 +282,7 @@ int text_px_width(const char *txt) {
         (void)next_latin1(&p);
         count++;
     }
-    return count > 0 ? count * 6 - 1 : 0;
+    return count * 6; /* the engine's advance is the 6 px cell, no trimming (6 n, not 6 n - 1) */
 }
 
 /* Draws UTF-8 text. */
@@ -370,7 +392,7 @@ static void draw_volume_ui(sf_surface *s, const sf_audio *au, const sf_ui_layout
         uint32_t btn_bg = au->vol_open ? 0xFF3A4458u : 0xFF1C2028u;
         fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
         stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
-        draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, au->muted ? 0xFFE05050u : 0xFFE8EEF8u);
+        draw_text(s, btn.x + 4, btn.y + 2, btn_lbl, au->muted ? 0xFFE05050u : 0xFFE8EEF8u);
     }
 
     if (!au->vol_open) return;
@@ -381,33 +403,33 @@ static void draw_volume_ui(sf_surface *s, const sf_audio *au, const sf_ui_layout
 
     fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFF181C24u);
     stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFF8894A8u);
-    draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, "ui.volume", "VOLUME"), 0xFFF0D880u);
+    draw_text(s, pan.x + 8, pan.y + 5, sf_tr(i18n, "ui.volume", "VOLUME"), 0xFFF0D880u);
 
     char buf[16];
     uint32_t c0 = au->vol_sel == 0 ? 0xFFFFE070u : 0xFFD0D8E4u;
-    draw_text(s, pan.x + 8, bgm_y + 2, sf_tr(i18n, "ui.bgm", "BGM"), c0);
+    draw_text(s, pan.x + 8, bgm_y, sf_tr(i18n, "ui.bgm", "BGM"), c0);
     fill_rect(s, sld_x, bgm_y, sld_w, 10, 0xFF0E1016u);
     fill_rect(s, sld_x + 1, bgm_y + 1, (int)((sld_w - 2) * au->bgm_vol), 8,
               au->muted ? 0xFF555560u : 0xFF3A96DDu);
     stroke_rect(s, sld_x, bgm_y, sld_w, 10, c0);
     snprintf(buf, sizeof buf, "%3d%%", (int)(au->bgm_vol * 100.0f + 0.5f));
-    draw_text(s, sld_x + sld_w + 6, bgm_y + 2, buf, c0);
+    draw_text(s, sld_x + sld_w + 6, bgm_y, buf, c0);
 
     uint32_t c1 = au->vol_sel == 1 ? 0xFFFFE070u : 0xFFD0D8E4u;
-    draw_text(s, pan.x + 8, sfx_y + 2, sf_tr(i18n, "ui.sfx", "SFX"), c1);
+    draw_text(s, pan.x + 8, sfx_y, sf_tr(i18n, "ui.sfx", "SFX"), c1);
     fill_rect(s, sld_x, sfx_y, sld_w, 10, 0xFF0E1016u);
     fill_rect(s, sld_x + 1, sfx_y + 1, (int)((sld_w - 2) * au->sfx_vol), 8,
               au->muted ? 0xFF555560u : 0xFF40B870u);
     stroke_rect(s, sld_x, sfx_y, sld_w, 10, c1);
     snprintf(buf, sizeof buf, "%3d%%", (int)(au->sfx_vol * 100.0f + 0.5f));
-    draw_text(s, sld_x + sld_w + 6, sfx_y + 2, buf, c1);
+    draw_text(s, sld_x + sld_w + 6, sfx_y, buf, c1);
 
     uint32_t c2 = au->vol_sel == 2 ? 0xFFFFE070u : 0xFFD0D8E4u;
     const char *m_lbl = au->muted ? sf_tr(i18n, "ui.on", "ON") : sf_tr(i18n, "ui.off", "OFF");
-    draw_text(s, pan.x + 8, mute_y + 3, sf_tr(i18n, "ui.mute", "MUTE"), c2);
+    draw_text(s, pan.x + 8, mute_y + 1, sf_tr(i18n, "ui.mute", "MUTE"), c2);
     fill_rect(s, sld_x, mute_y, 44, 13, au->muted ? 0xFFB03030u : 0xFF28303Cu);
     stroke_rect(s, sld_x, mute_y, 44, 13, c2);
-    draw_text(s, sld_x + (44 - text_px_width(m_lbl)) / 2, mute_y + 3, m_lbl, 0xFFFFFFFFu);
+    draw_text(s, sld_x + (44 - text_px_width(m_lbl)) / 2, mute_y + 1, m_lbl, 0xFFFFFFFFu);
 }
 
 int handle_volume_click(sf_audio *au, const sf_ui_layout *ui, const sf_i18n *i18n,
@@ -600,19 +622,19 @@ static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *u
                              at[i].x, at[i].y, at[i].w, at[i].h, 1000, inv->tick);
         char t[96];
         snprintf(t, sizeof t, "%d/%d", inv->shop_scroll + 1, pages);
-        draw_text(s, 300 - text_px_width(t), 380, t, 0xFFF0D880u);
+        draw_text(s, 300 - text_px_width(t), 378, t, 0xFFF0D880u);
         return;
     }
     int rows;
     sf_ui_rect pan = shop_panel(ui, &rows);
     fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
     stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFF8894A8u);
-    draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, "ui.shop", "SHOP"), 0xFFF0D880u);
+    draw_text(s, pan.x + 8, pan.y + 5, sf_tr(i18n, "ui.shop", "SHOP"), 0xFFF0D880u);
     char pos[24];
     int last = inv->shop_scroll + rows < inv->shop->n ? inv->shop_scroll + rows : inv->shop->n;
     snprintf(pos, sizeof pos, "%d-%d/%d", inv->shop->n ? inv->shop_scroll + 1 : 0, last,
              inv->shop->n);
-    draw_text(s, pan.x + pan.w - text_px_width(pos) - 8, pan.y + 7, pos, 0xFF90A0B8u);
+    draw_text(s, pan.x + pan.w - text_px_width(pos) - 8, pan.y + 5, pos, 0xFF90A0B8u);
     int hot = shop_row_at(inv, ui, mx, my);
     for (int r = 0; r < rows; r++) {
         int i = inv->shop_scroll + r, ry = pan.y + 21 + r * 13;
@@ -624,12 +646,12 @@ static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *u
         int32_t price = item_buy_price(it, st, inv->price_w);
         char nm[28], pr[16];
         snprintf(nm, sizeof nm, "%.25s", item_label(it, st));
-        draw_text(s, pan.x + 18, ry + 2, nm, st->identified ? 0xFFE8EEF6u : 0xFFB8A0E0u);
+        draw_text(s, pan.x + 18, ry, nm, st->identified ? 0xFFE8EEF6u : 0xFFB8A0E0u);
         snprintf(pr, sizeof pr, "%d", (int)price);
-        draw_text(s, pan.x + pan.w - text_px_width(pr) - 10, ry + 2, pr,
+        draw_text(s, pan.x + pan.w - text_px_width(pr) - 10, ry, pr,
                   price <= inv->gold ? 0xFFF0D880u : 0xFFD06060u);
     }
-    draw_text(s, pan.x + 8, pan.y + pan.h - 11, sf_tr(i18n, "ui.shop_hint", "CLICK: BUY - BAG: SELL"),
+    draw_text(s, pan.x + 8, pan.y + pan.h - 13, sf_tr(i18n, "ui.shop_hint", "CLICK: BUY - BAG: SELL"),
               0xFF90A0B8u);
 }
 
@@ -788,6 +810,43 @@ static void blend_rect_alpha(sf_surface *s, int x, int y, int w, int h, uint32_t
             row[xx] = o;
         }
     }
+}
+
+/* The engine's box outline (RKC_DIB::DrawBox): four lines over the full sides, each blended on its
+ * own, so the four corner pixels get blended twice (visible on a translucent frame). */
+static void blend_frame(sf_surface *s, int x, int y, int w, int h, uint32_t col, int alpha) {
+    blend_rect_alpha(s, x, y, w, 1, col, alpha);
+    blend_rect_alpha(s, x, y + h - 1, w, 1, col, alpha);
+    blend_rect_alpha(s, x, y, 1, h, col, alpha);
+    blend_rect_alpha(s, x + w - 1, y, 1, h, col, alpha);
+}
+
+/* A sheet of text and frame samples (sfplay --crop-text): both faces, strings that start left of or
+ * above the surface (the engine's smear), a translucent box with its doubled corners. */
+int play_text_demo(const char *out_png) {
+    enum { W = 300, H = 150 };
+    static uint32_t fb[W * H];
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) fb[y * W + x] = 0xFF000000u | (uint32_t)(40 + x / 4) << 16 | (uint32_t)(40 + y) << 8 | 90u;
+    sf_surface s = { fb, W, H, W };
+    draw_text(&s, -3, 8, "ABCDEFG hello", 0xFFFFFFFFu);
+    draw_text(&s, -5, 24, "ABCDEFG hello", 0xFFFFFFFFu);
+    draw_text(&s, 80, -4, "TOP CLIPPED abc", 0xFFFFFFFFu);
+    draw_text(&s, 200, -9, "TOP CLIPPED abc", 0xFFFFFFFFu);
+    draw_text(&s, 270, 40, "RIGHT EDGE", 0xFFFFFFFFu);
+    draw_text(&s, 8, 60, "Font01 The quick brown fox", 0xFFE0E0E0u);
+    int pf = text_face(0);
+    draw_text(&s, 8, 76, "Font00 The quick brown fox", 0xFFE0E0E0u);
+    text_face(pf);
+    char w[40];
+    snprintf(w, sizeof w, "6n = %d", text_px_width("abcdef"));
+    draw_text(&s, 8, 92, w, 0xFFE0E0E0u);
+    blend_frame(&s, 200, 70, 40, 24, 0xFFFFFFFFu, 500);
+    blend_frame(&s, 250, 70, 40, 24, 0xFF000000u, 500);
+    SDL_Surface *surf = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_ARGB8888, fb, W * 4);
+    int ok = surf && SDL_SavePNG(surf, out_png);
+    SDL_DestroySurface(surf);
+    return ok ? 0 : -1;
 }
 
 static void draw_shadow_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
@@ -1031,30 +1090,27 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     if (by + bh > s->h) by = s->h - bh;
 
     blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
-    blend_rect_alpha(s, bx - 1, by - 1, bw + 2, 1, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx - 1, by + bh, bw + 2, 1, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx - 1, by, 1, bh, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx + bw, by, 1, bh, 0xFFFFFFFFu, 500);
+    blend_frame(s, bx - 1, by - 1, bw + 2, bh + 2, 0xFFFFFFFFu, 500);
 
     for (int i = 0; i < n; i++) {
         int ty = by + PAD + i * LINE_H + 2;
         if (i == 0) {
-            draw_shadow_text(s, bx + PAD, ty, lines[0].lbl,
+            draw_shadow_text(s, bx + PAD, ty - 2, lines[0].lbl,
                              item_rarity_color(it ? it->rarity : 0));
         } else if (lines[i].is_elem) {
             int ex = bx + PAD;
             for (int c = 0; c < 4; c++) {
-                draw_shadow_text(s, ex, ty, lines[i].elbl[c], 0xFFE0E0E0u);
+                draw_shadow_text(s, ex, ty - 2, lines[i].elbl[c], 0xFFE0E0E0u);
                 ex += text_px_width(lines[i].elbl[c]) + 4;
-                draw_shadow_text(s, ex, ty, lines[i].eval[c],
+                draw_shadow_text(s, ex, ty - 2, lines[i].eval[c],
                                  lines[i].ered[c] ? 0xFFE00000u : 0xFFE0E0E0u);
                 ex += text_px_width(lines[i].eval[c]) + 8;
             }
         } else {
-            draw_shadow_text(s, bx + PAD, ty, lines[i].lbl, 0xFFE0E0E0u);
+            draw_shadow_text(s, bx + PAD, ty - 2, lines[i].lbl, 0xFFE0E0E0u);
             if (lines[i].val[0]) {
                 int vx = bx + bw - PAD - text_px_width(lines[i].val);
-                draw_shadow_text(s, vx, ty, lines[i].val,
+                draw_shadow_text(s, vx, ty - 2, lines[i].val,
                                  lines[i].red ? 0xFFE00000u : 0xFFE0E0E0u);
             }
         }
@@ -1099,9 +1155,9 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
     char line[96];
     /* Shadowed text is 8 px tall: centred in each box, the shadow 4 px short of
      * the right border (WIN_X + 150). */
-    draw_shadow_text(s, WIN_X + 22, 32, sf_tr(i18n, "ui.total_gold", "Total Gold"), 0xFFE0C080u);
+    draw_shadow_text(s, WIN_X + 22, 30, sf_tr(i18n, "ui.total_gold", "Total Gold"), 0xFFE0C080u);
     snprintf(line, sizeof line, "%d", (int)inv->gold);
-    draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 32, line, 0xFFE0E0E0u);
+    draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 30, line, 0xFFE0E0E0u);
     if (inv->ps && inv->eff) { /* the LANDMINE box: icon, power, and stock / max */
         if (inv->ps->mines > 0 && b->status.npatterns > 67)
             sf_draw_pattern(s, &b->status, 67, WIN_X - 320, 0, -1);
@@ -1115,20 +1171,20 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         uint32_t pcol = mpow > mpow_base ? 0xFFE0C080u
                       : mpow < mpow_base ? 0xFFE04040u : 0xFFE0E0E0u;
         snprintf(line, sizeof line, "%d", (int)mpow);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 83, line, pcol);
+        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 81, line, pcol);
         int32_t cur_m = inv->ps->mines, max_m = inv->eff[SF_PS_MINE_MAX];
         uint32_t mcol = cur_m < max_m ? 0xFFE04040u
                       : cur_m > max_m ? 0xFFE0C080u : 0xFFE0E0E0u;
         snprintf(line, sizeof line, "%d", (int)cur_m);
-        draw_shadow_text(s, WIN_X + 118 - text_px_width(line), 119, line, mcol);
-        draw_shadow_text(s, WIN_X + 120, 119, "/", 0xFFE0E0E0u);
+        draw_shadow_text(s, WIN_X + 118 - text_px_width(line), 117, line, mcol);
+        draw_shadow_text(s, WIN_X + 120, 117, "/", 0xFFE0E0E0u);
         snprintf(line, sizeof line, "%d", (int)max_m);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 119, line, mcol);
+        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 117, line, mcol);
     }
     if (inv->eff) {
         uint32_t wcol = inv->weight > inv->eff[SF_PS_STRENGTH] ? 0xFFE04040u : 0xFFE0E0E0u;
         snprintf(line, sizeof line, "%d", (int)inv->weight);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 230, line, wcol);
+        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 228, line, wcol);
     }
     if (!inv->shop) /* to the SPECIAL ITEM window; lit under the cursor */
         hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
@@ -1148,7 +1204,7 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
         uint32_t btn_bg = inv->open ? 0xFF3A4458u : 0xFF1C2028u;
         fill_rect(s, btn.x, btn.y, btn.w, btn.h, btn_bg);
         stroke_rect(s, btn.x, btn.y, btn.w, btn.h, 0xFF8894A8u);
-        draw_text(s, btn.x + 4, btn.y + 4, btn_lbl, 0xFFE8EEF8u);
+        draw_text(s, btn.x + 4, btn.y + 2, btn_lbl, 0xFFE8EEF8u);
     }
 
     if (!inv->open || has_window(inv)) return; /* else: the plain list */
@@ -1157,13 +1213,13 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
     fill_rect(s, pan.x, pan.y, pan.w, pan.h, 0xEC161A22u);
     stroke_rect(s, pan.x, pan.y, pan.w, pan.h, 0xFF8894A8u);
 
-    draw_text(s, pan.x + 8, pan.y + 7, sf_tr(i18n, "ui.inventory", "INVENTORY"), 0xFFF0D880u);
+    draw_text(s, pan.x + 8, pan.y + 5, sf_tr(i18n, "ui.inventory", "INVENTORY"), 0xFFF0D880u);
     char hdr[64];
     snprintf(hdr, sizeof hdr, "%s:%d %s:%d %s:%d",
              sf_tr(i18n, "ui.gold", "G"), (int)inv->gold,
              sf_tr(i18n, "ui.atk", "ATK"), (int)inv->atk,
              sf_tr(i18n, "ui.def", "DEF"), (int)inv->def);
-    draw_text(s, pan.x + pan.w - text_px_width(hdr) - 8, pan.y + 7, hdr, 0xFF98E0A0u);
+    draw_text(s, pan.x + pan.w - text_px_width(hdr) - 8, pan.y + 5, hdr, 0xFF98E0A0u);
 
     int slots[9];
     int neq = inv_eq_rows(inv, slots);
@@ -1178,15 +1234,15 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
                         : sf_tr(i18n, "ui.accessory", "CHARM");
         int hov = it && !inv->shop && pt_in(mx, my, pan.x + 6, ry, pan.w - 12, 12);
         fill_rect(s, pan.x + 6, ry, pan.w - 12, 11, hov ? 0xFF344058u : 0xFF202632u);
-        draw_text(s, pan.x + 10, ry + 2, lbl, 0xFF90A0B8u);
+        draw_text(s, pan.x + 10, ry, lbl, 0xFF90A0B8u);
         char row[26];
         snprintf(row, sizeof row, "%.24s", item_label(it, &inv->eq_st[i]));
-        draw_text(s, pan.x + 64, ry + 2, row, item_cat_color(it));
+        draw_text(s, pan.x + 64, ry, row, item_cat_color(it));
         if (it && it->durability > 0) { /* wear, red when nearly gone */
             char du[16];
             int cur = inv->eq_st[i].durability, max = it->durability;
             snprintf(du, sizeof du, "%d%%", cur * 100 / max);
-            draw_text(s, pan.x + pan.w - text_px_width(du) - 10, ry + 2, du,
+            draw_text(s, pan.x + pan.w - text_px_width(du) - 10, ry, du,
                       cur * 4 < max ? 0xFFE06060u : 0xFF90A0B8u);
         }
     }
@@ -1207,7 +1263,7 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
             fill_rect(s, pan.x + 9, ry + 3, 5, 6, item_cat_color(it));
         char nm[24];
         snprintf(nm, sizeof nm, "%.21s", item_label(it, &inv->bag_st[i]));
-        draw_text(s, pan.x + 18, ry + 2, nm,
+        draw_text(s, pan.x + 18, ry, nm,
                   inv->bag_st[i].identified ? 0xFFE8EEF6u : 0xFFB8A0E0u);
         char st[24];
         if (inv->shop) { /* trading: what the shop pays */
@@ -1220,7 +1276,7 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
             format_item_stat(it, st, sizeof st, i18n);
         }
         if (st[0])
-            draw_text(s, pan.x + pan.w - text_px_width(st) - 10, ry + 2, st, 0xFF98D8FFu);
+            draw_text(s, pan.x + pan.w - text_px_width(st) - 10, ry, st, 0xFF98D8FFu);
     }
 }
 
@@ -1981,7 +2037,7 @@ static void draw_gold_prompt(sf_surface *s, const sf_inv *inv) {
     /* the caret blinks as the character-select name box's does (a guess) */
     if ((inv->tick / 15) % 2 == 0)
         blend_rect_alpha(s, x + 4 + inv->gprompt.cur * 6, y + 4, 6, 12, 0xFF808080u, 500);
-    draw_text(s, x + 4, y + 6, inv->gprompt.text, 0xFFE0E080u);
+    draw_text(s, x + 4, y + 4, inv->gprompt.text, 0xFFE0E080u);
 }
 
 /* Handles mouse clicks on the shop window (left half / fallback panel). */
@@ -2208,10 +2264,7 @@ void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     if (h < 1) return;
     uint32_t col = hover_kind == 1 || hover_kind == 5 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
     int a = hover_kind ? 300 : 100;
-    blend_rect_alpha(s, mx - h, my - h, 2 * h + 1, 1, col, a);
-    blend_rect_alpha(s, mx - h, my + h, 2 * h + 1, 1, col, a);
-    blend_rect_alpha(s, mx - h, my - h + 1, 1, 2 * h - 1, col, a);
-    blend_rect_alpha(s, mx + h, my - h + 1, 1, 2 * h - 1, col, a);
+    blend_frame(s, mx - h, my - h, 2 * h + 1, 2 * h + 1, col, a); /* four line packets: the corners twice */
 }
 
 void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
@@ -2579,14 +2632,11 @@ static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48],
     if (bx + bw > s->w) bx = s->w - bw;
     if (by + bh > s->h) by = s->h - bh;
     blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
-    blend_rect_alpha(s, bx - 1, by - 1, bw + 2, 1, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx - 1, by + bh, bw + 2, 1, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx - 1, by, 1, bh, 0xFFFFFFFFu, 500);
-    blend_rect_alpha(s, bx + bw, by, 1, bh, 0xFFFFFFFFu, 500);
+    blend_frame(s, bx - 1, by - 1, bw + 2, bh + 2, 0xFFFFFFFFu, 500);
     for (int i = 0; i < n; i++) {
         int ty = by + 4 + i * LINE_H;
-        draw_shadow_text(s, bx + 4, ty, lbl[i], col);
-        if (val[i][0]) draw_shadow_text(s, bx + bw - 4 - text_px_width(val[i]), ty, val[i], col);
+        draw_shadow_text(s, bx + 4, ty - 2, lbl[i], col);
+        if (val[i][0]) draw_shadow_text(s, bx + bw - 4 - text_px_width(val[i]), ty - 2, val[i], col);
     }
 }
 
@@ -2650,20 +2700,17 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
         snprintf(num, sizeof num, "%d", (int)sf_tbd_get_int(need, lvl - 1, 0, 0));
         const char *name = sf_tr(i18n, "ui.tt_next_level", "Next Level");
         blend_rect_alpha(s, 160, 81, 144, 13, 0xFF000000u, 600);
-        blend_rect_alpha(s, 159, 80, 146, 1, 0xFFFFFFFFu, 500);
-        blend_rect_alpha(s, 159, 94, 146, 1, 0xFFFFFFFFu, 500);
-        blend_rect_alpha(s, 159, 80, 1, 15, 0xFFFFFFFFu, 500);
-        blend_rect_alpha(s, 304, 80, 1, 15, 0xFFFFFFFFu, 500);
-        draw_text(s, 165, 82, name, 0xFF000000u);
-        draw_text(s, 163, 81, name, 0xFFE0E0E0u);
-        draw_text(s, 301 - text_px_width(num), 83, num, 0xFFE0E0E0u);
+        blend_frame(s, 159, 80, 146, 15, 0xFFFFFFFFu, 500);
+        draw_text(s, 165, 80, name, 0xFF000000u);
+        draw_text(s, 163, 79, name, 0xFFE0E0E0u);
+        draw_text(s, 301 - text_px_width(num), 81, num, 0xFFE0E0E0u);
     }
 }
 
 static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
     char t[16];
     snprintf(t, sizeof t, "%d", (int)v);
-    draw_text(s, right - text_px_width(t), y, t, 0xFFFFFFFFu);
+    draw_text(s, right - text_px_width(t), y - 2, t, 0xFFFFFFFFu);
 }
 
 static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
@@ -2673,7 +2720,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     hud_pattern_nokey(s, &b->status, 5, 0, 0);
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
-    draw_text(s, 94, 44, inv->hero, 0xFFFFFFFFu);
+    draw_text(s, 94, 42, inv->hero, 0xFFFFFFFFu);
     sheet_value(s, 299, 44, v[SF_PS_LEVEL]);
     const sf_tbd_table *need = b->has_tbd ? sf_tbd_find(&b->tbd, 13) : NULL;
     int lv = v[SF_PS_LEVEL];
@@ -2681,9 +2728,9 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_EXP], (int)sf_tbd_get_int(need, lv - 1, 0, 0));
     else
         snprintf(t, sizeof t, "%d", (int)v[SF_PS_EXP]);
-    draw_text(s, 299 - text_px_width(t), 68, t, 0xFFFFFFFFu);
+    draw_text(s, 299 - text_px_width(t), 66, t, 0xFFFFFFFFu);
     snprintf(t, sizeof t, "%d/%d", php, pmax_hp);
-    draw_text(s, 123 - text_px_width(t), 92, t, 0xFFFFFFFFu);
+    draw_text(s, 123 - text_px_width(t), 90, t, 0xFFFFFFFFu);
     sheet_value(s, 91, 116, v[SF_PS_STRENGTH]);
     {
         int32_t disp_atk = v[SF_PS_ATTACK];
@@ -2698,7 +2745,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     sheet_value(s, 146, 164, v[SF_PS_WALK_SPEED]);
     sheet_value(s, 299, 164, v[SF_PS_ATTACK_SPEED]);
     snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_MP], (int)v[SF_PS_MP_MAX]);
-    draw_text(s, 123 - text_px_width(t), 196, t, 0xFFFFFFFFu);
+    draw_text(s, 123 - text_px_width(t), 194, t, 0xFFFFFFFFu);
     sheet_value(s, 147, 220, v[SF_PS_M_ATTACK]);
     sheet_value(s, 299, 220, v[SF_PS_M_DEFENSE]);
     sheet_value(s, 147, 244, v[SF_PS_M_HIT]);
@@ -2709,7 +2756,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         int cls = inv->ps->stats[SF_PS_CLASS], female = inv->ps->stats[SF_PS_SEX] == 0;
         const char *name = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
                          : cls == SF_CLASS_WIZARD ? (female ? "Witch" : "Wizard") : "Mercenary";
-        draw_text(s, 48 - text_px_width(name) / 2, 44, name, 0xFFFFFFFFu);
+        draw_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFFFFFFFu);
         if (inv_has_class_offer(inv) && b->status.npatterns > 64) {
             int offer = inv->ps->stats[SF_PS_CLASS_OFFER];
             int pat = offer == SF_CLASS_HUNTER ? 61
@@ -2727,7 +2774,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         if (w > 0) fill_rect(s, 172, y + 3, w, 9, a < 0 ? 0xFFB03020u : 0xFF40A0E0u);
         snprintf(t, sizeof t, "%+d", a);
         if (a == 0) snprintf(t, sizeof t, "0");
-        draw_text(s, 298 - text_px_width(t), y + 4, t, 0xFFFFFFFFu);
+        draw_text(s, 298 - text_px_width(t), y + 2, t, 0xFFFFFFFFu);
     }
     if (inv->ps) { /* the alignment point on the compass (poles 20000 out = 57 px) */
         int cx = 78, cy = 328;
@@ -2839,9 +2886,9 @@ void magic_icon(sf_surface *s, const sf_item_bank *b, int pat, int x, int y, int
 
 /* Text with the engine's black shadow; right > 0 ends it at that column. */
 static void magic_text(sf_surface *s, int col, int y, const char *t, uint32_t rgb, int right) {
-    int x = MAGIC_COL0 + col * 6 - (right ? (text_px_width(t) + 1) : 0);
-    draw_text(s, x + 1, y + 1, t, 0xFF000000u);
-    draw_text(s, x, y, t, rgb);
+    int x = MAGIC_COL0 + col * 6 - (right ? text_px_width(t) : 0);
+    draw_text(s, x + 1, y - 1, t, 0xFF000000u);
+    draw_text(s, x, y - 2, t, rgb);
 }
 
 static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
@@ -2868,8 +2915,8 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
         const char *full = sf_spell_name(tbd, sp), *cut = full ? strstr(full, " - ") : NULL;
         char nm[40];
         snprintf(nm, sizeof nm, "%.*s", cut ? (int)(cut - full) : 39, full ? full : "?");
-        draw_text(s, 59, y + 9, nm, 0xFF000000u);
-        draw_text(s, 58, y + 8, nm, gold);
+        draw_text(s, 59, y + 7, nm, 0xFF000000u);
+        draw_text(s, 58, y + 6, nm, gold);
         /* line 1: the level (gold when raised, red when lowered) and its experience */
         magic_text(s, 22, y + 1, sf_tr(i18n, "ui.mg_lv", "Lv."), olive, 0);
         snprintf(t, sizeof t, "%d", lv);
@@ -2926,7 +2973,7 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
         stroke_rect(s, bx, by, bw, bh, 0xFFFFFFFFu);
         for (int i = 0; i < n; i++) {
             const char *ln = sf_tbd_get_str(txt, i, 0);
-            if (ln) draw_text(s, bx + 5, by + 5 + 10 * i, ln, white);
+            if (ln) draw_text(s, bx + 5, (by + 5 + 10 * i) - 2, ln, white);
         }
     }
 }
@@ -3219,14 +3266,14 @@ void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area) {
         }
     }
     const char *txt = g_compass.name[0] ? g_compass.name : area;
-    int tw = text_px_width(txt) + 1, x0 = 108, y0 = 31, th = 13; /* letters and marks: y 31..43 */
+    int tw = text_px_width(txt), x0 = 108, y0 = 31, th = 13; /* letters and marks: y 31..43 */
     if (tw > (int)(sizeof keep / sizeof *keep) / th) tw = (int)(sizeof keep / sizeof *keep) / th;
     if (x0 + tw > s->w) tw = s->w - x0;
     if (tw <= 0 || y0 + th > s->h) return;
     for (int y = 0; y < th; y++)
         memcpy(&keep[y * tw], &s->px[(long)(y0 + y) * s->pitch + x0], (size_t)tw * sizeof *keep);
-    draw_text(s, 109, 35, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
-    draw_text(s, 108, 34, txt, 0xFFE0E0E0u);
+    draw_text(s, 109, 33, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
+    draw_text(s, 108, 32, txt, 0xFFE0E0E0u);
     if (alpha >= 1000) return;
     for (int y = 0; y < th; y++) /* the text packet carries the same opacity */
         for (int x = 0; x < tw; x++) {
@@ -3612,8 +3659,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         uint32_t col = 0xFF000000u | l->rgb;
         if (l->value) {
             int x0 = sx - ((int)strlen(l->text) * 6 >> 1);
-            draw_text(s, x0 + 1, sy - 11, l->text, 0xFF000000u);
-            draw_text(s, x0, sy - 12, l->text, col);
+            draw_text(s, x0 + 1, sy - 13, l->text, 0xFF000000u);
+            draw_text(s, x0, sy - 14, l->text, col);
             continue;
         }
         int maxw = -1, lines = 0, cur = 0;
@@ -3635,8 +3682,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             char row[256];
             size_t n = strcspn(a, "\n");
             snprintf(row, sizeof row, "%.*s", (int)n, a);
-            draw_text_alpha(s, x0 + 1, y0 + ln * 12 + 1, row, 0xFF000000u, l->alpha);
-            draw_text_alpha(s, x0, y0 + ln * 12, row, col, l->alpha);
+            draw_text_alpha(s, x0 + 1, y0 + ln * 12 - 1, row, 0xFF000000u, l->alpha);
+            draw_text_alpha(s, x0, (y0 + ln * 12) - 2, row, col, l->alpha);
             a += n;
             if (*a == '\n') a++;
         }
@@ -3654,7 +3701,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (ar.w < aw) ar.w = aw;
     if (!g_game_ui) { /* the game's own goes with its compass (below) */
         fill_rect(s, ar.x, ar.y, ar.w, ar.h, 0xB010141Cu);
-        draw_text(s, ar.x + 4, ar.y + 2, aname, 0xFFE4E8F0u);
+        draw_text(s, ar.x + 4, ar.y, aname, 0xFFE4E8F0u);
     }
 
     /* The owner's name over Transport's portal while the pointer is within
@@ -3666,9 +3713,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         sx -= cam_x;
         sy -= cam_y;
         if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
-            int half = (text_px_width(inv->hero) + 1) / 2;
+            int half = text_px_width(inv->hero) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
-            draw_shadow_text(s, sx - half, sy - 32, inv->hero, 0xFF9090FFu);
+            draw_shadow_text(s, sx - half, sy - 34, inv->hero, 0xFF9090FFu);
         }
     }
 
@@ -3740,11 +3787,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             } else {
                 blend_rect_alpha(s, bx, by, tw, th, 0xFF000060u, 500);
             }
-            blend_rect_alpha(s, bx - 1, by - 1, tw + 2, 1, 0xFF000000u, 800);
-            blend_rect_alpha(s, bx - 1, by + th, tw + 2, 1, 0xFF000000u, 800);
-            blend_rect_alpha(s, bx - 1, by, 1, th, 0xFF000000u, 800);
-            blend_rect_alpha(s, bx + tw, by, 1, th, 0xFF000000u, 800);
-            draw_shadow_text(s, bx + 4 + lead, by + 3, disp, fg);
+            blend_frame(s, bx - 1, by - 1, tw + 2, th + 2, 0xFF000000u, 800);
+            draw_shadow_text(s, bx + 4 + lead, by + 1, disp, fg);
             if (elem >= 0 && ib->has_status_icon && ib->status_icon.npatterns > 3 + elem)
                 sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 2, -1);
         }
@@ -3788,8 +3832,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 else snprintf(name, sizeof name, "%s", tr);
                 snprintf(line, sizeof line, "\"%s\"", name);
                 int qx = s->w + icon_off - 4 - text_px_width(line), qy = s->h - 112;
-                draw_text(s, qx + 1, qy + 1, line, 0xFF000000u);
-                draw_text(s, qx, qy, line, 0xFFE0E0E0u);
+                draw_text(s, qx + 1, qy - 1, line, 0xFF000000u);
+                draw_text(s, qx, qy - 2, line, 0xFFE0E0E0u);
             }
         }
     }
@@ -3830,8 +3874,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 win_state g_win = { .mis_sel = -1, .staff_t = -1, .dye_tab = -1, .dye_dir = 7 };
 
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
-    draw_text(s, x + 1, y + 3, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
-    draw_text(s, x, y + 2, txt, col);
+    draw_text(s, x + 1, y + 1, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
+    draw_text(s, x, y, txt, col);
 }
 
 /* A game string: its translation when the language file has `key`. */
@@ -3937,11 +3981,13 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
     snprintf(key, sizeof key, "quest.%d", sel);
     if (sf_tbd_get_str(t, sel, 0))
         win_game_text(s, g->i18n, key, ox + 190, 96, sf_tbd_get_str(t, sel, 0), "[%s]", 0xFFE0C000u);
+    int pf = text_face(0); /* the mission text is Font00's (0x40cea0), the heading Font01's */
     for (int i = 0; i < text->rows; i++) {
         const char *line = sf_tbd_get_str(text, i, 0);
         snprintf(key, sizeof key, "quest.%d.%d", sel, i);
         if (line) win_game_text(s, g->i18n, key, ox + 190, 120 + 16 * i, line, "%s", 0xFFE0E0E0u);
     }
+    text_face(pf);
 }
 
 /* The help. Page 0 is laid out as the engine's only page (the mouse over
@@ -4019,10 +4065,7 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
     }
     win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_mouse", "SHADOW FLARE  \" MOUSE ACTION HELP \""), 0xFFE0E040u);
     sf_draw_pattern_nokey(s, &ib->status, 66, ox + 64, 70, -1, 1000, NULL);
-    blend_rect(s, ox + 63, 69, 232, 1, 0xFFFFFFFFu, 500); /* a pale frame (guess: the engine's */
-    blend_rect(s, ox + 63, 198, 232, 1, 0xFFFFFFFFu, 500); /* packet is a box at half strength) */
-    blend_rect(s, ox + 63, 70, 1, 128, 0xFFFFFFFFu, 500);
-    blend_rect(s, ox + 294, 70, 1, 128, 0xFFFFFFFFu, 500);
+    blend_frame(s, ox + 63, 69, 232, 130, 0xFFFFFFFFu, 500); /* 0x40e710: a box packet (0x404), white, 500 */
     if (pl && pl->loaded) { /* standing, facing 7, as the engine shows them */
         int16_t ptint[PLAYER_NLAYERS][3];
         uint32_t pmask = player_layers(g->inv, P_ANIM_IDLE, weapon_layer, ptint);
@@ -4104,10 +4147,7 @@ static void draw_dye(sf_surface *s, const sf_game *g, const char_assets *pl, uin
         int cur = inv->eq_st[DYE_SLOT[tab]].tag;
         if (cur >= 0 && cur < 16) {
             int bx = ox + (cur % 4) * 32 + 332, by = (cur / 4) * 24 + 187;
-            blend_rect_alpha(s, bx, by, 26, 1, 0xFFFFFFFFu, 500);
-            blend_rect_alpha(s, bx, by + 17, 26, 1, 0xFFFFFFFFu, 500);
-            blend_rect_alpha(s, bx, by + 1, 1, 16, 0xFFFFFFFFu, 500);
-            blend_rect_alpha(s, bx + 25, by + 1, 1, 16, 0xFFFFFFFFu, 500);
+            blend_frame(s, bx, by, 26, 18, 0xFFFFFFFFu, 500); /* 0x40f9e0: a box packet (0x404), white, 500 */
         }
     }
     if (pl && pl->loaded) { /* the player as dyed, turned by the cross; two-handed weapons stand as they do */
@@ -4562,7 +4602,7 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         if (s) {
             blend_rect(s, ox + x, y, w, 16, 0xFF000000u, 600);
             stroke_rect(s, ox + x, y, w, 16, 0xFF8A8070u);
-            draw_text(s, ox + x + 10, y + 5, t, over ? 0xFFFFE070u : 0xFFE0E0E0u);
+            draw_text(s, ox + x + 10, y + 3, t, over ? 0xFFFFE070u : 0xFFE0E0E0u);
         }
     }
     return hit;
@@ -4606,7 +4646,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
                 *p = 0xFF000000u | (((*p & 0xFCFCFCu) >> 2) + 0x1C0804u);
             }
         stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
-        draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 11, title, 0xFFFFE070u);
+        draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 9, title, 0xFFFFE070u);
     }
     for (int r = 0; r < OR_ROWS; r++) {
         int y = y0 + 8 + (r + 1) * MENU_ROW + (r >= OR_KEYS ? 8 : 0);
@@ -4615,11 +4655,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         if (!R[r].ncell) {
             if (over) hit = r;
             if (s)
-                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 3, label,
+                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 1, label,
                           over ? 0xFFFFE070u : 0xFFFFFFFFu);
             continue;
         }
-        if (s) draw_text(s, x0 + 12, y + 3, label, 0xFFFFFFFFu);
+        if (s) draw_text(s, x0 + 12, y + 1, label, 0xFFFFFFFFu);
         int x = x0 + MENU_W - 12;
         for (int k = R[r].ncell - 1; k >= 0; k--) {
             x -= text_px_width(cells[r][k]);
@@ -4627,7 +4667,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
                 hit = r;
                 *value = k;
             }
-            if (s) draw_text(s, x, y + 3, cells[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
+            if (s) draw_text(s, x, y + 1, cells[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }

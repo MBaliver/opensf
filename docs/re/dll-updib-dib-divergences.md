@@ -133,7 +133,9 @@ with `trans` below 1000. The tint quirk is unreachable from the game (the shadow
   shadows (hit flash on an enemy) stay black in OpenSF, red-lifted in the original if a tint >= 1000 reaches
   the shadow packet.
 
-## 6. Text partly outside the left or top edge  (LOW)
+## 6. Text partly outside the left or top edge  (LOW) -- DONE
+
+**DONE (2026-12-10).** `font_cell` (`play_ui.c`) copies the cell the way `TransferToDIBEx` does: a cell starting left of or above the surface moves the source start and keeps the width / height (`sfplay --crop-text` shows it).
 
 * **Original** (7.1, 5): a glyph packet is clipped by flag `0x20` to its own cell, then by the DIB;
   because `TransferToDIB*` does not shorten `w` when it moves the source start for a
@@ -155,7 +157,9 @@ with `trans` below 1000. The tint quirk is unreachable from the game (the shadow
   call sites pass the flags in a variable).
 * **Visible impact**: none known; listed so nobody "fixes" it into OpenSF's additive line.
 
-## 8. Box outlines draw their corners twice  (LOW)
+## 8. Box outlines draw their corners twice  (LOW) -- DONE
+
+**DONE (2026-12-10).** `blend_frame` (`play_ui.c`): four full-length blended lines; used by the tooltip and text-box frames, the "Check Targets" box (`0x416bb0` is four `0x204` line packets over the full sides), the name tag frame (`0x400`), the help picture frame and the dye cell (`0x404`), the Next Level strip. Opaque `stroke_rect` frames are unchanged (a double write of an opaque colour is invisible).
 
 * **Original** (8): `DrawBox` is four `DrawLine` calls over the full side lengths: each corner
   is blended twice, and a box whose top or bottom row lies off the DIB still draws its sides clamped

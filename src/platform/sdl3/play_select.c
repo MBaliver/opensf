@@ -313,8 +313,11 @@ static void render_select_view(sf_surface *view, const select_state *st) {
             uint8_t v = (uint8_t)(255 * ui_alpha / 1000);
             c_txt = 0xFF000000u | ((uint32_t)v << 16) | ((uint32_t)v << 8) | v;
         }
+        /* 0x423ca0: Font00 at (0xc2, 0x19b) = (BOX_X + 4, BOX_Y + 4), black at +1, +1 */
+        int pf = text_face(0);
         draw_text(view, BOX_X + 5, BOX_Y + 5, st->name, c_shd);
         draw_text(view, BOX_X + 4, BOX_Y + 4, st->name, c_txt);
+        text_face(pf);
 
         if (st->has_select && st->name_len > 0) {
             int hov_ok = can_act && pt_in(st->mx, st->my, 567, 451, 37, 12);

@@ -46,7 +46,9 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
   since the last save, which the original makes hard to do by accident. (An OpenSF switch would be
   the way to reproduce it: "ignore the close button".)
 
-## 3. Text width is `6 n - 1` in OpenSF, `6 n` in the engine (`text_px_width`, play_ui.c:256-264)
+## 3. Text width is `6 n - 1` in OpenSF, `6 n` in the engine (`text_px_width`, play_ui.c:256-264) -- DONE
+
+**DONE (2026-12-10).** `text_px_width` is `6 n`; the three callers that added the 1 back (`magic_text`, the compass text, the hero tag) lost it, so only the strings that were centred or right-aligned by the old width moved (by the engine's rule now).
 
 * Original: the advance is the 6 px cell, no kerning; every layout rule in the exe uses `6 * n`
   (the text box `w = 6 * widest + 8`; the centred `Save and Exit` is
@@ -60,7 +62,9 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
   panel, error lines `play_select.c:325`, `sfplay.c:3682-3696`). The engine-faithful windows that go
   through `win_text` with their own coordinates are not affected.
 
-## 4. `draw_text`'s `y` is the capital's top, the engine's is the cell's top (`font_cell` play_ui.c:174-185, `win_text` play_ui.c:3854)
+## 4. `draw_text`'s `y` is the capital's top, the engine's is the cell's top (`font_cell` play_ui.c:174-185, `win_text` play_ui.c:3854) -- DONE
+
+**DONE (2026-12-10).** `draw_text`, `draw_text_alpha`, `draw_glyph` and `draw_shadow_text` take the cell's top. Every call site (about 120) was rewritten to keep its pixels (`y - 2`, literals folded) and then audited against the exe's `SetStringsPacket` rows where the exe has one: the item window's Total Gold (`0x408a80`, y 30) and the box-less windows already agreed (their authors had added the 2); **the character name box was 2 px high** (exe (194, 411), OpenSF had cell top 409) and is fixed. Right-aligned numbers: the engine draws them one digit per **8 px** (`0x405590`), OpenSF with the 6 px advance (status window, item window, store): **still different, not changed** (a separate port of `0x405590`). OpenSF's own screens (key page, volume panel, shop panel, error lines, title version line) keep their positions.
 
 * Original: a glyph is a 6 x 12 cell placed at the text origin; the shipped Font01 has capitals on
   rows 2..9, small letters on 4..9, descenders to 11, so the visible capital top is origin + 2.
@@ -71,7 +75,9 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
 * Impact: low (a constant 2 px), but easy to get wrong in a new window. Not audited call site by call
   site (not checked); the windows already ported are said in `formats.md` to match to the pixel.
 
-## 5. `Font00.njp` is never loaded; its users draw with Font01 (`play_world.c:168`, `sfplay.c:544`)
+## 5. `Font00.njp` is never loaded; its users draw with Font01 (`play_world.c:168`, `sfplay.c:544`) -- DONE
+
+**DONE (2026-12-10).** Font00 is loaded with Font01 (`g_font0`, `text_face`). **Entry corrected:** the "card game" is not the blackjack but the title's *save cards* (`formats.md` "Card brightness"); the exe's `file 0` users are the name box (`0x423ca0`), the save cards (`0x421e10`, 28 strings), the delete-confirm lines (`0x4228b0`), the mission text (`0x40cea0`) and the top line of `0x41e4f0` (not ported). All of them but the last draw with Font00 now.
 
 * Original: two faces, Font00 = MS Mincho 6 x 12 (lower case drawn as **small capitals**, upper case
   as 7-row serif capitals) and Font01 = MS Gothic 6 x 12 (mixed case, `FontMaker` `0x4016b0`).
