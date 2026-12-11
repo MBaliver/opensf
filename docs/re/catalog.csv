@@ -2782,8 +2782,8 @@ ShadowFlare.exe,00448690,FUN_00448690,40,176,1,2,4,combat,player_click_object_di
 ShadowFlare.exe,00448740,FUN_00448740,62,384,1,6,4,combat,warrior_start_chain_click,documented,,Warrior: starts a blow state (0xb/0xc/0xd by weapon) toward the cursor and records the target direction.
 ShadowFlare.exe,004488c0,FUN_004488c0,68,480,1,7,4,combat,player_start_bow_click,documented,,Starts the bow or bowgun state toward the cursor or the first enemy under it.
 ShadowFlare.exe,00448aa0,FUN_00448aa0,37,176,1,2,4,combat,player_click_object_tab,documented,,TAB + click: walks the objects under the pointer and calls 0x448b50 / 0x4490b0.
-ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,documented,,TAB + left click order for the companion.
-ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,documented,,TAB + right click order for the companion.
+ShadowFlare.exe,00448b50,FUN_00448b50,179,1376,1,12,5,combat,partner_order_left,implemented,sfplay.c TAB click; click_in_reach (play.h),TAB + left click order for the companion.
+ShadowFlare.exe,004490b0,FUN_004490b0,68,400,1,10,5,combat,partner_order_right,implemented,sfplay.c TAB click; click_in_reach (play.h),TAB + right click order for the companion.
 ShadowFlare.exe,00449240,FUN_00449240,296,2048,3,17,5,combat,player_click_object_left,documented,,"Left click on an object: attack an enemy, talk to an NPC, open a chest, or pick up."
 ShadowFlare.exe,00449a40,FUN_00449a40,169,1200,1,14,5,combat,player_click_object_right,verified,game_spell_aims_at_enemy (play_game.c); --test-click,Right click on an object.
 ShadowFlare.exe,00449ef0,FUN_00449ef0,126,848,2,21,4,items,player_pickup_item,verified,src/platform/sdl3/play_game.c game_pickup; src/platform/sdl3/play_game.c game_pickup (sfplay --crop-ops v/x/h),"Takes a dropped item: gold to piles, mines to the counter, consumables to the belt, the rest to the backpack, special items to their list, or to the hand while the item window is open."

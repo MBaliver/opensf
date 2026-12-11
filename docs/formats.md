@@ -2821,6 +2821,13 @@ same as the text boxes' **guess**: R, G, B).
   `sfplay --crop OUT --crop-drops T "$SF" 00000001` drops six items beside the player and shows them T ticks into the fall
   (logs the landings).
 
+## Click reach for objects, ground items and the companion (0x449240, 0x448b50) - confirmed (2026-12-11)
+
+The left click on a scenery object (type 0/1), a ground item (type 3) and the TAB + click on the companion (type 5) walk
+to the target unless `0x441580` (the edge-to-edge gap between the player's box and the target's box) is at most
+the reach `+0x3f4` = 159. OpenSF used a 300 centre distance (220 for items): now `click_in_reach` (`sf_ai_gap` against
+`PLAYER_RECT`, item box -20..19, companion box = the player's). NPC talk reach is not compared and stays 300.
+
 ## The Identify spell's pick (player `+0x1624`) — confirmed from the disassembly (2026-12-10)
 
 Spell 17 does not identify anything by itself: it opens the item window and waits for the player to pick an item.
