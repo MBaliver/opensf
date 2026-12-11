@@ -394,7 +394,7 @@ int main(int argc, char **argv) {
     int audio_test = 0, test_nav = 0, test_script = 0, test_title = 0;
     int32_t crop_at[2] = { INT32_MIN, 0 };
     int test_pick = 0;
-    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_inlive = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
+    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_drug = 0, test_inlive = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
@@ -470,6 +470,7 @@ int main(int argc, char **argv) {
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
             g_opt.help_extra = 0;
+            g_opt.calm_follow = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
@@ -684,6 +685,8 @@ int main(int argc, char **argv) {
             if (colon) crop_lvup_levels = atoi(colon + 1);
         } else if (!strcmp(argv[i], "--test-levelup")) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
+        } else if (!strcmp(argv[i], "--test-drug")) {
+            test_drug = 1; /* with --save: MP drugs on the belt and in the pack must raise MP (0x44a240); rc 0 = PASS */
         } else if (!strcmp(argv[i], "--test-regen")) {
             test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
         } else if (!strcmp(argv[i], "--test-fall")) { /* with --test-clock: the player falls after a second */
@@ -2363,6 +2366,37 @@ title_session:
         php = pmax_hp / 2;
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX] / 2;
     }
+    if (test_drug) { /* the drugs on the state a loaded save leaves: MP, from the belt and the pack, as 0x44a240 */
+        static sf_audio au_quiet;
+        int bad = 0, tried = 0;
+        for (int pass = 0; pass < 2; pass++) { /* 0 belt pocket, 1 right click on the pack row */
+            int slot = -1, row = -1;
+            for (int k = 0; k < BELT_W * BELT_H && slot < 0; k++) {
+                int n = belt_item(&inv, k);
+                if (n >= 0 && inv.bag[n]->cat == SF_ITEM_CONSUMABLE && inv.bag[n]->drug[3] > 0 && inv.bag[n]->drug[2] == 0) { slot = k; row = n; }
+            }
+            if (pass == 1)
+                for (int i = 0; i < inv.bag_count && row < 0; i++)
+                    if (inv.bag_at[i].list == 0 && inv.bag[i]->cat == SF_ITEM_CONSUMABLE && inv.bag[i]->drug[3] > 0) row = i;
+            if (row < 0) { fprintf(stderr, "test-drug: no MP drug in the %s\n", pass ? "pack" : "belt"); continue; }
+            tried++;
+            const sf_item *it = inv.bag[row];
+            int32_t mx = game.eff[SF_PS_MP_MAX];
+            game.eff[SF_PS_MP] = 1;
+            int hp0 = php, bag0 = inv.bag_count;
+            int32_t want = 1 + it->drug[3] > mx ? mx : 1 + it->drug[3];
+            if (pass == 0) belt_use(&inv, &au_quiet, &php, pmax_hp, slot);
+            else inv_use(&inv, &au_quiet, &php, pmax_hp, row);
+            int rose = game.eff[SF_PS_MP] > 1 && game.eff[SF_PS_MP] <= mx && game.eff[SF_PS_MP] == want;
+            int spent = inv.bag_count == bag0 - 1;
+            fprintf(stderr, "test-drug: %s %s: MP 1 -> %d/%d (want %d), HP %d -> %d, bag %d -> %d: %s\n", pass ? "pack" : "belt",
+                    it->name, (int)game.eff[SF_PS_MP], (int)mx, (int)want, hp0, php, bag0, inv.bag_count,
+                    rose && spent && php == hp0 ? "ok" : "FAIL");
+            if (!(rose && spent && php == hp0)) bad = 1;
+        }
+        fprintf(stderr, "test-drug: %s\n", tried && !bad ? "ALL PASS" : "FAIL");
+        return tried && !bad ? 0 : 1;
+    }
     int32_t cast_tx = 0, cast_ty = 0;
     inv.sheet_open = crop_sheet;
     inv.magic_open = crop_magic;
@@ -3282,6 +3316,7 @@ title_session:
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
                     if (row == OR_LATIN1) g_opt.latin1_accents = !val;
                     if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
+                    if (row == OR_CALM_FOLLOW) g_opt.calm_follow = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

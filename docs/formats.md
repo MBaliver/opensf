@@ -1773,7 +1773,7 @@ Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R
   - Order `5` (Dash, `state 9`) toward the enemy if the box gap between the companion and the player (`0x453a40`, the same gap the follow logic uses) is `< 160` and the companion is not already in state 9 (`order_cd` is checked by the order handler `0x4627b0`, which then sets the 45-tick cooldown). The follow logic parks the companion at gap `<= 159` when it has caught up, so the dash works from rest and not while it trails (gap 160..599) or fights far away. Companion INACTIVE does not block it. Anim: the dash draws **anim 2**, the same sheet as the run (state 4), with a frame step of 1,2,3 then 5 per tick (the run: 1 per tick). The order runs once the state is not busy (an attack in progress finishes first); the dash lasts `29` ticks (`0..9` windup in place, `10..28` charge at `30 + 8*(t-10)` u/tick), checking hits every 4 ticks in `±152` with a `5`-tick hitstop (`45`-tick order cooldown).
 - Orders `3`, `5`, and `6` cannot be issued while `order_cd > 0` (`45` ticks) or while already executing `state 7`, `9`, or `10`.
 
-**Which sheet the companion draws when (2026-12-10, from `0x45f960` and the state functions; confirmed).** State 3 (walk) draws anim 1, plain; state 4 (run), state 9 (dash) and the fetch/combat approach run draw **anim 2**, whose every frame carries a white speed-streak around the dog (it is in the sprite art, not an effect OpenSF adds). The follow logic (`0x4622b0`) walks at gap 160..599 and runs from 600, so the streak on a returning dog is what the original shows too; a user report of "the dash effect while only running" is that sheet. No streak or blur is drawn separately by OpenSF.
+**Which sheet the companion draws when (2026-12-10, from `0x45f960` and the state functions; confirmed).** State 3 (walk) draws anim 1, plain; state 4 (run), state 9 (dash) and the fetch/combat approach run draw **anim 2**, whose every frame carries a white speed-streak around the dog (it is in the sprite art, not an effect OpenSF adds). The follow logic (`0x4622b0`) walks at gap 160..599 and runs from 600, so the streak on a returning dog is what the original shows too; a user report of "the dash effect while only running" is that sheet. No streak or blur is drawn separately by OpenSF. **Switch (2026-12-11):** the user reports the streak on a companion that only follows or comes back as a bug, so OpenSF Options **Companion Streak Only on Dash** (`g_opt.calm_follow`, ON by default, 27th number of `opensf-video.cfg`'s second line, older files read as ON) draws the walk sheet (anim 1, same frame counter) while the companion is in state 4 with no order (the follow logic's run from gap 600 and the return); the dash (state 9), the combat approach and a fetch keep anim 2. OFF is the original's drawing. Movement, speed and every hit are the same either way (the change is in `partner_sync_fields`, the sheet only). `sfplay --crop OUT --test-partner follow GAMEDIR 00000001` checks both settings.
 
 ## Destructible scenery and levers (`+0xec`, `+0xe8`) — confirmed unless noted
 
@@ -2675,6 +2675,11 @@ carries the request to the player's tick).
   Capsule and Meat healed 25 HP and never restored MP, and a tablet was spent even at full HP. The companion must
   be in the scene (`partner.active`): confirmed, `0x44a240` looks it up by id (player number + 16000000) in
   the map's object list and needs its HP above 0 and below its maximum.
+  **The 2026-12-11 bug (MP and the companion's food still did nothing in a real session):** `inv_from_save` (the loaded save's
+  inventory) cleared the whole inventory struct, including its `game` pointer, so `use_consumable` ran with no game and only
+  moved HP (the `--crop-ops` and replay-free harnesses never load a save, so they passed). The pointer now survives the reset.
+  `sfplay --test-drug --save Save/0000.Ssv GAMEDIR` loads a save, sets MP to 1 and uses an MP drug from the belt and from
+  the pack (the right click's call): MP must reach min(max, 1 + amount), HP unchanged, the item spent; rc 0 = PASS.
 
 ## Increased-Power Mode (confirmed unless noted)
 

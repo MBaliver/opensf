@@ -368,8 +368,10 @@ static void burn_load_rolls(const sf_item_bank *b, const sf_ssv *sv) {
 /* Replaces the starter kit with everything an original save carries. */
 void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     int open = inv->open;
+    struct sf_game *game = inv->game; /* what a drug restores besides HP (MP, the companion) must survive the reset */
     memset(inv, 0, sizeof *inv);
     inv->open = open;
+    inv->game = game;
     inv->magic_drag = inv->sel_spell = -1;
     inv->price_w = b->has_price_w ? b->price_w : NULL;
     inv->level = sv->stats[SF_SSV_LEVEL];
@@ -4488,6 +4490,11 @@ static void partner_sync_fields(partner_t *pt) {
     pt->draw_dy = pt->ai.draw_dy;
     pt->anim = pt->ai.anim;
     pt->anim_t = pt->ai.anim_t;
+    /* "Companion Streak Only on Dash": the run sheet (anim 2) carries a white speed-streak in its art;
+     * a companion that only follows or returns (state 4 with no order) draws the walk sheet instead. */
+    if (g_opt.calm_follow && pt->ai.state == SF_PT_ST_RUN && pt->ai.order == SF_PT_ORD_NONE &&
+        pt->ai.anim == SF_PT_ANIM_RUN)
+        pt->anim = SF_PT_ANIM_WALK;
     pt->target = pt->ai.target;
     pt->hp_rem = pt->ai.hp_rem;
     pt->order_x = pt->ai.order_x;
@@ -6439,6 +6446,37 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
     if (!pt->active) partner_setup(g);
     if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
+    if (!strcmp(what, "follow")) { /* "Companion Streak Only on Dash": a companion that only comes back draws anim 1, a dash anim 2 */
+        for (int sw = 1; sw >= 0; sw--) {
+            g_opt.calm_follow = sw;
+            partner_place(g, g->px, g->py);
+            for (int i = 0; i < MAX_ENEMIES; i++) g->w->enemies[i].active = 0; /* nothing to fight on the way */
+            pt->ai.x = g->px + 900;
+            pt->ai.y = g->py;
+            partner_sync_fields(pt);
+            int run_ticks = 0, bad = 0, k = 0;
+            for (int t = 0; t < 120; t++) {
+                partner_tick(g, g->px, g->py, &k, NULL);
+                if (pt->ai.state == SF_PT_ST_RUN) {
+                    run_ticks++;
+                    if (pt->anim != (sw ? SF_PT_ANIM_WALK : SF_PT_ANIM_RUN)) bad++;
+                }
+            }
+            partner_place(g, g->px, g->py);
+            int32_t dtx = g->px + 400, dty = g->py;
+            int cast = sf_partner_ai_order_dash(&pt->ai, g->px, g->py, dtx, dty), dash_ticks = 0, dash_bad = 0;
+            partner_sync_fields(pt);
+            for (int t = 0; t < 40; t++) {
+                partner_tick(g, g->px, g->py, &k, NULL);
+                if (pt->ai.state == SF_PT_ST_DASH) { dash_ticks++; if (pt->anim != SF_PT_ANIM_RUN) dash_bad++; }
+            }
+            fprintf(stderr, "partner-test follow: switch %s: %d run ticks, %d on the wrong sheet; dash cast %d, %d dash ticks, %d not on anim 2: %s\n",
+                    sw ? "ON" : "OFF", run_ticks, bad, cast, dash_ticks, dash_bad,
+                    run_ticks > 0 && !bad && cast && dash_ticks > 0 && !dash_bad ? "ok" : "FAIL");
+        }
+        g_opt.calm_follow = 1;
+        return;
+    }
     int dash = !strcmp(what, "dash"), leap = !strcmp(what, "leap");
     if (strcmp(what, "explosion") && !dash && !leap) { fprintf(stderr, "--test-partner: explosion, dash or leap\n"); return; }
     int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
