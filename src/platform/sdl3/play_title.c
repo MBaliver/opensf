@@ -908,7 +908,13 @@ static void render_title_frame(sf_surface *s, const title_state *st, const sf_it
     }
     if (draw_cursor && items && items->has_cursor &&
         raw_mx >= 0 && raw_my >= 0 && raw_mx < s->w && raw_my < s->h) {
-        hud_pattern(s, &items->cursor, 0, raw_mx, raw_my);
+        if (st->screen == TS_SAVES) { /* 0x421c50: the cursor is drawn at the page's fade (this[0]) */
+            const sf_pattern *cp = items->cursor.npatterns > 0 ? &items->cursor.patterns[0] : NULL;
+            int16_t ct[3] = { (int16_t)st->bg0, (int16_t)st->bg0, (int16_t)st->bg0 };
+            if (cp) sf_draw_pattern_tinted(s, &items->cursor, 0, raw_mx - cp->rect[0], raw_my - cp->rect[1], -1, 1000, ct);
+        } else {
+            hud_pattern(s, &items->cursor, 0, raw_mx, raw_my);
+        }
     }
 }
 
