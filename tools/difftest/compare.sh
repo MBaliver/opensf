@@ -18,7 +18,7 @@ SD=$(sed -n 's/^# seed \([0-9]*\) *\([0-9]*\) *\([0-9]*\).*/\1 \2 \3/p' "$IN" | 
 if [ -n "$SD" ]; then
   set -- $SD; SEED_DIR=$WORK/seeds/$1_${2:-0}_${3:-keep}; mkdir -p "$SEED_DIR"
   cp "$WORK/seed/0000.Bmp" "$WORK/seed/SFlare.Cfg" "$SEED_DIR/"
-  "$ROOT/build/sfsetscen" "$WORK/seed/0000.Ssv" "$SEED_DIR/0000.Ssv" "$1" "${2:-0}" $3
+  "$ROOT/build/sfsetscen" "$WORK/seed/0000.Ssv" "$SEED_DIR/0000.Ssv" "$1" "${2:-0}" ${3:-}
   export SEED_DIR
 fi
 mkdir -p "$RES"

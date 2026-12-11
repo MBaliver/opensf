@@ -1,0 +1,16 @@
+# Death and respawn: stand still in 00000005 (Frozen Forest) until the goblins kill the player (about 23 s), the death drop, the fall, the respawn in the town; Save and Exit at the end. Compared: rand() draws, the save, pictures.
+# seed 00000005 0
+0     move 320 246
+100   shot d00
+20000 shot d01
+23000 shot d02
+24000 shot d03
+26000 shot d04
+30000 shot d05
+36000 shot d06
+42000 shot d07
+48000 shot d08
+50000 key Escape
+51000 click 320 324
+52000 click 345 208
+55000 end

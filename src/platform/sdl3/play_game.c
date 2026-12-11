@@ -2671,7 +2671,13 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
 static int partner_targetable(const sf_game *g);
 static int partner_findable(const sf_game *g);
 /* A fallen player is no target: a body counts only with HP above 0 (the target mask of 0x45a2f0). */
-static int player_targetable(const sf_game *g) { return !g->player_down; }
+/* A player with no HP left is nobody's target (0x459500 looks for a LIVING player): an earlier blow of the same tick that took the
+ * last HP counts at once (hp_unapplied: the hurt routine subtracts per hit; the original's trace: the second enemy of the tick does
+ * not swing at all, no draw), unless a death-save item will revive him. */
+static int player_targetable(const sf_game *g) {
+    if (g->player_down) return 0;
+    return !(g->php && *g->php - g->hp_unapplied <= 0 && game_find_special(g, SF_REVIVE_ITEM_ID) < 0);
+}
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
 /* The goal of an approach or retreat: sf_walker_goal (src/core/aid.c), restarted by a new action. */
@@ -2818,8 +2824,9 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 sf_ai_attack_landed(&e->ai);
             } else {
                 /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
-                 * for a target, so a swing at the air draws it too (confirmed against the original's trace) */
-                (void)sf_rng_next(&sf_crt);
+                 * for a target, so a swing at the air draws it too (confirmed against the original's trace;
+                 * with no living player at all the original's enemy has dropped the attack: no draw, difftest 00010005) */
+                if (player_targetable(g)) (void)sf_rng_next(&sf_crt);
             }
         }
         if ((int)e->anim_t >= len - 1) { /* the frame reached the last one (clamped) */
