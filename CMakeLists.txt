@@ -85,6 +85,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_keys.c
     src/platform/sdl3/play_title.c
     src/platform/sdl3/play_select.c
+    src/platform/sdl3/play_mode.c
     src/platform/sdl3/play_endgame.c
     src/platform/sdl3/play_scrtest.c
   )

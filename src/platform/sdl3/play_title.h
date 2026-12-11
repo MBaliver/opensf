@@ -25,6 +25,7 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
  * to `out_png` at dimensions `sw` x `sh`. When `saves` is non-zero and
  * `del_slot >= 0`, confirms deletion of that slot (removing its .Ssv and .Bmp)
  * before rendering the updated list. Returns 0 on success, -1 on error. */
+int play_title_selftest(const char *gamedir);
 int play_title_crop(const char *gamedir, int saves, int del_slot,
                     const char *out_png, int sw, int sh);
 

@@ -1,4 +1,5 @@
 #include "play_title.h"
+#include "play_mode.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +64,6 @@ typedef struct {
     int fade_in;
     int trans;
     int tick;
-    int slot_reveal;
     int smoke_start[NUM_SMOKE];
     uint32_t rng;
 
@@ -72,20 +72,36 @@ typedef struct {
     int bgm_wait;
 
     int title_sel;
+    /* The Save List page (0x422e30), field for field: */
+    int bg0;          /* this[0]: the fade of the background */
+    int dim;          /* this[1]: what the page is dimmed to behind a dialog (440) */
+    int input_on;     /* +0x18 */
+    int dialog;       /* +0x28: 0 none, 1 delete, 10 mode, 0x14 starting */
+    int sel48;        /* +0x48: the delete dialog's choice (0 YES, 1 NO) */
+    int mlock;        /* +0x4c */
+    int pmx, pmy;     /* +0x50, +0x54 */
+    int lock;         /* +0x60: input of this tick already used */
+    int reveal;       /* +0x14: cards appear, then the badge pulse of a hovered one */
+    int dbl_timer;    /* +0x44 */
+    int dbl_x, dbl_y; /* +0x58, +0x5c */
+    int pick;         /* +0x3c: the slot chosen for the game */
+    int in_click;     /* left button went down since the last tick */
+    unsigned in_keys; /* ST_K_* edges since the last tick */
+    int r_ui;         /* local_3c: the page's fade */
+    int r_card_drawn[NUM_SLOTS], r_card_alpha[NUM_SLOTS], r_card_bright[NUM_SLOTS], r_card_badge[NUM_SLOTS];
+    int r_back, r_exit, r_ok, r_del;
+    int r_yes_no;     /* the delete dialog's lit button: 1 YES, 2 NO */
+    mode_dlg mode;
     int has_saves;
     int has_free_slot;
 
     title_save_slot slots[NUM_SLOTS];
     int save_count;
     int save_sel;
-    int del_confirm;
-    int del_sel;
 
     int mx, my;
     int prev_mx, prev_my;
     int mouse_locked;
-    uint64_t last_click_ms;
-    int last_click_slot;
 
     float tick_acc;
     title_action result;
@@ -106,7 +122,8 @@ static const char *job_name(int32_t sex, int32_t cls) {
     case SF_CLASS_HUNTER:  return "Hunter";
     case SF_CLASS_WARRIOR: return "Warrior";
     case SF_CLASS_WIZARD:  return sex ? "Wizard" : "Witch";
-    default:               return "Mercenary";
+    case SF_CLASS_NOVICE:  return "Mercenary";
+    default:               return ""; /* the name table (0x421e10) holds the empty string elsewhere */
     }
 }
 
@@ -322,7 +339,6 @@ static void enter_main_screen(title_state *st) {
     st->fade_in = FADE_TICKS;
     st->trans = 0;
     st->tick = 0;
-    st->del_confirm = 0;
     st->title_sel = st->has_free_slot ? 0 : (st->has_saves ? 1 : 2);
     st->mouse_locked = 1;
     for (int i = 0; i < NUM_SMOKE; i++)
@@ -337,12 +353,16 @@ static void enter_saves_screen(title_state *st) {
     st->fade_in = FADE_TICKS;
     st->trans = 0;
     st->tick = 0;
-    st->slot_reveal = 0;
+    /* 0x421a00 with argument 1 */
+    st->dialog = 0;
+    st->lock = 1;
+    st->reveal = 0;
     st->save_sel = 0;
-    st->del_confirm = 0;
-    st->del_sel = 1;
-    st->mouse_locked = 1;
-    st->last_click_slot = -1;
+    st->input_on = 1;
+    st->mlock = 1;
+    st->dbl_timer = 0;
+    st->in_click = 0;
+    st->in_keys = 0;
 }
 
 static int delete_save_slot(title_state *st, int idx) {
@@ -351,10 +371,7 @@ static int delete_save_slot(title_state *st, int idx) {
     if (sl->ssv_path[0]) remove(sl->ssv_path);
     if (sl->bmp_path[0]) remove(sl->bmp_path);
     scan_saves(st);
-    st->save_sel = 0;
-    st->del_confirm = 0;
-    st->del_sel = 1;
-    st->mouse_locked = 1;
+    st->save_sel = 0; /* the list node goes, the choice goes back to the first (+0x1c = 0) */
     return 0;
 }
 
@@ -362,7 +379,6 @@ static void title_init(title_state *st, const char *gamedir) {
     memset(st, 0, sizeof *st);
     snprintf(st->gamedir, sizeof st->gamedir, "%s", gamedir);
     st->rng = 0x5F7171Eu;
-    st->last_click_slot = -1;
     enter_main_screen(st);
 }
 
@@ -407,6 +423,270 @@ static void title_activate_btn(title_state *st, int btn, sf_audio *au) {
     }
 }
 
+enum { ST_K_UP = 1, ST_K_DOWN = 2, ST_K_LEFT = 4, ST_K_RIGHT = 8, ST_K_ESC = 16, ST_K_ENTER = 32, ST_K_DEL = 64 };
+enum { DLG_NONE = 0, DLG_DELETE = 1, DLG_MODE = 10, DLG_START = 0x14 };
+
+static void sfx(sf_audio *au, int id) {
+    if (au) audio_play_sfx(au, id, 1.0f);
+}
+
+/* 0x4228b0, the delete confirmation. Returns 1 while it stays open. */
+static int delete_dlg_tick(title_state *st, sf_audio *au) {
+    unsigned k = st->in_keys;
+    int click = st->in_click, mx = st->mx, my = st->my, lit = 0;
+    if (k & (ST_K_UP | ST_K_LEFT)) {
+        st->mlock = 1;
+        if (st->sel48 != 0) {
+            st->sel48 = 0;
+            sfx(au, 0x3a);
+        }
+    }
+    if (k & (ST_K_DOWN | ST_K_RIGHT)) {
+        st->mlock = 1;
+        if (st->sel48 != 1) {
+            st->sel48 = 1;
+            sfx(au, 0x3a);
+        }
+    }
+    int moved = st->pmx != mx || st->pmy != my;
+    /* YES: 248..296 x 276..287 */
+    int in = mx > 0xf7 && mx < 0x129 && my > 0x113 && my < 0x120;
+    if (in && st->mlock == 1 && moved) st->mlock = 0;
+    if (in && st->mlock == 0) {
+        lit = 1;
+        st->sel48 = 0;
+        if (click) {
+            delete_save_slot(st, st->save_sel);
+            sfx(au, 0x37);
+            return 0;
+        }
+    }
+    if ((k & ST_K_ENTER) && st->sel48 == 0) {
+        delete_save_slot(st, st->save_sel);
+        sfx(au, 0x37);
+        return 0;
+    }
+    /* NO: 349..386 x 276..287 */
+    in = mx > 0x15c && mx < 0x183 && my > 0x113 && my < 0x120;
+    if (in && st->mlock == 1 && moved) st->mlock = 0;
+    if (in && st->mlock == 0) {
+        lit = 2;
+        st->sel48 = 1;
+        if (click) {
+            sfx(au, 0x37);
+            return 0;
+        }
+    }
+    if ((k & ST_K_ESC) || ((k & ST_K_ENTER) && st->sel48 == 1)) {
+        sfx(au, 0x37);
+        return 0;
+    }
+    st->r_yes_no = lit ? lit : st->sel48 + 1;
+    st->pmx = mx;
+    st->pmy = my;
+    return 1;
+}
+
+/* 0x421c50 + 0x422e30 (+ 0x424d80): one tick of the Save List page. The input of the tick is the
+ * edges collected since the last one; everything the page draws is left in st->r_*. */
+static void saves_tick(title_state *st, sf_audio *au) {
+    int mx = st->mx, my = st->my;
+    unsigned keys = st->in_keys;
+    int click = st->in_click;
+    if (mx < 0 || mx > 0x27f || my < 0 || my > 0x1df) click = 0; /* 0x4562f0: off the window, no click */
+
+    if (st->fade_in > 0) {
+        st->bg0 = (21 - st->fade_in) * 50;
+        st->fade_in--;
+        st->dim = st->bg0;
+    }
+    if (!st->input_on) {
+        if (st->dim >= 0x1f5) st->dim -= 0x50;
+    } else if (st->fade_in == 0 && st->dim < 1000) {
+        st->dim += 0x50;
+    }
+    st->tick++;
+
+    /* 0x422e30 */
+    if (st->dialog == DLG_DELETE) {
+        st->lock = 1;
+        st->in_click = click;
+        if (!delete_dlg_tick(st, au)) {
+            st->input_on = 1;
+            st->dialog = 0;
+            st->lock = 1;
+        }
+    }
+    int c = st->trans;
+    if (c == 0x3fe) { /* 1022: back to the title */
+        enter_main_screen(st);
+        goto done;
+    }
+    if (c == 0x7e6) { /* 2022: quit */
+        st->result = TITLE_ACT_EXIT;
+        goto done;
+    }
+    if (c > 0) st->trans = ++c;
+    if (st->bg0 < st->dim) st->dim = st->bg0;
+    int ui;
+    if (st->fade_in == 0) {
+        ui = 1000;
+        if (c != 0) {
+            ui = 1000 - ((c % 1000) * 1000) / 10;
+            if (ui < 0) ui = 0;
+        }
+        if (c % 1000 > 5) st->bg0 = ((5 - c % 1000) * 1000) / 15 + 1000;
+        if (st->bg0 < 0) st->bg0 = 0;
+        if (st->bg0 < st->dim) st->dim = st->bg0;
+        if (st->dim < ui) ui = st->dim;
+    } else {
+        ui = st->dim;
+        st->dbl_timer = 0;
+    }
+    st->r_ui = ui;
+
+    int dbl = 0, n = st->save_count;
+    if (st->dialog == DLG_NONE) {
+        int s0 = st->save_sel;
+        if (n && !st->lock) {
+            if ((keys & ST_K_UP) && (st->save_sel -= 2) < 0) st->save_sel = 0;
+            if (keys & ST_K_DOWN) {
+                st->save_sel += 2;
+                if (st->save_sel > n - 1) st->save_sel = n - 1;
+            }
+            if ((keys & ST_K_LEFT) && (st->save_sel -= 1) < 0) st->save_sel = 0;
+            if (keys & ST_K_RIGHT) {
+                st->save_sel += 1;
+                if (st->save_sel > n - 1) st->save_sel = n - 1;
+            }
+        }
+        if (st->save_sel != s0) sfx(au, 0x37);
+        if (st->dbl_timer) st->dbl_timer--;
+        if (click && !st->lock) {
+            if (st->dbl_timer == 0 || st->dbl_x != mx || st->dbl_y != my) {
+                st->dbl_timer = 10;
+                st->dbl_x = mx;
+                st->dbl_y = my;
+            } else {
+                dbl = 1;
+                st->dbl_timer = 0;
+                st->dbl_x = -1;
+            }
+        }
+    }
+
+    /* the cards, 0x422e30's loop */
+    int hovered = 0;
+    memset(st->r_card_drawn, 0, sizeof st->r_card_drawn);
+    for (int i = 0; i < NUM_SLOTS; i++) {
+        int base = i * 2, rv = st->reveal;
+        if (rv < base) break;
+        int sx = (i & 1) * 0x130 + 0x20, sy = (i / 2) * 0x58 + 0xbc;
+        int alpha = rv < base + 8 ? (rv - base) * 0x7d : ui;
+        int occupied = i < n;
+        int bright = i == st->save_sel ? 1000 : 500;
+        int badge = i == st->save_sel ? 0 : 3;
+        if (st->input_on && st->trans == 0 && rv > 0x1b && mx > sx && mx < sx + 0x11f && my > sy && my < sy + 0x4c) {
+            badge = PULSE_FRAMES[(rv >> 2) & 7];
+            st->reveal = rv + 1;
+            hovered = 1;
+            if (st->dialog == DLG_NONE && click && occupied && !st->lock) {
+                st->save_sel = i;
+                sfx(au, 0x37);
+                if (dbl) {
+                    st->pick = i;
+                    st->dialog = DLG_MODE;
+                    mode_dlg_open(&st->mode);
+                    st->lock = 1;
+                    st->input_on = 0;
+                    sfx(au, 0x37);
+                }
+            }
+        }
+        if (!occupied) {
+            badge = 3;
+            bright = 500;
+        }
+        st->r_card_drawn[i] = 1;
+        st->r_card_alpha[i] = alpha;
+        st->r_card_bright[i] = bright > 1000 ? 1000 : bright;
+        st->r_card_badge[i] = badge;
+    }
+    if (st->fade_in == 0 && st->reveal < 0x1c) st->reveal++;
+    if (st->reveal > 0x1b && !hovered) st->reveal = 0x40;
+
+    /* BACK: 393..465 x 451..462, ESC */
+    c = st->trans;
+    int inb = st->input_on && c == 0 && mx >= 0x189 && mx <= 0x1d1 && my >= 0x1c3 && my <= 0x1ce;
+    st->r_back = (c >= 1000 && c < 2000) || inb || (st->input_on && c == 0 && (keys & ST_K_ESC) && !st->lock);
+    if (st->r_back && st->dialog == DLG_NONE && c == 0 && (click || (keys & ST_K_ESC)) && !st->lock) {
+        st->trans = 1000;
+        sfx(au, 0x37);
+    }
+    /* EXIT: 576..632 x 8..19 */
+    c = st->trans;
+    inb = st->input_on && c == 0 && mx >= 0x240 && mx <= 0x278 && my >= 8 && my <= 0x13;
+    st->r_exit = (c >= 2000 && c < 3000) || inb;
+    if (inb && st->dialog == DLG_NONE && click && !st->lock) {
+        st->trans = 2000;
+        sfx(au, 0x37);
+    }
+    st->r_ok = st->r_del = -1;
+    if (st->save_sel >= 0 && st->save_sel < n) {
+        c = st->trans;
+        /* OK: 567..603 x 451..462, Enter */
+        inb = mx >= 0x237 && mx <= 0x25b && my >= 0x1c3 && my <= 0x1ce;
+        st->r_ok = st->input_on && c == 0 && (inb || ((keys & ST_K_ENTER) && !st->lock));
+        if (st->r_ok && st->dialog == DLG_NONE && (click || (keys & ST_K_ENTER))) {
+            st->pick = st->save_sel;
+            st->dialog = DLG_MODE;
+            mode_dlg_open(&st->mode);
+            st->lock = 1;
+            st->input_on = 0;
+            sfx(au, 0x37);
+        }
+        /* DELETE: 62..168 x 451..462, the Delete key */
+        inb = mx >= 0x3e && mx <= 0xa8 && my >= 0x1c3 && my <= 0x1ce;
+        st->r_del = st->input_on && c == 0 && (inb || ((keys & ST_K_DEL) && !st->lock));
+        if (st->r_del && st->dialog == DLG_NONE && (click || (keys & ST_K_DEL))) {
+            st->input_on = 0;
+            st->dialog = DLG_DELETE;
+            st->lock = 1;
+            st->sel48 = 1;
+            st->mlock = 1;
+            sfx(au, 0x37);
+        }
+    }
+
+    /* 0x421c50's switch on the dialog, after the page */
+    if (st->dialog == DLG_MODE) {
+        int r = mode_dlg_tick(&st->mode, mx, my, click, (keys & ST_K_UP ? MK_UP : 0) | (keys & ST_K_DOWN ? MK_DOWN : 0) |
+                              (keys & ST_K_ESC ? MK_ESC : 0) | (keys & ST_K_ENTER ? MK_ENTER : 0), st->lock, au);
+        if (r == MODE_SINGLE) {
+            st->dialog = DLG_START;
+            st->lock = 1;
+        } else if (r == MODE_BACK) {
+            st->dialog = DLG_NONE;
+            st->lock = 1;
+            st->input_on = 1;
+        }
+    } else if (st->dialog == DLG_START) {
+        if (st->trans == 0) st->trans = 0x1392;
+        if (st->trans == 0x13a0) {
+            if (st->pick >= 0 && st->pick < n) {
+                snprintf(st->result_save, sizeof st->result_save, "%s", st->slots[st->pick].ssv_path);
+                st->result = TITLE_ACT_LOAD_SAVE;
+            } else {
+                st->result = TITLE_ACT_EXIT;
+            }
+        }
+    }
+done:
+    st->lock = 0; /* the end of 0x421c50 */
+    st->in_click = 0;
+    st->in_keys = 0;
+}
+
 static void title_tick_step(title_state *st, sf_audio *au) {
     if (st->screen == TS_MAIN) {
         if (st->fade_in > 0) {
@@ -435,25 +715,7 @@ static void title_tick_step(title_state *st, sf_audio *au) {
             else if (st->trans == 3020) st->result = TITLE_ACT_EXIT;
         }
     } else {
-        if (st->fade_in > 0) st->fade_in--;
-        else if (st->slot_reveal < 64) st->slot_reveal++;
-        st->tick++;
-        if (st->trans > 0) {
-            st->trans++;
-            if (st->trans == 1020) {
-                enter_main_screen(st);
-            } else if (st->trans == 2020) {
-                st->result = TITLE_ACT_EXIT;
-            } else if (st->trans == 3020) {
-                if (st->save_sel >= 0 && st->save_sel < st->save_count) {
-                    snprintf(st->result_save, sizeof st->result_save, "%s",
-                             st->slots[st->save_sel].ssv_path);
-                    st->result = TITLE_ACT_LOAD_SAVE;
-                } else {
-                    st->trans = 0;
-                }
-            }
-        }
+        saves_tick(st, au);
     }
 }
 
@@ -535,41 +797,34 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     draw_text(view, 530, 460, "Version 2.001.000", ver_col);
 }
 
-static void render_save_card(sf_surface *view, const title_state *st, int i, int ui_alpha) {
-    int col = i & 1;
-    int row = i / 2;
-    int sx = col * 304 + 32;
-    int sy = row * 88 + 188;
+/* Text with the engine's +1,+1 black shadow at one alpha (SetStringsPacket's last argument). */
+static void card_text(sf_surface *v, int x, int y, const char *t, uint32_t col, int alpha) {
+    draw_text_alpha(v, x + 1, y + 1, t, 0xFF000000u, alpha);
+    draw_text_alpha(v, x, y, t, col, alpha);
+}
 
-    int rev = i * 2;
-    int card_alpha = ui_alpha;
-    if (st->fade_in == 0 && st->trans == 0) {
-        if (st->slot_reveal < rev) return;
-        if (st->slot_reveal < rev + 8) card_alpha = (st->slot_reveal - rev) * 125;
-    }
-
-    int occupied = i < st->save_count;
-    int selected = occupied && (i == st->save_sel);
-    int hovered = !st->del_confirm && st->fade_in == 0 && st->trans == 0 &&
-                  pt_in(st->mx, st->my, sx + 1, sy + 1, 286, 74);
-
-    int bright = selected ? 1000 : 500;
-    int badge_state = hovered ? PULSE_FRAMES[(st->slot_reveal >> 2) & 7] : (selected ? 0 : 3);
+/* 0x421e10: a slot card at (sx, sy), `alpha` its opacity, `bright` its brightness (500 unselected,
+ * 1000 selected). The colours are the brightness alone: the engine puts `bright * 0xe0 / 1000` in
+ * the grey and scales the labels' (0xe0, 0xc0, 0x80) by it. */
+static void render_save_card(sf_surface *view, const title_state *st, int i) {
+    int sx = (i & 1) * 304 + 32, sy = (i / 2) * 88 + 188;
+    int alpha = st->r_card_alpha[i], bright = st->r_card_bright[i];
     int16_t ct[3] = { (int16_t)bright, (int16_t)bright, (int16_t)bright };
+    int occupied = i < st->save_count;
 
     if (st->has_select) {
-        sf_draw_pattern_nokey(view, &st->select_njp, 40, sx, sy, -1, card_alpha, ct);
-        sf_draw_pattern_nokey(view, &st->select_njp, 42 + i * 4 + badge_state,
-                               sx, sy + 28, -1, card_alpha, ct);
+        sf_draw_pattern_nokey(view, &st->select_njp, 40, sx, sy, -1, alpha, ct);
+        sf_draw_pattern_nokey(view, &st->select_njp, 42 + i * 4 + st->r_card_badge[i], sx, sy + 28, -1, alpha, ct);
     }
 
-    int txt_bright = bright * card_alpha / 1000;
-    uint32_t c_val = scale_rgb(224, 224, 224, txt_bright);
-    uint32_t c_lbl = scale_rgb(224, 192, 128, txt_bright);
+    int e8 = bright > 1000 ? 0xe0 : (bright * 0xe0 / 1000) & 0xff;
+    uint32_t c_val = 0xFF000000u | ((uint32_t)e8 << 16) | ((uint32_t)e8 << 8) | (uint32_t)e8;
+    uint32_t c_lbl = 0xFF000000u | ((uint32_t)e8 << 16) | ((uint32_t)(e8 * 0xc0 / 0xe0) << 8) |
+                     (uint32_t)(e8 * 0x80 / 0xe0);
 
     int pf = text_face(0); /* 0x421e10: the card's text is Font00 (MS Mincho) */
     if (!occupied) {
-        win_text(view, sx + 39, sy + 12, "No Data", c_val);
+        card_text(view, sx + 39, sy + 12, "No Data", c_val, alpha);
         text_face(pf);
         return;
     }
@@ -577,73 +832,61 @@ static void render_save_card(sf_surface *view, const title_state *st, int i, int
     const title_save_slot *sl = &st->slots[i];
     char buf[64];
 
-    win_text(view, sx + 39, sy + 12, "Level.", c_lbl);
+    card_text(view, sx + 39, sy + 12, "Level.", c_lbl, alpha);
     snprintf(buf, sizeof buf, "%d", (int)sl->level);
-    win_text(view, sx + 81, sy + 12, buf, c_val);
+    card_text(view, sx + 81, sy + 12, buf, c_val, alpha);
 
-    win_text(view, sx + 104, sy + 12, "Job.", c_lbl);
-    win_text(view, sx + 134, sy + 12, job_name(sl->sex, sl->cls), c_val);
+    card_text(view, sx + 104, sy + 12, "Job.", c_lbl, alpha);
+    card_text(view, sx + 134, sy + 12, job_name(sl->sex, sl->cls), c_val, alpha);
 
-    win_text(view, sx + 200, sy + 12, "Sex.", c_lbl);
-    win_text(view, sx + 230, sy + 12, sl->sex ? "Male" : "Female", c_val);
+    card_text(view, sx + 200, sy + 12, "Sex.", c_lbl, alpha);
+    card_text(view, sx + 230, sy + 12, sl->sex ? "Male" : "Female", c_val, alpha);
 
-    win_text(view, sx + 39, sy + 32, "Name.", c_lbl);
-    win_text(view, sx + 75, sy + 32, sl->name, c_val);
+    card_text(view, sx + 39, sy + 32, "Name.", c_lbl, alpha);
+    card_text(view, sx + 75, sy + 32, sl->name, c_val, alpha);
 
-    win_text(view, sx + 39, sy + 52, "HP.", c_lbl);
+    card_text(view, sx + 39, sy + 52, "HP.", c_lbl, alpha);
     snprintf(buf, sizeof buf, "%d", (int)sl->hp_max);
-    win_text(view, sx + 63, sy + 52, buf, c_val);
+    card_text(view, sx + 63, sy + 52, buf, c_val, alpha);
 
-    win_text(view, sx + 100, sy + 52, "MP.", c_lbl);
+    card_text(view, sx + 100, sy + 52, "MP.", c_lbl, alpha);
     snprintf(buf, sizeof buf, "%d", (int)sl->mp_max);
-    win_text(view, sx + 124, sy + 52, buf, c_val);
+    card_text(view, sx + 124, sy + 52, buf, c_val, alpha);
 
-    win_text(view, sx + 160, sy + 52, "EXP.", c_lbl);
+    card_text(view, sx + 160, sy + 52, "EXP.", c_lbl, alpha);
     snprintf(buf, sizeof buf, "%d", (int)sl->exp);
-    win_text(view, sx + 190, sy + 52, buf, c_val);
+    card_text(view, sx + 190, sy + 52, buf, c_val, alpha);
     text_face(pf);
 }
 
+/* 0x422e30's drawing, from what saves_tick left in st->r_*. */
 static void render_title_saves(sf_surface *view, const title_state *st) {
-    int ui_alpha = 1000, bg_bright = 1000;
-    if (st->fade_in > 0) {
-        ui_alpha = bg_bright = (FADE_TICKS - st->fade_in) * 50;
-    } else if (st->trans > 0) {
-        int f = st->trans % 1000;
-        ui_alpha = clamp_pm(1000 - f * 1000 / 10);
-        if (f > 5) bg_bright = clamp_pm(1000 + (5 - f) * 1000 / 15);
-    }
-
-    int16_t bg_tint[3] = { (int16_t)bg_bright, (int16_t)bg_bright, (int16_t)bg_bright };
+    int dim = st->dim, ui = st->r_ui;
+    int16_t bg_tint[3] = { (int16_t)dim, (int16_t)dim, (int16_t)dim };
     if (st->has_select) {
         sf_draw_pattern_nokey(view, &st->select_njp, 41, 0, 0, -1, 1000, bg_tint);
-        sf_draw_pattern_nokey(view, &st->select_njp, 37, 0, 0, -1, bg_bright, bg_tint);
+        sf_draw_pattern_nokey(view, &st->select_njp, 37, 0, 0, -1, dim, bg_tint);
     }
 
     if (st->save_sel >= 0 && st->save_sel < st->save_count)
-        draw_thumb_alpha(view, &st->slots[st->save_sel], THUMB_X, THUMB_Y, bg_bright);
+        draw_thumb_alpha(view, &st->slots[st->save_sel], THUMB_X, THUMB_Y, dim);
     if (st->has_select)
         sf_draw_pattern_tinted(view, &st->select_njp, 39, 0, 0, -1, 1000, bg_tint);
 
     for (int i = 0; i < NUM_SLOTS; i++)
-        render_save_card(view, st, i, ui_alpha);
+        if (st->r_card_drawn[i]) render_save_card(view, st, i);
 
     if (st->has_select) {
-        int can_act = !st->del_confirm && st->fade_in == 0 && st->trans == 0;
-        int hov_back = can_act && pt_in(st->mx, st->my, 394, 452, 71, 10);
-        int hov_exit = can_act && pt_in(st->mx, st->my, 577, 9, 55, 10);
-        int16_t full[3] = { 1000, 1000, 1000 };
-        sf_draw_pattern_tinted(view, &st->select_njp, hov_back ? 3 : 2, 0, 0, -1, ui_alpha, full);
-        sf_draw_pattern_tinted(view, &st->select_njp, hov_exit ? 1 : 0, 0, 0, -1, ui_alpha, full);
-
-        if (st->save_sel >= 0 && st->save_sel < st->save_count) {
-            int hov_ok = can_act && pt_in(st->mx, st->my, 568, 452, 35, 10);
-            int hov_del = can_act && pt_in(st->mx, st->my, 63, 452, 105, 10);
-            sf_draw_pattern_tinted(view, &st->select_njp, hov_ok ? 5 : 4, 0, 0, -1, ui_alpha, full);
-            sf_draw_pattern_tinted(view, &st->select_njp, hov_del ? 13 : 6, 0, 0, -1, ui_alpha, full);
+        /* the buttons keep full opacity and fade by brightness (the packet's last three words) */
+        int16_t fade[3] = { (int16_t)ui, (int16_t)ui, (int16_t)ui };
+        sf_draw_pattern_tinted(view, &st->select_njp, st->r_back ? 3 : 2, 0, 0, -1, 1000, fade);
+        sf_draw_pattern_tinted(view, &st->select_njp, st->r_exit ? 1 : 0, 0, 0, -1, 1000, fade);
+        if (st->r_ok >= 0) {
+            sf_draw_pattern_tinted(view, &st->select_njp, st->r_ok ? 5 : 4, 0, 0, -1, 1000, fade);
+            sf_draw_pattern_tinted(view, &st->select_njp, st->r_del ? 13 : 6, 0, 0, -1, 1000, fade);
         }
 
-        if (st->del_confirm && st->save_sel >= 0 && st->save_sel < st->save_count) {
+        if (st->dialog == DLG_DELETE && st->save_sel >= 0 && st->save_sel < st->save_count) {
             sf_draw_pattern_nokey(view, &st->select_njp, 38, 0, 0, -1, 1000, NULL);
             char l1[96];
             snprintf(l1, sizeof l1, "No.%d, %s", st->save_sel + 1, st->slots[st->save_sel].name);
@@ -656,11 +899,10 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
             win_text(view, 0x140 - (int)strlen(l2) * 7 / 2, 210, l2, 0xFFFFFFFFu);
             win_text(view, 0x140 - (int)strlen(l3) * 7 / 2, 230, l3, 0xFFFFFFFFu);
             text_face(pf);
-
-            int yes_hot = st->del_sel == 0 || pt_in(st->mx, st->my, 248, 276, 49, 12);
-            int no_hot = !yes_hot && (st->del_sel == 1 || pt_in(st->mx, st->my, 349, 276, 38, 12));
-            sf_draw_pattern(view, &st->select_njp, yes_hot ? 15 : 14, 0, 0, -1);
-            sf_draw_pattern(view, &st->select_njp, no_hot ? 17 : 16, 0, 0, -1);
+            sf_draw_pattern(view, &st->select_njp, st->r_yes_no == 1 ? 15 : 14, 0, 0, -1);
+            sf_draw_pattern(view, &st->select_njp, st->r_yes_no == 2 ? 17 : 16, 0, 0, -1);
+        } else if (st->dialog == DLG_MODE) {
+            mode_dlg_draw(view, &st->select_njp, &st->mode);
         }
     }
 }
@@ -677,11 +919,18 @@ static void render_title_frame(sf_surface *s, const title_state *st, const sf_it
     }
     if (draw_cursor && items && items->has_cursor &&
         raw_mx >= 0 && raw_my >= 0 && raw_mx < s->w && raw_my < s->h) {
-        hud_pattern(s, &items->cursor, 0, raw_mx, raw_my);
+        if (st->screen == TS_SAVES) { /* 0x421c50: the cursor is drawn at the page's fade (this[0]) */
+            const sf_pattern *cp = items->cursor.npatterns > 0 ? &items->cursor.patterns[0] : NULL;
+            int16_t ct[3] = { (int16_t)st->bg0, (int16_t)st->bg0, (int16_t)st->bg0 };
+            if (cp) sf_draw_pattern_tinted(s, &items->cursor, 0, raw_mx - cp->rect[0], raw_my - cp->rect[1], -1, 1000, ct);
+        } else {
+            hud_pattern(s, &items->cursor, 0, raw_mx, raw_my);
+        }
     }
 }
 
 static void handle_mouse_hover(title_state *st) {
+    if (st->screen == TS_SAVES) return;
     if (st->fade_in > 0 || st->trans > 0) return;
 
     if (st->screen == TS_MAIN) {
@@ -696,18 +945,14 @@ static void handle_mouse_hover(title_state *st) {
                 st->title_sel = over;
             }
         }
-    } else if (st->del_confirm) {
-        int hov = -1;
-        if (pt_in(st->mx, st->my, 248, 276, 49, 12)) hov = 0;
-        else if (pt_in(st->mx, st->my, 349, 276, 38, 12)) hov = 1;
-        if (hov >= 0 && (!st->mouse_locked || st->mx != st->prev_mx || st->my != st->prev_my)) {
-            st->mouse_locked = 0;
-            st->del_sel = hov;
-        }
     }
 }
 
-static void handle_mouse_click(title_state *st, sf_audio *au, uint64_t now_ms) {
+static void handle_mouse_click(title_state *st, sf_audio *au) {
+    if (st->screen == TS_SAVES) { /* the tick reads it (0x4562f0 polls the buttons once a tick) */
+        st->in_click = 1;
+        return;
+    }
     if (st->fade_in > 0 || st->trans > 0) return;
 
     if (st->screen == TS_MAIN) {
@@ -719,128 +964,30 @@ static void handle_mouse_click(title_state *st, sf_audio *au, uint64_t now_ms) {
             title_activate_btn(st, 2, au);
         return;
     }
-
-    if (st->del_confirm) {
-        if (pt_in(st->mx, st->my, 248, 276, 49, 12)) {
-            delete_save_slot(st, st->save_sel);
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-        } else if (pt_in(st->mx, st->my, 349, 276, 38, 12)) {
-            st->del_confirm = 0;
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-        }
-        return;
-    }
-
-    if (pt_in(st->mx, st->my, 394, 452, 71, 10)) {
-        if (au) audio_play_sfx(au, 0x37, 1.0f);
-        st->trans = 1000;
-        return;
-    }
-    if (pt_in(st->mx, st->my, 577, 9, 55, 10)) {
-        if (au) audio_play_sfx(au, 0x37, 1.0f);
-        st->trans = 2000;
-        return;
-    }
-    if (st->save_sel >= 0 && st->save_sel < st->save_count) {
-        if (pt_in(st->mx, st->my, 568, 452, 35, 10)) {
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            st->trans = 3000;
-            return;
-        }
-        if (pt_in(st->mx, st->my, 63, 452, 105, 10)) {
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            st->del_confirm = 1;
-            st->del_sel = 1;
-            st->mouse_locked = 1;
-            return;
-        }
-    }
-
-    for (int i = 0; i < st->save_count; i++) {
-        int sx = (i & 1) * 304 + 32;
-        int sy = (i / 2) * 88 + 188;
-        if (pt_in(st->mx, st->my, sx + 1, sy + 1, 286, 74)) {
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            if (st->last_click_slot == i && now_ms - st->last_click_ms <= 400) {
-                st->save_sel = i;
-                st->trans = 3000;
-                st->last_click_slot = -1;
-            } else {
-                st->save_sel = i;
-                st->last_click_slot = i;
-                st->last_click_ms = now_ms;
-            }
-            return;
-        }
-    }
 }
 
 static void handle_key_down(title_state *st, SDL_Keycode key, sf_audio *au) {
+    if (st->screen == TS_SAVES) { /* 0x4562f0: only the table's keys, as edges the tick reads */
+        if (key == SDLK_UP) st->in_keys |= ST_K_UP;
+        else if (key == SDLK_DOWN) st->in_keys |= ST_K_DOWN;
+        else if (key == SDLK_LEFT) st->in_keys |= ST_K_LEFT;
+        else if (key == SDLK_RIGHT) st->in_keys |= ST_K_RIGHT;
+        else if (key == SDLK_ESCAPE) st->in_keys |= ST_K_ESC;
+        else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) st->in_keys |= ST_K_ENTER;
+        else if (key == SDLK_DELETE) st->in_keys |= ST_K_DEL;
+        return;
+    }
     if (st->fade_in > 0 || st->trans > 0) return;
 
-    if (st->screen == TS_MAIN) {
-        if (key == SDLK_UP || key == SDLK_W) {
-            title_step_sel(st, -1, au);
-        } else if (key == SDLK_DOWN || key == SDLK_S) {
-            title_step_sel(st, 1, au);
-        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
-            title_activate_btn(st, st->title_sel, au);
-        } else if (key == SDLK_ESCAPE) {
-            st->title_sel = 2;
-            title_activate_btn(st, 2, au);
-        }
-        return;
-    }
-
-    if (st->del_confirm) {
-        if (key == SDLK_LEFT || key == SDLK_A || key == SDLK_UP || key == SDLK_W ||
-            key == SDLK_RIGHT || key == SDLK_D || key == SDLK_DOWN || key == SDLK_S) {
-            st->del_sel ^= 1;
-            st->mouse_locked = 1;
-            if (au) audio_play_sfx(au, 0x3a, 1.0f);
-        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
-            if (st->del_sel == 0) delete_save_slot(st, st->save_sel);
-            else st->del_confirm = 0;
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-        } else if (key == SDLK_ESCAPE) {
-            st->del_confirm = 0;
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-        }
-        return;
-    }
-
-    if (key == SDLK_ESCAPE) {
-        if (au) audio_play_sfx(au, 0x37, 1.0f);
-        st->trans = 1000;
-        return;
-    }
-    if (st->save_count > 0) {
-        int next = st->save_sel;
-        if (key == SDLK_UP || key == SDLK_W) {
-            next -= 2;
-            if (next < 0) next = st->save_sel;
-        } else if (key == SDLK_DOWN || key == SDLK_S) {
-            next += 2;
-            if (next >= st->save_count) next = st->save_count - 1;
-        } else if (key == SDLK_LEFT || key == SDLK_A) {
-            if (next > 0) next--;
-        } else if (key == SDLK_RIGHT || key == SDLK_D) {
-            if (next + 1 < st->save_count) next++;
-        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            st->trans = 3000;
-            return;
-        } else if (key == SDLK_DELETE) {
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-            st->del_confirm = 1;
-            st->del_sel = 1;
-            st->mouse_locked = 1;
-            return;
-        }
-        if (next != st->save_sel) {
-            st->save_sel = next;
-            if (au) audio_play_sfx(au, 0x37, 1.0f);
-        }
+    if (key == SDLK_UP || key == SDLK_W) {
+        title_step_sel(st, -1, au);
+    } else if (key == SDLK_DOWN || key == SDLK_S) {
+        title_step_sel(st, 1, au);
+    } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
+        title_activate_btn(st, st->title_sel, au);
+    } else if (key == SDLK_ESCAPE) {
+        st->title_sel = 2;
+        title_activate_btn(st, 2, au);
     }
 }
 
@@ -884,7 +1031,7 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                 st->mx = (int)lx - ox;
                 st->my = (int)ly - oy;
-                handle_mouse_click(st, au, SDL_GetTicks());
+                handle_mouse_click(st, au);
             }
         }
         if (st->result != TITLE_ACT_NONE) break;
@@ -961,4 +1108,113 @@ int play_title_crop(const char *gamedir, int saves, int del_slot,
     title_free(st);
     free(st);
     return ok ? 0 : -1;
+}
+
+/* --test-title: the Save List page's ticks against what 0x421c50, 0x422e30, 0x4228b0 and 0x424d80
+ * do (nothing is deleted; needs one save in the folder). */
+int play_title_selftest(const char *gamedir) {
+    title_state *st = calloc(1, sizeof *st);
+    if (!st) return 1;
+    int bad = 0;
+#define CHECK(c, msg) do { if (!(c)) { printf("FAIL %s\n", msg); bad++; } } while (0)
+    title_init(st, gamedir);
+    enter_saves_screen(st);
+    if (st->save_count < 1) {
+        printf("title: no save in the folder, skipped\n");
+        title_free(st);
+        free(st);
+        return 0;
+    }
+    st->mx = 400;
+    st->my = 440;
+    for (int t = 0; t < 70; t++) title_tick_step(st, NULL);
+    CHECK(st->reveal == 0x40, "cards revealed, idle badge counter 0x40");
+    CHECK(st->dim == 1000 && st->input_on, "page undimmed");
+
+    /* Enter opens the mode dialog and dims the page to 440 */
+    st->in_keys = ST_K_ENTER;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_MODE && !st->input_on, "Enter opens the mode dialog");
+    for (int t = 0; t < 10; t++) title_tick_step(st, NULL);
+    CHECK(st->dim == 440, "page dims to 440 behind a dialog");
+    st->in_keys = ST_K_DOWN;
+    title_tick_step(st, NULL);
+    CHECK(st->mode.sel == 1, "DOWN picks SINGLE MODE");
+    st->in_keys = ST_K_ESC;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_NONE && st->input_on, "ESC in the dialog is BACK");
+    for (int t = 0; t < 10; t++) title_tick_step(st, NULL);
+    CHECK(st->dim == 1000, "page undims");
+
+    /* Single: the fade-out, the game at tick 15 after the choice */
+    st->in_keys = ST_K_ENTER;
+    title_tick_step(st, NULL);
+    st->in_keys = ST_K_DOWN;
+    title_tick_step(st, NULL);
+    st->in_keys = ST_K_ENTER;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_START, "SINGLE MODE starts");
+    int t = 0;
+    while (st->result == TITLE_ACT_NONE && t < 40) {
+        title_tick_step(st, NULL);
+        t++;
+    }
+    CHECK(st->result == TITLE_ACT_LOAD_SAVE && t == 15, "the game starts 15 ticks after the choice");
+
+    /* the delete dialog: UP/LEFT is YES, DOWN/RIGHT is NO, ESC closes */
+    st->result = TITLE_ACT_NONE;
+    enter_saves_screen(st);
+    for (t = 0; t < 70; t++) title_tick_step(st, NULL);
+    st->in_keys = ST_K_DEL;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_DELETE && st->sel48 == 1, "Delete opens the confirmation on NO");
+    st->in_keys = ST_K_LEFT;
+    title_tick_step(st, NULL);
+    CHECK(st->sel48 == 0, "LEFT picks YES");
+    st->in_keys = ST_K_LEFT;
+    title_tick_step(st, NULL);
+    CHECK(st->sel48 == 0, "LEFT again stays on YES");
+    st->in_keys = ST_K_RIGHT;
+    title_tick_step(st, NULL);
+    CHECK(st->sel48 == 1, "RIGHT picks NO");
+    st->in_keys = ST_K_ESC;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_NONE && st->save_count >= 1, "ESC closes it, nothing deleted");
+
+    /* BACK leaves 23 ticks after the press */
+    for (t = 0; t < 12; t++) title_tick_step(st, NULL);
+    st->in_keys = ST_K_ESC;
+    title_tick_step(st, NULL);
+    CHECK(st->trans == 1000, "ESC starts the fade");
+    for (t = 0; t < 22; t++) title_tick_step(st, NULL);
+    CHECK(st->screen == TS_SAVES, "still on the list 22 ticks later");
+    title_tick_step(st, NULL);
+    CHECK(st->screen == TS_MAIN, "the title 23 ticks after the press");
+
+    /* a double click: two presses within 10 ticks on one spot open the dialog, 11 do not */
+    enter_saves_screen(st);
+    for (t = 0; t < 70; t++) title_tick_step(st, NULL);
+    st->mx = 42;
+    st->my = 198;
+    st->in_click = 1;
+    title_tick_step(st, NULL);
+    for (t = 0; t < 8; t++) title_tick_step(st, NULL);
+    st->in_click = 1;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_MODE, "a second press 9 ticks later is a double click");
+    enter_saves_screen(st);
+    for (t = 0; t < 70; t++) title_tick_step(st, NULL);
+    st->mx = 42;
+    st->my = 198;
+    st->in_click = 1;
+    title_tick_step(st, NULL);
+    for (t = 0; t < 10; t++) title_tick_step(st, NULL);
+    st->in_click = 1;
+    title_tick_step(st, NULL);
+    CHECK(st->dialog == DLG_NONE, "a second press 11 ticks later is not");
+#undef CHECK
+    printf(bad ? "title: %d FAILED\n" : "title: ALL PASS\n", bad);
+    title_free(st);
+    free(st);
+    return bad ? 1 : 0;
 }

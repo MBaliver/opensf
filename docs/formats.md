@@ -2649,9 +2649,14 @@ carries the request to the player's tick).
     the player, chart 8, one frame a tick. That the id held in the player
     object is 500 is inferred from the table and the counter, not traced.
 - OpenSF: movement has one pace, so the mode multiplies it by factor[9] /
-  factor[own step] (approximation). The hunter's special looses one of its
-  own bolts at each enemy, flying straight at where the enemy stood (the
-  engine's missile 9000 is given its target).
+  factor[own step] (approximation). The hunter's special makes the engine's
+  effect 9000 (`0x42b9e0`, confirmed 2026-12-11) for each enemy, in `game_volley_tick`: on its first tick `rand() % 15` is the wait;
+  at the end of the wait the arrow (OPTION 3) is made 1000 units to the right and 1000 up of the target (speed 400 times 10 as the
+  draw height 4000, a quarter of it as the distance), then for ten ticks it falls 400 in height and 100 in each
+  axis onto the target's spot + (1, 1) (following the target; if it has gone, the arrow slides on by 100); the option strikes on
+  its tick 10 (box -5..5, the nearest body it overlaps, the weapon's blow with the one attack record made for the
+  volley: one absorption roll and one spark roll) and the effect removes it at tick 11. A target gone at the end of
+  the wait ends the effect with no arrow. `--crop-ops V<n>` (with `--crop-bowgun`) prints the timing.
 
 ## Player auras and Moon (✔ 2026-12-10, `0x4448b0`, `0x444960`, `0x444a20`, `0x444b00`, `0x444be0`, `0x43d290`)
 
@@ -3695,7 +3700,9 @@ caster's box, every body, hit sound 20) and the screen shake; tick L + 15:
 above for both casters, including:
 - Camera screen shake (`0x412690`/`0x412720`: axis 0, dur 8, amp 6 within 3000
   world units) on Mud Javelin impact, Earth Spears strikes, Hell Fire burst,
-  Ice Blast tick `L + 4`, Elemental Strike stage 4, and effect `21031`.
+  Ice Blast tick `L + 4`, Elemental Strike stage 4, and effect `21031`. Every one of these asks for
+  the shake only when the spot is within 3000 of the local player (`< 0xbb9` before `0x412690`, which
+  itself allows 4000): `game_spell_shake` (✔ 2026-12-11, was 4000 at five of the six sites).
 - Per-object frame cadence (`+0x70`, including Elemental Strike orb
   `(speed * 1000) / 30`) and non-looping `.Caf` animation clamping when
   `!(anim.status & 1)`.
@@ -3785,15 +3792,20 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
     - Line 2 (`y + 32`): `Name.` at `x + 39` (`name` at `+75`).
     - Line 3 (`y + 52`): `HP.` at `x + 39` (`stats[6]` at `+63`), `MP.` at `x + 100` (`stats[8]` at `+124`), `EXP.` at `x + 160` (`stats[48]` at `+190`).
   - Navigation buttons (`normal` / `hover` pattern, hitbox):
-    - **BACK**: pat 2 / 3 (`394..464 × 452..461`, or `ESC`) → return to Title.
-    - **EXIT**: pat 0 / 1 (`577..631 × 9..18`) → quit.
-    - **OK**: pat 4 / 5 (`568..602 × 452..461`, or `Enter` / double-click slot) → load save.
-    - **DELETE**: pat 6 / 13 (`63..167 × 452..461`, or `Delete`) → open confirmation dialog.
+    - **BACK**: pat 2 / 3 (`393..465 × 451..462`, or `ESC`) → return to Title, 23 ticks after the press (the counter `+0xc` starts at 1000 and the page leaves when the next tick finds 1022).
+    - **EXIT**: pat 0 / 1 (`576..632 × 8..19`) → quit at 2022.
+    - **OK**: pat 4 / 5 (`567..603 × 451..462`, or `Enter` / double-click slot) → opens the mode dialog (below).
+    - **DELETE**: pat 6 / 13 (`62..168 × 451..462`, or `Delete`) → open confirmation dialog.
+    - All four fade by brightness (alpha stays 1000); the page fades by 10 ticks (`1000 - (c % 1000) * 100`), its background from the 6th tick over 15.
+    - Keys are the key table's only (`0x47fca4`..): arrows, Enter, ESC, Delete (no WASD, no Space). UP / DOWN move the choice by 2, LEFT / RIGHT by 1, each clamped to the list (UP from slot 1 goes to 0); a change plays `0x37`. A double click is two presses within 10 ticks on the same pixel (a tick counter, not a time). Cards appear one by one (card `i` once the counter `+0x14` reaches `2i`, 125 alpha a tick for 8 ticks), none during the fade-in; once 28 is reached the counter idles at 0x40 and a hovered card's badge pulses by it.
+    - A dialog dims the page behind it: `this[1]` falls by 80 a tick to 440 while input is off and climbs back by 80.
 - **Delete confirmation (`0x4228b0`, `0x423b60`)**:
   - Box: `Select.njp` pattern 38 (`(176, 154)`, `288×171`).
   - Centered white text at `x = 320`: `"No.%d, %s"` (`y = 190`), `"Are you sure you want to delete"` (`y = 210`), `"this saved data?"` (`y = 230`).
-  - **YES**: pat 14 / 15 (`248..296 × 276..287`); **NO**: pat 16 / 17 (`349..386 × 276..287`, default selection). Confirming deletes both the slot's `.Ssv` and `.Bmp` (`.msk` files are untouched).
-- **OpenSF (`play_title.{c,h}`, `sfplay.c`)**: `--title` starts on the Title Screen and transitions into gameplay on save load; `--crop-title OUT.png` and `--crop-saves OUT.png` render settled frames headlessly (`--crop-saves-del N` tests save deletion).
+  - **YES**: pat 14 / 15 (`248..296 × 276..287`); **NO**: pat 16 / 17 (`349..386 × 276..287`, default selection). Confirming deletes both the slot's `.Ssv` and `.Bmp` (`.msk` files are untouched). UP / LEFT pick YES, DOWN / RIGHT pick NO (`0x3a` when it changes); Enter on YES deletes, on NO closes; ESC closes; the mouse picks only after it has moved. Closing or deleting plays `0x37`.
+- **Mode dialog (`0x424d80`, in OpenSF `play_mode.c`)**: OK opens it over the page: pattern 38 box, `ONLINE MODE` (pat 22 / 23, `220..420 × 208..219`), `SINGLE MODE` (24 / 25, `222..417 × 242..253`), `BACK` (20 / 21, `284..356 × 279..290`, or ESC). UP / DOWN move the choice (`0x3a`), Enter or a click picks. SINGLE (`0x38`) starts the game after the page fades: the counter is set to 0x1392 one tick later and the game starts when it reaches 0x13a0, 15 ticks after the choice. BACK (`0x38`) returns to the page. ONLINE leads to the network pages (`0x4253c0`, `0x425830`; net, phase 5): OpenSF shows the button and does nothing when it is chosen.
+- A slot whose class is none of 5, 6, 9, 16 shows an empty Job. (the name table holds the empty string elsewhere).
+- **OpenSF (`play_title.{c,h}`, `play_mode.{c,h}`, `sfplay.c`)**: `--title` starts on the Title Screen and transitions into gameplay on save load; `--crop-title OUT.png` and `--crop-saves OUT.png` render settled frames headlessly (`--crop-saves-del N` tests save deletion); `--test-title` runs the Save List's and the Character Creation page's ticks (dialogs, timers, keys) without a window. The page is a tick state machine over the original's fields; the mouse and keys are collected as edges and read by the next tick (✔ 2026-12-11).
 
 ### Character Creation (`0x4021b0`, `0x423ca0`, `0x424d80`, `0x440f70`)
 
@@ -3805,7 +3817,7 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
   - **Female portrait** (right, `sex = 0`): pat 9 (dimmed, pal 6) / pat 10 (bright, pal 7) at `(373, 80)`, `160×310`, plus half-alpha glow pat 12 (`(385, 79)`); hitbox `390..489 × 107..374`.
   - **Name label**: pat 34 (dimmed, `(96, 410)`, `83×14`) during sex selection; pat 35 (bright) during name input.
   - **Navigation buttons**: **BACK** pat 2 / 3 (`393..465 × 451..462`), **EXIT** pat 0 / 1 (`576..632 × 8..19`), **OK** pat 4 / 5 (`567..603 × 451..462`, shown during name input when `strlen(name) >= 1`).
-  - **Mode dialog (`0x424d80`..`0x425830`)**: in the original engine, confirming a name opens pat 38 (`"ONLINE MODE"` pat 22/23, `"SINGLE MODE"` pat 24/25, `"BACK"` pat 20/21; and `"CREATE GAME"` pat 26/27 / `"JOIN GAME"` pat 28/29 / IP box). Selecting Single Mode fades out over 14 ticks (`0x1392..0x13a0`) and enters `00000000`.
+  - **Mode dialog (`0x424d80`..`0x425830`)**: in the original engine, confirming a name opens pat 38 (`"ONLINE MODE"` pat 22/23, `"SINGLE MODE"` pat 24/25, `"BACK"` pat 20/21; and `"CREATE GAME"` pat 26/27 / `"JOIN GAME"` pat 28/29 / IP box). Selecting Single Mode fades out over 14 ticks (`0x1392..0x13a0`, 15 ticks after the choice) and enters `00000000`; BACK in the dialog returns to the name box with the name kept. OK commits the name (and deletes the slot's old `.Bmp`); the character file is made only when SINGLE MODE is chosen.
 - **Sex -> Name transition (`0x423ca0`)**:
   - Choosing Male (`sex = 1`) fades out the Female portrait over 20 ticks while sliding the Male portrait `+97` px (`0x61`) right; choosing Female (`sex = 0`) fades out the Male portrait while sliding the Female portrait `-97` px left.
   - **Name box (`0x456550`, `0x456bb0`, `0x4581c0`)**: `SetRect(190, 407, 130, 20)` (`0xbe, 0x197, 0x82, font_h + 8`), 50% black fill (`alpha = 500`), `Font00.njp` (`6×12`) text at `(194, 411)` (`0xc2, 0x19b`) in white with `+1,+1` black shadow, grey `(128,128,128)` cursor cell; max length `(130 - 8) / 6 - 1 = 19` ASCII characters (`>= 0x20`). Pressing `ESC` cancels name input and slides back to sex selection.
@@ -3815,7 +3827,7 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
   - Companions: `nprofs = 6`, `prof_level[0..5] = 1`, `prof_exp[0..5] = 0`.
   - Equipment & inventory: `equip[2]` (`SF_EQUIP_BODY`) = `Leather Cloth` (`cat = 1, id = 0, identified = 1, dur = 100, tag = -1`, 200 bytes); `lists[0]` (backpack) and `lists[1]` (belt) each hold 4× HP Potion (`cat = 3, id = 0`) and 4× MP Potion (`cat = 3, id = 10000000`).
   - Globals & world: `vars[1][0] = 1` (`WARP0`), `store_vals[0] = 1`, `store_vals[1] = 1` (`EXSTRG0`, `EXSTRG1`), `mines = 5`, `run = 0`, `scenario_id = 0`, `spawn_id = 0`, `weapon_set = 0`, `set_lock[0..3] = 0`.
-- **OpenSF (`newchar.{c,h}`, `play_select.{c,h}`, `sfplay.c`)**: `NEW GAME` on the Title Screen transitions to `play_select_run` (omitting the online/single mode prompt and creating the `.Ssv` directly on `OK` before entering scenario `00000000`); `--crop-select OUT.png` renders the Character Creation screen headlessly.
+- **OpenSF (`newchar.{c,h}`, `play_select.{c,h}`, `sfplay.c`)**: `NEW GAME` on the Title Screen transitions to `play_select_run` (OK opens the mode dialog of `play_mode.c`; SINGLE MODE creates the `.Ssv` and enters scenario `00000000` after the fade; the name box is there from the click on, typing during the slide; the mouse's choice of a portrait makes no sound, only UP / LEFT / DOWN / RIGHT do (`0x3a`); no WASD or Space; BACK / EXIT leave 23 ticks after the press); `--crop-select OUT.png` renders the Character Creation screen headlessly.
 
 ## Exit Confirmations, Save & Return to Title, and Epilogue — confirmed
 

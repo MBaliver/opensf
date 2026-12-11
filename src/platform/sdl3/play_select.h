@@ -23,6 +23,7 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
 
 /* Headless render of the Character Creation screen to `out_png` at `sw` x `sh`.
  * Returns 0 on success, -1 on error. */
+int play_select_selftest(const char *gamedir);
 int play_select_crop(const char *gamedir, const char *out_png, int sw, int sh);
 
 #endif

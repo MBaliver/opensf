@@ -354,7 +354,7 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
-    int audio_test = 0, test_nav = 0, test_script = 0;
+    int audio_test = 0, test_nav = 0, test_script = 0, test_title = 0;
     int32_t crop_at[2] = { INT32_MIN, 0 };
     int test_pick = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
@@ -571,6 +571,8 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--test-script")) { /* headless script and AI checks on the shipped files */
             test_script = 1;
+        } else if (!strcmp(argv[i], "--test-title")) { /* the Save List page's ticks, no window */
+            test_title = 1;
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
         } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
@@ -681,6 +683,7 @@ int main(int argc, char **argv) {
     if (test_navdiff) return game_nav_diff_test(argc > 1 ? argv[argc - 1] : ".") ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
     if (test_script) return script_selftest(gamedir);
+    if (test_title) return play_title_selftest(gamedir) | play_select_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
     sf_ssv save;
@@ -2079,6 +2082,36 @@ title_session:
             for (int i = 0; i < inv.bag_count - bag0; i++) /* pushed at the head */
                 fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
                         inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
+        }
+        else if (*c == 'V') { /* V<n>: the Hunter's volley at every enemy within 2000, then n world ticks (0x42b9e0) */
+            for (int k = 0; k < MAX_ENEMIES; k++) /* stand 500 units from the first live enemy */
+                if (world.enemies[k].active && world.enemies[k].state != ST_DEAD) {
+                    game.px = world.enemies[k].x - 500;
+                    game.py = world.enemies[k].y;
+                    break;
+                }
+            int fired = game_fire_volley(&game, 0), kills = 0, first = -1, last_live = -1, spawned_at = -1;
+            int hp0 = 0, hp1 = 0;
+            for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) hp0 += world.enemies[k].hp;
+            for (int t = 0; t < n; t++) {
+                game_tick_begin(&game);
+                game_tick_objects(&game, game.px, game.py, &kills, NULL);
+                game_tick_effects(&game);
+                int live = 0, shown = 0;
+                for (int k = 0; k < MAX_MISSILES; k++)
+                    if (missile_live(&world.missiles[k]) && world.missiles[k].volley) {
+                        live++;
+                        shown += world.missiles[k].asset >= 0;
+                    }
+                if (live) last_live = t;
+                if (shown && spawned_at < 0) spawned_at = t;
+                hp1 = 0;
+                for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) hp1 += world.enemies[k].hp;
+                if (hp1 < hp0 && first < 0) first = t;
+            }
+            fprintf(stderr, "volley: %d arrows; first drawn tick %d, first damage tick %d, last arrow tick %d, hp %d -> %d, kills %d\n",
+                    fired, spawned_at, first, last_live, hp0, hp1, kills);
+            ok = fired > 0;
         }
         else if (*c == 'l') { /* l0: knock the companion out, l1: hurt it to 1 HP, l2: HEALLIFE (0x430f80 op 7) */
             if (n == 0) { game.ps.stats[SF_PS_COMPANION_DOWN] = SF_PT_DOWN_TICKS; partner_setup(&game); }
