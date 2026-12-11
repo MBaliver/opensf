@@ -215,14 +215,10 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 
 ## Open questions left
 
-* `0x467590` is described in formats.md as the copy of the Mct scenery entry
-  (`+0xe8`, `+0xec`); the function body copies an item-record layout (39 triples
-  at `+0x114`, 8 at `+0x2e8`). Either the Mct scenery entry shares that
-  layout, or formats.md named the wrong function; the callers
-  (`0x462d30 case 0`) are the item factory, which suggests the latter.
-  `0x467780/0x467790` (the getters of `+0xe8/+0xec`) are called from the click
-  and name-tag code per formats.md, so those getters at least are on the
-  scenery's class; settle by reading `0x462d30`'s callers.
+* `0x467590` is the copy of a weapon template into a new item (settled 2026-12-11: its only caller
+  is the item factory `0x462d30` case 0, and formats.md no longer calls it the Mct copy). The
+  getters `0x467780/0x467790` are identical code folded across classes, so they also serve the
+  scenery's `+0xe8/+0xec`.
 * The dash and explosion bodies (`0x460a00`, `0x461c40`) were not re-derived.
 * `0x45e1e0` flag bit 3 (people) and the object ids `+0x2cc` are described but
   their producers (scenario people shots) were not traced.

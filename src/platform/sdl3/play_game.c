@@ -207,11 +207,20 @@ int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost) {
     return 1;
 }
 
+/* Pushes at the head of the list, as 0x466bc0 does: the array is the engine's list in order, head
+ * first. So an item added last is first in every walk (the first pile topped up, the first match of
+ * a find), and a loaded save, whose records are pushed one by one, comes out reversed. */
 int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at) {
     if (!it || inv->bag_count >= MAX_BAG) return 0;
-    inv->bag[inv->bag_count] = it;
-    inv->bag_st[inv->bag_count] = *st;
-    inv->bag_at[inv->bag_count++] = at;
+    for (int i = inv->bag_count; i > 0; i--) {
+        inv->bag[i] = inv->bag[i - 1];
+        inv->bag_st[i] = inv->bag_st[i - 1];
+        inv->bag_at[i] = inv->bag_at[i - 1];
+    }
+    inv->bag[0] = it;
+    inv->bag_st[0] = *st;
+    inv->bag_at[0] = at;
+    inv->bag_count++;
     return 1;
 }
 
@@ -319,6 +328,14 @@ const sf_item *save_item(const sf_item_bank *b, const sf_ssv_item *e) {
 
 static int is_gold(const sf_ssv_item *e) { return e->cat == SF_ITEM_MISC && e->id == 0; }
 
+/* A saved record into a new instance (0x465f80 into 0x467310 / 0x466570 / 0x465730): the values are
+ * kept, but cut to the ranges of the item's Item.Ibn entry, the flag-attribute taken from it, and
+ * the durability cut to the full one. */
+static void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind *k, const sf_ssv_item *e) {
+    int rc = sf_econ_state_decode(st, k, e->identified, e->data, e->data_len);
+    if (rc == 0 && it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_clamp(st, k, it->attr, it->elem);
+}
+
 /* Replaces the starter kit with everything an original save carries. */
 void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     int open = inv->open;
@@ -338,7 +355,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
         const sf_item *it = sv->has_equip[i] ? save_item(b, e) : NULL;
         if (!it) continue;
         sf_econ_kind k = item_kind(it);
-        sf_econ_state_decode(&inv->eq_st[i], &k, e->identified, e->data, e->data_len);
+        load_state(&inv->eq_st[i], it, &k, e);
         inv->eq[i] = it;
     }
     for (int l = 0; l < 3; l++)
@@ -348,7 +365,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             if (!it) continue;
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
-            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            load_state(&st, it, &k, e);
             inv_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy });
         }
     for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) /* the special-item lists */
@@ -358,7 +375,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             if (!it) continue;
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
-            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            load_state(&st, it, &k, e);
             inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + l, e->gx, e->gy });
         }
     /* The storage tabs (including gold piles). */
@@ -369,7 +386,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             if (!it) continue;
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
-            sf_econ_state_decode(&st, &k, e->identified, e->data, e->data_len);
+            load_state(&st, it, &k, e);
             inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy });
         }
     inv->gold = inv_gold_total(inv);
@@ -1952,8 +1969,8 @@ static int game_hit_damage(sf_game *g, enemy_t *e, const int32_t ps[4]) {
 
 static void game_weapon_wear(sf_game *g) {
     if (!g->inv->eq[SF_EQUIP_WEAPON]) return;
-    if (sf_rng_next(&g->crng) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0)
-        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+    if (sf_rng_next(&g->crng) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability != 0)
+        sf_econ_lose_durability(&g->inv->eq_st[SF_EQUIP_WEAPON], 1);
 }
 
 static void game_blow_stats(sf_game *g, int32_t ps[4]) {
@@ -2133,7 +2150,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         int s = WEAR[i].slot;
         if (!inv->eq[s] || sf_rng_next(&g->crng) % 100 >= WEAR[i].chance) continue;
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
-        if (inv->eq_st[s].durability > 0) inv->eq_st[s].durability--;
+        sf_econ_lose_durability(&inv->eq_st[s], 1); /* no test for 0 first: 0x467550 takes it to 0 again */
     }
     /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
      * save item counts: the engine has used it by then). The HP of other blows of this tick

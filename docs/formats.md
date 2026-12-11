@@ -1034,6 +1034,37 @@ is clamped to `[min, max]`, attribute 16 is reset to the bank's value and
 durability is capped. An unidentified item is shown under its base name,
 hides its bonuses and cannot be equipped.
 
+**Records and lists in the engine (`0x465f80`..`0x467590`, confirmed 2026-12-11).** The item
+factory (`0x462d30`) makes an instance by copying the template of the kind (`0x467590` weapon,
+`0x466810` armor, `0x465900` accessory, `0x4669b0` consumable, `0x466a50` coin stack: plain member
+copies of the Item.Ibn entry, so `sf_item` is the copy) and then loading the record (`0x465f80`:
+kind 0 `0x467310`, kind 1 `0x466570`, kind 2 `0x465730`, kind 4 `0x466a70`; kind 3 has none).
+With no record the values are rolled (see above; only the weapon skips the second draw for a fixed
+range, and the identified flag starts at 0, the dye tag at -1, durability at full). With a record
+(a save) the 39 attributes and 8 elementals are raised to the template's `min` then cut to its
+`max`, attribute 16 (the two-hand flag) is set to the template's, the durability is cut to the
+full one, and the record's flag and dye tag are kept; a save before version 3 has no tag word, so
+it is -1. OpenSF does all of this on load (`load_state` in play_game.c, `sf_econ_state_clamp`); it
+used to keep out-of-range values as they were. The export (`0x4674d0` / `0x466720`) writes the
+same 50 words back (39, 8, durability, flag, tag); a coin stack exports its count (`+0x40`).
+`0x467550` (wear, `sf_econ_lose_durability`) subtracts, answers 1 while above 0, and 0 at or
+below it (a negative result is cut to 0); the callers draw the chance first and, for the weapon
+only, test the durability for non-zero before it (the armor pieces do not).
+`0x467590` copies a weapon template (an item layout: 39 + 8 triples, durability at `+0xbc`), not
+the Mct scenery entry; the scenery's `+0xe8` / `+0xec` are a separate class.
+
+The item lists (backpack `+0x514`, belt `+0x518`, warehouse `+0x51c`, storage tabs, the special
+lists `+0x548`) are singly linked: `0x466bc0` pushes at the **head**, `0x466be0` unlinks, `0x466c40`
+unlinks and deletes, `0x4671c0` finds the first match of kind and number from the head, and the
+save writer walks the list from the head. Loading pushes each record in file order, so the list
+comes back reversed (and a save written by the engine reverses it again at its next load).
+OpenSF keeps the lists in one array in the engine's order, head first (`inv_put` inserts at 0), so
+"the first pile", "the first match" and the order of a written save are the engine's.
+`0x466b60` counts the items whose cell rectangle meets a rectangle (inclusive corners; an
+omitted second corner is the first), `0x466b00` returns the first such item, and `0x466f80` scans
+for a free `w x h` spot: rows first (y outer) when its last-but-one argument is 0, columns first
+(x outer) when it is not, from an optional start cell (`pack_find`, `shop_fit`).
+
 Prices. `common[5]` is the base price, `common[6]` a "fixed price" flag, and
 `Table.Tbd` table 0x22 (47 rows) the price weight of the 8 elementals (rows
 0–7) and the 39 attributes (rows 8–46):
@@ -1694,7 +1725,7 @@ Sources: `ShadowFlare.exe` `0x448aa0`, `0x448b50` (TAB + L), `0x4490b0` (TAB + R
 Sources: ShadowFlare.exe `0x40ee70` (name tag), `0x416bb0` (Check Targets),
 `0x448b50` (TAB + L), `0x449240` / `0x449a40` (the click on an object, left and
 right), `0x460420` and `0x460a00` (the companion's Leap landing), `0x461c40`
-(its Explosion), `0x467590` (copies the Mct object entry), `0x467780` /
+(its Explosion), `0x467780` /
 `0x467790` (getters); `Scenario.Mct` and `Scenario.Scs` of the shipped game.
 
 **What the two fields are.** Both belong to the scenery's `Scenario.Mct` entry
