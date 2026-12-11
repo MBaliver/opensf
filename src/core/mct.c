@@ -46,7 +46,13 @@ static int read_char_entry(sf_rd *r, sf_mct_char *c, int extra_tail, uint8_t *ta
     const uint8_t *nm = sf_rd_take(r, nlen);
     if (!nm) return -1;
     copy_cstr(c->name, sizeof c->name, nm, (size_t)nlen);
-    if (nlen > 0 && !sf_rd_take(r, 4)) return -1; /* RGBA label color */
+    c->rgba[0] = c->rgba[1] = c->rgba[2] = 0xE0;
+    c->rgba[3] = 0xFF;
+    if (nlen > 0) {
+        const uint8_t *rg = sf_rd_take(r, 4); /* the name's colour */
+        if (!rg) return -1;
+        memcpy(c->rgba, rg, 4);
+    }
 
     c->label_y = sf_rd_i32(r);
     c->x = sf_rd_i32(r);
@@ -139,7 +145,13 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
         const uint8_t *nm = sf_rd_take(&r, nlen);
         if (!nm) goto fail;
         copy_cstr(o->name, sizeof o->name, nm, (size_t)nlen);
-        if (nlen > 0 && !sf_rd_take(&r, 4)) goto fail;
+        o->rgba[0] = o->rgba[1] = o->rgba[2] = 0xE0;
+        o->rgba[3] = 0xFF;
+        if (nlen > 0) {
+            const uint8_t *rg = sf_rd_take(&r, 4);
+            if (!rg) goto fail;
+            memcpy(o->rgba, rg, 4);
+        }
         (void)sf_rd_i32(&r); /* label_y */
         o->x = sf_rd_i32(&r);
         o->y = sf_rd_i32(&r);
@@ -168,8 +180,10 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
     m->npcs = calloc((size_t)nnpcs + 1, sizeof *m->npcs);
     if (!m->npcs) goto fail;
     m->nnpcs = (int)nnpcs;
+    m->npc_tails = calloc((size_t)nnpcs + 1, sizeof *m->npc_tails);
+    if (!m->npc_tails) goto fail;
     for (int32_t i = 0; i < nnpcs; i++)
-        if (read_char_entry(&r, &m->npcs[i], 48, NULL) < 0) goto fail;
+        if (read_char_entry(&r, &m->npcs[i], 48, m->npc_tails[i]) < 0) goto fail;
 
     int32_t nenemies = sf_rd_i32(&r);
     if (r.err || nenemies < 0 || nenemies > 10000) goto fail;
@@ -229,10 +243,25 @@ void sf_mct_free(sf_mct *m) {
     free(m->obj_ids);
     free(m->npc_ids);
     free(m->enemy_ids);
+    free(m->npc_tails);
     free(m->enemy_tails);
     free(m->objs);
     free(m->npcs);
     free(m->enemies);
     free(m->spawns);
     memset(m, 0, sizeof *m);
+}
+
+int sf_mct_npc_tail_get(const sf_mct *m, int npc, sf_mct_npc_tail *o) {
+    if (!m || !m->npc_tails || npc < 0 || npc >= m->nnpcs) return 0;
+    int32_t t[12];
+    for (int k = 0; k < 12; k++) {
+        const uint8_t *p = m->npc_tails[npc] + 4 * k;
+        t[k] = (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
+    }
+    const sf_mct_char *c = &m->npcs[npc];
+    o->cls = t[0]; o->t1 = t[1]; o->t2 = t[2]; o->t3 = t[3]; o->absolute = t[4] != 0;
+    for (int k = 0; k < 4; k++) o->box[k] = t[5 + k] - (o->absolute ? (k & 1 ? c->y : c->x) : 0);
+    o->t9 = t[9]; o->t10 = t[10]; o->balloon_y = t[11];
+    return 1;
 }

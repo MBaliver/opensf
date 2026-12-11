@@ -124,6 +124,7 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
             it->weight = common[9];
             it->icon_file = common[10];
             it->icon_pat = common[11];
+            it->icon_palette = common[14];
             it->ground_file = common[12];
             it->ground_pat = common[13];
             it->tint[0] = common[15];

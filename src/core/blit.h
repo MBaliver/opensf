@@ -109,7 +109,15 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
 enum {
     SF_DRAW_GREY = 1, /* every colour turned to its brightest channel: the engine's
                          status 0x4000 (transfer 0x2000), a petrified body */
+    SF_DRAW_ADD = 8,  /* every layer added to the screen: the object's status bit 0x10 */
+    SF_DRAW_NORMAL_ONLY = 2, /* only cells without an underlay bit (status & 0x1a0 == 0) */
+    SF_DRAW_CLASS_SHIFT = 4, /* (class << 4) | flags: only the cells of underlay class 1..3 */
 };
+
+/* Underlay bits of a cell's status (RKC_RPGSCRN layer class, `dll-rpgscrn-function.md` section 6):
+ * class 3 if 0x20, else 2 if 0x80, else 1 if 0x100, else 0. Classes 1..3 are drawn in the pass
+ * below the standing objects, class 3 first. */
+int sf_cell_class(int status);
 void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                           const sf_upd *shadow, int anim, int dir, int frame,
                           int ax, int ay, uint32_t layer_mask, int shadow_pass,

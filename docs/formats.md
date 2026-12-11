@@ -55,10 +55,12 @@ i32 npatterns
 pattern[npatterns]:
     i32 nentries
     i32 rect[4]    x, y, w, h relative to the anchor
-    [UnitePatData] 0xA8 bytes, unknown
+    [UnitePatData] 0xA8 bytes: read only when the file's signature is `UnitePatData` (the map editor's own kind), kept
+                   and never used by the engine (confirmed, `upd_read`); no shipped file has that signature
     [v>0] i32 default palette
     entry[nentries]:
-        i32 a          unknown, 0 in every file seen
+        i32 a          entry flags (confirmed, `vspacket_render`): bit 30 mirrors the entry in x, bit 31 in y, XORed with the packet's
+                       own flags; 0 in all 339,189 shipped entries
         i32 part       index, or out of range for "nothing"
         i32 x, y       offset of the part's top-left from the anchor
         i32 b, c, d    palette offset (added to the index, mod 256; 0 everywhere seen), x and y
@@ -101,7 +103,8 @@ shipped files are version 2 and parse to the last byte.
 ```
 i32 nanims
 anim[nanims]:
-    i16 status            guess: 1 = loops (idle/walk), 0 = plays once
+    i16 status            bit 0 = loop (confirmed, `SetObject` / `SetPacket`): with it set and the facing's frame count m != 0 the frame
+                          drawn is `frame % m`, else the frame is used as is; the other 15 bits are never read (one shipped file has bit 15)
     chart[9]:             one per facing; the 9th is empty in every file seen
         i32 nlayers
         i16 frames        frame count of the chart
@@ -109,10 +112,13 @@ anim[nanims]:
             i32 ncells
             cell[ncells]: one per frame
                 i16 status    bit flags, see below
-                i16 trans     opacity per mille when bit 16 is set
+                i16 trans     opacity per mille, multiplied into the object's opacity whatever the bits (cells without bit 16 carry
+                              800 and 700 too; confirmed, `obj_set_packet`)
                 [v<2] i16 / [v>=2] i32 object   pattern index
-                i16 priority  layer order (guess: ascending = drawn later)
-[v>0] i32 extra[2]        unknown (enemy 0: 0, 2)
+                i16 priority  bucket (confirmed): buckets are drawn from the highest number down, so a higher priority is drawn first
+                              (behind) and 0 is on top; two cells of one priority overwrite each other, one >= the table size is not drawn
+[v>0] i32 extra[2]        confirmed, `SetObject` only: extra[0] != 0 makes every layer object's palette `extra[1] * animation + bucket`
+                          instead of -1 (extra[0]: 0 in 162 files, 1 in 8); extra[1] is that stride (1..7, 23, 24)
 ```
 
 Cell status bits:
@@ -120,8 +126,10 @@ Cell status bits:
 | Bit | Meaning |
 |---|---|
 | 8 | shadow: `object` indexes the `.Sdw` file, not the `.Njp` |
-| 16 | translucent effect layer (slash trails), opacity = `trans` |
+| 16 | added to the screen (slash trails, glows); the cell's opacity is `trans`, which applies to every cell |
 | 64 | the blow (confirmed): an attack or cast lands when the frame just played, or one skipped since the last check, has this bit on a **layer-0** cell; several marks mean several blows (enemy 00000004's attack 5 strikes on frames 3, 11 and 21). Player attack 5: frame 7; cast 13: frame 9. |
+| 32, 128, 256 | underlay layers 3, 2, 1 (confirmed): carried into the screen object's status, drawn in the pass below the standing objects; `0x100` on every enemy's animation 3 (the death), `0x20` on the player's fall, the companion's animation 7 and two options. Not read by any tick code |
+| 1024, 2048, 4096 | sound slot 0, 1, 2 of the cell crossed this tick (confirmed, `0x45a2a0`; shipped data has only `0x400` and `0x800`) |
 
 * Sprite patterns in a `.Njp` are numbered after the shadow patterns: the
   first N entries of the `.Njp` are empty placeholders, N = shadow count.
@@ -137,7 +145,7 @@ A map is named by its base name (`3rd_1-1`). All 165 shipped maps load.
 ```
 char[16] "MAPED_FILE v000\x1a"
 i32 has[4]    Pattern, Object, Animation, Ground: 1 if that layer exists
-i32           unknown (0x4080 in 3rd_1-1)
+i32           never read (confirmed: `ReadMapFile` stops after `has`); an editor COLORREF-like value, 6 distinct values in 165 maps
 ```
 
 Each layer lives in `Map/<Layer>/<name>.<ext>`:
@@ -159,7 +167,7 @@ i32 w, h            grid size in chips
 i32 chip_w, chip_h  64x48 (72x48 in a few maps)
 i32 mag_x, mag_y    percent, 160 everywhere
 block cells         w*h*6 bytes: three planes of w*h u16, row-major
-                      plane 0: unknown (mostly 0)
+                      plane 0: never read in play (confirmed: the draw tests only planes 1 and 2); 0, or 0x8000 on whole maps (editor flag)
                       plane 1: .Lst slot (0xFFFF = none)
                       plane 2: pattern index in that file
 block judge         judge_w*judge_h u16, walkability
@@ -185,9 +193,10 @@ transformed corners of the map: `judge_w = jx(W,H) - jx(0,0) + 2`,
 `judge_h = jy(0,H) - jy(W,0) + 2`, with element [0] at
 (jx(0,0) - 1, jy(W,0) - 1).
 
-Judge values seen in 3rd_1-1: 0 on paths (walkable), 1 on grass borders and
-islands (guess: blocked), 3 on lakes (guess: water), and one cell with
-0x8000 (a flag bit).
+Judge values (confirmed, `0x4145b0` area-free test and `0x414990` swept move): bit 0 blocks walking and ground-level missiles; bit 1 is
+conditional: in `mode == 1` tests a cell with bit 1 does not block, and missiles pass it. So 0 = walkable, 1 = solid for all, 3 = lake (blocks
+walkers, not missiles), 2 alone blocks nothing; bit 15 (0x8000) is never tested (an editor mark). Shipped: 0 on paths, 1 on grass borders and
+islands, 3 on lakes.
 
 Known data quirk: 15 chips of `4th_d03` point at slot 1023, which does not
 exist; they are left undrawn.
@@ -242,6 +251,12 @@ are drawn at `(px, py)` without the height offset.
 
 1. Four passes: underlay shadows (`flags & 0x01A0`), underlay objects, normal
    shadows, normal objects. Underlay objects are ordered by layer `3 -> 2 -> 1`.
+   **The class is per cell** (confirmed, `CHARANIMBLOCK::SetObject` `0x10001e50` ORs the cell's status into the screen object's
+   status; `SetPacket` `0x10006b30` draws a cell in the standing pass only if `status & 0x1a0 == 0`): a `.Caf` cell with `0x100`
+   (every enemy's animation 3, the death; the player's fall, `Player/Male` animation 4 facing 8, also carries it) or `0x20` (that
+   fall's last frame facing 0..7, the companion, some options) is drawn in the underlay pass, below everything that stands, shadows
+   included; the same actor's other cells stay in the standing pass. OpenSF queues an actor once for its standing cells and once per
+   underlay class it has (`blit.c` `actor_classes`, `sf_cell_class`).
 2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
@@ -348,7 +363,8 @@ char[16]  "MCED DATA v0000\x1a"
 char[260] aid_path             parameter .aid path
 char[260] map_path             e.g. "Map\f00_02.map"
 i32       parent_id            the town this map belongs to (Transport, respawn)
-i32       revive_entry         entry a fallen player comes back at, in parent_id (0 in all 36)
+i32       revive_entry         stored at map slot +0x64 and never read back (confirmed: unread; 0 in all 36; the meaning "entry a fallen
+                                   player comes back at" is a guess); OpenSF gives it no behaviour
 i32       bgm_id               BGM track index (BGM00..10; the game ships 00..06)
 char[256] area_name            display name, e.g. "Near the Remote Town"
 
@@ -360,7 +376,8 @@ i32 nobjs                      placed objects / portal trigger zones
 obj[nobjs]:
     i32 id, model_id, name_len
     char[name_len] name
-    [name_len > 0] u8 rgba[4]
+    [name_len > 0] u8 rgba[4]  name colour R, G, B (confirmed, `0x40ee70`: the hover name is drawn in it over a black shadow;
+                               the 4th byte is unused). Shipped: e0e0e0 for most, 80e080, e08080, 80c0e0 and 9 more. OpenSF: sf_mct_*.rgba
     i32 label_y, x, y, rect[4]
     i32 dir                    8 = none, in every object shipped
     i32 nflags                 3
@@ -375,22 +392,35 @@ obj[nobjs]:
                                sends it there, see "Destructible scenery and levers"
     i32 linked_enemy           the engine's +0xec: clicking or striking it means enemy 14000000 + this,
                                -1 = none (the scenery stands in for an invisible "Enemy Hole")
-    i32 status_bits            extra screen-object bits (16 = another blend mode, guess)
-    i32 opacity                initial SETCHARTRANS value, 0..1000
+    i32 status_bits            screen-object status, ORed with 8 at the draw tick (confirmed, `0x45ddd0`); 16 = added to the
+                               screen (12 shipped objects, the glow sprites; OpenSF draws them additive, any animated layer too),
+                               0x2000 = does not fade when it occludes the player
+    i32 opacity                initial SETCHARTRANS value, 0..1000: 0 draws nothing, 1..999 is drawn at that opacity
+                               (OpenSF: the sprite's alpha, or the level of an additive one), 1000 opaque
     i32 unused                 0
     i32 strength[3]            R, G, B, 1000 everywhere
 
 i32 nnpcs                      NPCs / partners
-npc[nnpcs]:  char_header + u8[48]
+npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; names of t1..t3, t9, t10 are guesses):
+    t0   class, read first (1 for NPCs)
+    t1   8..12 (mostly 10)       t2   20..60 (mostly 30)       t3   0, 20..240 (mostly 30)
+    t4   0: the box t5..t8 is relative to (x, y); else absolute
+    t5..t8   the judgement box handed to the object's init, e.g. -124, -156, 125, 154 (OpenSF: npc_t.box, kept, not yet used)
+    t9, t10  two 0/1 flags (the object receives t9 and 1 - t10)
+    t11  -65 in all 25 shipped NPCs: the talk balloon's y offset, the character's +0xe8, added to the screen y
+         when TALK's operand is -1 (confirmed: TALKPARTNERSTATUS passes the same -65). OpenSF: sf_mct_npc_tail_get
 
 i32 nenemies                   enemies
 enemy[nenemies]: char_header + u8[320]
 
-i32 n_extra                    0 in all 36 shipped files
+i32 n_extra                    placed items (class 30000000): the count, then item records (confirmed, `0x427b50` / `0x462d30`); 0 in all 36
 i32 nspawns
 spawn[nspawns]:
     i32 id, x, y, dir          player entry/spawn points: id = entry * 4 + player
-i32 tail[3]
+i32 tail[3]                    all three are stored by the loader (map slot +0x2c, +0x70, +0x68) and never read back (confirmed: unread,
+                               `0x426200` copies [0] and [2] to globals nothing reads). [0]: 0 for the 17 outdoor maps and towns, 1 for the
+                               19 dungeons and towers (guess: indoor); [1]: 0 for the two towns and 99000000, 1 elsewhere (guess: warp allowed);
+                               [2]: 2000 outdoors and in towns, 1000 in dungeons (guess: the editor's darkness level). OpenSF keeps them, no behaviour
 ```
 
 where `char_header` is:
@@ -398,9 +428,12 @@ where `char_header` is:
 ```
 i32 id, char_id, name_len
 char[name_len] name
-[name_len > 0] u8 rgba[4]
-i32 label_y, x, y, rect[4], dir
-i32 unk[4]
+[name_len > 0] u8 rgba[4]   name colour R, G, B, as above (confirmed)
+i32 label_y                   stored at object +0x34; NPC 32..90, enemy 60..120, scenery 0. Not the NPC balloon's offset (that is tail t11).
+                               guess: an enemy's talk balloon offset is minus this
+i32 x, y, rect[4], dir
+i32 nflags, flags[3]             nflags = 3, then SHOW, MEAN, EXST: the same three initial flags as a scenery object's (confirmed, `0x427b50`; the 24
+                               model-less trigger enemies have SHOW 0 and EXST 0, MEAN is 1 in all). Replaces the old `unk[4]`
 i32 has_layers
 [has_layers != 0] i32 nlayers, 10 bytes per layer (i32 mask + 3×i16 tint)
 ```
@@ -433,7 +466,9 @@ Decoded stream (`uncomp_size` bytes):
         i32 common[25]
             [0]=subtype  [1]=id  [2]=rarity  [4]=drop_weight  [5]=price
             [7..8]=inv_w,h  [9]=weight  [10..11]=icon_file,pat (Item%04d.njp)
-            [12..13]=ground_file,pat  [15..17]=tint[3]
+            [12..13]=ground_file,pat  [14]=icon palette  [15..17]=tint[3]
+            [14] (confirmed, `item_icon_draw` `0x465cb0`): the palette the inventory icon is drawn with, -1 = the pattern's own; -1 in
+            4,399 records, 93 only for weapon 80000098. OpenSF: sf_item.icon_palette, used by the inventory, shop and belt icon draws
         tail bytes (category-dependent fixed size):
             sec 0 (Weapon):     704 bytes (i32[0]=durability, [1]=attack, [11]=level,
                                            [12]=req_level, [17]=equip_layer, [18..20]=equip_tint)
@@ -444,8 +479,27 @@ Decoded stream (`uncomp_size` bytes):
             sec 4 (Misc):         0 bytes
 ```
 
-Fields not named above inside `common[25]` and the remaining tail bytes are unmapped
-(guesses include elemental modifiers, stat requirements, and prefix/suffix IDs).
+`common[25]` is now fully mapped (confirmed, loader `0x462f80`, object dwords in brackets): [0] subtype `+0x10`, [1] id `+0x14`, [2] rarity
+`+0x18`, [3] class mask `+0x88` (ANDed with the shop's and the drop pickers' request mask; 1 almost everywhere, 2 for a few; the consumables and
+weapon 80000098 hold `0xCDCDCDCD` in [18..21], uninitialised fill in the file), [4] drop weight `+0x78`, [5] price `+0x40`, [6] fixed-price flag `+0x44`,
+[7..8] inventory size `+0x20/+0x24`, [9] weight `+0x28`, [10..11] icon `+0x2c/+0x30`, [12..13] ground sprite `+0x34/+0x38`, [14] icon palette `+0x3c`,
+[15..17] tint `+0x50..+0x58`, [18] second equipment layer (-1 none; weapons only) and [19..21] its tint `+0x68..+0x74`, [22] special list `+0x7c`
+(-1 ordinary, 0..3), [23..24] its fixed cell `+0x80/+0x84`.
+
+Tail words beyond the weapon's (confirmed against `0x44ea60` and the tooltip `0x40aed0`): armour 0 durability, 1..10 the base block in the weapon's
+order (attack, hit, defense, evasion, the magical four, attack speed, walk speed: weapons and armour go through the same accessor, which adds words
+0..7 to the eight combat stats and 8, 9 to the two speeds), 11 level, 12 required level, 13 equipment layer, 14..16 tint, 17..24 the eight fixed
+elemental values (-3..5), 25.. the 39 attribute triples, then the 8 elemental triples (25 + 117 + 24 = 166 words). Accessory: 0 level, 1 required level,
+2..118 the 39 attribute triples, 119..142 the 8 elemental triples (no fixed elementals, no durability). The base-block order of armour is inferred from
+the shared loader branch and the adder, not from a side-by-side check.
+
+The 39 attributes (triple `k` = save option `k`; confirmed by the tooltip routine `0x40aed0` and `SF_OPT_*`): 0 attack, 1 defense, 2 hit, 3 evasion,
+4 magical attack, 5 magical defense, 6 magical hit, 7 magical evasion, 8 attack speed, 9 walk speed, 10 max HP, 11 max MP, 12 strength, 13 spell
+level, 14 stiffness chance, 15 stiffness time, 16 weapon: "High damage attack" when 0 / armour and accessory: "Avoidance of counter attacks" when
+non-zero, 17 HP recovery (tenths of a percent), 18 MP recovery, 19 spell cost (taken off), 20 reflection chance, 21 reflection rate, 22 HP-medicine
+effect %, 23 MP-medicine effect %, 24 absorption chance, 25 absorption rate, 26 gold amount %, 27 mine power, 28 mine count, 29 cast speed, 30
+companion HP, 31..38 companion attack, hit, defense, evasion, magical attack, magical hit, magical defense, magical evasion. The 8 elements, in the
+order of the status screen's rows: Fire, Water, Earth, Thunder, Holy, Dark, Gel, Metal.
 
 **The whole weapon tail (confirmed against the loader, 0x462f80's weapon
 branch, and the accessors that read the item object back).** The loader
@@ -492,6 +546,8 @@ through, and shows the tooltip line (with a space before "Pierce").
 ## Parameter tables, `Table.Tbd` (confirmed)
 
 Signature `TABLE DATA V000\x1a` (16 bytes) at `System/Game/Parameter/Table.Tbd`.
+Tables 50..53 (13 x 100, all zeros) are unused: no `GetFromTableNo` call can reach them (confirmed). Tables 100..103 are the spell-point weights per
+class, 104..107 the spell unlock thresholds per list (99999 = never), 901..907 the growth tables per class and sex (all confirmed, `0x412fb0`, `0x44cac0`).
 Parses the shipped file (138 tables; 460,385 decoded bytes) to the exact last byte.
 
 ```
@@ -797,8 +853,13 @@ i32[82]  stats
 | 15–18 | magical attack, defense, hit rate, evasion rate | confirmed |
 | 74, 75, 76 | current profession index, its level, its experience | confirmed (status screen) |
 | 0 | what `GETPLAYERSEX` returns (1 in the male test save) | confirmed |
-| 1, 2, 38, 39, 47, 48, 77–81 | non-zero in the test save, unknown | — |
-| 49–73 | bytes `0x10` in the test save (looks like uninitialised filler) | guess |
+| 1, 2 | class, and the class offered in the status window (16 novice, 6 warrior, 9 wizard, 5 hunter; `0x448740`, `0x430f80`) | confirmed |
+| 19, 20 | alignment point (x, y) on the affinity compass | confirmed |
+| 21–37 | 17 words copied verbatim into every melee attack record (`0x435e60`); all 0 in the shipped save, meaning of the words unknown | confirmed (flow), meaning unknown |
+| 38, 39–46, 47, 48 | kills since the last level-up; kills by weapon subtype 0..7; kills by spell or staff; experience inside the current level (`0x4134a0`) | confirmed |
+| 49–73 | 100 bytes, one per level: the class held at each level (0x10 = novice; `0x44cac0`) | confirmed |
+| 77 | companion knocked out (`0x440c20` writes 0) | guess |
+| 78, 79, 80, 81 | mines carried, mine power bonus, spell level bonus, cast speed | confirmed |
 
 Body, after the header copy:
 
@@ -806,7 +867,8 @@ Body, after the header copy:
 equip[11]:  i32 present; if present: item (without cell)
 list[3]:    i32 count, item[count] (with cell)      0 = backpack, 1 = quick-use belt, 2 = ?
 vars[3]:    i32 n, i32[n]                           the scripts' QUESTn (48), WARPn (51), SAVEn (1000)
-i32 nspells (22), then 3 x i32[nspells]             per-spell values; [0] looks like the level
+i32 nspells (22), then 3 x i32[nspells]             per spell: [0] flag (3 = learned / usable), [1] level (1..20), [2] experience (the use
+                                                    counter) (confirmed, `0x44f6f0`; shipped `[3,0,0,3,..]`, all 1, `[5,0,0,22,..]`)
 i32 quick[8]                                        spell quick slots, -1 = empty
 i32 nprofs (6), i32 level[nprofs], i32 exp[nprofs]  per-profession progress
 i32 mines                                           the mines carried
@@ -821,7 +883,7 @@ item:
     i32 cat, id         Item.Ibn category and id
     i32                 1 in every item seen
     [with cell] i32 gx, gy      cell in the list's grid
-    i32 data_len, u8[data_len]  200 bytes for weapons/armor (per-instance state, unmapped),
+    i32 data_len, u8[data_len]  200 bytes for weapons/armor (per-instance state, see the table below),
                                 4 for gold (i32 amount), 0 for consumables
 ```
 
@@ -938,7 +1000,7 @@ The third i32 of every save item record is the **identified flag**
 
 | Category | Bytes | Layout (i32) |
 |---|---|---|
-| weapon, armor | 200 | `[0..38]` attribute values, `[39..46]` elemental values, `[47]` durability, `[48]` identified (wins over the record's flag), `[49]` tag (-1; unmapped) |
+| weapon, armor | 200 | `[0..38]` attribute values, `[39..46]` elemental values, `[47]` durability, `[48]` identified (wins over the record's flag), `[49]` the dye tag (confirmed, `0x444d2f`): the dye index 0..15 chosen in the CHANGECOLOR window, -1 = the item's own tint; saves older than version 3 get -1. The dye table at `0x475bf0` repeats the same 16 rows for every layer, so only the tag matters. `[0..46]` are the rolled values, clamped to the item's `[min, max]` (`0x467310`) |
 | accessory | 192 | `[0..38]` attributes, `[39..46]` elementals, `[47]` identified |
 | misc | 4 | the item's value; for gold (`id` 0) the amount in the pile, at most 10000 per pile |
 | consumable | 0 | |
@@ -991,8 +1053,7 @@ changed in play).
 | `CHECKUNOPINIONITEM dst` | 1 when any of those items is unidentified — confirmed (op 0x37, same lists) |
 | `HEALLIFE`, `HEALMENTAL` | current HP / MP = maximum |
 
-Not known: what each of the 39 attributes and 8 elements is, the tag word,
-and whether the prices match the game's trade window on screen (they come
+Not known: whether the prices match the game's trade window on screen (they come
 from the decompiled formula, not from a side-by-side check).
 
 ## Enemy records and combat rules (confirmed unless noted)
@@ -1179,7 +1240,8 @@ than 1800 away).
 
 **Guesses and gaps in OpenSF:** actions 9 and 10 are named from what the data
 does with them; bits 0x400/0x800/0x1000 of a cell fire three side effects
-not reproduced yet; the three last params and action 8 are unknown. The
+not reproduced yet; action 8 freezes the enemy's AI until a stagger and no data uses it, and the three trailing params are the run flag,
+the approach/retreat jitter interval and the jitter chance (confirmed, `dll-ai-script.md` "Settled open points"). The
 blow's moment follows the cell bit 0x40 (see `.Caf`).
 
 ## Missiles (`Character/OPTION`)
@@ -1868,7 +1930,7 @@ checks.
 | 1 | shadows drawn translucent | 0/1 |
 | 2 | objects in front of the player fade to 50 % | 0/1 |
 | 3 | Display Darkness (only the options window reads it: this build always draws the darkness) | 0/1 |
-| 4 | bottom-bar layout: shifts its hot spots by 20 px (meaning guessed) | 0/1 |
+| 4 | read by the loader (`0x401eb0`) and written back (`0x401d10`) and by nothing else: the flag does nothing (confirmed: unread; the earlier "bottom-bar layout" guess was wrong). OpenSF keeps it (`sfcfg.c`) | 0/1 |
 | 5 | click scheme (1: L-click attacks, SHIFT+L-click casts; 0: R-click casts) | read, then forced to 1 |
 | 6 | Save Image at Game End (the load screen's picture) | 0/1 |
 | 7 | Click Range: 0 MINI, 1 SMALL, 2 NORMAL, 3 LARGE, 4 MAX. | default 2 |
@@ -2058,8 +2120,9 @@ Tested on a copy of the game folder: `sfplay --title --test-slot 0 --test-flow e
 
 ## Still to map
 
-`.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`
-tail fields, the `Scenario.Scs` commands without a ✔.
+The 17 words `.Ssv` `stats[21..37]` and `stats[77]` (above), the meaning of the NPC tail words t1..t3, t9, t10, the fourth byte of an `.Mct` name
+colour, the `Scenario.Scs` commands without a ✔ (see `docs/re/data-unknowns.md` section 11 for the rest). The on-screen effect of the underlay
+bits `0x20`/`0x100` is now implemented and was checked in headless renders only, not in a real window.
 
 ## The logic clock (confirmed from `0x41e4f0`, round 4; OpenSF's constants are noted)
 
@@ -2989,9 +3052,9 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
   0x261.
 - Point: the speaker's screen position (world → screen at its feet) plus the
   TALK y operand, or, when it is −1 (every shipped TALK), plus the
-  character's +0xe8. Guess: +0xe8 is minus the `Scenario.Mct` entry's
-  `label_y` (the i32 after its name: 80 for people, 48 or 32 for companions,
-  60..120 for enemies); with it the tail ends at head height.
+  character's +0xe8. For a scenario NPC +0xe8 is the last word `t11` of its `Scenario.Mct` tail, -65 in all 25 (confirmed, the same value
+  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. Guess: an enemy's +0xe8 is minus its
+  `label_y` (60..120), as OpenSF does; no shipped TALK has an enemy speaker with operand -1 that was checked.
 - Size (flag 0x20): `w = 6 * widest + 8`, `h = 12 * lines + 8`; box at
   `(px + 12 − w / 2, py − 16 − h)`. Text cells at `(x + 4, y + 4 + 12 * line)`,
   font 1, black.

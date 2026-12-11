@@ -31,6 +31,7 @@ typedef struct {
     int32_t blend;       /* tail[3]: extra screen-object status bits */
     int32_t opacity;     /* tail[4]: initial SETCHARTRANS value, 0..1000 */
     int32_t raw[11];     /* the eleven ints after the rect, as stored */
+    uint8_t rgba[4];     /* the name's colour (R, G, B; the 4th byte is unused), e0e0e0 when there is no name */
 } sf_mct_obj;
 
 enum { SF_MCT_NLAYERS = 32 };
@@ -39,7 +40,8 @@ typedef struct {
     int32_t id;
     int32_t char_id;   /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
     char name[64];
-    int32_t label_y;   /* after the name: screen offset of its talk balloon (guess: the name too) */
+    uint8_t rgba[4];   /* the name's colour: R, G, B (0x40ee70 draws the hover name in it); e0e0e0 when there is no name */
+    int32_t label_y;   /* after the name: unused by the hover tag (the talk balloon's offset is the tail's t11) */
     int32_t x, y;
     int32_t rect[4];
     int32_t dir;
@@ -74,6 +76,7 @@ typedef struct {
     sf_mct_char *npcs;
     int nenemies;
     sf_mct_char *enemies;
+    uint8_t (*npc_tails)[48];    /* per NPC: the 12 words after its header, decoded by sf_mct_npc_tail */
     uint8_t (*enemy_tails)[320]; /* per enemy: its stat block, see sf_enemy_decode (combat.h) */
     int nspawns;
     sf_mct_spawn *spawns;
@@ -82,6 +85,15 @@ typedef struct {
 
 /* Enemies placed with no character model (char_id < 0, the "Enemy Hole"): bodiless
  * enemies that are hit through their body box and never drawn or moved. */
+/* An NPC's tail (formats.md "NPC tail", 0x427b50): t0 class, t1..t3 three small numbers, t4 = 0 when the
+ * box is relative to the NPC's position, else absolute, t5..t8 the box, t9/t10 two flags, t11 the talk
+ * balloon's y offset (-65 in all shipped NPCs). `box` here is always relative to (x, y). */
+typedef struct {
+    int32_t cls, t1, t2, t3, absolute;
+    int32_t box[4];
+    int32_t t9, t10, balloon_y;
+} sf_mct_npc_tail;
+int sf_mct_npc_tail_get(const sf_mct *m, int npc, sf_mct_npc_tail *out);
 int sf_mct_char_bodiless(const sf_mct_char *c);
 /* Index in m->enemies of the enemy with Scenario.Mct id `id` (the number after 14000000
  * in scripts), -1 if there is none. */

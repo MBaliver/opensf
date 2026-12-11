@@ -55,6 +55,11 @@
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
  *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
+ *     --crop-icon       with a crop: the icon of weapon 80000098 at the corner, twice: the pattern's own palette,
+ *                       then Item.Ibn common[14] (93) as the inventory draws it
+ *     --crop-corpse K   with a crop: K = 1 the first enemy lies dead (death animation, last frame) with the
+ *                       player just behind it (to its right); K = 2 the first enemy stands and the player lies fallen
+ *                       (--crop-pose 4 N) just in front of it; both bodies are underlay cells (0x100, 0x20)
  *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
  *     --crop-break N    with a crop: stand by the Nth bodiless enemy (an "Enemy Hole"), cursor on the
  *                       scenery that stands in for it; prints what the pick and the click resolve to
@@ -302,7 +307,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -473,6 +478,11 @@ int main(int argc, char **argv) {
             crop_lever_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-obj") && i + 1 < argc) {
             crop_obj = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-icon")) {
+            crop_icon = 1;
+        } else if (!strcmp(argv[i], "--crop-corpse") && i + 1 < argc) {
+            crop_corpse = atoi(argv[++i]);
+            if (crop_enemy < 0) crop_enemy = 0;
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
@@ -2166,6 +2176,23 @@ title_session:
         px_f = (double)px;
         py_f = (double)py;
         crop_foe = e;
+        if (crop_corpse == 1) { /* the corpse is drawn under the player behind it */
+            enemy_t *me = &world.enemies[e - world.enemies];
+            me->state = ST_DEAD;
+            me->anim = 3;
+            me->anim_t = 1000.0f;
+            me->fade = 0;
+            px = e->x + 150;
+            py = e->y - 200;
+        } else if (crop_corpse == 2) { /* the fallen player is drawn under the enemy behind him */
+            px = e->x + 25;
+            py = e->y + 25;
+            if (crop_pose < 0) { crop_pose = 4; crop_pose_frame = 43; }
+        }
+        game.px = px;
+        game.py = py;
+        px_f = (double)px;
+        py_f = (double)py;
         break;
     }
     if (crop_mode && crop_at[0] == INT32_MAX) {
@@ -2395,8 +2422,10 @@ title_session:
         sf_obl_world_to_pixel(crop_foe->x, crop_foe->y, &ex, &ey);
         crop_mx = ex - sf_cam_ix(&cam);
         crop_my = ey - sf_cam_iy(&cam) - 24;
-        fprintf(stderr, "enemy %s, element %d, at screen %d,%d\n", crop_foe->name,
-                crop_foe->has_es ? (int)crop_foe->es.element : -1, crop_mx, crop_my);
+        const uint8_t *nc = crop_foe->mct_idx >= 0 ? world.mct.enemies[crop_foe->mct_idx].rgba : NULL;
+        fprintf(stderr, "enemy %s, element %d, name colour %02x%02x%02x, at screen %d,%d\n", crop_foe->name,
+                crop_foe->has_es ? (int)crop_foe->es.element : -1, nc ? nc[0] : 0xE0, nc ? nc[1] : 0xE0,
+                nc ? nc[2] : 0xE0, crop_mx, crop_my);
     }
 
     if (crop_mode) {
@@ -2477,6 +2506,20 @@ title_session:
         g_win.mx = crop_mx;
         g_win.my = crop_my;
         draw_windows(&s, &game, &pl, weapon_layer);
+        if (crop_icon) {
+            const sf_item *ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 80000098);
+            if (!ic) ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 98);
+            if (ic && ic->icon_file >= 0 && ic->icon_file < ICON_FILES && items.has_icons[ic->icon_file]) {
+                const sf_upd *iu = &items.icons[ic->icon_file];
+                fprintf(stderr, "icon: weapon %d palette %d of %d, pattern %d\n", (int)ic->id, (int)ic->icon_palette,
+                        iu->npalettes, (int)ic->icon_pat);
+                if (ic->icon_pat >= 0 && ic->icon_pat < iu->npatterns) {
+                    const int32_t *ir = iu->patterns[ic->icon_pat].rect;
+                    sf_draw_pattern(&s, iu, ic->icon_pat, 40 - ir[0], 40 - ir[1], -1);
+                    sf_draw_pattern(&s, iu, ic->icon_pat, 120 - ir[0], 40 - ir[1], ic->icon_palette);
+                }
+            } else fprintf(stderr, "icon: no such weapon\n");
+        }
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (crop_shots) {

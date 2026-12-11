@@ -207,11 +207,16 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
                          shadow_pass, tint, layer_tint, nlayer_tint, 0, 1000);
 }
 
+int sf_cell_class(int status) {
+    return status & 0x20 ? 3 : status & 0x80 ? 2 : status & 0x100 ? 1 : 0;
+}
+
 void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites,
                           const sf_upd *shadow, int anim, int dir, int frame,
                           int ax, int ay, uint32_t layer_mask, int shadow_pass,
                           const int16_t tint[3], const int16_t (*layer_tint)[3],
                           int nlayer_tint, int flags, int alpha) {
+    int only_class = (flags >> SF_DRAW_CLASS_SHIFT) & 3, normal_only = flags & SF_DRAW_NORMAL_ONLY;
     int grey = flags & SF_DRAW_GREY ? MODE_GREY : 0;
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
@@ -221,7 +226,11 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
     for (int l = 0; l < chart->nlayers && n < 64; l++) {
         if (layer_mask && (l >= 32 || !((layer_mask >> l) & 1u))) continue;
         const sf_caf_layer *ly = &chart->layers[l];
-        if (frame >= 0 && frame < ly->ncells) order[n++] = l;
+        if (frame < 0 || frame >= ly->ncells) continue;
+        int cc = sf_cell_class(ly->cells[frame].status);
+        if (normal_only && cc) continue;
+        if (only_class && cc != only_class) continue;
+        order[n++] = l;
     }
 
     if (shadow_pass != 0 && shadow) {
@@ -267,7 +276,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
             if (pal < 0 || pal >= sprites->npalettes) continue;
         }
         draw_pattern_mode(dst, sprites, c->object, ax, ay, pal, c->trans * alpha / 1000, t,
-                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey, 1000, 1000);
+                          ((c->status & SF_CELL_ADD) || (flags & SF_DRAW_ADD) ? MODE_ADD : 0) | grey, 1000, 1000);
     }
 }
 
@@ -299,6 +308,41 @@ static int obj_layer(uint16_t flags) {
     return layer;
 }
 
+/* A list entry: >= 0 a map object, -(k+1) the standing cells of actor k, and below ACT_UNDER the
+ * cells of underlay class c (1..3) of actor k, -(ACT_UNDER + c * ACT_CLS + k + 1): the engine queues
+ * one screen object per cell, each in its own class. */
+#define ACT_UNDER 0x10000000
+#define ACT_CLS 0x01000000
+static int entry_actor(int id, int *cls) {
+    if (id > -ACT_UNDER) { *cls = 0; return -id - 1; }
+    int v = -id - ACT_UNDER;
+    *cls = v / ACT_CLS;
+    return v % ACT_CLS - 1;
+}
+
+/* Which underlay classes the current frame's cells of an actor have: bit c for class c; sprite
+ * cells or (shadow != 0) shadow cells. */
+static unsigned actor_classes(const sf_actor *a, int shadow) {
+    unsigned m = 0;
+    if (!a->caf || a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
+    for (int l = 0; l < ch->nlayers; l++) {
+        if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
+        if (frame < 0 || frame >= ch->layers[l].ncells) continue;
+        int st = ch->layers[l].cells[frame].status;
+        if (((st & SF_CELL_SHADOW) != 0) != (shadow != 0)) continue;
+        m |= 1u << sf_cell_class(st);
+    }
+    return m;
+}
+
+/* Non-zero if the entry is drawn in the underlay pass: a floor object, or an underlay class. */
+static int a_floor_or_cls(const sf_actor *actors, int id, int *cls) {
+    int k = entry_actor(id, cls);
+    return actors[k].floor != 0 || *cls != 0;
+}
+
 static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
                             int32_t *x, int32_t *y, const int32_t **rect, int *layer) {
     if (id >= 0) {
@@ -308,11 +352,12 @@ static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
         *rect = o->rect;
         *layer = obj_layer(o->flags);
     } else {
-        const sf_actor *a = &actors[-id - 1];
+        int cls;
+        const sf_actor *a = &actors[entry_actor(id, &cls)];
         *x = a->x;
         *y = a->y;
         *rect = a->rect;
-        *layer = 0;
+        *layer = cls;
     }
 }
 
@@ -610,6 +655,13 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
         int id = -(k + 1);
         if (body && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
         if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
+        if (a->floor) continue; /* a floor object is wholly underlay, class 0 */
+        unsigned bc = actor_classes(a, 0), sc = actor_classes(a, 1);
+        for (int c = 1; c <= 3; c++) {
+            int uid = -(ACT_UNDER + c * ACT_CLS + k + 1);
+            if (body && (bc >> c & 1) && push_idx(&objs_idx, &nobjs, &cap_objs, uid) < 0) goto cleanup;
+            if (shade && (sc >> c & 1) && push_idx(&shd_idx, &nshd, &cap_shd, uid) < 0) goto cleanup;
+        }
     }
 
     const sf_obj *obl_objs = obl ? obl->objs : NULL;
@@ -619,8 +671,9 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
     int player_pos = nobjs, ppx = 0, ppy = 0;
     for (int i = 0; i < nobjs; i++) {
         if (objs_idx[i] < 0) {
-            const sf_actor *a = &actors[-objs_idx[i] - 1];
-            if (a->is_player) {
+            int pc;
+            const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
+            if (a->is_player && pc == 0) {
                 player_pos = i;
                 sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
                 break;
@@ -631,7 +684,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
     /* Four passes: underlay shadows, underlay objects, normal shadows, normal objects. */
     for (int underlay = 1; underlay >= 0; underlay--) {
         for (int i = 0; i < nshd; i++) {
-            int id = shd_idx[i];
+            int id = shd_idx[i], cls = 0;
             if (id >= 0) {
                 const sf_obj *o = &obl->objs[id];
                 if ((obj_layer(o->flags) > 0) != underlay) continue;
@@ -639,21 +692,21 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 sf_obl_world_to_pixel(o->x, o->y, &px, &py);
                 sf_draw_pattern(dst, sf_map_slot(map, o->slot + 1), o->pattern,
                                 px - cam_x, py - cam_y, 0);
-            } else if ((actors[-id - 1].floor != 0) == underlay) {
-                const sf_actor *a = &actors[-id - 1];
+            } else if ((a_floor_or_cls(actors, id, &cls) != 0) == underlay) {
+                const sf_actor *a = &actors[entry_actor(id, &cls)];
                 int px, py;
                 sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
                 if (a->caf) {
-                    sf_draw_caf_frame_masked(dst, a->caf, a->sprites, a->shadow,
-                                             a->anim, a->dir, a->frame,
-                                             px - cam_x, py - cam_y, a->layer_mask, 1);
+                    int fl = a->floor ? 0 : cls ? cls << SF_DRAW_CLASS_SHIFT : SF_DRAW_NORMAL_ONLY;
+                    sf_draw_caf_frame_fx(dst, a->caf, a->sprites, a->shadow, a->anim, a->dir, a->frame,
+                                         px - cam_x, py - cam_y, a->layer_mask, 1, NULL, NULL, 0, fl, 1000);
                 } else if (a->shadow) {
                     sf_draw_pattern(dst, a->shadow, a->frame, px - cam_x, py - cam_y, 0);
                 }
             }
         }
         for (int i = 0; i < nobjs; i++) {
-            int id = objs_idx[i];
+            int id = objs_idx[i], cls = 0;
             if (id >= 0) {
                 const sf_obj *o = &obl->objs[id];
                 if ((obj_layer(o->flags) > 0) != underlay) continue;
@@ -674,8 +727,8 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                 sf_draw_pattern_tinted(dst, sf_map_slot(map, o->slot), o->pattern,
                                        px - cam_x, py - dy_h - cam_y,
                                        o->palette, alpha, o->tint);
-            } else if ((actors[-id - 1].floor != 0) == underlay) {
-                const sf_actor *a = &actors[-id - 1];
+            } else if ((a_floor_or_cls(actors, id, &cls) != 0) == underlay) {
+                const sf_actor *a = &actors[entry_actor(id, &cls)];
                 int px, py;
                 sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
                 int aalpha = a->alpha > 0 ? a->alpha : 1000;
@@ -694,11 +747,14 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                                          py - sf_obl_height_offset((int16_t)a->height) - cam_y,
                                          a->layer_mask, 0, a->tint,
                                          a->layer_tint, a->nlayer_tint,
-                                         a->grey ? SF_DRAW_GREY : 0, aalpha);
+                                         (a->grey ? SF_DRAW_GREY : 0) |
+                                             (a->add ? SF_DRAW_ADD : 0) |
+                                             (a->floor ? 0 : cls ? cls << SF_DRAW_CLASS_SHIFT : SF_DRAW_NORMAL_ONLY),
+                                         aalpha);
                 } else if (a->add) {
                     sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
                                         py - sf_obl_height_offset((int16_t)a->height) - cam_y,
-                                        -1, 1000, a->tint);
+                                        -1, aalpha, a->tint);
                 } else {
                     sf_draw_pattern_tinted(dst, a->sprites, a->frame, px - cam_x,
                                            py - sf_obl_height_offset((int16_t)a->height) - cam_y,

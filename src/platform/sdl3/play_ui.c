@@ -710,12 +710,8 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
         return;
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
     int dx = x + (w - r[2]) / 2, dy = y + (h - r[3]) / 2;
-    if (alpha == 1000)
-        hud_pattern(s, &b->icons[f], it->icon_pat, dx, dy);
-    else
-        sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat,
-                              dx - b->icons[f].patterns[it->icon_pat].rect[0],
-                              dy - b->icons[f].patterns[it->icon_pat].rect[1], -1, alpha);
+    /* common[14] is the palette the icon is drawn with (item_icon_draw 0x465cb0); -1 = the pattern's own */
+    sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat, dx - r[0], dy - r[1], it->icon_palette, alpha);
     if (!st || !b->has_status) return;
     int bx = x + w - 16, by = y + h - 16;
     if (!st->identified && (it->rarity == 1 || it->rarity == 2)) {
@@ -741,7 +737,7 @@ static void draw_icon_pressed(sf_surface *s, const sf_item_bank *b, const sf_ite
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
     static const int16_t DARK[3] = { 650, 650, 650 };
     sf_draw_pattern_tinted(s, &b->icons[f], it->icon_pat, x + 1 + (w - r[2]) / 2 - r[0],
-                           y + 1 + (h - r[3]) / 2 - r[1], -1, 1000, DARK);
+                           y + 1 + (h - r[3]) / 2 - r[1], it->icon_palette, 1000, DARK);
 }
 
 static int list_item_at(const sf_inv *inv, int list, int gx, int gy);
@@ -3458,6 +3454,8 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
         .anim = anim, .dir = 0, .frame = fr,
         .layer_mask = 0, .is_player = 0, .floor = so->floor,
+        .alpha = so->trans,                /* the object's opacity, 1..999 translucent (0 draws nothing) */
+        .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
         .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
     };
     return 1;
@@ -3489,6 +3487,11 @@ int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out) {
         .layer_mask = 0, .is_player = 0,
     };
     return 1;
+}
+
+/* The colour a name is drawn in: the Mct's R, G, B after the name (0x40ee70). */
+static uint32_t mct_rgb(const uint8_t rgba[4]) {
+    return 0xFF000000u | (uint32_t)rgba[0] << 16 | (uint32_t)rgba[1] << 8 | rgba[2];
 }
 
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
@@ -3563,7 +3566,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     static const int16_t hint_tint[3] = { 1180, 1180, 1180 };
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
-        if (!so->active || !so->shown || so->trans < 500) continue;
+        if (!so->active || !so->shown || so->trans <= 0) continue;
         pick_actor_sobj(w, so, &actors[nactors]);
         /* OpenSF: the usable object under the cursor is brightened */
         actors[nactors++].tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL;
@@ -3772,14 +3775,18 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             const enemy_t *e = &w->enemies[hover_idx];
             hx = e->x; hy = e->y; raw_name = e->name; prefix = "enemy";
             ehp = e->hp; emax = e->max_hp;
+            if (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies) fg = mct_rgb(w->mct.enemies[e->mct_idx].rgba);
             if (e->has_es && e->es.element >= 0 && e->es.element < 8) elem = e->es.element;
         } else if (hover_kind == 2 && hover_idx >= 0 && hover_idx < MAX_NPCS) {
             const npc_t *n = &w->npcs[hover_idx];
             hx = n->x; hy = n->y; raw_name = n->name; prefix = "npc";
+            if (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs) fg = mct_rgb(w->mct.npcs[n->mct_idx].rgba);
         } else if (hover_kind == 3 && hover_idx >= 0 && hover_idx < MAX_SOBJS) {
             const sobj_t *so = &w->sobjs[hover_idx];
             hx = so->x; hy = so->y; raw_name = so->name; prefix = "obj";
             if (!raw_name[0] && so->usable && g_opt.usable_hint) use_tag = 1;
+            for (int k = 0; k < w->mct.nobjs; k++)
+                if (w->mct.objs[k].id == so->mct_id) { fg = mct_rgb(w->mct.objs[k].rgba); break; }
         } else if (hover_kind == 4 && hover_idx >= 0 && hover_idx < MAX_DROPS) {
             const drop_t *d = &w->drops[hover_idx];
             hx = d->x; hy = d->y;

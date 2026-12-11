@@ -284,6 +284,8 @@ typedef struct {
     int32_t mct_id;      /* Scenario.Mct NPC id: scripts target 12000000 + mct_id */
     char name[64];
     int32_t rect[4];     /* its body box around (x, y), the Scenario.Mct character's */
+    int32_t box[4];      /* the tail's judgement box t5..t8, relative to (x, y) (not picked or collided with: unused) */
+    int32_t balloon_y;   /* the tail's t11 (-65): the talk balloon's y offset, added to the screen y */
     int stopped;         /* C_STOP: held for a talk until C_MOVABLE */
     int talking;         /* shows chart 2, the pose of a stopped NPC */
     int shown, mean;     /* its SHOW and MEAN flags: drawn, and picked / talked to */
