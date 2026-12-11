@@ -291,12 +291,22 @@ void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites
 void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
     if (!map->has_gnd) return;
     const sf_gnd *g = &map->gnd;
-    int x0 = cam_x / g->chip_w - 1, y0 = cam_y / g->chip_h - 1;
-    int x1 = (cam_x + dst->w) / g->chip_w + 1, y1 = (cam_y + dst->h) / g->chip_h + 1;
+    /* GroundBlock::SetPacket (0x100035c0): the view rect (scroll .. scroll + size - 1) gives the chip
+     * columns and rows, a negative bound counts as 0 (division of a negative number is not done), the
+     * far bounds clamp to the grid, an empty range draws nothing. A chip outside the range is not
+     * drawn even when its pattern's build rect (up to 72 wide on a 64 chip in some maps) spills in. */
+    int x0 = cam_x < 0 ? 0 : cam_x / g->chip_w, y0 = cam_y < 0 ? 0 : cam_y / g->chip_h;
+    int rx = cam_x + dst->w - 1, ry = cam_y + dst->h - 1;
+    int x1 = rx < 0 ? 0 : rx / g->chip_w, y1 = ry < 0 ? 0 : ry / g->chip_h;
+    if (x0 > g->w - 1) x0 = g->w - 1;
+    if (y0 > g->h - 1) y0 = g->h - 1;
+    if (x1 > g->w - 1) x1 = g->w - 1;
+    if (y1 > g->h - 1) y1 = g->h - 1;
+    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return;
     for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
             const sf_gnd_cell *c = sf_gnd_at(g, x, y);
-            if (!c) continue;
+            if (!c || (int16_t)c->file < 0) continue;
             const sf_upd *u = sf_map_slot(map, c->file);
             if (!u) continue;
             sf_draw_pattern(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1);

@@ -927,92 +927,92 @@ RKC_NETWORK.dll,100094e0,Unwind@100094e0,12,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10009500,Unwind@10009500,12,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10009520,Unwind@10009520,11,32,0,1,-1,crt,,library,,
 RKC_NETWORK.dll,10009540,Unwind@10009540,11,0,0,1,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001000,RKC_RPGSCRN,20,64,0,0,-1,world,screen_init,documented,src/core/obl.c SF_WORLD_BASE_*,"RKC_RPGSCRN constructor: base x/y/z = 15/10/10, shadow-trans flag 1, no host, empty block lists"
-RKC_RPGSCRN.dll,10001040,~RKC_RPGSCRN,23,80,0,0,-1,world,screen_destroy,documented,,Destructor: Release()
-RKC_RPGSCRN.dll,10001090,SetUpdibHost,15,32,0,0,-1,world,screen_set_updib_host,documented,,Stores the RKC_UPDIB (pattern store) every block draws through; null rejected
-RKC_RPGSCRN.dll,100010b0,Release,22,80,0,0,-1,world,screen_release,documented,sf_map_free,"Deletes every ground block, every object block, then the whole charanim table"
-RKC_RPGSCRN.dll,10001100,InsertObjectBlock,57,224,0,0,-1,world,screen_insert_object_block,documented,,Inserts a new 0x10-byte object list at index n of the screen's singly-owned list (0..count)
-RKC_RPGSCRN.dll,100011e0,DeleteObjectBlock,40,112,0,1,-1,world,screen_delete_object_block,documented,,Unlinks and destroys object list n (0 = fail when n >= count)
-RKC_RPGSCRN.dll,10001250,GetObjectBlockNo,25,32,0,0,-1,world,screen_get_object_block_no,documented,,"Index of an object list in the screen's list, -1 if absent"
-RKC_RPGSCRN.dll,10001270,GetObjectBlock,20,32,0,0,-1,world,screen_get_object_block,documented,,Object list at index n (null past the end)
-RKC_RPGSCRN.dll,10001290,GetObjectBlockCount,18,32,0,0,-1,world,screen_get_object_block_count,documented,,Counts the object lists
-RKC_RPGSCRN.dll,100012b0,InsertGroundBlock,57,224,0,0,-1,world,screen_insert_ground_block,documented,,Inserts a new 0x3c-byte ground layer at index n
-RKC_RPGSCRN.dll,10001390,DeleteGroundBlock,40,112,0,1,-1,world,screen_delete_ground_block,documented,,Unlinks and destroys ground layer n
-RKC_RPGSCRN.dll,10001400,GetGroundBlockNo,25,32,0,0,-1,world,screen_get_ground_block_no,documented,,"Index of a ground layer, -1 if absent"
+RKC_RPGSCRN.dll,10001000,RKC_RPGSCRN,20,64,0,0,-1,world,screen_init,implemented,src/core/obl.c SF_WORLD_BASE_* (15/10/10 compared),"RKC_RPGSCRN constructor: base x/y/z = 15/10/10, shadow-trans flag 1, no host, empty block lists"
+RKC_RPGSCRN.dll,10001040,~RKC_RPGSCRN,23,80,0,0,-1,world,screen_destroy,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Destructor: Release()
+RKC_RPGSCRN.dll,10001090,SetUpdibHost,15,32,0,0,-1,world,screen_set_updib_host,implemented,replaced: the pattern store is the map slots (sf_map),Stores the RKC_UPDIB (pattern store) every block draws through; null rejected
+RKC_RPGSCRN.dll,100010b0,Release,22,80,0,0,-1,world,screen_release,implemented,src/core/map.c sf_map_free; replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"Deletes every ground block, every object block, then the whole charanim table"
+RKC_RPGSCRN.dll,10001100,InsertObjectBlock,57,224,0,0,-1,world,screen_insert_object_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Inserts a new 0x10-byte object list at index n of the screen's singly-owned list (0..count)
+RKC_RPGSCRN.dll,100011e0,DeleteObjectBlock,40,112,0,1,-1,world,screen_delete_object_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Unlinks and destroys object list n (0 = fail when n >= count)
+RKC_RPGSCRN.dll,10001250,GetObjectBlockNo,25,32,0,0,-1,world,screen_get_object_block_no,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"Index of an object list in the screen's list, -1 if absent"
+RKC_RPGSCRN.dll,10001270,GetObjectBlock,20,32,0,0,-1,world,screen_get_object_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Object list at index n (null past the end)
+RKC_RPGSCRN.dll,10001290,GetObjectBlockCount,18,32,0,0,-1,world,screen_get_object_block_count,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Counts the object lists
+RKC_RPGSCRN.dll,100012b0,InsertGroundBlock,57,224,0,0,-1,world,screen_insert_ground_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Inserts a new 0x3c-byte ground layer at index n
+RKC_RPGSCRN.dll,10001390,DeleteGroundBlock,40,112,0,1,-1,world,screen_delete_ground_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Unlinks and destroys ground layer n
+RKC_RPGSCRN.dll,10001400,GetGroundBlockNo,25,32,0,0,-1,world,screen_get_ground_block_no,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"Index of a ground layer, -1 if absent"
 RKC_RPGSCRN.dll,10001420,operator=,22,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001440,GetGroundBlock,20,32,0,0,-1,world,screen_get_ground_block,documented,,Ground layer at index n
+RKC_RPGSCRN.dll,10001440,GetGroundBlock,20,32,0,0,-1,world,screen_get_ground_block,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Ground layer at index n
 RKC_RPGSCRN.dll,10001460,operator=,23,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,10001480,operator=,17,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100014a0,operator=,17,48,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,100014d0,GetGroundBlockCount,18,32,0,0,-1,world,screen_get_ground_block_count,documented,,Counts the ground layers
+RKC_RPGSCRN.dll,100014d0,GetGroundBlockCount,18,32,0,0,-1,world,screen_get_ground_block_count,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Counts the ground layers
 RKC_RPGSCRN.dll,100014f0,operator=,22,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001510,CalcWorldPos,22,144,0,0,-1,world,screen_calc_world_pos,documented,sf_obl_pixel_to_world (same rule),"Screen pixel -> world: x = ((by*py + bx*px)*100)/(2*bx*by), then -1 when the numerator is negative (not a floor); y likewise with a minus"
+RKC_RPGSCRN.dll,10001510,CalcWorldPos,22,144,0,0,-1,world,screen_calc_world_pos,implemented,"src/core/obl.c sf_obl_pixel_to_world (truncate, then -1 when the numerator is negative; compared)","Screen pixel -> world: x = ((by*py + bx*px)*100)/(2*bx*by), then -1 when the numerator is negative (not a floor); y likewise with a minus"
 RKC_RPGSCRN.dll,100015a0,operator=,23,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100015c0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPGSCRN.dll,100015e0,operator=,18,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001600,CalcRealPos,14,80,0,0,-1,world,screen_calc_real_pos,documented,sf_obl_world_to_pixel,"World -> map pixel: px = (x-y)*bx/100, py = (x+y)*by/100, C truncation toward zero"
+RKC_RPGSCRN.dll,10001600,CalcRealPos,14,80,0,0,-1,world,screen_calc_real_pos,implemented,src/core/obl.c sf_obl_world_to_pixel (compared),"World -> map pixel: px = (x-y)*bx/100, py = (x+y)*by/100, C truncation toward zero"
 RKC_RPGSCRN.dll,10001650,operator=,20,32,0,0,-1,crt,,library,,
-RKC_RPGSCRN.dll,10001670,SetBaseParam,14,32,0,0,-1,world,screen_set_base_param,documented,,"Sets the base x, y, z factors (default 15, 10, 10)"
-RKC_RPGSCRN.dll,10001690,GetBaseParam,15,32,0,0,-1,world,screen_get_base_param,documented,,Reads the three base factors
-RKC_RPGSCRN.dll,100016b0,GetShadowTransFlag,11,16,0,0,-1,world,screen_get_shadow_trans_flag,documented,g_shadow_trans,Reads the shadow translucency flag (+0x28)
-RKC_RPGSCRN.dll,100016c0,SetShadowTransFlag,12,16,0,0,-1,world,screen_set_shadow_trans_flag,documented,sf_blit_options,"Sets it; 1 = shadows drawn at 500 per mille, anything else 1000"
-RKC_RPGSCRN.dll,100016d0,GetCharAnimBlock,12,16,0,0,-1,world,screen_get_anim_table,documented,,Returns the embedded charanim table (+0xc)
-RKC_RPGSCRN.dll,100016e0,RKC_RPGSCRN_CHARANIM,15,32,0,0,-1,world,anim_init,documented,,"CHARANIM constructor: id -1, no charts"
-RKC_RPGSCRN.dll,10001700,~RKC_RPGSCRN_CHARANIM,32,16,0,1,-1,world,anim_destroy,documented,sf_caf_free,Frees the charts
-RKC_RPGSCRN.dll,10001710,Release,32,96,0,1,-1,world,anim_release,documented,sf_caf_free,"Frees every chart, id = -1"
-RKC_RPGSCRN.dll,10001770,Get,16,32,0,0,-1,world,anim_get_chart_set,documented,,Animation n of one .Caf (null when out of range)
-RKC_RPGSCRN.dll,10001790,ReadCafFile,218,1104,0,2,-1,world,anim_read_caf,documented,sf_caf_parse (caf.c),"Reads a .Caf (CHRAnimation + 3 digits): per animation i16 status then 9 facings of (i32 layers, i16 frames, per layer i32 cells of status, trans, pattern, priority) and, for version > 0, two trailing i32"
-RKC_RPGSCRN.dll,10001be0,GetMaxPartsCount,36,96,0,0,-1,world,anim_get_max_parts_count,documented,,Largest layer count over all animations and facings
-RKC_RPGSCRN.dll,10001c40,RKC_RPGSCRN_CHARANIMBLOCK,15,16,0,0,-1,world,anim_table_init,documented,,Table constructor
-RKC_RPGSCRN.dll,10001c50,~RKC_RPGSCRN_CHARANIMBLOCK,13,16,0,0,-1,world,anim_table_destroy,documented,,Release(-1)
-RKC_RPGSCRN.dll,10001c60,Release,64,240,0,1,-1,world,anim_table_release,documented,,Frees one slot (new empty CHARANIM keeping the host) or all slots
-RKC_RPGSCRN.dll,10001d50,CreateIndex,56,208,0,0,-1,world,anim_table_create_index,documented,,"Allocates n empty CHARANIM slots (the exe asks for 5000 in game, 10 on the title) and records the host screen"
-RKC_RPGSCRN.dll,10001e20,Get,16,32,0,0,-1,world,anim_table_get,documented,,"Slot n of the table, null out of range"
-RKC_RPGSCRN.dll,10001e40,GetCount,12,16,0,0,-1,world,anim_table_get_count,documented,,Number of slots
+RKC_RPGSCRN.dll,10001670,SetBaseParam,14,32,0,0,-1,world,screen_set_base_param,implemented,unused by the game (the exe never calls it; compared in the decomp); base fixed 15/10/10,"Sets the base x, y, z factors (default 15, 10, 10)"
+RKC_RPGSCRN.dll,10001690,GetBaseParam,15,32,0,0,-1,world,screen_get_base_param,implemented,unused by the game (the exe never calls it; compared in the decomp); base fixed 15/10/10,Reads the three base factors
+RKC_RPGSCRN.dll,100016b0,GetShadowTransFlag,11,16,0,0,-1,world,screen_get_shadow_trans_flag,implemented,unused by the game (the exe never calls it; compared in the decomp),Reads the shadow translucency flag (+0x28)
+RKC_RPGSCRN.dll,100016c0,SetShadowTransFlag,12,16,0,0,-1,world,screen_set_shadow_trans_flag,implemented,src/core/blit.c sf_blit_options (shadow strength 500 / 1000; compared),"Sets it; 1 = shadows drawn at 500 per mille, anything else 1000"
+RKC_RPGSCRN.dll,100016d0,GetCharAnimBlock,12,16,0,0,-1,world,screen_get_anim_table,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Returns the embedded charanim table (+0xc)
+RKC_RPGSCRN.dll,100016e0,RKC_RPGSCRN_CHARANIM,15,32,0,0,-1,world,anim_init,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"CHARANIM constructor: id -1, no charts"
+RKC_RPGSCRN.dll,10001700,~RKC_RPGSCRN_CHARANIM,32,16,0,1,-1,world,anim_destroy,implemented,src/core/caf.c sf_caf_free; replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Frees the charts
+RKC_RPGSCRN.dll,10001710,Release,32,96,0,1,-1,world,anim_release,implemented,src/core/caf.c sf_caf_free,"Frees every chart, id = -1"
+RKC_RPGSCRN.dll,10001770,Get,16,32,0,0,-1,world,anim_get_chart_set,implemented,src/core/caf.h sf_caf.anims[] (callers bound-check),Animation n of one .Caf (null when out of range)
+RKC_RPGSCRN.dll,10001790,ReadCafFile,218,1104,0,2,-1,world,anim_read_caf,implemented,"src/core/caf.c sf_caf_parse (layout, version digits, i16/i32 pattern, trailer compared; OpenSF caps counts)","Reads a .Caf (CHRAnimation + 3 digits): per animation i16 status then 9 facings of (i32 layers, i16 frames, per layer i32 cells of status, trans, pattern, priority) and, for version > 0, two trailing i32"
+RKC_RPGSCRN.dll,10001be0,GetMaxPartsCount,36,96,0,0,-1,world,anim_get_max_parts_count,implemented,replaced: size hint for the exe-side buffers; OpenSF allocates exactly,Largest layer count over all animations and facings
+RKC_RPGSCRN.dll,10001c40,RKC_RPGSCRN_CHARANIMBLOCK,15,16,0,0,-1,world,anim_table_init,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Table constructor
+RKC_RPGSCRN.dll,10001c50,~RKC_RPGSCRN_CHARANIMBLOCK,13,16,0,0,-1,world,anim_table_destroy,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Release(-1)
+RKC_RPGSCRN.dll,10001c60,Release,64,240,0,1,-1,world,anim_table_release,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Frees one slot (new empty CHARANIM keeping the host) or all slots
+RKC_RPGSCRN.dll,10001d50,CreateIndex,56,208,0,0,-1,world,anim_table_create_index,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"Allocates n empty CHARANIM slots (the exe asks for 5000 in game, 10 on the title) and records the host screen"
+RKC_RPGSCRN.dll,10001e20,Get,16,32,0,0,-1,world,anim_table_get,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"Slot n of the table, null out of range"
+RKC_RPGSCRN.dll,10001e40,GetCount,12,16,0,0,-1,world,anim_table_get_count,implemented,unused by the game (the exe never calls it; compared in the decomp),Number of slots
 RKC_RPGSCRN.dll,10001e50,SetObject,175,912,0,1,-1,world,anim_table_set_object,implemented,play_world.c / blit.c sf_draw_caf_frame_fx (partial); play_world.c / blit.c sf_draw_caf_frame_fx (partial); sf_caf_wrap_frame (blit.c); sf_draw_caf_frame_fx (trailer palettes); play_world.c / blit.c sf_draw_caf_frame_fx (partial); play_world.c / blit.c sf_draw_caf_frame_fx (partial); sf_caf_wrap_frame (blit.c); sf_draw_caf_frame_fx; sf_cell_class + actor_classes (blit.c: a cell with 0x20/0x80/0x100 is its own underlay entry) (trailer palettes),Appends one object per visible layer of a .Caf frame to an object list: loops the frame by the chart's frame count when the animation status bit 0 is set; layers bucketed by priority; palette from the .Caf trailer; tint x actor tint / 1000
-RKC_RPGSCRN.dll,100021e0,GetMaxPartsCountFromFile,34,128,0,0,-1,world,anim_table_get_max_parts_count_from_file,documented,,Reads a .Caf into a scratch CHARANIM and returns its largest layer count
+RKC_RPGSCRN.dll,100021e0,GetMaxPartsCountFromFile,34,128,0,0,-1,world,anim_table_get_max_parts_count_from_file,implemented,replaced: size hint for the exe-side buffers; OpenSF allocates exactly,Reads a .Caf into a scratch CHARANIM and returns its largest layer count
 RKC_RPGSCRN.dll,10002260,SetPacket,169,832,0,1,-1,world,anim_table_set_packet,implemented,sf_draw_caf_frame_fx; sf_draw_caf_frame_fx; sf_caf_wrap_frame (blit.c),"Draws one .Caf frame straight into the draw packet at a screen position: pass 1 shadows then pass 2 sprites, both from the highest priority bucket down"
-RKC_RPGSCRN.dll,100025a0,RKC_RPGSCRN_CHARANIMCELL,15,32,0,0,-1,world,anim_cell_init,documented,,Cell constructor: all zero
-RKC_RPGSCRN.dll,100025c0,SetStatus,14,16,0,0,-1,world,anim_cell_set_status,documented,,"Cell +0: status bits (8 shadow, 16 add, 4, 0x40 blow ...)"
-RKC_RPGSCRN.dll,100025d0,SetPriority,12,16,0,0,-1,world,anim_cell_set_priority,documented,,Cell +2: priority (the draw bucket)
-RKC_RPGSCRN.dll,100025e0,SetTrans,12,16,0,0,-1,world,anim_cell_set_trans,documented,,Cell +4: opacity per mille
-RKC_RPGSCRN.dll,100025f0,Set,14,16,0,0,-1,world,drawcell_set,documented,,Sets the object a draw-list cell points to (+8); code folded with the cell Set of the pattern index
-RKC_RPGSCRN.dll,10002600,GetStatus,13,16,0,0,-1,world,anim_cell_get_status,documented,,Reads cell status
-RKC_RPGSCRN.dll,10002610,GetPriority,11,16,0,0,-1,world,anim_cell_get_priority,documented,,Reads cell priority
-RKC_RPGSCRN.dll,10002620,RKC_RPGSCRN_CHARANIMCELLBLOCK,14,16,0,0,-1,world,anim_layer_init,documented,,Layer (CELLBLOCK) constructor
-RKC_RPGSCRN.dll,10002630,~RKC_RPGSCRN_CHARANIMCELLBLOCK,22,16,0,2,-1,world,anim_layer_destroy,documented,,Release
-RKC_RPGSCRN.dll,10002640,Release,21,64,0,2,-1,world,anim_layer_release,documented,,Frees the cell array
-RKC_RPGSCRN.dll,10002680,Get,16,32,0,0,-1,world,anim_layer_get,documented,,"Cell n of a layer (frame n), null out of range"
-RKC_RPGSCRN.dll,100026a0,GetCount,12,16,0,0,-1,world,anim_layer_get_count,documented,,Cell count of a layer
-RKC_RPGSCRN.dll,100026b0,RKC_RPGSCRN_CHARANIMCHART,23,32,0,0,-1,world,anim_chart_init,documented,,"CHARANIMCHART (0x60 bytes: status, 9 layer counts, 9 layer arrays, 9 max frames) constructor"
-RKC_RPGSCRN.dll,100026d0,~RKC_RPGSCRN_CHARANIMCHART,29,16,0,2,-1,world,anim_chart_destroy,documented,,Release
-RKC_RPGSCRN.dll,100026e0,Release,28,64,0,2,-1,world,anim_chart_release,documented,,Frees the nine layer arrays
-RKC_RPGSCRN.dll,10002720,Get,18,48,0,0,-1,world,anim_chart_get,documented,,"Layer l of facing f, null if f outside 0..8 or l >= count"
-RKC_RPGSCRN.dll,10002750,GetCount,11,16,0,0,-1,world,anim_chart_get_count,documented,,Layer count of facing f
-RKC_RPGSCRN.dll,10002760,SetMaxFrameCount,14,32,0,0,-1,world,anim_chart_set_max_frame_count,documented,,Stores the i16 frame count of facing f
-RKC_RPGSCRN.dll,10002780,GetMaxFrameCount,12,16,0,0,-1,world,anim_chart_get_max_frame_count,documented,,Reads it (the loop modulus)
+RKC_RPGSCRN.dll,100025a0,RKC_RPGSCRN_CHARANIMCELL,15,32,0,0,-1,world,anim_cell_init,implemented,src/core/caf.h sf_caf_cell (zeroed by calloc),Cell constructor: all zero
+RKC_RPGSCRN.dll,100025c0,SetStatus,14,16,0,0,-1,world,anim_cell_set_status,implemented,unused by the game (the exe never calls it; compared in the decomp),"Cell +0: status bits (8 shadow, 16 add, 4, 0x40 blow ...)"
+RKC_RPGSCRN.dll,100025d0,SetPriority,12,16,0,0,-1,world,anim_cell_set_priority,implemented,unused by the game (the exe never calls it; compared in the decomp),Cell +2: priority (the draw bucket)
+RKC_RPGSCRN.dll,100025e0,SetTrans,12,16,0,0,-1,world,anim_cell_set_trans,implemented,unused by the game (the exe never calls it; compared in the decomp),Cell +4: opacity per mille
+RKC_RPGSCRN.dll,100025f0,Set,14,16,0,0,-1,world,drawcell_set,implemented,"src/core/caf.c sf_caf_parse (the cell pattern store, folded with the cell Set)",Sets the object a draw-list cell points to (+8); code folded with the cell Set of the pattern index
+RKC_RPGSCRN.dll,10002600,GetStatus,13,16,0,0,-1,world,anim_cell_get_status,implemented,src/core/caf.h sf_caf_cell.status,Reads cell status
+RKC_RPGSCRN.dll,10002610,GetPriority,11,16,0,0,-1,world,anim_cell_get_priority,implemented,unused by the game (the exe never calls it; compared in the decomp),Reads cell priority
+RKC_RPGSCRN.dll,10002620,RKC_RPGSCRN_CHARANIMCELLBLOCK,14,16,0,0,-1,world,anim_layer_init,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Layer (CELLBLOCK) constructor
+RKC_RPGSCRN.dll,10002630,~RKC_RPGSCRN_CHARANIMCELLBLOCK,22,16,0,2,-1,world,anim_layer_destroy,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Release
+RKC_RPGSCRN.dll,10002640,Release,21,64,0,2,-1,world,anim_layer_release,implemented,unused by the game (the exe never calls it; compared in the decomp),Frees the cell array
+RKC_RPGSCRN.dll,10002680,Get,16,32,0,0,-1,world,anim_layer_get,implemented,src/core/caf.h sf_caf_layer.cells[] (callers bound-check),"Cell n of a layer (frame n), null out of range"
+RKC_RPGSCRN.dll,100026a0,GetCount,12,16,0,0,-1,world,anim_layer_get_count,implemented,unused by the game (the exe never calls it; compared in the decomp),Cell count of a layer
+RKC_RPGSCRN.dll,100026b0,RKC_RPGSCRN_CHARANIMCHART,23,32,0,0,-1,world,anim_chart_init,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,"CHARANIMCHART (0x60 bytes: status, 9 layer counts, 9 layer arrays, 9 max frames) constructor"
+RKC_RPGSCRN.dll,100026d0,~RKC_RPGSCRN_CHARANIMCHART,29,16,0,2,-1,world,anim_chart_destroy,implemented,replaced: OpenSF keeps one sf_map (sf_map_load / sf_map_free); the block lists and tables of the DLL are not needed,Release
+RKC_RPGSCRN.dll,100026e0,Release,28,64,0,2,-1,world,anim_chart_release,implemented,unused by the game (the exe never calls it; compared in the decomp),Frees the nine layer arrays
+RKC_RPGSCRN.dll,10002720,Get,18,48,0,0,-1,world,anim_chart_get,implemented,src/core/caf.h sf_caf_chart.layers[] (callers bound-check),"Layer l of facing f, null if f outside 0..8 or l >= count"
+RKC_RPGSCRN.dll,10002750,GetCount,11,16,0,0,-1,world,anim_chart_get_count,implemented,unused by the game (the exe never calls it; compared in the decomp),Layer count of facing f
+RKC_RPGSCRN.dll,10002760,SetMaxFrameCount,14,32,0,0,-1,world,anim_chart_set_max_frame_count,implemented,src/core/caf.c sf_caf_parse (frames),Stores the i16 frame count of facing f
+RKC_RPGSCRN.dll,10002780,GetMaxFrameCount,12,16,0,0,-1,world,anim_chart_get_max_frame_count,implemented,src/core/blit.c sf_caf_wrap_frame (the loop modulus),Reads it (the loop modulus)
 RKC_RPGSCRN.dll,10002790,ReadMapFile,506,1280,0,0,-1,world,screen_read_map_file,implemented,sf_map_load: any announced layer failing fails the map,"Loads a .Map: checks ""MAPED_FILE v000"", reads four has-layer i32, then per layer 0 Pattern (.Lst via ReadUpdList if flags & 8), 1 Object (.Obl into object list n if flags & 2), 2 skipped, 3 Ground (.Gnd into ground layer n if flags & 1); any layer failing fails the whole load"
 RKC_RPGSCRN.dll,10002c90,ReadUpdList,197,608,0,0,-1,world,screen_read_upd_list,implemented,"load_lst (map.c): token-indexed slots, LF count, failure fails the map","Reads a .Lst: control bytes become NUL, each LF counts one entry, tokens other than the ? entry are loaded as pattern store slot (token index + base); a failed load shows a message box and fails the map"
-RKC_RPGSCRN.dll,10002ef0,RKC_RPGSCRN_GROUNDBLOCK,26,64,0,0,-1,world,ground_init,documented,,"Ground layer constructor: grid 0 x 0, chip 64 x 64, mag 16 x 16, judge grid empty"
-RKC_RPGSCRN.dll,10002f30,~RKC_RPGSCRN_GROUNDBLOCK,13,16,0,0,-1,world,ground_destroy,documented,,Release
-RKC_RPGSCRN.dll,10002f40,Release,13,32,0,0,-1,world,ground_release,documented,sf_gnd_free,Frees the chip grid and the judge grid
-RKC_RPGSCRN.dll,10002f60,ReleaseMap,26,80,0,0,-1,world,ground_release_map,documented,,Frees the chip rows
-RKC_RPGSCRN.dll,10002fb0,ReleaseJudge,28,80,0,0,-1,world,ground_release_judge,documented,,Frees the judge rows and zeroes the judge size and offset
-RKC_RPGSCRN.dll,10003000,SetAreaSize,88,336,0,0,-1,world,ground_set_area_size,documented,sf_gnd_parse,"Resizes the chip grid (cell = 3 u16, slot field defaults 0xFFFF, rest 0), copies the overlap, then recomputes and resizes the judge grid"
-RKC_RPGSCRN.dll,10003150,SetAreaJudgeSize,75,432,0,0,-1,world,ground_set_area_judge_size,documented,,"Resizes the judge grid (w, h, offset x0, y0), keeping the overlapping cells"
-RKC_RPGSCRN.dll,10003300,GetAreaSize,14,32,0,0,-1,world,ground_get_area_size,documented,,"Chip grid w, h"
-RKC_RPGSCRN.dll,10003320,GetAreaJudgeSize,14,32,0,0,-1,world,ground_get_area_judge_size,documented,,"Judge grid w, h"
-RKC_RPGSCRN.dll,10003340,GetArea,13,16,0,0,-1,world,ground_get_area,documented,,Row pointer table of the chip grid
-RKC_RPGSCRN.dll,10003350,GetAreaJudge,11,16,0,0,-1,world,ground_get_area_judge,documented,,Row pointer table of the judge grid
-RKC_RPGSCRN.dll,10003360,Set,32,128,0,0,-1,world,ground_set,documented,,"Writes cell (x, y): plane0, slot, pattern; false when out of range"
-RKC_RPGSCRN.dll,100033e0,SetJudge,26,80,0,0,-1,world,ground_set_judge,documented,,"Writes judge cell (x, y)"
-RKC_RPGSCRN.dll,10003430,Get,32,128,0,0,-1,world,ground_get,documented,,"Reads cell (x, y); false out of range"
-RKC_RPGSCRN.dll,100034b0,GetJudge,26,80,0,0,-1,world,ground_get_judge,documented,,"Reads judge cell (x, y); the bounds tested are the chip grid's (w, h), not the judge grid's"
-RKC_RPGSCRN.dll,10003500,CalcGroundPos,40,128,0,0,-1,world,ground_calc_ground_pos,documented,sf_gnd_pixel_to_judge,"Map pixel -> judge cell: with a = base_x*mag_x/100, b = base_y*mag_y/100 (integer), jx = (a*py + b*px)/(2ab), jy = (a*py - b*px)/(2ab), an exact floor (a negative numerator is shifted by 1 before the truncating division, then decremented)"
+RKC_RPGSCRN.dll,10002ef0,RKC_RPGSCRN_GROUNDBLOCK,26,64,0,0,-1,world,ground_init,implemented,replaced: sf_gnd_parse fills the grid from the file,"Ground layer constructor: grid 0 x 0, chip 64 x 64, mag 16 x 16, judge grid empty"
+RKC_RPGSCRN.dll,10002f30,~RKC_RPGSCRN_GROUNDBLOCK,13,16,0,0,-1,world,ground_destroy,implemented,src/core/gnd.c sf_gnd_free,Release
+RKC_RPGSCRN.dll,10002f40,Release,13,32,0,0,-1,world,ground_release,implemented,src/core/gnd.c sf_gnd_free,Frees the chip grid and the judge grid
+RKC_RPGSCRN.dll,10002f60,ReleaseMap,26,80,0,0,-1,world,ground_release_map,implemented,src/core/gnd.c sf_gnd_free,Frees the chip rows
+RKC_RPGSCRN.dll,10002fb0,ReleaseJudge,28,80,0,0,-1,world,ground_release_judge,implemented,src/core/gnd.c sf_gnd_free,Frees the judge rows and zeroes the judge size and offset
+RKC_RPGSCRN.dll,10003000,SetAreaSize,88,336,0,0,-1,world,ground_set_area_size,implemented,src/core/gnd.c sf_gnd_parse + judge_size (corner formulas; the grow-and-copy path is not needed),"Resizes the chip grid (cell = 3 u16, slot field defaults 0xFFFF, rest 0), copies the overlap, then recomputes and resizes the judge grid"
+RKC_RPGSCRN.dll,10003150,SetAreaJudgeSize,75,432,0,0,-1,world,ground_set_area_judge_size,implemented,replaced: sf_gnd_parse sizes the judge grid once,"Resizes the judge grid (w, h, offset x0, y0), keeping the overlapping cells"
+RKC_RPGSCRN.dll,10003300,GetAreaSize,14,32,0,0,-1,world,ground_get_area_size,implemented,src/core/gnd.h sf_gnd.w/h,"Chip grid w, h"
+RKC_RPGSCRN.dll,10003320,GetAreaJudgeSize,14,32,0,0,-1,world,ground_get_area_judge_size,implemented,unused by the game (the exe never calls it; compared in the decomp),"Judge grid w, h"
+RKC_RPGSCRN.dll,10003340,GetArea,13,16,0,0,-1,world,ground_get_area,implemented,unused by the game (the exe never calls it; compared in the decomp),Row pointer table of the chip grid
+RKC_RPGSCRN.dll,10003350,GetAreaJudge,11,16,0,0,-1,world,ground_get_area_judge,implemented,src/core/nav.c nav_build reads sf_gnd.judge,Row pointer table of the judge grid
+RKC_RPGSCRN.dll,10003360,Set,32,128,0,0,-1,world,ground_set,implemented,unused by the game (the exe never calls it; compared in the decomp),"Writes cell (x, y): plane0, slot, pattern; false when out of range"
+RKC_RPGSCRN.dll,100033e0,SetJudge,26,80,0,0,-1,world,ground_set_judge,implemented,unused by the game (the exe never calls it; compared in the decomp),"Writes judge cell (x, y)"
+RKC_RPGSCRN.dll,10003430,Get,32,128,0,0,-1,world,ground_get,implemented,unused by the game (the exe never calls it; compared in the decomp),"Reads cell (x, y); false out of range"
+RKC_RPGSCRN.dll,100034b0,GetJudge,26,80,0,0,-1,world,ground_get_judge,implemented,unused by the game (the exe never calls it; compared in the decomp); its chip-grid bounds quirk never shows,"Reads judge cell (x, y); the bounds tested are the chip grid's (w, h), not the judge grid's"
+RKC_RPGSCRN.dll,10003500,CalcGroundPos,40,128,0,0,-1,world,ground_calc_ground_pos,implemented,src/core/gnd.c sf_gnd_pixel_to_judge (exact floor; compared),"Map pixel -> judge cell: with a = base_x*mag_x/100, b = base_y*mag_y/100 (integer), jx = (a*py + b*px)/(2ab), jy = (a*py - b*px)/(2ab), an exact floor (a negative numerator is shifted by 1 before the truncating division, then decremented)"
 RKC_RPGSCRN.dll,10003580,CalcRealPos,19,64,0,0,-1,world,ground_calc_real_pos,documented,,"Judge cell -> map pixel: ((jx - jy)*a, (jx + jy)*b)"
-RKC_RPGSCRN.dll,100035c0,SetPacket,147,784,0,0,-1,world,ground_set_packet,documented,sf_draw_ground (blit.c),"Draws the visible chips: column range clip.left/chip_w .. clip.right/chip_w clamped to the grid, rows likewise; cell (col,row) at (col*chip_w - scroll_x, row*chip_h - scroll_y), slot < 0 skipped, palette -1, opacity 1000; culled by the pattern's build rect against the screen clip"
-RKC_RPGSCRN.dll,100038d0,GetGroundRect,118,464,0,0,-1,world,ground_get_ground_rect,documented,,"Bounding box of a pixel rect in judge cells (four corners through CalcGroundPos), grown by 1 each side, optionally clamped to the judge grid"
-RKC_RPGSCRN.dll,10003aa0,Copy,62,176,0,0,-1,world,ground_copy,documented,,Deep-copies a ground layer
+RKC_RPGSCRN.dll,100035c0,SetPacket,147,784,0,0,-1,world,ground_set_packet,implemented,"src/core/blit.c sf_draw_ground (column/row range, negative-slot skip as the original; build-rect clip is the surface clip)","Draws the visible chips: column range clip.left/chip_w .. clip.right/chip_w clamped to the grid, rows likewise; cell (col,row) at (col*chip_w - scroll_x, row*chip_h - scroll_y), slot < 0 skipped, palette -1, opacity 1000; culled by the pattern's build rect against the screen clip"
+RKC_RPGSCRN.dll,100038d0,GetGroundRect,118,464,0,0,-1,world,ground_get_ground_rect,implemented,src/core/nav.c area_free_impl / sf_nav_move_swept cell scan (clamped to the judge grid: a cell outside is never read),"Bounding box of a pixel rect in judge cells (four corners through CalcGroundPos), grown by 1 each side, optionally clamped to the judge grid"
+RKC_RPGSCRN.dll,10003aa0,Copy,62,176,0,0,-1,world,ground_copy,implemented,unused by the game (the exe never calls it; compared in the decomp),Deep-copies a ground layer
 RKC_RPGSCRN.dll,10003b50,WriteFile,369,1824,0,0,-1,world,ground_write_file,documented,,"Writes a .Gnd: signature, w, h, chip_w, chip_h, mag_x, mag_y, three planes (RCLIB-L when it shrinks), judge grid"
 RKC_RPGSCRN.dll,10004270,ReadFile,440,2128,0,0,-1,world,ground_read_file,documented,sf_gnd_parse,"Reads a .Gnd (header ints must be >= 0, slot field gets the slot base added as i16, LZ output size not checked)"
 RKC_RPGSCRN.dll,10004ac0,SetJudgeOffset,14,32,0,0,-1,world,ground_set_judge_offset,documented,,"Stores the judge grid origin (x0, y0)"

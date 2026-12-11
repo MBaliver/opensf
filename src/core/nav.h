@@ -68,7 +68,7 @@ int sf_nav_move_slide_ref(const sf_nav *nav, const int32_t from[2], const int32_
  * every wall object (exact rectangles), of the `nchars` character rectangles given (the caller
  * picks them with the engine's kind mask and leaves out its own; ignored when `walls_only`), and
  * of every judge cell whose attribute has bit 0 (and, in mode 1, bit 1 clear)? Edges inclusive.
- * Mode 1 also lets the walls flagged conditional through. A cell outside the grid blocks. */
+ * Mode 1 also lets the walls flagged conditional through. A cell outside the judge grid is never read (GetGroundRect clamps), so it does not block. */
 int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
                      const sf_nav_rect *chars, int nchars, int mode);
 /* The engine's swept move (0x414990), slide hints left out: the box goes from `from` to `to` one
