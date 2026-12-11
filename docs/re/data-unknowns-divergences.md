@@ -88,7 +88,9 @@ Not a divergence: `src/core/mct.c:198` keeps `tail[3]`; the original stores them
 * Judge value `2` alone blocks nothing; value `3` blocks walkers but not missiles: `src/core/nav.c:131-133` already does exactly that.
 * The `.Caf` animation-status bits other than bit 0 are not read.
 
-## Stale statements in `docs/formats.md` (for the apply round)
+## DONE. Stale statements in `docs/formats.md` (for the apply round)
+
+Applied to `docs/formats.md` on 2026-12-10: every field below now has its meaning in the format tables, marked confirmed or guess as in `data-unknowns.md`.
 
 `formats.md` lines (as of `137c14b`): 58-64 (pattern entry fields now known), 85 and 95-96 (Caf status, priority, extra), 121 (Map int), 143 (plane 0), 169-171 (judge values),
 336 (status_bits = additive), 405-406 (common/tail unmapped), 719 (spell arrays: flag, level, experience), 851 and 904 (tag = dye index; attributes and elements named),
