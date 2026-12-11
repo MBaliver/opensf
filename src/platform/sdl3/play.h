@@ -899,7 +899,8 @@ void game_click_rules_test(sf_game *g);
 /* Animation frames per 30 Hz tick: a swing at the attack speed step (the top
  * step in Increased-Power Mode), a cast of `spell` at the cast speed step. */
 float game_swing_rate(const sf_game *g);
-float game_cast_rate(const sf_game *g, int spell);
+int game_attack_spin(const sf_game *g, const sf_caf *caf, int dir);
+double game_cast_rate(const sf_game *g, int spell);
 /* Transport's portal: walk-in checks and the flares, once a tick. */
 void game_portal_tick(sf_game *g, sf_audio *au);
 void item_bank_init(sf_item_bank *b, const char *gamedir);

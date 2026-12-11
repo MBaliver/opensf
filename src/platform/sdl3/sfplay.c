@@ -2236,9 +2236,13 @@ title_session:
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
     int patk_volley = 0; /* this shot is the Hunter's special */
+    /* the Warrior's spin with a subtype-1 weapon (state 0xd, 0x437910): charts 21, 22 (facing 8), 23;
+     * the ticks counted since it began (-1 = not entered), and whether it ran to its end */
+    int patk_spin = 0, pspin_n = -1, pspin_done = 0, pspin_chart = 21, pspin_frame = 0, pspin_dir = 0;
     /* the cast playing: its spell (picked when it began), its chart (11 or
      * 13, then 12 or 14 held for pcast_hold frames) */
     int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
+    int pcast_n = -1; /* ticks counted since the state began (the engine's +0x30c; -1 = not entered yet) */
     int patk_ticks = 0; /* ticks since this blow began (the engine's +0x30c) */
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
@@ -3454,6 +3458,7 @@ title_session:
                             patk_hit = 0;
                             path_n = path_i = 0;
                             pcast_spell = sel_spell;
+                            pcast_n = -1;
                             pcast_chart = game_cast_chart(&pl.caf, sel_spell, pdir);
                             pcast_hold = game_cast_hold(&game, sel_spell);
                             /* MP is spent on click; the spell object waits for the blow
@@ -3756,6 +3761,7 @@ title_session:
                 patk_hit = 0;
                 patk_volley = 0;
                 patk_chart = P_ANIM_ATK;
+                patk_spin = 0;
             }
         }
         if (wtick) { ipx0 = px_f; ipy0 = py_f; world_ticks++; }
@@ -3790,7 +3796,15 @@ title_session:
         } else if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, pcast_chart, pdir);
             float t0 = panim_t;
-            panim_t += game_cast_rate(&game, pcast_spell); /* frames a tick */
+            /* the first call enters the state at frame 0 without counting; after it the frame is
+             * the tick count times the pace, truncated (0x439730 and its siblings) */
+            if (pcast_n < 0) {
+                pcast_n = 0;
+                panim_t = 0.0f;
+            } else {
+                panim_t = (float)(int)((double)pcast_n * game_cast_rate(&game, pcast_spell));
+                pcast_n++;
+            }
             if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
                 if (game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp) &&
@@ -3801,6 +3815,81 @@ title_session:
             if ((int)panim_t >= cast_len - 1 + pcast_hold) {
                 panim = P_ANIM_IDLE;
                 panim_t = 0.0f;
+            }
+        } else if (panim == P_ANIM_ATK && (patk_spin || (patk_begin && game_attack_spin(&game, &pl.caf, pdir)))) {
+            /* 0x437910: chart 21 (A frames), then chart 22 over facing 8 (B frames, three turns),
+             * then chart 23 (C frames); the frame is the tick count times the swing pace, truncated.
+             * Over the turns the Warrior moves 30 units a tick and, every 6th tick, strikes everyone
+             * around him. */
+            if (patk_begin) {
+                patk_begin = 0;
+                patk_spin = 1;
+                pspin_n = -1;
+                pspin_done = 0;
+                dir8_world(pdir, &patk_lx, &patk_ly);
+            }
+            if (pspin_done) {
+                patk_spin = 0;
+                panim = P_ANIM_IDLE;
+                panim_t = 0.0f;
+                patk_chart = P_ANIM_ATK;
+            } else {
+                int A = caf_len(&pl.caf, 21, pdir), B = caf_len(&pl.caf, 22, 8), C = caf_len(&pl.caf, 23, pdir);
+                double pace = (double)sf_pstat_step_permille(1, game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
+                int f = 0;
+                if (pspin_n < 0)
+                    pspin_n = 0;
+                else
+                    f = (int)((double)++pspin_n * pace);
+                static const int FIRST[8] = { 8, 0, 1, 2, 3, 4, 5, 6 }; /* where each facing starts the turn */
+                if (f < A) {
+                    pspin_chart = 21;
+                    pspin_frame = f;
+                    pspin_dir = pdir;
+                } else if (f < A + 3 * B) {
+                    pspin_chart = 22;
+                    pspin_frame = (FIRST[pdir & 7] - A + f) % B;
+                    pspin_dir = 8;
+                } else {
+                    if (f >= A + 3 * B + C) f = A + 3 * B + C - 1;
+                    pspin_chart = 23;
+                    pspin_frame = f - 3 * B - A;
+                    pspin_dir = pdir;
+                }
+                patk_chart = pspin_chart;
+                patk_shake ^= 1;
+                if (f >= A && f <= A + 3 * B) {
+                    int every6 = pspin_n % 6 == 0;
+                    if (every6) { /* the weapon's own sound, or clip 1 bare-handed */
+                        const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
+                        audio_why(&au, "spin swing sound");
+                        audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
+                                            : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
+                    }
+                    double nx = px_f + patk_lx * 30.0, ny = py_f + patk_ly * 30.0;
+                    if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
+                        px_f = nx;
+                        py_f = ny;
+                    }
+                    if (every6) {
+                        int tg[MAX_ENEMIES];
+                        int nt = game_blow_targets(&game, (int32_t)px_f, (int32_t)py_f, pdir, aim_enemy, 2, tg, MAX_ENEMIES);
+                        for (int k = 0; k < nt; k++) {
+                            enemy_t *e = &world.enemies[tg[k]];
+                            double dx = (double)e->x - px_f, dy = (double)e->y - py_f;
+                            double d = sqrt(dx * dx + dy * dy);
+                            game.blow_chart = 21;
+                            game.strike_landed = 0;
+                            if (game_strike(&game, e, dx, dy, d)) kills++;
+                            if (game.strike_landed) { /* clip 6 for each body that took it (0x437910) */
+                                audio_why(&au, "player's blow lands");
+                                audio_play_sfx(&au, SF_SFX_BLOW_LANDS, 1.0f);
+                            }
+                        }
+                    }
+                }
+                panim_t = (float)pspin_frame;
+                if (f >= A + 3 * B + C - 1) pspin_done = 1; /* drawn this tick, idle from the next */
             }
         } else if (panim == P_ANIM_ATK) {
             if (patk_begin) {
@@ -4015,7 +4104,7 @@ title_session:
 
         int pchart = panim == P_ANIM_ATK ? patk_chart : panim == P_ANIM_CAST ? pcast_chart : panim;
         /* the fall has one chart for every facing (the ninth) */
-        int pdraw_dir = panim == P_ANIM_DIE ? 8 : pdir;
+        int pdraw_dir = panim == P_ANIM_DIE ? 8 : panim == P_ANIM_ATK && patk_spin ? pspin_dir : pdir;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
         /* The engine also draws the Warrior's blows (and the Hunter's special shot) 10
          * units off to either side on alternate ticks (0x4364e0 .. 0x4372b0), a 6 px
@@ -4023,7 +4112,7 @@ title_session:
          * OpenSF's "Steady Attack" (on by default) leaves it out; the stagger's own
          * shake stays either way. */
         int shake = (!g_opt.steady_attack && panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
-                                                                patk_volley)) || panim == P_ANIM_HURT
+                                                                patk_volley || patk_spin)) || panim == P_ANIM_HURT
                         ? (patk_shake ? 10 : -10) : 0;
         int pframe = ((int)panim_t) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
