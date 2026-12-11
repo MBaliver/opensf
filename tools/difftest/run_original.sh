@@ -59,10 +59,15 @@ for _ in $(seq 1 120); do
 done
 [ -n "$WID" ] || { echo "run_original: the game window never appeared (see $OUT/wine.log)" >&2; exit 1; }
 xdotool windowfocus "$WID" 2>/dev/null || true
-sleep 6                                              # the title's fade-in
+TITLE_START=0; grep -q '^# start: title' "$IN" && TITLE_START=1   # the script starts at the Title Screen (see README)
+[ $TITLE_START = 1 ] || sleep 6                      # the title's fade-in
 
 shot() { xwd -root -silent -out "$OUT/$1.xwd"; }
 # ---- prelude: Title -> LOAD GAME -> slot -> OK -> SINGLE MODE (positions from play_title.c) ----
+if [ $TITLE_START = 1 ]; then
+  python3 -I "$HERE/waitscene.py" "$OX" "$OY" 40 --title || echo "run_original: the title never appeared" >&2   # t = 0: the first lit frame
+  T0=$(now_ms); TICK0=-1; TICK=-1      # no tick counter at the title: the wall clock decides
+else
 click 320 402; sleep 3                               # LOAD GAME
 click $(( (SLOT & 1) * 304 + 32 + 143 )) $(( (SLOT / 2) * 88 + 188 + 37 )); sleep 1   # the slot's card
 click 585 456; sleep 2                               # OK
@@ -71,6 +76,7 @@ python3 -I "$HERE/waitscene.py" "$OX" "$OY" 40 || echo "run_original: scene neve
 T0=$(( $(now_ms) + $(awk "BEGIN{printf \"%d\", $LOAD_WAIT*1000}") ))
 sleep "$LOAD_WAIT"
 cur_tick; TICK0=$TICK
+fi
 echo "# t0 = the HUD bar appears (waitscene.py) + ${LOAD_WAIT}s; engine tick at t0: $TICK0 (a script ms t fires at tick t0 + (t+16)/33)" >"$OUT/events.log"
 
 # ---- expand the script to primitives (same constants as play_replay.c) ----

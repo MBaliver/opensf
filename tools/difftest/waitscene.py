@@ -21,8 +21,14 @@ def grab():
 
 def main():
     ox, oy = int(sys.argv[1]), int(sys.argv[2])
+    title = "--title" in sys.argv
     end = time.time() + (float(sys.argv[3]) if len(sys.argv) > 3 else 30.0)
     while time.time() < end:
+        if title:   # the Title Screen's first lit frame: anything but black in the game area
+            if grab()[oy : oy + 480, ox : ox + 640].mean() > 0.3:
+                return 0
+            time.sleep(0.01)
+            continue
         a = grab()[oy + 425 : oy + 475, ox + 40 : ox + 500]
         if a.mean() > 25:
             return 0

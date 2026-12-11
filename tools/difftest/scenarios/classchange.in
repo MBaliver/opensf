@@ -1,0 +1,27 @@
+# Scenario: class change. A Novice level 4, one experience point short: the first goblin killed makes level 5 and the occupation line of the level-up message (0x450fb0).
+# mksave: 16 4 expleft=1 scen=1:0
+# No click after 7200: a click inside the message closes it (0x451cb0). Shots every 400 ms follow the message in and out.
+0     move 320 246
+5550  key F9
+5700  click 365 235 r
+6400  click 365 235 r
+6800 shot L00
+7200  click 365 235 r
+7200 shot L01
+7600 shot L02
+8000 shot L03
+8400 shot L04
+8800 shot L05
+9200 shot L06
+9600 shot L07
+10000 shot L08
+10400 shot L09
+10800 shot L10
+11200 shot L11
+11600 shot L12
+12000 shot L13
+12400 shot L14
+12800 shot L15
+13200 shot L16
+13600 shot L17
+14400 end

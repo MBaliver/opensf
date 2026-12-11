@@ -1,0 +1,22 @@
+# start: title
+# Scenario: the Title Screen and its Save List page. t = 0 is the first lit frame of the title (no save is loaded).
+# The mouse starts at the window's corner (not on a button).
+0 move 5 5
+3000 shot t_main
+3500 move 320 402
+4200 shot t_hover_load
+4400 click 320 402
+7500 shot t_saves
+8000 move 175 225
+8800 shot t_saves_hover
+9000 click 175 225
+10200 shot t_saves_sel
+10500 click 585 456
+12500 shot t_mode
+12800 move 320 247
+13500 shot t_mode_hover
+14000 click 320 285
+15500 shot t_mode_back
+15800 click 430 456
+18000 shot t_back_title
+18100 end

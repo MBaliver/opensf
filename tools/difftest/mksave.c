@@ -7,6 +7,8 @@
  *   noshield=1     drop the shield (a bowgun / two-hander wearer)
  *   spell=S:L,...  spell S learned (flag 3) at level L; all others forgotten
  *   quick=a,b,..   the eight quick slots (-1 empty)
+ *   scen=ID:SPAWN  resume in scenario ID (decimal, 1 = 00000001) at that spawn
+ *   expleft=N      N experience points short of the next level (the first kill levels up)
  *   then=CLASS:N   N more levels as another class (a class change)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
 #include <stdio.h>
@@ -32,9 +34,11 @@ int main(int argc, char **argv) {
     sf_tbd tbd;
     if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
     int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0;
-    long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
+    long expleft = -1; int scen = -1, spawn = 0; long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
     for (int i = 6; i < argc; i++) {
         if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
+        else if (!strncmp(argv[i], "scen=", 5)) sscanf(argv[i] + 5, "%d:%d", &scen, &spawn);
+        else if (!strncmp(argv[i], "expleft=", 8)) expleft = atol(argv[i] + 8);
         else if (!strncmp(argv[i], "weapon=", 7)) weapon = atol(argv[i] + 7);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);
         else if (!strncmp(argv[i], "then=", 5)) sscanf(argv[i] + 5, "%d:%d", &thencls, &thenn);
@@ -51,8 +55,10 @@ int main(int argc, char **argv) {
     if (sf_pstat_new(&p, &tbd, sex)) { fprintf(stderr, "pstat_new\n"); return 1; }
     level_to(&p, &tbd, cls, level);
     if (thenn) level_to(&p, &tbd, thencls, level + thenn);
+    if (expleft >= 0) p.stats[SF_PS_EXP] = sf_pstat_exp_needed(&tbd, (int)p.stats[SF_PS_LEVEL]) - (int32_t)expleft; /* the next kill levels up */
     memcpy(s.stats, p.stats, sizeof s.stats);
     s.stats[SF_PS_SEX] = sex;
+    if (scen >= 0) { s.scenario_id = scen; s.spawn_id = spawn; }
     if (nspell >= 0) {
         for (int i = 0; i < 22; i++) s.spells[0][i] = s.spells[1][i] = s.spells[2][i] = 0;
         for (int i = 0; i < nspell; i++) { s.spells[0][sp[i][0]] = 3; s.spells[1][sp[i][0]] = sp[i][1]; }

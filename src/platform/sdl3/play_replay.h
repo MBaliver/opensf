@@ -19,4 +19,11 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
 int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy);
 void replay_free(sf_replay *r);
 
+/* The menu loops (play_title.c, play_select.c) call these when a script is attached with replay_menu_set. */
+void replay_menu_set(sf_replay *r);
+int replay_menu_active(void);
+int replay_menu_begin(SDL_Window *win, SDL_Renderer *ren, int ox, int oy); /* 1 = the script said `end` */
+void replay_menu_tick(void);
+void replay_menu_shot(const uint32_t *fb, int fb_w, int ox, int oy);
+
 #endif

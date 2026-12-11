@@ -1,0 +1,30 @@
+# start: title
+# Scenario: NEW GAME -> Character Creation: sex pick, name entry, the mode dialog; back out to the title.
+0 move 5 5
+3000 shot n_main
+3500 move 320 377
+4200 shot n_hover_new
+4400 click 320 377
+7000 shot n_select
+7500 move 230 240
+8300 shot n_hover_male
+8500 click 230 240
+9100 shot n_slide_mid
+11000 shot n_name
+11500 key a
+11700 key B
+11900 key c
+12600 shot n_typed
+13000 click 585 456
+15500 shot n_mode
+15800 move 320 247
+16500 shot n_mode_hover
+17000 click 320 285
+19000 shot n_mode_back
+19300 key Escape
+21500 shot n_esc
+22000 move 430 456
+22500 shot n_back_hover
+22600 click 430 456
+25000 shot n_title_again
+25100 end
