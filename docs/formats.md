@@ -3951,3 +3951,10 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
   27, 28, 29, 30, 30, 29, 28, 27 (4 ticks each); when every window is closed it slides back down in 20 ticks.
   Its "pressed" state 3 is never set anywhere in the exe: the tab is not clickable. OpenSF: `bar_tab_tick`,
   `draw_bar_tab` (play_ui.c), `--crop-sheet OUT --crop-tab T`.
+
+## Mouse buttons outside the screen (0x4562f0) — confirmed
+
+The per-tick input poll reads the cursor in client coordinates and forces the left and right mouse
+buttons (virtual keys 1 and 2) to "up" when the cursor is outside 0..0x27f x 0..0x1df. OpenSF does
+the same with the screen size: a left or right press, and a held left button, are ignored while the
+cursor is outside the screen (sfplay.c).
