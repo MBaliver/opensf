@@ -1,6 +1,7 @@
 #include "pstat.h"
 
 #include <limits.h>
+#include <math.h>
 #include <string.h>
 
 /* Table.Tbd tables used here. */
@@ -502,8 +503,10 @@ int sf_pstat_align_shift(int32_t stats[SF_PSTAT_NSTATS], int pole, int32_t step)
             stats[SF_PS_ALIGN_X] = POLE[pole][0];
             stats[SF_PS_ALIGN_Y] = POLE[pole][1];
         } else {
-            stats[SF_PS_ALIGN_X] = clamp32(x0 + dx * step / dist);
-            stats[SF_PS_ALIGN_Y] = clamp32(y0 + dy * step / dist);
+            /* The engine walks the angle: cos and sin of atan2, times the step, truncated. */
+            double ang = atan2((double)dy, (double)dx);
+            stats[SF_PS_ALIGN_X] = clamp32(x0 + (int64_t)(cos(ang) * (double)step));
+            stats[SF_PS_ALIGN_Y] = clamp32(y0 + (int64_t)(sin(ang) * (double)step));
         }
     }
     return stats[SF_PS_ALIGN_X] != x0 || stats[SF_PS_ALIGN_Y] != y0;

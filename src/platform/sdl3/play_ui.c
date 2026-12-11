@@ -1744,7 +1744,11 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             if (button == SDL_BUTTON_RIGHT && !inv->held) {
                 int n = pack_item_at(inv, gx, gy);
                 if (n >= 0 && gold_prompt_open(inv, n, mx, my)) return 1;
-                if (n >= 0) return inv_use(inv, au, php, pmax_hp, n);
+                /* 0x44a6f0: only a consumable reacts (its row, spent when a gauge moved); wearing an
+                 * item is a drag and selling one a click with it in the hand. */
+                if (n >= 0 && inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
+                    use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n]))
+                    inv_remove(inv, n);
                 return 1;
             }
             if (button == SDL_BUTTON_LEFT) {
@@ -1885,19 +1889,14 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         int gx = (mx - STORE_GX) / CELL, gy = (my - STORE_GY) / CELL;
         if (button == SDL_BUTTON_RIGHT && !inv->held) {
             int n = list_item_at(inv, list, gx, gy);
+            /* 0x44a9f0, 0x44ab60: a gold pile opens the amount box, anything else is used when it
+             * is a consumable that takes effect (and is then spent); nothing else reacts. */
             if (n >= 0) {
-                if (inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
-                    use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n])) {
+                if (inv->bag[n]->cat == SF_ITEM_MISC && inv->bag[n]->id == 0) {
+                    gold_prompt_open(inv, n, mx, my);
+                } else if (inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
+                           use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n])) {
                     inv_remove(inv, n);
-                } else {
-                    int bx, by;
-                    if (inv->bag[n]->cat == SF_ITEM_MISC && inv->bag[n]->id == 0) {
-                        gold_prompt_open(inv, n, mx, my);
-                    } else if (pack_find(inv, item_w(inv->bag[n]), item_h(inv->bag[n]),
-                                         0, &bx, &by)) {
-                        inv->bag_at[n] = (sf_cell){ 0, bx, by };
-                        audio_play_sfx(au, item_move_sfx(inv->bag[n], 1), 0.7f);
-                    }
                 }
             }
             return 1;
@@ -2356,7 +2355,8 @@ static int hud_belt_at(const sf_surface *s, int mx, int my) {
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int x, y;
         hud_belt_slot(i, &x, &y);
-        if (pt_in(mx, my, (s->w - 640) / 2 + x, s->h - HUD_H + y, 24, 24)) return i;
+        /* 0x445bd0, 0x44a5f0: the pocket is the whole 32 x 32 cell, 357 / 405 and 413 / 445 in 640 x 480 */
+        if (pt_in(mx, my, (s->w - 640) / 2 + x - 4, s->h - HUD_H + y - 5, 32, 32)) return i;
     }
     return -1;
 }
@@ -3227,9 +3227,14 @@ int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot) {
     if (n < 0) return 0;
     const sf_item *used = inv->bag[n];
     sf_econ_state used_st = inv->bag_st[n];
-    for (int i = 0; i < inv->bag_count; i++)
-        if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) { n = i; break; }
-    inv_use(inv, au, php, pmax_hp, n);
+    /* 0x44a5f0: the pocket's item is the one used; when it took effect a twin from the backpack
+     * is spent in its place, else the pocket's own item. (Trading does not turn this into a sale.) */
+    if (use_consumable(inv, au, php, pmax_hp, used, &used_st)) {
+        int twin = n;
+        for (int i = 0; i < inv->bag_count; i++)
+            if (inv->bag_at[i].list == 0 && inv->bag[i] == used) { twin = i; break; }
+        inv_remove(inv, twin);
+    }
     if (g_opt.belt_press && slot >= 0 && slot < BELT_W * BELT_H) {
         inv->belt_press[slot] = BELT_PRESS_TICKS;
         inv->belt_press_it[slot] = used;
