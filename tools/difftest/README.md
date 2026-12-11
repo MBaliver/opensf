@@ -127,7 +127,7 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
   (`fight`); after that an enemy's AI decides a few ticks earlier or later (a gap that crosses the 5000 wake limit at a
   slightly different tick), the first fight diverges by ~100..160 draws.
 * The companion (INACTIVE) is drawn as a lighter, sideways wolf in the original and as a darker one facing the
-  camera in OpenSF; its spot is now the original's (0x426200: 200 units from the player at facing - 120 degrees).
+  camera in OpenSF; its spot is now the original's: on the player with the player's facing, after the first load and after a warp (read from process memory).
 * t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * Not compared: sound; the original's world state beyond what the picture and the save show.

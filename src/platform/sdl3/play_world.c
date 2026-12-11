@@ -950,7 +950,9 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         g->shake_t = -1;
         g->shake_x = g->shake_y = 0;
         partner_setup(g);
-        if (g->partner.active) partner_place_facing(g, g->px, g->py, *pdir);
+        /* the original's companion starts on the player's own spot with the player's facing after
+         * the first load and after a warp alike (read from its memory, warp scenario) */
+        if (g->partner.active) partner_place_on_player(g, g->px, g->py, *pdir);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
         sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };

@@ -1,4 +1,4 @@
-# Scenario 4: cast the first spell twice (right click), then Save and Exit. t = 0 is where the original is after the HUD appears; shots start at 100 ms (OpenSF draws a stale first frame at tick 0).
+# Scenario 4: cast the first spell twice (right click), then Save and Exit. t = 0 is where the original is after the HUD appears; shots start at 100 ms.
 0     move 320 246
 100   shot c00
 500   key F1             # spell slot 1

@@ -4692,7 +4692,7 @@ void partner_place(sf_game *g, int32_t px, int32_t py) {
 /* 0x426200 (the companion's object `16000000 + player`): after a move the companion stands 200 units from the
  * player at angle(facing) - 2.094394666 rad, angle = {315, 0, 45, 90, 135, 180, 225, 270}[facing] degrees
  * (0x413fd0: facing 1 and anything out of range give 0), x + cos * 200, y - sin * 200 truncated (0x4140a0), with
- * no walkable test. Confirmed on the original's warp-in (the wolf stands up-left of the player, facing 7). */
+ * no walkable test. Not used by game_load_world: the original's memory shows the wolf on the player after a warp, see partner_place_on_player. */
 void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
     static const int DEG[8] = { 315, 0, 45, 90, 135, 180, 225, 270 };
     partner_t *pt = &g->partner;
@@ -4700,6 +4700,20 @@ void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
     int32_t hp_rem = pt->ai.hp_rem;
     sf_partner_ai_reset(&pt->ai, px + (int32_t)(cos(a) * 200), py - (int32_t)(sin(a) * 200));
     pt->ai.hp_rem = hp_rem;
+    /* and it faces as the player does (0x426200 stores the player's +0x31c in the companion's +0x10) */
+    if (dir >= 0 && dir < 8) pt->ai.facing = pt->ai.draw_dir = dir;
+    partner_sync_fields(pt);
+}
+
+/* The first load of a session (read from the original's memory on a loaded save, 2026-12-11): the companion's
+ * object is made on the player's own spot (x, y of the spawn, no offset, no walkable search) with the player's
+ * facing in `+0x10`; every world load (first or warp) uses this, as read from the original's memory. */
+void partner_place_on_player(sf_game *g, int32_t px, int32_t py, int dir) {
+    partner_t *pt = &g->partner;
+    int32_t hp_rem = pt->ai.hp_rem;
+    sf_partner_ai_reset(&pt->ai, px, py);
+    pt->ai.hp_rem = hp_rem;
+    if (dir >= 0 && dir < 8) pt->ai.facing = pt->ai.draw_dir = dir;
     partner_sync_fields(pt);
 }
 

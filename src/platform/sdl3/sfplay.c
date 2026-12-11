@@ -2896,7 +2896,9 @@ title_session:
      * players, the world, the script, the windows and the map window all advance on it; `dt` is
      * only the display's own time (camera glide, notices, the click repeat). */
     enum { TICK_NS = SF_TICK_MS * 1000000 };
-    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = 0, fake_ns = 0;
+    /* The first frame already ticked: the engine steps its logic (0x41e4f0, entry scripts included) before it draws, so a
+     * session never shows the world as the loader left it (an object an entry script hides was drawn raw on frame 0). */
+    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = TICK_NS, fake_ns = 0;
     long world_ticks = 0;     /* ticks the world has run: the one counter */
     sf_replay *replay = replay_path ? replay_load(replay_path) : NULL; /* --replay */
     long replay_ticks = 0;    /* ticks the frames have run, menus too: the replay's clock */

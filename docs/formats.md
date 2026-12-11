@@ -4373,6 +4373,9 @@ ticks earlier or later than in the original: the first at OpenSF tick 29, an ene
 has not yet crossed 5000, so the player's walk differs by a few units), and by the first goblin sighting about 100..160.
 
 
+
+**Companion start spot and first frame (differential run, 2026-12-11).** Read from the original's memory (companion object `16000000 + player`, position at +0x18/+0x1c, facing at +0x10, state at +0x164): after the first load and after a warp alike the companion stands exactly on the player's spawn spot with the player's facing, state 2, INACTIVE; it walks to the player only later. OpenSF does the same (`partner_place_on_player`), and the companion sprite is pixel-identical in the fight and warp scenarios. The first rendered frame has already run one tick (the entry script has hidden its objects); drawing before the first tick shows them raw. A shop-buy scenario was not added: no shop is reachable by clicks within the scripted warp scenario.
+
 ## Effect records 0x429ec0 .. 0x42d380, read in full (audit 2026-12-11)
 
 - **The dispatcher `0x429ec0`** (all 801 lines read): kinds 0..7 (0x42a300), 1000 (mine), 9000, 10001..10021, 20000, 20001, 20005..20011, 20012, 20013, 20014..20018, 21000..21025, 21028..21030, 21031, 22000 are the ones listed in `r3b-world-effects.md`; **any other kind returns 1 and stays in the list for good, doing nothing** (20002..20004, 21026, 21027 are never raised by the exe, so nothing is lost). The option ids behind the kinds match OpenSF's `effect_folder` table exactly (every immediate checked: 21004..21006 = 11000017..19, 21014 = 11000027, 21028 = 11000230).
