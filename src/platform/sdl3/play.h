@@ -725,10 +725,12 @@ typedef struct sf_game {
  * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). set_buttons,
  * off by default: the I / II buttons of the item window swap the weapon set on a left click and lock
  * the slots on a right click (the original has the CapsLock key only, and nothing but a save
- * can set a lock). */
+ * can set a lock). smooth_cam, off by default: the camera follows the player smoothly and stops at the
+ * map's edge (OpenSF's own); off, it is the engine's scroll: the player's pixel minus the screen point he
+ * stands on, no clamp, no easing (cam.h). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons;
+    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons, smooth_cam;
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -759,7 +761,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SET_BUTTONS, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */

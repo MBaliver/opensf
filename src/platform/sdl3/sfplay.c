@@ -236,6 +236,36 @@ static int crop_feed_inputs(const sf_game *g, const char *list, int sel) {
     return sel;
 }
 
+/* The camera. Default: the engine's scroll, the player's pixel minus the screen point he stands on (cam.h),
+ * no clamp and no easing. "Smooth Camera" on: OpenSF's own, eased and kept inside the map. */
+static void cam_snap_px(sf_camera *c, double px_f, double py_f, int map_w, int map_h) {
+    if (g_opt.smooth_cam) sf_cam_snap(c, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_w, map_h);
+    else sf_cam_orig_aim(c, (int32_t)llround(px_f), (int32_t)llround(py_f));
+}
+
+/* The engine's view mode (0x416fb0): a window in the right half puts the player at the centre of the left
+ * half, one in the left half at the centre of the right half; both (or a full-width window) leave the
+ * scroll where it was. */
+static int cam_view_mode(const sf_game *g) {
+    int right = g->inv && (g->inv->open || g->inv->special_open);
+    int left = g->inv && (g->inv->shop || g->inv->store_open || g->inv->sheet_open || g->inv->magic_open);
+    left |= g->map_open != 0;
+    if ((right && left) || g_win.missions || g_win.help || g->card_on) return SF_VIEW_NONE;
+    return right ? SF_VIEW_LEFT : left ? SF_VIEW_RIGHT : SF_VIEW_FULL;
+}
+
+static void cam_follow_px(sf_camera *c, double dpx_f, double dpy_f, int map_w, int map_h, double dt,
+                          const sf_game *g) {
+    if (g_opt.smooth_cam) {
+        sf_cam_follow(c, (dpx_f - dpy_f) * 0.15, (dpx_f + dpy_f) * 0.10, map_w, map_h, dt);
+        return;
+    }
+    int mode = cam_view_mode(g);
+    if (mode == SF_VIEW_NONE) return;
+    sf_cam_set_view(c, mode, 320);
+    sf_cam_orig_aim(c, (int32_t)llround(dpx_f), (int32_t)llround(dpy_f));
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -252,6 +282,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0, test_nav = 0, test_script = 0;
+    int32_t crop_at[2] = { INT32_MIN, 0 };
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
@@ -292,6 +323,10 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-portal") && i + 1 < argc) {
             /* Transport: 1 = open it and draw the field end, 2 = walk in and come back */
             crop_portal = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-at") && i + 1 < argc) { /* X,Y world position of the player */
+            if (sscanf(argv[++i], "%d,%d", &crop_at[0], &crop_at[1]) != 2) crop_at[0] = INT32_MIN;
+        } else if (!strcmp(argv[i], "--test-camera")) {
+            return sf_cam_selftest() ? 1 : 0; /* the engine's scroll on made-up positions; no game folder */
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
             crop_pose = atoi(argv[++i]);
             crop_pose_frame = atoi(argv[++i]);
@@ -310,6 +345,9 @@ int main(int argc, char **argv) {
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.set_buttons = 0;
+            g_opt.smooth_cam = 0;
+        } else if (!strcmp(argv[i], "--crop-smooth")) { /* with a crop: "Smooth Camera" ON */
+            g_opt.smooth_cam = 1;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
@@ -1999,10 +2037,15 @@ title_session:
         crop_foe = e;
         break;
     }
+    if (crop_mode && crop_at[0] != INT32_MIN) { /* --crop-at X,Y: the player stands there (world units) */
+        px = crop_at[0]; py = crop_at[1];
+        px_f = px; py_f = py;
+        game.px = px; game.py = py;
+    }
     sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
     int map_pw0 = world.map.gnd.w * world.map.gnd.chip_w;
     int map_ph0 = world.map.gnd.h * world.map.gnd.chip_h;
-    sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+    cam_snap_px(&cam, px_f, py_f, map_pw0, map_ph0);
     if (crop_mode && crop_lever >= 0) {
         sobj_t *lv = NULL, *twin = NULL;
         for (int i = 0; i < MAX_SOBJS; i++) {
@@ -2054,7 +2097,7 @@ title_session:
             px_f = (double)px;
             py_f = (double)py;
             sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
-            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+            cam_snap_px(&cam, px_f, py_f,
                         world.map.gnd.w * world.map.gnd.chip_w, world.map.gnd.h * world.map.gnd.chip_h);
             const sobj_t *piece = NULL;
             for (int i = 0; i < MAX_SOBJS && !piece; i++)
@@ -2130,7 +2173,7 @@ title_session:
             px = ob->x;
             py = ob->y - crop_occ_dy;
             game.px = px; game.py = py; px_f = px; py_f = py;
-            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            cam_snap_px(&cam, px_f, py_f, map_pw0, map_ph0);
             fprintf(stderr, "occlude: player at %d,%d behind object %d '%s' (%d,%d), floor %d blend 0x%x\n", px, py,
                     (int)ob->mct_id, ob->name, (int)ob->x, (int)ob->y, ob->floor, (unsigned)ob->blend);
         } else if (crop_occ >= 0) {
@@ -2149,7 +2192,7 @@ title_session:
             if (sf_nav_nearest_walkable(&world.nav, jx, jy, 12, &jx, &jy))
                 sf_nav_cell_center(&world.nav, jx, jy, &px, &py);
             game.px = px; game.py = py; px_f = px; py_f = py;
-            sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+            cam_snap_px(&cam, px_f, py_f, map_pw0, map_ph0);
             int ex, ey;
             sf_obl_world_to_pixel(ob->x, ob->y, &ex, &ey);
             crop_mx = ex - sf_cam_ix(&cam);
@@ -2412,7 +2455,7 @@ title_session:
                 px_f = px; py_f = py; game.px = px; game.py = py;
                 partner_place(&game, px, py);
                 if (test_dash_off > 0) { game.partner.ai.x -= test_dash_off; game.partner.ai.y -= test_dash_off; }
-                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw0, map_ph0);
+                cam_snap_px(&cam, px_f, py_f, map_pw0, map_ph0);
                 fprintf(stderr, "test-dash: player %d,%d enemy %d at %d,%d dog %d,%d state %d active %d passive %d\n", px, py,
                         tde, (int)e->x, (int)e->y, (int)game.partner.ai.x, (int)game.partner.ai.y,
                         game.partner.ai.state, game.partner.active, game.partner.passive);
@@ -2556,6 +2599,7 @@ title_session:
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
                     if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
+                    if (row == OR_SMOOTH_CAM) g_opt.smooth_cam = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -2763,7 +2807,7 @@ title_session:
                         talk_npc_idx = -1; talk_partner = 0;
                         use_obj_idx = -1;
                         audio_load_bgm(&au, gamedir, nbgm); /* restarts, as on every scenario load */
-                        sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+                        cam_snap_px(&cam, px_f, py_f,
                                     world.map.gnd.w * world.map.gnd.chip_w,
                                     world.map.gnd.h * world.map.gnd.chip_h);
                     }
@@ -3190,7 +3234,7 @@ title_session:
                 if (!video.full)
                     SDL_SetWindowSize(win, SCREEN_W * video.scale, SCREEN_H * video.scale);
                 sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);
-                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+                cam_snap_px(&cam, px_f, py_f,
                             world.map.gnd.w * world.map.gnd.chip_w,
                             world.map.gnd.h * world.map.gnd.chip_h);
             } else {
@@ -3657,7 +3701,7 @@ title_session:
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
                 audio_load_bgm(&au, gamedir, nbgm); /* restarts, as on every scenario load */
-                sf_cam_snap(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10,
+                cam_snap_px(&cam, px_f, py_f,
                             world.map.gnd.w * world.map.gnd.chip_w,
                             world.map.gnd.h * world.map.gnd.chip_h);
             }
@@ -3844,7 +3888,7 @@ title_session:
             dpy_f = ipy0 + (py_f - ipy0) * al;
         }
         int32_t dpx = (int32_t)llround(dpx_f), dpy = (int32_t)llround(dpy_f);
-        sf_cam_follow(&cam, (dpx_f - dpy_f) * 0.15, (dpx_f + dpy_f) * 0.10, map_pw, map_ph, dt);
+        cam_follow_px(&cam, dpx_f, dpy_f, map_pw, map_ph, dt, &game);
         cam_x = sf_cam_ix(&cam) + game.shake_x;
         cam_y = sf_cam_iy(&cam) + game.shake_y;
 

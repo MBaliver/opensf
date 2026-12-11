@@ -2178,8 +2178,9 @@ tags, HUD and windows. `g_opt_darkness` (default 1) turns it off;
 Differences from the engine, all sfplay's own choices:
 
 - The sheet is anchored on the player's position on screen, not on the screen
-  centre, so it follows him when the smoothed camera lags or stops at a map
-  edge (the engine's scroll always keeps the player at 320,240).
+  centre, so it follows him when the smoothed camera ("Smooth Camera" ON) lags
+  or stops at a map edge (the engine's scroll always keeps the player at
+  320,240, which is the default).
 - On a view wider than 640, part 0 is stretched sideways about the player's
   column to span the view (lights keep their size). At 640 this is the
   engine's sheet pixel for pixel.
@@ -3646,3 +3647,15 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 - Refused by the click: Berserker (8) in Power mode (Moon 7 and Energy Shield 9 too, only with SHIFT + right click); Sonic Blade (15) without a weapon of subtype 0, 1 or 3 (`game_can_cast_ex`, plain `game_can_cast` is the unshifted click); Heal (6) at full HP; Transport (0) (OpenSF's own rule, not traced to `0x466460`). Identify (17) while `+0x1624 == 1`: that field is set on the Identify cast's blow frame when its item window opens and cleared when the window closes; **OpenSF's Identify has no window (it identifies everything at once), so the test has no counterpart** (a separate divergence).
 - Aim: a right click on an enemy casts at the enemy only spells 1, 2, 3, 0xb..0x10 and 0x15 (`game_spell_aims_at_enemy`); any other spell is cast at the ground point of the click. `sfplay --crop OUT --test-click "$SF" 00000001` prints the rules.
+
+
+## The camera (scroll)
+
+Confirmed (exe, the tail of `0x41e4f0`, `0x416fb0`; `docs/re/r4-effects-tick.md` 17): the scroll origin is
+`CalcRealPos(player x, y)` (`((x - y) * 15 / 100, (x + y) * 10 / 100)`, truncating) minus (320, 240); with a window
+in one half the view is that half and the origin is minus (160, 240) (mode 0x10 also offsets the picture by 320);
+both halves or a full-width window leave it alone. No clamp to the map, no easing.
+OpenSF (`src/core/cam.c`, `sf_cam_orig_aim`, default): exactly that; a negative scroll shows the cleared background.
+OpenSF's own extensions: on a wide view the player stands at `view_w / 2` (and the centre of the free half with a
+window); the "Smooth Camera" switch (OpenSF Options, OFF) restores the earlier eased, map-clamped camera.
+Guess: the shake offset's order against the half-window shift (the engine adds it after).
