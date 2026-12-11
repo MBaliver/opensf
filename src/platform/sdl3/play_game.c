@@ -879,8 +879,8 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         int bag, slot;
         return game_script_find_item(g, a, b, &bag, &slot);
     }
-    case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
-    case SF_SCR_Q_CHAR_Y: game_char_pos(g, a, &x, &y); return y;
+    case SF_SCR_Q_CHAR_X: return game_char_pos(g, a, &x, &y) ? x : SF_SCR_NO_VALUE;
+    case SF_SCR_Q_CHAR_Y: return game_char_pos(g, a, &x, &y) ? y : SF_SCR_NO_VALUE;
     case SF_SCR_Q_ENEMY_ALIVE:
         for (int i = 0; g->w->has_mct && i < g->w->mct.nenemies; i++)
             if (g->w->mct.enemies[i].id == a)

@@ -40,7 +40,7 @@ typedef enum {
     SF_SCR_Q_PLAY_MODE,     /* 0 = single player */
     SF_SCR_Q_MY_PLAYER_NO,
     SF_SCR_Q_ITEM_EXISTS,   /* a = Item.Ibn category, b = id */
-    SF_SCR_Q_CHAR_X,        /* a = character number */
+    SF_SCR_Q_CHAR_X,        /* a = character number; SF_SCR_NO_VALUE when it does not exist */
     SF_SCR_Q_CHAR_Y,
     SF_SCR_Q_CHAR_CHECK,    /* CCHECKn */
     SF_SCR_Q_ENEMY_ALIVE,   /* a = enemy n (character 14000000 + n): 1 alive, 0 dead, -1 no such enemy */

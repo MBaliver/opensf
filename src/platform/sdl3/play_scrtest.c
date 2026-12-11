@@ -9,6 +9,7 @@
 #include "scr.h"
 #include "scs.h"
 #include "loot.h"
+#include "mct.h"
 #include "play.h"
 #include "spell.h"
 #include <dirent.h>
@@ -103,6 +104,45 @@ static void test_getrandam(void) {
         snprintf(what, sizeof what, "GETRANDAM %d %d", (int)lo, (int)hi);
         st_check(what, sf_scr_net_flag(&vm, 1, -1), want);
         st_check("  took exactly one draw", st_loot.state, ref.state);
+        sf_scr_free(&vm);
+    }
+}
+
+/* Reads that find nothing give -1 (0x4346b0). */
+static int32_t nothing_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
+    (void)user; (void)b;
+    if (q == SF_SCR_Q_ENEMY_ALIVE) return a == 1 ? 1 : a == 2 ? 0 : -1;
+    if (q == SF_SCR_Q_CHAR_X) return a == 0 ? 123 : SF_SCR_NO_VALUE;
+    return 0;
+}
+
+static void test_missing_reads(void) {
+    /* SETFLAG NET1 <operand> for each kind of operand that can find nothing */
+    static const sf_scs_op reads[][1] = {
+        { { 4, 99 } }, { { 5, 99 } }, { { 3, 1 } }, { { 3, 2 } }, { { 3, 3 } }, { { 6, 0 } }, { { 6, 10099000 } },
+        { { 77, 0 } }, { { 1, 5 } },
+    };
+    static const int32_t want[] = { -1, -1, 1, 0, -1, 123, -1, -1, 5 };
+    static const char *const names[] = { "undeclared TEMP", "undeclared NET", "ELIV of a live enemy", "ELIV of a dead one",
+                                         "ELIV of a missing one", "CPOSX of the player", "CPOSX of a missing character",
+                                         "an unknown operand type", "a number" };
+    for (int i = 0; i < 9; i++) {
+        sf_scs_op ops[2] = { { 5, 1 }, reads[i][0] };
+        sf_scs_cmd cmd = { SF_SCS_OP_SETFLAG, 2, ops };
+        sf_scs_sent sent = { 1, &cmd };
+        sf_scs_status stt = { 0, SF_SCS_ST_ROUTIN, 0, 0 };
+        sf_scs scs;
+        memset(&scs, 0, sizeof scs);
+        scs.nstatus = 1; scs.status = &stt;
+        scs.nsentences = 1; scs.sentences = &sent;
+        sf_scr_globals g;
+        memset(&g, 0, sizeof g);
+        sf_scr_host host = { NULL, nothing_query, NULL, NULL, NULL };
+        sf_scr vm;
+        sf_scr_init(&vm, &scs, &g, &host, 1);
+        sf_scr_add_net_flag(&vm, 1, 777);
+        sf_scr_run(&vm, SF_SCS_ST_ROUTIN, 0);
+        st_check(names[i], sf_scr_net_flag(&vm, 1, -9), want[i]);
         sf_scr_free(&vm);
     }
 }
@@ -494,15 +534,85 @@ static void test_loaders(const char *gamedir) {
     free(scs_buf);
 }
 
+/* The operand reader answers -1 for a TEMP or NET id that was never declared, an ELIV of an
+ * enemy the map lacks and a CPOSX/CPOSY of a missing character (0x4346b0). Does any shipped
+ * script read one? The ids the host declares itself (SHOW/EXST/MEAN of every Mct character) count
+ * as declared. */
+static int declared(const sf_scs_flag *f, int n, int32_t id) {
+    for (int i = 0; i < n; i++)
+        if (f[i].id == id) return 1;
+    return 0;
+}
+
+static int mct_has(const sf_mct *m, int32_t ch) {
+    if (ch == 0) return 1;
+    if (ch >= 14000000 && ch < 16000000) {
+        for (int i = 0; i < m->nenemies; i++) if (m->enemies[i].id == ch - 14000000) return 1;
+    } else if (ch >= 12000000 && ch < 14000000) {
+        for (int i = 0; i < m->nnpcs; i++) if (m->npcs[i].id == ch - 12000000) return 1;
+    } else if (ch >= 10000000 && ch < 12000000) {
+        for (int i = 0; i < m->nobjs; i++) if (m->objs[i].id == ch - 10000000) return 1;
+    }
+    return 0;
+}
+
+static void survey_reads(const char *gamedir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/Scenario", gamedir);
+    DIR *d = opendir(path);
+    struct dirent *de;
+    long operands = 0, temp_miss = 0, net_miss = 0, eliv_miss = 0, cpos_miss = 0;
+    while (d && (de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        sf_scs scs;
+        sf_mct mct;
+        snprintf(path, sizeof path, "%s/Scenario/%s/Scenario.Scs", gamedir, de->d_name);
+        if (sf_scs_load(&scs, path) != 0) continue;
+        snprintf(path, sizeof path, "%s/Scenario/%s/Scenario.Mct", gamedir, de->d_name);
+        if (sf_mct_load(&mct, path) != 0) { sf_scs_free(&scs); continue; }
+        for (int s = 0; s < scs.nsentences; s++)
+            for (int c = 0; c < scs.sentences[s].ncmds; c++) {
+                const sf_scs_cmd *cmd = &scs.sentences[s].cmds[c];
+                for (int k = 0; k < cmd->nops; k++) {
+                    int32_t t = cmd->ops[k].type, v = cmd->ops[k].value;
+                    if (cmd->opcode == SF_SCS_OP_IF && (k == 1 || k == 3)) continue; /* operator, body */
+                    operands++;
+                    if (t == 4 && !declared(scs.temp_flags, scs.ntemp_flags, v)) {
+                        temp_miss++;
+                        if (temp_miss < 4) printf("     %s TEMP%d undeclared\n", de->d_name, (int)v);
+                    } else if (t == 5 && !declared(scs.net_flags, scs.nnet_flags, v) &&
+                               !(v >= 100000000 && mct_has(&mct, v % 100000000)) &&
+                               !mct_has(&mct, v)) {
+                        net_miss++;
+                        if (net_miss < 4) printf("     %s NET%d undeclared\n", de->d_name, (int)v);
+                    } else if (t == 3 && !mct_has(&mct, 14000000 + v)) {
+                        eliv_miss++;
+                        if (eliv_miss < 4) printf("     %s ELIV%d: no such enemy\n", de->d_name, (int)v);
+                    } else if ((t == 6 || t == 7) && !mct_has(&mct, v)) {
+                        cpos_miss++;
+                        if (cpos_miss < 4) printf("     %s CPOS %d: no such character\n", de->d_name, (int)v);
+                    }
+                }
+            }
+        sf_mct_free(&mct);
+        sf_scs_free(&scs);
+    }
+    if (d) closedir(d);
+    printf("     %ld operands: %ld undeclared TEMP, %ld undeclared NET, %ld ELIV without an enemy, %ld CPOS without a character\n",
+           operands, temp_miss, net_miss, eliv_miss, cpos_miss);
+}
+
 int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
     test_onjudge(gamedir);
     test_getrandam();
+    test_missing_reads();
     test_chooser(gamedir);
     survey_slots(gamedir);
     check_limits(gamedir);
     test_loaders(gamedir);
+    survey_reads(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);
     return st_fail ? 1 : 0;
 }

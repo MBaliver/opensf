@@ -30,29 +30,32 @@ static int32_t query(const sf_scr *vm, sf_scr_query q, int32_t a, int32_t b) {
     return vm->host.query ? vm->host.query(vm->host.user, q, a, b) : 0;
 }
 
+/* Reading an operand (0x4346b0): anything that finds nothing gives -1, not 0 (the common exit
+ * is `or eax, -1`): a TEMP or NET id the script never declared, an ELIV of an enemy the map
+ * lacks, a CPOSX/CPOSY of a character that does not exist, an unknown operand type. */
 static int32_t eval(const sf_scr *vm, const sf_scs_op *op) {
-    int32_t v = op->value;
+    int32_t v = op->value, q;
     switch (op->type) {
     case OT_CONST: case OT_INT: case OT_MSG:
         return v;
     case OT_TEMP: {
         const sf_scs_flag *f = find_flag(vm->temp, vm->ntemp, v);
-        return f ? f->init_val : 0;
+        return f ? f->init_val : -1;
     }
     case OT_NET: {
         const sf_scs_flag *f = find_flag(vm->net, vm->nnet, v);
-        return f ? f->init_val : 0;
+        return f ? f->init_val : -1;
     }
-    case OT_ELIV:     return query(vm, SF_SCR_Q_ENEMY_ALIVE, v, 0) == 1;
-    case OT_CPOSX:    return query(vm, SF_SCR_Q_CHAR_X, v, 0);
-    case OT_CPOSY:    return query(vm, SF_SCR_Q_CHAR_Y, v, 0);
+    case OT_ELIV:     q = query(vm, SF_SCR_Q_ENEMY_ALIVE, v, 0); return q == 1 ? 1 : q == 0 ? 0 : -1;
+    case OT_CPOSX:    q = query(vm, SF_SCR_Q_CHAR_X, v, 0); return q == SF_SCR_NO_VALUE ? -1 : q;
+    case OT_CPOSY:    q = query(vm, SF_SCR_Q_CHAR_Y, v, 0); return q == SF_SCR_NO_VALUE ? -1 : q;
     case OT_PLAYMODE: return query(vm, SF_SCR_Q_PLAY_MODE, 0, 0);
     case OT_CCHECK:   return query(vm, SF_SCR_Q_CHAR_CHECK, v, 0);
     case OT_WARP:     return v >= 0 && v < SF_SCR_NWARP ? vm->g->warp[v] : 0;
     case OT_SAVE:     return v >= 0 && v < SF_SCR_NSAVE ? vm->g->save[v] : 0;
     case OT_QUEST:    return v >= 0 && v < SF_SCR_NQUEST ? vm->g->quest[v] : 0;
     case OT_EXSTRG:   return v >= 0 && v < SF_SCR_NEXSTRG ? vm->g->exstrg[v] : 0;
-    default:          return 0;
+    default:          return -1;
     }
 }
 

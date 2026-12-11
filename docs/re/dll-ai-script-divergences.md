@@ -184,6 +184,19 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * Impact (before): none for shipped files. Other `ScenaScriptVnnn` versions are rejected by OpenSF and
   accepted by the original.
 
+## 14. DONE (found while reading 0x4346b0): operand reads that find nothing give -1, OpenSF gave 0
+
+* Original: the operand reader (`0x4346b0`, `r1-player-items.md` section 2 said 0, wrongly) returns -1 for a TEMP or NET id
+  not in the script's lists, an `ELIV` of an enemy the map lacks, a `CPOSX`/`CPOSY` of a missing character and an
+  unknown operand type (`0x4348d2`: `or eax, -1`).
+* DONE: `eval` (scr.c) returns -1 in those cases; the host answers `SF_SCR_NO_VALUE` for a missing character position.
+  `--test-script` surveys the shipped scripts: 0 undeclared TEMP, 10 undeclared NET (`NET110053000` in `01030001` and
+  `01050001`, `NET110010016` / `19` in `01030000`: the SHOW flag of an object the map lacks), 0 ELIV without an enemy, 124
+  CPOS of missing characters (`CPOSX10058000..4` in `01050000`, others in `00000001`, `01030000`,
+  `00010000`...: the scripts spell 58000 where the map has 5800, so the traps and sounds they place sit at (-1, -1),
+  off the map, in the original; OpenSF put them at (0, 0), also off the map).
+* Impact: low (positions of effects that were never on screen); the reads are now the original's.
+
 ## 13. Smaller points
 
 * **`ROUTINNET`**: original does nothing offline and sends a packet to the host in network mode

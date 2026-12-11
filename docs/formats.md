@@ -529,7 +529,11 @@ checks the `01020001` case.
 Character numbers: `0` the player, `10000000 + id` objects, `12000000 + id`
 NPCs, `14000000 + id` enemies, `16000000 + player number` that player's companion (ids from `Scenario.Mct`).
 
-Operand types:
+Operand types (reading one that finds nothing gives **-1**, not 0: a TEMP or NET id never
+declared, `ELIVn` of an enemy the map lacks, `CPOSXc`/`CPOSYc` of a missing character, an unknown
+type; confirmed, `0x4346b0` ends in `or eax, -1`. `--test-script` finds 10 NET and 124 CPOS reads
+in the 36 shipped scripts that hit it, e.g. `CPOSX10058000` in `01050000`, where the map has
+objects `5800..5807`):
 
 | `type` | Source | Value |
 |---|---|---|
