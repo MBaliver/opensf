@@ -3792,7 +3792,7 @@ title_session:
                                     if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
                                         talk_partner = 0;
                                         path_n = path_i = 0;
-                                        if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                                        partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
                                     } else if (!P_BUSY(panim)) {
                                         talk_partner = 1;
                                         walk_chase = 1;
@@ -4688,7 +4688,7 @@ title_session:
          * It moves, so the path is aimed again at where it stands now. */
         if (talk_partner) {
             if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
-                if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
                 path_n = path_i = 0;
                 talk_partner = 0;
             } else if (path_i >= path_n || !game.partner.active || game.partner.hp <= 0) {
@@ -4862,6 +4862,8 @@ title_session:
                     /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
                     if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
                 }
+                e->shake_draw = e->shake; /* this tick's state drew with it, then it runs down (0x459279) */
+                if (e->shake) e->shake--;
             }
             partner_tick(&game, px, py, &kills, &au);
             int hurt = game_tick_objects(&game, px, py, &kills, &au);

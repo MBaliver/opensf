@@ -3749,6 +3749,7 @@ int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
                             ? &w->mct.enemies[e->mct_idx] : NULL;
     *out = (sf_actor){
         .x = e->x, .y = e->y,
+        .dx = (e->shake_draw & 1) ? 10 : -10, .dy = (e->shake_draw & 1) ? -10 : 10, /* every state draws so (0x45ab82..) */
         .rect = { -80, -80, 79, 79 },
         .caf = &ca->caf, .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,

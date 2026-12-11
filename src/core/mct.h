@@ -81,7 +81,7 @@ typedef struct {
     uint8_t (*enemy_tails)[320]; /* per enemy: its stat block, see sf_enemy_decode (combat.h) */
     int nspawns;
     sf_mct_spawn *spawns;
-    int32_t tail[3];
+    int32_t tail[3];             /* map slots +0x2c, +0x70, +0x68; tail[1] == 0 refuses the Transport spell (0x466460) */
 } sf_mct;
 
 /* Enemies placed with no character model (char_id < 0, the "Enemy Hole"): bodiless

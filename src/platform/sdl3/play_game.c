@@ -2235,6 +2235,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
                     ref.time = 0;
                     game_weapon_fx_id(g, e, 20015 + (int32_t)(sf_rng_next(&sf_crt) % 3u)); /* word 0x22 */
                     game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
+                    game_extra_spark(g, e); /* the record's word 0x48 is 1 (0x443cb0) */
                 }
                 game_player_sfx(g, 0x3c);
                 if (!g->buff_counter) { /* the equipment's: a spray toward the attacker */
@@ -2902,6 +2903,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
                               const sf_stagger_attack *a, int elem_level) {
     int mark = g->hit_mark;
     g->hit_mark = 0;
+    if (e->shake == 0) e->shake = 4; /* the tail of 0x459690 (0x459f44), also on a killing blow */
     /* A petrified enemy takes the damage but its stagger runs on (0x459690). */
     int frozen = e->state == ST_HIT && e->mark == SF_MARK_FREEZE;
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
@@ -2976,9 +2978,10 @@ static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id) {
  * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
  * (0x5213 + rand % 2), on the body (0x459690). */
 void game_extra_spark(sf_game *g, enemy_t *e) {
-    if (!e->has_es || (int)(sf_rng_next(&sf_crt) % 100u) >= 20) return;
+    if (!e->has_es || e->hole || (int)(sf_rng_next(&sf_crt) % 100u) >= 20) return;
+    int ch = (int)(sf_rng_next(&sf_crt) % 8u); /* the chart (direction), drawn before the id (0x459690) */
     int32_t id = 21011 + (int32_t)(sf_rng_next(&sf_crt) % 2u);
-    game_body_fx(g, id, -1, 2 + (int)(e - g->w->enemies), e->x, e->y);
+    game_body_fx(g, id, ch, 2 + (int)(e - g->w->enemies), e->x, e->y);
 }
 
 /* The slot of the live enemy whose Scenario.Mct id is `id`, -1 if none (dead, or not placed). */
@@ -3029,7 +3032,7 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
     if (dmg > 0 && blood) game_enemy_blood(g, e);
-    if (dmg > 0 && !died) game_extra_spark(g, e);
+    if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
     return died;
 }
 
@@ -3405,12 +3408,12 @@ int game_fire_volley(sf_game *g, int dir, const int *ids, int n) {
     int fired = 0;
     if (!game_has_bowgun(g)) return 0;
     int asset = g->w->arrow_asset >= 0 ? g->w->arrow_asset : g->w->bolt_asset;
-    /* the attack record is made once (0x44f990, 0x437fe0 for the sparks) and copied into every effect */
+    /* the attack record is made once (one absorption roll, 0x44f990) and copied into every effect */
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     int blood = game_blow_absorb(g) != 0;
-    int kind = w ? w->bolt_kind : 1;
-    uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
-    int32_t spark = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
+    /* the volley's own record (0x438a90) has word 0x22 = 20006 (0x4e26) fixed, no spark roll of its own: the
+     * normal bolt's 21000 + rand % 4 / 21007 + rand % 3 belongs to 0x437fe0 only */
+    const int32_t spark = 20006;
     for (int k = 0; asset >= 0 && k < n; k++) {
         const enemy_t *e = &g->w->enemies[ids[k]];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
@@ -3579,7 +3582,7 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, game_elem_vs(g, e, 0));
     if (dmg > 0 && b->blood) game_enemy_blood(g, e);
-    if (dmg > 0 && !died) game_extra_spark(g, e);
+    if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
     if (died && kills) (*kills)++;
     /* The bolt is a 0x42a300 object: its hit sound is clip 7 (record word 0x77), played when the blow lands. */
     if (au && dmg > 0 && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
@@ -4665,7 +4668,7 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
-    if (spark && !died) game_extra_spark(g, e);
+    if (spark) game_extra_spark(g, e);
     if (blow && au) audio_play_sfx_at(au, 0x2c, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (died && kills) (*kills)++;
 }
@@ -4716,7 +4719,7 @@ static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
     g->kill_by_partner = 1;
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
     g->kill_by_partner = 0;
-    if (!died) game_extra_spark(g, e);
+    game_extra_spark(g, e);
     if (died && kills) (*kills)++;
     return 1;
 }
@@ -4866,8 +4869,12 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         game_miss_fx(g, pt->x, pt->y);
         return 0;
     }
-    int dmg = sf_partner_calc_damage(&sf_crt, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
-                                     pt->st.element);
+    /* 0x412a40 answers a fixed-damage record (word 0x25 = 1) with its attack as it is, for the companion
+     * too: no draw, no defense, no element (an attack of 0 or less deals nothing, 0x45f9f0). */
+    int dmg = b->trap && b->trap_fixed ? (attack > 0 ? attack : 0)
+                                       : sf_partner_calc_damage(&sf_crt, attack, elem,
+                                                                magic ? pt->st.m_defense : pt->st.defense,
+                                                                pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, pt->x, pt->y, 0);
     game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
@@ -4972,7 +4979,9 @@ int partner_free(const sf_game *g) {
  * status balloon over its head, the sheet TALKPARTNERSTATUS prints (0x4507a0). */
 int partner_show_status(sf_game *g) {
     sf_dlg *d = g->dlg;
-    if (!d || d->open || !partner_free(g)) return 0;
+    /* 0x4507a0 first frees the previous status balloon (+0x1280) and makes a new one; it asks nothing else of
+     * the window list, so only another kind of text box stands in the way (OpenSF's one dialog slot). */
+    if (!d || (d->open && !d->status) || !partner_free(g)) return 0;
     memset(d, 0, sizeof *d);
     if (!game_partner_live_sheet(g, d->text, sizeof d->text)) return 0;
     d->cancel_item = -1;
@@ -6191,7 +6200,7 @@ int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift)
     if (spell == SF_SPELL_IDENTIFY && g->identify_pick) return 0; /* 0x441c00: busy while +0x1624 == 1 */
     if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
     if (spell == SF_SPELL_TRANSPORT &&
-        (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
+        (!g->w->has_mct || g->w->mct.tail[1] == 0)) /* 0x466460 (map +0x70) == 0 refuses */
         return 0;
     return 1;
 }

@@ -441,10 +441,10 @@ i32 n_extra                    placed items (class 30000000): the count, then it
 i32 nspawns
 spawn[nspawns]:
     i32 id, x, y, dir          player entry/spawn points: id = entry * 4 + player
-i32 tail[3]                    all three are stored by the loader (map slot +0x2c, +0x70, +0x68) and never read back (confirmed: unread,
+i32 tail[3]                    all three are stored by the loader (map slot +0x2c, +0x70, +0x68). tail[1] IS read back (`0x466460`, confirmed): 0 refuses the Transport spell (casts at `0x4423ac`/`0x4427fd`; OpenSF `game_can_cast_ex`); [0] and [2] are unread (confirmed: unread,
                                `0x426200` copies [0] and [2] to globals nothing reads). [0]: 0 for the 17 outdoor maps and towns, 1 for the
-                               19 dungeons and towers (unread: any meaning is the editor's); [1]: 0 for the two towns and 99000000, 1 elsewhere (unread);
-                               [2]: 2000 outdoors and in towns, 1000 in dungeons (unread: the darkness level in the game, `+0xa9f8`, is not fed from it). OpenSF keeps them, no behaviour
+                               19 dungeons and towers (unread: any meaning is the editor's); [1]: 0 for the two towns and 99000000, 1 elsewhere (read: Transport refusal);
+                               [2]: 2000 outdoors and in towns, 1000 in dungeons (unread: the darkness level in the game, `+0xa9f8`, is not fed from it). OpenSF keeps them; only [1] has behaviour (Transport)
 ```
 
 where `char_header` is:
@@ -4082,7 +4082,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 ### Right click: spell refusals and aim (`0x441c00`, `0x449a40`; ✔ confirmed, implemented)
 
-- Refused by the click: Berserker (8) in Power mode (Moon 7 and Energy Shield 9 too, only with SHIFT + right click); Sonic Blade (15) without a weapon of subtype 0, 1 or 3 (`game_can_cast_ex`, plain `game_can_cast` is the unshifted click); Heal (6) at full HP; Transport (0) (OpenSF's own rule, not traced to `0x466460`). Identify (17) while `+0x1624 == 1`: that field is set on the Identify cast's blow frame when its item window opens and cleared when the window closes; **OpenSF's Identify has no window (it identifies everything at once), so the test has no counterpart** (a separate divergence).
+- Refused by the click: Berserker (8) in Power mode (Moon 7 and Energy Shield 9 too, only with SHIFT + right click); Sonic Blade (15) without a weapon of subtype 0, 1 or 3 (`game_can_cast_ex`, plain `game_can_cast` is the unshifted click); Heal (6) at full HP; Transport (0) when Mct `tail[1] == 0` (`0x466460`, confirmed; matched). Identify (17) while `+0x1624 == 1`: that field is set on the Identify cast's blow frame when its item window opens and cleared when the window closes; **OpenSF's Identify has no window (it identifies everything at once), so the test has no counterpart** (a separate divergence).
 - Aim: a right click on an enemy casts at the enemy only spells 1, 2, 3, 0xb..0x10 and 0x15 (`game_spell_aims_at_enemy`); any other spell is cast at the ground point of the click. `sfplay --crop OUT --test-click "$SF" 00000001` prints the rules.
 
 
