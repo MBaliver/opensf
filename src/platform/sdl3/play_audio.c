@@ -10,6 +10,46 @@ static SDL_AudioSpec audio_spec_for_clip(const sf_voc_clip *c) {
     return spec;
 }
 
+/* A clip the original can play. RKC_DSOUND_VOC::Read (0x100014d0) makes a DirectSound buffer only for
+ * wFormatTag 1 (and the buffer needs a format DirectSound accepts: 8 or 16 bits, mono or stereo);
+ * any other clip keeps no buffer, and VOC::Play (0x10001dc0) calls GetStatus on that null buffer
+ * first, which faults. The game never reaches a non-PCM clip (every shipped clip is PCM) and no play
+ * path of the original gives one sound, so OpenSF keeps it silent. */
+static int clip_playable(const sf_voc_clip *c) {
+    return c->format_tag == 1 && (c->bits == 8 || c->bits == 16) &&
+           (c->channels == 1 || c->channels == 2) && c->sample_rate > 0 && c->pcm && c->size > 0;
+}
+
+/* The music is one DirectSound buffer played with DSBPLAY_LOOPING (RKC_DSOUND_VOICE::Play
+ * 0x10002060): the hardware wraps at the end of the buffer, whatever the game thread is doing. The
+ * stream here is topped up with a whole clip from its own get-callback, in the audio thread, each
+ * time less than one clip is queued; the main loop being stalled (a map load, a dragged window, a
+ * debugger) therefore never lets it run dry. */
+static void SDLCALL bgm_refill(void *ud, SDL_AudioStream *st, int additional, int total) {
+    (void)additional;
+    (void)total;
+    const sf_audio *au = ud;
+    if (au->bgm.count <= 0) return;
+    const sf_voc_clip *c = &au->bgm.clips[0];
+    if (SDL_GetAudioStreamQueued(st) < (int)c->size) SDL_PutAudioStreamData(st, c->pcm, (int)c->size);
+}
+
+/* Starts clip 0 of au->bgm from its beginning on a new looping stream at the music volume;
+ * au->bgm_stream is NULL when the device or the clip cannot play. */
+void audio_music_start(sf_audio *au) {
+    au->bgm_stream = NULL;
+    if (!au->dev || au->bgm.count <= 0 || !clip_playable(&au->bgm.clips[0])) return;
+    const sf_voc_clip *c = &au->bgm.clips[0];
+    SDL_AudioSpec spec = audio_spec_for_clip(c);
+    SDL_AudioStream *st = SDL_CreateAudioStream(&spec, NULL);
+    if (!st) return;
+    SDL_SetAudioStreamGain(st, au->bgm_vol);
+    SDL_PutAudioStreamData(st, c->pcm, (int)c->size);
+    SDL_SetAudioStreamGetCallback(st, bgm_refill, au);
+    SDL_BindAudioStream(au->dev, st);
+    au->bgm_stream = st;
+}
+
 /* The game's music table lists BGM00..BGM10.Voc (the shipped game has
  * 00..06). Loading a track starts it from the beginning; the original does
  * that on every scenario load, even when the track stays the same. A
@@ -20,8 +60,10 @@ void audio_load_bgm(sf_audio *au, const char *gamedir, int idx) {
     if (!au->dev || idx < 0 || idx > BGM_LAST) return;
     if (idx == au->bgm_index && au->bgm_stream && au->bgm.count > 0) {
         const sf_voc_clip *c = &au->bgm.clips[0];
+        SDL_LockAudioStream(au->bgm_stream); /* the refill callback must not slip a clip in between */
         SDL_ClearAudioStream(au->bgm_stream);
         SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
+        SDL_UnlockAudioStream(au->bgm_stream);
         return;
     }
     if (au->bgm_stream) {
@@ -37,13 +79,7 @@ void audio_load_bgm(sf_audio *au, const char *gamedir, int idx) {
     if (!sf_path_ci(path, sizeof path, dir, file) || sf_voc_load(&au->bgm, path) != 0 || au->bgm.count <= 0)
         return;
 
-    const sf_voc_clip *c = &au->bgm.clips[0];
-    SDL_AudioSpec spec = audio_spec_for_clip(c);
-    au->bgm_stream = SDL_CreateAudioStream(&spec, NULL);
-    if (!au->bgm_stream) return;
-    SDL_SetAudioStreamGain(au->bgm_stream, au->bgm_vol);
-    SDL_BindAudioStream(au->dev, au->bgm_stream);
-    SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
+    audio_music_start(au);
 }
 
 void audio_next_bgm(sf_audio *au, const char *gamedir) {
@@ -125,14 +161,9 @@ void window_close_setup(void) {
     SDL_AddEventWatch(close_watch, NULL);
 }
 
-/* The original's music is one buffer played with DSBPLAY_LOOPING: it never runs dry. Here the clip
- * is kept queued a full length ahead, so only a stall longer than the track ends it. */
+/* Per-frame audio upkeep: only the focus rule. The music loops by itself (bgm_refill). */
 void audio_update_bgm(sf_audio *au) {
     audio_set_focus(au, !au->unfocused);
-    if (!au->dev || au->muted || !au->bgm_stream || au->bgm.count <= 0) return;
-    const sf_voc_clip *c = &au->bgm.clips[0];
-    if (c->size > 0 && SDL_GetAudioStreamQueued(au->bgm_stream) < (int)c->size)
-        SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
 }
 
 static int voice_busy(SDL_AudioStream *st) {
@@ -159,7 +190,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
         !au->sfx_voice)
         return -1;
     const sf_voc_clip *c = &au->sfx.clips[id];
-    if (!c->pcm || c->size == 0) return -1;
+    if (!clip_playable(c)) return -1;
 
     int busy[SFX_COPIES_MAX];
     for (int i = 0; i < au->sfx_copies; i++)

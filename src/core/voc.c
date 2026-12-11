@@ -36,7 +36,8 @@ int sf_voc_parse(sf_voc *v, const uint8_t *data, long len) {
     const uint8_t *magic = sf_rd_take(&r, 16);
     if (!magic || memcmp(magic, "VoiceData  V", 12) != 0) return -1;
     char digits[4] = { (char)magic[12], (char)magic[13], (char)magic[14], 0 };
-    int old = memcmp(magic, "VoiceData  V001", 15) == 0 && magic[15] == 0;
+    /* byte 15 is forced to 0 before the strcmp against "VoiceData  V001" */
+    int old = memcmp(magic, "VoiceData  V001", 15) == 0;
     v->version = old ? 1 : atoi(digits);
 
     int32_t count = sf_rd_i32(&r);

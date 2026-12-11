@@ -302,16 +302,7 @@ static void title_load_bgm(sf_audio *au, const char *gamedir) {
         sf_voc_load(&au->bgm, path) != 0 || au->bgm.count <= 0)
         return;
 
-    const sf_voc_clip *c = &au->bgm.clips[0];
-    SDL_AudioSpec spec;
-    spec.format = c->bits == 16 ? SDL_AUDIO_S16 : SDL_AUDIO_U8;
-    spec.channels = (int)c->channels;
-    spec.freq = (int)c->sample_rate;
-    au->bgm_stream = SDL_CreateAudioStream(&spec, NULL);
-    if (!au->bgm_stream) return;
-    SDL_SetAudioStreamGain(au->bgm_stream, au->bgm_vol);
-    SDL_BindAudioStream(au->dev, au->bgm_stream);
-    SDL_PutAudioStreamData(au->bgm_stream, c->pcm, (int)c->size);
+    audio_music_start(au);
 }
 
 static void enter_main_screen(title_state *st) {
