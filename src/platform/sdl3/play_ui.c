@@ -3208,6 +3208,8 @@ void game_power_tick(sf_game *g, sf_audio *au) {
     if (g->power_ticks) g->aura_t[0]++;
     if (g->buff_berserk) g->aura_t[1]++;
     if (g->buff_eshield) g->aura_t[2]++;
+    if (g->buff_mshield) g->aura_t[3]++;
+    if (g->buff_counter) g->aura_t[4]++;
     if (!g->power_ticks) return;
     if (g->power_ticks % 15 == 0 && au) audio_play_sfx(au, 0x4c, 0.5f);
     g->power_ticks--;
@@ -3225,6 +3227,12 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     inv->aura_on[1] = g->buff_berserk != 0;
     inv->aura_on[2] = g->buff_eshield != 0;
     for (int i = 0; i < 3; i++) inv->aura_t[i] = g->aura_t[i];
+    inv->shield_on[0] = g->buff_mshield != 0;
+    inv->shield_on[1] = g->buff_counter != 0;
+    for (int i = 0; i < 2; i++) {
+        inv->shield_t[i] = g->aura_t[3 + i];
+        inv->shield_asset[i] = inv->shield_on[i] && g->w ? get_opt_asset(g->w, g->gamedir, 11000240 + 10 * i) : -1;
+    }
 }
 
 /* Key 1..8 or a click on the bar: uses the item in that belt pocket. As in
@@ -3528,7 +3536,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 4];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6];
     int nactors = 0;
     int16_t portal_tint[4][3];
 
@@ -3561,6 +3569,26 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
+
+    /* Magic Shield and Counter Burst: their option object stands on the player's spot, chart 8,
+     * a frame a tick, while the state is on (0x444a20, 0x444b00). */
+    for (int k = 0; k < 2; k++) {
+        int a = inv->shield_asset[k];
+        if (!inv->shield_on[k] || a < 0 || a >= w->n_opt_cache) continue;
+        const char_assets *ca = &w->opt_cache[a];
+        if (ca->caf.nanims < 1) continue;
+        int len = caf_len(&ca->caf, 0, 8);
+        actors[nactors++] = (sf_actor){
+            .x = px, .y = py,
+            .rect = { -80, -80, 79, 79 },
+            .caf = &ca->caf, .sprites = &ca->sprites,
+            .shadow = ca->has_shadow ? &ca->shadow : NULL,
+            .anim = 0, .dir = 8,
+            .frame = len > 0 ? ((ca->caf.anims[0].status & 1) ? inv->shield_t[k] % len
+                                : inv->shield_t[k] < len ? inv->shield_t[k] : len - 1) : 0,
+            .layer_mask = 0, .is_player = 0,
+        };
+    }
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];

@@ -457,6 +457,7 @@ typedef struct {
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
     int run_mode;             /* the toggle alone (without the hold key): the save's run flag */
     int unlock_on;            /* SETUNLOCKSW: the lock animation plays on the player */
+    int shield_on[2], shield_t[2], shield_asset[2]; /* Magic Shield (+0x1628) and Counter Burst (+0x1630) glows: option 11000240 / 11000250 (0x444a20, 0x444b00) */
     int aura_on[3], aura_t[3]; /* Power, Berserker, Energy Shield auras (0x4448b0, 0x444960, 0x444be0) and their frame counters */
     int tick;                 /* 33 ms ticks, for blinking and the two animations */
     int belt_press[BELT_W * BELT_H]; /* OpenSF: ticks left of a belt pocket's pressed look after a use */
@@ -634,7 +635,7 @@ typedef struct sf_game {
     int frozen;               /* the player's stagger is a petrified one: no new stagger */
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
-    int aura_t[3];            /* the player's aura frame counters (+0x1558, +0x15f4, +0x15f8): count only while the aura is drawn */
+    int aura_t[5];            /* the player's aura frame counters (+0x1558, +0x15f4, +0x15f8): count only while the aura is drawn */
     int power_charge, power_ticks, power_flash;
     int identify_pick;        /* player +0x1624: the Identify spell is waiting for an item to be picked */
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
