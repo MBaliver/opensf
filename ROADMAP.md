@@ -98,8 +98,7 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   como gravado); CREATEITEM de ouro em pilhas de até 10000; CHECKITEMEXIST/DELETEITEM
   nos conjuntos do motor; GETPARTNERLIFE devolve (-1, -1) com o companheiro caído;
   carregar recalcula os doze atributos-base; as travas dos conjuntos de arma
-  bloqueiam a janela de itens (os cliques I/II viraram a opção "Weapon Set Buttons",
-  desligada); preço de compra sem piso; CREATEOPTIONANGLE com todos os operandos
+  bloqueiam a janela de itens (os cliques I/II são do original e ficam sempre ligados); preço de compra sem piso; CREATEOPTIONANGLE com todos os operandos
   mapeados (dano fixo, stagger, efeito no corpo). Testes: `--crop-ops v/x/h l n c f i L P T`
   e `--crop-cmd`.
 - ✔ Opção "Belt Press Effect" (OpenSF, ligada): o bolso do cinto usado desenha

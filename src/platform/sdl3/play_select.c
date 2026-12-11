@@ -480,7 +480,6 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
     uint64_t prev_ns = SDL_GetTicksNS();
     int ox = (sw - SEL_W) / 2;
     int oy = (sh - SEL_H) / 2;
-    SDL_SetWindowTitle(win, "ShadowFlare - Create New Character");
 
     while (st->result == SELECT_ACT_NONE) {
         uint64_t now_ns = SDL_GetTicksNS();

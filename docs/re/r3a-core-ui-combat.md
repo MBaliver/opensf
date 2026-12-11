@@ -266,7 +266,7 @@ this tick, `+0x2c` right pressed (guess), `+0x158`, `+0x17c`, `+0x198` more butt
   open and closed), 0x60/0x62.. etc; a click on the other set's button swaps the active and stored items (`Pl+0x13d` <-> `0x143`
   for the weapon, `0x13e` <-> `0x144` for the shield), and sets `+0xa9c8`; a click on the **active** set's button
   "locks" or "unlocks" its slot (`+0xa9cc/d4 = 1` moves a stored item back, `= 0` stores the equipped one), plays **clip 0x3a**
-  and rebuilds stats (`0x452910`, `0x450080`). OpenSF's own "Weapon Set Buttons" option mirrors this (formats.md).
+  and rebuilds stats (`0x452910`, `0x450080`). OpenSF has the buttons always on (formats.md, "Weapon sets"; the former option is gone).
 * **Spell window "MAGIC"** (`0x407a60`): rows `Lv. %3d Exp. %3d/%3d MP. ...` per spell kind: label formats
   `"Lv.%3d  Exp.%3d/%3d  MP.%3d"`, with extra parts per spell: `Attack`, `Def`, `Heal`, `Shield`, `RefPer` (reflect
   percent for Counter Burst) taken from tables 17, 18, 16, 35, 21 through `0x417410(spell, level, k)` for k 0..4. The row

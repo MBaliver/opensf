@@ -226,8 +226,6 @@ endgame_action play_endgame_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture 
         }
 
         SDL_UpdateTexture(tex, NULL, fb, sw * 4);
-        SDL_SetWindowTitle(win, st.stage == EG_STAGE_EPILOGUE ? "ShadowFlare - Epilogue"
-                                                              : "ShadowFlare - Credits");
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);

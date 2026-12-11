@@ -303,6 +303,39 @@ static void cam_follow_px(sf_camera *c, double dpx_f, double dpy_f, int map_w, i
     sf_cam_orig_aim(c, (int32_t)llround(dpx_f), (int32_t)llround(dpy_f));
 }
 
+/* The engine's loading screen (0x402920 draws it for every repaint while the redraw state 0x48d8d4 is
+ * 0..3; Waiting.njp patterns 1, 2 and 3 are its three bitmaps, built once at start-up by 0x4016b0): black,
+ * the crossed swords (pattern 1, 240x240 at 200,120) and either the LOADING plate (pattern 3, at 572,443)
+ * or, once a new game has loaded, the arrow (pattern 2, at 592 + 0..12, 450) that waits for Enter or a click. */
+static int waiting_load(const char *gamedir, sf_upd *u) {
+    char dir[1600], path[1800];
+    snprintf(dir, sizeof dir, "%s/System/Common/Pattern", gamedir ? gamedir : ".");
+    return sf_path_ci(path, sizeof path, dir, "Waiting.njp") && sf_upd_load(u, path) == 0;
+}
+
+static void loading_draw(uint32_t *fb, const sf_upd *u, int arrow) {
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) fb[i] = 0xFF000000u;
+    sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
+    int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
+    if (u->npatterns > 3) {
+        sf_draw_pattern_nokey(&s, u, 1, ox, oy, -1, 1000, NULL);
+        if (arrow < 0) sf_draw_pattern_nokey(&s, u, 3, ox + 0x23c, oy + 0x1bb, -1, 1000, NULL);
+        else sf_draw_pattern_nokey(&s, u, 2, ox + 0x250 + arrow, oy + 0x1c2, -1, 1000, NULL);
+    }
+}
+
+/* One presented frame of the loading plate: the engine paints it for as long as a map takes to load. */
+static void loading_present(SDL_Renderer *ren, SDL_Texture *tex, uint32_t *fb, const char *gamedir) {
+    sf_upd u;
+    if (!ren || !tex || !fb || !waiting_load(gamedir, &u)) return;
+    loading_draw(fb, &u, -1);
+    sf_upd_free(&u);
+    SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
+    SDL_RenderClear(ren);
+    SDL_RenderTexture(ren, tex, NULL, NULL);
+    SDL_RenderPresent(ren);
+}
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -395,7 +428,6 @@ int main(int argc, char **argv) {
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
-            g_opt.set_buttons = 0;
             g_opt.smooth_cam = 0;
         } else if (!strcmp(argv[i], "--crop-smooth")) { /* with a crop: "Smooth Camera" ON */
             g_opt.smooth_cam = 1;
@@ -804,6 +836,7 @@ int main(int argc, char **argv) {
     uint32_t *fb = NULL;
     int sdl_ready = 0;
     char title_save_buf[1024] = "";
+    int new_game_start = 0; /* the game starts from the character creation: it waits for a click after loading (0x48d8d8) */
 
     window_close_setup();
     if (use_title && !crop_mode) {
@@ -816,7 +849,7 @@ int main(int argc, char **argv) {
             }
         }
         audio_open(&au, gamedir, -1);
-        SDL_CreateWindowAndRenderer("sfplay", SCREEN_W * video.scale, SCREEN_H * video.scale,
+        SDL_CreateWindowAndRenderer(SF_WINDOW_TITLE, SCREEN_W * video.scale, SCREEN_H * video.scale,
                                     SDL_WINDOW_RESIZABLE, &win, &ren);
         if (video.full) SDL_SetWindowFullscreen(win, true);
         SDL_SetRenderLogicalPresentation(ren, SCREEN_W, SCREEN_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -829,6 +862,7 @@ int main(int argc, char **argv) {
     }
 
 title_session:
+    new_game_start = 0;
     if (use_title && !crop_mode) {
         memset(&g_win, 0, sizeof g_win);
         g_win.mis_sel = -1;
@@ -859,7 +893,7 @@ title_session:
                 select_action sact = play_select_run(win, ren, tex, fb, SCREEN_W, SCREEN_H,
                                                      gamedir, &items, &au, &video, cfg.target_fps,
                                                      title_save_buf, sizeof title_save_buf);
-                if (sact == SELECT_ACT_CONFIRM) menu_done = 1;
+                if (sact == SELECT_ACT_CONFIRM) { menu_done = 1; new_game_start = 1; }
                 else if (sact != SELECT_ACT_BACK) menu_done = -1;
             } else {
                 menu_done = -1;
@@ -1007,6 +1041,7 @@ title_session:
 
     int32_t px = 0, py = 0;
     int pdir = 0, bgm_idx = 1;
+    if (use_title && sdl_ready && !crop_mode) loading_present(ren, tex, fb, gamedir);
     if (game_load_world(&game, gamedir, target, start_spawn, &px, &py, &pdir, &bgm_idx) != 0) {
         fprintf(stderr, "cannot load scenario or map %s\n", target);
         game_script_stop(&game);
@@ -2745,6 +2780,39 @@ title_session:
     double ipx0 = 0.0, ipy0 = 0.0, test_walked = 0.0; /* the player's spot before this tick (drawn interpolated) */
     int test_dir_x = 0, test_dir_y = 0;
     game.map_persist = 1; /* past the headless paths: explored maps get saved */
+    /* A new game waits on the loaded picture (0x48d8d4 = 2, 0x48d8d8 = 1; the frame tick returns before any
+     * logic while it lasts): the arrow steps 4 px every 4 ticks over 16; Enter's release or a click on
+     * x 592..627, y 450..471 goes on (0x402840, 0x4028a0). */
+    if (new_game_start && use_title && sdl_ready && !crop_mode) {
+        sf_upd wu;
+        if (waiting_load(gamedir, &wu)) {
+            int c = 0, arrow = 0, go = 0;
+            SDL_FlushEvents(SDL_EVENT_KEY_UP, SDL_EVENT_KEY_UP);
+            while (!go) {
+                SDL_Event wev;
+                while (SDL_PollEvent(&wev)) {
+                    if (wev.type == SDL_EVENT_QUIT) { sf_upd_free(&wu); goto done; }
+                    if (wev.type == SDL_EVENT_KEY_UP && (wev.key.key == SDLK_RETURN || wev.key.key == SDLK_KP_ENTER)) go = 1;
+                    if (wev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && wev.button.button == SDL_BUTTON_LEFT) {
+                        float lx, ly;
+                        SDL_RenderCoordinatesFromWindow(ren, wev.button.x, wev.button.y, &lx, &ly);
+                        int bx = (int)lx - (SCREEN_W - 640) / 2, by = (int)ly - (SCREEN_H - 480) / 2;
+                        if (bx > 0x24f && bx < 0x274 && by > 0x1c1 && by < 0x1d8) go = 1;
+                    }
+                }
+                if ((c & 3) == 0) arrow = c;
+                loading_draw(fb, &wu, arrow);
+                SDL_UpdateTexture(tex, NULL, fb, SCREEN_W * 4);
+                SDL_RenderClear(ren);
+                SDL_RenderTexture(ren, tex, NULL, NULL);
+                SDL_RenderPresent(ren);
+                c = (c + 1) & 15;
+                if (!go) SDL_Delay(SF_TICK_MS);
+            }
+            sf_upd_free(&wu);
+            prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS();
+        }
+    }
     for (;;) {
         uint64_t now_ns;
         if (test_clock_fps > 0) { /* --test-clock: virtual time, a frame every 1/FPS s */
@@ -2953,7 +3021,6 @@ title_session:
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
-                    if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
                     if (row == OR_SMOOTH_CAM) g_opt.smooth_cam = !val;
                     if (row == OR_FIXED_WALK) g_opt.fixed_walk = !val;
                     if (row == OR_BG_SOUND) g_opt.bg_sound = !val;
@@ -4163,6 +4230,7 @@ title_session:
             game.warp_at = 0;
             snprintf(to_id, sizeof to_id, "%08d", (int)(game.warp_scen < 0 ? 0 : game.warp_scen));
             snprintf(ddir, sizeof ddir, "%s/Scenario/%s", gamedir, to_id);
+            if (use_title && sdl_ready && !crop_mode) loading_present(ren, tex, fb, gamedir);
             int nbgm = au.bgm_index;
             if (game.warp_scen >= 0 && game.warp_scen <= 99999999 &&
                 sf_path_ci(dmct, sizeof dmct, ddir, "Scenario.Mct") &&
@@ -4512,8 +4580,12 @@ title_session:
         const char *bgm_name = au.bgm.count > 0 ? au.bgm.clips[0].name : "none";
         const char *mode_lbl = running ? sf_tr(&i18n, "ui.run", "RUN")
                                        : sf_tr(&i18n, "ui.walk", "WALK");
+        /* The engine's title never changes (0x402520); the HP / FPS line is a debugging aid: SFPLAY_DEBUG_TITLE=1. */
+        static int dbg_title = -1;
+        if (dbg_title < 0) dbg_title = getenv("SFPLAY_DEBUG_TITLE") != NULL;
         char title[512];
-        snprintf(title, sizeof title,
+        if (!dbg_title) snprintf(title, sizeof title, "%s", SF_WINDOW_TITLE);
+        else snprintf(title, sizeof title,
                  "sfplay  %s%s (%s)  HP %d/%d  L%d exp %d  Kills %d  [%s]  %.0f FPS  bgm:%s%s%s%s",
                  who, localized_area(&world, &i18n), world.map_name, php, pmax_hp,
                  (int)game.level, (int)game.exp, kills,

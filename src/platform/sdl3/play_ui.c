@@ -1192,9 +1192,10 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
     }
     if (inv->eff)
         draw_num8(s, WIN_X + 151, 224, inv->weight, inv->eff[SF_PS_STRENGTH] < inv->weight ? 1 : 0);
-    if (!inv->shop) /* to the SPECIAL ITEM window; lit under the cursor */
-        hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
-                    WIN_X + 41, 393);
+    /* to the SPECIAL ITEM window; lit under the cursor, never while trading (0x404760 draws 0x74 then) */
+    hud_pattern(s, &b->status,
+                !inv->shop && pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
+                WIN_X + 41, 393);
 }
 
 static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui,
@@ -1561,7 +1562,6 @@ int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set) {
 }
 
 static int handle_alt_set_click(sf_inv *inv, sf_audio *au, int mx, int my, int button) {
-    if (!g_opt.set_buttons) return 0; /* the original has the CapsLock key only */
     static const struct { int x, y, set, is_shield, lock_idx; } BTNS[4] = {
         { 170, 145, 0, 0, 0 },
         { 193, 145, 1, 0, 1 },
@@ -2166,7 +2166,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2624,6 +2624,22 @@ static int hud_has_active_quest(const sf_game *g) {
     for (int i = 0; i < SF_SCR_NQUEST; i++)
         if (mission_state(g, i) == 1) return 1;
     return 0;
+}
+
+/* The mission name the bar shows for 600 ticks after DRAWQUESTNAME (table 41, row `quest_shown`);
+ * 0 when there is none. */
+static int quest_banner_name(const sf_game *g, const sf_item_bank *ib, const sf_i18n *i18n, char *name,
+                             size_t n) {
+    if (!g || g->quest_flash <= 0 || !ib->has_tbd) return 0;
+    const sf_tbd_table *qt = sf_tbd_find(&ib->tbd, 41);
+    const char *raw = qt ? sf_tbd_get_str(qt, g->quest_shown, 0) : NULL;
+    if (!raw) return 0;
+    char key[32];
+    snprintf(key, sizeof key, "quest.%d", (int)g->quest_shown);
+    const char *tr = sf_tr(i18n, key, raw);
+    if (tr == raw) scs_text_to_ascii(name, n, raw);
+    else snprintf(name, n, "%s", tr);
+    return 1;
 }
 
 /* The engine's text box (0x456550): black at 600/1000 with a white frame at 500, centred on the
@@ -3152,7 +3168,7 @@ int game_use_drug(sf_game *g, int i) {
  * with a usable spell, 8 the attack icon, -2 an empty slot, -1 nothing. */
 int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
-    if (!b || !b->has_magic || !inv->ps || inv->shop) return -1;
+    if (!b || !b->has_magic || !inv->ps || inv->shop || inv->full_window) return -1; /* 0x404ee0: view mode 0x11 draws no bar */
     /* OpenSF: it only slides for a window that would really cover it, so on a
      * wide screen, where the windows leave its place free, it stays put */
     int rest = (SCREEN_W - 640) / 2 + 224;
@@ -3234,6 +3250,7 @@ void game_power_tick(sf_game *g, sf_audio *au) {
 void game_show(sf_game *g, int sel_spell, int idle) {
     sf_inv *inv = g->inv;
     inv->sel_spell = sel_spell;
+    inv->full_window = g_win.missions || g_win.help || g->card_on;
     inv->power_ready = game_power_ready(g);
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
@@ -3990,7 +4007,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
     /* StatusIcon.njp alerts (durability <= 10% pat 2, active mission pat 0) and
      * DRAWQUESTNAME, right-aligned over the bar when no right-side window covers them. */
-    if (!inv->open && !inv->special_open && !inv->shop) {
+    if (!inv->open && !inv->special_open && !inv->shop && !inv->full_window) { /* 0x4050f0: nothing in view mode 1 or 0x11 */
         int icon_off = -24;
         int icon_y = s->h - 120;
         if (ib->has_status_icon) {
@@ -4004,18 +4021,19 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 sf_draw_pattern(s, &ib->status_icon, 0, s->w + icon_off, icon_y, -1);
         }
         if (g_hud && g_hud->quest_flash > 0 && ib->has_tbd) {
-            const sf_tbd_table *qt = sf_tbd_find(&ib->tbd, 41);
-            const char *raw = qt ? sf_tbd_get_str(qt, g_hud->quest_shown, 0) : NULL;
-            if (raw) {
-                char key[32], name[96], line[100];
-                snprintf(key, sizeof key, "quest.%d", (int)g_hud->quest_shown);
-                const char *tr = sf_tr(i18n, key, raw);
-                if (tr == raw) scs_text_to_ascii(name, sizeof name, raw);
-                else snprintf(name, sizeof name, "%s", tr);
-                snprintf(line, sizeof line, "\"%s\"", name);
-                int qx = s->w + icon_off - 4 - text_px_width(line), qy = s->h - 112;
-                draw_text(s, qx + 1, qy - 1, line, 0xFF000000u);
-                draw_text(s, qx, qy - 2, line, 0xFFE0E0E0u);
+            char name[96];
+            if (quest_banner_name(g_hud, ib, i18n, name, sizeof name)) {
+                /* The engine's line is the name inside two double-byte corner brackets (12 px cells; the
+                 * glyphs are drawn as quotes in the half of the cell they fill): its text ends 4 px left of
+                 * the icons and sits at y 0x170, the shadow at +1, +1. */
+                int nw = text_px_width(name), qy = s->h - 112;
+                int qx = s->w + icon_off - 4 - 12 - nw;
+                draw_text(s, qx + 1 - 6, qy + 1, "\"", 0xFF000000u);
+                draw_text(s, qx + 1, qy + 1, name, 0xFF000000u);
+                draw_text(s, qx + 1 + nw, qy + 1, "\"", 0xFF000000u);
+                draw_text(s, qx - 6, qy, "\"", 0xFFE0E0E0u);
+                draw_text(s, qx, qy, name, 0xFFE0E0E0u);
+                draw_text(s, qx + nw, qy, "\"", 0xFFE0E0E0u);
             }
         }
     }
@@ -4627,12 +4645,12 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
-        int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
+        int unused, unused19; /* the 13th number was a "Fixed Spell Bar" switch, the 19th "Weapon Set Buttons": both gone */
         int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &o.set_buttons, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen);
+                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4645,7 +4663,6 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.end_credits = n >= 16 ? o.end_credits != 0 : g_opt.end_credits;
             o.usable_hint = n >= 17 ? o.usable_hint != 0 : g_opt.usable_hint;
             o.belt_press = n >= 18 ? o.belt_press != 0 : g_opt.belt_press;
-            o.set_buttons = n >= 19 ? o.set_buttons != 0 : g_opt.set_buttons;
             o.smooth_cam = n >= 20 ? o.smooth_cam != 0 : g_opt.smooth_cam;
             o.fixed_walk = n >= 21 ? o.fixed_walk != 0 : g_opt.fixed_walk;
             o.bg_sound = n >= 22 ? o.bg_sound != 0 : g_opt.bg_sound;
@@ -4666,7 +4683,7 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
-            g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons,
+            g_opt.usable_hint, g_opt.belt_press, 0,
             g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen);
     fclose(f);
 }
@@ -4928,7 +4945,6 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2 },
         [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2 },
         [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2 },
-        [OR_SET_BUTTONS] = { "ui.o_set_buttons", "Weapon Set Buttons (click)", 2 },
         [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2 },
         [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2 },
         [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2 },
@@ -4946,7 +4962,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
     for (int r = OR_SFX_MIX; r <= OR_BALLOON; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix, !g_opt.steady_attack,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
-                                  !g_opt.belt_press, !g_opt.set_buttons, !g_opt.smooth_cam,
+                                  !g_opt.belt_press, !g_opt.smooth_cam,
                                   !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
@@ -5070,7 +5086,7 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
         game_player_stats(g, NULL);
         return 1;
     }
-    if (button == SDL_BUTTON_LEFT && !inv->open && !inv->special_open && !inv->shop &&
+    if (button == SDL_BUTTON_LEFT && !inv->open && !inv->special_open && !inv->shop && !inv->full_window &&
         inv->bank && inv->bank->has_status_icon) {
         int icon_off = -24;
         if (inv_low_durability(inv, 10)) {
@@ -5086,6 +5102,15 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
             missions_open(g);
             audio_play_sfx(au, 0x3a, 0.7f);
             return 1;
+        }
+        char qn[96];
+        if (quest_banner_name(g, inv->bank, i18n, qn, sizeof qn)) { /* the name, with its two bracket cells, opens it too */
+            int right = screen->w + icon_off - 4, qw = text_px_width(qn) + 24;
+            if (pt_in(mx, my, right - qw, screen->h - 112, qw, 12)) {
+                missions_open(g);
+                audio_play_sfx(au, 0x3a, 0.7f);
+                return 1;
+            }
         }
     }
     if (inv->special_open && !inv->open && has_window(inv) &&
