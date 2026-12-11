@@ -103,7 +103,9 @@ are rare). The order among actors on a tie is still OpenSF's (the engine's creat
 * Impact: none on the shipped data (no `.Obl` object has a negative pattern; 381 have slot -1, which both treat as
   invisible). Mentioned because a pattern of 32768..65535 would differ.
 
-## 8. Frame wrap of looping animations (not checked)
+## 8. Frame wrap of looping animations -- DONE
+
+**DONE (2026-12-10).** `sf_caf_wrap_frame` (`blit.c`, tested on all 170 shipped `.Caf`: 1137 looping facings wrap, 1182 one-shot ones do not) is applied in `sf_draw_caf_frame_fx`, `actor_in_view` and `actor_frame_rect`. **Callers audited:** the world actors (`play_ui.c` 3394-3580) pass frames already wrapped (`% len`, `status & 1 ? raw % len`) or clamped at the last frame for one-shot animations (a hold the engine does not do; it belongs to the AI/walker rounds); `sfanim`, the title smoke, the compass, `play_ui.c:3630, 4072-4159` pass counters bounded by the chart. No shipped flow passes a frame past the count of a looping animation, so the renders are unchanged.
 
 * Original: `SetObject`/`SetPacket` take `frame % frame_count` when the animation's status bit 0 is set and the
   facing's frame count is non-zero (`0x10001e50`, `0x10002260`); otherwise a frame past a layer's cells draws that

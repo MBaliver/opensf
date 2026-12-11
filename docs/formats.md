@@ -249,7 +249,12 @@ are drawn at `(px, py)` without the height offset.
    and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
    actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
    Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
-   **Which actors are queued** (confirmed, `RKC_RPGSCRN` `CheckClip` `0x100055e0` / `SetObject` `0x10001e50`): by the sprite's
+      **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
+   facing's frame count is not 0 the frame drawn is `frame % count`; otherwise it is used as it is (a frame past a layer's cells
+   draws that layer as nothing, no clamp). OpenSF: `sf_caf_wrap_frame`, applied by every `sf_draw_caf_*` call and by the culling.
+   Of the 2319 non-empty facings of the shipped `.Caf`, 1137 loop. The game-side callers (`play_game.c:1218-1225`, `play_ui.c:3458-3505`,
+   `sfplay.c:3433`) still wrap or clamp by the chart length themselves (their rules are the AI's / the walker's, left as they are); the draw-side wrap is idempotent with them.
+**Which actors are queued** (confirmed, `RKC_RPGSCRN` `CheckClip` `0x100055e0` / `SetObject` `0x10001e50`): by the sprite's
    **build rect**, not the anchor: each layer of the current frame is queued only if its cell's pattern rect, placed at the
    pixel position and lifted by the height (the shadow's rect is not lifted), overlaps the view (right and bottom edges
    exclusive); the actor is queued if any layer is, and its shadow if the shadow rect is. OpenSF: `actor_in_view`

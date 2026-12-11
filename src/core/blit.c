@@ -168,6 +168,14 @@ void sf_draw_pattern(sf_surface *dst, const sf_upd *u, int index, int ax, int ay
     sf_draw_pattern_alpha(dst, u, index, ax, ay, palette, 1000);
 }
 
+int sf_caf_wrap_frame(const sf_caf *caf, int anim, int dir, int frame) {
+    if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS || frame < 0)
+        return frame;
+    const sf_caf_anim *a = &caf->anims[anim];
+    int m = a->charts[dir].frames;
+    return (a->status & 1) && m > 0 ? frame % m : frame;
+}
+
 int sf_caf_chart_length(const sf_caf_chart *chart) {
     int n = 0;
     for (int l = 0; l < chart->nlayers; l++)
@@ -207,6 +215,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
     int grey = flags & SF_DRAW_GREY ? MODE_GREY : 0;
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
+    frame = sf_caf_wrap_frame(caf, anim, dir, frame);
 
     int order[64], n = 0;
     for (int l = 0; l < chart->nlayers && n < 64; l++) {
@@ -441,10 +450,11 @@ static int actor_frame_rect(const sf_actor *a, int px, int py, int *l, int *t, i
     }
     if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
     const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
     for (int k = 0; k < ch->nlayers; k++) {
         const sf_caf_layer *ly = &ch->layers[k];
-        if (a->frame < 0 || a->frame >= ly->ncells) continue;
-        int32_t o = ly->cells[a->frame].object;
+        if (frame < 0 || frame >= ly->ncells) continue;
+        int32_t o = ly->cells[frame].object;
         if (o < 0 || o >= u->npatterns || u->patterns[o].rect[2] <= 0 || u->patterns[o].rect[3] <= 0) continue;
         int pl = px + u->patterns[o].rect[0], pt = py + u->patterns[o].rect[1];
         int pr = pl + u->patterns[o].rect[2] - 1, pb = pt + u->patterns[o].rect[3] - 1;
@@ -485,10 +495,11 @@ static void actor_in_view(const sf_actor *a, int px, int py, int cam_x, int cam_
     }
     if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return;
     const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
     for (int l = 0; l < ch->nlayers; l++) {
         if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
-        if (a->frame < 0 || a->frame >= ch->layers[l].ncells) continue;
-        const sf_caf_cell *c = &ch->layers[l].cells[a->frame];
+        if (frame < 0 || frame >= ch->layers[l].ncells) continue;
+        const sf_caf_cell *c = &ch->layers[l].cells[frame];
         if (c->status & SF_CELL_SHADOW) {
             if (a->shadow && pattern_in_view(a->shadow, c->object, px, py, cam_x, cam_y, vw, vh)) *shade = 1;
         } else if (pattern_in_view(a->sprites, c->object, px, py - lift, cam_x, cam_y, vw, vh)) {

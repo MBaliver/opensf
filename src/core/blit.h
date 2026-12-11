@@ -72,6 +72,12 @@ enum {
     SF_CELL_EVENT = 64,   /* layer 0: the blow lands on this frame */
 };
 
+/* The frame the engine really draws (RKC_RPGSCRN `SetObject` / `SetPacket`): when the animation's
+ * status bit 0 is set and the facing's frame count is not 0, `frame % count`; otherwise `frame` as
+ * it is (a frame past a layer's cells draws that layer as nothing, no clamp). Every sf_draw_caf_*
+ * call applies it, so callers may pass a free-running counter for a looping animation. */
+int sf_caf_wrap_frame(const sf_caf *caf, int anim, int dir, int frame);
+
 /* Number of frames of one chart (its longest layer). */
 int sf_caf_chart_length(const sf_caf_chart *chart);
 
