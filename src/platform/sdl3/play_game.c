@@ -3360,7 +3360,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.time = b->trap_time;
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
-                                : sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), 0);
+                                : sf_combat_trap_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), g->eff[SF_PS_M_DEFENSE]);
         return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
@@ -4147,10 +4147,10 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     if (!b) return;
     if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(c * 1000), sy + (int32_t)lround(s * 1000),
                           sf_world_dir8((int32_t)lround(c * 1000), (int32_t)lround(s * 1000)),
-                          speed > 0 ? speed : 250, SF_MISSILE_RANGE) != 0)
+                          speed > 0 ? speed : 250, 1 << 24) != 0)
         return;
     b->kind = MS_SHOT;
-    shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, (SF_MISSILE_RANGE + (speed > 0 ? speed : 250) - 1) / (speed > 0 ? speed : 250));
+    shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, -1); /* 0x42a300: endless but for kind 2 */
     b->trap = 1;
     b->trap_fixed = fixed;
     b->trap_chance = chance;
@@ -5082,13 +5082,9 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     b->home_deg = 0;
     b->hit_fx = spark;
     b->extra_spark = 1; /* word 0x48 */
-    b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : 0; /* word 0x4a: a second effect on the body */
+    b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : kind == 6 ? 21023 : 0; /* word 0x4a: a second effect on the body */
     b->mark = kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE; /* word 3 */
     if (kind >= 3 && kind <= 6) b->light = 0; /* 0x42a300 sets the object's +0xc0 to 0 */
-    if (kind == 6) { /* the option's own landing effect, 21023 */
-        int32_t folder = effect_folder(21023);
-        if (folder) b->impact_asset = get_opt_asset(g->w, g->gamedir, folder);
-    }
 }
 /* --test-foes: with the player fallen far away and the companion 250 units off, an enemy goes for the
  * companion (approach or blow); with no companion either it does not. Returns the enemies that did

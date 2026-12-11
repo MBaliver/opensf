@@ -4120,23 +4120,33 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const char *prefix = "obj";
         char gold_buf[48] = "";
         uint32_t fg = 0xFFE0E0E0u;
-        int ehp = 0, emax = 0, y_lift = 40, elem = -1, use_tag = 0;
+        int ehp = 0, emax = 0, y_lift = 0, elem = -1, use_tag = 0;
         if (hover_kind == 1 && hover_idx >= 0 && hover_idx < MAX_ENEMIES) {
             const enemy_t *e = &w->enemies[hover_idx];
             hx = e->x; hy = e->y; raw_name = e->name; prefix = "enemy";
             ehp = e->hp; emax = e->max_hp;
-            if (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies) fg = mct_rgb(w->mct.enemies[e->mct_idx].rgba);
+            if (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies) {
+                fg = mct_rgb(w->mct.enemies[e->mct_idx].rgba);
+                y_lift = w->mct.enemies[e->mct_idx].label_y; /* 0x40ee70: the chart entry's +0x34 */
+            }
             if (e->has_es && e->es.element >= 0 && e->es.element < 8) elem = e->es.element;
         } else if (hover_kind == 2 && hover_idx >= 0 && hover_idx < MAX_NPCS) {
             const npc_t *n = &w->npcs[hover_idx];
             hx = n->x; hy = n->y; raw_name = n->name; prefix = "npc";
-            if (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs) fg = mct_rgb(w->mct.npcs[n->mct_idx].rgba);
+            if (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs) {
+                fg = mct_rgb(w->mct.npcs[n->mct_idx].rgba);
+                y_lift = w->mct.npcs[n->mct_idx].label_y;
+            }
         } else if (hover_kind == 3 && hover_idx >= 0 && hover_idx < MAX_SOBJS) {
             const sobj_t *so = &w->sobjs[hover_idx];
             hx = so->x; hy = so->y; raw_name = so->name; prefix = "obj";
             if (!raw_name[0] && so->usable && g_opt.usable_hint) use_tag = 1;
             for (int k = 0; k < w->mct.nobjs; k++)
-                if (w->mct.objs[k].id == so->mct_id) { fg = mct_rgb(w->mct.objs[k].rgba); break; }
+                if (w->mct.objs[k].id == so->mct_id) {
+                    fg = mct_rgb(w->mct.objs[k].rgba);
+                    y_lift = w->mct.objs[k].label_y;
+                    break;
+                }
         } else if (hover_kind == 4 && hover_idx >= 0 && hover_idx < MAX_DROPS) {
             const drop_t *d = &w->drops[hover_idx];
             hx = d->x; hy = d->y;
@@ -4167,9 +4177,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
              * the 11 px orb 1–2 px from the top and bottom borders. */
             int lead = hover_kind == 1 ? 12 : 0;
             int tw = text_px_width(disp) + 8 + lead;
-            int th = 14;
+            int th = 15; /* the plate runs from the text's top - 2 to + 13 (0x40ee70), the outline 1 more each side */
             int bx = sx - cam_x - tw / 2;
-            int by = sy - cam_y - y_lift - th;
+            int by = sy - cam_y - y_lift - 2;
             if (bx < 4) bx = 4;
             if (bx + tw > s->w - 4) bx = s->w - 4 - tw;
             if (by < 4) by = 4;
@@ -4182,9 +4192,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 blend_rect_alpha(s, bx, by, tw, th, 0xFF000060u, 500);
             }
             blend_frame(s, bx - 1, by - 1, tw + 2, th + 2, 0xFF000000u, 800);
-            draw_shadow_text(s, bx + 4 + lead, by + 1, disp, fg);
+            draw_shadow_text(s, bx + 4 + lead, by + 2, disp, fg);
             if (elem >= 0 && ib->has_status_icon && ib->status_icon.npatterns > 3 + elem)
-                sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 2, -1);
+                sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 3, -1);
         }
     }
 
