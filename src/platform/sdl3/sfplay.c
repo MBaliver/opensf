@@ -1521,6 +1521,13 @@ title_session:
                    !(casts > 0 && sf_spell_look_of(spell)->shape == SF_SPELL_SELF) && /* toggles: once */
                    game_player_cast(&game, spell, e->x, e->y, 2, 0, &hp, 100)) {
                 casts++;
+                if (casts == 1) /* the object's first tick is the world's: it is made at age 0 */
+                    for (int r = 0; r < MAX_RUNS; r++)
+                        if (world.runs[r].active) {
+                            fprintf(stderr, "cast: the spell object of spell %d is age %d the moment it is made\n",
+                                    world.runs[r].spell, world.runs[r].age);
+                            break;
+                        }
                 int iced = 0;
                 for (int t = 0; t < 60; t++) {
                     game_missiles_tick(&game, game.px, game.py, &k, NULL);

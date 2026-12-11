@@ -3407,6 +3407,11 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **OpenSF** (before: `game_cast_spend_mp` counted one use of the spell at the click, for every spell, the buffs at every cast): `game_spell_on_enemy` (a landed hit of a player\'s spell object), `game_explosion_blast` (each enemy the blast hits), `game_enemy_killed` (the buffs, kind 1), `game_player_cast_blow` (Heal, Transport, Identify). `sfplay --crop OUT --crop-cast N "$SF" 00000001` prints the spell\'s exp before and after (one per landed hit, none for the click).
 - Not modelled: the identify window (OpenSF has none), a miss on an enemy without stats.
 
+### A spell object is not ticked by the cast (`0x45e1a0`, `0x45e1e0`; ✔ confirmed, implemented 2026-12-10)
+
+- `game_cast_own` made the run of a spell and stepped it once at once (`run_step`). The engine makes the object only (the creation struct of `0x45e1a0`, filled from `0x417180`'s defaults, the effect inserted at the head of the list by `0x42fbb0`); its first tick, at age 0, is the world's own (`0x429ec0` / `0x45e1e0`, in the effect phase of the frame, see "The tick's order"), so a cast takes effect in the tick that follows its own, not twice.
+- **OpenSF:** the first step of a run is now the `game_missiles_tick` that follows; `sfplay --crop OUT --crop-cast N "$SF" 00000001` prints the run's age the moment it is made (0, it was 1). The Sonic Blade's blade (a missile, made at the swing's blow) was never stepped there and is as before.
+
 ### The level-up message (`0x450fb0`, shown by `0x451a40`, closed by `0x451cb0`; ✔ confirmed, implemented 2026-12-10)
 
 - **Who makes it:** only the level-up routine `0x412fb0` calls `0x450fb0` (after it has reset the kill counters), with the base block (`+0x10`, 0x58 words) as it was before and as it is after, and the spell flags (`+0x1440`, 22 words) the same. **An equipment change makes no message** (the earlier note said so: wrong). The level-up clip `0x3f` follows (OpenSF already played it).

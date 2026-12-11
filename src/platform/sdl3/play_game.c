@@ -4795,8 +4795,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         }
     }
     for (int i = 0; i < MAX_ORBS; i++) r->orb_slot[i] = -1;
-    run_step(g, r);
-    return 0;
+    return 0; /* the object's first tick is the world's (0x45e1e0), not the cast's */
 }
 
 /* ---- casting ---- */
