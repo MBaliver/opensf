@@ -96,7 +96,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   in the window and the player is not, where the original attacks the companion at once. No
   effect with no companion.
 
-## 6. AI actions are filtered by what the stat block offers (exe 0x459340) [1.5]
+## 6. DONE: AI actions were filtered by what the stat block offers (exe 0x459340) [1.5]
 
 * Original: no filter. The action starter for action 2..4 / 5..7 sets the state `slot + 1` /
   `slot + 4` whether or not the enemy has that attack or spell (the state code reads the animation
@@ -104,7 +104,13 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
 * OpenSF: `allowed` (play_game.c:2278-2285) removes melee entries whose attack power is not above
   0 and spell entries whose spell id is -1 or whose look has no shape or is self, so those
   entries are skipped as if absent.
-* Impact: unverified. The shipped stat blocks and lists were not cross-checked for a list that
+* DONE: `allowed` is gone from `sf_ai_think` and `enemy_ai`. `--test-script` surveyed every enemy of the 36 scenarios
+  (1794) against Control.aid: none has an entry on a melee slot without attack power, a spell slot without a spell or
+  a spell without a shape; the file's actions are 0..7, 9 and 10 only. Forcing the cases anyway (temporary hack, slot 4
+  with attack 0 and spell -1, 383 starts, ASan/UBSan) ran clean: the blow rolls as usual, a spell with no shape makes
+  no object (`game_cast` returns), a missing animation falls back to the default. Action 8 or an unknown number is
+  now chosen like the original does and freezes the AI until a flinch (the original's `0x45c5e0` raises no event).
+* Impact (before): unverified. The shipped stat blocks and lists were not cross-checked for a list that
   names a slot the enemy lacks; where one exists the original would play that attack and OpenSF
   would pick another entry.
 

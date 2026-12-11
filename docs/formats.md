@@ -1074,6 +1074,12 @@ list, so `rand() % sum` is walked cumulatively over the candidates in
 beats; `--test-script` checks it). A "use distance" condition (`0x459500`, confirmed) passes when the nearest living player of the four slots is
 inside `[min, max]` (edge to edge, `0x4143c0`) **or**, when none is, a companion is: out, HP above 0, its
 owner not INACTIVE (`+0x15a0` 0). OpenSF passes both gaps (`sf_ai_think`'s `gap` and `cgap`).
+Nothing filters the entries by what the enemy has (confirmed, `0x459340`): a melee or spell
+entry starts state `slot + 1` / `slot + 4` even when the stat block has no attack power or no
+spell in that slot (the shipped lists never do: `--test-script` surveys all 1794 enemies of the
+36 scenarios; their actions are 0..7, 9 and 10 only). With no spell the cast makes no object,
+with no attack the blow rolls as usual. An action number the starter does not know (8, 12...)
+starts nothing and raises no event, so the enemy waits for its next flinch.
 If nothing applies it goes on with what it was doing.
 
 | action | meaning | | event | raised |

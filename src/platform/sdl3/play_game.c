@@ -2294,22 +2294,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         return 0;
     }
 
-    unsigned allowed = 1u << SF_AI_WAIT | 1u << SF_AI_WANDER |
-                       1u << SF_AI_RETREAT | 1u << SF_AI_APPROACH;
-    for (int i = 0; i < SF_ENEMY_NATTACKS; i++) {
-        if (e->es.attack[i] > 0) allowed |= 1u << (SF_AI_MELEE0 + i);
-        if (e->es.spell_id[i] >= 0 && sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_NONE &&
-            sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_SELF)
-            allowed |= 1u << (SF_AI_SPELL0 + i);
-    }
-
     /* the companion is a target for the distance conditions when no player is in range */
     int32_t cgap = partner_targetable(g)
                        ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT)
                        : -1;
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, cgap, e->moving, allowed,
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, cgap, e->moving,
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;

@@ -9,6 +9,8 @@
 #include "scr.h"
 #include "scs.h"
 #include "play.h"
+#include "spell.h"
+#include <dirent.h>
 
 
 static int st_fail;
@@ -128,7 +130,7 @@ static const sf_aid_entry *think_gap(const sf_aid_list *l, int32_t gap, int32_t 
     memset(&ai, 0, sizeof ai);
     ai.event = SF_AI_WAIT;
     sf_rng_seed(&r, 1);
-    return sf_ai_think(&ai, l, 100, gap, cgap, 0, ~0u, &r, &fresh);
+    return sf_ai_think(&ai, l, 100, gap, cgap, 0, &r, &fresh);
 }
 
 static const sf_aid_entry *think(const sf_aid_list *l, uint32_t seed, uint32_t *after) {
@@ -138,7 +140,7 @@ static const sf_aid_entry *think(const sf_aid_list *l, uint32_t seed, uint32_t *
     memset(&ai, 0, sizeof ai);
     ai.event = SF_AI_WAIT;
     sf_rng_seed(&r, seed);
-    const sf_aid_entry *x = sf_ai_think(&ai, l, 100, -1, -1, 0, ~0u, &r, &fresh);
+    const sf_aid_entry *x = sf_ai_think(&ai, l, 100, -1, -1, 0, &r, &fresh);
     if (after) *after = r.state;
     return x;
 }
@@ -203,11 +205,73 @@ static void test_chooser(const char *gamedir) {
     sf_aid_free(&a);
 }
 
+/* Item 6 survey: does a shipped list name an attack or spell slot its enemy lacks? Counts, over
+ * every enemy of every scenario, the entries that OpenSF's old `allowed` mask would have dropped. */
+static void survey_slots(const char *gamedir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/System/Game/Parameter/Control.aid", gamedir);
+    sf_aid a;
+    if (sf_aid_load(&a, path) != 0) { printf("FAIL load %s\n", path); st_fail++; return; }
+    snprintf(path, sizeof path, "%s/Scenario", gamedir);
+    DIR *d = opendir(path);
+    struct dirent *de;
+    long enemies = 0, nolist = 0, melee_lack = 0, spell_lack = 0, spell_noshape = 0;
+    static sf_enemy_rec recs[512];
+    while (d && (de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        snprintf(path, sizeof path, "%s/Scenario/%s/Scenario.Mct", gamedir, de->d_name);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        fseek(f, 0, SEEK_END);
+        long len = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        uint8_t *buf = malloc((size_t)len);
+        if (buf && fread(buf, 1, (size_t)len, f) == (size_t)len) {
+            int n = sf_enemy_scan_mct(buf, len, recs, 512);
+            for (int i = 0; i < n && i < 512; i++) {
+                const sf_enemy_stats *es = &recs[i].stats;
+                const sf_aid_list *l = sf_aid_find(&a, es->ai_name);
+                enemies++;
+                if (!l) { nolist++; continue; }
+                for (int ev = 0; ev < SF_AID_NEVENTS; ev++)
+                    for (int k = 0; k < l->count[ev]; k++) {
+                        int act = l->entries[ev][k].action;
+                        if (act >= SF_AI_MELEE0 && act < SF_AI_MELEE0 + SF_ENEMY_NATTACKS &&
+                            es->attack[act - SF_AI_MELEE0] <= 0) {
+                            melee_lack++;
+                            printf("     %s enemy %d '%s' list '%s' event %d: melee slot %d, attack %d\n", de->d_name,
+                                   (int)recs[i].id, recs[i].name, es->ai_name, ev, act - SF_AI_MELEE0,
+                                   (int)es->attack[act - SF_AI_MELEE0]);
+                        }
+                        if (act >= SF_AI_SPELL0 && act < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
+                            int sp = es->spell_id[act - SF_AI_SPELL0];
+                            if (sp < 0) {
+                                spell_lack++;
+                                printf("     %s enemy %d '%s' list '%s' event %d: spell slot %d, spell %d\n", de->d_name,
+                                       (int)recs[i].id, recs[i].name, es->ai_name, ev, act - SF_AI_SPELL0, sp);
+                            } else if (sf_spell_look_of(sp)->shape == SF_SPELL_NONE ||
+                                       sf_spell_look_of(sp)->shape == SF_SPELL_SELF) {
+                                spell_noshape++;
+                            }
+                        }
+                    }
+            }
+        }
+        free(buf);
+        fclose(f);
+    }
+    if (d) closedir(d);
+    printf("     survey: %ld enemies, %ld without a list, entries on a melee slot with no attack: %ld, on a spell slot with no spell: %ld, on a spell with no shape/self: %ld\n",
+           enemies, nolist, melee_lack, spell_lack, spell_noshape);
+    sf_aid_free(&a);
+}
+
 int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
     test_onjudge(gamedir);
     test_chooser(gamedir);
+    survey_slots(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);
     return st_fail ? 1 : 0;
 }

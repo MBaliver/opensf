@@ -2971,7 +2971,7 @@ ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,documented,,
 ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,documented,,Enemy deleting destructor.
 ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
 ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
-ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
+ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,implemented,src/core/aid.c sf_ai_think (no filter); src/platform/sdl3/play_game.c enemy_ai,Starts the Control.aid action by number (0..11).
 ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
 ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,verified,"src/core/aid.c applies/in_range, src/platform/sdl3/play_game.c enemy_ai cgap; --test-script (player slot 0 only)","Nearest player in a gap window, else the nearest companion."
 ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,implemented,game_strike_dmg_ex + game_extra_spark + game_enemy_blood (play_game.c); --crop-blood,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
