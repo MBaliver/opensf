@@ -519,7 +519,9 @@ int sf_pstat_step_permille(int attack, int step) {
     static const int WALK[10] = { 667, 750, 800, 833, 857, 1000, 1167, 1200, 1250, 1333 };
     static const int CAST[10] = { 600, 700, 800, 1000, 1150, 1300, 1450, 1600, 1750, 1900 };
     step = step < 0 ? 0 : step > 9 ? 9 : step;
-    return attack == 2 ? CAST[step] : attack ? 600 + 100 * step : WALK[step];
+    /* attack 3: the Warrior's chain states 0xb..0xc, 0xe..0x11 (0x4364e0, 0x436c20, 0x4372b0) carry their own
+     * table, 0.8 .. 1.7 (confirmed: the first blow lands 1 tick earlier than with 0.6 .. 1.5) */
+    return attack == 3 ? 800 + 100 * step : attack == 2 ? CAST[step] : attack ? 600 + 100 * step : WALK[step];
 }
 
 /* W[step] as a ratio; the engine's doubles round to the same integers after the multiply (53-bit

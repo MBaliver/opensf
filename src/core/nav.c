@@ -770,10 +770,21 @@ static int move_slide_impl(const sf_nav *nav, const int32_t from[2], const int32
     int cx0, cy0, cx1, cy1;
     sf_nav_world_to_cell(nav, l, t, &cx0, &cy0);
     sf_nav_world_to_cell(nav, r, b, &cx1, &cy1);
+    if (marks) {
+        /* GetGroundRect (0x100038d0, called with the plain division) divides the region by the cell size
+         * (C division, toward zero) and widens the cell range by one cell on every side. With a hint the
+         * walk of every cell in that range is run whole, so a blocker one cell outside the swept region
+         * still notes at each step whether the shifted box touches it (confirmed against the original:
+         * a wall one cell away turned a clear corner into a pull back to the first step). */
+        cx0 = (int)((int64_t)l / nav->mag_x) - 1;
+        cy0 = (int)((int64_t)t / nav->mag_y) - 1;
+        cx1 = (int)((int64_t)r / nav->mag_x) + 1;
+        cy1 = (int)((int64_t)b / nav->mag_y) + 1;
+    }
     for (int cy = cy0; cy <= cy1; cy++)
         for (int cx = cx0; cx <= cx1; cx++) {
             sf_nav_rect c;
-            if (cell_blocks(nav, cx, cy, mode, &c) && rect_hits(l, t, r, b, &c))
+            if (cell_blocks(nav, cx, cy, mode, &c) && (marks || rect_hits(l, t, r, b, &c)))
                 sweep_one(from, box, to, xdom, &c, out, slide, marks, !brute);
         }
     if (slide) { /* the sideways nudge that lets the walker turn a corner */

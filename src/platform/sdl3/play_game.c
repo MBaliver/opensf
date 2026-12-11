@@ -2578,7 +2578,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
             if (!e->active || (self_kind == 1 && self == i)) continue;
-            if ((e->state == ST_DEAD || e->hp <= 0) && e->death_t < 0) continue; /* the corpse is gone */
+            if (e->state == ST_DEAD || e->hp <= 0) continue; /* a dying enemy has no body (observed: the original lunges through a fresh corpse) */
             /* 0x459f60: the judgement object is on (status 1) while the EXST entry is not 0; the shipped
              * bodiless enemies have EXST 0 */
             if (e->mct_idx >= 0 && g->has_vm ? enemy_flag(g, e, 2) == 0 : e->hole) continue;
@@ -2652,7 +2652,7 @@ void player_step_free(const sf_game *g, double *x, double *y, double tx, double 
 static int enemy_step(sf_game *g, enemy_t *e, int32_t gx, int32_t gy, int32_t ax, int32_t ay,
                       int speed, int stop_at_pass /* the walker's flag +0x6c: 0 = a pass of the goal ends the walk */) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff & ~0x40, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { e->x, e->y }, goal[2] = { gx, gy }, aim[2] = { ax, ay };
     int32_t out[2];
@@ -2999,7 +2999,8 @@ static int game_gold_bonus(const sf_game *g) {
 
 /* Spoils of a kill: experience by the share of damage dealt, the enemy's
  * drop table and its gold. */
-void game_enemy_killed(sf_game *g, const enemy_t *e) {
+void game_enemy_spoils(sf_game *g, const enemy_t *e);
+static void game_enemy_killed_ex(sf_game *g, const enemy_t *e, int spoils) {
     g->kills++;
     if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
     if (!g->kill_by_partner && g->items->has_tbd) { /* 0x44f6f0(7 / 8 / 9, 1): a kill while a buff is on */
@@ -3032,11 +3033,17 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
+    if (spoils) game_enemy_spoils(g, e);
 }
 
-/* The spoils that fall when the death state begins (0x45bec0, its first tick, the tick after the killing
- * hit: 0x45a000 the drop table, then 0x45a030 the gold, then the death spark): the drop table and the gold. */
-static void game_enemy_spoils(sf_game *g, const enemy_t *e) {
+void game_enemy_killed(sf_game *g, const enemy_t *e) {
+    game_enemy_killed_ex(g, e, 1);
+}
+
+/* The loot of a kill is rolled by the dying routine (0x45bec0), which the enemy's own tick runs on the
+ * first tick of its dying state (so after the blow's draws and the companion's tick of the same frame,
+ * confirmed against the draw trace): the drop table (0x45a000 -> 0x417550), then the gold (0x45a030). */
+void game_enemy_spoils(sf_game *g, const enemy_t *e) {
     if (!e->has_es) return;
     if (g->net_mode == 2) return; /* 0x45bec0: only a machine that is not a client rolls the loot; the items come as info 0xb */
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
@@ -3070,13 +3077,10 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * one of the fallback stray enemies is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
     if (g->net_mode == 1) pnet_enemy_died(g, e); /* 0x45bec0: the host tells everyone, with the damage table */
-    game_enemy_killed(g, e);
     e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    game_enemy_killed_ex(g, e, e->death_t < 0); /* with a corpse the loot waits for its first tick */
     e->fade = 0;
-    if (e->death_t < 0) {
-        game_enemy_spoils(g, e);
-        game_enemy_state(g, e, 1);
-    }
+    if (e->death_t < 0) game_enemy_state(g, e, 1);
 }
 
 /* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
@@ -3233,18 +3237,18 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int32_t blood = 0;
     int32_t ps[4];
     game_blow_stats(g, ps);
-    int dmg = 0;
+    int dmg = 0, wear = 0;
     if (!e->has_es) {
         blood = game_blow_absorb(g);
         dmg = ps[0] > 0 ? ps[0] : 1;
     } else if (game_hit_roll(g, e, ps)) {
+        wear = 1;
         /* the record is built after the hit roll passed (0x435e60): the effect, then the absorption
          * roll (0x44f990, always drawn), then in the unarmed blow a staff's own effect */
         int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4);
         blood = game_blow_absorb(g);
         if (g->blow_staff) spark = 21004 + (int32_t)(sf_rng_next(&sf_crt) % 3); /* 0x439140: weapon kind 8, 9 */
         dmg = game_hit_damage(g, e, ps);
-        game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
         if (dmg > 0) game_weapon_fx(g, e, spark, w ? w->hit_fx : -1);
     }
@@ -3254,6 +3258,9 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
     if (dmg > 0 && blood) game_enemy_blood(g, e);
     if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
+    /* the weapon's wear roll (30 %) comes after the target's hurt method returned (0x436a3d in 0x4364e0, the
+     * same in its siblings), so after the stagger and the spark rolls (confirmed against the draw trace) */
+    if (wear) game_weapon_wear(g);
     return died;
 }
 

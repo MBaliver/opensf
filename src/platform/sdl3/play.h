@@ -1083,6 +1083,7 @@ int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32
 int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 int game_foes_chase_test(sf_game *g, int32_t px, int32_t py);
 void game_enemy_killed(sf_game *g, const enemy_t *e);
+void game_enemy_spoils(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 /* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start
  * full), then, if pop_at >= 0, puts the level digits at tick pop_at of their 8-tick pop. */
