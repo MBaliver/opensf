@@ -12,37 +12,46 @@ on (0, 1, 2), **info** the message id, **slot** a player index 0..3 (0 = the hos
 
 ---
 
-## 1. The big finding: single player is host mode
+## 1. Play modes: single player is mode 0 (CORRECTED, confirmed by running the original)
 
-`DAT_00482db0` is the play mode: 0 offline, 1 host (server), 2 client. It is the field `+0x20` of the
-title object at `0x482d90` (`this` of `0x421c50`). The title writes it in `0x4253c0`: the first button
-("single player", `r3b-world-effects.md`) writes **1**, the second ("network") writes **2**, and the
-exit page `0x424d80` writes 0. The game start `0x41d970` treats 1 as host: it creates the local player
+`DAT_00482db0` is the play mode: 0 single player, 1 host (server), 2 client. It is the field `+0x20` of the
+title object at `0x482d90` (`this` of `0x421c50`). Who writes it: the **mode dialog `0x424d80`** writes **0**
+for SINGLE MODE (`title+0x20 = 0`, then page `0x14`); the **ONLINE MODE page `0xb` (`0x4253c0`)** writes
+**1** for CREATE GAME (first box x241..398, y208..219; page `0x14`, clip `0x38`) and **2** for JOIN GAME
+(second box x240..399, y243..252; page `0xc`, clip `0x37`); BACK (x284..356, y279..290) and ESC go to page
+10. Up/Down move the selection (clip `0x3a`), Enter acts on it. The mode dialog's ONLINE box (x220..420,
+y208..219) opens page `0xb` (clip `0x37`; Enter on selection 0 does the same with clip `0x38`).
+Page `0xc` (`0x425830`): a 15 character box at (243,225) with the label "Host IP Adress" (shadow
+(0xf4,0xce) black, (0xf3,0xcd) white), OK (hover x369..406, y276..288; enabled only when the text is not
+empty; parses `%d.%d.%d.%d` into `title+0x2c`, then page `0x14` clip `0x38`), BACK (hover x233..306,
+y276..288; ESC too; page `0xb` clip `0x37`) and a paste button (box x375..391, y229..243, also Ctrl+V).
+
+`0x41d970` has a distinct `DAT_00482db0 == 0` branch (role 0, no sockets). Mode 1 creates the local player
 with role 1, calls `RKC_NETWORK_SERVER::Initialize(3, 3, null, 0xf, 0, 0xf)` and `Start`, and prints
-`HOST IP Address : %03d.%03d.%03d.%03d` for 300 ticks (`Game+0xa760 = 300`). So **the original's
-"single player" is a server with no client yet**: any other copy of the game can join it at any time
-(section 6.3), and if the server cannot start (port in use) `0x41d970` shows error 3 and returns to
-the title. Mode 0 is never written by the title buttons; it only exists as the code path of
-`0x41d970`'s first branch (never taken in normal play; confirmed by the four writes to `+0x20`,
-`0x421a00` = -1, `0x424d80` = 0, `0x4253c0` = 1 or 2). This reading is **not** confirmed by running the
-game; it follows from the code and from `0x482db0 == title+0x20`. If it is wrong, every "host" below
-is "the machine that picked the first button".
+`HOST IP Address : %03d.%03d.%03d.%03d` for 300 ticks (`Game+0xa760 = 300`); if the server cannot start
+(port in use) it shows error 3 and returns to the title. Mode 2 is the client path (section 6).
 
-Consequences used throughout: all code guarded by `mode == 1` (sending hit relays, death records,
-revive records, drops, net flags) also runs in a plain single-player session, it just has no humans to
-send to (every sender loops over players 1..3 whose `+0x2d8 == 1`, there are none). Script operand
-`PLAYMODE` returns this variable (`0x4346b0`), so scripts see 1 in single player.
+**An earlier version of this section said "single player is host mode (mode 1)". That was wrong**: it was
+read from the first button of `0x4253c0` without noticing that the title's SINGLE MODE button is on the
+mode dialog `0x424d80` and writes 0. Interop test (`docs/net-design.md`, section 9): the original in
+CREATE GAME listens on 12648 and accepted an OpenSF client; the original in single player does not listen.
+The code guarded by `mode == 1` (hit relays, death records, drops, net flags) therefore only runs when
+hosting. `PLAYMODE` (`0x4346b0`) returns this variable: 0 in single player, 1 host, 2 client.
 
 ---
 
 ## 2. Transport (RKC_NETWORK.dll; confirmed from the DLL, what the exe relies on)
 
-* TCP, port 12648 (0x3168). The client opens **3 sockets** (`Initialize(ip, 3, ...)`); the server
-  `Initialize(3, 3, ...)` = 3 sockets per connection, up to 3 connections. The index of the socket is the
-  **line**. A connection is "ready" (status 2) only when all 3 sockets have arrived.
+* TCP, port 12648 (0x3168). The client opens **6 sockets** = 3 lines x 2 (`Initialize(ip, 3, ...)`; the DLL
+  stores `2 * lines`, `lea eax,[edx+edx]` at DLL `0x100014ae`); the server `Initialize(3, 3, ...)` = 3 lines
+  per connection, up to 3 connections. Socket index `2*line` carries host to client, `2*line+1` client to
+  host. A connection is "ready" (status 2) only when all 6 sockets have arrived. (An earlier version said
+  3 sockets; wrong, `dll-network-protocol.md` had it right. Confirmed on the wire: six connections per
+  client, indices 0..5.)
 * Per socket, client to server, the first thing is `u32 socket index` (0..2) then `u32 connection id`
-  (-1 on socket 0). The server answers socket 0 with `u32 connection id` (a counter from 0); sockets 1 and
-  2 send the id they were given and get no answer. No user info is used (the game passes null). The client
+  (-1 on socket 0). The server answers socket 0 with `u32 connection id` (a counter from 0); sockets 1..5
+  send the id they were given and get no answer. Every value is an acknowledged transfer (the receiver
+  answers `0xFFFFFFFF`; DLL `0x10003a30..0x10003b40`). No user info is used (the game passes null). The client
   gives up after 120000 ms (`Connect(120000)`).
 * Frame (both ways, per socket): `u32 length` then records until `length` is used: `u32 serial` (the
   sender's running packet number), `u32 size`, `u32 info`, `size` bytes. Each socket thread packs every
@@ -51,7 +60,7 @@ send to (every sender loops over players 1..3 whose `+0x2d8 == 1`, there are non
   packet with the same `line` and `disc` (the new packet takes the place of the first deleted one);
   `front != 0` queues at the head. `disc = -1` with `replace = 0` means "never replaced". Receivers see
   `(line, serial, size, info, data)`.
-* The receive queue is one list in arrival order across the 3 sockets. A packet whose handler returns 1 is
+* The receive queue is one list in arrival order across the 6 sockets. A packet whose handler returns 1 is
   deleted; a packet with no handler for its (line, info) **stays queued forever** (the join request is
   handled this way, section 6.2). Order across lines is not guaranteed; order inside a line is.
 * No compression, checksum, encryption or authentication anywhere: `RK_Huffman*` and `RK_Lz*` are never
