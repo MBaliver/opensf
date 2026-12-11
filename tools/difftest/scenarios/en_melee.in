@@ -1,0 +1,11 @@
+# Enemy AI, melee goblins (Goblin normal attack, Goblin HIT and AWAY, Goblin GUARD): the player stands still and is attacked until he falls.
+# fixture: ゴブリン通常攻撃:1:0:500:-200:25 ゴブリン通常攻撃:1:5:-600:100:25 ゴブリンHITandAWAY:1:0:100:700:25 ゴブリンGUARD:1:0:-300:-600:25
+0     move 320 246
+100   shot e00
+5000  shot e01
+10000 shot e02
+15000 shot e03
+17000 key Escape
+18000 click 320 324      # Save and Exit
+19000 click 345 208      # YES
+22000 end

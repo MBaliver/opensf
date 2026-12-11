@@ -4487,3 +4487,26 @@ Results (draws that agree index for index, best event lag): cast 61 -> all 319 (
 Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
+
+## Differential run, round 5 (2026-12-11): enemy AI per kind (confirmed against the original's draw trace, positions and AI fields)
+
+Enemy kinds by AI list (Control.aid name, 1794 enemies over 36 scenarios): goblin normal attack (1034, melee, char 1), bat HIT and AWAY (197, char 0), goblin ranged (168, archer, char 2, missile kind 1), golem (100, char 4), goblin HIT and AWAY (92), goblin shaman (75, char 5, spells 3/4/5), bat ranged magic (59), gargoyle normal (29, char 3), enemy hole (24, bodiless, char -1), gargoyle MAGIC (10), goblin GUARD (6).
+
+Method: `tools/difftest/enemy.sh SCENARIO.in` builds a sandbox `Scenario.Mct` for scenario 1 with chosen enemy records transplanted from any scenario (`mkfix.py`, spec `AINAME:char:index:dx:dy[:capatk]`, attack power capped so the level 5 player survives), runs both sides and `enc.py RES` prints the first frame where each enemy's position or AI fields (`+0x1fc` current action, `+0x204` event, `+0x208` timer) differ. Scenarios `en_melee`, `en_bat`, `en_ranged`, `en_caster`, `en_heavy`, `en_hole`: the player stands still and shoots at fixed times.
+
+Found and fixed:
+- **Idle gate** (`0x458f70`): the AI thinks only while a living player is within 5000 and the enemy is shown; otherwise the enemy takes the idle default (mode 7, current action 0, event 0, busy cleared) and the state functions (`0x459290`) do NOT run, so a blow or flinch in progress is dropped. OpenSF now tests the gate before the hurt and attack states.
+- **Missile blow** (`0x45a2f0`): two draws per throw (`0x45a78a` `&3`, then the per-kind case: kinds 0, 4, 5, 7 `%3` + 21007, others `&3` + 21000), and the code jumps past event 17, so a throw never sets the AI event.
+- **Event 17 on melee** is set only when the hit roll passed (`0x45ab10`); a miss leaves the event at -1. Same for the companion path.
+- **Player stagger push** (`0x435870`): `r = (time - t) * 120 / time` in integers, the point from `0x4140a0(pos, angle, r)` (truncated cos/sin), the angle fixed at the start of the stagger as the angle from the attacker's point to the player (`+0x1580`), then the swept mover.
+- Move speed of an enemy = `param[speed] * move_speed / 1000` (integer, `0x45c859`): already right.
+
+Results (draws that agree index for index; positions and AI fields of every enemy): melee + HIT and AWAY + GUARD all 1129 draws, four enemies identical for 589 frames; bats all 2334 draws, four enemies identical; archers 55 draws; casters 238 draws; golems/gargoyles 301 draws.
+
+Still apart:
+- **archers**: tick 34, an arrow that hits the player in OpenSF is stopped in the original (three draws at `0x4331dc`, `0x431c70`): missile versus wall/body, `0x45e1e0` not read yet.
+- **casters**: enemies walking near the companion deviate (companion position, companion area).
+- **golems/gargoyles**: from frame 61 the approach steps differ by 1 to 2 units (orig (90210,5458), OpenSF (90211,5460)) with the AI states identical: walker step rounding at move speeds of 2300 to 2500 permille (speed 11), walker area.
+- **holes**: not measured; the probe found no enemy objects with the hole's vtable (`ai.log` missing).
+- Reported by the classes agent, not reproduced here: two walker wander-goal draws (`0x4545d5`) at frame 141 in the original against tick 150 in OpenSF with a mksave Hunter/Warrior L15; the draws agree to frame 137.
+- Enemy hurt/death/drops from the player's blows are not covered: the Warrior's first swing is off by one tick (round 4).

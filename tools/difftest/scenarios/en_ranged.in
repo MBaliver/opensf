@@ -1,0 +1,11 @@
+# Enemy AI, shooters (Goblin ranged attack, bows 1800 reach, missile 1): the player stands still and is shot at.
+# fixture: ゴブリン遠距離攻撃:2:0:700:-300:25 ゴブリン遠距離攻撃:2:20:-900:200:25 ゴブリン遠距離攻撃:2:60:200:1200:25 ゴブリン遠距離攻撃:2:100:-200:-1500:25
+0     move 320 246
+100   shot e00
+5000  shot e01
+10000 shot e02
+15000 shot e03
+17000 key Escape
+18000 click 320 324      # Save and Exit
+19000 click 345 208      # YES
+22000 end

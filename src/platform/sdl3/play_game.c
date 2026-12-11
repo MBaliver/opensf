@@ -2744,6 +2744,28 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
     int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
 
+    /* This gate comes before the flinch and the blow: in 0x458f70 the idle default (mode 7, nothing chosen, busy cleared) skips the
+     * state functions altogether, so an enemy in the middle of a blow or a flinch drops it the tick its last target goes (the player
+     * died: the original's four goblins all went idle on the same frame, mid-swing; confirmed by the difftest, en_melee).
+     * 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
+     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
+     * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
+     * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
+     * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
+     * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
+     * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
+    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
+        e->ai.event = 0;
+        e->ai.ticks++;
+        e->cur_action = 0;
+        e->wcount++;
+        e->has_goal = 0;
+        e->moving = 0;
+        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+        enemy_cycle(g, e, caf, au, 0, 0);
+        return 0;
+    }
+
     if (e->state == ST_HIT) { /* flinching (0x45bb20); petrified, it holds the first frame */
         if (e->hit_time <= 0) {
             e->hit_t = 0;
@@ -2794,8 +2816,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 game_enemy_cast(g, e, qx, qy); /* no event 17: only the end raises slot + 5 */
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
-                game_enemy_throw(g, e, px, py); /* the blow is the throw */
-                sf_ai_attack_landed(&e->ai);
+                game_enemy_throw(g, e, px, py); /* the blow is the throw; the missile branch of 0x45a2f0 jumps past the event 17 (0x45ab24),
+                                                 * only a melee blow that reached its target raises it (confirmed against the original's AI log) */
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 1) {
                 g->enemy_landed = 0;
                 dmg = game_enemy_hits(g, e, e->slot);
@@ -2803,10 +2825,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                     audio_why(au, "enemy blow lands");
                     audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
                 }
-                sf_ai_attack_landed(&e->ai);
+                /* event 17 is raised at 0x45ab24, after the hurt call: a blow that missed (the roll failed, 0x45aaad / 0x45ab30)
+                 * jumps past it (confirmed by the original's AI log) */
+                if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
+                g->enemy_landed = 0;
                 game_enemy_hits_partner(g, e, e->slot, au);
-                sf_ai_attack_landed(&e->ai);
+                if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
             } else {
                 /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
                  * for a target, so a swing at the air draws it too (confirmed against the original's trace) */
@@ -2818,25 +2843,6 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             sf_ai_attack_end(&e->ai);
         }
         return dmg;
-    }
-
-    /* 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
-     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
-     * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
-     * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
-     * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
-     * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
-     * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
-    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
-        e->ai.event = 0;
-        e->ai.ticks++;
-        e->cur_action = 0;
-        e->wcount++;
-        e->has_goal = 0;
-        e->moving = 0;
-        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
-        enemy_cycle(g, e, caf, au, 0, 0);
-        return 0;
     }
 
     /* the companion is a target for the distance conditions when no player is in range */
@@ -4991,6 +4997,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
         game_miss_fx(g, pt->x, pt->y);
         return 0;
     }
+    g->enemy_landed = 1; /* the blow passed its roll: the caller raises event 17 */
     int dmg = sf_partner_calc_damage(&sf_crt, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
@@ -5544,6 +5551,9 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
+    /* 0x45a78a rolls `0x5208 + (rand() & 3)` first and then every kind's case rolls again (the table at 0x45ac68: kind 0, 4, 5, 7
+     * `% 3`, the rest `& 3`) and overwrites it: two draws a throw, the first one never used (confirmed against the draw trace) */
+    (void)sf_rng_next(&sf_crt);
     uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
                                                                        : 21000 + (int32_t)(r % 4u);
