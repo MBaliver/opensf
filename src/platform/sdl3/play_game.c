@@ -1893,6 +1893,8 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
                               const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
+static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra);
+static int game_shot_on_player(sf_game *g, const missile_t *b);
 static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id);
 static int32_t effect_folder(int32_t id);
 static int32_t spell_tbl(const sf_game *g, int table, int spell, int lv) {
@@ -2077,11 +2079,13 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     g->enemy_landed = 0;
+    int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u); /* the blow object's word 0x22, rolled as it is made */
     if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
     g->enemy_landed = 1;
+    game_player_sparks(g, spark, -1, -1, 1); /* the hurt routine's tail, word 0x48 set */
     g->hit_fx = e->x;
     g->hit_fy = e->y;
     g->hit_magic = 0;
@@ -3106,12 +3110,26 @@ static int game_shot_roll(sf_game *g, const missile_t *b);
 /* What an enemy's missile or spell does to the player; a spell's hit
  * carries its mark into the stagger. */
 static int game_shot_on_player(sf_game *g, const missile_t *b) {
-    if (b->spell >= 0) game_hit_fx(g, b, 1, g->px, g->py);
     g->hit_mark = b->spell >= 0 && !b->trap ? sf_spell_mark(b->spell) : b->mark;
     int dmg = game_shot_roll(g, b);
     g->hit_mark = SF_MARK_NONE;
-    if (b->trap && dmg > 0) game_hit_fx(g, b, 1, g->px, g->py); /* the record's word 0x22 */
     return dmg;
+}
+
+/* What the hurt routine (0x443cb0) leaves on the player's body whenever an attack passed its hit
+ * roll (a miss never reaches it), shield or no shield, damage or none: the attack's words 0x22 and
+ * 0x4a, then with word 0x48 set, 20 % of the time 21011 or 21012 on a random chart. */
+static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra) {
+    if (fx > 0) game_body_fx(g, fx, chart, 1, g->px, g->py);
+    if (fx2 > 0) game_body_fx(g, fx2, chart, 1, g->px, g->py);
+    if (extra && (int)(sf_rng_next(&g->crng) % 100u) < 20) {
+        int ch = (int)(sf_rng_next(&g->crng) % 8u);
+        game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u), ch, 1, g->px, g->py);
+    }
+}
+
+static void game_shot_sparks(sf_game *g, const missile_t *b) {
+    game_player_sparks(g, b->hit_fx, b->hit_fx2, b->hit_chart - 1, b->extra_spark);
 }
 
 static int game_shot_roll(sf_game *g, const missile_t *b) {
@@ -3125,6 +3143,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
+        game_shot_sparks(g, b);
         sf_stagger_attack a;
         sf_stagger_attack_plain(&a);
         a.chance = b->trap_chance;
@@ -3144,6 +3163,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
+        game_shot_sparks(g, b);
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
         sf_stagger_attack a;
         int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
@@ -3160,6 +3180,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
+    game_shot_sparks(g, b);
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -3757,6 +3778,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->trap_time = time;
         f->trap_hold = hold;
         f->hit_fx = spark;
+        f->extra_spark = n >= 14 && a[13] != 0;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);
         f->strike_in = 5;   /* guess: the engine's 5 and 30 */
@@ -3778,6 +3800,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     b->trap_time = time;
     b->trap_hold = hold;
     b->hit_fx = spark;
+    b->extra_spark = n >= 14 && a[13] != 0;
     b->shooter = -1;
     b->asset = asset;
     b->spell = -1;
@@ -4600,6 +4623,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     b->pierce = 0;
     b->home_deg = 0;
     b->hit_fx = spark;
+    b->extra_spark = 1; /* word 0x48 */
     b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : 0; /* word 0x4a: a second effect on the body */
     b->mark = kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE; /* word 3 */
     if (kind >= 3 && kind <= 6) b->light = 0; /* 0x42a300 sets the object's +0xc0 to 0 */
@@ -4650,6 +4674,58 @@ int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     e->es.missile_id = saved_id;
     e->slot = saved_slot;
     e->aim = saved_aim;
+
+    /* The hurt routine's tail (0x443cb0) on the player: a landed blow leaves its spark on the body,
+     * a missile its two effects, and word 0x48 adds a third 20 % of the time; a miss leaves none. */
+    {
+        int32_t hit0 = e->es.hit[0];
+        int trials = 400, landed = 0, sparks = 0, extra = 0, miss_sparks = 0, mfx = 0, mlanded = 0;
+        sf_rng_seed(&g->crng, 777);
+        for (int t = 0; t < trials; t++) {
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            e->es.hit[0] = 9999;
+            g->enemy_landed = 0;
+            game_enemy_hits(g, e, 0);
+            int n = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) n += missile_live(&g->w->missiles[i]) && g->w->missiles[i].follow == 1 && !g->w->missiles[i].miss;
+            if (g->enemy_landed) {
+                landed++;
+                sparks += n >= 1;
+                extra += n >= 2;
+            } else miss_sparks += n;
+        }
+        e->es.hit[0] = hit0;
+        /* a kind-4 missile (two effects) on the player */
+        e->es.missile_id = 4;
+        e->slot = 0;
+        e->es.hit[0] = 9999;
+        for (int t = 0; t < 100; t++) {
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            game_enemy_throw(g, e, px, py);
+            const missile_t *b = NULL;
+            for (int i = 0; i < MAX_MISSILES; i++)
+                if (missile_live(&g->w->missiles[i]) && g->w->missiles[i].kind == MS_SHOT) b = &g->w->missiles[i];
+            if (!b) break;
+            missile_t copy = *b;
+            copy.m.active = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+            game_shot_on_player(g, &copy);
+            int n = 0;
+            for (int i = 0; i < MAX_MISSILES; i++) n += missile_live(&g->w->missiles[i]) && g->w->missiles[i].follow == 1 && !g->w->missiles[i].miss;
+            mlanded++;
+            mfx += n >= 2;
+        }
+        for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
+        e->es.hit[0] = hit0;
+        e->es.missile_id = saved_id;
+        e->slot = saved_slot;
+        int sok = landed > 300 && sparks == landed && miss_sparks == 0 && extra * 100 >= landed * 10 && extra * 100 <= landed * 35;
+        int mok = mlanded == 0 || mfx * 100 >= mlanded * 90; /* a roll that misses leaves none: about 98 % land */
+        fprintf(stderr, "foes player sparks: %d of %d blows landed, %d with a spark, %d with the extra one (about 20 %%), %d on misses: %s\n",
+                landed, trials, sparks, extra, miss_sparks, sok ? "ok" : "WRONG");
+        fprintf(stderr, "foes player missile: %d of %d landed missiles left both body effects: %s\n", mfx, mlanded, mok ? "ok" : "WRONG");
+        bad += !sok + !mok;
+    }
 
     /* The target search, 0x459500: players first (alive), the companion only when none qualifies. */
     int32_t tx, ty;

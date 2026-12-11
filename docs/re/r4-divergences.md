@@ -153,3 +153,14 @@ and strike windows (details at the end).
   pointed at the player.
 * Now: `game_enemy_throw`, `enemy_pick`, `enemy_tick` (melee start); `missile_t.mark`. Hook:
   `--crop OUT --test-foes "$SF" 00000001`. Not modelled: the `+0x3c` record words of kinds 4 and 5 (unknown use).
+
+### 9. DONE The body spark on the player for every blow and missile that lands (`0x443cb0` tail)
+
+* Original: after the hit roll passes (a miss never calls the hurt routine) the routine always creates the
+  attack's word `0x22` effect on the player, then word `0x4a`, then with word `0x48` set 20 % of the time
+  21011 / 21012 on a random chart; shields, 0 damage and death change nothing.
+* OpenSF before: no spark on the player for an enemy's blow or missile; a spell's hit effect was made before
+  its roll (shown on a miss), a trap's only if it dealt damage.
+* Now: `game_player_sparks`, from `game_enemy_hits` and `game_shot_roll` after the roll. Hook:
+  `--crop OUT --test-foes "$SF" 00000001` (400 blows: a spark on every landed one, none on misses, the extra
+  one about 20 %; a kind-4 missile leaves both effects).

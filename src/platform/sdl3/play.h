@@ -235,6 +235,7 @@ typedef struct {
     int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
     uint32_t eff_serial; /* the miss text is an effect: where it stands in the effect list (newest ticks first) */
     int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
+    int extra_spark;     /* the attack's word 0x48: 20 % of the time a second spark on the body (0x443cb0, 0x459690) */
     int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
 } missile_t;

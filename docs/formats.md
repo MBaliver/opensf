@@ -1221,7 +1221,7 @@ effect 21023 as its impact effect (guess)). **The aim** (confirmed, `0x45a2f0` f
 of the attack the nearest living target inside `[0, range[slot]]`, players first and the companion (not
 INACTIVE) only when no player is in range, gives the facing and, for the missile slot, the angle `+0x260`; with
 nobody in range the facing stays and the angle is that facing's own octant (`0x413fd0`: 0, 45, .. degrees, facing
-1 = east). `enemy_pick` (play_game.c); `--crop X --test-foes` checks it and every kind's record. **Not done:** the body spark on the player.
+1 = east). `enemy_pick` (play_game.c); `--crop X --test-foes` checks it and every kind's record. The body spark on the player: see "The hurt routine's tail" under the player's stagger.
 
 **Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
 act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
@@ -3140,6 +3140,17 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   or `push_delay` (`+0x161c`) is still counting down. At tick `time - 1`
   it returns to idle. Petrified (`+0x15f0 == 2`) holds frame 0 instead and
   does not push.
+- **The hurt routine's tail (`0x443cb0`, confirmed; implemented 2026-12-10).** Every attack that passed its hit
+  roll in its caller (`0x413e00`; a miss never calls the routine) reaches the end of the routine whatever
+  happened to it (a shield took it all, 0 damage, the player died): it creates the attack's word `0x22` effect
+  on the player's body (chart = word `0x23`, -1 = the shared one), then the word `0x4a` effect, then, when word
+  `0x48` is non-zero, with `rand() % 100 < 20` a third effect `21011 + rand % 2` on chart `rand % 8`. The
+  attacks the enemies make set `0x22` and `0x48 = 1`: a blow `21000 + rand % 4` (rolled as the blow object is
+  made, before the hit roll); a missile per kind (see "An enemy's missile"); a spell's own hit effect (word
+  `0x48` 0); a trap's from its script (operand 13 sets `0x48`). OpenSF: `game_player_sparks` (play_game.c),
+  called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
+  before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
+  own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
 - Enemy staggers (`0x459690`, state 10 = `0x45bb20`) work the same way:
   table 24 adds by the attacker's level (`1..10`) in `enemy.element ^ 1`,
   Warrior chain steps 0 and 1 (`0x4364e0`, `0x436c20`) set `hold = 1`,
