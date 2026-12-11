@@ -228,3 +228,5 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
   their producers (scenario people shots) were not traced.
 
 * **Dropped items (0x458930) DONE 2026-12-10:** the class that draws a dropped item is the ground-item object (node type 3), not `0x45d620` (stateful scenery). Animation `ground_pat`, chart 8, frame 0, the item tint, the two-bounce fall with its landing clip; the rarity 3 halo is not done. Hook: `--crop-drops T`.
+
+* **Enemy attack/spell frame step DONE 2026-12-11 (confirmed, 0x45a2f0 / 0x45ac90):** the frame is `ftol(ticks * speed)` with the speed a double (not a running float sum, which drifted by one frame for speeds 0.3, 0.4, 0.6, 0.8); cells are scanned only while the frame is inside the chart, the frame is then held at the last one and reaching it ends the state; a spell entry sets facing and angle `+0x260` from the nearest target and the cast uses that angle; a cast raises no event 17 (only the end raises `slot + 5`); only Earth Spears draws a random hit effect for an enemy cast. Not done: the spawn phase `+0x298 = rand % 120` (unused, no counterpart), so `enemy_ctor` stays documented.

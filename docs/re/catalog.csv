@@ -2982,19 +2982,19 @@ ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,
 ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,verified,game_enemy_killed + game_gold_bonus,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
 ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,documented,,"Script RESSURECT: full HP, idle state, new position."
 ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,documented,,"Client apply of an enemy state packet (position, dead state)."
-ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,documented,,Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
+ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,implemented,play_game.c enemy_cell_sounds + sf_sfx_enemy_cell (tables compared with the exe data),Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
 ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,"play_game.c enemy_tick (the melee state: facing and aim from enemy_pick, missile via game_enemy_throw); enemy_tick blow branch; --test-foes; play_game.c enemy_tick (the melee state; aim kept, missile via game_enemy_throw); enemy_tick blow branch","Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
-ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
+ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,implemented,"play_game.c enemy_tick ST_ATK casting branch + game_enemy_cast (frame ftol(ticks*speed), stored aim, end at last frame, event slot+5, hit effect draw only for Earth Spears)","Spell state: creates the spell object on the strike cell, events 5..7."
 ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,implemented,"play_game.c enemy_cycle (counter +1 a tick, sounds from cell counter % frames)",Idle state: anim 0 and cell sounds.
 ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,implemented,"enemy_tick (E_ANIM_RUN); play_game.c:enemy_tick (enemy_step: the walker, facing from the slide)","Walk state: walker move, anim 1 or 9, facing from slide."
 ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,implemented,play_game.c enemy_tick (no state 9 in OpenSF; nothing to do),State 9: does nothing.
 ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,implemented,"play_game.c enemy_tick ST_HIT branch (frame, push 120*(t-n)/t, stone hold, end)","Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
 ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,verified,game_corpse_tick + sf_corpse_*,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
-ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
+ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,implemented,src/core/aid.c sf_ai_think wait case (events 11/0),Action 0: wait; events 11/0.
 ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,implemented,"enemy_tick wander branch (wander_x/y anchor); play_game.c:enemy_tick wander branch (sf_walk_start at each new goal, enemy_step)",Action 1: wander in a rect anchored at the current position; events 12/1.
-ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,documented,,Actions 2..4: request melee state for slot.
-ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,ai,ai_action_spell,documented,,Actions 5..7: request spell state for slot.
-ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,documented,,Action 8: only resets the timer.
+ShadowFlare.exe,0045c560,FUN_0045c560,14,64,1,0,-1,ai,ai_action_melee,implemented,sf_ai_think default case + enemy_tick melee start (fresh entry),Actions 2..4: request melee state for slot.
+ShadowFlare.exe,0045c5a0,FUN_0045c5a0,14,64,1,0,-1,ai,ai_action_spell,implemented,sf_ai_think default case + enemy_tick spell start (fresh entry),Actions 5..7: request spell state for slot.
+ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,implemented,sf_ai_think default case (action 8 raises no event),Action 8: only resets the timer.
 ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,implemented,play_game.c:enemy_tick retreat branch (enemy_walk_goal + enemy_step),Action 9: walker mode 5/2 with jitter; events 14/9.
 ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,implemented,play_game.c:enemy_tick approach branch (enemy_walk_goal + enemy_step),Action 10: walker mode 4/1 with jitter; events 15/10.
 ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,implemented,"play_game.c:enemy_tick walk-home branch (sf_walk_start, enemy_step)",Action 11: walks to the home point; event 0 after 90 ticks.
