@@ -4487,3 +4487,21 @@ Results (draws that agree index for index, best event lag): cast 61 -> all 319 (
 Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
+
+## Differential run, round 5 (2026-12-11): the picture (draw order, HUD, windows, icons)
+
+Method: tools/difftest compares each shot of the original (Wine, private Xvfb) with OpenSF's frame at the matching tick, now taking the closest of the frame, the one before and the one after (the original's capture lands on the event tick or a neighbour). Replay (`--replay`) draws at the end of the tick (no sub-tick interpolation). Scenarios: walk, fight, warp, cast, inventory, pickup, idle, windows, talk. Options all off, 640x480, click range 3 as in the seed SFlare.Cfg.
+
+Draw order (larger layer is drawn later, over): windows are layer 4, the HUD bar is layer 5, so the bar draws over every window, and the CLOSE tab (layer 4) slides out from under the bar. The ESC window counts as an open window for the tab. Map, help and mission full-screen windows are drawn before the bar; the spell strip slides to x=344 while the automap is open.
+
+Elements fixed:
+- Item icons (inventory, equipment, belt): origin is the item's cell box (w*32, h*32, centred inside an equipment slot) plus the pattern's own trim offset rect[0], rect[1]; the belt box is at y-1.
+- HP/MP bars: flags 0x25 (no colour key plus clip), rows start at rect[1] (426 and 453), clip bottom inclusive (oy+25, oy+52). EXP bar stays keyed (0x24). Partner gauge bottom row inclusive.
+- Pick box: alpha 300 when the pick list is non-empty (any non-floor actor, including the player and companion), else 100. Shown in the free half of the view (view mode 1: x<320, 0x10: x>=320, 0x11: none), y<408; the ESC window and the map do not hide it.
+- Status window: class and hero names with shadow colour 0xFFE0E0E0; the eight element rows are patterns 0x24+clamp(level+10,0,20) with no numbers; the alignment dot is pattern 0x39, alpha pulse of period 50 ticks.
+- Item tooltip: a blank row under the title (the engine appends a newline to both columns).
+- ESC menu: toggle cells are the engine's strings centred in six characters ("  ON  ", " OFF  ", " FULL ", "WINDOW"); the volume knob (pattern 0x44) is drawn additively.
+
+Results (world / HUD difference, before -> after): inventory 2.8/12 -> 0.1/0.0; HUD bars 7.4 -> 0.2; idle 0.0 world on every shot, HUD 0-0.6 (sparks equal when frames align); walk w01-w07 8-10 -> 0.0-0.1; cast 0.0; warp 0.0-0.1; pickup HUD 4.5 -> 0.1; windows: none 0.2, status 0.3, item 1.6 -> 0.3, magic 0.0, special 0.1, map 1.5 -> 0.1, help 1.0 -> 0.3, ESC 0.5 (the rest is OpenSF's own "OpenSF Options" button, an addition).
+
+Still differing, not picture: the second click-walk (original ends at a different spot, walker speed), fight f04+ and the talk scenario after the NPC walk (player/NPC positions diverge, so every pixel shifts; balloon position and text match). Title, load/save, shop, storage and level-up were not captured (the replay starts in the world).

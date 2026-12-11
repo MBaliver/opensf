@@ -22,7 +22,7 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp |
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |
 
 ## Safety and what the sandbox is
 
@@ -131,3 +131,7 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
 * t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * Not compared: sound; the original's world state beyond what the picture and the save show.
+
+## Frame pairing
+
+OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.
