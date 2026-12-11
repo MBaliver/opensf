@@ -2438,7 +2438,9 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
             }
         }
     }
-    game_player_flinch(g, dmg, a, elem_level);
+    /* A hit that takes the HP below 1 jumps over the proc and stagger rolls straight to the tail (0x443cb0, the
+     * `HP < 1` goto), so a lethal blow draws no stagger roll (confirmed against the original's trace) */
+    if (alive) game_player_flinch(g, dmg, a, elem_level);
     return hp_dmg;
 }
 
@@ -2488,9 +2490,8 @@ static void game_death_drop(sf_game *g) {
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
-        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
-                                    (int32_t)llround(g->py));
-        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        world_spawn_drop_st(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                            (int32_t)llround(g->py), &inv->eq_st[s]);
         inv->eq[s] = NULL;
         game_player_stats(g, NULL);
         return;
@@ -2517,14 +2518,22 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
+    return 1; /* the hurt routine set state 5; what the fall does runs on the next tick (game_death_begin) */
+}
+
+/* The fall's first state tick (0x435b60 at counter 0, the tick after the blow): one worn item is thrown, the
+ * clip 0xe (0xd for a woman), half the gold goes, the held item is put away, then the effect 21010 on a
+ * random facing. */
+void game_death_begin(sf_game *g, sf_audio *au) {
+    g->death_begun = 1;
     game_death_drop(g);
+    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);
         else { g->inv->held = NULL; g->inv->held_shop = NULL; }
     }
-    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
-    return 1;
+    game_fx_dir(g, 21010, (int32_t)llround(g->px), (int32_t)llround(g->py), (int)(sf_rng_next(&sf_crt) % 8u));
 }
 
 /* ---- enemy behaviour ---- */
@@ -2777,13 +2786,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
      * state functions altogether, so an enemy in the middle of a blow or a flinch drops it the tick its last target goes (the player
      * died: the original's four goblins all went idle on the same frame, mid-swing; confirmed by the difftest, en_melee).
      * 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
-     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
+     * RECTANGLE gap (0x4143c0), not of the centres (the search is 0x459500 with the range 0..5000: a living player
+     * inside it, else a companion that is out, alive and not INACTIVE inside it; confirmed with a companion that walked
+     * into the range of an enemy 5300 from the player): an enemy whose centre is 5137 away but whose box is
      * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
      * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
      * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
      * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
      * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
-    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
+    int32_t wx, wy;
+    if (!enemy_pick(g, e, px, py, 0, SF_ENEMY_WAKE_DISTANCE, &wx, &wy) || !enemy_shown_or_mean(g, e)) {
         e->ai.event = 0;
         e->ai.ticks++;
         e->cur_action = 0;
@@ -4902,11 +4914,13 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
         game_miss_fx(g, e->x, e->y);
         return;
     }
+    /* the blow's spark (rand() & 3, 0x45ffa0) is rolled after the hit and before the damage (0x412a40) */
+    int32_t spark_id = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
     int dmg = !e->has_es ? pt->st.attack
             : sf_partner_calc_damage(&sf_crt, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
     double dx = (double)e->x - ox, dy = (double)e->y - oy;
-    game_body_fx(g, 21000 + (int)(sf_rng_next(&sf_crt) % 4), -1, 0, e->x, e->y);
+    game_body_fx(g, spark_id, -1, 0, e->x, e->y);
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
@@ -5003,6 +5017,12 @@ static int partner_untouchable(const sf_game *g) {
     return st == SF_PT_ST_LEAP || st == SF_PT_ST_RESPAWN || st == SF_PT_ST_EXPLOSION;
 }
 
+static void game_partner_extra_spark(sf_game *g) {
+    if ((int)(sf_rng_next(&sf_crt) % 100u) >= 20) return;
+    int ch = (int)(sf_rng_next(&sf_crt) % 8u);
+    game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&sf_crt) % 2u), ch, FOLLOW_PARTNER, g->partner.x, g->partner.y);
+}
+
 /* A hit that landed on the companion (0x45f9f0, the vtable's +0x14 of its
  * class): damage off its HP; at 0 it is knocked out for 900 ticks (30 s), or
  * 600 (20 s) with special item 98000002, before it comes back at the
@@ -5010,12 +5030,16 @@ static int partner_untouchable(const sf_game *g) {
  * whose chance and time rise when the attack's element opposes its own, and
  * which a chilling spell turns to ice. (ax, ay) is where the blow came from. */
 static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a, int opposing,
-                                int mark, int32_t ax, int32_t ay) {
+                                int mark, int32_t ax, int32_t ay, int extra) {
     partner_t *pt = &g->partner;
     pt->hp -= dmg;
     g->partner_struck = 1;
     sf_partner_ai_flinch(&pt->ai); /* +0x228 = 4 (0x45f9f0's last line, reached by every landed blow) */
+    /* 0x45f9f0 ends with the attack's body effects and then, with its word 0x48 set, the 20 % extra spark on the
+     * companion (the chance, the chart, the id: 0x45fe8d, 0x45feb2, 0x45fedf), after the stagger roll and before the
+     * knock-out state (confirmed against the original's trace) */
     if (pt->hp <= 0) {
+        if (extra) game_partner_extra_spark(g);
         pt->hp = 0;
         pt->hp_rem = 0;
         pt->active = 0;
@@ -5032,6 +5056,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
         sf_partner_ai_hurt(&pt->ai, st.time, st.push, ax, ay);
         if (mark == SF_MARK_CHILL) game_chill(g, FOLLOW_PARTNER, pt->x, pt->y, st.time);
     }
+    if (extra) game_partner_extra_spark(g);
     partner_sync_fields(pt);
 }
 
@@ -5065,7 +5090,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     a.chance = e->es.stagger_chance[slot];
     a.time = e->es.stagger_time[slot];
     a.hold = e->es.hold[slot] != 0;
-    game_partner_struck(g, dmg, &a, partner_opposed(g, e->es.element), SF_MARK_NONE, e->x, e->y);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, e->es.element), SF_MARK_NONE, e->x, e->y, 1);
     return dmg;
 }
 
@@ -5120,7 +5145,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
                                                                 pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, pt->x, pt->y, 0);
-    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy, b->extra_spark);
     return dmg;
 }
 

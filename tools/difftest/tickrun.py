@@ -288,6 +288,21 @@ def main():
                     import threading
                     eth = threading.Thread(target=scan_enemies, daemon=True); eth.start()
                 if enes is None: enes = tabs.get("enes")
+                if os.environ.get("TICKRUN_PARTNER"):   # `frame x y state hp speed frame counter hit damage` of the companion object (vtable 0x476e38; x, y +0x18/+0x1c, state +0x164, HP +0xfc, attack speed +0xe4, attack frame +0x158, counter +0x15c, hit +0x104, attack +0x100)
+                    if "part_th" not in tabs:
+                        def scan_partner():
+                            while True:
+                                f = find_objs(gp, mem, 0x476e38)
+                                if f:
+                                    tabs["part"] = f
+                                    return
+                                time.sleep(0.3)
+                        import threading
+                        tabs["part_th"] = threading.Thread(target=scan_partner, daemon=True); tabs["part_th"].start()
+                    if tabs.get("part"):
+                        sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                        with open(os.environ["TICKRUN_PARTNER"], "a") as pf2:
+                            pf2.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg(rd_u32(mem, a + o))) for o in (0x18, 0x1c, 0x164, 0xfc, 0xe4, 0x158, 0x15c, 0x104, 0x100)) for a in tabs["part"])))
                 if enes:
                     row = []
                     for a in enes:
@@ -301,10 +316,17 @@ def main():
                         sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
                         with open(os.environ["TICKRUN_AI"], "a") as af:
                             af.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg(rd_u32(mem, a + o))) for o in (0x1fc, 0x200, 0x204, 0x208, 0x1f4, 0x1f8, 0x278)) for a in enes)))
-                    if os.environ.get("TICKRUN_PARTNER") and tabs.get("par"):   # `frame x,y,l,t,r,b ...` of each companion object, `x,y` at +0x18, box +0x20
+                    if os.environ.get("TICKRUN_PARTBOX") and tabs.get("par"):   # `frame x,y,l,t,r,b ...` of each companion object, `x,y` at +0x18, box +0x20
                         sg3 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
-                        with open(os.environ["TICKRUN_PARTNER"], "a") as paf2:
+                        with open(os.environ["TICKRUN_PARTBOX"], "a") as paf2:
                             paf2.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg3(rd_u32(mem, a + o))) for o in (0x18, 0x1c, 0x20, 0x24, 0x28, 0x2c)) for a in tabs["par"])))
+                    if os.environ.get("TICKRUN_EHP") and not os.path.exists(os.environ["TICKRUN_EHP"] + ".def"):   # once: +0xe8 (defense), +0xf0 (magic defense), +0xd8 (element) of each enemy
+                        with open(os.environ["TICKRUN_EHP"] + ".def", "w") as df:
+                            for a in enes:
+                                df.write("%d,%d,%d,%d,%d\n" % tuple(((lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x))(rd_u32(mem, a + o)) for o in (0x18, 0x1c, 0xe8, 0xf0, 0xd8)))
+                    if os.environ.get("TICKRUN_EHP"):   # `frame hp ...`: +0xd4 of each enemy (same order as the enemies log)
+                        with open(os.environ["TICKRUN_EHP"], "a") as hf:
+                            hf.write("%d %s\n" % (chg[0], " ".join(str(((lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x))(rd_u32(mem, a + 0xd4))) for a in enes)))
                     enef.write("%d %s\n" % (chg[0], " ".join(row)))
                     enef.flush()
                 chg = None

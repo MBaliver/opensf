@@ -1142,6 +1142,9 @@ title_session:
                     fprintf(stderr, "save: stat %d rebuilt from the growth tables: %d -> %d\n", k, (int)saved[k],
                             (int)game.ps.stats[k]);
         }
+        /* the load runs the player's reset (0x440c20: it writes 0 to +0x15c, the respawn countdown, and fills HP and MP): a
+         * save written with the companion knocked out starts with it alive (confirmed: stat 77 = 200 loads with HP 580) */
+        game.ps.stats[SF_PS_COMPANION_DOWN] = 0;
         for (int i = 0; i < save.nspells && i < SF_PSTAT_NSPELLS; i++) {
             game.ps.spell_flags[i] = save.spells[0][i];
             game.ps.spell_level[i] = save.spells[1][i];
@@ -3138,7 +3141,11 @@ title_session:
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
                 static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
                 if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
-                if (pos_log) fprintf(pos_log, "%ld %.4f %.4f\n", replay_ticks, px_f, py_f);
+                if (pos_log) fprintf(pos_log, "%ld %.4f %.4f cam %d %d\n", replay_ticks, px_f, py_f, sf_cam_ix(&cam), sf_cam_iy(&cam));
+                static FILE *pt_log; /* OPENSF_PARTNER_LOG=FILE: `tick x,y,state,hp` of the companion at the start of each tick */
+                if (!pt_log && getenv("OPENSF_PARTNER_LOG")) pt_log = fopen(getenv("OPENSF_PARTNER_LOG"), "w");
+                if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
+                                    (int)game.partner.ai.state, (int)game.partner.hp, (int)game.partner.st.attack, (int)game.partner.st.hit);
                 static FILE *ene_log; /* OPENSF_ENEMY_LOG=FILE: `tick x,y ...` of every enemy slot at the start of each tick */
                 if (!ene_log && getenv("OPENSF_ENEMY_LOG")) ene_log = fopen(getenv("OPENSF_ENEMY_LOG"), "w");
                 if (ene_log) {
@@ -3159,6 +3166,13 @@ title_session:
                         if (nn->active) fprintf(npc_log, " %s:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", nn->name, nn->x, nn->y, nn->dir, nn->state, nn->req, nn->busy, nn->timer, nn->frame, nn->movable, nn->wgoal[0], nn->wgoal[1]);
                     }
                     fputc('\n', npc_log);
+                }
+                static FILE *ehp_log; /* OPENSF_EHP_LOG=FILE: `tick hp ...` of every enemy slot at the start of each tick */
+                if (!ehp_log && getenv("OPENSF_EHP_LOG")) ehp_log = fopen(getenv("OPENSF_EHP_LOG"), "w");
+                if (ehp_log) {
+                    fprintf(ehp_log, "%ld", replay_ticks);
+                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(ehp_log, " %d", (int)world.enemies[k].hp);
+                    fputc('\n', ehp_log);
                 }
                 static FILE *ai_log; /* OPENSF_AI_LOG=FILE: `tick cur_action,action,event,ticks ...` of every enemy slot (tools/difftest) */
                 if (!ai_log && getenv("OPENSF_AI_LOG")) ai_log = fopen(getenv("OPENSF_AI_LOG"), "w");
@@ -4332,6 +4346,7 @@ title_session:
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
             respawn = 0;
             dead = 0;
+            game.death_begun = 0;
             pdie_t = -1;
             panim = P_ANIM_IDLE;
             panim_t = 0.0f;
@@ -4360,14 +4375,13 @@ title_session:
                 g_win.help = 0;
                 if (g_win.dye >= 0) dye_cancel(&game);
                 game.map_open = 0;
-                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x435b60: facing by a draw */
             }
-            if (wtick) {
+            if (wtick && game.death_begun) {
                 pdie_draw = pdie_t; /* this tick draws the frame, then the counter moves on (0x435b60) */
                 if (pdie_t != dlen - 1) {
                     pdie_t++;
                 } else {
-                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1;
+                    if (pdie_wait > DEATH_WAIT - 2) respawn = 1;
                     pdie_wait++;
                 }
             }
@@ -5119,6 +5133,7 @@ title_session:
              * own upkeep, the enemies, the companion, then the options and missiles), then the
              * effect list newest first, then the script (below, once the frame's ticks are done). */
             game_tick_begin(&game);
+            if (dead && !game.death_begun) game_death_begin(&game, &au);
             for (int i = 0; i < MAX_ENEMIES; i++) {
                 enemy_t *e = &world.enemies[i];
                 if (!e->active || e->hole) continue;

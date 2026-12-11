@@ -452,8 +452,9 @@ void world_free(sf_world *w) {
     memset(w, 0, sizeof *w);
 }
 
-int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
-                            int32_t x, int32_t y) {
+/* keep: an existing item instance dropped as it is (no state roll, so no draws), else a new one is rolled */
+int world_spawn_drop_st(sf_world *w, sf_item_bank *ib, const sf_item *it,
+                        int32_t x, int32_t y, const sf_econ_state *keep) {
     if (!it) return -1;
     int slot = -1;
     for (int i = 0; i < MAX_DROPS; i++) {
@@ -468,9 +469,15 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
         .net_id = g_net_active ? -1 : 0, /* network play: the tick sends it (info 0xb) once its amount is set */
     };
     sf_drop_fall_init(&w->drops[slot].fall);
-    if (ib) item_roll(ib, it, &w->drops[slot].st);
+    if (keep) w->drops[slot].st = *keep;
+    else if (ib) item_roll(ib, it, &w->drops[slot].st);
     else w->drops[slot].st.identified = 1;
     return slot;
+}
+
+int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
+                            int32_t x, int32_t y) {
+    return world_spawn_drop_st(w, ib, it, x, y, NULL);
 }
 
 static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target,

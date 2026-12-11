@@ -114,7 +114,8 @@ typedef struct {
 
     int state_ticks;     /* ticks elapsed in current state */
     int prev_frame;      /* last processed integer CAF frame */
-    float atk_accum;     /* fractional CAF frame accumulator for attacks */
+    int atk_ctr;         /* the attack state's tick counter (+0x15c) */
+    int atk_frame;       /* the frame it draws (+0x158) */
 
     int idle_ticks;      /* consecutive ticks spent in SF_PT_ST_IDLE */
     int follow_delay;    /* pause ticks before walking after leaving <160 */

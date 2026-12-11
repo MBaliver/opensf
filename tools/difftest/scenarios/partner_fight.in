@@ -1,0 +1,28 @@
+# Companion: SPACE activates it (the game starts INACTIVE), it follows and engages; TAB + right click on the Goblin (Dash),
+# TAB + left click on the ground (Leap), TAB + left click on the Goblin (Leap Strike). Same start as fight.in.
+0     move 320 246
+100   shot p00
+500   key space
+1500  shot p01
+3000  shot p02
+4500  shot p03
+5500  shot p04
+5550  key F9
+5700  click 365 235 r
+6500  keydown Tab
+6550  click 365 235 r
+6900  keyup Tab
+7600  shot p05
+8000  keydown Tab
+8050  click 420 300 l
+8500  keyup Tab
+9500  shot p06
+10000 keydown Tab
+10050 click 365 235 l
+10500 keyup Tab
+11500 shot p07
+13000 shot p08
+14500 key Escape
+15500 click 320 324      # Save and Exit
+16500 click 345 208      # YES
+19000 end
