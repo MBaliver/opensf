@@ -3062,18 +3062,18 @@ ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,items,item_kind2_export,implem
 ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,documented,,Copies a kind 2 item record.
 ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,documented,,Returns the field at +0x2c8 (identical code folded across classes).
 ShadowFlare.exe,004659a0,FUN_004659a0,8,32,11,0,3,util,ptr_field_94_p_12i,documented,,Returns a pointer to the field at +0x94+12i (identical code folded across classes).
-ShadowFlare.exe,004659c0,FUN_004659c0,8,32,4,0,3,util,ptr_field_268_p_12i,documented,,Returns a pointer to the field at +0x268+12i (identical code folded across classes).
+ShadowFlare.exe,004659c0,FUN_004659c0,8,32,4,0,3,util,ptr_field_268_p_12i,implemented,trivial accessor: sf_item.elem[i] (kind 2 elemental triples),Returns a pointer to the field at +0x268+12i (identical code folded across classes).
 ShadowFlare.exe,004659e0,FUN_004659e0,42,144,5,0,5,items,item_base_ctor,implemented,"replaced: C struct lifetime, no vtable objects",Item base class constructor.
 ShadowFlare.exe,00465a70,FUN_00465a70,12,32,0,2,-1,items,item_base_deleting_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Item base deleting destructor.
 ShadowFlare.exe,00465a90,FUN_00465a90,10,16,6,1,-1,items,item_base_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Item base destructor.
 ShadowFlare.exe,00465aa0,FUN_00465aa0,16,48,2,0,6,items,item_base_free_strings,implemented,"replaced: C struct lifetime, no vtable objects",Frees the item name strings.
 ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,items,item_base_copy,implemented,"replaced: C struct lifetime, no vtable objects",Copies the item base fields and strings.
-ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,items,item_get_eight_values,documented,,Fills 8 ints with an item's per-slot base plus bonus by kind.
+ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,items,item_get_eight_values,implemented,"play_ui.c tooltip: elem_base + st->elem (kinds 0, 1), st->elem only (kind 2); pstat_item affinity_base / affinity",Fills 8 ints with an item's per-slot base plus bonus by kind.
 ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,implemented,play_ui.c draw_icon_ex / draw_icon_pressed (sf_item.icon_palette),Draws an inventory icon; blinks a warning under 10 % durability.
-ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,documented,,"Tests kind, subtype and number against filters (-1 = any)."
+ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,implemented,inline cat / subtype / id comparisons (equip_slot_of and the other callers); -1 = any is each call site's own test,"Tests kind, subtype and number against filters (-1 = any)."
 ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,implemented,econ.c SIZE_GEAR 200 / SIZE_GEAR_OLD 196 / SIZE_ACCESSORY 192 / misc 4,Size in bytes of an item's saved record by kind.
-ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.
-ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
+ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,implemented,"econ.c sf_econ_state_encode (kind 0, 1, 2: 39 + 8 + durability + flag + tag; kind 4: the count; kind 3 none)",Exports an item record by kind.
+ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,implemented,play_game.c load_state: sf_econ_state_decode + sf_econ_state_clamp (clamp added 2026-12-11); the version < 3 tag is -1 (record of 196 bytes),Serialises an item by kind into the save record.
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,implemented,"play_ui.c item_move_sfx, play_game.c item_pickup_clip","Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."
 ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
 ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x14 (identical code folded across classes).
@@ -3093,57 +3093,57 @@ ShadowFlare.exe,00466470,FUN_00466470,8,16,1,0,4,util,get_field_74,implemented,"
 ShadowFlare.exe,00466480,FUN_00466480,8,16,6,0,3,util,get_field_7c,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x7c (identical code folded across classes).
 ShadowFlare.exe,00466490,FUN_00466490,8,16,5,0,3,util,ptr_field_80,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x80 (identical code folded across classes).
 ShadowFlare.exe,004664a0,FUN_004664a0,8,16,2,0,7,util,get_field_88,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x88 (identical code folded across classes).
-ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,items,item_kind1_ctor,documented,,Item kind 1 record constructor.
-ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dtor,documented,,Item kind 1 deleting destructor.
-ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,documented,,Item kind 1 destructor.
+ShadowFlare.exe,004664b0,FUN_004664b0,36,144,2,1,4,items,item_kind1_ctor,implemented,replaced: sf_item is the copied template and sf_econ_state_init the instance defaults; every ctor field is overwritten by the copy and the load,Item kind 1 record constructor.
+ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dtor,implemented,replaced: C memory management,Item kind 1 deleting destructor.
+ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,implemented,replaced: C memory management,Item kind 1 destructor.
 ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,items,item_kind1_roll_or_import,implemented,src/core/econ.c sf_econ_state_roll (armor always 2nd draw) + sf_econ_state_clamp,Kind 1 item: rolls its 39 + 8 triples (src 0) or imports a saved item clamped to the template.
-ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,documented,,Exports kind 1 bonus triples and extras.
+ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,implemented,"econ.c sf_econ_state_encode (39 + 8 values, 0xbc durability, 0x1c flag, 0x320 tag)",Exports kind 1 bonus triples and extras.
 ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,implemented,src/core/econ.c sf_econ_repair_price,"Repair cost = (max-cur)*(value/10)/max, min 1."
 ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,implemented,src/core/econ.c sf_econ_repair,Sets durability to its maximum.
-ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,items,item_kind1_copy,documented,,"Copies a kind 1 item from another one (strings, 39 + 8 triples, durability)."
+ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,items,item_kind1_copy,implemented,"replaced: sf_item holds the Item.Ibn entry itself (base[10], durability, level, req_level, equip layer/tint, triples, elem_base); the instance starts from sf_econ_state_init","Copies a kind 1 item from another one (strings, 39 + 8 triples, durability)."
 ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0xec+12i (identical code folded across classes).
 ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
 ShadowFlare.exe,00466940,FUN_00466940,8,16,3,0,3,util,get_field_320,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0x320 (identical code folded across classes).
 ShadowFlare.exe,00466950,FUN_00466950,9,16,2,0,3,util,set_field_320,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Sets the field at +0x320 (identical code folded across classes).
-ShadowFlare.exe,00466960,FUN_00466960,11,32,2,1,4,items,item_kind3_ctor,documented,,Item kind 3 record constructor.
-ShadowFlare.exe,00466980,FUN_00466980,12,32,0,2,-1,items,item_kind3_deleting_dtor,documented,,Item kind 3 deleting destructor.
-ShadowFlare.exe,004669a0,FUN_004669a0,10,16,1,1,-1,items,item_kind3_dtor,documented,,Item kind 3 destructor.
-ShadowFlare.exe,004669b0,FUN_004669b0,21,64,1,1,4,items,item_kind3_copy,documented,,Copies a kind 3 item record.
+ShadowFlare.exe,00466960,FUN_00466960,11,32,2,1,4,items,item_kind3_ctor,implemented,replaced: sf_item is the copied template; no instance data for kind 3,Item kind 3 record constructor.
+ShadowFlare.exe,00466980,FUN_00466980,12,32,0,2,-1,items,item_kind3_deleting_dtor,implemented,replaced: C memory management,Item kind 3 deleting destructor.
+ShadowFlare.exe,004669a0,FUN_004669a0,10,16,1,1,-1,items,item_kind3_dtor,implemented,replaced: C memory management,Item kind 3 destructor.
+ShadowFlare.exe,004669b0,FUN_004669b0,21,64,1,1,4,items,item_kind3_copy,implemented,replaced: sf_item.drug[10] holds the ten words copied from +0x90,Copies a kind 3 item record.
 ShadowFlare.exe,004669f0,FUN_004669f0,8,16,3,0,5,util,ptr_field_94,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns a pointer to the field at +0x94 (identical code folded across classes).
-ShadowFlare.exe,00466a00,FUN_00466a00,10,32,2,1,4,items,item_kind4_ctor,documented,,Item kind 4 record constructor.
-ShadowFlare.exe,00466a20,FUN_00466a20,12,32,0,2,-1,items,item_kind4_deleting_dtor,documented,,Item kind 4 deleting destructor.
-ShadowFlare.exe,00466a40,FUN_00466a40,10,16,1,1,-1,items,item_kind4_dtor,documented,,Item kind 4 destructor.
-ShadowFlare.exe,00466a50,FUN_00466a50,9,32,1,1,4,items,item_kind4_copy,documented,,Copies a coin stack base record.
-ShadowFlare.exe,00466a70,FUN_00466a70,11,32,2,0,4,items,item_kind4_set_count,documented,,Sets a coin stack count from a record.
-ShadowFlare.exe,00466a90,FUN_00466a90,11,32,2,0,4,items,item_kind4_get_count,documented,,Reads a coin stack count.
-ShadowFlare.exe,00466ab0,thunk_FUN_00466ac0,20,16,0,2,-1,items,item_list_free_thunk,documented,,Frees an item list.
-ShadowFlare.exe,00466ac0,FUN_00466ac0,20,64,18,1,3,items,item_list_free,documented,,Frees an item list.
-ShadowFlare.exe,00466b00,FUN_00466b00,23,96,17,0,3,items,grid_cell_free_test,documented,,Tests whether a grid footprint is free.
-ShadowFlare.exe,00466b60,FUN_00466b60,26,96,6,0,6,items,grid_cell_occupant,documented,,Finds the item occupying a grid cell.
-ShadowFlare.exe,00466bc0,FUN_00466bc0,10,32,13,0,3,items,item_list_push,documented,,Pushes an item onto a list.
-ShadowFlare.exe,00466be0,FUN_00466be0,30,96,8,0,4,items,item_list_unlink,documented,,Unlinks an item from a list.
-ShadowFlare.exe,00466c40,FUN_00466c40,31,112,9,1,4,items,item_list_remove,documented,,Unlinks and deletes an item.
-ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,items,item_list_get,documented,,Returns an item by list index.
+ShadowFlare.exe,00466a00,FUN_00466a00,10,32,2,1,4,items,item_kind4_ctor,implemented,replaced: sf_item / sf_econ_state_init (amount),Item kind 4 record constructor.
+ShadowFlare.exe,00466a20,FUN_00466a20,12,32,0,2,-1,items,item_kind4_deleting_dtor,implemented,replaced: C memory management,Item kind 4 deleting destructor.
+ShadowFlare.exe,00466a40,FUN_00466a40,10,16,1,1,-1,items,item_kind4_dtor,implemented,replaced: C memory management,Item kind 4 destructor.
+ShadowFlare.exe,00466a50,FUN_00466a50,9,32,1,1,4,items,item_kind4_copy,implemented,replaced: base copy only (price / value into sf_econ_state.amount at init),Copies a coin stack base record.
+ShadowFlare.exe,00466a70,FUN_00466a70,11,32,2,0,4,items,item_kind4_set_count,implemented,econ.c sf_econ_state_decode (misc: amount),Sets a coin stack count from a record.
+ShadowFlare.exe,00466a90,FUN_00466a90,11,32,2,0,4,items,item_kind4_get_count,implemented,econ.c sf_econ_state_encode (misc: amount),Reads a coin stack count.
+ShadowFlare.exe,00466ab0,thunk_FUN_00466ac0,20,16,0,2,-1,items,item_list_free_thunk,implemented,"replaced: array of items, freed with the inventory",Frees an item list.
+ShadowFlare.exe,00466ac0,FUN_00466ac0,20,64,18,1,3,items,item_list_free,implemented,"replaced: array of items, freed with the inventory",Frees an item list.
+ShadowFlare.exe,00466b00,FUN_00466b00,23,96,17,0,3,items,grid_cell_free_test,implemented,"play_ui.c shop_overlap (first), pack_item_at (first cell hit); array is in list order, head first",Tests whether a grid footprint is free.
+ShadowFlare.exe,00466b60,FUN_00466b60,26,96,6,0,6,items,grid_cell_occupant,implemented,"play_ui.c shop_overlap (count), play_game.c inv_occupancy / pack_find (cells)",Finds the item occupying a grid cell.
+ShadowFlare.exe,00466bc0,FUN_00466bc0,10,32,13,0,3,items,item_list_push,implemented,"play_game.c inv_put: inserts at index 0 (head), fixed 2026-12-11; the loader pushes each record, so a loaded list is reversed as in the engine",Pushes an item onto a list.
+ShadowFlare.exe,00466be0,FUN_00466be0,30,96,8,0,4,items,item_list_unlink,implemented,"play_game.c inv_remove (by index, order kept)",Unlinks an item from a list.
+ShadowFlare.exe,00466c40,FUN_00466c40,31,112,9,1,4,items,item_list_remove,implemented,"play_game.c inv_remove (by index, order kept)",Unlinks and deletes an item.
+ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,items,item_list_get,implemented,bag[i] of the array in list order (head first); the save writer walks it in that order,Returns an item by list index.
 ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,items,coin_stack_fullest,implemented,play_game.c pickup_gold (fullest non-full pile),Fullest non-full coin stack.
 ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,items,coin_stack_emptiest,implemented,play_game.c inv_spend_gold (emptiest pile first),Emptiest coin stack.
-ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,documented,,Counts the list's items.
+ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,implemented,inv->bag_count (per list: entries of that bag_at.list),Counts the list's items.
 ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,implemented,src/platform/sdl3/play_game.c inv_gold_total,Sum of coins over all stacks.
 ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,implemented,play_game.c inv_spend_gold (OpenSF total also counts the held pile),Removes n coins from the stacks.
 ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,implemented,"src/platform/sdl3/play_game.c inv_add_gold (top-up in list order, new piles row-major; fixed 2026-12-11)","Adds coins to stacks (max 10000 each), creating stacks in free cells."
-ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,items,item_grid_find_free,documented,,"Finds the first free iw x ih rectangle in an inventory grid, row- or column-major."
-ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,documented,,Sets a field on every item of the list.
-ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,items,item_list_any_unflagged,documented,,True when some item in the list has flag +0x1c (0x427b40) equal to 0 (guess: any unidentified item); 0 for an empty list.
+ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,items,item_grid_find_free,implemented,"play_game.c pack_find (columns first, start 0), play_ui.c shop_fit and loot.c grid_place (rows first, start cell); bounds x <= W - w, y <= H - h as the engine","Finds the first free iw x ih rectangle in an inventory grid, row- or column-major."
+ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,implemented,"econ.c sf_econ_cmd_identify (worn slots, backpack, warehouse)",Sets a field on every item of the list.
+ShadowFlare.exe,00467110,FUN_00467110,20,48,1,1,5,items,item_list_any_unflagged,implemented,"econ.c sf_econ_cmd_has_unidentified (CHECKUNOPINIONITEM: worn, backpack, warehouse)",True when some item in the list has flag +0x1c (0x427b40) equal to 0 (guess: any unidentified item); 0 for an empty list.
 ShadowFlare.exe,00467140,FUN_00467140,18,64,1,1,5,items,item_list_repair_all,implemented,"src/core/econ.c sf_econ_cmd_repair (operand -1, bag)",Repairs every item of kinds 0 and 1.
 ShadowFlare.exe,00467180,FUN_00467180,28,64,1,1,5,items,item_list_repair_cost,implemented,src/core/econ.c sf_econ_cmd_repair_price (default operand),Sums the repair cost of kinds 0 and 1.
-ShadowFlare.exe,004671c0,FUN_004671c0,14,48,11,0,3,items,item_list_find,documented,,Finds an item by kind and number.
-ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,items,item_kind0_ctor,documented,,Item kind 0 record constructor.
-ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,items,item_kind0_deleting_dtor,documented,,Item kind 0 deleting destructor.
-ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,items,item_kind0_dtor,documented,,Item kind 0 destructor.
+ShadowFlare.exe,004671c0,FUN_004671c0,14,48,11,0,3,items,item_list_find,implemented,play_game.c game_script_find_item and the other finds: first match of cat and id from the list head,Finds an item by kind and number.
+ShadowFlare.exe,004671f0,FUN_004671f0,46,208,2,1,4,items,item_kind0_ctor,implemented,replaced: sf_item is the copied template and sf_econ_state_init the instance defaults; every ctor field is overwritten by the copy and the load,Item kind 0 record constructor.
+ShadowFlare.exe,004672c0,FUN_004672c0,12,32,0,2,-1,items,item_kind0_deleting_dtor,implemented,replaced: C memory management,Item kind 0 deleting destructor.
+ShadowFlare.exe,004672e0,FUN_004672e0,10,16,1,1,-1,items,item_kind0_dtor,implemented,replaced: C memory management,Item kind 0 destructor.
 ShadowFlare.exe,004672f0,FUN_004672f0,11,32,15,0,3,items,item_is_two_handed,implemented,src/core/pstat.c sf_pstat_two_handed,"True for weapon subtype 1 or 3, else the +0x110 flag."
 ShadowFlare.exe,00467310,FUN_00467310,112,448,2,1,4,items,item_kind0_roll_or_import,implemented,src/core/econ.c sf_econ_state_roll (weapon skips 2nd draw) + sf_econ_state_clamp,Kind 0 (weapon) item: rolls its 39 + 8 triples (no second draw when min = max) or imports a saved item.
-ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,items,item_kind0_export,documented,,Exports kind 0 bonus triples and extras.
-ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,items,item_lose_durability,documented,,Lowers durability; returns 0 when it reaches 0.
-ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,items,item_kind0_copy,documented,,"Copies a kind 0 item record (bonus triples, durability, flags); formats.md names it the Mct scenery copy."
+ShadowFlare.exe,004674d0,FUN_004674d0,39,128,3,0,4,items,item_kind0_export,implemented,"econ.c sf_econ_state_encode (39 + 8 values, 0xbc durability, 0x1c flag, 0x348 tag)",Exports kind 0 bonus triples and extras.
+ShadowFlare.exe,00467550,FUN_00467550,18,64,9,0,5,items,item_lose_durability,implemented,"econ.c sf_econ_lose_durability; play_game.c game_weapon_wear (durability != 0 first) and the armor wear (no test), fixed 2026-12-11",Lowers durability; returns 0 when it reaches 0.
+ShadowFlare.exe,00467590,FUN_00467590,66,384,1,1,4,items,item_kind0_copy,implemented,"replaced: sf_item holds the Item.Ibn weapon entry itself; not the Mct copy (formats.md corrected 2026-12-11, its only caller is the item factory 0x462d30)","Copies a kind 0 item record (bonus triples, durability, flags); formats.md names it the Mct scenery copy."
 ShadowFlare.exe,00467710,FUN_00467710,8,16,4,0,3,util,get_field_b8,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xb8 (identical code folded across classes).
 ShadowFlare.exe,00467720,FUN_00467720,8,16,14,0,3,util,get_field_bc,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xbc (identical code folded across classes).
 ShadowFlare.exe,00467730,FUN_00467730,8,16,2,0,3,util,get_field_c4,implemented,"trivial accessor, read in full; matches the OpenSF struct fields",Returns the field at +0xc4 (identical code folded across classes).

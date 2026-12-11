@@ -1147,18 +1147,22 @@ title_session:
             game_identify_begin(&game);
             fprintf(stderr, "identify: waiting %d, window open %d, castable while busy %d\n", game.identify_pick,
                     inv.open, game_can_cast(&game, SF_SPELL_IDENTIFY, hp, 100));
-            int idl[3] = { 1, 1, 1 }, first = inv.bag_count - added; /* the three just added are the last */
-            for (int i = 0; i < 3 && first + i < inv.bag_count; i++) idl[i] = inv.bag_st[first + i].identified;
-            for (int i = first; i < inv.bag_count; i++)
+            /* the three just added are the first three (an item is pushed at the head, 0x466bc0), the
+             * last added in front: entry first - i is the i-th one added */
+            int idl[3] = { 1, 1, 1 }, first = added - 1;
+#define ADDED(i) (first - (i))
+            for (int i = 0; i < 3 && i < added; i++) idl[i] = inv.bag_st[ADDED(i)].identified;
+            for (int i = 0; i < added; i++)
                 fprintf(stderr, "identify: bag %d at %d,%d identified %d\n", i, inv.bag_at[i].gx, inv.bag_at[i].gy,
                         inv.bag_st[i].identified);
-            int r_known = added > 2 ? game_identify_click(&game, &inv, inv.bag_at[first + 2].gx, inv.bag_at[first + 2].gy) : -1;
+            int r_known = added > 2 ? game_identify_click(&game, &inv, inv.bag_at[ADDED(2)].gx, inv.bag_at[ADDED(2)].gy) : -1;
             int r_empty = game_identify_click(&game, &inv, 8, 3);
             fprintf(stderr, "identify: known item -> %d, empty cell -> %d, still waiting %d\n", r_known, r_empty,
                     game.identify_pick);
-            int r_unk = added > 0 ? game_identify_click(&game, &inv, inv.bag_at[first].gx, inv.bag_at[first].gy) : -1;
+            int r_unk = added > 0 ? game_identify_click(&game, &inv, inv.bag_at[ADDED(0)].gx, inv.bag_at[ADDED(0)].gy) : -1;
             fprintf(stderr, "identify: unknown item -> %d (identified %d -> %d), waiting %d\n", r_unk, idl[0],
-                    added > 0 ? inv.bag_st[first].identified : -1, game.identify_pick);
+                    added > 0 ? inv.bag_st[ADDED(0)].identified : -1, game.identify_pick);
+#undef ADDED
             game_identify_begin(&game); /* the second unknown one stays for the picture */
         }
         if (crop_drops >= 0) { /* --crop-drops T: six drops beside the player, T ticks into their fall */
@@ -2032,7 +2036,7 @@ title_session:
             fprintf(stderr, "pickup %d: %s, bag %d -> %d, mines %d -> %d/%d, hand %s, gold on ground %d -> %d\n", n,
                     ok ? "taken" : "left on the ground", bag0, inv.bag_count, mines0, (int)game.ps.mines,
                     (int)game.eff[SF_PS_MINE_MAX], inv.held ? "full" : "empty", left0, (int)d.amount);
-            for (int i = bag0; i < inv.bag_count; i++)
+            for (int i = 0; i < inv.bag_count - bag0; i++) /* pushed at the head */
                 fprintf(stderr, "  new entry: list %d cell %d,%d amount %d\n", inv.bag_at[i].list,
                         inv.bag_at[i].gx, inv.bag_at[i].gy, (int)inv.bag_st[i].amount);
         }

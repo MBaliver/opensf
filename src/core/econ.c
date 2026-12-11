@@ -180,6 +180,16 @@ void sf_econ_state_clamp(sf_econ_state *st, const sf_econ_kind *kind,
     if (has_durability(kind) && kind->dur_max < st->durability) st->durability = kind->dur_max;
 }
 
+/* 0x467550: takes n points off the durability; 1 while some are left, 0 when it reaches 0 (a
+ * negative result is cut to 0). */
+int sf_econ_lose_durability(sf_econ_state *st, int32_t n) {
+    int32_t d = wrap32((uint32_t)st->durability - (uint32_t)n);
+    st->durability = d;
+    if (d > 0) return 1;
+    if (d < 0) st->durability = 0;
+    return 0;
+}
+
 /* --- prices ------------------------------------------------------------ */
 
 int32_t sf_econ_value(const sf_econ_kind *kind, const sf_econ_state *st,

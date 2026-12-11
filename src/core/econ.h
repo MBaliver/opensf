@@ -98,6 +98,11 @@ void sf_econ_state_clamp(sf_econ_state *st, const sf_econ_kind *kind,
 
 /* --- prices ------------------------------------------------------------ */
 
+/* Wear (0x467550): takes `n` points off a weapon's or armor's durability. Returns 1 while some are
+ * left and 0 once it is down to 0 (a result below 0 is cut to 0). The callers test the durability
+ * for non-zero first, or draw the chance, as the engine does. */
+int sf_econ_lose_durability(sf_econ_state *st, int32_t n);
+
 /* Full value: what a shop charges for the item, and the number the tooltip
  * shows for a shop item. For gold it is the amount in the pile. weights may
  * be NULL (table missing): rolled values then add nothing. */
