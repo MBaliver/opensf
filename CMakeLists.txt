@@ -53,6 +53,7 @@ add_library(sfcore STATIC
   src/core/sfx.c
   src/core/netpkt.c
   src/core/netlink.c
+  src/core/netsess.c
 )
 target_include_directories(sfcore PUBLIC src/core)
 if(UNIX)

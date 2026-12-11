@@ -6,6 +6,7 @@
 #include <string.h>
 #include "netpkt.h"
 #include "netlink.h"
+#include "netsess.h"
 
 static int g_fail, g_run;
 #define CHECK(c) do { g_run++; if (!(c)) { g_fail++; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -423,7 +424,150 @@ static void test_bad_frames(void) {
     sf_nhost_destroy(&h);
 }
 
+
+/* ---- sessions: a host and two clients over the in-memory transport ---- */
+static sf_np_player make_rec(const char *name, int map, int x, int y) {
+    sf_np_player r;
+    memset(&r, 0, sizeof r);
+    sf_np_set_name(&r, name);
+    r.scenario = map; r.entry = 0; r.x = x; r.y = y; r.facing = 2;
+    sf_np_equip eq;
+    sf_np_equip_empty(&eq, 0);
+    sf_np_enc_equip(r.equip, sizeof r.equip, &eq);
+    return r;
+}
+
+typedef struct { sf_nclient c; pair_t pr[6]; sf_nsess s; int live; } cl_t;
+
+static void settle(sf_nhost *h, sf_nsess *hs, cl_t *cl, int ncl) {
+    for (int round = 0; round < 200; round++) {
+        for (int k = 0; k < ncl; k++) if (cl[k].live) run_pairs(cl[k].pr, 6);
+        sf_nsess_tick(hs);
+        for (int k = 0; k < ncl; k++) if (cl[k].live) sf_nsess_tick(&cl[k].s);
+    }
+    (void)h;
+}
+
+static int has_event(sf_nsess *s, int kind, int slot) {
+    sf_nsev e;
+    int found = 0;
+    while (sf_nsess_event(s, &e)) if (e.kind == kind && (slot < 0 || e.slot == slot)) found = 1;
+    return found;
+}
+
+static void test_session(void) {
+    sf_nhost h;
+    sf_nhost_init(&h);
+    sf_np_player hostrec = make_rec("Host", 1, 1000, 2000);
+    sf_nsess hs;
+    sf_nsess_host_init(&hs, &h, &hostrec);
+    static cl_t cl[2];
+    memset(cl, 0, sizeof cl);
+
+    sf_np_player r1 = make_rec("Alice", 1, 1100, 2100);
+    sf_nclient_init(&cl[0].c);
+    sf_nsess_client_init(&cl[0].s, &cl[0].c, &r1);
+    connect_client(&h, &cl[0].c, cl[0].pr);
+    cl[0].live = 1;
+    settle(&h, &hs, cl, 2);
+    CHECK(cl[0].s.join_state == 5 && cl[0].s.local == 1);
+    CHECK(hs.pl[1].in_use && !strcmp(hs.pl[1].name, "Alice") && hs.pl[1].x == 1100 && hs.pl[1].map == 1);
+    CHECK(cl[0].s.pl[0].in_use && !strcmp(cl[0].s.pl[0].name, "Host") && cl[0].s.pl[0].x == 1000);
+    CHECK(cl[0].s.snap_mask == SF_NP_SNAP_ALL);
+    CHECK(has_event(&hs, SF_NSE_JOINED, 1));
+    CHECK(has_event(&cl[0].s, SF_NSE_READY, 1));
+
+    sf_np_player r2 = make_rec("Bob", 1, 1200, 2200);
+    sf_nclient_init(&cl[1].c);
+    sf_nsess_client_init(&cl[1].s, &cl[1].c, &r2);
+    connect_client(&h, &cl[1].c, cl[1].pr);
+    cl[1].live = 1;
+    settle(&h, &hs, cl, 2);
+    CHECK(cl[1].s.join_state == 5 && cl[1].s.local == 2);
+    CHECK(cl[1].s.pl[0].in_use && cl[1].s.pl[1].in_use && !strcmp(cl[1].s.pl[1].name, "Alice")); /* the list and the snapshot */
+    CHECK(cl[0].s.pl[2].in_use && !strcmp(cl[0].s.pl[2].name, "Bob")); /* info 4 */
+    CHECK(has_event(&cl[0].s, SF_NSE_JOINED, 2));
+
+    /* the host walks: info 8 reaches both clients */
+    sf_nsess_local_tick(&hs, 1, 1, 1000, 2000, 3, 0, 1500, 2500);
+    settle(&h, &hs, cl, 2);
+    CHECK(cl[0].s.pl[0].move == 0 && cl[0].s.pl[0].tx == 1500 && cl[0].s.pl[0].ty == 2500 && cl[0].s.pl[0].facing == 3);
+    CHECK(cl[1].s.pl[0].tx == 1500);
+    /* Alice walks (info 8) and sends a soft position on tick 90 (info 7): the host applies, relays to Bob */
+    sf_nsess_local_tick(&cl[0].s, 90, 1, 1150, 2150, 5, 1, 1900, 2900);
+    settle(&h, &hs, cl, 2);
+    CHECK(hs.pl[1].move == 1 && hs.pl[1].tx == 1900 && hs.pl[1].facing == 5);
+    CHECK(cl[1].s.pl[1].move == 1 && cl[1].s.pl[1].tx == 1900 && cl[1].s.pl[1].ty == 2900);
+    CHECK(cl[1].s.pl[1].updates > 1);
+    /* a client speaking for another slot is ignored by the host */
+    {
+        sf_np_walk w = { 2, 1, 0, 0, 7, 7, 0, 0, 0 };
+        uint8_t wb[SF_NP_WALK_SZ];
+        sf_np_enc_walk(wb, sizeof wb, &w);
+        unsigned bad = hs.bad_packets;
+        sf_nend_send(&cl[0].c.e, 1, SF_NI_WALK, wb, SF_NP_WALK_SZ, 99, 1, 0);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.bad_packets == bad + 1 && hs.pl[2].tx != 7);
+    }
+    /* chat: Bob says something, host and Alice see it */
+    sf_nsess_send_chat(&cl[1].s, 1, "[Bob] hello");
+    settle(&h, &hs, cl, 2);
+    sf_nsev e;
+    int got_h = 0, got_a = 0;
+    while (sf_nsess_event(&hs, &e)) if (e.kind == SF_NSE_CHAT && e.slot == 2 && !strcmp(e.text, "[Bob] hello")) got_h = 1;
+    while (sf_nsess_event(&cl[0].s, &e)) if (e.kind == SF_NSE_CHAT && e.slot == 2 && e.channel == 1) got_a = 1;
+    CHECK(got_h && got_a);
+
+    /* Alice leaves: the host drops her and tells Bob */
+    for (int i = 0; i < 6; i++) sf_nsock_fail(&cl[0].pr[i].c);
+    for (int i = 0; i < 6; i++) sf_nsock_fail(&cl[0].pr[i].h);
+    cl[0].live = 0;
+    settle(&h, &hs, cl, 2);
+    CHECK(!hs.pl[1].in_use && !cl[1].s.pl[1].in_use);
+    CHECK(has_event(&hs, SF_NSE_LEFT, 1) && has_event(&cl[1].s, SF_NSE_LEFT, 1));
+    sf_nsess_tick(&cl[0].s);
+    CHECK(cl[0].s.failed);
+
+    /* a build mismatch is refused */
+    {
+        sf_nclient bad;
+        static pair_t bpr[6];
+        sf_np_player r3 = make_rec("Eve", 1, 1, 1);
+        sf_nsess bs;
+        sf_nclient_init(&bad);
+        sf_nsess_client_init(&bs, &bad, &r3);
+        connect_client(&h, &bad, bpr);
+        cl_t tmp = { 0 };
+        (void)tmp;
+        /* send info 1 by hand with a different triple */
+        for (int round = 0; round < 60; round++) {
+            run_pairs(bpr, 6);
+            sf_nsess_tick(&hs);
+            sf_npkt *pk = sf_npq_find(&bad.e.recvq, 0, SF_NI_SLOT);
+            if (pk) {
+                sf_np_join *jn = calloc(1, sizeof *jn);
+                jn->a = 9; jn->b = 1; jn->c = 0; jn->rec = r3;
+                uint8_t *jb = malloc(SF_NP_JOIN_SZ);
+                sf_np_enc_join(jb, SF_NP_JOIN_SZ, jn);
+                sf_nend_send(&bad.e, 0, SF_NI_JOIN, jb, SF_NP_JOIN_SZ, -1, 0, 0);
+                free(jb); free(jn);
+                sf_npq_remove(&bad.e.recvq, pk);
+            }
+        }
+        CHECK(has_event(&hs, SF_NSE_REFUSED, -1));
+        CHECK(!hs.pl[1].in_use && !hs.pl[3].in_use);
+        for (int i = 0; i < 6; i++) { sf_nsock_destroy(&bpr[i].c); sf_nsock_destroy(&bpr[i].h); }
+        sf_nclient_destroy(&bad);
+    }
+    for (int k = 0; k < 2; k++) {
+        for (int i = 0; i < 6; i++) { sf_nsock_destroy(&cl[k].pr[i].c); sf_nsock_destroy(&cl[k].pr[i].h); }
+        sf_nclient_destroy(&cl[k].c);
+    }
+    sf_nhost_destroy(&h);
+}
+
 int main(void) {
+    test_session();
     test_layouts();
     test_queue();
     test_transport();
