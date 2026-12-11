@@ -301,11 +301,8 @@ static void render_select_view(sf_surface *view, const select_state *st) {
     if (st->phase == SEL_PHASE_NAME && st->slide_trans == 0) {
         int box_alpha = 500 * ui_alpha / 1000;
         blend_rect(view, BOX_X, BOX_Y, BOX_W, BOX_H, 0, 0, 0, box_alpha);
-        if ((st->tick / 15) % 2 == 0) {
-            int cx = BOX_X + 4 + st->cursor * 6;
-            if (cx + 6 <= BOX_X + BOX_W - 4)
-                blend_rect(view, cx, BOX_Y + 4, 6, 12, 128, 128, 128, box_alpha);
-        }
+        /* 0x456bb0 draws the caret cell (6 x 12 at box + 4 + 6 x caret) whenever the box has one: no blink */
+        blend_rect(view, BOX_X + 4 + st->cursor * 6, BOX_Y + 4, 6, 12, 128, 128, 128, box_alpha);
 
         uint32_t c_shd = 0xFF000000u;
         uint32_t c_txt = 0xFFFFFFFFu;

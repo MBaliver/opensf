@@ -2972,6 +2972,13 @@ title_session:
                     continue;
                 }
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_RIGHT) {
+                    /* 0x44adb0: a right click above the bar closes the ESC window (its toggles apply as on ESC) */
+                    float rx, ry;
+                    SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &rx, &ry);
+                    if ((int)ry - (SCREEN_H - 480) < WIN_BOTTOM) menu_open = 0;
+                    continue;
+                }
                 int down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 int drag = ev.type == SDL_EVENT_MOUSE_MOTION && (ev.motion.state & SDL_BUTTON_LMASK);
                 if (!down && !drag) continue;
@@ -3225,7 +3232,8 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
-                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0))
+                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0) &&
+                        (!dlg.gate || (mx < 320 && my < WIN_BOTTOM))) /* the warp gate: only its half (0x44acd0) */
                         dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
@@ -3279,6 +3287,10 @@ title_session:
                         continue;
                 }
                 if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 416) continue;
+                if (game.map_open && ev.button.button == SDL_BUTTON_RIGHT && mx < 320 && my < WIN_BOTTOM) {
+                    game.map_open = 0; /* 0x44ad40: a right click in the map's half closes it */
+                    continue;
+                }
                 if (game.map_open && mx < 320 && my < 416) continue;
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
                     if (ev.button.button == SDL_BUTTON_LEFT) {

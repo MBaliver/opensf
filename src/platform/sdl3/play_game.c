@@ -509,7 +509,7 @@ static int line_is_blank(const char *l) {
     return *l == 0;
 }
 
-static int dlg_wrap(const char *txt, int cols, char lines[][DLG_COLS + 1], int max_lines) {
+static int dlg_wrap_ex(const char *txt, int cols, char lines[][DLG_COLS + 1], int max_lines, int trim) {
     int n = 0;
     const char *p = txt;
     if (cols > DLG_COLS) cols = DLG_COLS;
@@ -533,8 +533,12 @@ static int dlg_wrap(const char *txt, int cols, char lines[][DLG_COLS + 1], int m
         } while (len > 0 && n < max_lines);
         p = eol ? eol + 1 : p + len;
     }
-    while (n > 0 && line_is_blank(lines[n - 1])) n--;
+    while (trim && n > 0 && line_is_blank(lines[n - 1])) n--;
     return n;
+}
+
+static int dlg_wrap(const char *txt, int cols, char lines[][DLG_COLS + 1], int max_lines) {
+    return dlg_wrap_ex(txt, cols, lines, max_lines, 1);
 }
 
 /* Wraps the message and places the panel. A menu drops its blank lines and
@@ -573,25 +577,14 @@ static void balloon_anchor(const sf_dlg *d, int *x, int *y) {
     *y = sy - g_cam_y;
 }
 
-/* Drops blank lines, as menus do. */
-static int dlg_squeeze(char lines[][DLG_COLS + 1], int n) {
-    int k = 0;
-    for (int i = 0; i < n; i++)
-        if (!line_is_blank(lines[i])) {
-            if (k != i) memcpy(lines[k], lines[i], sizeof lines[k]);
-            k++;
-        }
-    return k;
-}
-
 /* The engine's talk balloon (0x456bb0, flags 0x101 / 0x201): a box sized to
  * the text, 6 px a column and 12 a line plus 4 px of margin on each side,
  * with its point (x, y) 12 px right of its centre and 16 px under its foot. */
 static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
                           sf_ui_rect *pan, int *rows) {
-    int n = dlg_wrap(d->text, BALLOON_COLS, lines, DLG_MAX_LINES), widest = 1, x, y;
-    if (d->nitems > 0) n = dlg_squeeze(lines, n);
-    while (n > 0 && line_is_blank(lines[n - 1])) n--;
+    /* The engine's text box (0x456550) keeps every line, blank ones too, menus
+     * included: the height counts a line per line break. */
+    int n = dlg_wrap_ex(d->text, BALLOON_COLS, lines, DLG_MAX_LINES, 0), widest = 1, x, y;
     for (int i = 0; i < n; i++) {
         int len = 0;
         for (const char *c = lines[i]; *c; c++) len += *c != '~';
@@ -601,9 +594,16 @@ static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
     pan->w = widest * 6 + 8;
     pan->h = *rows * BALLOON_LINE_H + 8;
     balloon_anchor(d, &x, &y);
-    y -= d->lift;
-    pan->x = x + 12 - pan->w / 2;
-    pan->y = y - 16 - pan->h;
+    if (d->status) {
+        /* the companion's status balloon: its first tick (0x4506b0) re-anchors it
+         * through 0x4575f0 at (x + 20 - w / 2 - 12, y - 80 - h + 16) */
+        pan->x = x + 20 - pan->w / 2 - 12;
+        pan->y = y - 80 - pan->h + 16;
+    } else {
+        y -= d->lift;
+        pan->x = x + 12 - pan->w / 2;
+        pan->y = y - 16 - pan->h;
+    }
     /* "Keep Balloons On Screen" (off: the engine's place, whatever the screen shows) */
     if (g_opt.balloon_on_screen) {
         if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
@@ -1480,7 +1480,14 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
             sf_pstat_set_companion(&g->ps, args[0]);
             partner_setup(g);
-            if (g->partner.active) partner_place(g, g->px, g->py);
+            if (g->partner.active) {
+                /* 0x450500: whoever it is, the companion comes back at full HP (+0xfc = +0xf8, +0x120 = 0) */
+                partner_t *pt = &g->partner;
+                pt->hp = pt->st.hp_max;
+                pt->hp_rem = 0;
+                pt->ai.hp_rem = 0;
+                partner_place(g, g->px, g->py);
+            }
         }
         break;
     case SF_SCS_OP_STORAGE: /* 0 toggles the warehouse, else the 10-tab storage */
@@ -4538,6 +4545,7 @@ int partner_show_status(sf_game *g) {
     d->wx = g->partner.x;
     d->wy = g->partner.y;
     d->lift = 65; /* as TALKPARTNERSTATUS: window 1, 65 px up */
+    d->status = 1;
     d->thought = 1;
     d->open = 1;
     g->talk_serial++;
@@ -4593,7 +4601,22 @@ void partner_order_dash(sf_game *g, int32_t gx, int32_t gy) {
 /* One 33 ms tick: drives the core companion AI state machine (follow orbit,
  * auto-aggro/leash, TAB+L leap, TAB+R dash, fetch, bark, hurt, KO/respawn,
  * and INACTIVE HP regeneration). */
+/* 0x4506b0: each tick the status balloon follows the companion while it is
+ * in state 2; otherwise the balloon is deleted. */
+static void partner_status_tick(sf_game *g) {
+    sf_dlg *d = g->dlg;
+    if (!d || !d->open || !d->status) return;
+    if (partner_free(g)) {
+        d->wx = g->partner.x;
+        d->wy = g->partner.y;
+    } else {
+        d->open = 0;
+        d->status = 0;
+    }
+}
+
 void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    partner_status_tick(g);
     partner_t *pt = &g->partner;
     if (!pt->present) return;
     if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0 && !pt->active) return;
