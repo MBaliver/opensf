@@ -164,18 +164,25 @@ int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta) {
     return left == 0;
 }
 
-/* Deducts `cost` gold from physical backpack piles (smallest/last first). */
+/* Deducts `cost` gold from the backpack's piles the way 0x466da0 does: the emptiest pile first (the
+ * first of equal ones in the list), a pile that the rest covers is removed whole, the last one is
+ * lowered. */
 int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost) {
     if (cost <= 0) return 1;
     if (inv_gold_total(inv) < cost) return 0;
     int32_t left = cost;
-    for (int i = inv->bag_count - 1; i >= 0 && left > 0; i--) {
-        if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
-        if (inv->bag_st[i].amount <= left) {
-            left -= inv->bag_st[i].amount;
-            inv_remove(inv, i);
+    while (left > 0) {
+        int low = -1;
+        for (int i = 0; i < inv->bag_count; i++) {
+            if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
+            if (low < 0 || inv->bag_st[i].amount < inv->bag_st[low].amount) low = i;
+        }
+        if (low < 0) break;
+        if (inv->bag_st[low].amount <= left) {
+            left -= inv->bag_st[low].amount;
+            inv_remove(inv, low);
         } else {
-            inv->bag_st[i].amount -= left;
+            inv->bag_st[low].amount -= left;
             left = 0;
         }
     }
@@ -2210,12 +2217,33 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
 static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 
+static void enemy_cell_sounds(sf_game *g, const enemy_t *e, const sf_caf *caf, float t0, float t1,
+                              sf_audio *au);
 static void enemy_anim(enemy_t *e, actor_state state, int anim) {
     if (e->state != state || e->anim != anim) {
+        if (e->state != state) e->ctr = 0; /* the walk keeps its counter across walk <-> run */
         e->state = state;
         e->anim = anim;
         e->anim_t = 0.0f;
     }
+}
+
+/* One tick of the idle (0x45b600) or walk (0x45b7c0) state. The counter +0x1e8 goes up by one a tick;
+ * the sound cells fire from the chart cell `counter % frames` (not from the drawn frame), and the
+ * drawn frame is the counter itself when idle, `ftol(counter * speed)` when walking, where the
+ * walk's own speed table starts at 0.2 (the attack table at 0.3). */
+static void enemy_cycle(sf_game *g, enemy_t *e, const sf_caf *caf, sf_audio *au, int walking, int speed_idx) {
+    static const double walk_speed[10] = { 0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0 };
+    int len = caf_len(caf, e->anim, e->dir);
+    int f = e->ctr % len;
+    enemy_cell_sounds(g, e, caf, (float)(f - 1), (float)f, au);
+    if (walking) {
+        int i = speed_idx >= 0 && speed_idx < 10 ? speed_idx : 4;
+        e->anim_t = (float)(int)((double)e->ctr * walk_speed[i]);
+    } else {
+        e->anim_t = (float)e->ctr;
+    }
+    e->ctr++;
 }
 
 /* The bodies that block a mover (0x4145b0's character block): every other object whose class the
@@ -2419,9 +2447,6 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     double far = sqrt(dx * dx + dy * dy);
     int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
     int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
-    int walk = (int)(sf_anim_speed_permille[e->es.walk_anim_speed >= 0 &&
-                                            e->es.walk_anim_speed < 10
-                                                ? e->es.walk_anim_speed : 4]);
 
     if (e->state == ST_HIT) { /* flinching (0x45bb20); petrified, it holds the first frame */
         if (e->hit_time <= 0) {
@@ -2502,11 +2527,11 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                    enemy_step(g, e, e->home_x, e->home_y, e->home_x, e->home_y,
                               (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000), 0)) {
             enemy_anim(e, ST_MOVE, E_ANIM_WALK);
-            e->anim_t += walk / 1000.0f;
+            enemy_cycle(g, e, caf, au, 1, e->es.walk_anim_speed);
             return 0;
         }
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
-        e->anim_t += 0.5f;
+        enemy_cycle(g, e, caf, au, 0, 0);
         return 0;
     }
 
@@ -2600,18 +2625,14 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
     }
 
-    float c0 = e->anim_t;
     if (walking) {
         /* the walk state draws the run animation when the entry's param 6 is set (0x45b7c0) */
         enemy_anim(e, ST_MOVE, a && a->param[SF_AIP_RUN] && caf->nanims > E_ANIM_RUN ? E_ANIM_RUN : E_ANIM_WALK);
-        if (e->anim_t == 0.0f) c0 = 0.0f;
-        e->anim_t += walk / 1000.0f;
+        enemy_cycle(g, e, caf, au, 1, e->es.walk_anim_speed);
     } else {
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
-        if (e->anim_t == 0.0f) c0 = 0.0f;
-        e->anim_t += 0.5f;
+        enemy_cycle(g, e, caf, au, 0, 0);
     }
-    enemy_cell_sounds(g, e, caf, c0, e->anim_t, au); /* the cells are taken modulo the chart */
     return 0;
 }
 
@@ -4558,6 +4579,17 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     else
         pt->dash_ticks = 0;
 
+    /* 0x45f550: while Moon is on, a companion that is not leaping, exploding or respawning and has HP
+     * carries the bar object (OPTION 11000040, chart 8) on its spot; its counter runs while it shows */
+    pt->bar_show = 0;
+    if (g->buff_moon && pt->ai.state != SF_PT_ST_LEAP && pt->ai.state != SF_PT_ST_EXPLOSION &&
+        pt->ai.state != SF_PT_ST_RESPAWN && pt->hp > 0) {
+        pt->bar_asset = get_opt_asset(g->w, g->gamedir, 11000040);
+        if (pt->bar_asset >= 0) {
+            pt->bar_show = 1;
+            pt->bar_t++;
+        }
+    }
     partner_sync_fields(pt);
 }
 

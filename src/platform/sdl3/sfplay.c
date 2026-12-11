@@ -3026,7 +3026,12 @@ title_session:
                 int rep = is_key && ev.key.repeat;
                 SDL_Keycode key = is_key ? ev.key.key : SDLK_UNKNOWN;
                 if (key == SDLK_ESCAPE) {
-                    if (dlg.open) { dlg_back_out(&game); continue; }
+                    /* 0x458080: cancel stores the script's cancel item; with choices and none given
+                     * nothing happens, a box without choices just closes */
+                    if (dlg.open) {
+                        if (dlg.nitems <= 0 || dlg.cancel_item >= 0) dlg_back_out(&game);
+                        continue;
+                    }
                     if (au.vol_open) { au.vol_open = 0; au.vol_drag = 0; continue; }
                     if (inv.shop) { shop_return_held(&inv); inv.shop = NULL; inv.open = 0; continue; }
                     if (inv.store_open) { inv.store_open = 0; continue; }
@@ -3038,13 +3043,18 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
-                    if (dlg.nitems > 0 && (key == SDLK_UP || key == SDLK_W))
-                        dlg.sel = (dlg.sel + dlg.nitems - 1) % dlg.nitems;
-                    if (dlg.nitems > 0 && (key == SDLK_DOWN || key == SDLK_S))
-                        dlg.sel = (dlg.sel + 1) % dlg.nitems;
+                    /* the choice list's keys (0x458080): up / left one back, down / right one on, both
+                     * stopping at the ends; confirm plays clip 0x39 */
+                    if (dlg.nitems > 0 && (key == SDLK_UP || key == SDLK_W || key == SDLK_LEFT) && dlg.sel > 0)
+                        dlg.sel--;
+                    if (dlg.nitems > 0 && (key == SDLK_DOWN || key == SDLK_S || key == SDLK_RIGHT) &&
+                        dlg.sel + 1 < dlg.nitems)
+                        dlg.sel++;
                     if ((key == SDLK_SPACE || key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
-                        !ev.key.repeat)
+                        !ev.key.repeat) {
+                        audio_play_sfx(&au, 0x39, 0.7f);
                         dlg_advance(&game, &cfg.ui, dlg.nitems > 0 ? dlg.sel : -1);
+                    }
                     continue;
                 }
                 if (inv.shop && (key == SDLK_UP || key == SDLK_DOWN)) {
@@ -3171,12 +3181,15 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
+                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0))
+                        dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
                         if (hit == GATE_PREV || hit == GATE_NEXT) { /* turn the page */
                             int to = (dlg.sel / GATE_PER + (hit == GATE_NEXT ? 1 : -1)) * GATE_PER;
                             dlg.sel = to < 0 ? 0 : to >= dlg.nitems - 1 ? dlg.nitems - 2 : to;
                         } else {
+                            if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
                             dlg_advance(&game, &cfg.ui, hit);
                         }
                     }
@@ -4054,7 +4067,7 @@ title_session:
                 if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * SF_TICK_S;
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim)
-                    world.sobjs[i].anim_t += 16.0f * SF_TICK_S;
+                    world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick (0x45d620) */
             for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick */
                 drop_t *dr = &world.drops[i];
                 if (!dr->active || !dr->item) continue;

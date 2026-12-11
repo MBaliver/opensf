@@ -2956,8 +2956,8 @@ ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,docume
 ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,documented,,Removes a window by id.
 ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,documented,,Finds a window by id.
 ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,documented,,Updates every window.
-ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,ui,window_choice_input,documented,,"Window choice input: hover finds a choice, left click plays clip 0x39 and stores the index, right click stores the cancel value."
-ShadowFlare.exe,00458080,FUN_00458080,57,320,2,4,3,ui,choice_list_input,documented,,"Input of a choice list: up/down, confirm (sound 0x39) and cancel."
+ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,ui,window_choice_input,implemented,"sfplay.c dialog mouse: click on a choice plays 0x39, right click cancels only with a cancel item","Window choice input: hover finds a choice, left click plays clip 0x39 and stores the index, right click stores the cancel value."
+ShadowFlare.exe,00458080,FUN_00458080,57,320,2,4,3,ui,choice_list_input,implemented,"sfplay.c dialog keys: up/left, down/right stop at the ends, confirm plays 0x39, ESC cancels only with a cancel item","Input of a choice list: up/down, confirm (sound 0x39) and cancel."
 ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,ui,text_box_keys,documented,,Key handling of the engine text box (documented in formats.md; body not re-read this round).
 ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,documented,,True when a window with flag 0xc0000000 exists.
 ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,util,set_field_8,documented,,Sets the field at +0x8 (identical code folded across classes).
@@ -2985,10 +2985,10 @@ ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,doc
 ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,documented,,Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
 ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,"play_game.c enemy_tick (the melee state: facing and aim from enemy_pick, missile via game_enemy_throw); enemy_tick blow branch; --test-foes; play_game.c enemy_tick (the melee state; aim kept, missile via game_enemy_throw); enemy_tick blow branch","Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
 ShadowFlare.exe,0045ac90,FUN_0045ac90,419,2416,1,17,-1,combat,enemy_state_spell,documented,,"Spell state: creates the spell object on the strike cell, events 5..7."
-ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,documented,,Idle state: anim 0 and cell sounds.
+ShadowFlare.exe,0045b600,FUN_0045b600,107,448,1,4,-1,ai,enemy_state_idle,implemented,"play_game.c enemy_cycle (counter +1 a tick, sounds from cell counter % frames)",Idle state: anim 0 and cell sounds.
 ShadowFlare.exe,0045b7c0,FUN_0045b7c0,183,848,1,6,-1,ai,enemy_state_walk,implemented,"enemy_tick (E_ANIM_RUN); play_game.c:enemy_tick (enemy_step: the walker, facing from the slide)","Walk state: walker move, anim 1 or 9, facing from slide."
-ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,documented,,State 9: does nothing.
-ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,documented,,"Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
+ShadowFlare.exe,0045bb10,FUN_0045bb10,8,16,2,0,5,ai,enemy_state_none,implemented,play_game.c enemy_tick (no state 9 in OpenSF; nothing to do),State 9: does nothing.
+ShadowFlare.exe,0045bb20,FUN_0045bb20,176,928,1,6,-1,combat,enemy_state_stagger,implemented,"play_game.c enemy_tick ST_HIT branch (frame, push 120*(t-n)/t, stone hold, end)","Stagger state: anim 2 over the stagger time, push 120*(t-n)/t, stone hold, event 16."
 ShadowFlare.exe,0045bec0,FUN_0045bec0,255,1168,2,16,-1,combat,enemy_state_death,verified,game_corpse_tick + sf_corpse_*,"Death state: loot, cry, effect 21010, fade over 120 ticks, ENEMYDEAD at len+119."
 ShadowFlare.exe,0045c350,FUN_0045c350,23,112,1,0,-1,ai,ai_action_wait,documented,,Action 0: wait; events 11/0.
 ShadowFlare.exe,0045c3c0,FUN_0045c3c0,71,416,1,1,-1,ai,ai_action_wander,implemented,"enemy_tick wander branch (wander_x/y anchor); play_game.c:enemy_tick wander branch (sf_walk_start at each new goal, enemy_step)",Action 1: wander in a rect anchored at the current position; events 12/1.
@@ -3006,7 +3006,7 @@ ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dto
 ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,documented,,World item destructor.
 ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,world,world_item_flags,documented,,Sets targetable bit and screen status from SHOW/MEAN.
 ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,stateful_scenery_init,documented,,Initialises a stateful scenery object from a record.
-ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,stateful_scenery_state_idle,documented,,Stateful scenery state 1: animation 0 looped (SetObject).
+ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,stateful_scenery_state_idle,implemented,sfplay.c scenery frame counter +1 a tick from 0; play_ui.c pick_actor_sobj,Stateful scenery state 1: animation 0 looped (SetObject).
 ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,stateful_scenery_state_once,documented,,"Stateful scenery state 3: animation 2 once, holds the last frame."
 ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,stateful_scenery_state_anim,documented,,"Stateful scenery state n + 4: animation n + 3, with a loop window."
 ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,world,effect_obj_ctor,documented,,Screen effect object constructor.
@@ -3023,7 +3023,7 @@ ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,documen
 ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,documented,,Companion deleting destructor.
 ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,documented,,Companion destructor.
 ShadowFlare.exe,0045f4f0,FUN_0045f4f0,20,96,2,0,3,partner,companion_init,documented,,"Companion field reset (state 2, order 0)."
-ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,partner,companion_hp_bar,documented,,Draws the companion's HP bar above it.
+ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,partner,companion_hp_bar,implemented,play_game.c partner_tick bar_show + play_ui.c draw (OPTION 11000040 while Moon is on),Draws the companion's HP bar above it.
 ShadowFlare.exe,0045f670,FUN_0045f670,118,752,0,12,-1,partner,companion_tick,implemented,"src/core/partner_ai.c:sf_partner_ai_tick (draw offset set before the state, shake counted down after)","Companion per-tick driver: regen, KO/respawn, orders, state function."
 ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_dispatch,documented,,Runs the companion state function (1..10).
 ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,partner,companion_flags_update,documented,,Sets the companion's targetable bit and copies the cell tints.
@@ -3037,10 +3037,10 @@ ShadowFlare.exe,00461510,FUN_00461510,103,448,1,5,-1,partner,companion_state_run
 ShadowFlare.exe,004616d0,FUN_004616d0,136,704,1,5,-1,partner,companion_state_hurt,implemented,"partner_ai.c exec_hurt; drawn at the (-10, +10) offset, mirrored while shaking","Hurt: anim 3 over the stagger time, push 120*(t-n)/t."
 ShadowFlare.exe,00461990,FUN_00461990,171,688,1,10,-1,partner,companion_state_knocked_out,implemented,partner_ai.c (die); the body is not drawn while it is out,"KO: anim 4, effect 21010, respawn counter 900/600, fade."
 ShadowFlare.exe,00461c40,FUN_00461c40,337,1648,1,19,-1,partner,companion_state_explosion,implemented,"src/core/partner_ai.c:exec_leap, sf_partner_ai_order_explosion; play_game.c:game_explosion, game_explosion_blast, game_blast_fx","Explosion state (box +154, numbers in formats.md)."
-ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_follow,documented,,"Follow order: auto-engage within 1200, teleport at 4000, wait 5, walk 160..599, run 600+."
-ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,documented,,"Fetch order: run to a world item, then request pick-up for the owner."
-ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,documented,,"Combat order: break off past 1499, attack within 150, else run at the enemy."
-ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,partner,companion_order_leap,documented,,"Leap order: next state 7, cooldown 45."
+ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_follow,implemented,"src/core/partner_ai.c order_idle_follow (teleport to player + (200,200))","Follow order: auto-engage within 1200, teleport at 4000, wait 5, walk 160..599, run 600+."
+ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,implemented,src/core/partner_ai.c order_fetch,"Fetch order: run to a world item, then request pick-up for the owner."
+ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,implemented,src/core/partner_ai.c order_combat,"Combat order: break off past 1499, attack within 150, else run at the enemy."
+ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,partner,companion_order_leap,implemented,"src/core/partner_ai.c sf_partner_ai_tick ORD_LEAP (state 7, cooldown 45)","Leap order: next state 7, cooldown 45."
 ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,partner,companion_order_dash,documented,,"Dash order: next state 9, cooldown 45."
 ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,partner,companion_order_explosion,documented,,"Explosion order: next state 10, cooldown 45."
 ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,net,companion_pos_send,documented,,Client sends the companion's position and facing.
@@ -3074,7 +3074,7 @@ ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,documented,
 ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,documented,,Size in bytes of an item's saved record by kind.
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
-ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,documented,,"Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."
+ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,implemented,"play_ui.c item_move_sfx, play_game.c item_pickup_clip","Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."
 ShadowFlare.exe,004661c0,FUN_004661c0,97,464,15,8,2,items,item_value,verified,src/core/econ.c sf_econ_value + sf_econ_sell_price (sfplay --crop-ops P),"Item value/price from count, bonus triples and table 0x22, scaled by durability when selling, /4."
 ShadowFlare.exe,00466390,FUN_00466390,8,16,21,0,2,util,get_field_14,documented,,Returns the field at +0x14 (identical code folded across classes).
 ShadowFlare.exe,004663a0,FUN_004663a0,8,16,61,0,2,util,get_field_10,documented,,Returns the field at +0x10 (identical code folded across classes).
@@ -3098,8 +3098,8 @@ ShadowFlare.exe,00466540,FUN_00466540,12,32,0,2,-1,items,item_kind1_deleting_dto
 ShadowFlare.exe,00466560,FUN_00466560,10,16,1,1,-1,items,item_kind1_dtor,documented,,Item kind 1 destructor.
 ShadowFlare.exe,00466570,FUN_00466570,106,432,2,1,4,items,item_kind1_roll_or_import,documented,,Kind 1 item: rolls its 39 + 8 triples (src 0) or imports a saved item clamped to the template.
 ShadowFlare.exe,00466720,FUN_00466720,39,128,3,0,4,items,item_kind1_export,documented,,Exports kind 1 bonus triples and extras.
-ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,documented,,"Repair cost = (max-cur)*(value/10)/max, min 1."
-ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,documented,,Sets durability to its maximum.
+ShadowFlare.exe,004667a0,FUN_004667a0,19,96,2,1,5,items,item_repair_cost,implemented,src/core/econ.c sf_econ_repair_price,"Repair cost = (max-cur)*(value/10)/max, min 1."
+ShadowFlare.exe,00466800,FUN_00466800,9,16,2,0,5,items,item_repair,implemented,src/core/econ.c sf_econ_repair,Sets durability to its maximum.
 ShadowFlare.exe,00466810,FUN_00466810,55,240,1,1,4,items,item_kind1_copy,documented,,"Copies a kind 1 item from another one (strings, 39 + 8 triples, durability)."
 ShadowFlare.exe,00466900,FUN_00466900,8,32,11,0,3,util,ptr_field_ec_p_12i,documented,,Returns a pointer to the field at +0xec+12i (identical code folded across classes).
 ShadowFlare.exe,00466920,FUN_00466920,8,32,4,0,3,util,ptr_field_2c0_p_12i,documented,,Returns a pointer to the field at +0x2c0+12i (identical code folded across classes).
@@ -3124,11 +3124,11 @@ ShadowFlare.exe,00466bc0,FUN_00466bc0,10,32,13,0,3,items,item_list_push,document
 ShadowFlare.exe,00466be0,FUN_00466be0,30,96,8,0,4,items,item_list_unlink,documented,,Unlinks an item from a list.
 ShadowFlare.exe,00466c40,FUN_00466c40,31,112,9,1,4,items,item_list_remove,documented,,Unlinks and deletes an item.
 ShadowFlare.exe,00466cb0,FUN_00466cb0,15,32,3,0,3,items,item_list_get,documented,,Returns an item by list index.
-ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,items,coin_stack_fullest,documented,,Fullest non-full coin stack.
-ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,items,coin_stack_emptiest,documented,,Emptiest coin stack.
+ShadowFlare.exe,00466cd0,FUN_00466cd0,22,64,2,0,5,items,coin_stack_fullest,implemented,play_game.c pickup_gold (fullest non-full pile),Fullest non-full coin stack.
+ShadowFlare.exe,00466d10,FUN_00466d10,21,64,1,0,6,items,coin_stack_emptiest,implemented,play_game.c inv_spend_gold (emptiest pile first),Emptiest coin stack.
 ShadowFlare.exe,00466d50,FUN_00466d50,15,32,3,0,3,items,item_list_count,documented,,Counts the list's items.
 ShadowFlare.exe,00466d70,FUN_00466d70,17,48,5,0,3,items,coin_total,documented,,Sum of coins over all stacks.
-ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,documented,,Removes n coins from the stacks.
+ShadowFlare.exe,00466da0,FUN_00466da0,31,112,5,4,5,items,coins_remove,implemented,play_game.c inv_spend_gold (OpenSF total also counts the held pile),Removes n coins from the stacks.
 ShadowFlare.exe,00466e10,FUN_00466e10,74,368,1,5,6,items,coins_add,documented,,"Adds coins to stacks (max 10000 each), creating stacks in free cells."
 ShadowFlare.exe,00466f80,FUN_00466f80,62,336,4,1,5,items,item_grid_find_free,documented,,"Finds the first free iw x ih rectangle in an inventory grid, row- or column-major."
 ShadowFlare.exe,004670d0,FUN_004670d0,18,64,1,1,5,items,item_list_set_flag,documented,,Sets a field on every item of the list.
