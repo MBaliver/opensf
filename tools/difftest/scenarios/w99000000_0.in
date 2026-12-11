@@ -1,0 +1,13 @@
+# tour 99000000 spawn 0 (95046,-707) toward (95490,-6391) dist 1058px
+0 move 320 246
+100 shot a00
+5000 shot a01
+6000 click 537 140
+11000 shot a02
+12000 click 537 140
+17000 shot a03
+18000 click 537 140
+23000 shot a04
+24000 click 537 140
+29000 shot a05
+30000 end

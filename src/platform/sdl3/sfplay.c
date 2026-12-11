@@ -4979,9 +4979,23 @@ title_session:
              * own upkeep, the enemies, the companion, then the options and missiles), then the
              * effect list newest first, then the script (below, once the frame's ticks are done). */
             game_tick_begin(&game);
+            /* the objects tick in the order of their numbers: the scenario's enemy order, the holes among them */
+            int eorder[MAX_ENEMIES], ekey[MAX_ENEMIES];
             for (int i = 0; i < MAX_ENEMIES; i++) {
+                const enemy_t *e = &world.enemies[i];
+                ekey[i] = world.has_mct && e->active ? e->mct_idx : 1000 + i;
+                int j = i - 1; /* insertion sort, stable */
+                while (j >= 0 && ekey[eorder[j]] > ekey[i]) { eorder[j + 1] = eorder[j]; j--; }
+                eorder[j + 1] = i;
+            }
+            for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+                int i = eorder[oi];
                 enemy_t *e = &world.enemies[i];
-                if (!e->active || e->hole) continue;
+                if (!e->active) continue;
+                if (e->hole) {
+                    if (e->state != ST_DEAD && e->hp > 0) hole_tick(&game, e, px, py);
+                    continue;
+                }
                 const char_assets *ca = &world.enemy_cache[e->asset_idx];
                 if (e->brain && e->state != ST_DEAD) {
                     int eh = enemy_tick(&game, e, &ca->caf, px, py, &au); /* a fallen player is no target: enemy_pick */

@@ -1,0 +1,11 @@
+# World, second half: Cold Ruins (01020001), spawn 0. Idle at the spawn, then walk north into the ruins.
+0     move 320 246
+100   shot a00
+4000  shot a01
+5000  click 320 100
+9000  shot a02
+10000 click 320 100
+14000 shot a03
+15000 click 400 120
+19000 shot a04
+20000 end

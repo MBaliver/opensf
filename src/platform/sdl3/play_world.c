@@ -677,6 +677,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
         for (int k = 0; k < n_hole; k++)
             world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
+        for (int k = 0; k < n_hole; k++)
+            if (ib) nw.enemies[MAX_ENEMIES - 1 - k].brain = sf_aid_find(&ib->aid, nw.enemies[MAX_ENEMIES - 1 - k].es.ai_name);
         fprintf(stderr, "enemies: %d of %d placed (%d bodiless)\n", n_pick + n_hole, nw.mct.nenemies, n_hole);
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;

@@ -1053,6 +1053,7 @@ int game_hit_enemy(sf_game *g, enemy_t *e);
 int enemy_flag(const sf_game *g, const enemy_t *e, int index);
 int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
+void hole_tick(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au);
 /* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion

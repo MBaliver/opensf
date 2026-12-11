@@ -2728,6 +2728,34 @@ static double octant_angle(int dir) {
 
 static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e);
 
+/* The "Enemy Hole" (a bodiless enemy behind a piece of scenery) is an enemy object like any other: it runs the
+ * same think tick (0x458f70) every logic tick, in the order of its number. Awake (a player or the companion
+ * within 5000 by the rectangle gap, SHOW or MEAN set) it asks its Control.aid list (one entry: wait) what to do,
+ * which is one rand() a tick when the weights add up to something (confirmed against the original's draw trace,
+ * 01050000: one draw a tick from the hole's 0x45cc2b, from the first tick); it never moves, attacks or draws. */
+void hole_tick(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    int32_t qx = px, qy = py;
+    const int32_t *qrect = PLAYER_RECT;
+    int who0 = enemy_pick(g, e, px, py, -1, -1, &qx, &qy);
+    if (who0 == 2) qrect = SF_PT_RECT;
+    int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
+    int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
+    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
+        e->ai.event = 0;
+        e->ai.ticks++;
+        e->cur_action = 0;
+        e->wcount++;
+        return;
+    }
+    if (!e->brain) return;
+    int32_t cgap = partner_findable(g) ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT) : -1;
+    int fresh;
+    int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, 0, &sf_crt, &fresh);
+    if (a && fresh) e->cur_action = a->action;
+    e->wcount++;
+}
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
     /* Every "who is my target" search takes the nearest living player at any distance and looks
@@ -5544,6 +5572,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
+    (void)sf_rng_next(&sf_crt); /* 0x45a78a: `rand() & 3` stored as the default spark, before the kind switch overwrites it (confirmed against the original's draw trace: a throw draws twice) */
     uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
                                                                        : 21000 + (int32_t)(r % 4u);
