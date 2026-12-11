@@ -3655,6 +3655,8 @@ title_session:
             panim = P_ANIM_IDLE;
             panim_t = 0.0f;
             php = pmax_hp;
+            game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* 0x440c20: HP and MP to max, the hit counter to 0 */
+            game.pshake = 0;
             game.warp_pending = 1;
             game.warp_scen = world.has_mct ? world.mct.parent_id : 0;
             game.warp_spawn = world.has_mct ? world.mct.revive_entry : 0;
