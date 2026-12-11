@@ -3067,7 +3067,7 @@ ShadowFlare.exe,00465a90,FUN_00465a90,10,16,6,1,-1,items,item_base_dtor,document
 ShadowFlare.exe,00465aa0,FUN_00465aa0,16,48,2,0,6,items,item_base_free_strings,documented,,Frees the item name strings.
 ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,items,item_base_copy,documented,,Copies the item base fields and strings.
 ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,items,item_get_eight_values,documented,,Fills 8 ints with an item's per-slot base plus bonus by kind.
-ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,documented,,Draws an inventory icon; blinks a warning under 10 % durability.
+ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,implemented,play_ui.c draw_icon_ex / draw_icon_pressed (sf_item.icon_palette),Draws an inventory icon; blinks a warning under 10 % durability.
 ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,documented,,"Tests kind, subtype and number against filters (-1 = any)."
 ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,documented,,Size in bytes of an item's saved record by kind.
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.

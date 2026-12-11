@@ -37,6 +37,7 @@ typedef struct {
     int32_t inv_w, inv_h;
     int32_t weight;
     int32_t icon_file, icon_pat;
+    int32_t icon_palette;     /* common[14]: the palette the inventory icon is drawn with, -1 = the pattern's own */
     int32_t ground_file, ground_pat;
     int32_t tint[3];
     int32_t durability;

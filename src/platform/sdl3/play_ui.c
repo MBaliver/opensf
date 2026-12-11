@@ -710,12 +710,8 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
         return;
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
     int dx = x + (w - r[2]) / 2, dy = y + (h - r[3]) / 2;
-    if (alpha == 1000)
-        hud_pattern(s, &b->icons[f], it->icon_pat, dx, dy);
-    else
-        sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat,
-                              dx - b->icons[f].patterns[it->icon_pat].rect[0],
-                              dy - b->icons[f].patterns[it->icon_pat].rect[1], -1, alpha);
+    /* common[14] is the palette the icon is drawn with (item_icon_draw 0x465cb0); -1 = the pattern's own */
+    sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat, dx - r[0], dy - r[1], it->icon_palette, alpha);
     if (!st || !b->has_status) return;
     int bx = x + w - 16, by = y + h - 16;
     if (!st->identified && (it->rarity == 1 || it->rarity == 2)) {
@@ -741,7 +737,7 @@ static void draw_icon_pressed(sf_surface *s, const sf_item_bank *b, const sf_ite
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
     static const int16_t DARK[3] = { 650, 650, 650 };
     sf_draw_pattern_tinted(s, &b->icons[f], it->icon_pat, x + 1 + (w - r[2]) / 2 - r[0],
-                           y + 1 + (h - r[3]) / 2 - r[1], -1, 1000, DARK);
+                           y + 1 + (h - r[3]) / 2 - r[1], it->icon_palette, 1000, DARK);
 }
 
 static int list_item_at(const sf_inv *inv, int list, int gx, int gy);

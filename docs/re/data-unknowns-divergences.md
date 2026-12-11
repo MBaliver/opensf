@@ -61,7 +61,9 @@ Done: `sf_mct_npc_tail_get`; the balloon uses t11. The box t5..t8 is stored on `
   the guess is **probably wrong** and balloons sit at different heights than the original.
 * Fix: keep the tail (as `enemy_tails` does) and use `t5..t8` as the NPC's pick/talk box and `t11` as the balloon y offset.
 
-## 6. Inventory icon palette (`Item.Ibn common[14]`) is never read
+## 6. DONE. Inventory icon palette (`Item.Ibn common[14]`) is never read
+
+Done: `sf_item.icon_palette`, passed in `draw_icon_ex` and `draw_icon_pressed`. Crop: `--crop-icon`.
 
 * Original: `item_icon_draw` (`0x465cb0`) passes object `+0x3c` (= `common[14]`) as the icon's palette; -1 = the pattern's own.
 * OpenSF: `src/core/ibn.c:108-129` reads all 25 words but does not keep `common[14]` (`src/core/ibn.h` has no field), so every icon uses palette -1.

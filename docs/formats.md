@@ -450,7 +450,9 @@ Decoded stream (`uncomp_size` bytes):
         i32 common[25]
             [0]=subtype  [1]=id  [2]=rarity  [4]=drop_weight  [5]=price
             [7..8]=inv_w,h  [9]=weight  [10..11]=icon_file,pat (Item%04d.njp)
-            [12..13]=ground_file,pat  [15..17]=tint[3]
+            [12..13]=ground_file,pat  [14]=icon palette  [15..17]=tint[3]
+            [14] (confirmed, `item_icon_draw` `0x465cb0`): the palette the inventory icon is drawn with, -1 = the pattern's own; -1 in
+            4,399 records, 93 only for weapon 80000098. OpenSF: sf_item.icon_palette, used by the inventory, shop and belt icon draws
         tail bytes (category-dependent fixed size):
             sec 0 (Weapon):     704 bytes (i32[0]=durability, [1]=attack, [11]=level,
                                            [12]=req_level, [17]=equip_layer, [18..20]=equip_tint)
