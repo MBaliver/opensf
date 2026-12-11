@@ -905,15 +905,19 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
     fill_rect(s, CX, CY, CW, CH, 0xFF000000u);
     if (s->h >= CY + CH && s->w >= CX + CW) {
         sf_surface clip = { s->px + (long)CY * s->pitch + CX, CW, CH, s->pitch };
-        if (g->has_map_pic) sf_draw_pattern(&clip, &g->map_pic, 0, x0 - CX, y0 - CY, -1);
+        /* 0x40d4d0: the picture is a packet with flags 0x25 (colour key off: index 0 is painted like any other),
+         * then the mask is a DIB packet with flags 0x1024 at the same spot, key 0 (RKC_DIB TransferToDIB,
+         * 1 bit -> 24 bit: only index 1, the hidden pixels, is copied, in the mask file's palette 1 = black),
+         * clipped to the window. It draws nothing where the mask DIB is not, so the picture shows there. */
+        if (g->has_map_pic) sf_draw_pattern_nokey(&clip, &g->map_pic, 0, x0 - CX, y0 - CY, -1, 1000, NULL);
         for (int y = 0; y < CH; y++) { /* hidden ground stays black */
             int my = CY + y - y0;
+            if (!g->mask.seen || my < 0 || my >= g->mask.h) continue;
             uint32_t *row = clip.px + (long)y * clip.pitch;
             for (int x = 0; x < CW; x++) {
                 int mx = CX + x - x0;
-                if (!g->mask.seen || mx < 0 || my < 0 || mx >= g->mask.w || my >= g->mask.h ||
-                    !g->mask.seen[(long)my * g->mask.w + mx])
-                    row[x] = 0xFF000000u;
+                if (mx < 0 || mx >= g->mask.w) continue;
+                if (!g->mask.seen[(long)my * g->mask.w + mx]) row[x] = 0xFF000000u;
             }
         }
         if (g->has_map_icon && g->map_tick % 20 < 15) { /* the player, blinking */

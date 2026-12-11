@@ -236,6 +236,8 @@ typedef struct {
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */
+    int sort_set;        /* MS_FX: sorted by the point (x + sort_x, y + sort_y) = the source body's (right + 1, bottom + 1) (0x42b860) */
+    int32_t sort_x, sort_y;
     uint32_t layer_mask; /* non-zero: bit k enables layer k (bolts 1..3) */
     int cadence_pm;      /* frame rate per mille per tick (+0x70; 0/1000 = 1 frame/tick) */
     int level;           /* a spell's cast level (its stagger, tables 70..78) */
@@ -661,6 +663,8 @@ typedef struct sf_game {
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int aura_t[5];            /* the player's aura frame counters (+0x1558, +0x15f4, +0x15f8): count only while the aura is drawn */
     int power_charge, power_ticks, power_flash;
+    int bolt_aim_set;         /* +0x1268: the attack's stored aim angle toward a click point, set by the input (else the facing) */
+    int32_t bolt_aim_x, bolt_aim_y;
     int identify_pick;        /* player +0x1624: the Identify spell is waiting for an item to be picked */
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
@@ -934,6 +938,7 @@ int game_attack_spin(const sf_game *g, const sf_caf *caf, int dir);
 double game_cast_rate(const sf_game *g, int spell);
 /* Transport's portal: walk-in checks and the flares, once a tick. */
 void game_portal_tick(sf_game *g, sf_audio *au);
+int game_transport_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
 const sf_item *pick_random_loot(const sf_item_bank *b);
@@ -1051,6 +1056,8 @@ int game_volley_collect(const sf_game *g, int *ids);
 int game_fire_volley(sf_game *g, int dir, const int *ids, int n);
 int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
+void game_fire_bow(sf_game *g);
+void game_bow_roll(sf_game *g);
 void game_fire_bolt(sf_game *g, int aim, int dir);
 int game_missiles_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au);
 /* The same tick in the engine's three parts (0x4274f0): the player's own upkeep, then the objects

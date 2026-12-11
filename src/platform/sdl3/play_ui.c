@@ -3851,11 +3851,13 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             ftint[0] = ftint[2] = 1000;
             ftint[1] = (int16_t)(b->life * 500 / 30);
         }
+        const int sort_set = b->kind == MS_FX && b->sort_set;
         actors[nactors++] = (sf_actor){
             .tint = ftint,
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
             .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
-            .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },
+            .rect = { sort_set ? b->sort_x : -SF_MISSILE_HALF, sort_set ? b->sort_y : -SF_MISSILE_HALF,
+                      sort_set ? b->sort_x : SF_MISSILE_HALF, sort_set ? b->sort_y : SF_MISSILE_HALF },
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = manim, .dir = dir, .frame = frame,
