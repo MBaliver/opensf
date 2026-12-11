@@ -1481,7 +1481,7 @@ static int list_place_or_swap(sf_inv *inv, sf_audio *au, int32_t *gold,
     inv->held = old;
     inv->held_st = old_st;
     inv->held_shop = NULL;
-    audio_play_sfx(au, item_move_sfx(old, 0), 0.7f);
+    audio_play_sfx(au, item_move_sfx(h, 0), 0.7f); /* the clip of the item put down (0x447970) */
     inv->gold = inv_gold_total(inv);
     if (gold) *gold = inv->gold;
     return 1;
@@ -1510,10 +1510,11 @@ static int list_click_cell(sf_inv *inv, sf_audio *au, int32_t *gold,
     grid_dims(list, &gw, &gh);
     int hx = mx - (w - 1) * (CELL / 2) - gx0;
     int hy = my - (h - 1) * (CELL / 2) - gy0;
-    int gx = hx < 0 ? 0 : hx / CELL;
-    int gy = hy < 0 ? 0 : hy / CELL;
-    if (gx + w > gw) gx = gw - w;
-    if (gy + h > gh) gy = gh - h;
+    /* 0x446320, 0x447970, 0x447ca0: the cell of the held box's top-left, truncated; a box that
+     * does not lie wholly inside the grid does nothing (it is not pushed back in). */
+    int gx = hx / CELL;
+    int gy = hy / CELL;
+    if (gx < 0 || gy < 0 || gx + w > gw || gy + h > gh) return 1;
     return list_place_or_swap(inv, au, gold, list, gx, gy);
 }
 
@@ -1873,8 +1874,10 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         for (int t = 0; t < NSTORES; t++)
             if (pt_in(mx, my, STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y, STORE_TAB_W, 24) &&
                 store_tab_ok(inv, t)) {
-                inv->store_tab = t;
-                audio_play_sfx(au, 0x3a, 0.6f);
+                if (inv->store_tab != t) { /* 0x447ca0: the click sounds only on a change */
+                    inv->store_tab = t;
+                    audio_play_sfx(au, 0x3a, 0.6f);
+                }
                 return 1;
             }
     }
