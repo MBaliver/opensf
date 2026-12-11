@@ -1244,6 +1244,7 @@ static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t
         world_place_hole(w, slot, mi);
         w->enemies[slot].x = w->enemies[slot].home_x = x;
         w->enemies[slot].y = w->enemies[slot].home_y = y;
+        if (g->enemy_phase && mi < g->nenemy_phase) w->enemies[slot].phase = g->enemy_phase[mi];
         if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0;
         return;
     }
@@ -1261,6 +1262,7 @@ static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t
     if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
     trim_name(e->name, sizeof e->name, src->name);
     e->missile_asset = e->es.missile_id >= 0 ? get_opt_asset(w, g->gamedir, e->es.missile_id) : -1;
+    if (g->enemy_phase && mi < g->nenemy_phase) e->phase = g->enemy_phase[mi]; /* the object is the map's */
     if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */
 }
 
@@ -2304,7 +2306,10 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
     if (mask & 8)
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->hole || e->state == ST_DEAD || e->hp <= 0 || (self_kind == 1 && self == i)) continue;
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0 || (self_kind == 1 && self == i)) continue;
+            /* 0x459f60: the judgement object is on (status 1) while the EXST entry is not 0; the shipped
+             * bodiless enemies have EXST 0 */
+            if (e->mct_idx >= 0 && g->has_vm ? enemy_flag(g, e, 2) == 0 : e->hole) continue;
             PUT(e->x, e->y, e->rect);
         }
     if (mask & 4)
@@ -2741,7 +2746,7 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
-    if (e->es.drop_table > 0) game_drop_table(g, e->es.drop_table, e->x, e->y);
+    if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
     int gold = sf_combat_gold_drop(&g->crng, &e->es, game_gold_bonus(g));
@@ -3602,6 +3607,42 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             continue;
         }
         if (b->kind == MS_FX) {
+            /* 0x45e1e0, in the engine's order: the point the line reaches this tick is worked out
+             * first (start + heading x speed x n, n counting from 0), the strike is tested from where
+             * the object stands (the box at its old spot), then it moves, then a following object
+             * takes its target's spot. */
+            int32_t nx = b->x, ny = b->y;
+            if (b->fx_speed) {
+                int32_t d = b->fx_speed * b->fx_n++;
+                nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d);
+                ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
+            }
+            if (b->strike_in > 0) {
+                b->strike_in--;
+            } else if (b->strike_in == 0) { /* once, or the first tick it touches */
+                g->partner_struck = 0;
+                int d = game_fx_strike(g, b, px, py, kills, au);
+                hurt += d;
+                if (d > 0 || g->partner_struck || b->strike_for-- <= 0) b->strike_in = -1;
+                if (d > 0 && au)
+                    audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, b->x, b->y, 0);
+            }
+            if (b->fx_speed) { /* flies on a line */
+                if (b->fx_free) {
+                    b->x = nx;
+                    b->y = ny;
+                } else {
+                    /* the swept mover (0x414990, walls only, mode 1) from where it stands to the point
+                     * its line has reached; it stops before a wall and tries again from there next
+                     * tick, so it creeps along the wall as its target runs on. */
+                    static const int32_t box[4] = { -1, -1, 1, 1 };
+                    const int32_t from[2] = { b->x, b->y }, to[2] = { nx, ny };
+                    int32_t out[2];
+                    sf_nav_move_swept(&g->w->nav, from, box, to, 1, NULL, 0, 1, out);
+                    b->x = out[0];
+                    b->y = out[1];
+                }
+            }
             if (b->follow == 1) {
                 b->x = px;
                 b->y = py;
@@ -3614,34 +3655,6 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                     b->x = t->x;
                     b->y = t->y;
                 }
-            }
-            if (b->fx_speed) { /* flies on a line: its start plus heading x speed x ticks (0x45e1e0) */
-                int32_t d = b->fx_speed * b->fx_n++;
-                int32_t nx = b->fx_x0 + (int32_t)(cos(b->fx_ang) * d), ny = b->fx_y0 - (int32_t)(sin(b->fx_ang) * d);
-                if (b->fx_free) {
-                    b->x = nx;
-                    b->y = ny;
-                } else {
-                    /* 0x45e1e0: the swept mover (0x414990, walls only, mode 1) from where it stands to
-                     * the point its line has reached; it stops before a wall and tries again from
-                     * there next tick, so it creeps along the wall as its target runs on. */
-                    static const int32_t box[4] = { -1, -1, 1, 1 };
-                    const int32_t from[2] = { b->x, b->y }, to[2] = { nx, ny };
-                    int32_t out[2];
-                    sf_nav_move_swept(&g->w->nav, from, box, to, 1, NULL, 0, 1, out);
-                    b->x = out[0];
-                    b->y = out[1];
-                }
-            }
-            if (b->strike_in > 0) {
-                b->strike_in--;
-            } else if (b->strike_in == 0) { /* once, or the first tick it touches */
-                g->partner_struck = 0;
-                int d = game_fx_strike(g, b, px, py, kills, au);
-                hurt += d;
-                if (d > 0 || g->partner_struck || b->strike_for-- <= 0) b->strike_in = -1;
-                if (d > 0 && au)
-                    audio_play_sfx_at(au, b->hit_sfx ? b->hit_sfx : 0x15, 0.7f, g->px, g->py, b->x, b->y, 0);
             }
             if (--b->life <= 0 && b->end_asset > 0) {
                 missile_t *e = world_new_fx(g->w, b->end_asset - 1, b->x, b->y);
@@ -4087,13 +4100,14 @@ static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
-/* The scenario's SHOW (index 0) or MEAN (index 1) flag of an enemy as 0x4541c0 reads it: its
- * entry's value, -1 when there is none (and callers test != 0, so none passes). */
-static int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
+/* The scenario's SHOW (index 0), MEAN (index 1) or EXST (index 2) flag of an enemy as 0x4541c0 reads
+ * it: its entry's value, -1 when there is none (and callers test != 0, so none passes). */
+int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
     if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return -1;
     const sf_mct_char *c = &g->w->mct.enemies[e->mct_idx];
     int32_t ch = 14000000 + c->id;
     if (index == 0) return sf_scr_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
+    if (index == 2) return sf_scr_net_flag(&g->vm, sf_scr_exst_flag(ch), c->exst);
     return sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
 }
 
@@ -6962,6 +6976,9 @@ void game_script_stop(sf_game *g) {
     free(g->enemy_dead);
     g->enemy_dead = NULL;
     g->nenemy_dead = 0;
+    free(g->enemy_phase);
+    g->enemy_phase = NULL;
+    g->nenemy_phase = 0;
     g->w->nlabels = 0;
 }
 

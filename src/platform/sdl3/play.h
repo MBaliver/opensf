@@ -164,6 +164,8 @@ typedef struct {
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
+    int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0); the
+                          * game never reads it, but the draw keeps the stream in step */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
@@ -614,6 +616,8 @@ typedef struct sf_game {
     int talk_serial;          /* counts the boxes the scripts have opened */
     int warp_pending;         /* a script asked for CHANGESCENARIO */
     int32_t warp_scen, warp_spawn;
+    int *enemy_phase;         /* per Scenario.Mct enemy: its +0x298, drawn as the map loads */
+    int nenemy_phase;
     uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
     int nenemy_dead;
     int heal_pending;         /* a script asked for HEALLIFE */
@@ -981,6 +985,7 @@ static inline int click_in_reach(double px, double py, int32_t x, int32_t y, con
 void game_player_stats(sf_game *g, int32_t out[4]);
 int game_elem_vs(const sf_game *g, const enemy_t *e, int resist);
 int game_hit_enemy(sf_game *g, enemy_t *e);
+int enemy_flag(const sf_game *g, const enemy_t *e, int index);
 int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,

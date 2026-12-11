@@ -2951,36 +2951,36 @@ ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,ui,choice_list_count,implement
 ShadowFlare.exe,00457bb0,FUN_00457bb0,32,192,1,0,4,ui,choice_hit_test,documented,,Hit test of a click on a choice list entry.
 ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,ui,winlist_ctor,documented,,Window list constructor.
 ShadowFlare.exe,00457ce0,FUN_00457ce0,16,48,1,3,-1,ui,winlist_dtor,documented,,Window list destructor.
-ShadowFlare.exe,00457d10,FUN_00457d10,30,160,3,5,2,ui,winlist_clear,documented,,Deletes every window.
-ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,documented,,Appends a new window and returns it.
-ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,documented,,Removes a window by id.
-ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,documented,,Finds a window by id.
-ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,documented,,Updates every window.
+ShadowFlare.exe,00457d10,FUN_00457d10,30,160,3,5,2,ui,winlist_clear,implemented,"replaced: OpenSF has no engine window list; dialogs, choices and boxes are sf_dlg / gold_prompt / the name box (one at a time)",Deletes every window.
+ShadowFlare.exe,00457db0,FUN_00457db0,46,176,11,3,3,ui,winlist_new_window,implemented,"replaced: OpenSF has no engine window list; dialogs, choices and boxes are sf_dlg / gold_prompt / the name box (one at a time)",Appends a new window and returns it.
+ShadowFlare.exe,00457e60,FUN_00457e60,41,176,13,5,1,ui,winlist_remove,implemented,"replaced: OpenSF has no engine window list; dialogs, choices and boxes are sf_dlg / gold_prompt / the name box (one at a time)",Removes a window by id.
+ShadowFlare.exe,00457f10,FUN_00457f10,21,80,6,2,2,ui,winlist_find,implemented,"replaced: OpenSF has no engine window list; dialogs, choices and boxes are sf_dlg / gold_prompt / the name box (one at a time)",Finds a window by id.
+ShadowFlare.exe,00457f60,FUN_00457f60,16,64,1,3,1,ui,winlist_update_all,implemented,"replaced: OpenSF has no engine window list; dialogs, choices and boxes are sf_dlg / gold_prompt / the name box (one at a time)",Updates every window.
 ShadowFlare.exe,00457fa0,FUN_00457fa0,37,224,2,5,3,ui,window_choice_input,implemented,"sfplay.c dialog mouse: click on a choice plays 0x39, right click cancels only with a cancel item","Window choice input: hover finds a choice, left click plays clip 0x39 and stores the index, right click stores the cancel value."
 ShadowFlare.exe,00458080,FUN_00458080,57,320,2,4,3,ui,choice_list_input,implemented,"sfplay.c dialog keys: up/left, down/right stop at the ends, confirm plays 0x39, ESC cancels only with a cancel item","Input of a choice list: up/down, confirm (sound 0x39) and cancel."
-ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,ui,text_box_keys,documented,,Key handling of the engine text box (documented in formats.md; body not re-read this round).
-ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,documented,,True when a window with flag 0xc0000000 exists.
-ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,util,set_field_8,documented,,Sets the field at +0x8 (identical code folded across classes).
-ShadowFlare.exe,00458850,FUN_00458850,11,48,1,2,4,util,set_field_c,documented,,Sets the field at +0xc (identical code folded across classes).
-ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,util,set_field_24,documented,,Sets the field at +0x24 (identical code folded across classes).
-ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,documented,,Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
-ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,ui,talk_object_deleting_dtor,documented,,Deleting destructor of the 0x476d70 screen object.
-ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,documented,,Destructor of the 0x476d70 screen object.
+ShadowFlare.exe,004581c0,FUN_004581c0,264,1552,0,10,-1,ui,text_box_keys,implemented,"src/platform/sdl3/play_ui.c gold_prompt_key / gold_prompt_text; play_select.c handle_key_down (compared 2026-12-11: same keys, same length rule size < width - 1; ASCII only, no SJIS double byte or IME)",Key handling of the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,004587d0,FUN_004587d0,21,80,1,2,1,ui,winlist_has_modal,documented,not modelled: while a modal text window exists the engine closes every UI window each tick (0x4170f0); OpenSF only blocks their input,True when a window with flag 0xc0000000 exists.
+ShadowFlare.exe,00458820,FUN_00458820,11,48,2,2,4,util,set_field_8,implemented,"replaced: field setter folded across classes, inline assignments",Sets the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00458850,FUN_00458850,11,48,1,2,4,util,set_field_c,implemented,"replaced: field setter folded across classes, inline assignments",Sets the field at +0xc (identical code folded across classes).
+ShadowFlare.exe,00458880,FUN_00458880,9,16,1,0,5,util,set_field_24,implemented,"replaced: field setter folded across classes, inline assignments",Sets the field at +0x24 (identical code folded across classes).
+ShadowFlare.exe,00458890,FUN_00458890,18,80,1,1,5,ui,talk_object_ctor,implemented,"src/core/loot.c sf_drop_fall_init (the ground item: bounce speed 1600, gravity 280)",Constructor of the screen object class with vtable 0x476d70 (box 0x640 x 0x118 defaults).
+ShadowFlare.exe,004588e0,FUN_004588e0,12,32,0,2,-1,ui,talk_object_deleting_dtor,implemented,replaced: memory release,Deleting destructor of the 0x476d70 screen object.
+ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,implemented,replaced: memory release,Destructor of the 0x476d70 screen object.
 ShadowFlare.exe,00458910,FUN_00458910,8,32,1,10,3,world,ground_item_init,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item object (node type 3, id 30000000) init: mode word and the item pointer."
 ShadowFlare.exe,00458930,FUN_00458930,112,448,1,10,3,world,ground_item_tick,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item tick and draw: SetObject(ground model, anim = ground pattern, chart 8, frame 0) with the item tint, bounce (speed 1600, gravity 280, a hop of 700), landing clip by 0x466110(2), rarity 3 pulsing halo (not done)."
-ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,documented,,Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
-ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,documented,,"Enemy constructor: state 7, event -1, random phase 0..119."
-ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,documented,,Enemy deleting destructor.
-ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
-ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
+ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,implemented,"src/platform/sdl3/play_ui.c hover pick: a drop is pickable only once settled (fall.phase == 2), fixed 2026-12-11",Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
+ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,implemented,"src/platform/sdl3/play_world.c (draw at map load, enemy_t.phase = rand % 120 from the loot/C-rand stream, one per Mct enemy in file order, fixed 2026-12-11); creation order at load is a guess","Enemy constructor: state 7, event -1, random phase 0..119."
+ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,implemented,replaced: memory release,Enemy deleting destructor.
+ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,implemented,replaced: memory release,Enemy destructor.
+ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,implemented,src/platform/sdl3/play_game.c enemy state machine (game_enemy_state / enemy_tick): states 1..11 as in r2-enemies-objects.md,Runs the enemy state function by state number (1..11).
 ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,implemented,src/core/aid.c sf_ai_think (no filter); src/platform/sdl3/play_game.c enemy_ai,Starts the Control.aid action by number (0..11).
 ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
 ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,verified,"src/core/aid.c applies/in_range, play_game.c enemy_pick (melee start, missile aim, the AI's own target incl. a fallen player), enemy_tick cgap; --test-script, --test-foes; src/core/aid.c applies/in_range, src/platform/sdl3/play_game.c enemy_ai cgap; --test-script (player slot 0 only); enemy_tick (player only: single player)","Nearest player in a gap window, else the nearest companion."
 ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,implemented,"game_strike_dmg_ex + game_extra_spark + game_enemy_blood (play_game.c); --crop-blood; game_strike_dmg_ex + game_extra_spark + game_enemy_blood (play_game.c); spell exp per landed hit in game_spell_on_enemy; --crop-blood, --crop-cast","Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
-ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
-ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
+ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,implemented,"src/platform/sdl3/play_game.c game_bodies (the EXST entry gates the body, fixed 2026-12-11) and enemy_flag / enemy_shown_or_mean (MEAN = targetable)",Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
+ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,implemented,"src/platform/sdl3/play_game.c game_drop_table call on death: table >= 0 (0 is a real row, fixed 2026-12-11)",Rolls the drop table at the corpse position.
 ShadowFlare.exe,0045a030,FUN_0045a030,46,272,1,7,-1,combat,enemy_drop_gold,verified,game_enemy_killed + game_gold_bonus,"Gold drop: chance, min/max, killer's gold bonus, at x+right, y+bottom+100."
-ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,documented,,"Script RESSURECT: full HP, idle state, new position."
+ShadowFlare.exe,0045a140,FUN_0045a140,43,208,2,3,5,world,enemy_revive,implemented,"src/platform/sdl3/play_game.c game_resurrect (hp <= 0 only, full HP, idle, new spot and facing, ELIV back to 1; keeps the phase)","Script RESSURECT: full HP, idle state, new position."
 ShadowFlare.exe,0045a210,FUN_0045a210,30,144,1,0,3,net,enemy_apply_net_state,documented,,"Client apply of an enemy state packet (position, dead state)."
 ShadowFlare.exe,0045a2a0,FUN_0045a2a0,16,80,6,2,-1,audio,enemy_cell_sound,implemented,play_game.c enemy_cell_sounds + sf_sfx_enemy_cell (tables compared with the exe data),Plays the animation's cell-flag sound (tables 0x480a20 / 0x4809a8).
 ShadowFlare.exe,0045a2f0,FUN_0045a2f0,435,2464,1,22,-1,combat,enemy_state_melee,implemented,"play_game.c enemy_tick (the melee state: facing and aim from enemy_pick, missile via game_enemy_throw); enemy_tick blow branch; --test-foes; play_game.c enemy_tick (the melee state; aim kept, missile via game_enemy_throw); enemy_tick blow branch","Melee blow state: facing at start, strike cell, facing-limited target, hit roll, events 2..4 and 17."
@@ -3001,24 +3001,24 @@ ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,imple
 ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,verified,src/core/aid.c choose; --test-script,"Chooses a Control.aid entry for an event by conditions, priority and weight."
 ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
 ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
-ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,stateful_scenery_ctor,documented,,"Constructor of the stateful scenery object (node type 1, id 10000000: chests, levers, doors); not the dropped item."
-ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,documented,,World item deleting destructor.
-ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,documented,,World item destructor.
-ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,world,world_item_flags,documented,,Sets targetable bit and screen status from SHOW/MEAN.
-ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,stateful_scenery_init,documented,,Initialises a stateful scenery object from a record.
+ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,stateful_scenery_ctor,implemented,"src/platform/sdl3/play_world.c sobj_t load (class 1 object: state 1, frame 0)","Constructor of the stateful scenery object (node type 1, id 10000000: chests, levers, doors); not the dropped item."
+ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,implemented,replaced: memory release,World item deleting destructor.
+ShadowFlare.exe,0045d0c0,FUN_0045d0c0,21,864,1,2,-1,world,world_item_dtor,implemented,replaced: memory release,World item destructor.
+ShadowFlare.exe,0045d420,FUN_0045d420,23,432,0,1,-1,world,world_item_flags,implemented,"src/platform/sdl3/play_game.c game_sync_objects (MEAN -> pick bit, EXST -> status 1 / solid)",Sets targetable bit and screen status from SHOW/MEAN.
+ShadowFlare.exe,0045d5d0,FUN_0045d5d0,18,80,1,0,3,world,stateful_scenery_init,implemented,"src/platform/sdl3/play_world.c sobj_t load (position from the record, frame 0)",Initialises a stateful scenery object from a record.
 ShadowFlare.exe,0045d620,FUN_0045d620,66,240,0,3,-1,world,stateful_scenery_state_idle,implemented,sfplay.c scenery frame counter +1 a tick from 0; play_ui.c pick_actor_sobj,Stateful scenery state 1: animation 0 looped (SetObject).
-ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,stateful_scenery_state_once,documented,,"Stateful scenery state 3: animation 2 once, holds the last frame."
-ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,stateful_scenery_state_anim,documented,,"Stateful scenery state n + 4: animation n + 3, with a loop window."
-ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,world,effect_obj_ctor,documented,,Screen effect object constructor.
-ShadowFlare.exe,0045dcd0,FUN_0045dcd0,12,32,0,2,-1,world,effect_obj_deleting_dtor,documented,,Screen effect deleting destructor.
-ShadowFlare.exe,0045dcf0,FUN_0045dcf0,10,224,1,1,-1,world,effect_obj_dtor,documented,,Screen effect destructor.
-ShadowFlare.exe,0045ddd0,FUN_0045ddd0,140,688,0,5,-1,world,effect_obj_tick,documented,,Per-tick of the screen effect object (balloon/animation attached to an object).
-ShadowFlare.exe,0045e080,FUN_0045e080,31,128,0,1,-1,world,scenery_flags_update,documented,,Sets bit 31 and status of a scenery object from SHOW/MEAN or its own switch.
+ShadowFlare.exe,0045d710,FUN_0045d710,78,320,0,3,-1,world,stateful_scenery_state_once,documented,not modelled: scenery ACTIONREQ states (no shipped script uses one on a scenery object),"Stateful scenery state 3: animation 2 once, holds the last frame."
+ShadowFlare.exe,0045d850,FUN_0045d850,98,1104,0,3,-1,world,stateful_scenery_state_anim,documented,not modelled: scenery ACTIONREQ states with a loop window (no shipped script uses one on a scenery object),"Stateful scenery state n + 4: animation n + 3, with a loop window."
+ShadowFlare.exe,0045dca0,FUN_0045dca0,12,48,1,1,5,world,effect_obj_ctor,implemented,src/platform/sdl3/play_world.c sobj_t load (class 0 scenery object),Screen effect object constructor.
+ShadowFlare.exe,0045dcd0,FUN_0045dcd0,12,32,0,2,-1,world,effect_obj_deleting_dtor,implemented,replaced: memory release,Screen effect deleting destructor.
+ShadowFlare.exe,0045dcf0,FUN_0045dcf0,10,224,1,1,-1,world,effect_obj_dtor,implemented,replaced: memory release,Screen effect destructor.
+ShadowFlare.exe,0045ddd0,FUN_0045ddd0,140,688,0,5,-1,world,effect_obj_tick,implemented,"src/platform/sdl3/play_ui.c pick_actor_sobj (chart 8, last frame held on a non-looping animation, fixed 2026-12-11) and sfplay.c (the counter advances only while shown)",Per-tick of the screen effect object (balloon/animation attached to an object).
+ShadowFlare.exe,0045e080,FUN_0045e080,31,128,0,1,-1,world,scenery_flags_update,implemented,"src/platform/sdl3/play_game.c game_sync_objects (SHOW/MEAN/EXST entries, ABSOLUTEOBJECTFLAG override)",Sets bit 31 and status of a scenery object from SHOW/MEAN or its own switch.
 ShadowFlare.exe,0045e100,FUN_0045e100,10,32,1,0,3,world,option_init_pos,documented,"net, phase 5",Sets an object's position from a record.
 ShadowFlare.exe,0045e120,FUN_0045e120,23,80,1,1,5,world,option_ctor,implemented,"replaced: C struct lifetime, no vtable objects",Option object constructor (touched-id list cleared).
 ShadowFlare.exe,0045e170,FUN_0045e170,12,32,0,2,-1,world,option_deleting_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Option object deleting destructor.
 ShadowFlare.exe,0045e190,FUN_0045e190,10,80,1,1,-1,world,option_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Option object destructor.
-ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,"game_missiles_tick (window: sf_mine_window); game_missiles_tick (window: sf_mine_window); the first tick of a spell object is the world's, not the cast's (game_cast_own makes the run only); --crop-cast","Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
+ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick,documented,"game_missiles_tick (window: sf_mine_window); MS_FX in the engine order (strike at the old spot, then move, then follow; fixed 2026-12-11); open: MS_SHOT own mover and order, stop bits 8 / 0x10, touch-list order","Per-tick of missiles/spell objects/jets/mines: homing, active window, touch list, hit rolls, hurt calls."
 ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,implemented,"replaced: C struct lifetime, no vtable objects",Companion constructor.
 ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Companion deleting destructor.
 ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Companion destructor.
@@ -3048,8 +3048,8 @@ ShadowFlare.exe,00462a30,FUN_00462a30,13,32,1,0,-1,items,item_factory_init,imple
 ShadowFlare.exe,00462a50,thunk_FUN_00462a60,56,16,0,2,-1,items,item_factory_free_thunk,implemented,"replaced: C struct lifetime, no vtable objects",Frees the item factory lists.
 ShadowFlare.exe,00462a60,FUN_00462a60,56,256,3,1,2,items,item_factory_free,implemented,"replaced: C struct lifetime, no vtable objects",Frees the five item lists.
 ShadowFlare.exe,00462b60,FUN_00462b60,66,208,5,0,4,items,item_factory_find,implemented,ibn.c sf_ibn_find (first of the kind with that number),Finds an item template by kind and number.
-ShadowFlare.exe,00462c30,FUN_00462c30,90,256,1,1,6,items,item_factory_index,documented,,Index of an item in its kind's list.
-ShadowFlare.exe,00462d30,FUN_00462d30,113,592,14,16,3,items,item_create,documented,,Creates an item instance of kind 0..4 by cloning its template.
+ShadowFlare.exe,00462c30,FUN_00462c30,90,256,1,1,6,items,item_factory_index,implemented,replaced: index in a kind list; OpenSF addresses items by sf_ibn index,Index of an item in its kind's list.
+ShadowFlare.exe,00462d30,FUN_00462d30,113,592,14,16,3,items,item_create,implemented,"replaced: templates stay in sf_ibn, per-instance values in sf_econ_state (sf_econ_state_init)",Creates an item instance of kind 0..4 by cloning its template.
 ShadowFlare.exe,00462f80,FUN_00462f80,1659,9248,1,7,3,items,item_db_load,implemented,"ibn.c sf_ibn_parse: header, checksum, sbox + LZ, 25 common dwords, per-kind tails (704/664/572/40/0), triples; trailing bytes tolerated as the engine does","Loads SFItemDataV0000, the Item.Ibn records (documented in formats.md; body not re-read this round)."
 ShadowFlare.exe,004653a0,FUN_004653a0,79,352,2,2,6,items,item_template_search_first,implemented,"loot.c pick_random/sf_loot_pick (level window, rarity switches, mask, weight, running sum)","Template search by kind, class flags, level window and value floor."
 ShadowFlare.exe,00465500,FUN_00465500,75,320,2,2,6,items,item_template_search,implemented,"loot.c sf_loot_weight (same filter, sum of weights)","Template search by kind, class flags and level window."
@@ -3059,9 +3059,9 @@ ShadowFlare.exe,00465700,FUN_00465700,12,32,0,2,-1,items,item_kind2_deleting_dto
 ShadowFlare.exe,00465720,FUN_00465720,10,16,1,1,-1,items,item_kind2_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Item kind 2 destructor.
 ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,items,item_kind2_roll_or_import,implemented,"loot.c sf_loot_roll_attrs, econ.c sf_econ_state_roll/clamp (39 + 8 triples, weapons skip the second draw when min==max)","Kind 2 item: rolls its 39 + 8 {min,max,chance} triples (src 0) or imports a saved item clamped to the template."
 ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,items,item_kind2_export,implemented,"econ.c sf_econ_state_encode (39 + 8 values, flag at 47)",Exports kind 2 bonus triples and extras.
-ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,documented,,Copies a kind 2 item record.
-ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,documented,,Returns the field at +0x2c8 (identical code folded across classes).
-ShadowFlare.exe,004659a0,FUN_004659a0,8,32,11,0,3,util,ptr_field_94_p_12i,documented,,Returns a pointer to the field at +0x94+12i (identical code folded across classes).
+ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,implemented,replaced: no template copy; attr[39][3] and elem[8][3] stay in sf_item,Copies a kind 2 item record.
+ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,implemented,replaced: getter folded across classes,Returns the field at +0x2c8 (identical code folded across classes).
+ShadowFlare.exe,004659a0,FUN_004659a0,8,32,11,0,3,util,ptr_field_94_p_12i,implemented,replaced: getter folded across classes,Returns a pointer to the field at +0x94+12i (identical code folded across classes).
 ShadowFlare.exe,004659c0,FUN_004659c0,8,32,4,0,3,util,ptr_field_268_p_12i,documented,,Returns a pointer to the field at +0x268+12i (identical code folded across classes).
 ShadowFlare.exe,004659e0,FUN_004659e0,42,144,5,0,5,items,item_base_ctor,implemented,"replaced: C struct lifetime, no vtable objects",Item base class constructor.
 ShadowFlare.exe,00465a70,FUN_00465a70,12,32,0,2,-1,items,item_base_deleting_dtor,implemented,"replaced: C struct lifetime, no vtable objects",Item base deleting destructor.

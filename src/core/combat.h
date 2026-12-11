@@ -46,7 +46,7 @@ typedef struct {
     int32_t m_defense;   /* w12 */
     int32_t m_evasion;   /* w13 */
     int32_t exp;         /* w14: experience for dealing all of its HP */
-    int32_t drop_table;  /* w15: number handed to the drop generator on death (-1/0 = nothing) */
+    int32_t drop_table;  /* w15: number handed to the drop generator on death (< 0 = nothing; 0 is a real row, 0x417550) */
     char ai_name[SF_ENEMY_AI_NAME_LEN + 1]; /* w16..w23: behaviour name looked up in the AI data
                                              * (Shift-JIS, NUL padded) */
 

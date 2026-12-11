@@ -2306,7 +2306,9 @@ void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y,
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
-        if (!d->active || !pick_actor_drop(ib, d, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
+        /* 0x458da0: a dropped item can be picked only once it has settled (+0xc8 = 1, after its second landing) */
+        if (!d->active || d->fall.phase != 2 || !pick_actor_drop(ib, d, &a) ||
+            !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
             continue;
         hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &best_rank, &best_d2, out_kind, out_idx);
     }
@@ -3495,8 +3497,16 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
     int anim = 0;
     if (so->is_anim) {
         anim = so->anim_or_pat;
-        int len = caf_len(&ca->caf, anim, 0);
-        fr = ((int)so->anim_t) % len;
+        /* 0x45ddd0: the scenery's facing (+0x10) is 8 and its animation sits on chart 8; a chart that
+         * does not loop (animation status bit 0) holds its last frame */
+        int len = caf_len(&ca->caf, anim, 8);
+        int m = anim >= 0 && anim < ca->caf.nanims && ca->caf.anims[anim].charts[8].frames > 0
+                    ? ca->caf.anims[anim].charts[8].frames : len;
+        fr = (int)so->anim_t;
+        if (anim >= 0 && anim < ca->caf.nanims && !(ca->caf.anims[anim].status & 1))
+            fr = fr >= m ? m - 1 : fr;
+        else
+            fr %= len;
     }
     *out = (sf_actor){
         .x = so->x, .y = so->y,
@@ -3504,7 +3514,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .caf = so->is_anim ? &ca->caf : NULL,
         .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
-        .anim = anim, .dir = 0, .frame = fr,
+        .anim = anim, .dir = so->is_anim ? 8 : 0, .frame = fr,
         .layer_mask = 0, .is_player = 0, .floor = so->floor,
         .alpha = so->trans,                /* the object's opacity, 1..999 translucent (0 draws nothing) */
         .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
