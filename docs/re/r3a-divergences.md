@@ -117,9 +117,9 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * OpenSF: `play_game.c:2358` runs `sf_pstat_companion_kill` on every kill when `partner.active`, with no HP test.
 * Impact: low in single player (a KO'd companion should not train: while it counts down 900 ticks it still levels in OpenSF).
 
-## 10. Documented sounds and effects of the table are missing (0x40da90 and others)
+## 10. Documented sounds and effects of the table are missing (0x40da90 and others) — sounds DONE 2026-12-10 (`card_clip`)
 
-(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade".)
+(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade". The blackjack deal / win / loss clips `0x2c` / `0x40` / `0x41` are DONE 2026-12-10, `--crop-card TICKS HITS` plays a hand; the two characters animated beside the table are not drawn.)
 
 * Original: blackjack deals play clip `0x2c`, a win `0x40`, a loss `0x41`; the occluder fade of `0x4032c0` fades class-0 objects with `+0xe0 != 1` and
   scenery by status (details in section 2 of the notes).

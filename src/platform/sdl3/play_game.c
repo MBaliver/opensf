@@ -6087,12 +6087,22 @@ static void card_deal(sf_game *g, sf_card_hand *h, int down) {
 /* One 33 ms tick of the table: the deal (house, player, house face down,
  * player), the player's hits, then the house draws to 17; 200 ticks show the
  * outcome before [ENDCARDGAME] runs. */
+/* The table's sounds (0x40da90): clip 0x2c on each of the four first deals and on the player's hit, 0x40 when
+ * the result is the player's win and 0x41 when it is the house's. */
+static void card_clip(sf_game *g, int clip) {
+    if (g->au) audio_play_sfx(g->au, clip, 0.7f);
+}
+
 void game_card_tick(sf_game *g) {
     if (!g->card_on) return;
     int click = g->card_click;
     g->card_click = 0;
     if (g->card_end > 0) {
-        if (g->card_end == 200) g->card_result = sf_card_result(&g->card);
+        if (g->card_end == 200) {
+            g->card_result = sf_card_result(&g->card);
+            if (g->card_result == 1) card_clip(g, 0x40);
+            else if (g->card_result == 2) card_clip(g, 0x41);
+        }
         if (--g->card_end == 0) {
             g->card_on = 0;
             if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENDCARDGAME, -1);
@@ -6101,10 +6111,11 @@ void game_card_tick(sf_game *g) {
     }
     if (!g->card_dealt) {
         int t = ++g->card_t;
-        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); }
-        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); }
-        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); }
+        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); card_clip(g, 0x2c); }
+        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); card_clip(g, 0x2c); }
+        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); card_clip(g, 0x2c); }
         if (t == 60) {
+            card_clip(g, 0x2c);
             g->card_fly = 0;
             card_deal(g, &g->card.player, 0);
             g->card_dealt = 1;
@@ -6150,6 +6161,7 @@ void game_card_tick(sf_game *g) {
     }
     if (g->card_t % 15 == 0 && g->card_fly == 0 && g->card_pending) { /* a hit */
         card_deal(g, &g->card.player, 0);
+        card_clip(g, 0x2c);
         g->card_t++;
         if (sf_card_value(&g->card.player) == -1) {
             g->card_stood = 1;

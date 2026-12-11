@@ -1786,7 +1786,8 @@ of the shipped game uses any of them, and no key opens the table.
   The deck is 7 backs from x 562 to 502 at y 60. The buttons are at
   (230, 338) and (336, 338), 98×32.
 - **OpenSF differences:** the world is held while the table is open (guess).
-  The deal, win and lose sounds (0x2C/0x40/0x41) and the two characters the
+  The deal, win and lose sounds (0x2C/0x40/0x41) are played since 2026-12-10 (clip `0x2c` on each of the four first deals and
+  on the player's hit, `0x40` for a player's win, `0x41` for the house's; the house's own draws make no sound in the code read); the two characters the
   game animates beside the table are left out. `--crop-card TICKS HITS`
   plays a hand headless.
 
