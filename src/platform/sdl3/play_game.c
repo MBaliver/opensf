@@ -150,8 +150,15 @@ int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta) {
     const sf_item *git = (inv->bank && inv->bank->has_ibn)
         ? sf_ibn_find(&inv->bank->ibn, SF_ITEM_MISC, 0) : NULL;
     while (left > 0 && git) {
-        int gx, gy;
-        if (!pack_find(inv, 1, 1, 0, &gx, &gy)) break;
+        /* 0x466e10 places each new pile in the first free cell scanning row by row (y outer,
+         * x inner), unlike items, which fill the backpack column by column */
+        uint8_t used[STORE_H][PACK_W];
+        inv_occupancy(inv, 0, used);
+        int gx = -1, gy = -1;
+        for (int y = 0; y < PACK_H && gx < 0; y++)
+            for (int x = 0; x < PACK_W; x++)
+                if (!used[y][x]) { gx = x; gy = y; break; }
+        if (gx < 0) break;
         sf_econ_state st;
         memset(&st, 0, sizeof st);
         st.identified = 1;

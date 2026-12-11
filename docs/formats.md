@@ -3960,3 +3960,5 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
 
 - Cast frame = trunc(ticks x T20[spell] x step[0.6..1.9] x 0.001), in doubles; the first tick enters at frame 0. The hold after the chart is trunc(C / pace), C = 10.0 (Hell Fire, Ice Blast, Lightning Storm, Flame Strike, Dread Deathscythe), 7.0 (Fire Ball, Ice Bolt, Medusa, Mud Javelin), 6.0 for the rest.
 - Warrior with a subtype-1 weapon: chart 21, then chart 22 (facing 8) three turns, then chart 23; frame = trunc(ticks x swing pace); during the turns 30 units a tick and, every 6th tick, a strike on everyone around.
+
+Gold piles (confirmed 2026-12-11, `0x466e10`): a new pile goes in the first free backpack cell scanning row by row (y outer, x inner), unlike items, which fill the backpack column by column.
