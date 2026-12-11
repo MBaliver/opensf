@@ -864,6 +864,7 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 }
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
+static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height);
 static void game_blast_fx(sf_game *g, int32_t x, int32_t y);
 static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au);
 static void game_trap(sf_game *g, const int32_t *a, int n);
@@ -1468,7 +1469,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         }
         break;
     case SF_SCS_OP_CREATEEFFECT: /* effect x y height dir a b */
-        if (nargs >= 5) game_effect(g, args[0], args[1], args[2], args[4]);
+        if (nargs >= 5) game_effect_h(g, args[0], args[1], args[2], args[4], args[3]);
         break;
     case SF_SCS_OP_CREATEEFFECTCHAR: { /* effect character */
         int32_t x = 0, y = 0;
@@ -2008,6 +2009,7 @@ static int game_strike_dmg(sf_game *g, enemy_t *e, int dmg, double dx, double dy
 static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d,
                               const sf_stagger_attack *a, int elem_level);
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time);
+static void shot_fly(missile_t *b, int32_t sx, int32_t sy, double ang, int32_t speed, int life);
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y);
 static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra);
 static int game_shot_on_player(sf_game *g, const missile_t *b);
@@ -2942,6 +2944,16 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
     return sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
 }
 
+/* The hit effect a melee blow's record is made with: 21000 + rand % 4 (0x435e60), and for the staff and the
+ * rod (weapon subtype 8 or 9, whose blow is the bare-handed state 0x439140) a second draw replaces it with
+ * 21004 + rand % 3 (effects 0x520c..0x520e). */
+static int32_t game_melee_spark(sf_game *g) {
+    int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4);
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    if (w && (w->subtype == 8 || w->subtype == 9)) spark = 21004 + (int32_t)(sf_rng_next(&g->crng) % 3);
+    return spark;
+}
+
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int32_t blood = game_blow_absorb(g);
@@ -2951,7 +2963,7 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     if (!e->has_es) {
         dmg = ps[0] > 0 ? ps[0] : 1;
     } else if (game_hit_roll(g, e, ps)) {
-        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* drawn before the damage */
+        int32_t spark = game_melee_spark(g); /* drawn before the damage */
         dmg = game_hit_damage(g, e, ps);
         game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
@@ -3134,27 +3146,49 @@ void game_enemy_blood(sf_game *g, enemy_t *e) {
     if (g->au) audio_play_sfx_at(g->au, 0x3d, 0.7f, g->px, g->py, e->x, e->y, 0);
 }
 
-/* The ice on a body a chilling spell staggered (effects 21015..21018,
- * 0x42d380): OPTION 11000028 once, one of 11000029..11000032 for the
- * stagger's time, then 11000033; all of them on the body. Sound 0x77. */
+/* The ice on a body a chilling spell staggered (effects 21015..21018, 0x42d380): OPTION 11000028 once,
+ * one of 11000029..11000032 for the stagger's time, then 11000033; all of them on the body. Sound 0x77.
+ * The effect record itself is the controller `chill`: it counts its own ticks in the effect phase and
+ * makes the end piece on its tick `time - 1` (one tick before the ice piece's life ends), then ends. */
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
     int a = get_opt_asset(g->w, g->gamedir, 11000028);
     missile_t *f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
     if (f) f->follow = follow;
     a = get_opt_asset(g->w, g->gamedir, 11000029 + (int32_t)(sf_rng_next(&g->crng) % 4));
     int end = get_opt_asset(g->w, g->gamedir, 11000033);
-    if (time <= 0) { /* the ice piece has life 0: the effect ends on its first tick, the end piece at once */
-        f = end >= 0 ? world_new_fx(g->w, end, x, y) : NULL;
-        if (f) f->follow = follow;
-    } else {
+    if (time > 0) {
         f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
         if (f) {
             f->follow = follow;
             f->life = time;
-            f->end_asset = end + 1;
         }
     }
+    /* the record: with a wait of 0 or less its first tick is the last (the end piece at once) */
+    missile_t *c = end >= 0 ? world_new_fx(g->w, end, x, y) : NULL;
+    if (c) {
+        c->chill = 1;
+        c->chill_time = time;
+        c->follow = follow;
+        c->chill_asset = end;
+        c->eff_serial = ++g->w->effect_serial;
+        c->asset = -1; /* nothing to draw: the end piece is made on its last tick */
+        c->life = 1000;
+    }
     if (g->au) audio_play_sfx_at(g->au, 0x77, 0.7f, g->px, g->py, x, y, 0);
+}
+
+/* One tick of the ice record (0x42d380, after its first tick's pieces): the end piece on tick time - 1
+ * (the tick it stands at when the wait is 0 or less), at the body's spot of that moment. */
+static void game_chill_tick(sf_game *g, missile_t *b) {
+    int end_t = b->chill_time - 1;
+    if (end_t < 0) end_t = b->chill_t;
+    if (b->chill_t != end_t) {
+        b->chill_t++;
+        return;
+    }
+    missile_t *e = b->chill_asset >= 0 ? world_new_fx(g->w, b->chill_asset, b->x, b->y) : NULL;
+    if (e) e->follow = b->follow;
+    b->life = 0;
 }
 
 /* Launches one player bowgun bolt from (sx, sy) along angle `ang` (y down).
@@ -3177,6 +3211,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_BOLT_RANGE) != 0)
         return NULL;
     b->kind = MS_SHOT;
+    shot_fly(b, sx, sy, -ang, speed, -1); /* the bolt's angle is (cos, sin) in the world; the engine's is (cos, -sin) */
     b->from_player = 1;
     b->shooter = -1;
     b->slot = 0;
@@ -3375,8 +3410,8 @@ static void game_shot_sparks(sf_game *g, const missile_t *b) {
 }
 
 static int game_shot_roll(sf_game *g, const missile_t *b) {
-    g->hit_fx = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
-    g->hit_fy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
+    g->hit_fx = b->kind == MS_FX ? b->x : sf_missile_x(&b->m);
+    g->hit_fy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m);
     g->hit_magic = b->spell >= 0;
     if (b->trap) { /* physical defense; the engine's hit rate of 9999 is 98 % after the evasion */
         int32_t ps[4];
@@ -3552,6 +3587,19 @@ static void game_shot_home(sf_game *g, missile_t *b) {
  * kept only when strictly smaller, so two bodies less than a unit apart in range tie. */
 static int64_t opt_near_dist(int64_t dx, int64_t dy) {
     return (int64_t)sqrt((double)(dx * dx + dy * dy));
+}
+
+/* Sets a shot up as the engine's option object flies (0x45e1e0): it stands on (sx, sy) on its first tick and
+ * on tick n at start + heading x speed x n (truncated), heading `ang` radians, (cos, -sin); `life` ticks, -1 =
+ * until a wall or a body. */
+static void shot_fly(missile_t *b, int32_t sx, int32_t sy, double ang, int32_t speed, int life) {
+    b->ang = ang;
+    b->sh_speed = speed;
+    b->sh_x0 = sx;
+    b->sh_y0 = sy;
+    b->sh_age = 0;
+    b->sh_life = life;
+    b->sh_incr = 0;
 }
 
 /* What an option shot (spells 12, 15, 21) does on the tick it stands at
@@ -3757,38 +3805,57 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             }
             continue;
         }
+        /* 0x45e1e0, in the engine's order: the point the line reaches this tick is worked out first (a homing
+         * shot turns and steps from where it stands), the strike is tested with the box at the object's old
+         * spot, the object then moves (swept, walls only) to that point, and the life is counted. */
+        if (b->sh_age == 0 && b->home) b->sh_incr = 1;
         if (b->home) game_shot_home(g, b);
-        if (!sf_missile_step(&b->m)) continue;
-        int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
-        int landed = !sf_nav_proj_box_walkable(&g->w->nav, x - b->half, y - b->half,
-                                               x + b->half, y + b->half);
+        const int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
+        int32_t nx, ny;
+        if (b->sh_incr) {
+            nx = x + (int32_t)(cos(b->ang) * b->sh_speed);
+            ny = y - (int32_t)(sin(b->ang) * b->sh_speed);
+        } else {
+            int32_t d = b->sh_speed * b->sh_age;
+            nx = b->sh_x0 + (int32_t)(cos(b->ang) * d);
+            ny = b->sh_y0 - (int32_t)(sin(b->ang) * d);
+        }
+        int landed = 0;
         int on_body = 0;
         const int32_t box[4] = { -b->half, -b->half, b->half, b->half };
-        if (!landed && b->opt) {
+        if (b->opt) {
             landed = on_body = game_opt_shot_hits(g, b, x, y, px, py, kills, au, &hurt);
-        } else if (!landed && b->from_player) {
-            for (int k = 0; k < MAX_ENEMIES && !landed; k++) {
-                enemy_t *e = &g->w->enemies[k];
+        } else if (b->from_player) {
+            /* the bodies the box overlaps, the nearest one struck (a piercing bolt each once, and it flies on) */
+            int near = -1;
+            int64_t nd = 0;
+            for (int k = 0; k < MAX_ENEMIES; k++) {
+                const enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
                 if (b->pierce && b->spell < 0 && (STRUCK_GET(b, k))) continue;
-                /* Both boxes: the missile's own and the body's. */
-                int32_t r[4] = { e->rect[0] + box[0], e->rect[1] + box[1],
-                                 e->rect[2] + box[2], e->rect[3] + box[3] };
-                if (x < e->x + r[0] || x > e->x + r[2] || y < e->y + r[1] || y > e->y + r[3])
+                if (x < e->x + e->rect[0] + box[0] || x > e->x + e->rect[2] + box[2] ||
+                    y < e->y + e->rect[1] + box[1] || y > e->y + e->rect[3] + box[3])
                     continue;
+                int64_t dd = opt_near_dist((int64_t)e->x - x, (int64_t)e->y - y);
+                if (near < 0 || dd < nd) {
+                    near = k;
+                    nd = dd;
+                }
+            }
+            if (near >= 0) {
+                enemy_t *e = &g->w->enemies[near];
                 landed = on_body = 1;
                 if (b->spell >= 0) {
                     game_spell_on_enemy(g, e, b, kills, au);
                 } else {
-                    /* A piercing bolt strikes each body once and flies on. */
                     if (b->pierce) {
-                        STRUCK_SET(b, k);
+                        STRUCK_SET(b, near);
                         landed = on_body = 0;
                     }
                     game_bolt_blow(g, b, e, px, py, kills, au);
                 }
             }
-        } else if (!landed) {
+        } else {
             /* The player or the companion, whichever the box overlaps and
              * stands nearer (the engine lists both and takes the nearest). */
             const partner_t *pt = &g->partner;
@@ -3814,13 +3881,25 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 game_shot_on_partner(g, b, au);
             }
         }
+        /* walls (+0x40, +0x44): a shot that ends on walls finishes when it is blocked where it stands or when
+         * the swept move to its point is cut short; it moves all the same. */
+        {
+            const int32_t from[2] = { x, y }, to[2] = { nx, ny };
+            int32_t out[2];
+            if (!sf_nav_area_free(&g->w->nav, from, box, 1, NULL, 0, 1)) landed = 1;
+            if (sf_nav_move_swept(&g->w->nav, from, box, to, 1, NULL, 0, 1, out)) landed = 1;
+            b->m.x = (int64_t)out[0] * 1000;
+            b->m.y = (int64_t)out[1] * 1000;
+        }
+        b->sh_age++;
+        if (b->sh_life != -1 && b->sh_age >= b->sh_life) b->m.active = 0;
         if (landed) {
             b->m.active = 0;
             /* On a body the hit effect plays instead when it is the same art
              * (Fire Ball's 10000011 is effect 20000). */
             int32_t hf = on_body && b->hit_fx ? effect_folder(b->hit_fx) : 0;
             if (b->impact_asset >= 0 && !(hf && get_opt_asset(g->w, g->gamedir, hf) == b->impact_asset))
-                world_new_fx(g->w, b->impact_asset, x, y);
+                world_new_fx(g->w, b->impact_asset, sf_missile_x(&b->m), sf_missile_y(&b->m));
         }
     }
     return hurt;
@@ -3888,7 +3967,7 @@ void game_tick_effects(sf_game *g) {
     for (int i = 0; i < MAX_MINE_RUNS; i++)
         if (w->mruns[i].active) { e[n].serial = w->mruns[i].eff_serial; e[n].kind = 1; e[n++].idx = i; }
     for (int i = 0; i < MAX_MISSILES; i++)
-        if (missile_live(&w->missiles[i]) && (w->missiles[i].miss || w->missiles[i].volley)) {
+        if (missile_live(&w->missiles[i]) && (w->missiles[i].miss || w->missiles[i].volley || w->missiles[i].chill)) {
             e[n].serial = w->missiles[i].eff_serial;
             e[n].kind = 2;
             e[n++].idx = i;
@@ -3906,7 +3985,8 @@ void game_tick_effects(sf_game *g) {
         } else if (e[i].kind == 1) {
             game_mine_tail_one(g, &w->mruns[e[i].idx]);
         } else if (missile_live(&w->missiles[e[i].idx])) {
-            if (w->missiles[e[i].idx].volley) game_volley_tick(g, &w->missiles[e[i].idx]);
+            if (w->missiles[e[i].idx].chill) game_chill_tick(g, &w->missiles[e[i].idx]);
+            else if (w->missiles[e[i].idx].volley) game_volley_tick(g, &w->missiles[e[i].idx]);
             else game_miss_tick(&w->missiles[e[i].idx]);
         }
     }
@@ -4029,8 +4109,10 @@ static int32_t effect_folder(int32_t id) {
     return 0;
 }
 
-/* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart). */
-static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+/* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart), drawn `height`
+ * high (the record's +0x24, which 0x42b860 hands the option: the scripts' CREATEEFFECT gives
+ * its operand 3, every other caller 0). */
+static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height) {
     if (id == 21031) {
         game_blast_fx(g, x, y);
         return;
@@ -4046,6 +4128,11 @@ static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
         f->life = caf_len(caf, 0, dir);
     }
     if (id >= 21010 && id <= 21012) f->life = 120, f->fade120 = 1; /* 0x42cba0: held 120 ticks, green fades from tick 90 */
+    f->height = height;
+}
+
+static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    game_effect_h(g, id, x, y, dir, 0);
 }
 
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
@@ -4129,6 +4216,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
                           speed > 0 ? speed : 250, SF_MISSILE_RANGE) != 0)
         return;
     b->kind = MS_SHOT;
+    shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, (SF_MISSILE_RANGE + (speed > 0 ? speed : 250) - 1) / (speed > 0 ? speed : 250));
     b->trap = 1;
     b->trap_fixed = fixed;
     b->trap_chance = chance;
@@ -4554,8 +4642,8 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     int attack, hit, elem = -1, magic = 0, mark = SF_MARK_NONE;
-    int32_t ox = b->kind == MS_FX ? b->x : sf_missile_x(&b->m) - (int32_t)(b->m.vx / 100);
-    int32_t oy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m) - (int32_t)(b->m.vy / 100);
+    int32_t ox = b->kind == MS_FX ? b->x : sf_missile_x(&b->m);
+    int32_t oy = b->kind == MS_FX ? b->y : sf_missile_y(&b->m);
     if (b->trap) {
         attack = b->attack;
         hit = 9999;
@@ -4912,13 +5000,12 @@ static missile_t *opt_shot(sf_game *g, const spellrun_t *c, int32_t folder, int3
     missile_t *b = world_new_missile(g->w);
     if (!b) return NULL;
     if (speed <= 0) speed = 1;
-    int32_t range = life == OPT_FOREVER ? 1 << 24 : speed * (life > 0 ? life : 1) + 1;
     double cx = cos(ang), cy = -sin(ang);
-    int32_t bx = sx - (int32_t)lround(cx * speed), by = sy - (int32_t)lround(cy * speed);
-    if (sf_missile_launch(&b->m, bx, by, sx + (int32_t)lround(cx * 1000.0), sy + (int32_t)lround(cy * 1000.0),
-                          0, speed, range) != 0)
+    if (sf_missile_launch(&b->m, sx, sy, sx + (int32_t)lround(cx * 1000.0), sy + (int32_t)lround(cy * 1000.0),
+                          0, speed, 1 << 24) != 0)
         return NULL;
     b->kind = MS_SHOT;
+    shot_fly(b, sx, sy, ang, speed, life == OPT_FOREVER ? -1 : life > 0 ? life : 1);
     b->asset = asset;
     b->impact_asset = -1;
     b->from_player = c->from_player;
@@ -4945,7 +5032,6 @@ static missile_t *opt_shot(sf_game *g, const spellrun_t *c, int32_t folder, int3
                c->spell == SF_SPELL_MUD_JAVELIN || c->spell == SF_SPELL_ELEMENTAL_STRIKE) {
         b->height = SF_MISSILE_ENEMY_HEIGHT;
     }
-    b->ang = ang;
     b->home_x0 = sx;
     b->home_y0 = sy;
     return b;
@@ -5944,16 +6030,13 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
     } else if (spell == SF_SPELL_IDENTIFY) { /* the item window opens and waits for a pick */
         game_identify_begin(g);
-    } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
+    } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 0 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;
         if (*hp != max_hp && tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x44f6f0(6, 0) when HP was short */
         if (add > 0) *hp += add;
         missile_t *f = opt_fx(g, 11000060, g->px, g->py, 8, 0);
-        if (f) {
-            f->follow = 1;
-            f->height = SF_MISSILE_SPELL_HEIGHT;
-        }
+        if (f) f->follow = 1; /* 0x43ca60 passes height 0 (record +0x24) and the player's box; read 2026-12-11 */
         run_sfx(g, 0x11, g->px, g->py);
     } else if (game_cast(g, 1, -1, 0, spell, lv, wait,
                          sp.power + g->eff[SF_PS_M_ATTACK] < 1 ? 1 : sp.power + g->eff[SF_PS_M_ATTACK], /* word 4 >= 1 */

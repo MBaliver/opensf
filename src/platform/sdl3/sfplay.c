@@ -3938,6 +3938,8 @@ title_session:
             if (pcast_n < 0) {
                 pcast_n = 0;
                 panim_t = 0.0f;
+                /* 0x43f8d0, the state's first tick: Identify raises effect 21028 (OPTION 11000230, height 0) on the caster */
+                if (pcast_spell == SF_SPELL_IDENTIFY) game_fx_at(&game, 21028, px, py);
             } else {
                 panim_t = (float)(int)((double)pcast_n * game_cast_rate(&game, pcast_spell));
                 pcast_n++;
