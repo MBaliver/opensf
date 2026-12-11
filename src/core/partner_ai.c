@@ -305,16 +305,24 @@ static void exec_attack(sf_partner_ai *ai, const sf_pt_host *host,
         ai->busy = 1;
         ai->state_ticks = 0;
         ai->prev_frame = -1;
-        ai->atk_accum = 0.0f;
+        ai->atk_ctr = 0;
+        ai->atk_frame = 0;
     } else {
-        float rate = in->attack_speed > 0 ? (float)in->attack_speed / 128.0f : 1.0f;
-        if (rate < 0.25f) rate = 0.25f;
-        ai->atk_accum += rate;
+        /* 0x45fff0: the frame is ftol(counter * table[speed / 32]) with the counter before this tick's increment
+         * (so the second tick still draws frame 0) and the table of doubles 0.2, 0.3, .. 1.1 indexed by the
+         * companion's attack speed (+0xe4, table row 0) divided by 32, cut toward zero */
+        static const double speed[10] = { 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1 };
+        int idx = (in->attack_speed + ((in->attack_speed >> 31) & 31)) >> 5;
+        if (idx < 0) idx = 0;
+        if (idx > 9) idx = 9;
+        ai->atk_frame = (int)((double)ai->atk_ctr * speed[idx]);
+        ai->atk_ctr++;
         ai->state_ticks++;
     }
+    if (ai->state_ticks == 0) ai->atk_frame = 0;
 
     int len = caf_chart_len(host->caf, SF_PT_ANIM_ATK, ai->facing);
-    int cur = (int)ai->atk_accum;
+    int cur = ai->atk_frame;
     if (cur < len && cur != ai->prev_frame) {
         int flags = caf_scan_flags(host->caf, SF_PT_ANIM_ATK, ai->facing, ai->prev_frame, cur);
         if ((flags & 0x400) && in->has_voice) {

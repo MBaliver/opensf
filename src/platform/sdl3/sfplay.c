@@ -3067,6 +3067,10 @@ title_session:
                 static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
                 if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
                 if (pos_log) fprintf(pos_log, "%ld %.4f %.4f\n", replay_ticks, px_f, py_f);
+                static FILE *pt_log; /* OPENSF_PARTNER_LOG=FILE: `tick x,y,state,hp` of the companion at the start of each tick */
+                if (!pt_log && getenv("OPENSF_PARTNER_LOG")) pt_log = fopen(getenv("OPENSF_PARTNER_LOG"), "w");
+                if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
+                                    (int)game.partner.ai.state, (int)game.partner.hp);
                 static FILE *ene_log; /* OPENSF_ENEMY_LOG=FILE: `tick x,y ...` of every enemy slot at the start of each tick */
                 if (!ene_log && getenv("OPENSF_ENEMY_LOG")) ene_log = fopen(getenv("OPENSF_ENEMY_LOG"), "w");
                 if (ene_log) {
