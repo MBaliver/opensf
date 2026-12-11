@@ -325,6 +325,18 @@ typedef struct {
     int act_loop;        /* it repeats: from frame act_at (-1 = the last) back to act_to (-1 = frame 0) */
     int32_t act_at, act_to;
     int draw_anim, draw_frame; /* what the state function handed to SetObject on its last tick */
+    /* The wander (tick 0x45d150's walk branch, state 2 = 0x45d9f0, the walker 0x454210 in mode 3): `timer` is
+     * +0xfc (the idle counter the tick compares with t3; 0 on entering state 1 / 3 / an action, -1 in state 2),
+     * `wander` is +0xd0 == 1 (the tail's t10 == 0), `wspeed` / `wlimit` / `widle` the tail's t1 / t2 / t3
+     * (+0xc4, +0xc8, +0xcc), `warea` the walk area x1, y1, x2, y2 in world coordinates (+0xd8..+0xe4). `walk` is
+     * the embedded walker (+0x108): `wgoal` its goal (+0x10), `wtick` its counter (+0x44). */
+    int timer;
+    int wander;
+    int32_t wspeed, wlimit, widle;
+    int32_t warea[4];
+    sf_walk walk;
+    int32_t wgoal[2];
+    int wtick;
 } npc_t;
 
 /* A walk-in warp zone, resolved once per scenario load from Scenario.Scs. */
