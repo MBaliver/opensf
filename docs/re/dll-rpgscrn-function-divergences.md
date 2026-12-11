@@ -172,3 +172,7 @@ are rare). The order among actors on a tie is still OpenSF's (the engine's creat
   and OpenSF's shadow pass uses alpha 1000 (`blit.c:157-159` via `sf_draw_caf_frame_masked`): equal, because every
   shadow cell in the shipped `.Caf` has opacity 1000.
 * Tint: layer tint times actor tint over 1000, per channel, truncating (`blit.c:172-176`).
+
+## Audit 2026-12-10 (DLL pass)
+
+DONE: 6 (a failing layer or pattern file fails the map, .Lst tokens indexed as the engine), 7 (unsigned .Obl pattern), 9 (priority buckets).

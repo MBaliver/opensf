@@ -174,3 +174,7 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
   background matches it was **not checked**.
 * Impact: unknown, probably none (a colour that the scene's full-screen packets cover). Listed so the
   next reader of those two state builders looks at it.
+
+## Audit 2026-12-10 (DLL pass)
+
+DONE: 2 (close button ignored; "Window Close Button Quits" option, off), 11 (focus handled for sound only).

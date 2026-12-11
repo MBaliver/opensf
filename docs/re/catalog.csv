@@ -203,25 +203,25 @@ RKC_DIB.dll,10013970,Unwind@10013970,13,0,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001000,RKC_DSOUND,13,16,0,0,-1,audio,dsound_ctor,documented,,"RKC_DSOUND constructor: IDirectSound = null, ready = 0"
 RKC_DSOUND.dll,10001010,~RKC_DSOUND,26,16,0,2,-1,audio,dsound_dtor,documented,,destroys the bank slots and releases the IDirectSound
 RKC_DSOUND.dll,10001020,GetSoundObject,11,16,0,0,-1,audio,dsound_get_sound_object,documented,,returns the IDirectSound pointer (+0)
-RKC_DSOUND.dll,10001030,Initialize,43,192,0,1,-1,audio,dsound_initialize,documented,audio_open (SDL_OpenAudioDevice),"DirectSoundCreate, SetCooperativeLevel(hwnd, DSSCL_NORMAL), allocates N empty bank slots (the game passes 1000)"
+RKC_DSOUND.dll,10001030,Initialize,43,192,0,1,-1,audio,dsound_initialize,implemented,"replaced: SDL audio device; focus mute via audio_set_focus, ""Sound in Background"" option","DirectSoundCreate, SetCooperativeLevel(hwnd, DSSCL_NORMAL), allocates N empty bank slots (the game passes 1000)"
 RKC_DSOUND.dll,100010f0,ReadVocFile,23,96,0,0,-1,audio,dsound_read_voc_file,documented,"sf_voc_load, audio_open, audio_load_bgm",loads a .Voc into slot n (Read; on failure releases the slot); needs a device
 RKC_DSOUND.dll,10001150,Release,26,80,0,2,-1,audio,dsound_release,documented,audio_free,destroys every slot and releases the IDirectSound
-RKC_DSOUND.dll,100011a0,Play,20,64,0,0,-1,audio,dsound_play,documented,audio_play_sfx (returns copy number),"Play(slot,clip,loop,pan,volume): -1 without a device, else the slot play; returns voice index copy*count+clip or -1"
-RKC_DSOUND.dll,100011e0,Stop,14,48,0,0,-1,audio,dsound_stop,documented,audio_stop_sfx (mute only),"Stop(slot,clip): stops copy 0 of the clip; never called by the game"
+RKC_DSOUND.dll,100011a0,Play,20,64,0,0,-1,audio,dsound_play,implemented,audio_play_sfx (returns voice index copy*count+clip),"Play(slot,clip,loop,pan,volume): -1 without a device, else the slot play; returns voice index copy*count+clip or -1"
+RKC_DSOUND.dll,100011e0,Stop,14,48,0,0,-1,audio,dsound_stop,implemented,unused by the game,"Stop(slot,clip): stops copy 0 of the clip; never called by the game"
 RKC_DSOUND.dll,10001210,ReleaseVoc,29,96,0,0,-1,audio,dsound_release_voc,documented,,"ReleaseVoc(slot): empties one slot, or all when slot == -1"
-RKC_DSOUND.dll,10001270,SetVocCount,47,240,0,3,-1,audio,dsound_set_voc_count,documented,,SetVocCount(n): replaces the slot array with n empty slots; never called (Initialize already makes them)
-RKC_DSOUND.dll,10001360,GetVoice,15,64,0,0,-1,audio,dsound_get_voice,documented,,"GetVoice(slot,clip): the voice of copy 0 of the clip; never called"
+RKC_DSOUND.dll,10001270,SetVocCount,47,240,0,3,-1,audio,dsound_set_voc_count,implemented,unused by the game,SetVocCount(n): replaces the slot array with n empty slots; never called (Initialize already makes them)
+RKC_DSOUND.dll,10001360,GetVoice,15,64,0,0,-1,audio,dsound_get_voice,implemented,unused by the game,"GetVoice(slot,clip): the voice of copy 0 of the clip; never called"
 RKC_DSOUND.dll,100013a0,GetPlayStatus,18,48,0,0,-1,audio,dsound_get_play_status,documented,au->bgm_stream,"GetPlayStatus(slot,clip): is copy 0 of the clip playing (music slot only)"
 RKC_DSOUND.dll,100013d0,SetVolume,15,48,0,0,-1,audio,dsound_set_volume,documented,audio_set_bgm_vol,"SetVolume(slot,clip,v): DirectSound volume (1/100 dB) of copy 0; used for the music volume"
-RKC_DSOUND.dll,10001400,GetVolume,18,48,0,0,-1,audio,dsound_get_volume,documented,,"GetVolume(slot,clip): DirectSound volume of copy 0, -1 if none; never called"
+RKC_DSOUND.dll,10001400,GetVolume,18,48,0,0,-1,audio,dsound_get_volume,implemented,unused by the game,"GetVolume(slot,clip): DirectSound volume of copy 0, -1 if none; never called"
 RKC_DSOUND.dll,10001430,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001450,operator=,21,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001470,operator=,15,48,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,100014a0,RKC_DSOUND_VOC,16,32,0,0,-1,audio,dsound_voc_ctor,documented,,RKC_DSOUND_VOC (one bank slot) constructor: empty
 RKC_DSOUND.dll,100014c0,~RKC_DSOUND_VOC,23,16,0,2,-1,audio,dsound_voc_dtor,documented,,destroys the voices of the slot and clears it
-RKC_DSOUND.dll,100014d0,Read,322,2208,0,3,-1,audio,dsound_voc_read,documented,"sf_voc_parse (V003 only, no aliases)","loads a .Voc bank (V001 / V002 / V003+): static PCM DirectSound buffers (flags 0xC2), alias clips by case-insensitive name, extra copies by DuplicateSoundBuffer, non-PCM kept as PlaySound image"
+RKC_DSOUND.dll,100014d0,Read,322,2208,0,3,-1,audio,dsound_voc_read,implemented,"sf_voc_parse (V001/V002/V003+, aliases by case-insensitive name)","loads a .Voc bank (V001 / V002 / V003+): static PCM DirectSound buffers (flags 0xC2), alias clips by case-insensitive name, extra copies by DuplicateSoundBuffer, non-PCM kept as PlaySound image"
 RKC_DSOUND.dll,10001d70,Release,23,80,0,2,-1,audio,dsound_voc_release,documented,,destroys the voice array and zeroes the slot
-RKC_DSOUND.dll,10001dc0,Play,62,400,0,0,-1,audio,dsound_voc_play,documented,"audio_play_sfx, sf_sfx_pick_copy",first idle copy of the clip is started and its voice index returned; all busy -> -1 (the steal test can never succeed)
+RKC_DSOUND.dll,10001dc0,Play,62,400,0,0,-1,audio,dsound_voc_play,implemented,"audio_play_sfx, sf_sfx_pick_copy (first idle copy, no steal)",first idle copy of the clip is started and its voice index returned; all busy -> -1 (the steal test can never succeed)
 RKC_DSOUND.dll,10001f50,GetPlayStatus,15,32,0,0,-1,audio,dsound_voc_get_play_status,documented,,is copy 0 of the clip playing
 RKC_DSOUND.dll,10001f70,SetVolume,13,32,0,0,-1,audio,dsound_voc_set_volume,documented,,sets the volume of copy 0 of the clip
 RKC_DSOUND.dll,10001f90,GetVolume,15,32,0,0,-1,audio,dsound_voc_get_volume,documented,,volume of copy 0 of the clip
@@ -991,8 +991,8 @@ RKC_RPGSCRN.dll,10002720,Get,18,48,0,0,-1,world,anim_chart_get,documented,,"Laye
 RKC_RPGSCRN.dll,10002750,GetCount,11,16,0,0,-1,world,anim_chart_get_count,documented,,Layer count of facing f
 RKC_RPGSCRN.dll,10002760,SetMaxFrameCount,14,32,0,0,-1,world,anim_chart_set_max_frame_count,documented,,Stores the i16 frame count of facing f
 RKC_RPGSCRN.dll,10002780,GetMaxFrameCount,12,16,0,0,-1,world,anim_chart_get_max_frame_count,documented,,Reads it (the loop modulus)
-RKC_RPGSCRN.dll,10002790,ReadMapFile,506,1280,0,0,-1,world,screen_read_map_file,documented,sf_map_load (map.c),"Loads a .Map: checks ""MAPED_FILE v000"", reads four has-layer i32, then per layer 0 Pattern (.Lst via ReadUpdList if flags & 8), 1 Object (.Obl into object list n if flags & 2), 2 skipped, 3 Ground (.Gnd into ground layer n if flags & 1); any layer failing fails the whole load"
-RKC_RPGSCRN.dll,10002c90,ReadUpdList,197,608,0,0,-1,world,screen_read_upd_list,documented,load_lst (map.c),"Reads a .Lst: control bytes become NUL, each LF counts one entry, tokens other than the ? entry are loaded as pattern store slot (token index + base); a failed load shows a message box and fails the map"
+RKC_RPGSCRN.dll,10002790,ReadMapFile,506,1280,0,0,-1,world,screen_read_map_file,implemented,sf_map_load: any announced layer failing fails the map,"Loads a .Map: checks ""MAPED_FILE v000"", reads four has-layer i32, then per layer 0 Pattern (.Lst via ReadUpdList if flags & 8), 1 Object (.Obl into object list n if flags & 2), 2 skipped, 3 Ground (.Gnd into ground layer n if flags & 1); any layer failing fails the whole load"
+RKC_RPGSCRN.dll,10002c90,ReadUpdList,197,608,0,0,-1,world,screen_read_upd_list,implemented,"load_lst (map.c): token-indexed slots, LF count, failure fails the map","Reads a .Lst: control bytes become NUL, each LF counts one entry, tokens other than the ? entry are loaded as pattern store slot (token index + base); a failed load shows a message box and fails the map"
 RKC_RPGSCRN.dll,10002ef0,RKC_RPGSCRN_GROUNDBLOCK,26,64,0,0,-1,world,ground_init,documented,,"Ground layer constructor: grid 0 x 0, chip 64 x 64, mag 16 x 16, judge grid empty"
 RKC_RPGSCRN.dll,10002f30,~RKC_RPGSCRN_GROUNDBLOCK,13,16,0,0,-1,world,ground_destroy,documented,,Release
 RKC_RPGSCRN.dll,10002f40,Release,13,32,0,0,-1,world,ground_release,documented,sf_gnd_free,Frees the chip grid and the judge grid
@@ -1070,7 +1070,7 @@ RKC_RPGSCRN.dll,10005b60,SetShadowObject,64,336,0,0,-1,world,objlist_set_shadow_
 RKC_RPGSCRN.dll,10005cb0,SetJudgementObject,92,496,0,0,-1,world,objlist_set_judgement_object,documented,,"Adds objects by their rect (judgement), optionally only status-1 objects, skipping status-3 ones when asked, with or without the screen transform"
 RKC_RPGSCRN.dll,10005ea0,Copy,27,80,0,0,-1,world,objlist_copy,documented,,"Deep-copies a list (reversed insertion, order kept)"
 RKC_RPGSCRN.dll,10005ef0,WriteFile,71,480,0,0,-1,world,objlist_write_file,documented,,Writes an .Obl v001: 42 bytes per object
-RKC_RPGSCRN.dll,100060d0,ReadFile,122,640,0,1,-1,world,objlist_read_file,documented,sf_obl_parse (obl.c),"Reads an .Obl (RPGSCRN_OBJv + 3 digits): appends (flag 1) or replaces; per object x, y, slot (+base), pattern as 16 bits zero-extended, palette, trans, status, height, tint for version > 0, rect"
+RKC_RPGSCRN.dll,100060d0,ReadFile,122,640,0,1,-1,world,objlist_read_file,implemented,"sf_obl_parse (atoi version, unsigned pattern)","Reads an .Obl (RPGSCRN_OBJv + 3 digits): appends (flag 1) or replaces; per object x, y, slot (+base), pattern as 16 bits zero-extended, palette, trans, status, height, tint for version > 0, rect"
 RKC_RPGSCRN.dll,10006350,SetDisplayObject,233,1216,0,0,-1,world,objlist_pick_display_object,implemented,"sf_actor_pick (blit.c), find_hover (play_ui.c); --test-pick; find_hover (hand-made boxes)","Mouse pick: adds the objects with a non-transparent pattern pixel inside a screen rect (1, 4, 8 bpp part bitmaps), one per id unless asked otherwise"
 RKC_RPGSCRN.dll,10006810,RKC_RPGSCRN_OBJECTDISP,13,16,0,0,-1,world,drawlist_init_a,documented,,Draw list constructor (host null)
 RKC_RPGSCRN.dll,10006820,RKC_RPGSCRN_OBJECTDISP,14,32,0,0,-1,world,drawlist_init_b,documented,,Draw list constructor with host
@@ -1245,13 +1245,13 @@ RKC_RPG_AICONTROL.dll,10001090,Insert,62,256,0,0,-1,ai,aicontrol_insert_list,doc
 RKC_RPG_AICONTROL.dll,10001190,Delete,41,96,0,1,-1,ai,aicontrol_delete_list,documented,,Unlinks the list at an index; hands it back through the out pointer or destroys it (editor).
 RKC_RPG_AICONTROL.dll,100011f0,Copy,55,208,0,0,-1,ai,aicontrol_copy,documented,,"Releases this, then deep-copies every list of the source (editor)."
 RKC_RPG_AICONTROL.dll,100012c0,Release,28,64,0,1,-1,ai,aicontrol_release,documented,,Destroys all lists and empties the chain.
-RKC_RPG_AICONTROL.dll,10001300,WriteFile,139,640,0,0,-1,ai,aicontrol_write_file,documented,,"Writes Control.aid: header ""RKC_AIDATA v001""+0x1A, list count, 18, per list name, walk speed, 18 events each with entries (action, 9 params, 6 conditions). Always writes v001 (editor only)."
+RKC_RPG_AICONTROL.dll,10001300,WriteFile,139,640,0,0,-1,ai,aicontrol_write_file,implemented,unused by the game,"Writes Control.aid: header ""RKC_AIDATA v001""+0x1A, list count, 18, per list name, walk speed, 18 events each with entries (action, 9 params, 6 conditions). Always writes v001 (editor only)."
 RKC_RPG_AICONTROL.dll,10001580,operator=,21,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015a0,operator=,15,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015c0,operator=,16,48,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015f0,operator=,14,16,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,ai,aicontrol_read_file,verified,src/core/aid.c sf_aid_parse; --test-script,"Reads Control.aid: matches the first 12 bytes ""RKC_AIDATA v"", atoi of the next 3 digits is the version (walk speed only when > 0), builds lists by appending; any short read returns 0 with a partial chain. The exe ignores the result."
-RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,ai,aicontrol_get_from_name,documented,,"First list whose name equals the argument (byte compare), NULL if none. Never imported by the exe."
+RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,ai,aicontrol_get_from_name,implemented,unused by the game,"First list whose name equals the argument (byte compare), NULL if none. Never imported by the exe."
 RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,ai,aidata_ctor,documented,,"AI entry (0x48 bytes) constructor: next 0, action 0, event 0, conditions 0, params priority 100, ticks -1, weight 100, speed 0, walk 60, pause 15, rest 0."
 RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,ai,aidata_dtor,documented,,AI entry destructor: resets the same defaults as the constructor.
 RKC_RPG_AICONTROL.dll,10001990,Copy,31,64,0,0,-1,ai,aidata_copy,documented,,"Copies action, event, 6 condition words and 9 parameter words from another entry (not the link). The exe uses it for its candidate list."
@@ -1410,21 +1410,21 @@ RKC_RPG_AICONTROL.dll,10005ec0,Unwind@10005ec0,11,0,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10001000,RKC_RPG_SCRIPT,55,192,0,0,-1,script,script_ctor,documented,,"RKC_RPG_SCRIPT constructor: TEMP and NET flag counts and arrays 0, allocates the sentence, status and message blocks (4 bytes each, list heads)."
 RKC_RPG_SCRIPT.dll,100010c0,~RKC_RPG_SCRIPT,31,96,0,1,-1,script,script_dtor,documented,,"Destructor: Release, then destroys the three blocks."
 RKC_RPG_SCRIPT.dll,10001120,Release,24,96,0,0,-1,script,script_release,documented,,"Frees the TEMP and NET flag arrays (GlobalFree), zeroes the counts, releases the three blocks."
-RKC_RPG_SCRIPT.dll,10001180,AnalyzeCharacterNo,83,256,0,1,-1,script,script_analyze_character_no,documented,,"Compiler: ""PLAYER"" -> 0; E<n> -> 14000000+n, I<n> -> 16000000+n, O<n> -> 10000000+n, P<n> -> 12000000+n, R<n> -> 4+n; digits only after the letter, else -1."
-RKC_RPG_SCRIPT.dll,10001280,AnalyzeOperator,35,192,0,0,-1,script,script_analyze_operator,documented,,"Compiler: ""="" 0, ""!"" 1, "">"" 2, ""<"" 3 into an operand (type 0); anything else fails."
-RKC_RPG_SCRIPT.dll,10001340,AnalyzeCommand,1675,11552,0,2,-1,script,script_analyze_command,documented,,"Compiler: matches a command name by prefix (longest names first), fills opcode, operand count and operands through sscanf; unwritten optional operands get fixed defaults (TALK result -1, cancel -1, speaker -1, y -1; TALKPARTNER fixes window 1)."
+RKC_RPG_SCRIPT.dll,10001180,AnalyzeCharacterNo,83,256,0,1,-1,script,script_analyze_character_no,implemented,unused by the game,"Compiler: ""PLAYER"" -> 0; E<n> -> 14000000+n, I<n> -> 16000000+n, O<n> -> 10000000+n, P<n> -> 12000000+n, R<n> -> 4+n; digits only after the letter, else -1."
+RKC_RPG_SCRIPT.dll,10001280,AnalyzeOperator,35,192,0,0,-1,script,script_analyze_operator,implemented,unused by the game,"Compiler: ""="" 0, ""!"" 1, "">"" 2, ""<"" 3 into an operand (type 0); anything else fails."
+RKC_RPG_SCRIPT.dll,10001340,AnalyzeCommand,1675,11552,0,2,-1,script,script_analyze_command,implemented,unused by the game,"Compiler: matches a command name by prefix (longest names first), fills opcode, operand count and operands through sscanf; unwritten optional operands get fixed defaults (TALK result -1, cancel -1, speaker -1, y -1; TALKPARTNER fixes window 1)."
 RKC_RPG_SCRIPT.dll,10004060,operator=,15,32,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10004080,operator=,17,16,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10004090,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,100040b0,operator=,18,48,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,100040e0,operator=,21,32,0,0,-1,crt,,library,,
-RKC_RPG_SCRIPT.dll,10004100,AnalyzeOPERAND,214,1184,0,1,-1,script,script_analyze_operand,documented,,"Compiler: operand text to (type, value). Order: message name (type 2), declared TEMP name (4), declared NET name (5), then prefixes TEMP, NET, ELIV, MSG, PLAYMODE, EXSTRG, CPOSX, CPOSY, CCHECK, SHOW/EXST/MEAN (NET +1e8/+2e8/+3e8), WARP, SAVE, QUEST, then a character name or a plain number."
-RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,script,script_analyze_operand_netflag,documented,,"Compiler: ""SHOW/EXST/MEAN<c>"" -> NET id c+1e8/2e8/3e8, ""NET<n>"" -> n, else -1 (used by [RECVNETFLAG])."
-RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,script,script_read_sentence,documented,,"Compiler: reads source lines until [END]/end of file/a new header; skips empty and "";"" lines; an IF line becomes command 0 with 4 operands whose 4th is a new sentence read recursively."
+RKC_RPG_SCRIPT.dll,10004100,AnalyzeOPERAND,214,1184,0,1,-1,script,script_analyze_operand,implemented,unused by the game,"Compiler: operand text to (type, value). Order: message name (type 2), declared TEMP name (4), declared NET name (5), then prefixes TEMP, NET, ELIV, MSG, PLAYMODE, EXSTRG, CPOSX, CPOSY, CCHECK, SHOW/EXST/MEAN (NET +1e8/+2e8/+3e8), WARP, SAVE, QUEST, then a character name or a plain number."
+RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,script,script_analyze_operand_netflag,implemented,unused by the game,"Compiler: ""SHOW/EXST/MEAN<c>"" -> NET id c+1e8/2e8/3e8, ""NET<n>"" -> n, else -1 (used by [RECVNETFLAG])."
+RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,script,script_read_sentence,implemented,unused by the game,"Compiler: reads source lines until [END]/end of file/a new header; skips empty and "";"" lines; an IF line becomes command 0 with 4 operands whose 4th is a new sentence read recursively."
 RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,script,script_split_at_char,documented,,Copies the text before the first unquoted (not a Shift-JIS trail byte) separator into a buffer; returns its length or -1.
-RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,script,script_read_text,documented,,"Compiler: reads the text script: [MSGn]/[MSG name] blocks, [INITTEMP] and [INITNET] flag lists (sorted ascending by id afterwards), and every block header ([CHECK], [CHECKNET], [TALKEND], [ONJUDGE], [EXECFUNCTION], [ENTRYSCENARIO], [ENDCARDGAME], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]) with its sentence."
+RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,script,script_read_text,implemented,unused by the game,"Compiler: reads the text script: [MSGn]/[MSG name] blocks, [INITTEMP] and [INITNET] flag lists (sorted ascending by id afterwards), and every block header ([CHECK], [CHECKNET], [TALKEND], [ONJUDGE], [EXECFUNCTION], [ENTRYSCENARIO], [ENDCARDGAME], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]) with its sentence."
 RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,script,script_read_binary,verified,src/core/scs.c sf_scs_parse; --test-script,"Loads Scenario.Scs: checks ""ScenaScriptV"" (12 bytes, version digits parsed and ignored), then TEMP flags, NET flags, strings (bytes inverted), statuses, sentences. No range checks; a short read returns 0 and leaves a partial script."
-RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,script,script_write_binary,documented,,"Writes the same layout back (compiler output); strings are written with strlen bytes, inverted, without the NUL."
+RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,script,script_write_binary,implemented,unused by the game,"Writes the same layout back (compiler output); strings are written with strlen bytes, inverted, without the NUL."
 RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,script,script_get_sentence_block,documented,,Returns the sentence block (+0x10).
 RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,script,script_get_status_block,documented,,Returns the status (trigger) block (+0x14).
 RKC_RPG_SCRIPT.dll,10005de0,GetMessageBlock,12,16,0,0,-1,script,script_get_message_block,documented,,Returns the message (string) block (+0x18).
@@ -1660,24 +1660,24 @@ RKC_RPG_TABLE.dll,10001110,GetNo,28,48,0,0,-1,util,table_list_index_of,documente
 RKC_RPG_TABLE.dll,10001140,GetCount,18,32,0,0,-1,util,table_list_count,documented,sf_tbd.count,GetCount: length of the list
 RKC_RPG_TABLE.dll,10001160,Insert,62,272,0,0,-1,util,table_list_insert,documented,,"Insert(i,node): i == 0 new head, else after element i-1 (null if missing); allocates a 0x18-byte node when none given"
 RKC_RPG_TABLE.dll,10001270,Delete,40,112,0,1,-1,util,table_list_delete,documented,,"Delete(i,out): unlink element i; hand it back via out or destroy it; 0 if the list or element is missing"
-RKC_RPG_TABLE.dll,100012e0,GetFromTableNo,17,32,0,0,-1,util,table_list_find_by_number,documented,sf_tbd_find,"GetFromTableNo(no): first table whose table_no matches, null if none (the lookup the exe uses, 95 sites)"
-RKC_RPG_TABLE.dll,10001300,ReadAllTextTable,174,432,0,1,-1,util,table_list_read_all_text,documented,,"ReadAllTextTable(dir): load every dir/Table*.txt; table number = atoi of the 3 chars after ""Table""; not used by the exe"
+RKC_RPG_TABLE.dll,100012e0,GetFromTableNo,17,32,0,0,-1,util,table_list_find_by_number,implemented,sf_tbd_find (first match),"GetFromTableNo(no): first table whose table_no matches, null if none (the lookup the exe uses, 95 sites)"
+RKC_RPG_TABLE.dll,10001300,ReadAllTextTable,174,432,0,1,-1,util,table_list_read_all_text,implemented,unused by the game,"ReadAllTextTable(dir): load every dir/Table*.txt; table number = atoi of the 3 chars after ""Table""; not used by the exe"
 RKC_RPG_TABLE.dll,100014b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100014d0,operator=,12,16,0,0,-1,crt,,library,,
-RKC_RPG_TABLE.dll,100014e0,WriteBinaryFile,283,1376,0,1,-1,util,table_list_write_binary,documented,,"WriteBinaryFile: writes the TABLE DATA V000 stream, LZ-compressed when RK_LzEncode succeeds; editor side, not used by the exe"
-RKC_RPG_TABLE.dll,10001a40,ReadBinaryFile,357,1616,0,2,-1,util,table_list_read_binary,documented,"sf_tbd_parse, sf_tbd_load","ReadBinaryFile: Release(), then load Table.Tbd (12-byte signature check, raw or LZ payload, tables appended, strings un-inverted); no bounds or size checks"
+RKC_RPG_TABLE.dll,100014e0,WriteBinaryFile,283,1376,0,1,-1,util,table_list_write_binary,implemented,unused by the game,"WriteBinaryFile: writes the TABLE DATA V000 stream, LZ-compressed when RK_LzEncode succeeds; editor side, not used by the exe"
+RKC_RPG_TABLE.dll,10001a40,ReadBinaryFile,357,1616,0,2,-1,util,table_list_read_binary,implemented,"sf_tbd_parse/load (12-byte case-insensitive signature, no caps, partial list on short data)","ReadBinaryFile: Release(), then load Table.Tbd (12-byte signature check, raw or LZ payload, tables appended, strings un-inverted); no bounds or size checks"
 RKC_RPG_TABLE.dll,10002090,RKC_RPG_TABLEDATA,16,32,0,0,-1,util,table_data_ctor,documented,,"RKC_RPG_TABLEDATA constructor: table_no = -1, rows = cols = 0, arrays null"
 RKC_RPG_TABLE.dll,100020b0,~RKC_RPG_TABLEDATA,51,16,0,0,-1,util,table_data_dtor,documented,,frees the value rows and the string cells and resets the table
 RKC_RPG_TABLE.dll,100020c0,Release,51,176,0,0,-1,util,table_data_release,documented,,"same as the destructor: frees values and strings, table_no = -1"
 RKC_RPG_TABLE.dll,10002170,FUN_10002170,46,96,1,0,-1,util,table_text_is_integer,documented,,"true when a text-table token is a plain integer (digits, at most one leading -); lead bytes make it a string"
-RKC_RPG_TABLE.dll,100021d0,ReadTextTable,191,784,0,2,-1,util,table_data_read_text,documented,,"ReadTextTable: parse a tab/CRLF text table (rows = CR count, cols = tabs in row 0 + 1); empty cells make no token; numbers via sscanf %d; not used by the exe"
+RKC_RPG_TABLE.dll,100021d0,ReadTextTable,191,784,0,2,-1,util,table_data_read_text,implemented,unused by the game,"ReadTextTable: parse a tab/CRLF text table (rows = CR count, cols = tabs in row 0 + 1); empty cells make no token; numbers via sscanf %d; not used by the exe"
 RKC_RPG_TABLE.dll,100024e0,GetRowCount,11,16,0,0,-1,util,table_data_get_row_count,documented,sf_tbd_table.rows,GetRowCount: rows (+4)
 RKC_RPG_TABLE.dll,100024f0,GetColCount,11,16,0,0,-1,util,table_data_get_col_count,documented,sf_tbd_table.cols,GetColCount: cols (+8)
 RKC_RPG_TABLE.dll,10002500,GetTable,11,16,0,0,-1,util,table_data_get_values,documented,sf_tbd_table.values,GetTable: the int** value rows (+0xc)
 RKC_RPG_TABLE.dll,10002510,GetTableNo,11,16,0,0,-1,util,table_data_get_number,documented,sf_tbd_table.table_no,GetTableNo: table_no (+0)
-RKC_RPG_TABLE.dll,10002520,GetValue,15,48,0,0,-1,util,table_data_get_value,documented,sf_tbd_get_int (caller default instead of -1),"GetValue(row,col): value, or -1 when row or col is out of range"
+RKC_RPG_TABLE.dll,10002520,GetValue,15,48,0,0,-1,util,table_data_get_value,implemented,"sf_tbd_get_int (-1 out of range, as GetValue)","GetValue(row,col): value, or -1 when row or col is out of range"
 RKC_RPG_TABLE.dll,10002550,GetStringsTable,11,16,0,0,-1,util,table_data_get_strings_table,documented,sf_tbd_table.strings,GetStringsTable: the char*** string rows (+0x10)
-RKC_RPG_TABLE.dll,10002560,GetStrings,15,48,0,0,-1,util,table_data_get_string,documented,sf_tbd_get_str,"GetStrings(row,col): string pointer, or null when out of range or the cell has no string"
+RKC_RPG_TABLE.dll,10002560,GetStrings,15,48,0,0,-1,util,table_data_get_string,implemented,sf_tbd_get_str,"GetStrings(row,col): string pointer, or null when out of range or the cell has no string"
 RKC_RPG_TABLE.dll,10002590,RK_ReleaseFilesExist,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002596,RK_CheckFilesExist,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,1000259c,RK_SetLastRoot,11,6,0,0,-1,crt,,library,,
@@ -2125,37 +2125,37 @@ RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,crt,crt_fatal_10003fc0,library
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,crt,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
 RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,documented,,"FindFirstFile after cutting a trailing backslash; 0 none, 1 file, 2 directory; optionally returns the WIN32_FIND_DATA."
-RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,documented,,True when the drive letter (any case) is set in GetLogicalDrives.
+RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,implemented,unused by the game,True when the drive letter (any case) is set in GetLogicalDrives.
 RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,documented,,"Reads a file's last-write time (FindFirstFile, wildcards allowed) as a local SYSTEMTIME."
 RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,documented,,"Sets a file's last-write time from a local SYSTEMTIME (opens it read+write, no sharing)."
-RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,documented,,"Open/Save common dialog; varargs filter list (description\npattern\n), mode 0 open, 1 save, 2 no dialog; flags 0x180c. Unused."
-RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,documented,,SHBrowseForFolder wrapper; mode 1 also lists files; preselect string via BFFM_SETSELECTION. Unused.
+RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,implemented,unused by the game,"Open/Save common dialog; varargs filter list (description\npattern\n), mode 0 open, 1 save, 2 no dialog; flags 0x180c. Unused."
+RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,implemented,unused by the game,SHBrowseForFolder wrapper; mode 1 also lists files; preselect string via BFFM_SETSELECTION. Unused.
 RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,documented,,"FindFirst/Next twice: counts, then returns a GlobalAlloc array of WIN32_FIND_DATA (0x140 each); returns the count."
 RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,util,rk_release_files_exist,documented,,GlobalFree of the list from rk_check_files_exist and nulls the pointer.
-RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,util,rk_huffman_count_file,documented,,"Huffman: counts byte frequencies of a file (1 KiB reads) into 256 nodes of 16 bytes, then builds the tree"
-RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,util,rk_huffman_count_memory,documented,,Same from a memory block
-RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,util,rk_huffman_build_tree,documented,,"Bubble-sorts the 256 nodes by descending count, then repeatedly merges the two smallest into a new node, keeping the list ordered (a single used symbol gets a dummy sibling)"
-RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,util,rk_huffman_assign_codes,documented,,"Walks the tree writing each leaf's code length and bits (left 0, right 1)"
-RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,util,rk_huffman_header_fields,documented,,"Totals symbol count, byte size and bit size of the coded stream for the .Huf header (the signature is copied from a constant)"
-RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,documented,,"RCLIB-H Huffman encoder, file to file; refuses (0) unless payload + 5*(n+4) < input size; header 0x14 + 5 bytes per symbol + MSB-first bits."
-RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,documented,,"RCLIB-H Huffman encoder, memory to file (same format and refusal rule)."
-RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,documented,,"RCLIB-H Huffman encoder, memory to memory: one zero-filled GlobalAlloc block of exactly header + table + payload."
-RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,documented,,"RCLIB-H Huffman encoder, file to memory (reads the file twice)."
-RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,documented,,"RCLIB-H Huffman decoder, file to file; reads payload in 1 KiB blocks, last byte uses header bit count; no output size check."
-RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,documented,,"RCLIB-H Huffman decoder, file to GlobalAlloc(original size); unchecked against the header size."
-RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,documented,,"RCLIB-H Huffman decoder, memory to memory; -1 if len < 0x14, 0 on a wrong magic; no bounds checks."
-RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,documented,,"RCLIB-H Huffman decoder, memory to file."
+RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,util,rk_huffman_count_file,implemented,unused by the game,"Huffman: counts byte frequencies of a file (1 KiB reads) into 256 nodes of 16 bytes, then builds the tree"
+RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,util,rk_huffman_count_memory,implemented,unused by the game,Same from a memory block
+RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,util,rk_huffman_build_tree,implemented,unused by the game,"Bubble-sorts the 256 nodes by descending count, then repeatedly merges the two smallest into a new node, keeping the list ordered (a single used symbol gets a dummy sibling)"
+RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,util,rk_huffman_assign_codes,implemented,unused by the game,"Walks the tree writing each leaf's code length and bits (left 0, right 1)"
+RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,util,rk_huffman_header_fields,implemented,unused by the game,"Totals symbol count, byte size and bit size of the coded stream for the .Huf header (the signature is copied from a constant)"
+RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,implemented,unused by the game,"RCLIB-H Huffman encoder, file to file; refuses (0) unless payload + 5*(n+4) < input size; header 0x14 + 5 bytes per symbol + MSB-first bits."
+RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,implemented,unused by the game,"RCLIB-H Huffman encoder, memory to file (same format and refusal rule)."
+RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,implemented,unused by the game,"RCLIB-H Huffman encoder, memory to memory: one zero-filled GlobalAlloc block of exactly header + table + payload."
+RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,implemented,unused by the game,"RCLIB-H Huffman encoder, file to memory (reads the file twice)."
+RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,implemented,unused by the game,"RCLIB-H Huffman decoder, file to file; reads payload in 1 KiB blocks, last byte uses header bit count; no output size check."
+RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,implemented,unused by the game,"RCLIB-H Huffman decoder, file to GlobalAlloc(original size); unchecked against the header size."
+RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,implemented,unused by the game,"RCLIB-H Huffman decoder, memory to memory; -1 if len < 0x14, 0 on a wrong magic; no bounds checks."
+RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,implemented,unused by the game,"RCLIB-H Huffman decoder, memory to file."
 RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,documented,,"Bit writer with global state: mode 0 reset, 1 append nbits MSB first (flush each 0x400 bytes), 2 flush the pending bytes."
 RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,documented,,"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
 RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,documented,,LZSS encoder: unlinks ring position p from its tree
-RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,documented,,"RCLIB-L LZSS encoder, file to file (4 KiB ring from 0xFEE, matches 3..18); rewrites the 16-byte header at the end; 0 on an empty input."
-RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,documented,,"RCLIB-L LZSS encoder, file to a caller buffer (needs out_cap >= 0x10; 0 if it does not fit)."
-RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,crt,rk_lz_encode_memory_to_memory,documented,,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
-RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,documented,,"RCLIB-L LZSS encoder, memory to file."
-RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,documented,,"RCLIB-L LZSS decoder, file to file; header copied to a required out buffer; decodes until input end."
-RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,documented,,"RCLIB-L LZSS decoder, file to GlobalAlloc(original size); no bound check against it."
-RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,crt,rk_lz_decode_memory_to_memory,documented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
-RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,documented,,"RCLIB-L LZSS decoder, memory to file; -1 if len <= 0x10; header copied to a required buffer."
+RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,implemented,unused by the game,"RCLIB-L LZSS encoder, file to file (4 KiB ring from 0xFEE, matches 3..18); rewrites the 16-byte header at the end; 0 on an empty input."
+RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,implemented,unused by the game,"RCLIB-L LZSS encoder, file to a caller buffer (needs out_cap >= 0x10; 0 if it does not fit)."
+RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,crt,rk_lz_encode_memory_to_memory,implemented,unused by the game,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
+RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,implemented,unused by the game,"RCLIB-L LZSS encoder, memory to file."
+RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,implemented,unused by the game,"RCLIB-L LZSS decoder, file to file; header copied to a required out buffer; decodes until input end."
+RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,implemented,unused by the game,"RCLIB-L LZSS decoder, file to GlobalAlloc(original size); no bound check against it."
+RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,crt,rk_lz_decode_memory_to_memory,implemented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
+RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,implemented,unused by the game,"RCLIB-L LZSS decoder, memory to file; -1 if len <= 0x10; header copied to a required buffer."
 RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,crt,rk_check_sjis,documented,,True for a Shift-JIS lead byte: 0x80..0x9f or >= 0xe0 (0xa0..0xdf half-width katakana and ASCII are single bytes)
 RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,crt,rk_strings_compare,documented,,"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
 RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,crt,rk_mes_define_check,documented,,True when a string starts and ends with a double quote
