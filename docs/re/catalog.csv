@@ -2453,7 +2453,7 @@ ShadowFlare.exe,00417070,FUN_00417070,31,128,11,4,2,ui,object_status_bits,implem
 ShadowFlare.exe,004170f0,FUN_004170f0,31,144,10,2,1,ui,close_all_windows,documented,,"Clears every window flag (0x48ce38..0x48ce6c), cancels the dye window, zeroes the trade flags (+0x588, +0x58c)."
 ShadowFlare.exe,00417180,FUN_00417180,54,224,17,0,4,combat,creation_record_defaults,documented,src/core/missile.c (creation defaults),"Fills a 0x7d-word option creation record with defaults (word 0x25 = 1, tints 1000, -1 fields)."
 ShadowFlare.exe,00417260,FUN_00417260,29,160,24,3,2,audio,play_clip_near_player,verified,"src/core/sfx.c:sf_sfx_audible, play_game.c:run_sfx (3000, truncated); --audio-test",Plays a clip only if the owner is this machine local map and the source is within 3000 of the player.
-ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,documented,,Positions a talk balloon above the NPC or enemy being spoken to.
+ShadowFlare.exe,00417300,FUN_00417300,52,272,1,13,1,ui,update_dialog_balloon,implemented,"play_game.c balloon_layout: engine place (feet + t11 offset, centre +12, 16 under); screen clamp only with option Keep Balloons On Screen",Positions a talk balloon above the NPC or enemy being spoken to.
 ShadowFlare.exe,00417410,FUN_00417410,31,160,20,0,3,spells,spell_table_value,implemented,"src/core/spell.c:sf_spell_params_get (17,18,16), sf_spell_speed (35), sf_spell_pierce (21); element table 19 via combat.c:sf_combat_spell_stagger. Level is clamped where the engine's out-of-range read gives -1 (unreachable: max level 22 < 30 columns)","Reads a spell table value for k = 0..4 (tables 17, 18, 16, 35, 21), k >= 5 from table 19."
 ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,spells,spell_stagger_row,implemented,src/core/combat.c:sf_combat_spell_stagger (tables 70..78),"Reads nine tables 70..78 at columns (level*3-3, -2, -1) into the chance/time/hold arrays."
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,items,roll_drop_table,implemented,"src/core/loot.c:sf_loot_drop_table; play_game.c:game_drop_table (ring step 6.29184, radius 200)","Rolls item table 30 row for a corpse/chest: count, chance, candidate pick through the item bank and spawn."
@@ -2461,15 +2461,15 @@ ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,veri
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,ui,world_to_screen_offset,documented,,"Screen position of a world point relative to the player, centred at (0x140, 0xf0) and shifted by the view mode."
 ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,implemented,play_game.c:draw_visual,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,combat,attack_record_defaults,documented,,"Sets +0x8c/+0x12c = 8, +0x130 = 0, +0x124 = -1 in an attack record."
-ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,documented,,"Initialises a list header (count 0, current -1, data 0)."
-ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,documented,,Same as 0x417ed0 (thunk).
-ShadowFlare.exe,00417ed0,FUN_00417ed0,28,96,5,2,4,util,mask_list_free,documented,,Frees every DIB mask of the list and the array.
+ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,implemented,replaced: list header is a C array/struct,"Initialises a list header (count 0, current -1, data 0)."
+ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,implemented,replaced: list freeing is free(),Same as 0x417ed0 (thunk).
+ShadowFlare.exe,00417ed0,FUN_00417ed0,28,96,5,2,4,util,mask_list_free,implemented,replaced: DIB mask list is free(),Frees every DIB mask of the list and the array.
 ShadowFlare.exe,00417f30,FUN_00417f30,114,672,1,5,3,save,load_map_masks,documented,src/core/msk.c,"Loads Save/M_%08d_%02d.msk automap masks into 8-bit DIBs, verified by a byte-sum checksum."
 ShadowFlare.exe,004181d0,FUN_004181d0,50,240,2,1,3,save,explored_mask_write,implemented,play_world.c game_map_leave,Writes the explored-map mask as 1 bpp Save\M_%08d_%02d.msk with an 8-bit checksum in the first byte.
-ShadowFlare.exe,004182c0,FUN_004182c0,8,16,2,0,1,util,array_get_dword,documented,,Returns element i of the dword array at +8 (fixed-size int vector accessor).
-ShadowFlare.exe,004182d0,FUN_004182d0,28,112,1,0,4,ui,dib_new,documented,,Allocates a 12-byte RKC_DIB and stores the pointer into the holder.
-ShadowFlare.exe,00418340,thunk_FUN_00418350,15,16,0,2,-1,ui,dib_holder_free_thunk,documented,,Thunk to dib_holder_free.
-ShadowFlare.exe,00418350,FUN_00418350,15,32,3,1,5,ui,dib_holder_free,documented,,Destroys the RKC_DIB the holder points to.
+ShadowFlare.exe,004182c0,FUN_004182c0,8,16,2,0,1,util,array_get_dword,implemented,replaced: plain array indexing,Returns element i of the dword array at +8 (fixed-size int vector accessor).
+ShadowFlare.exe,004182d0,FUN_004182d0,28,112,1,0,4,ui,dib_new,implemented,replaced: DIB holder allocation,Allocates a 12-byte RKC_DIB and stores the pointer into the holder.
+ShadowFlare.exe,00418340,thunk_FUN_00418350,15,16,0,2,-1,ui,dib_holder_free_thunk,implemented,replaced: DIB holder,Thunk to dib_holder_free.
+ShadowFlare.exe,00418350,FUN_00418350,15,32,3,1,5,ui,dib_holder_free,implemented,replaced: DIB holder free,Destroys the RKC_DIB the holder points to.
 ShadowFlare.exe,00418370,FUN_00418370,43,192,1,0,1,ui,dib_clear_rect_8bpp,documented,,Zero-fills a clipped rectangle of an 8-bit DIB (bottom-up rows).
 ShadowFlare.exe,00418430,FUN_00418430,65,288,1,11,2,net,net_client_dispatch,documented,,"Client packet dispatch, line 1: switch on the info id (4, 5, 0xb, 0xc, 0xe, 0xf, 0x12, 0x13, 0x14..0x1f, 0x21, 0x23, 0x24)."
 ShadowFlare.exe,00418550,FUN_00418550,36,176,1,7,2,net,net_client_dispatch_b,documented,,"Client packet dispatch, line 2: info ids 7, 8, 9, 0xd, 0xf, 0x10, 0x11."

@@ -580,10 +580,12 @@ static int balloon_layout(const sf_dlg *d, char lines[][DLG_COLS + 1],
     y -= d->lift;
     pan->x = x + 12 - pan->w / 2;
     pan->y = y - 16 - pan->h;
-    /* OpenSF keeps the whole balloon, its 9 px rim included, on screen */
-    if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
-    if (pan->x < 9) pan->x = 9;
-    if (pan->y < 9) pan->y = 9;
+    /* "Keep Balloons On Screen" (off: the engine's place, whatever the screen shows) */
+    if (g_opt.balloon_on_screen) {
+        if (pan->x > SCREEN_W - pan->w - 9) pan->x = SCREEN_W - pan->w - 9;
+        if (pan->x < 9) pan->x = 9;
+        if (pan->y < 9) pan->y = 9;
+    }
     return n;
 }
 
@@ -5431,6 +5433,8 @@ int game_first_spell(const sf_game *g) {
         if (game_spell_ok(g, i)) return i;
     return -1;
 }
+
+int game_mp_adjust(const sf_game *g, int raw) { return g ? (int)sf_pstat_mp_cost(g->eq, raw) : raw; }
 
 /* MP the spell costs now; -1 if it cannot be cast at all. */
 int game_spell_cost(const sf_game *g, int spell, int *level) {

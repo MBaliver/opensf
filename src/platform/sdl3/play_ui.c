@@ -2163,7 +2163,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2626,8 +2626,8 @@ static int hud_has_active_quest(const sf_game *g) {
 /* The engine's text box (0x456550): black at 600/1000 with a white frame at 500, centred on the
  * cursor and 8 px below it, kept on the 640x480 screen. Lines are (label, value) pairs; a line
  * without a value is one text. */
-static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48], const char (*val)[16],
-                           int n, uint32_t col) {
+static void sheet_text_box_p(sf_surface *s, int mx, int my, const char *const *lbl, const char *const *val,
+                             int n, uint32_t col) {
     enum { LINE_H = 12 };
     int lw = 0, vw = 0, w1 = 0;
     for (int i = 0; i < n; i++) {
@@ -2649,6 +2649,14 @@ static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48],
         draw_shadow_text(s, bx + 4, ty - 2, lbl[i], col);
         if (val[i][0]) draw_shadow_text(s, bx + bw - 4 - text_px_width(val[i]), ty - 2, val[i], col);
     }
+}
+
+static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48], const char (*val)[16],
+                           int n, uint32_t col) {
+    const char *l[8], *v[8];
+    if (n > 8) n = 8;
+    for (int i = 0; i < n; i++) { l[i] = lbl[i]; v[i] = val[i]; }
+    sheet_text_box_p(s, mx, my, l, v, n, col);
 }
 
 /* The STATUS window's tooltips (0x405750): the bowgun's cut over the Attack box (x 102..201,
@@ -2948,7 +2956,7 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
         /* line 1: the level (gold when raised, red when lowered) and its experience */
         magic_text(s, 22, y + 1, sf_tr(i18n, "ui.mg_lv", "Lv."), olive, 0);
         snprintf(t, sizeof t, "%d", lv);
-        magic_text(s, 27, y + 1, t, base < lv ? gold : base > lv ? red : white, 1);
+        magic_text(s, 28, y + 1, t, base < lv ? gold : base > lv ? red : white, 1);
         magic_text(s, 29, y + 1, sf_tr(i18n, "ui.mg_exp", "Exp."), olive, 0);
         if (base >= SF_PSTAT_SPELL_LEVEL_MAX) {
             magic_text(s, 34, y + 1, sf_tr(i18n, "ui.mg_max", "Max"), gold, 0);
@@ -2961,8 +2969,11 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
         }
         /* line 2: the MP it costs and what it does at that level */
         magic_text(s, 22, y + 15, sf_tr(i18n, "ui.mg_mp", "MP."), olive, 0);
-        snprintf(t, sizeof t, "%d", (int)par.mp);
+        /* the cost after the worn items' MP reduction (0x44f610), over the table's own value */
+        int mp_adj = game_mp_adjust(inv->game, (int)par.mp);
+        snprintf(t, sizeof t, "%d", mp_adj);
         magic_text(s, 28, y + 15, t, white, 1);
+        if (mp_adj != (int)par.mp) magic_text(s, 28, y + 15, t, mp_adj > (int)par.mp ? red : gold, 1);
         sf_spell_show show = sf_spell_show_of(sp);
         const char *lbl = show == SF_SPELL_SHOW_HEAL_PCT ? sf_tr(i18n, "ui.mg_heal", "Heal.")
                         : show == SF_SPELL_SHOW_DEF_PCT ? sf_tr(i18n, "ui.mg_def", "Def.")
@@ -2975,7 +2986,7 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
             magic_text(s, show == SF_SPELL_SHOW_ATTACK ? 40 : 39, y + 15, t, white, 1);
             if (show != SF_SPELL_SHOW_ATTACK) magic_text(s, 39, y + 15, "%", olive, 0);
         }
-        if (flag == 3 && mx > 60 && mx < 228 && my >= y + 7 && my < y + 19) tip = sp;
+        if (flag == 3 && mx > 59 && mx < 228 && my >= y + 7 && my < y + 19) tip = sp;
     }
     if (inv->magic_page > 0) hud_pattern(s, &b->status, 69, 17, 336);
     if (inv->magic_page < MAGIC_PAGES - 1) hud_pattern(s, &b->status, 70, 272, 336);
@@ -2987,22 +2998,16 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
     /* Over a spell's name: its description, the lines of table 600 + spell. */
     const sf_tbd_table *txt = tip >= 0 && tbd && inv->magic_drag < 0 ? sf_tbd_find(tbd, 600 + tip) : NULL;
     if (txt && txt->rows > 0) {
-        int n = txt->rows > 30 ? 30 : txt->rows, w = 0;
+        /* the engine's text box (0x456550) round the table's rows, in 0xe0 grey */
+        enum { TIP_MAX = 40 };
+        const char *l[TIP_MAX], *v[TIP_MAX];
+        int n = txt->rows < TIP_MAX ? txt->rows : TIP_MAX;
         for (int i = 0; i < n; i++) {
             const char *ln = sf_tbd_get_str(txt, i, 0);
-            int lw = ln ? text_px_width(ln) : 0;
-            if (lw > w) w = lw;
+            l[i] = ln ? ln : "";
+            v[i] = "";
         }
-        int bw = w + 10, bh = n * 10 + 8, bx = mx - bw / 2, by = my + 10;
-        if (bx + bw > s->w - 1) bx = s->w - 1 - bw;
-        if (bx < 1) bx = 1;
-        if (by + bh > s->h - 1) by = s->h - 1 - bh;
-        fill_rect(s, bx, by, bw, bh, 0xE0000000u);
-        stroke_rect(s, bx, by, bw, bh, 0xFFFFFFFFu);
-        for (int i = 0; i < n; i++) {
-            const char *ln = sf_tbd_get_str(txt, i, 0);
-            if (ln) draw_text(s, bx + 5, (by + 5 + 10 * i) - 2, ln, white);
-        }
+        sheet_text_box_p(s, mx, my, l, v, n, white);
     }
 }
 
@@ -4611,11 +4616,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &o.set_buttons, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn);
+                       &o.set_buttons, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4633,6 +4638,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.fixed_walk = n >= 21 ? o.fixed_walk != 0 : g_opt.fixed_walk;
             o.bg_sound = n >= 22 ? o.bg_sound != 0 : g_opt.bg_sound;
             o.close_btn = n >= 23 ? o.close_btn != 0 : g_opt.close_btn;
+            o.balloon_on_screen = n >= 24 ? o.balloon_on_screen != 0 : g_opt.balloon_on_screen;
             g_opt = o;
         }
     }
@@ -4644,12 +4650,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen);
     fclose(f);
 }
 
@@ -4915,6 +4921,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2 },
         [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2 },
         [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2 },
+        [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -4924,11 +4931,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_CLOSE_BTN; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_BALLOON; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix, !g_opt.steady_attack,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.set_buttons, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;
