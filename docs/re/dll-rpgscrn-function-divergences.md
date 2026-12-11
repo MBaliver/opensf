@@ -47,7 +47,13 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
 * Impact: possibly the wrong colours for dropped items (palette per animation = item look), if the exe's item
   drawing goes through `SetObject`; not checked (the exe's item-drawing call sites were not read).
 
-## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect
+## 4. Which actors are drawn: anchor +-200 px versus the sprite's build rect -- DONE
+
+**DONE (2026-12-10).** `actor_in_view` (`blit.c`) tests each layer's cell pattern rect (lifted by the height, the shadow's not) against the view
+with the strict right and bottom edges, like the map-object test. Synthetic check: an actor whose anchor is 250 px past the
+view's right edge but whose build rect reaches into it: before nothing was drawn, now its 64 pixels are; five sample scenarios render
+identically. *Not reproduced:* the queue membership of a layer whose `vis[i] != 1` is OpenSF's `layer_mask`; the clip of the **player's own**
+box that `0x4032c0` meets is unchanged.
 
 * Original: each layer is queued only if `CheckClip` passes: the pattern's build rect (and the shadow pattern's)
   placed at the object's pixel position, lifted by its height, must overlap the view (`0x100055e0`); the same test

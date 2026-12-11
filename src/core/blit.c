@@ -459,6 +459,44 @@ static int actor_frame_rect(const sf_actor *a, int px, int py, int *l, int *t, i
     return have;
 }
 
+/* Does a pattern's build rect, placed at (px, py), overlap the view (the engine's CheckClip,
+ * 0x100055e0: the right and bottom edges are exclusive)? A pattern without area draws nothing. */
+static int pattern_in_view(const sf_upd *u, int index, int px, int py, int cam_x, int cam_y,
+                           int vw, int vh) {
+    if (!u || index < 0 || index >= u->npatterns) return 0;
+    const int32_t *r = u->patterns[index].rect;
+    if (r[2] <= 0 || r[3] <= 0) return 0;
+    int left = px + r[0], top = py + r[1];
+    return left < cam_x + vw && left + r[2] > cam_x && top < cam_y + vh && top + r[3] > cam_y;
+}
+
+/* Which of an actor's two draws reach the view, as the engine decides when it queues the object
+ * (RKC_RPGSCRN `SetObject`: every layer is queued only if its cell's pattern rect, lifted by the
+ * height, overlaps the view; the shadow rect is not lifted): `body` for any sprite layer, `shade`
+ * for the shadow. */
+static void actor_in_view(const sf_actor *a, int px, int py, int cam_x, int cam_y, int vw, int vh,
+                          int *body, int *shade) {
+    int lift = sf_obl_height_offset((int16_t)a->height);
+    *body = *shade = 0;
+    if (!a->caf) {
+        *body = pattern_in_view(a->sprites, a->frame, px, py - lift, cam_x, cam_y, vw, vh);
+        *shade = a->shadow && pattern_in_view(a->shadow, a->frame, px, py, cam_x, cam_y, vw, vh);
+        return;
+    }
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    for (int l = 0; l < ch->nlayers; l++) {
+        if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
+        if (a->frame < 0 || a->frame >= ch->layers[l].ncells) continue;
+        const sf_caf_cell *c = &ch->layers[l].cells[a->frame];
+        if (c->status & SF_CELL_SHADOW) {
+            if (a->shadow && pattern_in_view(a->shadow, c->object, px, py, cam_x, cam_y, vw, vh)) *shade = 1;
+        } else if (pattern_in_view(a->sprites, c->object, px, py - lift, cam_x, cam_y, vw, vh)) {
+            *body = 1;
+        }
+    }
+}
+
 static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
                                int nactors, int cam_x, int cam_y) {
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;
@@ -509,12 +547,11 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
         if (!a->sprites) continue;
         int px, py;
         sf_obl_world_to_pixel(a->x, a->y, &px, &py);
-        if (px < cam_x - 200 || px > cam_x + dst->w + 200 ||
-            py < cam_y - 200 || py > cam_y + dst->h + 200)
-            continue;
+        int body = 0, shade = 0;
+        actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
         int id = -(k + 1);
-        if (push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
-        if (a->shadow && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
+        if (body && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
+        if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
     }
 
     const sf_obj *obl_objs = obl ? obl->objs : NULL;

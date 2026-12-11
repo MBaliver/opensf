@@ -1055,7 +1055,7 @@ RKC_RPGSCRN.dll,10005570,SetBStrong,12,16,0,0,-1,world,obj_set_b_strong,document
 RKC_RPGSCRN.dll,10005580,SetCharacterNo,13,16,0,0,-1,world,obj_set_character_no,documented,,Sets the id (+0xc)
 RKC_RPGSCRN.dll,10005590,SetJudgement,15,48,0,0,-1,world,obj_set_judgement,documented,,Sets the rect
 RKC_RPGSCRN.dll,100055c0,SetPosition,15,32,0,0,-1,world,obj_set_position,documented,,"Sets x, y"
-RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,world,obj_check_clip,documented,draw_scene_objects culling,"True when the object's pattern (or, with the flag, its shadow pattern) build rect, placed at its real position and lifted by its height, overlaps a screen rect"
+RKC_RPGSCRN.dll,100055e0,CheckClip,73,480,0,0,-1,world,obj_check_clip,implemented,"draw_scene_objects culling; actor_in_view, pattern_in_view (blit.c)","True when the object's pattern (or, with the flag, its shadow pattern) build rect, placed at its real position and lifted by its height, overlaps a screen rect"
 RKC_RPGSCRN.dll,100057c0,RKC_RPGSCRN_OBJECTBLOCK,14,16,0,0,-1,world,objlist_init,documented,,Object list constructor
 RKC_RPGSCRN.dll,100057d0,~RKC_RPGSCRN_OBJECTBLOCK,28,16,0,1,-1,world,objlist_destroy,documented,,Release
 RKC_RPGSCRN.dll,100057e0,Release,28,64,0,1,-1,world,objlist_release,documented,,Frees every object
