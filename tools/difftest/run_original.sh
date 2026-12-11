@@ -31,8 +31,8 @@ sleep 1
 
 # ---- a fresh Save/ and config in our copy ----
 rm -rf "$G/Save"; mkdir -p "$G/Save" "$G/ScreenShot"
-cp "$WORK/seed/0000.Ssv" "$WORK/seed/0000.Bmp" "$G/Save/"
-cp "$WORK/seed/SFlare.Cfg" "$G/SFlare.Cfg"
+cp "${SEED_DIR:-$WORK/seed}/0000.Ssv" "${SEED_DIR:-$WORK/seed}/0000.Bmp" "$G/Save/"
+cp "${SEED_DIR:-$WORK/seed}/SFlare.Cfg" "$G/SFlare.Cfg"
 
 cur_tick() { local v=-1; read -r v <"$TICKF" || true; case $v in -*|"") TICK=-1;; *) TICK=$((10#$v));; esac; }
 now_ms() { local t=${EPOCHREALTIME/./}; echo $((t/1000)); }

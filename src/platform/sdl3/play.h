@@ -163,6 +163,7 @@ typedef struct {
     int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
                           * another action is anchored where the enemy stands (0x45c3c0) */
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
+    int wsteps;          /* the walker's tick counter of the wander walk (+0x44; the limit is the entry's WALK, 0x45c4fd) */
     int wcount;          /* the wander's counter (+0x278): see game's wander block */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
@@ -172,6 +173,7 @@ typedef struct {
                           * one down a tick (0x459279) */
     int shake_draw;      /* the value this tick's state drew with: the body is drawn at (+10, -10) on an odd one,
                           * (-10, +10) on an even one or 0 (0x45ab82, 0x45b4c1, 0x45b70d, 0x45ba62, 0x45bd55, 0x45c206) */
+    int kill_pending;    /* the spoils wait for this enemy's next tick (killed by an object or effect, which tick after the enemies): 1 player, 2 companion, +4 spell */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
@@ -300,6 +302,7 @@ typedef struct {
 typedef struct {
     int active;
     uint32_t eff_serial; /* its place in the effect list */
+    int wait;            /* the blast was made in this frame's objects pass: the tail's first tick is the next frame's */
     sf_mine_tail tail;
     int slot[2 * SF_MINE_CHUNKS];       /* missiles[] of each chunk and of its companion */
     uint32_t serial[2 * SF_MINE_CHUNKS];
@@ -677,6 +680,7 @@ typedef struct sf_game {
     char lvmsg[1800];         /* the level-up message (0x450fb0): its text, newline-ended lines */
     int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
     int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
+    int defer_kills;          /* inside the objects / effects pass: an enemy that falls is told of it by its own tick, the next one (0x459690) */
     int kill_by_spell;        /* the kill being counted was a spell's */
     int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
     int hurt_mark;            /* SF_MARK_* of the player's stagger playing */
@@ -984,8 +988,11 @@ int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fal
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
 void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
+int world_spawn_drop_kept(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y,
+                          const sf_econ_state *keep);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
+void game_player_fell(sf_game *g, sf_audio *au);
 int game_save(const sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
 int game_autosave(const sf_game *g);

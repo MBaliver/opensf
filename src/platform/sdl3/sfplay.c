@@ -4259,8 +4259,9 @@ title_session:
             path_n = path_i = 0;
             talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
             int dlen = caf_len(&pl.caf, P_ANIM_DIE, 8);
-            if (pdie_t < 0) { /* just fell: the windows close, effect 21010 at the body */
+            if (pdie_t < 0 && wtick) { /* just fell, in the tick after the blow's (the original's trace): the windows close, effect 21010 at the body */
                 pdie_t = 0;
+                game_player_fell(&game, &au);
                 pdie_wait = 0;
                 pdie_draw = 0;
                 inv.sheet_open = inv.magic_open = inv.special_open = 0;
@@ -4994,9 +4995,11 @@ title_session:
                 e->shake_draw = e->shake; /* this tick's state drew with it, then it runs down (0x459279) */
                 if (e->shake) e->shake--;
             }
+            game.defer_kills = 1; /* the companion, the options and the effects tick after the enemies: what they kill is settled by the enemy's next tick */
             partner_tick(&game, px, py, &kills, &au);
             int hurt = game_tick_objects(&game, px, py, &kills, &au);
             game_tick_effects(&game);
+            game.defer_kills = 0;
             game_lvmsg_tick(&game);
             if (!dead && hurt > 0 && game_player_damage(&game, &php, pmax_hp, hurt, &au)) dead = 1;
         }

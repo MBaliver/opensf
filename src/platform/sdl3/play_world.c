@@ -453,6 +453,12 @@ void world_free(sf_world *w) {
 
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y) {
+    return world_spawn_drop_kept(w, ib, it, x, y, NULL);
+}
+
+/* A drop of an item that already exists (thrown, not made): its state is `keep`, nothing is rolled (the death drop, 0x451d60) */
+int world_spawn_drop_kept(sf_world *w, sf_item_bank *ib, const sf_item *it,
+                            int32_t x, int32_t y, const sf_econ_state *keep) {
     if (!it) return -1;
     int slot = -1;
     for (int i = 0; i < MAX_DROPS; i++) {
@@ -466,7 +472,8 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
         .model_idx = mid, .is_anim = is_anim,
     };
     sf_drop_fall_init(&w->drops[slot].fall);
-    if (ib) item_roll(ib, it, &w->drops[slot].st);
+    if (keep) w->drops[slot].st = *keep;
+    else if (ib) item_roll(ib, it, &w->drops[slot].st);
     else w->drops[slot].st.identified = 1;
     return slot;
 }

@@ -2409,7 +2409,10 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
             }
         }
     }
-    game_player_flinch(g, dmg, a, elem_level);
+    /* `cmp [HP], 0; jle 0x44469f` (0x4440a5) jumps over the reflect, the Counter Burst and the stagger roll when the hit took the
+     * last HP: the original's trace of a killing blow has no stagger draw */
+    if (alive) game_player_flinch(g, dmg, a, elem_level);
+    else g->hit_mark = 0;
     return hp_dmg;
 }
 
@@ -2459,9 +2462,9 @@ static void game_death_drop(sf_game *g) {
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
-        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
-                                    (int32_t)llround(g->py));
-        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        /* the item is thrown, not made: it keeps its state and nothing is rolled (the original's trace: 2 draws, the pick and the facing) */
+        world_spawn_drop_kept(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200, (int32_t)llround(g->py),
+                              &inv->eq_st[s]);
         inv->eq[s] = NULL;
         game_player_stats(g, NULL);
         return;
@@ -2488,6 +2491,13 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
+    return 1;
+}
+
+/* The fall itself (0x435b60) runs in the player's tick AFTER the one that struck the blow (the original's trace: the hit's
+ * draws in frame f, the death drop pick and the effect's facing in frame f + 1): the worn item is thrown, half the gold
+ * goes, the held item is put away, the voice. */
+void game_player_fell(sf_game *g, sf_audio *au) {
     game_death_drop(g);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
@@ -2495,7 +2505,6 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
         else { g->inv->held = NULL; g->inv->held_shop = NULL; }
     }
     if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
-    return 1;
 }
 
 /* ---- enemy behaviour ---- */
@@ -2937,11 +2946,15 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&sf_crt) % w : 0);
             e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&sf_crt) % h : 0);
             e->has_goal = 1;
+            e->wsteps = 0;
             sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
             e->wcount = 0;
         }
         if (e->has_goal) {
-            walking = enemy_step(g, e, e->goal_x, e->goal_y, e->goal_x, e->goal_y, speed, 1);
+            /* the walker's mode 3 (0x454310) is set up with the tick limit WALK (0x45c4fd): its counter equal to the limit
+             * ends the walk before any step (read from the original: four enemies stopped after exactly WALK = 120 steps) */
+            walking = e->wsteps == walk ? 0 : enemy_step(g, e, e->goal_x, e->goal_y, e->goal_x, e->goal_y, speed, 1);
+            if (walking) e->wsteps++;
             if (!walking) e->has_goal = 0;
         }
         e->wcount++;
@@ -3033,8 +3046,15 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
  * one of the fallback stray enemies is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
-    game_enemy_killed(g, e);
     e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    /* 0x459690 only takes the HP off: the drop, the gold and the experience are the enemy's own tick's (0x45bec0, the object
+     * pass: enemies tick BEFORE the options and the effects that struck it, so the spoils come on the next tick; the original's
+     * trace of a mine blast: the hits' draws in frame 321, the drop table, gold and corpse draws in 322) */
+    if (g->defer_kills && e->death_t == 0) {
+        e->kill_pending = 1 + (g->kill_by_partner ? 1 : 0) + (g->kill_by_spell ? 4 : 0);
+    } else {
+        game_enemy_killed(g, e);
+    }
     e->fade = 0;
     if (e->death_t < 0) game_enemy_state(g, e, 1);
 }
@@ -3042,6 +3062,16 @@ void game_enemy_dies(sf_game *g, enemy_t *e) {
 /* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
  * next 120, and at anim length + 119 the scenario is told of the death. */
 int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
+    if (e->kill_pending) { /* the spoils of a kill made after this enemy's tick last frame */
+        int by = e->kill_pending;
+        e->kill_pending = 0;
+        int sp = g->kill_by_spell, pa = g->kill_by_partner;
+        g->kill_by_partner = (by & 3) == 2;
+        g->kill_by_spell = (by & 4) != 0;
+        game_enemy_killed(g, e);
+        g->kill_by_partner = pa;
+        g->kill_by_spell = sp;
+    }
     if (e->death_t < 0) return 0;
     if (e->death_t == 0) {
         e->state = ST_DEAD;
@@ -3817,10 +3847,18 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
             if (e->x + e->rect[2] < f->x + f->box[0] || e->x + e->rect[0] > f->x + f->box[2] ||
                 e->y + e->rect[3] < f->y + f->box[1] || e->y + e->rect[1] > f->y + f->box[3])
                 continue;
+            /* the order of the original's trace, per body: the hit roll (the record's rate 9999 against its evasion, 0x413e26),
+             * the damage, the stagger, the extra spark roll (word 0x48) */
+            if (e->has_es && !sf_combat_roll_hit(&sf_crt, 9999, e->es.evasion)) {
+                game_miss_fx(g, e->x, e->y);
+                continue;
+            }
             int dmg = !e->has_es ? f->attack
                     : sf_combat_player_hits_enemy(&g->ct, &sf_crt, f->attack, 0, e->es.defense, 0);
             double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
-            if (game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy)) && kills) (*kills)++;
+            int mdied = game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy));
+            game_extra_spark(g, e);
+            if (mdied && kills) (*kills)++;
             game_weapon_fx(g, e, f->hit_fx, 0); /* the blow landed: its sparks on the body */
             continue;
         }
@@ -4352,6 +4390,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         memset(r, 0, sizeof *r);
         r->active = 1;
         r->eff_serial = ++g->w->effect_serial;
+        r->wait = 1;
         sf_mine_tail_init(&r->tail, x, y);
         for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) r->slot[k] = -1;
         break;
@@ -4366,6 +4405,10 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
  * air, whose heights it steers while they live. */
 static void game_mine_tail_one(sf_game *g, minerun_t *r) {
     if (!r->active) return;
+    if (r->wait) { /* the record the touch frame's effect pass makes is ticked from the next frame (read from the original's draws: first debris 12 frames on) */
+        r->wait = 0;
+        return;
+    }
     sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
     int n = 0;
     if (!sf_mine_tail_tick(&r->tail, mine_rnd, &sf_crt, sp, &n)) r->active = 0;
@@ -5544,6 +5587,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
+    (void)sf_rng_next(&sf_crt); /* 0x45a78a draws the 21000 + rand % 4 spark before the kind's switch, which draws again (0x45a831..0x45a8cc) */
     uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
                                                                        : 21000 + (int32_t)(r % 4u);
@@ -7681,8 +7725,10 @@ void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held
 }
 
 void game_script_tick(sf_game *g) {
-    game_rain_tick(g);
-    if (!g->has_vm) return;
+    if (!g->has_vm) {
+        game_rain_tick(g);
+        return;
+    }
     g->w->nlabels = 0;
     g->unlock_sw = 0;
     /* 0x4050f0 counts the name down only on a draw of the icons: not in view mode 1 or 0x11 (item window, trade, full-width windows) */
@@ -7691,6 +7737,9 @@ void game_script_tick(sf_game *g) {
     game_npcs_tick(g);
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
     sf_scr_run_onjudge(&g->vm, judge_hit, g);
+    /* the rain objects tick after the script: a SETTINGRAIN of this tick draws its streaks in this tick
+     * (difftest 00000006: the original's draws of the batch are in frame 1, with the first EXECFUNCTION) */
+    game_rain_tick(g);
 }
 
 /* Advances the script clock: the engine's logic thread runs one tick every
