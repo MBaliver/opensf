@@ -243,6 +243,7 @@ typedef struct {
     int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
     int born_in_pass;    /* made by an object's tick (the player's state): the object pass does not tick it until the next tick */
     int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
+    int home_mode;       /* MS_SHOT: the creation struct's homing flag (+0x08) is 1, with or without a target: Flame Strike and Elemental Strike balls step incrementally from tick 0 (0x45e1e0) */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */

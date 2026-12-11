@@ -4471,7 +4471,7 @@ title_session:
                 phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
                 phurt_push = game.hurt_push;
                 phurt_delay = game.hurt_delay;
-                double hx = px_f - game.hit_fx, hy = py_f - game.hit_fy;
+                double hx = (int32_t)px_f - game.hit_fx, hy = (int32_t)py_f - game.hit_fy;
                 double hl = sqrt(hx * hx + hy * hy);
                 phurt_ang = sf_geom_angle_of_delta((int32_t)px_f - game.hit_fx, (int32_t)py_f - game.hit_fy);
                 if (phurt_push && hl > 0.0)

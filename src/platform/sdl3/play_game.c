@@ -2603,7 +2603,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
             if (!c->active || !c->shown || (self_kind == 3 && self == i)) continue;
             PUT(c->x, c->y, c->rect);
         }
-    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0)
+    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0 && !g->partner.passive)
         PUT(g->partner.x, g->partner.y, SF_PT_RECT);
 #undef PUT
     return n;
@@ -3727,6 +3727,10 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
                                   g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
+    /* the attack's word 0x48 is set only by Earth Spears and Sonic Blade (0x43e000, 0x43e5e0): the 20 % extra spark of
+     * the hurt routine's tail (0x459690), rolled before the death check, so a killing blow rolls too */
+    if (landed && dmg > 0 && (b->spell == SF_SPELL_EARTH_SPEARS || b->spell == SF_SPELL_SONIC_BLADE))
+        game_extra_spark(g, e);
     if (died && kills) (*kills)++;
     /* An option object's own hit sound (record words 0x76 / 0x77, -1 = none: the hurt routine 0x459690
      * plays only 0x3d and 0x77) plays when its blow lands, and nothing else does. */
@@ -4208,7 +4212,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         /* 0x45e1e0, in the engine's order: the point the line reaches this tick is worked out first (a homing
          * shot turns and steps from where it stands), the strike is tested with the box at the object's old
          * spot, the object then moves (swept, walls only) to that point, and the life is counted. */
-        if (b->sh_age == 0 && b->home) b->sh_incr = 1;
+        if (b->sh_age == 0 && (b->home || b->home_mode)) b->sh_incr = 1;
         if (b->home) game_shot_home(g, b);
         const int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
         int32_t nx, ny;
@@ -5980,6 +5984,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
             missile_t *b = opt_shot(g, r, sf_spell_look_of(r->spell)->missile, sx, sy, ang, speed, FS_LIFE, 80);
             if (b) {
                 b->home = r->target;
+                b->home_mode = 1;
                 b->light = 0;
             }
         }
@@ -6108,6 +6113,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 if (b) {
                     b->light = 0;
                     b->home = r->target;
+                    b->home_mode = 1;
                     b->cadence_pm = (speed * 1000) / 30;
                 }
             }

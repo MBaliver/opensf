@@ -249,6 +249,16 @@ def main():
                         paf.write("%d %s\n" % (prev_pa[0], " ".join(map(str, prev_pa[1]))))
                 prev_pa = (v, pa)
             prev_pos = cur
+            if os.environ.get("TICKRUN_PTGT") and pl and v != last:
+                # TICKRUN_PTGT=FILE: `frame target-id state angle` of the player: the click's target enemy (+0x1264, -1 none), the state (+0x314), the aim angle (+0x1268, double)
+                sgn2 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                lo, hi = rd_u32(mem, pl + 0x1268), rd_u32(mem, pl + 0x126c)
+                ang = struct.unpack("<d", struct.pack("<II", lo, hi))[0] if lo is not None and hi is not None else 0.0
+                with open(os.environ["TICKRUN_PTGT"], "a") as tf:
+                    # then the scroll words the click reads (0x48cdf4 - 0x48cdfc, 0x48cdf8 - 0x48ce00)
+                    sc = [sgn2(rd_u32(mem, a)) for a in (0x48cdf4, 0x48cdfc, 0x48cdf8, 0x48ce00)]
+                    sc += [sgn2(rd_u32(mem, pl + 0x31c)), sgn2(rd_u32(mem, pl + 0x308))]   # facing, the state's tick counter
+                    tf.write("%d %s %s %.6f %s\n" % (v, sgn2(rd_u32(mem, pl + 0x1264)), sgn2(rd_u32(mem, pl + 0x314)), ang, " ".join(map(str, sc))))
             if os.environ.get("TICKRUN_PSTAT") and pl and v != last:
                 # TICKRUN_PSTAT=FILE: `frame` then the player's derived stat block (+0x170, 0x58 dwords) and the durability (+0xbc) of the items at +0x4e8..+0x508
                 sgn = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
