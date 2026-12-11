@@ -1846,41 +1846,41 @@ RKC_RPG_TABLE.dll,10008069,Unwind@10008069,13,9,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008072,Unwind@10008072,13,30,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008090,Unwind@10008090,13,9,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10008099,Unwind@10008099,13,0,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10001000,RKC_UPDIB,40,144,0,0,-1,gfx,updib_ctor,documented,,"RKC_UPDIB constructor: empty queue, temporary DIB object, scratch 1x1 8-bit palette-carrier DIB (+0x2c)."
-RKC_UPDIB.dll,10001090,~RKC_UPDIB,29,112,0,1,-1,gfx,updib_dtor,documented,,"RKC_UPDIB destructor: Release, frees the scratch DIB and the temporary DIB."
-RKC_UPDIB.dll,10001100,Release,41,144,0,1,-1,gfx,updib_release,documented,,"Frees every loaded file, the slot array, every VS block and the hispeed tables."
-RKC_UPDIB.dll,10001190,InsertVSBlock,56,224,0,0,-1,gfx,updib_insert_vsblock,documented,,Inserts a new VS block at list position i (0..count); block 0 is the list head.
-RKC_UPDIB.dll,10001270,DeleteVSBlock,40,112,0,1,-1,gfx,updib_delete_vsblock,documented,,Unlinks and frees VS block i; returns 0 when i >= count.
-RKC_UPDIB.dll,100012e0,GetVSBlockCount,18,32,0,0,-1,gfx,updib_vsblock_count,documented,,Counts the VS blocks by walking the list.
-RKC_UPDIB.dll,10001300,GetVSBlock,24,32,0,0,-1,gfx,updib_get_vsblock,documented,,"VS block at list position i, null past the end."
+RKC_UPDIB.dll,10001000,RKC_UPDIB,40,144,0,0,-1,gfx,updib_ctor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","RKC_UPDIB constructor: empty queue, temporary DIB object, scratch 1x1 8-bit palette-carrier DIB (+0x2c)."
+RKC_UPDIB.dll,10001090,~RKC_UPDIB,29,112,0,1,-1,gfx,updib_dtor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","RKC_UPDIB destructor: Release, frees the scratch DIB and the temporary DIB."
+RKC_UPDIB.dll,10001100,Release,41,144,0,1,-1,gfx,updib_release,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Frees every loaded file, the slot array, every VS block and the hispeed tables."
+RKC_UPDIB.dll,10001190,InsertVSBlock,56,224,0,0,-1,gfx,updib_insert_vsblock,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Inserts a new VS block at list position i (0..count); block 0 is the list head.
+RKC_UPDIB.dll,10001270,DeleteVSBlock,40,112,0,1,-1,gfx,updib_delete_vsblock,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Unlinks and frees VS block i; returns 0 when i >= count.
+RKC_UPDIB.dll,100012e0,GetVSBlockCount,18,32,0,0,-1,gfx,updib_vsblock_count,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Counts the VS blocks by walking the list.
+RKC_UPDIB.dll,10001300,GetVSBlock,24,32,0,0,-1,gfx,updib_get_vsblock,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","VS block at list position i, null past the end."
 RKC_UPDIB.dll,10001320,ReadUpd,100,656,0,0,-1,gfx,updib_read_upd,implemented,sf_upd_load (pre-render only when a size is given; the game passes 0 x 0),Reads a pattern file into slot i; optionally rebuilds the temporary DIB and renders per-pattern icons (editor use; game passes 0 x 0).
 RKC_UPDIB.dll,100015b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015d0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015f0,operator=,13,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10001610,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10001630,operator=,21,32,0,0,-1,crt,,library,,
-RKC_UPDIB.dll,10001650,DeleteUpd,18,64,0,0,-1,gfx,updib_delete_upd,documented,sf_upd_free,Frees the data of slot i (the slot object stays); optionally rebuilds the temporary DIB.
-RKC_UPDIB.dll,10001690,GetUpd,14,32,0,0,-1,gfx,updib_get_upd,documented,,"Slot i of the file table, null outside 0..count-1."
-RKC_UPDIB.dll,100016b0,CreateTemporaryDIB,46,144,0,0,-1,gfx,updib_create_temporary_dib,documented,,Makes the 8-bit scratch DIB (+0x1c) as large as the biggest part of any loaded file (mirror copies are made here).
-RKC_UPDIB.dll,10001740,CreateUpdBlock,90,352,0,1,-1,gfx,updib_create_upd_block,documented,,"Allocates the table of n file slots (zeroed pointers, new empty slot objects), moving the old ones; n < 1 fails."
-RKC_UPDIB.dll,100018a0,Initialize,52,192,0,0,-1,gfx,updib_initialize,documented,,"Release, then n blocks of m virtual screens, n file slots and (flag 1) the hispeed tables. The game uses (2, 32, 9000, 1)."
-RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,gfx,updib_set_packet,documented,sf_draw_pattern_tinted,Builds a packet from 18 arguments and queues it at the head of block b / virtual screen v; 0 when either does not exist.
-RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,gfx,updib_render,documented,,"Renders the queue into a DIB: blocks last to first, virtual screens 31 to 0, packets oldest first (the game calls Render(dib,-1,0,0,0,NULL))."
-RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,gfx,updib_flush_vsblock,documented,,Empties every virtual screen of one block (or of all blocks for -1).
-RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,gfx,updib_exchange_upd,documented,,Swaps two file slots; fails for equal or out-of-range indices.
+RKC_UPDIB.dll,10001650,DeleteUpd,18,64,0,0,-1,gfx,updib_delete_upd,implemented,sf_upd_free,Frees the data of slot i (the slot object stays); optionally rebuilds the temporary DIB.
+RKC_UPDIB.dll,10001690,GetUpd,14,32,0,0,-1,gfx,updib_get_upd,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Slot i of the file table, null outside 0..count-1."
+RKC_UPDIB.dll,100016b0,CreateTemporaryDIB,46,144,0,0,-1,gfx,updib_create_temporary_dib,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Makes the 8-bit scratch DIB (+0x1c) as large as the biggest part of any loaded file (mirror copies are made here).
+RKC_UPDIB.dll,10001740,CreateUpdBlock,90,352,0,1,-1,gfx,updib_create_upd_block,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Allocates the table of n file slots (zeroed pointers, new empty slot objects), moving the old ones; n < 1 fails."
+RKC_UPDIB.dll,100018a0,Initialize,52,192,0,0,-1,gfx,updib_initialize,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Release, then n blocks of m virtual screens, n file slots and (flag 1) the hispeed tables. The game uses (2, 32, 9000, 1)."
+RKC_UPDIB.dll,10001960,SetPacket,51,320,0,0,-1,gfx,updib_set_packet,implemented,"sf_draw_pattern_tinted / sf_draw_pattern_ex / sf_draw_pattern_nokey / sf_draw_pattern_add (blit.c draw_pattern_mode); queue replaced by immediate drawing, entry mirror bits honoured 2026-12-11",Builds a packet from 18 arguments and queues it at the head of block b / virtual screen v; 0 when either does not exist.
+RKC_UPDIB.dll,10001aa0,Render,47,208,0,0,-1,gfx,updib_render,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Renders the queue into a DIB: blocks last to first, virtual screens 31 to 0, packets oldest first (the game calls Render(dib,-1,0,0,0,NULL))."
+RKC_UPDIB.dll,10001b70,FlushVSBlock,29,64,0,0,-1,gfx,updib_flush_vsblock,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Empties every virtual screen of one block (or of all blocks for -1).
+RKC_UPDIB.dll,10001bb0,ExchangeUpd,22,80,0,0,-1,gfx,updib_exchange_upd,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Swaps two file slots; fails for equal or out-of-range indices.
 RKC_UPDIB.dll,10001c00,SetStringsPacket,130,848,0,0,-1,gfx,updib_set_strings_packet,implemented,"draw_text; draw_text; draw_text, text_face, font_cell","Queues one packet per glyph of a Shift-JIS string (single-byte cells of pattern 0, double-byte cells of patterns lead-0x7f / lead-0xbf), pen advance cw+space, newline = ch+linespace; flags|0xa0."
-RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,gfx,updib_get_font_param,documented,,Cell size of a font file: part 0 width / 16 and height / 16.
-RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,gfx,updib_get_hispeed,documented,,Returns the RKC_DIBHISPEEDMODE table object (+0x28) or null.
-RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,gfx,pattern_ctor,documented,,"RKC_UPDIB_PATTERN constructor: zero fields, default palette -1."
-RKC_UPDIB.dll,10001fd0,~RKC_UPDIB_PATTERN,33,16,0,1,-1,gfx,pattern_dtor,documented,,"RKC_UPDIB_PATTERN destructor: frees the part list, judgement block, name and icon DIB."
-RKC_UPDIB.dll,10001fe0,Release,33,96,0,1,-1,gfx,pattern_release,documented,,Same as the destructor body: frees the pattern's owned blocks.
-RKC_UPDIB.dll,10002040,GetPartsList,13,32,0,0,-1,gfx,pattern_get_parts_list,documented,,Entry (0x1c bytes) number i of the pattern.
-RKC_UPDIB.dll,10002060,GetBuildRect,11,16,0,0,-1,gfx,pattern_get_build_rect,documented,,"The pattern's build rect (x, y, w, h) at +0xc."
-RKC_UPDIB.dll,10002070,GetDefaultPaletteNo,12,16,0,0,-1,gfx,pattern_get_default_palette_no,documented,,"Returns +0x1c: the pattern's default palette (also UPD::GetPaletteCount, folded)."
-RKC_UPDIB.dll,10002080,GetName,11,16,0,0,-1,gfx,pattern_get_name,documented,,"Pattern name string (+0x20), version >= 2 files."
-RKC_UPDIB.dll,10002090,GetIcon,12,16,0,0,-1,gfx,pattern_get_icon,documented,,"Pattern icon DIB (+0x24) (also UPD::GetVersionNo, folded)."
-RKC_UPDIB.dll,100020a0,RKC_UPDIB_UPD,23,48,0,0,-1,gfx,upd_ctor,documented,,RKC_UPDIB_UPD constructor: zeroes the 0x30-byte file object.
-RKC_UPDIB.dll,100020d0,~RKC_UPDIB_UPD,97,16,0,2,-1,gfx,upd_dtor,documented,,RKC_UPDIB_UPD destructor: same body as Release.
+RKC_UPDIB.dll,10001f50,GetFontParam,24,80,0,0,-1,gfx,updib_get_font_param,implemented,font_cell geometry (play_ui.c: cell = sheet / 16),Cell size of a font file: part 0 width / 16 and height / 16.
+RKC_UPDIB.dll,10001fa0,GetDIBHISpeedMode,11,16,0,0,-1,gfx,updib_get_hispeed,implemented,replaced: sf_blend_ch computes the table's values,Returns the RKC_DIBHISPEEDMODE table object (+0x28) or null.
+RKC_UPDIB.dll,10001fb0,RKC_UPDIB_PATTERN,17,32,0,0,-1,gfx,pattern_ctor,implemented,"sf_upd_parse: default palette -1 (set 2026-12-11, version 0 files keep -1)","RKC_UPDIB_PATTERN constructor: zero fields, default palette -1."
+RKC_UPDIB.dll,10001fd0,~RKC_UPDIB_PATTERN,33,16,0,1,-1,gfx,pattern_dtor,implemented,replaced: sf_upd_free,"RKC_UPDIB_PATTERN destructor: frees the part list, judgement block, name and icon DIB."
+RKC_UPDIB.dll,10001fe0,Release,33,96,0,1,-1,gfx,pattern_release,implemented,replaced: sf_upd_free,Same as the destructor body: frees the pattern's owned blocks.
+RKC_UPDIB.dll,10002040,GetPartsList,13,32,0,0,-1,gfx,pattern_get_parts_list,implemented,sf_pattern.entries[i] (blit.c draw_pattern_mode),Entry (0x1c bytes) number i of the pattern.
+RKC_UPDIB.dll,10002060,GetBuildRect,11,16,0,0,-1,gfx,pattern_get_build_rect,implemented,sf_pattern.rect (blit.c draw_pattern_mode w/h == 0 test),"The pattern's build rect (x, y, w, h) at +0xc."
+RKC_UPDIB.dll,10002070,GetDefaultPaletteNo,12,16,0,0,-1,gfx,pattern_get_default_palette_no,implemented,sf_pattern.palette (-1 for version 0 files),"Returns +0x1c: the pattern's default palette (also UPD::GetPaletteCount, folded)."
+RKC_UPDIB.dll,10002080,GetName,11,16,0,0,-1,gfx,pattern_get_name,implemented,sf_pattern.name,"Pattern name string (+0x20), version >= 2 files."
+RKC_UPDIB.dll,10002090,GetIcon,12,16,0,0,-1,gfx,pattern_get_icon,implemented,unused by the game (no GetIcon caller in the exe),"Pattern icon DIB (+0x24) (also UPD::GetVersionNo, folded)."
+RKC_UPDIB.dll,100020a0,RKC_UPDIB_UPD,23,48,0,0,-1,gfx,upd_ctor,implemented,replaced: zeroed sf_upd,RKC_UPDIB_UPD constructor: zeroes the 0x30-byte file object.
+RKC_UPDIB.dll,100020d0,~RKC_UPDIB_UPD,97,16,0,2,-1,gfx,upd_dtor,implemented,replaced: sf_upd_free,RKC_UPDIB_UPD destructor: same body as Release.
 RKC_UPDIB.dll,100020e0,Release,97,368,0,2,-1,gfx,upd_release,implemented,replaced: sf_upd_free,"Frees parts, patterns, palettes and the file name of a loaded pattern file."
 RKC_UPDIB.dll,10002250,Read,448,2800,0,2,-1,gfx,upd_read,implemented,"sf_upd_parse (compared 2026-12-11: fields, strides, version gates, LZ, palettes, names)","Reads UnitePatData / NJudgeUniPat / ShadowLowPat files (version 0..3): parts (raw or LZ), patterns with entries, palettes, names."
 RKC_UPDIB.dll,10002d40,GetParts,14,32,0,0,-1,gfx,upd_get_parts,implemented,replaced: sf_upd.parts[i],"Part i (0x10 bytes: bpp, w, h, pixels), null past the end."
@@ -1893,33 +1893,33 @@ RKC_UPDIB.dll,10002de0,GetFilename,13,16,0,0,-1,gfx,upd_get_filename,implemented
 RKC_UPDIB.dll,10002df0,SetStatus,12,16,0,0,-1,gfx,upd_set_status,implemented,unused by the game,Stores a status word (+8).
 RKC_UPDIB.dll,10002e00,GetJudgement,12,16,0,0,-1,gfx,upd_get_status,implemented,replaced: sf_pattern.unite,"Returns +8 (status word; also PATTERN::GetJudgement, folded)."
 RKC_UPDIB.dll,10002e10,GetPartsListCount,12,16,0,0,-1,gfx,upd_get_type,implemented,replaced: sf_pattern.nentries,"Returns +0: file kind 1 / 2 / 4 (also PATTERN::GetPartsListCount, folded)."
-RKC_UPDIB.dll,10002e20,RKC_UPDIB_VS,13,16,0,0,-1,gfx,vs_ctor,documented,,RKC_UPDIB_VS constructor: owner and packet list empty.
-RKC_UPDIB.dll,10002e30,~RKC_UPDIB_VS,18,16,0,0,-1,gfx,vs_dtor,documented,,RKC_UPDIB_VS destructor: deletes all packets.
-RKC_UPDIB.dll,10002e40,SetPacket,20,48,0,0,-1,gfx,vs_set_packet_copy,documented,,Queues a copy of a packet at list position i and stamps the VS owner.
-RKC_UPDIB.dll,10002e70,SetPacket,28,128,0,0,-1,gfx,vs_set_packet,documented,,Queues a new packet built from 17 arguments at list position i.
-RKC_UPDIB.dll,10002ef0,InsertVSPacket,50,160,0,0,-1,gfx,vs_insert_vspacket,documented,,Inserts an empty packet at list position i (0 = head = newest).
-RKC_UPDIB.dll,10002f90,DeleteVSPacket,40,112,0,1,-1,gfx,vs_delete_vspacket,documented,,Unlinks and frees packet i.
-RKC_UPDIB.dll,10003000,GetVSPacket,24,32,0,0,-1,gfx,vs_get_vspacket,documented,,Packet at list position i.
-RKC_UPDIB.dll,10003020,GetVSPacketCount,18,32,0,0,-1,gfx,vs_vspacket_count,documented,,Counts packets by walking the list.
-RKC_UPDIB.dll,10003040,Release,18,48,0,0,-1,gfx,vs_release,documented,,Deletes all packets of the virtual screen.
-RKC_UPDIB.dll,10003070,Render,46,160,0,0,-1,gfx,vs_render,documented,,"Renders the packets of one virtual screen, oldest (list tail) first when reverse == 0."
-RKC_UPDIB.dll,10003110,FlushVSPacket,28,64,0,1,-1,gfx,vs_flush_vspacket,documented,,Frees every packet and empties the list.
-RKC_UPDIB.dll,10003150,RKC_UPDIB_VSBLOCK,16,32,0,0,-1,gfx,vsblock_ctor,documented,,RKC_UPDIB_VSBLOCK constructor: zeroes the 0x14-byte block.
-RKC_UPDIB.dll,10003170,~RKC_UPDIB_VSBLOCK,22,16,0,2,-1,gfx,vsblock_dtor,documented,,RKC_UPDIB_VSBLOCK destructor: frees the VS array.
-RKC_UPDIB.dll,10003180,CreateVS,52,224,0,3,-1,gfx,vsblock_create_vs,documented,,Allocates n virtual screens (8 bytes each) wired to the owner; n < 0 fails.
-RKC_UPDIB.dll,10003260,Release,22,80,0,2,-1,gfx,vsblock_release,documented,,Frees the VS array.
-RKC_UPDIB.dll,100032b0,Render,44,176,0,0,-1,gfx,vsblock_render,documented,,Renders one block: virtual screens from the last (31) down to 0 when reverse == 0.
-RKC_UPDIB.dll,10003360,GetVScreen,17,32,0,0,-1,gfx,vsblock_get_vscreen,documented,,"Virtual screen i, null when i >= count (negative not checked)."
-RKC_UPDIB.dll,10003380,FlushVScreen,20,48,0,0,-1,gfx,vsblock_flush_vscreen,documented,,Flushes the packets of every virtual screen of the block.
-RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,gfx,vspacket_ctor,documented,,"VSPACKET constructor: scales and opacity 1000, palette -1, tints 1000, links and DIB null."
-RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,gfx,vspacket_dtor,documented,,VSPACKET destructor: empty.
-RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,gfx,vspacket_set_packet_copy,documented,,Copies the draw fields of a packet (not the list links).
-RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,gfx,vspacket_set_packet,documented,,"Fills a packet from 17 arguments: file, pattern, palette, flags, x, y, scales, opacity, +8, tints, optional clip rect, optional DIB."
+RKC_UPDIB.dll,10002e20,RKC_UPDIB_VS,13,16,0,0,-1,gfx,vs_ctor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",RKC_UPDIB_VS constructor: owner and packet list empty.
+RKC_UPDIB.dll,10002e30,~RKC_UPDIB_VS,18,16,0,0,-1,gfx,vs_dtor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",RKC_UPDIB_VS destructor: deletes all packets.
+RKC_UPDIB.dll,10002e40,SetPacket,20,48,0,0,-1,gfx,vs_set_packet_copy,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Queues a copy of a packet at list position i and stamps the VS owner.
+RKC_UPDIB.dll,10002e70,SetPacket,28,128,0,0,-1,gfx,vs_set_packet,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Queues a new packet built from 17 arguments at list position i.
+RKC_UPDIB.dll,10002ef0,InsertVSPacket,50,160,0,0,-1,gfx,vs_insert_vspacket,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Inserts an empty packet at list position i (0 = head = newest).
+RKC_UPDIB.dll,10002f90,DeleteVSPacket,40,112,0,1,-1,gfx,vs_delete_vspacket,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Unlinks and frees packet i.
+RKC_UPDIB.dll,10003000,GetVSPacket,24,32,0,0,-1,gfx,vs_get_vspacket,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Packet at list position i.
+RKC_UPDIB.dll,10003020,GetVSPacketCount,18,32,0,0,-1,gfx,vs_vspacket_count,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Counts packets by walking the list.
+RKC_UPDIB.dll,10003040,Release,18,48,0,0,-1,gfx,vs_release,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Deletes all packets of the virtual screen.
+RKC_UPDIB.dll,10003070,Render,46,160,0,0,-1,gfx,vs_render,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Renders the packets of one virtual screen, oldest (list tail) first when reverse == 0."
+RKC_UPDIB.dll,10003110,FlushVSPacket,28,64,0,1,-1,gfx,vs_flush_vspacket,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Frees every packet and empties the list.
+RKC_UPDIB.dll,10003150,RKC_UPDIB_VSBLOCK,16,32,0,0,-1,gfx,vsblock_ctor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",RKC_UPDIB_VSBLOCK constructor: zeroes the 0x14-byte block.
+RKC_UPDIB.dll,10003170,~RKC_UPDIB_VSBLOCK,22,16,0,2,-1,gfx,vsblock_dtor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",RKC_UPDIB_VSBLOCK destructor: frees the VS array.
+RKC_UPDIB.dll,10003180,CreateVS,52,224,0,3,-1,gfx,vsblock_create_vs,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Allocates n virtual screens (8 bytes each) wired to the owner; n < 0 fails.
+RKC_UPDIB.dll,10003260,Release,22,80,0,2,-1,gfx,vsblock_release,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Frees the VS array.
+RKC_UPDIB.dll,100032b0,Render,44,176,0,0,-1,gfx,vsblock_render,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Renders one block: virtual screens from the last (31) down to 0 when reverse == 0.
+RKC_UPDIB.dll,10003360,GetVScreen,17,32,0,0,-1,gfx,vsblock_get_vscreen,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","Virtual screen i, null when i >= count (negative not checked)."
+RKC_UPDIB.dll,10003380,FlushVScreen,20,48,0,0,-1,gfx,vsblock_flush_vscreen,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Flushes the packets of every virtual screen of the block.
+RKC_UPDIB.dll,100033b0,RKC_UPDIB_VSPACKET,29,80,0,0,-1,gfx,vspacket_ctor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)","VSPACKET constructor: scales and opacity 1000, palette -1, tints 1000, links and DIB null."
+RKC_UPDIB.dll,10003400,~RKC_UPDIB_VSPACKET,11,16,0,0,-1,gfx,vspacket_dtor,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",VSPACKET destructor: empty.
+RKC_UPDIB.dll,10003410,SetPacket,33,144,0,0,-1,gfx,vspacket_set_packet_copy,implemented,"replaced: OpenSF draws immediately in call order (no queue, docs/re/dll-updib-dib-divergences.md 12)",Copies the draw fields of a packet (not the list links).
+RKC_UPDIB.dll,100034a0,SetPacket,44,176,0,0,-1,gfx,vspacket_set_packet,implemented,"sf_draw_pattern_ex arguments (flags 1 NOKEY, 2 ADD, 0x2000 GREY; palette, tints, scale, opacity)","Fills a packet from 17 arguments: file, pattern, palette, flags, x, y, scales, opacity, +8, tints, optional clip rect, optional DIB."
 RKC_UPDIB.dll,10003550,Render,418,2896,0,0,-1,gfx,vspacket_render,implemented,"sf_draw_pattern_tinted; sf_draw_pattern_tinted; draw_pattern_mode (MODE_NOKEY), sf_draw_pattern_nokey; sf_draw_pattern_ex (entry and packet scale); put_px (1-bit shadow colour and tint quirk)","Draws one packet: point/line/box/fill/DIB or a pattern (palette prep with tint, invert, grey; mirror, scale and clip per entry; transfer fast/key/Ex/zoom)."
-RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,gfx,vspacket_render_line,documented,,"Line packet: DrawLine with colour = low bytes of the tints, mode add (flag 2) / shade (flag 0x40), clip dropped by flag 4."
-RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,gfx,vspacket_render_box,documented,stroke_rect,"Box-outline packet: DrawBox, same argument mapping as RenderLine."
-RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,gfx,vspacket_render_fill,documented,fill_rect,"Filled-rectangle packet: DrawFill, same argument mapping, hispeed tables passed."
-RKC_UPDIB.dll,100041c0,RenderPoint,29,80,0,0,-1,gfx,vspacket_render_point,documented,,"Point packet: DrawPoint, same argument mapping."
+RKC_UPDIB.dll,100040a0,RenderLine,29,96,0,0,-1,gfx,vspacket_render_line,implemented,blend_frame lines (flags 0x200 / 0x204); additive and shade lines unused by the game,"Line packet: DrawLine with colour = low bytes of the tints, mode add (flag 2) / shade (flag 0x40), clip dropped by flag 4."
+RKC_UPDIB.dll,10004100,RenderBox,29,96,0,0,-1,gfx,vspacket_render_box,implemented,"stroke_rect (opaque) / blend_frame (translucent, four full lines); shade mode 0x40 unused by the game","Box-outline packet: DrawBox, same argument mapping as RenderLine."
+RKC_UPDIB.dll,10004160,RenderFill,30,96,0,0,-1,gfx,vspacket_render_fill,implemented,fill_rect / blend_rect_alpha; flags 0x800 and 0x804 only in the exe,"Filled-rectangle packet: DrawFill, same argument mapping, hispeed tables passed."
+RKC_UPDIB.dll,100041c0,RenderPoint,29,80,0,0,-1,gfx,vspacket_render_point,implemented,unused by the game (no 0x100 packet in the exe),"Point packet: DrawPoint, same argument mapping."
 RKC_UPDIB.dll,10004210,RK_LzDecodeMemoryToMemory,11,6,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,10004216,FUN_10004216,9,11,23,1,-1,crt,operator_delete,library,,operator delete: forwards to the CRT free.
 RKC_UPDIB.dll,10004221,operator_new,16,14,0,0,-1,crt,,library,,

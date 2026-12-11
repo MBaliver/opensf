@@ -18,7 +18,7 @@ typedef struct {
 } sf_part;
 
 typedef struct {
-    int32_t a;        /* flags (bit 30/31 mirror; not honoured, 0 in every shipped file) */
+    int32_t a;        /* flags: bit 30 / 31 mirror the part in x / y (8-bit parts; 0 in every shipped file) */
     int32_t part;     /* index into parts, -1 if none */
     int32_t x, y;
     int32_t b;        /* palette offset (added to the index, mod 256) */

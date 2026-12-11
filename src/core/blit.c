@@ -107,6 +107,12 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
         int dw = (int)((int64_t)(wsc + en->x) * psx / 1000) - 1 + ax - left + 1;
         int dh = (int)((int64_t)(hsc + en->y) * psy / 1000) - 1 + ay - top + 1;
         if (dw <= 0 || dh <= 0) continue;
+        /* entry flag bits 30 / 31 mirror the part in x / y (the packet's own bits are 0 here): the
+         * engine copies the part flipped into its scratch DIB and draws from that. Only 8-bit parts
+         * flip; a 1-bit or 4-bit part with a mirror bit draws nothing (TransferToDIBEx returns
+         * before copying, 4.3 / 7.5). */
+        int flipx = (en->a & 0x40000000) != 0, flipy = (en->a & (int32_t)0x80000000) != 0;
+        if ((flipx || flipy) && p->bpp != 8) continue;
         int nokey = mode & MODE_NOKEY;
         if (dw == p->w && dh == p->h) {
             for (int y = 0; y < p->h; y++) {
@@ -116,7 +122,7 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
                 for (int x = 0; x < p->w; x++) {
                     int dx = left + x;
                     if (dx < 0 || dx >= dst->w) continue;
-                    int v = sf_part_pixel(p, x, y);
+                    int v = sf_part_pixel(p, flipx ? p->w - 1 - x : x, flipy ? p->h - 1 - y : y);
                     if (!v && (!nokey || p->bpp == 1)) continue;
                     put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
                 }
@@ -127,10 +133,12 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
                 if (dy < 0 || dy >= dst->h) continue;
                 uint32_t *row = dst->px + (long)dy * dst->pitch;
                 int sy = (int)((int64_t)y * p->h / dh);
+                if (flipy) sy = p->h - 1 - sy;
                 for (int x = 0; x < dw; x++) {
                     int dx = left + x;
                     if (dx < 0 || dx >= dst->w) continue;
-                    int v = sf_part_pixel(p, (int)((int64_t)x * p->w / dw), sy);
+                    int sx = (int)((int64_t)x * p->w / dw);
+                    int v = sf_part_pixel(p, flipx ? p->w - 1 - sx : sx, sy);
                     if (!v && !nokey) continue;
                     put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
                 }

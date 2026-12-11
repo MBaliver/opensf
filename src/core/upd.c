@@ -75,7 +75,7 @@ int sf_upd_parse(sf_upd *u, const uint8_t *data, long len) {
             pt->unite = malloc(0xA8);
             if (!sf_rd_bytes(&r, pt->unite, 0xA8)) goto fail;
         }
-        pt->palette = u->version > 0 ? sf_rd_i32(&r) : 0;
+        pt->palette = u->version > 0 ? sf_rd_i32(&r) : -1; /* the constructor leaves -1: a version 0 file has no default palette */
         pt->entries = calloc((size_t)pt->nentries + 1, sizeof *pt->entries);
         for (int k = 0; k < pt->nentries; k++) {
             sf_entry *e = &pt->entries[k];
