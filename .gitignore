@@ -3,3 +3,4 @@ build/
 opensf-video.cfg
 opensf-keys.cfg
 build3ds/
+__pycache__/
