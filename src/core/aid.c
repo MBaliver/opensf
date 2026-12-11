@@ -293,9 +293,12 @@ void sf_walker_goal(sf_walker *w, sf_rng *rng, int every, int chance_percent, in
     if (w->tick % every != 0 && !(w->gx == x && w->gy == y)) {
         /* keeps walking to its last goal */
     } else if ((int)(sf_rng_next(rng) % 100u) < chance_percent) {
-        double ang = atan2(ty - y, tx - x);
-        double d = hypot(tx - x, ty - y);
-        double th = (double)((int)(sf_rng_next(rng) % 2001u) - 1000) * 0.0010472;
+        /* 0x414290: the angle of the (integer) way to the goal plus the turn, the length truncated to an integer
+         * (0x414310: ftol of the hypotenuse), each coordinate truncated; the turn is rand % 2001 - 1000 times 0.00104719733... */
+        int32_t ix = (int32_t)tx, iy = (int32_t)ty;
+        double ang = atan2((double)(iy - y), (double)(ix - x));
+        double d = (double)(int)hypot((double)(ix - x), (double)(iy - y));
+        double th = (double)((int)(sf_rng_next(rng) % 2001u) - 1000) * 0.0010471973333333333;
         w->gx = (int32_t)(d * cos(ang + th)) + x;
         w->gy = (int32_t)(d * sin(ang + th)) + y;
     } else {

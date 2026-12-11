@@ -2929,7 +2929,7 @@ title_session:
 
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
-    sf_walk pwalk = { .smooth = 1 };         /* the player's walker (0x454930): a fresh one for every waypoint */
+    sf_walk pwalk = { .smooth = 0 };         /* the player's walker (0x454930): a fresh one for every waypoint; smooth = Fixed Walk Speed */
     int pw_idx = -1, pw_stuck = 0, pw_repath = 0, pwalk_k = 0;
     int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
@@ -3042,6 +3042,15 @@ title_session:
         }
 
         int cam_x = sf_cam_ix(&cam), cam_y = sf_cam_iy(&cam);
+        if (!g_opt.smooth_cam && cam_view_mode(&game) != SF_VIEW_NONE) {
+            /* the engine's input reads the scroll the last paint left, the player's pixel at the end of the last tick;
+             * OpenSF's camera follows the draw position between two ticks, which lags that by a fraction of a step */
+            sf_camera t = cam;
+            sf_cam_set_view(&t, cam_view_mode(&game), 320);
+            sf_cam_orig_aim(&t, px, py);
+            cam_x = sf_cam_ix(&t);
+            cam_y = sf_cam_iy(&t);
+        }
 
         if (win && SDL_TextInputActive(win) != (inv.gprompt.open != 0)) {
             if (inv.gprompt.open) SDL_StartTextInput(win);
@@ -4708,8 +4717,18 @@ title_session:
             }
             game.px = px;
             game.py = py;
+            /* the engine's step is truncated every tick (ftol); the carried remainder is for the fixed-stride walk only */
+            pwalk.smooth = g_opt.fixed_walk;
+            const double keep_x = px_f, keep_y = py_f;
             int rc = player_walk_step(&game, &pwalk, &px_f, &py_f, pw_gx, pw_gy, step, &pdir);
-            if (rc > 0) {
+            if (pwalk.ended && !g_opt.path_assist) {
+                /* 0x435371: the player takes the walker's step only when it returns 1; any other answer (arrived,
+                 * passed the goal, walled in, a wall-follow that ends) leaves him where he was and ends the walk */
+                px_f = keep_x;
+                py_f = keep_y;
+                path_n = path_i = 0;
+                pw_idx = -1;
+            } else if (rc > 0) {
                 path_i++;
                 pw_repath = 0;
             } else if (rc < 0 && ++pw_stuck > 20) {
