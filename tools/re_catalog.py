@@ -78,9 +78,11 @@ def citations():
 
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1].startswith('-') or not os.path.isdir(sys.argv[1]):
         sys.exit(__doc__)
     ddir = sys.argv[1]
+    if not glob.glob(os.path.join(ddir, '*.c')):
+        sys.exit('no decomp .c files in %s; the catalog was not touched' % ddir)
     old = {}
     if os.path.exists(OUT):
         with open(OUT, newline='') as f:

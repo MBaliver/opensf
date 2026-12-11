@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 
+#include "crt_rand.h"
 #include "ibn.h"
 #include "tbd.h"
 
@@ -39,11 +40,8 @@
  * (39 attribute slots followed by 8 more), see sf_loot_roll_attrs(). */
 #define SF_LOOT_ATTR_COUNT 47
 
-/* Linear congruential generator compatible with the C runtime the game was
- * built with, so a given seed reproduces the original sequences. */
-typedef struct {
-    uint32_t state;
-} sf_loot_rng;
+/* The engine's rand() (crt_rand.h): the game passes &sf_crt. */
+typedef sf_rng sf_loot_rng;
 
 void sf_loot_seed(sf_loot_rng *rng, uint32_t seed);
 /* Next value in 0..32767. */

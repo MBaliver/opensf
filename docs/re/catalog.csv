@@ -2969,7 +2969,7 @@ ShadowFlare.exe,00458900,FUN_00458900,10,1184,1,1,-1,ui,talk_object_dtor,impleme
 ShadowFlare.exe,00458910,FUN_00458910,8,32,1,10,3,world,ground_item_init,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item object (node type 3, id 30000000) init: mode word and the item pointer."
 ShadowFlare.exe,00458930,FUN_00458930,112,448,1,10,3,world,ground_item_tick,implemented,"play_ui.c:draw_world drops, loot.c:sf_drop_fall_step","Ground item tick and draw: SetObject(ground model, anim = ground pattern, chart 8, frame 0) with the item tint, bounce (speed 1600, gravity 280, a hop of 700), landing clip by 0x466110(2), rarity 3 pulsing halo (not done)."
 ShadowFlare.exe,00458da0,FUN_00458da0,19,64,0,1,-1,world,linked_object_follow,implemented,"src/platform/sdl3/play_ui.c hover pick: a drop is pickable only once settled (fall.phase == 2), fixed 2026-12-11",Copies the position of a linked map object (+0xcc) and sets the targetable bit when +0xc8 is 1.
-ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,implemented,"src/platform/sdl3/play_world.c (draw at map load, enemy_t.phase = rand % 120 from the loot/C-rand stream, one per Mct enemy in file order, fixed 2026-12-11); creation order at load is a guess","Enemy constructor: state 7, event -1, random phase 0..119."
+ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,implemented,"src/platform/sdl3/play_world.c (draw at map load, enemy_t.phase = rand % 120 from sf_crt (the one C rand stream), one per Mct enemy in file order, fixed 2026-12-11); creation order at load is a guess","Enemy constructor: state 7, event -1, random phase 0..119."
 ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,implemented,replaced: memory release,Enemy deleting destructor.
 ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,implemented,replaced: memory release,Enemy destructor.
 ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,implemented,src/platform/sdl3/play_game.c enemy state machine (game_enemy_state / enemy_tick): states 1..11 as in r2-enemies-objects.md,Runs the enemy state function by state number (1..11).
@@ -3191,7 +3191,7 @@ ShadowFlare.exe,00467bc2,__local_unwind2,37,104,0,1,-1,crt,,library,,
 ShadowFlare.exe,00467c2a,__abnormal_termination,20,35,0,0,-1,crt,,library,,
 ShadowFlare.exe,00467c4d,__NLG_Notify1,20,9,0,0,-1,crt,,library,,
 ShadowFlare.exe,00467c56,FUN_00467c56,14,24,1,0,-1,crt,,library,,
-ShadowFlare.exe,00467c6e,_rand,19,34,0,1,-1,crt,,library,,
+ShadowFlare.exe,00467c6e,_rand,19,34,0,1,-1,crt,,library,"src/core/crt_rand.c sf_crt: the single stream every roll draws from (no srand anywhere in the exe, seed 1; the DLLs never call rand); --seed N overrides",
 ShadowFlare.exe,00467c90,FUN_00467c90,19,49,3,2,3,crt,,library,,
 ShadowFlare.exe,00467cc1,__fclose_lk,30,76,0,3,-1,crt,,library,,
 ShadowFlare.exe,00467d0d,FUN_00467d0d,17,49,1,3,4,crt,,library,,
@@ -3236,7 +3236,7 @@ ShadowFlare.exe,00468fd8,FUN_00468fd8,25,103,2,1,-1,crt,,library,,
 ShadowFlare.exe,0046903f,FUN_0046903f,16,49,1,0,-1,crt,,library,,
 ShadowFlare.exe,00469070,__CallSettingFrame@12,23,76,0,0,-1,crt,,library,,
 ShadowFlare.exe,004690bc,FUN_004690bc,27,84,1,3,-1,crt,,library,,
-ShadowFlare.exe,00469110,FUN_00469110,10,19,2,0,6,crt,,library,,
+ShadowFlare.exe,00469110,FUN_00469110,10,19,2,0,6,crt,,library,"_initptd: holdrand = 1, the original's only seed (sf_crt starts at 1)",
 ShadowFlare.exe,00469123,FUN_00469123,31,103,11,2,5,crt,,library,,
 ShadowFlare.exe,0046918a,FUN_0046918a,27,97,3,2,-1,crt,,library,,
 ShadowFlare.exe,004691eb,FUN_004691eb,24,274,5,1,-1,crt,,library,,
