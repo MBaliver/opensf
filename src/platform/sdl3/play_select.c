@@ -521,8 +521,9 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
         st->prev_my = st->my;
 
         st->tick_acc += dt;
-        while (st->tick_acc >= SF_TICK_S && st->result == SELECT_ACT_NONE) {
+        if (st->tick_acc >= SF_TICK_S) { /* one tick a frame, never caught up (RKC_DBFCONTROL's logic thread) */
             st->tick_acc -= SF_TICK_S;
+            if (st->tick_acc > SF_TICK_S) st->tick_acc = SF_TICK_S;
             select_tick_step(st);
         }
         if (st->result != SELECT_ACT_NONE) break;

@@ -331,6 +331,7 @@ int main(int argc, char **argv) {
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
     int crop_ring = 600; /* --crop-spell's arc radius */
+    int cmd_mode = 0;    /* /w = 1, /f = 2: the original's command-line screen mode, over every saved setting */
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--crop") && i + 1 < argc) {
@@ -626,6 +627,8 @@ int main(int argc, char **argv) {
             crop_mode = 1; crop_text = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-endgame") && i + 1 < argc) {
             crop_mode = 1; crop_epilogue = 2; crop_out = argv[++i];
+        } else if (argv[i][0] == '/' && strchr("wWfF", argv[i][1]) && !argv[i][2]) {
+            cmd_mode = (argv[i][1] | 0x20) == 'w' ? 1 : 2; /* /w windowed, /f full screen; the last wins (0x4014a0) */
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
             return 2;
@@ -748,6 +751,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    if (cmd_mode) video.full = video.start_full = cmd_mode == 2;
     if (force_fixed_walk) g_opt.fixed_walk = 1;
     keys_defaults(); /* the original's keys; OpenSF's file, when there, overrides them */
     if (!crop_mode) keys_load(KEYS_FILE);
