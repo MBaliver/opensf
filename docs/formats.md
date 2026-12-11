@@ -3076,7 +3076,7 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
   0.15. OpenSF used to add 1 HP and 1 MP every 1.5 s on top, 0.67 a second for everyone, stronger than a +4
   item and absent from the original
   (an invented rule, removed). `sfplay --test-regen` starts at half HP/MP and logs both once a second of play.
-- **Player death (`FUN_00435b60`)**: Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
+- **Player death (`FUN_00435b60`)**: first (`0x451d60`, local player only) one of the nine worn items (helmet, body, boots, weapon, shield, four accessories; the spare weapon set is not worn) is picked by `rand() % count` over the occupied slots, thrown to (x + 200, y) and left there as a drop with its state, the stats rebuilt; then the sound, then half the gold goes, then `rand() & 7` is the facing of effect 21010 at the body (✔ read 2026-12-10, implemented: `game_death_drop`, `game_fx_dir`). Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
 
 ### Companion State, KO Countdown & HUD Gauge (`Bar.njp` 29..32)
 

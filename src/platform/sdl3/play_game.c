@@ -2109,6 +2109,30 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
                               1, e, &a, game_elem_vs(g, e, 1));
 }
 
+/* 0x451d60: when the player falls, one of the nine worn items, picked by a draw among them in the
+ * order helmet, body, boots, weapon, shield, accessories 1..4, is thrown 200 units to the east and
+ * lies there as a drop with the state it had. The spare weapon set is not worn and stays. */
+static void game_death_drop(sf_game *g) {
+    static const int ORDER[9] = { SF_EQUIP_HEAD, SF_EQUIP_BODY, SF_EQUIP_FEET, SF_EQUIP_WEAPON,
+                                  SF_EQUIP_SHIELD, SF_EQUIP_ACCESSORY, SF_EQUIP_ACCESSORY + 1,
+                                  SF_EQUIP_ACCESSORY + 2, SF_EQUIP_ACCESSORY + 3 };
+    sf_inv *inv = g->inv;
+    int worn = 0;
+    for (int i = 0; i < 9; i++) worn += inv->eq[ORDER[i]] != NULL;
+    if (!worn) return;
+    int pick = sf_rng_next(&g->crng) % worn;
+    for (int i = 0, seen = 0; i < 9; i++) {
+        int s = ORDER[i];
+        if (!inv->eq[s] || seen++ != pick) continue;
+        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                                    (int32_t)llround(g->py));
+        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        inv->eq[s] = NULL;
+        game_player_stats(g, NULL);
+        return;
+    }
+}
+
 /* Applies damage to the player's HP: checks special item 98000000 auto-revive
  * before triggering death parity (halve gold, clear held item, death voice).
  * Returns 1 if the player is now dead, 0 if still alive. */
@@ -2128,6 +2152,7 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
+    game_death_drop(g);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);
@@ -3734,6 +3759,10 @@ static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
 
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
     game_effect(g, id, x, y, -1);
+}
+
+void game_fx_dir(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    game_effect(g, id, x, y, dir);
 }
 
 /* An effect riding a body (follow as in missile_t): a spell's hit effect,
