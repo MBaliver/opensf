@@ -165,7 +165,7 @@ Send  body[length]:  repeated records, back to back, filling exactly `length`:
   counter for the whole server, from 0, +1 per packet of any connection; it is not reset when a
   connection ends. The receiver stores `id` in the packet (`GetID`); the transport neither checks
   order nor duplicates (TCP gives ordering), and the exe can look at it.
-- Maximum size: none. `length` is used as an allocation size unchecked (`GlobalAlloc`); the
+- Maximum size: none. `length` is used as an allocation size unchecked (`GlobalAlloc`);
   a character record is 2232 bytes (`docs/formats.md`), so frames of a few KB are normal.
 
 ### 5.1 Send thread timing
