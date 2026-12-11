@@ -1984,15 +1984,15 @@ float game_swing_rate(const sf_game *g) {
     return (float)sf_pstat_step_permille(1, g->power_ticks ? SF_POWER_STEP : g->atk_step) / 1000.0f;
 }
 
-float game_cast_rate(const sf_game *g, int spell) {
-    /* table 20: the spell's own pace in thousandths (state 0x16 + spell) */
+/* The cast states' pace (0x439730 and its siblings): table 20's value for the spell times the
+ * step table 0.6, 0.7, 0.8, 1, 1.15 .. 1.9, times 0.001 (0x475218), in doubles. Increased-Power
+ * Mode forces step 9 here too (+0x1554 checked before 0x450cd0's step). */
+double game_cast_rate(const sf_game *g, int spell) {
     const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 20) : NULL;
     int32_t base = t && spell >= 0 ? sf_tbd_get_int(t, spell, 0, 1000) : 1000;
     if (base <= 0) base = 1000;
-    /* the cast states' own step table; Increased-Power Mode forces step 9
-     * here too (0x439730..: +0x1554 checked before 0x450cd0's step) */
-    return (float)base / 1000.0f *
-           (float)sf_pstat_step_permille(2, g->power_ticks ? SF_POWER_STEP : g->cast_step) / 1000.0f;
+    double mult = (double)sf_pstat_step_permille(2, g->power_ticks ? SF_POWER_STEP : g->cast_step) / 1000.0;
+    return (double)base * mult * 0.001;
 }
 
 int game_cast_chart(const sf_caf *caf, int spell, int dir) {
@@ -2000,6 +2000,7 @@ int game_cast_chart(const sf_caf *caf, int spell, int dir) {
     return caf_len(caf, chart, dir) > 1 ? chart : P_ANIM_CAST;
 }
 
+/* Ticks until the spell object appears: the first cell marked 0x40 over the pace, truncated. */
 int game_cast_wait(const sf_game *g, const sf_caf *caf, int spell, int dir) {
     int chart = game_cast_chart(caf, spell, dir), blow = -1;
     if (caf && chart < caf->nanims && dir >= 0 && dir < SF_CAF_CHARTS && caf->anims[chart].charts[dir].nlayers > 0) {
@@ -2008,13 +2009,25 @@ int game_cast_wait(const sf_game *g, const sf_caf *caf, int spell, int dir) {
             if (l->cells[i].status & SF_CELL_EVENT) blow = i;
     }
     if (blow < 0) blow = caf_len(caf, chart, dir) / 2; /* OpenSF's: no blow frame marked */
-    float pace = game_cast_rate(g, spell);
-    return pace > 0.0f ? (int)((float)blow / pace) : blow;
+    double pace = game_cast_rate(g, spell);
+    return pace > 0.0 ? (int)((double)blow / pace) : blow;
 }
 
+/* Frames held on the last chart before the state ends: a per-state constant over the pace,
+ * truncated, at least 1 (10.0 at 0x475170 for Hell Fire, Ice Blast, Lightning Storm, Flame Strike
+ * and Dread Deathscythe; 7.0 at 0x475210 for Fire Ball, Ice Bolt, Medusa and Mud Javelin; 2.0 for
+ * Transport; 6.0 at 0x475228 for the rest). */
 int game_cast_hold(const sf_game *g, int spell) {
-    float pace = game_cast_rate(g, spell);
-    int hold = pace > 0.0f ? (int)(10.0f / pace) : 10;
+    double pace = game_cast_rate(g, spell), c;
+    switch (spell) {
+    case SF_SPELL_HELL_FIRE: case SF_SPELL_ICE_BLAST: case SF_SPELL_LIGHTNING_STORM:
+    case SF_SPELL_FLAME_STRIKE: case SF_SPELL_DREAD_DEATHSCYTHE: c = 10.0; break;
+    case SF_SPELL_FIRE_BALL: case SF_SPELL_ICE_BOLT: case SF_SPELL_MEDUSA:
+    case SF_SPELL_MUD_JAVELIN: c = 7.0; break;
+    case SF_SPELL_TRANSPORT: c = 2.0; break;
+    default: c = 6.0; break;
+    }
+    int hold = pace > 0.0 ? (int)(c / pace) : 10;
     return hold > 0 ? hold : 1;
 }
 
@@ -2922,6 +2935,13 @@ int game_attack_chart(const sf_game *g, int step) {
     return sub == 0 ? 8 : 18;
 }
 
+/* The Warrior with a subtype-1 weapon spins (0x437910) when the three charts are there. */
+int game_attack_spin(const sf_game *g, const sf_caf *caf, int dir) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    return g->ps.stats[SF_PS_CLASS] == 6 && w && w->subtype == 1 && caf_len(caf, 21, dir) > 1 &&
+           caf_len(caf, 22, 8) > 1 && caf_len(caf, 23, dir) > 1;
+}
+
 /* The Warrior's blows that step forward and shake (all but the bowgun's). */
 int game_attack_lunges(const sf_game *g) {
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
@@ -2929,7 +2949,7 @@ int game_attack_lunges(const sf_game *g) {
 }
 
 int is_attack_chart(int chart) {
-    return chart == 5 || chart == 7 || chart == 8 || chart == 15 || chart == 17 || chart == 18 ||
+    return chart == 22 || chart == 23 || chart == 5 || chart == 7 || chart == 8 || chart == 15 || chart == 17 || chart == 18 ||
            chart == 19 || chart == 21 || chart == 10;
 }
 
