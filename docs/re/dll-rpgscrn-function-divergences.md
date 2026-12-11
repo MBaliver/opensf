@@ -37,7 +37,9 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
   (`r3b-world-effects.md` section on the click pick describes the exe half; this entry is the pixel test that
   half relies on.)
 
-## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` (not verified)
+## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` -- DONE
+
+**DONE (2026-12-10).** `sf_draw_caf_frame_fx` (`blit.c`) uses `trailer2 * animation + priority` when trailer 1 is non-zero (out of range: nothing drawn). Confirmed on the exe side: the world-item states `0x45d620`, `0x45d710`, `0x45d850` and the enemy states call `CHARANIMBLOCK::SetObject` (the DLL's only creation path for animated objects). Measured on all 8 files: the palette is in range for every cell, and differs from the pattern's default in 264 of 271 ITEM sprite cells (OPTION 11000031: palette 0 = default). Render: eight dropped items (`CREATEITEM`) before/after, brightened 3x because the scene is dark. **Open:** the exe's world-item states pass animation 0 and a facing field, which is the scenario-object class; which class draws a *dropped* item and with what animation was not found, so OpenSF keeps `ground_pat` as the animation.
 
 * Original: `CHARANIMBLOCK::SetObject` (`0x10001e50`) gives each layer object the palette
   `trailer2 * animation + bucket` when the `.Caf`'s first trailer int is non-zero, else -1. Eight shipped files have

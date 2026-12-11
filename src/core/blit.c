@@ -258,7 +258,15 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
                 mixed[k] = (int16_t)((int32_t)layer_tint[spr[i]][k] * (tint ? tint[k] : 1000) / 1000);
             t = mixed;
         }
-        draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans * alpha / 1000, t,
+        /* CHARANIMBLOCK::SetObject: when the file's first trailer int is non-zero every layer object takes
+         * the palette `trailer2 * animation + bucket` (the bucket is the cell's priority); out of range
+         * the engine draws nothing. Else -1: the pattern's own. */
+        int pal = -1;
+        if (caf->extra[0] != 0) {
+            pal = caf->extra[1] * anim + c->priority;
+            if (pal < 0 || pal >= sprites->npalettes) continue;
+        }
+        draw_pattern_mode(dst, sprites, c->object, ax, ay, pal, c->trans * alpha / 1000, t,
                           (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey, 1000, 1000);
     }
 }

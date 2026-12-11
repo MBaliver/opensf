@@ -249,7 +249,16 @@ are drawn at `(px, py)` without the height offset.
    and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
    actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
    Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
-      **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
+      **Palettes of `Animation.Caf` layers** (confirmed, `CHARANIMBLOCK::SetObject` `0x10001e50`; the exe's object states call it:
+   world items `0x45d620` / `0x45d710` / `0x45d850`, the enemies' `0x45a2f0` ...): when the file's first trailer int is
+   non-zero, every sprite layer takes the palette `trailer2 * animation + bucket` (the bucket is the cell's priority), and a
+   palette outside the file's range draws nothing; otherwise -1 (the pattern's own). Eight shipped files have the trailer: `Character/ITEM/00000000..00000006`
+   (1, 2) and `OPTION/11000031` (1, 1). For ITEM 0..6 the computed palette is always in range (checked on all 271 sprite cells) and
+   differs from the pattern's default in 264 of them (the item looks: steel, gold, colours), so ground items were drawn in the wrong
+   colours; OPTION 11000031 computes palette 0, the default. Shadows (palette -1) are unaffected. OpenSF: `sf_draw_caf_frame_fx`.
+   *Not confirmed:* which of the exe's object classes draws a dropped item and with which animation/facing (OpenSF
+   uses the item's `ground_pat` as the animation of chart 8, which the data supports: 58-77 one-look animations per ITEM file).
+   **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
    facing's frame count is not 0 the frame drawn is `frame % count`; otherwise it is used as it is (a frame past a layer's cells
    draws that layer as nothing, no clamp). OpenSF: `sf_caf_wrap_frame`, applied by every `sf_draw_caf_*` call and by the culling.
    Of the 2319 non-empty facings of the shipped `.Caf`, 1137 loop. The game-side callers (`play_game.c:1218-1225`, `play_ui.c:3458-3505`,
