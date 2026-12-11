@@ -884,8 +884,8 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
         st->prev_my = st->my;
 
         st->tick_acc += dt;
-        while (st->tick_acc >= 1.0f / 30.0f && st->result == TITLE_ACT_NONE) {
-            st->tick_acc -= 1.0f / 30.0f;
+        while (st->tick_acc >= SF_TICK_S && st->result == TITLE_ACT_NONE) {
+            st->tick_acc -= SF_TICK_S;
             title_tick_step(st, au);
         }
         if (st->result != TITLE_ACT_NONE) break;

@@ -30,10 +30,15 @@
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
  *                       exit (Save and Exit, YES), endgame (the finale) or esc (the ESC window holds
- *                       a toggle until it closes)
+ *                       a toggle until it closes); warp (a door to the other test map, whose map
+ *                       change rewrites the session's own save) or same (a door to the same map,
+ *                       which does not)
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
+ *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
+ *                       player walking one way, and prints the ticks the world ran and the way walked
+ *     --test-fall       with --test-clock: the player falls on tick 30 (the world must go on without him)
  *     --test-slot N     with --title: the Title Screen loads slot N by itself
  *     --crop-blood N    with a crop: the blood burst of a blow on the first enemy, N ticks old
  *     --test-click      with a crop: the right click's spell refusals and aiming (0x441c00, 0x449a40)
@@ -90,6 +95,15 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
  * 0 down, 2 right, 4 up, 6 left). */
 /* Attacking or staggered: the player takes no new orders. */
 #define P_BUSY(a) ((a) == P_ANIM_ATK || (a) == P_ANIM_HURT)
+/* What the player does in one tick (SF_TICK_S = 33 ms): OpenSF's walk and run strides (420 and 720
+ * units a second) and animation paces (22, 24 and 20 frames a second), kept as they were when they ran
+ * on elapsed time. Guess: the engine's walk step is the stat-row factor W[r] * 20 units (run: twice),
+ * r from the walking speed (0x450080), which OpenSF does not use here. */
+#define PLAYER_WALK_STEP (420.0 * SF_TICK_S)
+#define PLAYER_RUN_STEP (720.0 * SF_TICK_S)
+#define PLAYER_WALK_FRAMES (22.0f * SF_TICK_S)
+#define PLAYER_RUN_FRAMES (24.0f * SF_TICK_S)
+#define PLAYER_IDLE_FRAMES (20.0f * SF_TICK_S)
 
 static void dir8_world(int dir, double *wx, double *wy) {
     static const int sxs[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sys[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
@@ -236,7 +250,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0, test_nav = 0;
-    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0;
+    int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
@@ -464,13 +478,19 @@ int main(int argc, char **argv) {
             test_levelup = 1; /* one second in: levels the player up once (the kill path's flags); OPENSF_SFX_LOG shows 0x3f / 0x40 */
         } else if (!strcmp(argv[i], "--test-regen")) {
             test_regen = 1; /* starts at half HP and MP and logs both once a second of play */
+        } else if (!strcmp(argv[i], "--test-fall")) { /* with --test-clock: the player falls after a second */
+            test_fall = 1;
+        } else if (!strcmp(argv[i], "--test-clock") && i + 1 < argc) {
+            test_clock_fps = atoi(argv[++i]);
+            if (test_clock_fps < 1) { fprintf(stderr, "--test-clock: frames a second, 1 or more\n"); return 2; }
         } else if (!strcmp(argv[i], "--test-slot") && i + 1 < argc) {
             test_slot = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-flow") && i + 1 < argc) {
             i++;
             test_flow = !strcmp(argv[i], "title") ? 1 : !strcmp(argv[i], "exit") ? 2
-                      : !strcmp(argv[i], "endgame") ? 3 : !strcmp(argv[i], "esc") ? 4 : 0;
-            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit, endgame or esc\n"); return 2; }
+                      : !strcmp(argv[i], "endgame") ? 3 : !strcmp(argv[i], "esc") ? 4
+                      : !strcmp(argv[i], "warp") ? 5 : !strcmp(argv[i], "same") ? 6 : 0;
+            if (!test_flow) { fprintf(stderr, "--test-flow: title, exit, endgame, esc, warp or same\n"); return 2; }
         } else if (!strcmp(argv[i], "--title")) {
             use_title = 1;
         } else if (!strcmp(argv[i], "--crop-title") && i + 1 < argc) {
@@ -1823,22 +1843,18 @@ title_session:
     /* the cast playing: its spell (picked when it began), its chart (11 or
      * 13, then 12 or 14 held for pcast_hold frames) */
     int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
-    float patk_tick = 0.0f, patk_tacc = 0.0f;
-    int patk_ticks = 0; /* 30 Hz ticks since this blow began (the engine's +0x30c) */
+    int patk_ticks = 0; /* ticks since this blow began (the engine's +0x30c) */
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
-    float phurt_acc = 0.0f;
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
-    float test_regen_t = 0.0f;
+    int test_regen_t = 0;
     int test_regen_n = 0;
-    float ai_acc = 0.0f; /* time owed to the enemy tick */
     int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
     /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
      * for DEATH_WAIT ticks before a click brings the player back. */
     enum { DEATH_WAIT = 120 };
     int pdie_t = -1, pdie_wait = 0;
-    float pdie_acc = 0.0f;
     int menu_was_open = 0, menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
     int return_to_title = 0, test_flow_frames = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
@@ -1857,6 +1873,9 @@ title_session:
     }
 
     game.au = &au;
+    game.save_base = save_path;
+    game.save_out = save_out;
+    game.own_save = own_save;
     au.vol_open = crop_vol;
 
     sf_camera cam;
@@ -2213,11 +2232,27 @@ title_session:
     for (int i = 0; i < NUM_SCENARIOS; i++)
         if (ci_eq(target, SCENARIO_LIST[i])) scen_idx = i;
 
-    uint64_t prev_ns = SDL_GetTicksNS();
+    /* The one logic clock (RKC_DBFCONTROL's frame tick, 0x41e4f0): a fixed 33 ms step, at most one a
+     * frame and never caught up, so a slow machine slows the game down as it does the original. The
+     * players, the world, the script, the windows and the map window all advance on it; `dt` is
+     * only the display's own time (camera glide, notices, the click repeat). */
+    enum { TICK_NS = SF_TICK_MS * 1000000 };
+    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = 0, fake_ns = 0;
+    long world_ticks = 0;     /* ticks the world has run: the one counter */
+    long test_enemy_ticks = 0;
+    double ipx0 = 0.0, ipy0 = 0.0, test_walked = 0.0; /* the player's spot before this tick (drawn interpolated) */
+    int test_dir_x = 0, test_dir_y = 0;
     game.map_persist = 1; /* past the headless paths: explored maps get saved */
     for (;;) {
-        uint64_t now_ns = SDL_GetTicksNS();
+        uint64_t now_ns;
+        if (test_clock_fps > 0) { /* --test-clock: virtual time, a frame every 1/FPS s */
+            fake_ns += 1000000000ull / (uint64_t)test_clock_fps;
+            now_ns = fake_ns;
+        } else {
+            now_ns = SDL_GetTicksNS();
+        }
         float dt = (float)(now_ns - prev_ns) / 1e9f;
+        uint64_t real_ns = now_ns - prev_ns;
         prev_ns = now_ns;
         if (dt > 0.0001f) {
             float inst_fps = 1.0f / dt;
@@ -2226,6 +2261,24 @@ title_session:
         if (dt > 0.05f) dt = 0.05f;
         elapsed += dt;
         if (repath_cd > 0.0f) repath_cd -= dt;
+        int ticked = 0; /* this frame is a tick */
+        tick_ns += real_ns;
+        if (tick_ns >= TICK_NS) {
+            tick_ns -= TICK_NS;
+            if (tick_ns > TICK_NS) tick_ns = TICK_NS; /* no catch-up: the next frame ticks at once */
+            ticked = 1;
+        }
+        int wtick = ticked; /* the world's tick: not while a menu, a picture or a card holds it */
+        if (test_clock_fps > 0 && test_fall && world_ticks == 30 && wtick) dead = 1; /* --test-fall */
+        if (test_clock_fps > 0 && wtick && world_ticks % 60 == 0)
+            fprintf(stderr, "clock: tick %ld, walked %.0f units\n", world_ticks, test_walked);
+        if (test_clock_fps > 0 && fake_ns > 10000000000ull) {
+            fprintf(stderr, "clock: %d frames a second for 10 s: %ld world ticks (%.2f a second), inventory ticks %d, "
+                    "walked %.0f units (%.1f a second), map ticks %d, enemy ticks %ld, player %s\n", test_clock_fps,
+                    world_ticks, (double)world_ticks / 10.0, (int)inv.tick, test_walked, test_walked / 10.0,
+                    game.map_tick, test_enemy_ticks, dead ? "down" : "up");
+            goto done;
+        }
 
         int cam_x = sf_cam_ix(&cam), cam_y = sf_cam_iy(&cam);
 
@@ -2591,8 +2644,10 @@ title_session:
                     int next = (scen_idx + (hit[KA_SCEN_NEXT] ? 1 : NUM_SCENARIOS - 1)) %
                                NUM_SCENARIOS;
                     int nbgm = au.bgm_index;
-                    if (game_load_world(&game, gamedir, SCENARIO_LIST[next], 0,
-                                        &px, &py, &pdir, &nbgm) == 0) {
+                    game.skip_autosave = 1; /* a debug jump, not a map change of the game's */
+                    int jump = game_load_world(&game, gamedir, SCENARIO_LIST[next], 0, &px, &py, &pdir, &nbgm);
+                    game.skip_autosave = 0;
+                    if (jump == 0) {
                         px_f = (double)px; py_f = (double)py;
                         scen_idx = next;
                         path_n = path_i = 0;
@@ -2954,7 +3009,12 @@ title_session:
             }
         }
         if (test_flow && test_flow != 4 && ++test_flow_frames == 30) { /* --test-flow: the YES click */
-            if (test_flow == 3) {
+            if (test_flow >= 5) { /* a door to the other test map, or to this one */
+                int here = atoi(world.scenario_id);
+                game.warp_scen = test_flow == 6 ? here : here == 1 ? 0 : 1;
+                game.warp_spawn = 0;
+                game.warp_pending = 1;
+            } else if (test_flow == 3) {
                 game_trigger_endgame(&game, 0);
             } else {
                 menu_open = 1;
@@ -3034,17 +3094,15 @@ title_session:
         /* Stand-in for the game's death sequence, which is not studied yet:
          * back to this scenario's entrance with full HP. */
         if (game.vis_len >= 0 || game.card_on) { /* pictures and cards: the world waits */
-            game.vis_acc += dt;
-            for (int n = 0; game.vis_acc >= 0.033f && n < 4; n++) {
-                game.vis_acc -= 0.033f;
+            if (ticked) {
                 if (game.vis_len >= 0) game_visual_tick(&game);
                 else game_card_tick(&game);
             }
-            dt = 0.0f;
+            wtick = 0;
             lmb_down = 0;
         }
         if (menu_open) { /* the world waits */
-            dt = 0.0f;
+            wtick = 0;
             lmb_down = 0;
         }
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
@@ -3070,12 +3128,9 @@ title_session:
             if (pdie_t < 0) { /* just fell: effect 21010 at the body */
                 pdie_t = 0;
                 pdie_wait = 0;
-                pdie_acc = 0.0f;
                 game_fx_at(&game, 21010, px, py);
             }
-            pdie_acc += dt;
-            while (pdie_acc >= 1.0f / 30.0f) {
-                pdie_acc -= 1.0f / 30.0f;
+            if (wtick) {
                 if (pdie_t < dlen - 1) pdie_t++;
                 else if (pdie_wait < DEATH_WAIT) pdie_wait++;
             }
@@ -3102,9 +3157,7 @@ title_session:
         }
         int sx_in = 0, sy_in = 0;
         win_yield(&game, dead);
-        g_win.acc += dt;
-        for (int n = 0; g_win.acc >= 0.033f && n < 4; n++) {
-            g_win.acc -= 0.033f;
+        if (ticked) { /* the windows' own tick, which a menu does not stop */
             win_tick();
             compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
@@ -3118,9 +3171,7 @@ title_session:
                 inv.tip_rest = 0;
             }
         }
-        game.map_acc += dt; /* the map window's clock: blink and scroll per 33 ms */
-        for (int n = 0; game.map_acc >= 0.033f && n < 4; n++) {
-            game.map_acc -= 0.033f;
+        if (ticked) { /* the map window's clock: blink and scroll per tick */
             game.map_tick++;
             if (game.map_open) {
                 game.map_sx += 16 * (keys_held(KA_MOVE_RIGHT) - keys_held(KA_MOVE_LEFT));
@@ -3130,6 +3181,22 @@ title_session:
         if (!au.vol_open && !dlg.open && !dead && !game.map_open) {
             sx_in = keys_held(KA_MOVE_RIGHT) - keys_held(KA_MOVE_LEFT); /* OpenSF extra */
             sy_in = keys_held(KA_MOVE_DOWN) - keys_held(KA_MOVE_UP);
+        }
+        if (test_clock_fps > 0) { /* --test-clock: walk the way with the most room, the first frame picks it */
+            if (!test_dir_x && !test_dir_y) {
+                static const int dirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                double best = -1.0;
+                for (int k = 0; k < 4; k++) {
+                    double x = px_f, y = py_f;
+                    for (int n = 0; n < 400; n++)
+                        step_toward(&world.nav, &x, &y, x + dirs[k][1] * 150.0 + dirs[k][0] * 100.0,
+                                    y + dirs[k][1] * 150.0 - dirs[k][0] * 100.0, 14.0, NULL);
+                    double d = hypot(x - px_f, y - py_f);
+                    if (d > best) { best = d; test_dir_x = dirs[k][0]; test_dir_y = dirs[k][1]; }
+                }
+            }
+            sx_in = test_dir_x;
+            sy_in = test_dir_y;
         }
 
         /* Increased-Power Mode puts walking on its top speed step. OpenSF
@@ -3151,7 +3218,6 @@ title_session:
                 phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
                 phurt_push = game.hurt_push;
                 phurt_delay = game.hurt_delay;
-                phurt_acc = 0.0f;
                 double hx = px_f - game.hit_fx, hy = py_f - game.hit_fy;
                 double hl = sqrt(hx * hx + hy * hy);
                 phurt_ux = hl > 0.0 ? hx / hl : 0.0;
@@ -3164,40 +3230,39 @@ title_session:
                 patk_chart = P_ANIM_ATK;
             }
         }
-        if (dead) {
+        if (wtick) { ipx0 = px_f; ipy0 = py_f; world_ticks++; }
+        if (!wtick) {
+            /* between ticks the player stands as the last one left it */
+        } else if (dead) {
             /* the fall plays above */
         } else if (panim == P_ANIM_HURT) {
-            /* 30 ticks a second: the body shakes 10 units either way and is
-             * pushed (time - t) * 120 / time units a tick, away from the blow. */
-            phurt_acc += dt;
-            while (phurt_acc >= 1.0f / 30.0f && panim == P_ANIM_HURT) {
-                phurt_acc -= 1.0f / 30.0f;
-                patk_shake ^= 1;
-                if (phurt_push && phurt_delay == 0 && !game.frozen) {
-                    double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
-                    if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
-                        const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
-                        const int32_t to[2] = { (int32_t)(px_f + phurt_ux * d), (int32_t)(py_f + phurt_uy * d) };
-                        int32_t out[2];
-                        sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
-                        px_f = out[0];
-                        py_f = out[1];
-                    }
+            /* the body shakes 10 units either way and is pushed (time - t) * 120 / time units a
+             * tick, away from the blow. */
+            patk_shake ^= 1;
+            if (phurt_push && phurt_delay == 0 && !game.frozen) {
+                double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
+                if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
+                    const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
+                    const int32_t to[2] = { (int32_t)(px_f + phurt_ux * d), (int32_t)(py_f + phurt_uy * d) };
+                    int32_t out[2];
+                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                    px_f = out[0];
+                    py_f = out[1];
                 }
-                if (++phurt_t >= phurt_time) {
-                    game.frozen = 0;
-                    panim = P_ANIM_IDLE;
-                    panim_t = 0.0f;
-                }
-                if (phurt_delay > 0) phurt_delay--;
             }
+            if (++phurt_t >= phurt_time) {
+                game.frozen = 0;
+                panim = P_ANIM_IDLE;
+                panim_t = 0.0f;
+            }
+            if (phurt_delay > 0) phurt_delay--;
             if (panim == P_ANIM_HURT) /* the chart stretched over the time; petrified, frame 0 */
                 panim_t = game.hurt_mark == SF_MARK_FREEZE ? 0.0f
                         : (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
         } else if (panim == P_ANIM_CAST) {
             int cast_len = caf_len(&pl.caf, pcast_chart, pdir);
             float t0 = panim_t;
-            panim_t += 30.0f * dt * game_cast_rate(&game, pcast_spell);
+            panim_t += game_cast_rate(&game, pcast_spell); /* frames a tick */
             if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
                 if (game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp) &&
@@ -3216,38 +3281,27 @@ title_session:
                 patk_chart = game_attack_chart(&game, 0);
                 if (caf_len(&pl.caf, patk_chart, pdir) <= 1) patk_chart = P_ANIM_ATK;
                 patk_lunge = 0;
-                patk_tick = 0.0f;
-                patk_tacc = 0.0f;
                 patk_ticks = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
                 patk_volley = game_volley_roll(&game);
                 if (patk_volley && caf_len(&pl.caf, 10, pdir) > 1) patk_chart = 10;
             }
             int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
-            if (patk_volley) { /* the special shot shakes too, without stepping */
-                patk_tick += dt;
-                while (patk_tick >= 1.0f / 30.0f) { patk_tick -= 1.0f / 30.0f; patk_shake ^= 1; }
-            }
+            if (patk_volley) patk_shake ^= 1; /* the special shot shakes too, without stepping */
             int atk_len = caf_len(&pl.caf, patk_chart, pdir);
             { /* the weapon's own sound on tick 6 of every blow (0x466110 case 4) */
                 const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
-                patk_tacc += dt;
-                while (patk_tacc >= 1.0f / 30.0f) {
-                    patk_tacc -= 1.0f / 30.0f;
-                    if (++patk_ticks != 6) continue;
+                if (++patk_ticks == 6) {
                     audio_why(&au, "weapon swing, tick 6");
                     audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
                                         : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
                 }
             }
             float t0 = panim_t;
-            panim_t += 30.0f * dt * game_swing_rate(&game);
-            if (lunges) { /* the engine's ticks: 30 a second */
-                patk_tick += dt;
-                while (patk_tick >= 1.0f / 30.0f) {
-                    patk_tick -= 1.0f / 30.0f;
-                    patk_shake ^= 1;
-                    if (patk_hit || patk_lunge > 60) continue;
+            panim_t += game_swing_rate(&game); /* frames a tick */
+            if (lunges) { /* this tick's step forward, 0, 10, 20 .. 60 units until the blow lands */
+                patk_shake ^= 1;
+                if (!patk_hit && patk_lunge <= 60) {
                     double nx = px_f + patk_lx * patk_lunge, ny = py_f + patk_ly * patk_lunge;
                     if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
                         px_f = nx;
@@ -3306,25 +3360,26 @@ title_session:
             use_obj_idx = -1;
             double wdx = sy_in * 150.0 + sx_in * 100.0;
             double wdy = sy_in * 150.0 - sx_in * 100.0;
-            double spd = (running ? 720.0 : 420.0) * pw_walk;
-            step_toward(&world.nav, &px_f, &py_f, px_f + wdx, py_f + wdy, spd * dt, &pdir);
+            double step = (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk;
+            step_toward(&world.nav, &px_f, &py_f, px_f + wdx, py_f + wdy, step, &pdir);
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;
+            panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
         } else if (path_i < path_n) {
-            double spd = (running ? 720.0 : 420.0) * pw_walk;
+            double step = (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk;
             int rc = step_toward(&world.nav, &px_f, &py_f,
                                  (double)path[path_i].x, (double)path[path_i].y,
-                                 spd * dt, &pdir);
+                                 step, &pdir);
             if (rc > 0) path_i++;
             else if (rc < 0) path_n = path_i = 0;
             int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
             if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? 24.0f : 22.0f) * dt * pw_walk;
+            panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
-            panim_t += 20.0f * dt;
+            panim_t += PLAYER_IDLE_FRAMES;
         }
+        if (wtick) test_walked += hypot(px_f - ipx0, py_f - ipy0);
         px = (int32_t)llround(px_f);
         py = (int32_t)llround(py_f);
 
@@ -3475,26 +3530,30 @@ title_session:
 
         /* The original has no regeneration of its own: HP and MP only come back from
          * worn gear's Life/Mental Recovery and the two carried charms, in game_missiles_tick. */
-        if (test_regen && (test_regen_t += dt) >= 1.0f) {
-            test_regen_t -= 1.0f;
+        if (test_regen && wtick && ++test_regen_t >= 30) { /* about a second of ticks */
+            test_regen_t = 0;
             fprintf(stderr, "regen t=%ds hp %d/%d mp %d/%d\n", ++test_regen_n, php, pmax_hp,
                     (int)game.eff[SF_PS_MP], (int)game.eff[SF_PS_MP_MAX]);
         }
 
-        for (int i = 0; i < MAX_NPCS; i++)
-            if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * dt;
-        for (int i = 0; i < MAX_SOBJS; i++)
-            if (world.sobjs[i].active && world.sobjs[i].is_anim)
-                world.sobjs[i].anim_t += 16.0f * dt;
-        for (int i = 0; i < MAX_DROPS; i++)
-            if (world.drops[i].active && world.drops[i].is_anim)
-                world.drops[i].anim_t += 12.0f * dt;
+        const float wdt = wtick ? SF_TICK_S : 0.0f; /* what the fallback enemies below count in */
+        if (wtick) {
+            for (int i = 0; i < MAX_NPCS; i++)
+                if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * SF_TICK_S;
+            for (int i = 0; i < MAX_SOBJS; i++)
+                if (world.sobjs[i].active && world.sobjs[i].is_anim)
+                    world.sobjs[i].anim_t += 16.0f * SF_TICK_S;
+            for (int i = 0; i < MAX_DROPS; i++)
+                if (world.drops[i].active && world.drops[i].is_anim)
+                    world.drops[i].anim_t += 12.0f * SF_TICK_S;
+        }
 
-        ai_acc += dt;
-        int ai_ticks = (int)(ai_acc * 1000.0f / SF_AI_TICK_MS);
-        ai_acc -= (float)ai_ticks * SF_AI_TICK_MS / 1000.0f;
-        if (ai_ticks > 5) ai_ticks = 5;
-        if (dead) { ai_ticks = 0; php = 0; }
+        /* The enemies, missiles, spells and companion: one tick, never caught up. The world goes on while
+         * the player lies fallen (0x41e4f0 runs the world tick whatever his state; the fall only waits
+         * for a click): he is no target (enemies see nobody, shots pass through him) and keeps HP 0. */
+        int ai_ticks = wtick;
+        game.player_down = dead;
+        if (dead) php = 0;
 
         game.hurt_mode = panim == P_ANIM_CAST ? SF_FLINCH_ALWAYS
                          : panim == P_ANIM_ATK && patk_step <= 1 && game_attack_lunges(&game) &&
@@ -3519,7 +3578,8 @@ title_session:
                 if (!e->active || e->hole) continue;
                 const char_assets *ca = &world.enemy_cache[e->asset_idx];
                 if (e->brain && e->state != ST_DEAD) {
-                    int eh = enemy_tick(&game, e, &ca->caf, px, py, &au);
+                    int eh = enemy_tick(&game, e, &ca->caf, dead ? px + 1000000 : px, py, &au);
+                    test_enemy_ticks++;
                     if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
                 } else if (e->state == ST_DEAD && e->has_es) {
                     /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
@@ -3542,15 +3602,15 @@ title_session:
             }
             const char_assets *ca = &world.enemy_cache[e->asset_idx];
             if (e->brain && e->state != ST_DEAD) continue; /* ticked with the objects above */
-            if (e->cooldown > 0.0f) e->cooldown -= dt;
+            if (e->cooldown > 0.0f) e->cooldown -= wdt;
             double dx = px_f - e->x, dy = py_f - e->y;
             double dist = sqrt(dx * dx + dy * dy);
 
             if (e->state == ST_DEAD && e->has_es) {
                 /* the corpse is ticked with the objects above */
             } else if (e->state == ST_DEAD) {
-                e->anim_t += 20.0f * dt;
-                e->state_timer -= dt;
+                e->anim_t += 20.0f * wdt;
+                e->state_timer -= wdt;
                 if (e->state_timer <= 0.0f) {
                     if (e->has_es) {
                         e->active = 0; /* scenario enemies stay dead until the scenario reloads */
@@ -3566,14 +3626,14 @@ title_session:
                     }
                 }
             } else if (e->state == ST_HIT) {
-                e->anim_t += 22.0f * dt;
+                e->anim_t += 22.0f * wdt;
                 if ((int)e->anim_t >= caf_len(&ca->caf, E_ANIM_HIT, e->dir)) {
                     e->state = ST_IDLE;
                     e->anim = E_ANIM_IDLE;
                     e->anim_t = 0.0f;
                 }
             } else if (e->state == ST_ATK) {
-                e->anim_t += 22.0f * dt;
+                e->anim_t += 22.0f * wdt;
                 if (!e->hit_done && e->anim_t >= 12.0f) {
                     e->hit_done = 1;
                     if (dist <= 200.0) {
@@ -3597,16 +3657,16 @@ title_session:
             } else if (dist <= 800.0 && dist > 150.0) {
                 e->state = ST_MOVE;
                 e->anim = E_ANIM_WALK;
-                e->anim_t += 20.0f * dt;
+                e->anim_t += 20.0f * wdt;
                 double ex_f = (double)e->x, ey_f = (double)e->y;
-                step_toward(&world.nav, &ex_f, &ey_f, px_f, py_f, 260.0 * dt, &e->dir);
+                step_toward(&world.nav, &ex_f, &ey_f, px_f, py_f, 260.0 * wdt, &e->dir);
                 e->x = (int32_t)llround(ex_f);
                 e->y = (int32_t)llround(ey_f);
             } else {
                 e->state = ST_IDLE;
                 e->anim = E_ANIM_IDLE;
-                e->anim_t += 16.0f * dt;
-                e->state_timer -= dt;
+                e->anim_t += 16.0f * wdt;
+                e->state_timer -= wdt;
                 if (e->state_timer <= 0.0f) {
                     rng = rng * 1664525u + 1013904223u;
                     e->state_timer = 1.5f + (float)(rng & 255) / 128.0f;
@@ -3622,7 +3682,7 @@ title_session:
                     double ex_f = (double)e->x, ey_f = (double)e->y;
                     int rc = step_toward(&world.nav, &ex_f, &ey_f,
                                          (double)e->goal_x, (double)e->goal_y,
-                                         160.0 * dt, &e->dir);
+                                         160.0 * wdt, &e->dir);
                     e->x = (int32_t)llround(ex_f);
                     e->y = (int32_t)llround(ey_f);
                     if (rc != 0) e->has_goal = 0;
@@ -3634,11 +3694,22 @@ title_session:
          * sets (a warp, a level, a talk) is taken up at the start of the next frame. */
         game.px = px;
         game.py = py;
-        game_update_scripts(&game, dt);
+        game_update_scripts(&game, wtick);
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;
-        sf_cam_follow(&cam, (px_f - py_f) * 0.15, (px_f + py_f) * 0.10, map_pw, map_ph, dt);
+        /* The player moves on ticks; what is drawn (and what the camera follows) is where he is between
+         * the last tick's start and its end, so the picture is as smooth as the display. Only a draw
+         * position: nothing of the game reads it. A jump (a warp, a respawn) is not blended. */
+        double dpx_f = px_f, dpy_f = py_f;
+        if (!(menu_open || game.vis_len >= 0 || game.card_on) && fabs(px_f - ipx0) < 300.0 &&
+            fabs(py_f - ipy0) < 300.0) {
+            double al = (double)tick_ns / (double)TICK_NS;
+            dpx_f = ipx0 + (px_f - ipx0) * al;
+            dpy_f = ipy0 + (py_f - ipy0) * al;
+        }
+        int32_t dpx = (int32_t)llround(dpx_f), dpy = (int32_t)llround(dpy_f);
+        sf_cam_follow(&cam, (dpx_f - dpy_f) * 0.15, (dpx_f + dpy_f) * 0.10, map_pw, map_ph, dt);
         cam_x = sf_cam_ix(&cam) + game.shake_x;
         cam_y = sf_cam_iy(&cam) + game.shake_y;
 
@@ -3663,7 +3734,7 @@ title_session:
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         g_compass.menu = menu_open;
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
-        render_frame(&s, &world, &items, &pl, &inv, px + shake, py - shake, pdraw_dir, pchart, pframe,
+        render_frame(&s, &world, &items, &pl, &inv, dpx + shake, dpy - shake, pdraw_dir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);

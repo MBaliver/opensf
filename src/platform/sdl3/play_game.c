@@ -1507,7 +1507,6 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         g->vis_tick = 0;
         g->vis_page = 0;
         g->vis_click = 0;
-        g->vis_acc = 0.0f;
         /* Campaign finale: Ep1 epilogue (STARTVISUAL 0 after Quest 10 / Save 11 clear)
          * or Ep4 epilogue (STARTVISUAL 6). */
         /* OpenSF's "Credits after the Last Epilogue" (off by default): the original
@@ -2146,6 +2145,8 @@ static void enemy_cell_sounds(sf_game *g, const enemy_t *e, const sf_caf *caf, f
 
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
 static int partner_targetable(const sf_game *g);
+/* A fallen player is no target: a body counts only with HP above 0 (the target mask of 0x45a2f0). */
+static int player_targetable(const sf_game *g) { return !g->player_down; }
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 
 /* The goal of an approach or retreat: sf_walker_goal (src/core/aid.c), restarted by a new action. */
@@ -2164,7 +2165,7 @@ static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int f
  * when the attack began and does not follow the target. Returns 1 player, 2 companion, 0 nobody. */
 int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py) {
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
-    if (gap <= range) {
+    if (player_targetable(g) && gap <= range) {
         if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
     }
     if (partner_targetable(g) && !g->partner.passive) {
@@ -2311,6 +2312,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             e->casting = 0;
             e->slot = a->action - SF_AI_MELEE0;
             e->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+            e->aim = atan2(-dy, dx); /* a missile flies along the angle this tick found (0x45a2f0) */
             int anim = E_ANIM_ATK + e->es.attack_anim[e->slot];
             if (anim < 0 || anim >= caf->nanims) anim = E_ANIM_ATK;
             e->state = ST_ATK;
@@ -2644,6 +2646,7 @@ static missile_t *world_new_missile(sf_world *w) {
         if (!missile_live(&w->missiles[i])) {
             memset(&w->missiles[i], 0, sizeof w->missiles[i]);
             w->missiles[i].cadence_pm = 1000;
+            w->missiles[i].light = -1;
             w->missiles[i].serial = ++w->missile_serial;
             return &w->missiles[i];
         }
@@ -2761,12 +2764,17 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
     missile_t *f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
     if (f) f->follow = follow;
     a = get_opt_asset(g->w, g->gamedir, 11000029 + (int32_t)(sf_rng_next(&g->crng) % 4));
-    f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
-    if (f) {
-        int end = get_opt_asset(g->w, g->gamedir, 11000033);
-        f->follow = follow;
-        f->life = time > 0 ? time : 1;
-        f->end_asset = end + 1;
+    int end = get_opt_asset(g->w, g->gamedir, 11000033);
+    if (time <= 0) { /* the ice piece has life 0: the effect ends on its first tick, the end piece at once */
+        f = end >= 0 ? world_new_fx(g->w, end, x, y) : NULL;
+        if (f) f->follow = follow;
+    } else {
+        f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
+        if (f) {
+            f->follow = follow;
+            f->life = time;
+            f->end_asset = end + 1;
+        }
     }
     if (g->au) audio_play_sfx_at(g->au, 0x77, 0.7f, g->px, g->py, x, y, 0);
 }
@@ -2899,24 +2907,6 @@ int game_fire_volley(sf_game *g, int dir) {
     return n;
 }
 
-/* An enemy's missile slot lets fly at the player. */
-static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
-    missile_t *b = world_new_missile(g->w);
-    if (!b) return;
-    int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
-    int32_t range = e->es.range[e->slot] > 0 ? e->es.range[e->slot] : SF_MISSILE_RANGE;
-    if (sf_missile_launch(&b->m, e->x, e->y, px, py, e->dir, speed, range + 200) != 0) return;
-    b->kind = MS_SHOT;
-    b->from_player = 0;
-    b->shooter = (int)(e - g->w->enemies);
-    b->slot = e->slot;
-    b->asset = e->missile_asset;
-    b->anim_t = 0.0f;
-    b->spell = -1;
-    b->half = SF_MISSILE_HALF;
-    b->impact_asset = -1;
-}
-
 /* A spell of the player's lands on an enemy: magic hit against its magic
  * evasion, power + magic attack against its magic defense. */
 static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *kills, sf_audio *au) {
@@ -3026,14 +3016,15 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
         const partner_t *pt = &g->partner;
         int dmg = 0, pa = partner_targetable(g);
         if (f->has_box) {
-            if (px + PLAYER_RECT[2] >= f->x + f->box[0] && px + PLAYER_RECT[0] <= f->x + f->box[2] &&
-                py + PLAYER_RECT[3] >= f->y + f->box[1] && py + PLAYER_RECT[1] <= f->y + f->box[3])
+            if (player_targetable(g) && px + PLAYER_RECT[2] >= f->x + f->box[0] &&
+                px + PLAYER_RECT[0] <= f->x + f->box[2] && py + PLAYER_RECT[3] >= f->y + f->box[1] &&
+                py + PLAYER_RECT[1] <= f->y + f->box[3])
                 dmg = game_shot_on_player(g, f);
             pa = pa && pt->x + SF_PT_RECT[2] >= f->x + f->box[0] && pt->x + SF_PT_RECT[0] <= f->x + f->box[2] &&
                  pt->y + SF_PT_RECT[3] >= f->y + f->box[1] && pt->y + SF_PT_RECT[1] <= f->y + f->box[3];
         } else {
             int64_t dx = (int64_t)px - f->x, dy = (int64_t)py - f->y;
-            if (dx * dx + dy * dy <= r2) dmg = game_shot_on_player(g, f);
+            if (player_targetable(g) && dx * dx + dy * dy <= r2) dmg = game_shot_on_player(g, f);
             int64_t ax = (int64_t)pt->x - f->x, ay = (int64_t)pt->y - f->y;
             pa = pa && ax * ax + ay * ay <= r2;
         }
@@ -3103,7 +3094,7 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
         /* The bodies the box overlaps: the player and the companion (the
          * engine's mask 0x13 names both). Nearest only, or all if it strikes
          * every body. */
-        int pl = !(b->pierce && b->struck_player) &&
+        int pl = player_targetable(g) && !(b->pierce && b->struck_player) &&
                  !(x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
                    y + b->half < py + PLAYER_RECT[1] || y - b->half > py + PLAYER_RECT[3]);
         const partner_t *pt = &g->partner;
@@ -3334,7 +3325,8 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             /* The player or the companion, whichever the box overlaps and
              * stands nearer (the engine lists both and takes the nearest). */
             const partner_t *pt = &g->partner;
-            int pl = !(x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
+            int pl = player_targetable(g) &&
+                     !(x + b->half < px + PLAYER_RECT[0] || x - b->half > px + PLAYER_RECT[2] ||
                        y + b->half < py + PLAYER_RECT[1] || y - b->half > py + PLAYER_RECT[3]);
             int pa = partner_targetable(g) &&
                      !(x + b->half < pt->x + SF_PT_RECT[0] || x - b->half > pt->x + SF_PT_RECT[2] ||
@@ -4357,6 +4349,37 @@ static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32
     *oy = y - (int32_t)lround(sin(ang) * d);
 }
 
+/* An enemy's missile slot lets fly (0x45a2f0 -> the effect kinds 0..7, 0x429ec0 -> 0x42a300). The
+ * record's kind is the slot's missile id; the OPTION it draws is 0, 1, 2, 3, 0, 0, 4, 0 for kinds
+ * 0..7. The shot stands `missile_arg[1]` (50, Phantoms 60) ahead of the enemy along the angle found
+ * when the attack began and flies `missile_arg[0]` a tick, drawn `missile_arg[2]` high, until a wall
+ * or a body, in a box of -30..30 (kind 6: -160..159); a landed blow plays clip 7 (kind 6: clip 20);
+ * kinds 3 and 6 glow (light 0). Not done: kind 2's strip, kind 4's body effect 20000, kind 5's ice
+ * (element 1, chill 0x5215) and kind 7's stone mark (no shipped enemy uses them; all use kind 1). */
+static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
+    static const int32_t FOLDER[8] = { 0, 1, 2, 3, 0, 0, 4, 0 };
+    (void)px;
+    (void)py;
+    int kind = e->es.missile_id;
+    if (kind < 0 || kind > 7) return;
+    spellrun_t c;
+    memset(&c, 0, sizeof c);
+    c.from_player = 0;
+    c.shooter = (int)(e - g->w->enemies);
+    c.slot = e->slot;
+    c.spell = -1;
+    int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
+    int32_t sx, sy;
+    ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
+    missile_t *b = opt_shot(g, &c, FOLDER[kind], sx, sy, e->aim, speed, OPT_FOREVER, kind == 6 ? 160 : 30);
+    if (!b) return;
+    b->height = e->es.missile_arg[2];
+    b->hit_sfx = kind == 6 ? 20 : 7;
+    b->pierce = 0;
+    b->home_deg = 0;
+    if (kind == 3 || kind == 6) b->light = 0;
+}
+
 static void run_sfx(sf_game *g, int id, int32_t x, int32_t y) {
     if (g->au) audio_play_sfx_at(g->au, id, 0.7f, g->px, g->py, x, y, 0);
 }
@@ -4377,6 +4400,7 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
     static const int32_t folder[5] = { 0, 12000000, 11000033, 10000030, 10000060 };
     static const int32_t hit_fx[5] = { 0, 20000, 21013, 20005, 21000 };
     missile_t *f = opt_fx(g, folder[stage], x, y, 8, 0);
+    if (f) f->light = 1; /* the stage object, not the two bolt graphics of stage 3 */
     if (f && stage % 2 == 0) {
         opt_arm(r, f, -240, -240, 239, 239, 0, 20);
         f->hit_fx = hit_fx[stage];
@@ -4399,7 +4423,8 @@ static void run_bolt(sf_game *g, const spellrun_t *r, int32_t x, int32_t y) {
     missile_t *f = opt_fx_anim(g, PL_BOLT, x, y, (int)(sf_rng_next(&g->crng) % 4u), 8, 0);
     opt_arm(r, f, -100, -100, 100, 100, 0, 0);
     opt_fx(g, PL_BOLT + 1, x, y, 8, 0);
-    opt_fx(g, PL_BOLT + 2, x, y, 8, 0);
+    missile_t *l = opt_fx(g, PL_BOLT + 2, x, y, 8, 0);
+    if (l) l->light = 0; /* 0x9896a0 is the one piece that glows */
 }
 
 /* Keeps track of the run's i'th missile: 1 while it flies (its spot noted
@@ -4436,6 +4461,7 @@ static void run_missile(sf_game *g, spellrun_t *r, int32_t speed) {
         int32_t sx, sy;
         ahead(r->x, r->y, r->aim, 180.0, &sx, &sy);
         missile_t *b = opt_shot(g, r, look->missile, sx, sy, r->aim, speed, OPT_FOREVER, mud ? 80 : 50);
+        if (b) b->light = 0;
         run_orb_mark(g, r, 0, b, sx, sy);
         run_sfx(g, r->spell == SF_SPELL_ICE_BOLT ? 0x5e : r->spell == SF_SPELL_MEDUSA ? 0x16 : 0x13, sx, sy);
         if (!mud) r->active = 0;
@@ -4460,10 +4486,10 @@ static void run_step(sf_game *g, spellrun_t *r) {
         r->y = g->py;
     } else if (r->shooter >= 0 && r->shooter < MAX_ENEMIES) {
         const enemy_t *e = &w->enemies[r->shooter];
-        if (e->active && e->state != ST_DEAD) {
-            r->x = e->x;
-            r->y = e->y;
-        }
+        /* a corpse is still an object with a spot; one that has gone from the map's list leaves
+         * (0, 0), the locals' value (0x42ae40 and every handler) */
+        r->x = e->active ? e->x : 0;
+        r->y = e->active ? e->y : 0;
     }
     int32_t speed = sf_spell_speed(tbd, r->spell, r->level);
     int since = r->age - r->delay; /* ticks since the wait ended */
@@ -4477,14 +4503,17 @@ static void run_step(sf_game *g, spellrun_t *r) {
     case SF_SPELL_FLAME_STRIKE: /* N homing fire balls around the aim */
         if (r->age == 0) opt_fx(g, sf_spell_look_of(r->spell)->flash, r->x, r->y, 8, 0);
         if (since != 0) break;
+        int32_t sx = r->x, sy = r->y;
         for (int i = 0; i < r->n; i++) {
             double ang = r->aim - (double)i * (tau / r->n);
-            int32_t sx, sy;
             ahead(r->x, r->y, ang, 180.0, &sx, &sy);
             missile_t *b = opt_shot(g, r, sf_spell_look_of(r->spell)->missile, sx, sy, ang, speed, FS_LIFE, 80);
-            if (b) b->home = r->target;
+            if (b) {
+                b->home = r->target;
+                b->light = 0;
+            }
         }
-        run_sfx(g, 0x13, r->x, r->y);
+        run_sfx(g, 0x13, sx, sy); /* on the last start spot (0x42d6e0) */
         r->active = 0;
         break;
     case SF_SPELL_PLASMA: /* a bolt every 4 ticks, 200 further each time */
@@ -4511,14 +4540,14 @@ static void run_step(sf_game *g, spellrun_t *r) {
     }
     case SF_SPELL_LIGHTNING_STORM: /* four rings of N bolts, 4 ticks apart */
         if (since >= 0 && since % 4 == 0) {
+            int32_t x = r->ox, y = r->oy; /* the last lane's spot stays for the sound */
             for (int j = 0; j < r->n; j++) {
-                int32_t x, y;
                 ahead(r->ox, r->oy, r->aim + (double)j * tau / r->n, 200.0 * r->k + 350.0, &x, &y);
                 if (!sf_nav_box_walkable(&w->nav, x - 100, y - 100, x + 100, y + 100))
                     r->stop[j] = 1; /* this lane meets a wall */
                 if (!r->stop[j]) run_bolt(g, r, x, y);
             }
-            run_sfx(g, 0x15, r->ox, r->oy);
+            run_sfx(g, 0x15, x, y); /* at the last lane computed, stopped or not (0x42e240) */
             r->k++;
         }
         if (r->age + 1 >= r->delay + 16) r->active = 0;
@@ -4567,6 +4596,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
     }
     case SF_SPELL_DREAD_DEATHSCYTHE: {
         int32_t div = tbd ? sf_tbd_get_int(sf_tbd_find(tbd, 204), 0, 29, 8) : 8;
+        int32_t lx = r->x, ly = r->y; /* the last blade's start, for the sound */
         for (int i = 0; i < r->n; i++) {
             double a = r->aim + sf_spell_fan_angle(r->n, i, div);
             int d = dir_of_angle(a);
@@ -4577,15 +4607,18 @@ static void run_step(sf_game *g, spellrun_t *r) {
             }
             if (since != 0) continue;
             ahead(r->x, r->y, a, 180.0, &x, &y);
+            lx = x;
+            ly = y;
             missile_t *b = opt_shot(g, r, DS_BLADE, x, y, a, speed, DS_BLADE_LIFE, 50);
             if (!b) continue;
+            b->light = 0;
             b->hit_fx = 21021; /* the blade's two marks on the body, on its facing */
             b->hit_fx2 = 21022;
             b->hit_chart = d + 1;
         }
         if (r->age == 0) opt_fx(g, DS_FLASH, r->x, r->y, 8, 0);
         if (since == 0) {
-            run_sfx(g, 0x5e, r->x, r->y);
+            run_sfx(g, 0x5e, lx, ly); /* on the last start spot (0x42db10) */
             r->active = 0;
         }
         break;
@@ -4595,18 +4628,19 @@ static void run_step(sf_game *g, spellrun_t *r) {
         if (since == 0) {
             int life = 25, a = get_opt_asset(w, g->gamedir, ES_ORB);
             if (a >= 0) life = caf_len(&w->opt_cache[a].caf, 0, 8);
+            int32_t sx = r->x, sy = r->y;
             for (int i = 0; i < r->n; i++) {
                 double ang = r->aim - (double)i * (tau / r->n);
-                int32_t sx, sy;
                 ahead(r->x, r->y, ang, 180.0, &sx, &sy);
                 missile_t *b = opt_shot(g, r, ES_ORB, sx, sy, ang, speed, life, 80);
                 run_orb_mark(g, r, i, b, sx, sy);
                 if (b) {
+                    b->light = 0;
                     b->home = r->target;
                     b->cadence_pm = (speed * 1000) / 30;
                 }
             }
-            run_sfx(g, 0x13, r->x, r->y);
+            run_sfx(g, 0x13, sx, sy); /* on the last start spot (0x42eeb0) */
         }
         if (since > 0)
             for (int i = 0; i < r->n; i++) /* follow each orb; where it ends, the blasts begin */
@@ -4645,6 +4679,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         ahead(c->x, c->y, a, 200.0, &sx, &sy);
         missile_t *b = opt_shot(g, c, SB_BLADE, sx, sy, a, sf_spell_speed(tbd, c->spell, c->level), SB_LIFE, 80);
         if (!b) return -1;
+        b->light = 0;
         b->hit_all = 1;
         b->hit_chart = dir_of_angle(a) + 1;
         b->hit_sfx = 0x9b;
@@ -5102,7 +5137,11 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
             }
         } else if (mode == 1) {
             e->missile_asset = get_opt_asset(g->w, g->gamedir, 1);
+            e->es.missile_id = 1;
             e->es.missile_arg[0] = 250;
+            e->es.missile_arg[1] = 50;
+            e->es.missile_arg[2] = 200;
+            e->aim = atan2(-((double)fy - e->y), (double)fx - e->x);
             e->es.hit[0] = e->es.hit[0] > 0 ? e->es.hit[0] : 100;
             game_enemy_throw(g, e, fx, fy);
         } else if (mode == 2) {
@@ -5796,15 +5835,12 @@ void game_script_tick(sf_game *g) {
 
 /* Advances the script clock: the engine's logic thread runs one tick every
  * 33 ms, talk box or not. */
-void game_update_scripts(sf_game *g, float dt) {
+void game_update_scripts(sf_game *g, int ticks) {
     if (!g->has_vm) return;
-    g->tick_acc += dt;
-    for (int n = 0; g->tick_acc >= 0.033f && n < 4; n++) {
-        g->tick_acc -= 0.033f;
+    for (int n = 0; n < ticks; n++) {
         game_script_tick(g);
         if (g->warp_pending) break;
     }
-    if (g->tick_acc > 1.0f) g->tick_acc = 0.0f;
     game_sync_objects(g);
 }
 
@@ -5817,7 +5853,6 @@ void game_script_stop(sf_game *g) {
     free(g->enemy_dead);
     g->enemy_dead = NULL;
     g->nenemy_dead = 0;
-    g->tick_acc = 0.0f;
     g->w->nlabels = 0;
 }
 

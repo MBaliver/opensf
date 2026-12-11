@@ -787,6 +787,14 @@ int game_save(const sf_game *g, const char *base, const char *out) {
     return rc;
 }
 
+/* The save of a map change (0x44b580). 0 = written, -1 = there is no file of the session's own to
+ * write (a save given with --save is never overwritten), 1 = the write failed. */
+int game_autosave(const sf_game *g) {
+    const char *out = g->save_out && g->save_out[0] ? g->save_out : g->own_save;
+    if (!out || !out[0]) return -1;
+    return game_save(g, g->save_base, out) == 0 ? 0 : 1;
+}
+
 /* Loads a scenario (or bare map) and starts its script. */
 /* ---- The automap ----
  * The engine keeps, per scenario, a mask at 1/10 of the map's pixels and
@@ -906,7 +914,14 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm) {
     game_script_stop(g); /* the interpreter points into the world being replaced */
-    game_map_leave(g);
+    game_map_leave(g); /* the explored mask of the map being left (0x4181d0) */
+    /* 0x426200: moving to another map, with one loaded, rewrites the character's save, which
+     * still describes the map being left; the first load and a jump to the same map do not */
+    if (g->w->has_mct && !g->skip_autosave && scen_number(g->w->scenario_id) != scen_number(target)) {
+        int rc = game_autosave(g);
+        if (rc == 0) fprintf(stderr, "map change: saved\n");
+        else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
+    }
     int rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm, g->rng);
     g->dlg->open = 0;
     g->warp_pending = 0;

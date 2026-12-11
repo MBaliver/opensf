@@ -2760,7 +2760,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
  * Every frame the engine fills an 8-bit sheet the size of the view with
  * Dark.njp part 0 (640x420, a soft ellipse: 251 in the middle, 0 from the rim
  * out), adds part 3 around each player and part light + 1 around each shown
- * scenario object that has a light, the sums stopping at 255, and multiplies
+ * object that has a light (scenario objects and spell objects), the sums stopping at 255, and multiplies
  * the picture of the world by it (x * v / 255 per channel). It does so on
  * every map, the towns too, under the name tags and the windows. The sheet
  * is laid with the player at (320, 240), where the engine's scroll keeps him;
@@ -2819,6 +2819,17 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w,
         int lx, ly;
         sf_obl_world_to_pixel(so->x, so->y, &lx, &ly);
         dark_light(buf, s->w, s->h, &dk->parts[so->light + 1], lx - cam_x, ly - cam_y);
+    }
+    /* Spell objects light too (their +0xc0, set by the handlers 0x42ae40 .. 0x42eeb0): fire
+     * and ice missiles, a bolt's third piece, Flame Strike and Dread Deathscythe's
+     * shots, Elemental Strike's orbs and blasts, Sonic Blade. */
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        const missile_t *b = &w->missiles[i];
+        if (!missile_live(b) || b->light < 0 || b->asset < 0 || b->light + 1 >= dk->nparts) continue;
+        int lx, ly;
+        sf_obl_world_to_pixel(b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
+                              b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y, &lx, &ly);
+        dark_light(buf, s->w, s->h, &dk->parts[b->light + 1], lx - cam_x, ly - cam_y);
     }
     uint8_t lut[256]; /* the sheet's grey palette, bent by the level */
     for (int i = 0; i < 256; i++) {

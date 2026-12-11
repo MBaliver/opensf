@@ -689,6 +689,18 @@ u8[body_len] body       plain[i] = SBOX[stored[i]] ^ key
 
 `SBOX` is the same 256-byte table `Item.Ibn` uses (`src/core/sbox.c`).
 
+**When the engine writes it (confirmed, round 4, `0x426200`).** Besides the ESC menu's "Save and ..." rows, the
+local player's move to **another map** (portal, Transport, warp gate, scenario door, respawn) writes the explored
+mask of the map being left (`0x4181d0`) and then calls the save writer `0x44b580` for the local player, before the
+new map is read: the `.Ssv` of the running character is rewritten at every map change, and the scenario it holds
+is the map being left (the player's `+0x458` is not updated yet). A move that stays on the same map (the "same
+map" branch, which only places the player) writes nothing. OpenSF (`game_load_world` -> `game_autosave`,
+play_world.c) does the same, over the session's own file only: `--save-out`, OpenSF's own `opensf*.Ssv`, or the
+slot picked on the Title Screen (the same targets as F5); a save given with `--save` is never overwritten and
+then nothing is written. No `.Bmp` photo is made (the original's map-change save has none; the photo is the
+confirmation's). The first load of a game and the debug scenario-cycle key do not save.
+Hook: `--test-flow warp|same` (a door one second into the game).
+
 Header (0x160 bytes; the body starts with an identical copy):
 
 ```
@@ -1090,9 +1102,24 @@ The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
 (unlimited range until hit or wall), spawning 200 units ahead along the ray
 (`0x437fe0` / `0x42a300`).
 
+**An enemy's missile (confirmed, round 4: `0x45a2f0` -> `0x42fdc0` -> `0x429ec0` -> `0x42a300`).** The
+kind of the effect record is the slot's `missile_id` (w45, 0..7); the OPTION folder it draws is
+`{0, 1, 2, 3, 0, 0, 4, 0}[kind]`. It is made at the strike cell, owner = the enemy (source type 4), target
+flags `0x13`, speed `missile_arg[0]` (w46), draw height `missile_arg[2]` (w48), **start distance
+`missile_arg[1]` (w47: 50, Phantoms 60)** from the enemy's spot along the angle `+0x260` that the attack's
+first tick found toward its target (not the angle at the strike), flies `start + speed x n` (n from 0) with no
+life limit until a wall or a body, box -30..30 (kind 6: -160..159, hit effect 21023, light 0; kind 3 light 0;
+kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body effect (attack word `0x22`)
+`21007 + rand % 3` (kind 0), else `21000 + rand % 4`; kind 4 adds 20000, kind 5 is element 1 with 21013, kind
+7 is stone-marked. Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1. OpenSF
+(`game_enemy_throw`, `enemy_t.aim`): all of the above for the folder, start, angle, speed, height, endless
+flight, box, sound and light; **not done**: kind 2's strip, kind 4's, 5's and 7's extra effects, and the body
+spark on the player (OpenSF shows none on the player for any enemy blow). The companion is not picked as the
+aim (the original aims at the nearest living target within range, players first).
+
 **Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
-act in units per 33 ms tick. Enemy thrown missiles still use `SF_MISSILE_RANGE`
-= 1800 units (slot range + 200) and stop on the projectile wall grid (`judge & 1`
+act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
+= 1800 units, slot range + 200; now they fly on) stop on the projectile wall grid (`judge & 1`
 excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
 missile is a blow of kind 0 like a melee one (only a spell's kind is 3), so the
 object tick (0x45e1e0) rolls its hit rate against the **physical** evasion
@@ -1917,6 +1944,38 @@ Tested on a copy of the game folder: `sfplay --title --test-slot 0 --test-flow e
 `.Ssv` item instance data and unnamed header values, remaining `Item.Ibn`
 tail fields, the `Scenario.Scs` commands without a ✔.
 
+## The logic clock (confirmed from `0x41e4f0`, round 4; OpenSF's constants are noted)
+
+The engine advances everything of the game (the players' states, the world: objects, effects and the
+script, the portals, the windows, the map window) once per frame tick, **every 33 ms (30.3 a second)** on the
+logic thread, in the order of `r4-effects-tick.md` section 3. There is no catch-up: a slow tick is not made up
+for, the game slows down. The walk, the swing and the cast are steps of that tick (a swing's frame is
+`tick x rate`, the stagger's push and the blow's lunge are per tick).
+
+OpenSF (`sfplay.c` main loop): one accumulator of real time, one tick per frame at most when 33 ms
+(`SF_TICK_MS`, `SF_TICK_S`, `core/aid.h`) have gathered, the rest dropped when a frame is slower than a tick.
+That tick drives everything: `wtick` for the world (held by a menu, a full-screen picture or a card game), the
+windows, the map window and the full-screen pictures on the tick itself. No other accumulator exists in the game
+(the old `0.033f` ones, the `1/30 s` timers of the stagger, the swing and the fall, the enemy catch-up of up to
+5 ticks and the script's own accumulator are gone). Rendering runs at the display's rate: the camera glides on
+real time and the player is **drawn** between the last tick's start and end (nothing reads that position).
+
+Where it is not the original, and why:
+* Walk and run pace: OpenSF keeps its own strides (420 and 720 units a second, 13.86 and 23.76 a tick) and its
+  animation paces (22, 24 and 20 frames a second); they were measured on elapsed time, not read. The engine's
+  step (`0x450080`, `0x4351f0`) is `trunc(W[r] * 20)` units a tick, run twice that, with the animation at
+  `tick * W[r]` frames, `W` = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3 and `r` the walking-speed row
+  (`(speed + 32) / 32` clamped to 0..9, 0 when overloaded, 9 in Increased-Power Mode): 13 to 26 units a tick
+  walking. OpenSF uses the row only for Increased-Power Mode. Switching to the engine's values would change
+  how fast the character walks, so it is a separate decision (guess: the stride constant is what the original
+  uses for a new character, not checked).
+* A display slower than a tick (under 30.3 Hz) runs one tick a frame, so a 30 Hz display runs the game 1 %
+  slow (30.0 ticks a second) and a 15 Hz one at half speed, as the original on a machine that slow.
+* Fallback enemies without an AI brain, the NPC, object and drop animations and the title, select and ending
+  screens count the same 33 ms.
+Hook: `--test-clock FPS` runs ten virtual seconds at FPS frames a second and prints the ticks run and the way
+walked (60, 144 and 75 Hz give 303 ticks and the same way; 30 Hz 300; 15 Hz 150).
+
 ## The darkness (System/Game/Pattern/Dark.njp)
 
 An NJudgeUniPat file, version 3: 7 parts, 7 patterns (pattern n is just part n
@@ -1951,8 +2010,18 @@ view is wholly covered by windows (view mode 0x11):
    is not -1, part `light + 1` is added, centred on its position. Entities of
    kind 20000000 are skipped when their field +0xD4 is below 1, and of kind
    40000000 when +0xFC is not above 0 (dead enemies / spent things, guess).
-   Only scenario objects get a `light` from the data; everything else is
-   created with -1.
+   Scenario objects get their `light` from the data. The spell handlers set
+   `+0xC0` on their own objects after creating them (confirmed, round 4,
+   `0x42ae40` .. `0x42eeb0`, the dispatcher's Medusa and Mud Javelin): light 0
+   (part 1, 90x60) on the Fire Ball, Ice Bolt, Medusa and Mud Javelin missile,
+   on the third piece (10000032) of every Plasma and Lightning Storm bolt, on
+   Flame Strike's balls, on Dread Deathscythe's blades, on Elemental Strike's
+   orbs and on the Sonic Blade blade (and enemy shot kinds 3 and 6, 10015);
+   light 1 (part 2, 120x80) on Elemental Strike's four blast objects (not on
+   the two bolt graphics that stage 3 adds). Hell Fire, Ice Blast, Earth Spears
+   and the flashes set none. Everything else is created with -1. OpenSF stamps
+   them at the object's world spot (no height) in `draw_darkness`; whether the
+   original uses the raised draw spot is not checked (guess).
 4. Positions: the sheet's (320,240) is the local player's map pixel
    (`CalcRealPos` of his world position); another point lands at its map pixel
    less the player's, plus (320,240). A sprite's top-left is its centre less

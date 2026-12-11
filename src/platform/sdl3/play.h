@@ -142,6 +142,7 @@ typedef struct {
     int moving;          /* its retreat or approach walk goes on */
     int missile_asset;   /* opt_cache entry of what its missile slot throws, -1 = none */
     int casting;         /* the attack playing is a spell slot's */
+    double aim;          /* the angle to its target when the attack began (+0x260), radians (cos, -sin) */
     int mark;            /* SF_MARK_* of the spell that staggered it (ST_HIT) */
     /* The stagger playing (0x45bb20): its tick, its length, the push away
      * from the attacker (unit vector) and the ticks the push still waits. */
@@ -188,6 +189,7 @@ typedef struct {
     int mine_age;        /* mine 1: ticks since it was laid (the mine object's int 0x18) */
     int mine_gone;       /* mine 1: the child ended (touched or out of life), the blast follows */
     uint32_t serial;     /* unique per object made, so a slot reused is not mistaken for it */
+    int light;           /* the object's +0xc0: Dark.njp part light + 1 lit around it, -1 = none */
     int fx_speed;        /* MS_FX: units a tick along fx_ang from (fx_x0, fx_y0), 0 = stands */
     int32_t fx_x0, fx_y0;
     int fx_n;            /* ticks it has moved */
@@ -590,7 +592,6 @@ typedef struct sf_game {
     int nzones;
     uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
     int nenemy_dead;
-    float tick_acc;           /* time owed to the script tick */
     int heal_pending;         /* a script asked for HEALLIFE */
     sf_audio *au;             /* for PLAYSOUND; NULL = silent */
     int gate_open;            /* the box on screen is the warp gate's list */
@@ -636,7 +637,6 @@ typedef struct sf_game {
     /* STARTVISUAL: a full-screen picture that holds the world still. */
     int vis_len;              /* ticks before input counts; -1 = none on screen */
     int vis_id, vis_tick, vis_page, vis_click, vis_loaded;
-    float vis_acc;
     sf_upd vis_upd;
     int endgame_pending;      /* 1 when campaign finale (epilogue + credits) triggers */
     int endgame_vis_id;       /* 0 = Waiting.njp pat 4 (Ep1), 2/4/6 = VisualNN.njp */
@@ -658,7 +658,12 @@ typedef struct sf_game {
     sf_upd map_pic, map_icon;
     int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
     int map_persist;          /* the interactive game: masks are written back */
-    float map_acc;
+    /* Where a map change saves (0x426200 -> 0x44b580): the session's own file, which the main
+     * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
+     * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
+    const char *save_base, *save_out, *own_save;
+    int player_down;          /* the player has fallen: the world goes on without him as a target */
+    int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
     int32_t map_last_x, map_last_y;
     const char *gamedir;      /* for effects loaded on first use */
     int *php;                 /* the player's HP, which the main loop keeps; NULL = none */
@@ -774,7 +779,6 @@ typedef struct {
      * -1 none; the preview's facing; the colours to put back on Cancel. */
     int dye, dye_tab, dye_dir, dye_save[3];
     int mx, my;                      /* the cursor, for the windows' highlights */
-    float acc;                       /* time owed to the 33 ms tick */
     int staff_t;                     /* the credits' clock, -1 = not rolling */
     int staff_loaded, staff_n;
     char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
@@ -858,6 +862,7 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
 int game_save(const sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
+int game_autosave(const sf_game *g);
 void game_map_reveal(sf_game *g, int32_t px, int32_t py);
 void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py);
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
@@ -998,7 +1003,7 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
-void game_update_scripts(sf_game *g, float dt);
+void game_update_scripts(sf_game *g, int ticks);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
