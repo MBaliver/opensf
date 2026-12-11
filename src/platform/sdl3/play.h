@@ -11,6 +11,7 @@
 #include "caf.h"
 #include "cam.h"
 #include "cfg.h"
+#include "play_input.h"
 #include "combat.h"
 #include "econ.h"
 #include "fs.h"
@@ -476,6 +477,7 @@ typedef struct {
     int magic_drag;           /* spell on the cursor, -1 = none */
     int special_open;         /* the SPECIAL ITEM window, in the item window's place */
     int sel_spell;            /* what a right click casts, -1 = the plain attack */
+    int mag_none;             /* with sel_spell -1: magic mode and no spell (+0x1288 = 0), the small attack icon, the right click idle */
     int full_window;          /* a full-width window (Mission List, Help, the card table): view mode 0x11 hides the spell bar */
     int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
@@ -1179,6 +1181,10 @@ int screenshot_write(const char *dir, const sf_surface *s, char *out, size_t out
 int save_shot_write(const char *save_name);
 void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
                 int *out_kind, int *out_idx);
+/* The whole hover list (the engine's RKC_RPGSCRN_OBJECTDISP of 0x4165d0): everything the pick box
+ * touches, the one find_hover returns LAST. Returns the count (at most `max`). */
+int find_hover_list(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+                    in_hover *out, int max);
 int pick_half(void); /* the Click Range's half-size: the pick box is (2h+1)^2 around the cursor */
 /* The sprites a pick tests (the same as drawn); 0 = nothing to draw */
 int pick_actor_npc(const sf_world *w, const npc_t *n, sf_actor *out);

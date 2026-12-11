@@ -2339,13 +2339,30 @@ void opt_prio_click(play_opt *o, int pos) {
 /* The pick: of what the cursor's box touches, the kind ranked first wins and,
  * within a kind, the nearest. OpenSF's own boxes stand for NORMAL; the other
  * ranges grow or shrink them by the difference of the engine's pick boxes. */
+enum { HV_MAX = MAX_DROPS + MAX_ENEMIES + MAX_NPCS + MAX_SOBJS };
+static struct { int rank, d2, seq, kind, idx; } g_hv[HV_MAX];
+static int g_hv_n;
+
+/* Everything the box touches is kept (the engine's list holds it all); the order is made in find_hover_list. */
 static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, int *best_d2,
                       int *out_kind, int *out_idx) {
-    if (kind_rank < *best_rank || (kind_rank == *best_rank && d2 >= *best_d2)) return;
-    *best_rank = kind_rank;
-    *best_d2 = d2;
-    *out_kind = kind;
-    *out_idx = idx;
+    (void)best_rank; (void)best_d2; (void)out_kind; (void)out_idx;
+    if (g_hv_n >= HV_MAX) return;
+    g_hv[g_hv_n].rank = kind_rank;
+    g_hv[g_hv_n].d2 = d2;
+    g_hv[g_hv_n].seq = g_hv_n;
+    g_hv[g_hv_n].kind = kind;
+    g_hv[g_hv_n].idx = idx;
+    g_hv_n++;
+}
+
+/* The pick's order: the highest rank wins, within a rank the nearest, a tie the first found, and the
+ * winner is the list's last (the walk, and the consumers 0x40ee70 / 0x4165d0, start from the end). */
+static int hv_cmp(const void *pa, const void *pb) {
+    const int *a = pa, *b = pb; /* rank, d2, seq: ascending rank, descending d2, descending seq */
+    if (a[0] != b[0]) return a[0] < b[0] ? -1 : 1;
+    if (a[1] != b[1]) return a[1] > b[1] ? -1 : 1;
+    return a[2] > b[2] ? -1 : a[2] < b[2] ? 1 : 0;
 }
 
 int g_world_shot_want, g_world_shot_ok;
@@ -2436,7 +2453,7 @@ int pick_half(void) {
  * boxes). The list is ordered by the kinds' priority, and within a kind by the distance from the
  * object's world position to the world point under the cursor (nearest last = picked, as the
  * consumers 0x40ee70 and 0x4165d0 take the end of the list). */
-void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
                 int *out_kind, int *out_idx) {
     *out_kind = 0;
     *out_idx = -1;
@@ -2484,6 +2501,31 @@ void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y,
             hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
     }
 #undef PICK_D2
+}
+
+int find_hover_list(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+                    in_hover *out, int max) {
+    int k, i;
+    g_hv_n = 0;
+    hover_collect(w, ib, cam_x, cam_y, mx, my, &k, &i);
+    qsort(g_hv, (size_t)g_hv_n, sizeof g_hv[0], hv_cmp);
+    int n = g_hv_n < max ? g_hv_n : max;
+    for (int j = 0; j < n; j++) { /* keep the top n: the list's end */
+        out[j].kind = g_hv[g_hv_n - n + j].kind;
+        out[j].idx = g_hv[g_hv_n - n + j].idx;
+    }
+    return n;
+}
+
+void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+                int *out_kind, int *out_idx) {
+    in_hover top;
+    *out_kind = 0;
+    *out_idx = -1;
+    if (find_hover_list(w, ib, cam_x, cam_y, mx, my, &top, 1) == 1) {
+        *out_kind = top.kind;
+        *out_idx = top.idx;
+    }
 }
 
 /* ---- bottom bar ---- */
@@ -3369,12 +3411,15 @@ int magic_bar_walk(sf_surface *s, const sf_inv *inv, int mx, int my) {
         }
         x += w;
     }
-    if (inv->sel_spell < 0) {
+    /* 0x447570: with the plain attack chosen the big icon is drawn, but only its 16 x 16 corner at y 392
+     * answers (a click drops to magic mode with no spell); with a spell chosen, or none, the small icon is
+     * drawn and a 26 x 26 box at y 382 answers (a click chooses the attack) */
+    if (inv->sel_spell < 0 && !inv->mag_none) {
         if (s) magic_icon(s, b, 0, x + 4, 382, 1000);
-        if (pt_in(mx, my, x + 4, 382, 26, 26)) hit = 8;
+        if (pt_in(mx, my, x + 4, 392, 16, 16)) hit = 8;
     } else {
         if (s) hud_pattern(s, &b->magic_bar, 2, x + 4, 392);
-        if (pt_in(mx, my, x + 4, 392, 16, 16)) hit = 8;
+        if (pt_in(mx, my, x + 4, 382, 26, 26)) hit = 8;
     }
     return hit;
 }
@@ -4305,7 +4350,7 @@ static void win_close_others(sf_game *g) {
     g_win.missions = g_win.help = g_win.warp = 0;
 }
 
-/* 0x4170f0 for the rest of the game: a TALK, a trade, the card game, a fall close every window. */
+/* 0x4170f0: every window shut. Callers that hold a trade (the ESC key) put its goods back and clear g->inv->shop themselves. */
 void ui_close_all(sf_game *g) { win_close_others(g); }
 
 static int win_blocked(const sf_game *g) {
