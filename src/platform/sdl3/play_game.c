@@ -1713,8 +1713,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
                 g->inv->store_open = 0;
             } else {
                 g->inv->store_wh = wh;
-                g->inv->store_open = 1;
-                g->inv->open = 1;
+                g->inv->store_open = 1; /* 0x430f80 op 0x29 sets 0x48ce48 / 0x48ce4c only: the ITEM window (0x48ce3c) is the player's to open */
                 g->inv->sheet_open = 0;
                 g->inv->magic_open = 0;
                 g->inv->special_open = 0;

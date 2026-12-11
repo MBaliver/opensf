@@ -451,6 +451,26 @@ void world_free(sf_world *w) {
     memset(w, 0, sizeof *w);
 }
 
+/* A drop that carries an existing instance (the item the player lets go of: the engine copies the object and rolls
+ * nothing, the stream stays where it was). */
+int world_spawn_drop_state(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y,
+                           const sf_econ_state *st) {
+    if (!it) return -1;
+    int slot = -1;
+    for (int i = 0; i < MAX_DROPS; i++) {
+        if (!w->drops[i].active) { slot = i; break; }
+    }
+    if (slot < 0) return -1;
+    int is_anim = 0;
+    int mid = ib ? item_bank_get_model(ib, it->ground_file, &is_anim) : -1;
+    w->drops[slot] = (drop_t){
+        .active = 1, .x = x, .y = y, .item = it,
+        .model_idx = mid, .is_anim = is_anim, .st = *st,
+    };
+    sf_drop_fall_init(&w->drops[slot].fall);
+    return slot;
+}
+
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y) {
     if (!it) return -1;
