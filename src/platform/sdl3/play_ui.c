@@ -2135,22 +2135,22 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
         if (pick) pick_st = inv->shop->st[row];
         int32_t pick_p = pick ? item_buy_price(pick, &pick_st, inv->price_w) : 0;
         if (pick && pick_p <= *gold) {
+            audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f); /* 0x4480c0: the clip of the item put back */
             inv->shop->stock[row] = inv->held;
             inv->shop->st[row] = inv->held_st;
             inv->held = pick;
             inv->held_st = pick_st;
-            audio_play_sfx(au, item_move_sfx(pick, 0), 0.7f);
-        } else {
+        } else if (!pick) {
+            audio_play_sfx(au, item_move_sfx(inv->held, 1), 0.7f); /* put back on an empty cell */
             shop_return_held(inv);
-            audio_play_sfx(au, 0x3a, 0.6f);
-        }
+        } /* over a shelf item it cannot pay for: nothing happens */
         return 1;
     }
     /* Player is holding their own item -> sell it. */
     int32_t sp = item_sell_price(inv->held, &inv->held_st, inv->price_w);
     if (sp > 0 && inv_add_gold(inv, gold, sp)) {
+        audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f); /* 0x4480c0: the item's own clip, not the gold's */
         inv->held = NULL;
-        audio_play_sfx(au, 0x55, 0.7f);
     }
     return 1;
 }
@@ -2603,7 +2603,7 @@ static int inv_low_durability(const sf_inv *inv, int pct) {
         if (slot == SF_EQUIP_SHIELD && two_hands) continue;
         const sf_item *it = inv->eq[slot];
         if (!it || (it->cat != SF_ITEM_WEAPON && it->cat != SF_ITEM_ARMOR)) continue;
-        if (it->durability > 0 && inv->eq_st[slot].durability <= (it->durability * pct) / 100)
+        if (inv->eq_st[slot].durability <= (it->durability * pct) / 100) /* 0x44faa0: no max > 0 test */
             return 1;
     }
     return 0;
