@@ -749,6 +749,7 @@ typedef struct sf_game {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int death_begun;    /* the fall's first state tick has run (0x435b60 at counter 0: drop, gold, sound, effect) */
     int hp_unapplied;   /* HP the hurt routine has taken this tick that the caller has not subtracted yet (0x443cb0 subtracts per hit) */
     /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body
      * is drawn at (+10, -10) on an odd value, (-10, +10) on an even one, in every state. pshake_draw
@@ -1053,6 +1054,8 @@ int game_hit_enemy(sf_game *g, enemy_t *e);
 int enemy_flag(const sf_game *g, const enemy_t *e, int index);
 int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
+void game_death_begin(sf_game *g, sf_audio *au);
+int world_spawn_drop_st(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y, const sf_econ_state *st);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au);
 /* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion

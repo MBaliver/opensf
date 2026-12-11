@@ -21,15 +21,19 @@ if [ $RUN = 1 ]; then
     T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' "$RES/orig/events.log" 2>/dev/null | head -1)
     # the original takes an event in the frame it fires in or in the next one, run to run (see README): OpenSF runs with
     # both and the run whose rand() stream agrees with the original's for longer is kept
-    BEST=-1; BESTLAG=0
+    # the title loop before a --save start draws 10 or 11 times in the original, run to run (the original's first
+    # tick starts at 256 or 257 draws): OpenSF is run with both
+    BEST=-1; BESTLAG=0; BESTTD=11
+    for TD in 11 10; do
     for LAG in 0 1; do
-      OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
+      OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
       SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
-      echo "compare: OpenSF event lag $LAG: $SC non-spark draws agree" >&2
-      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; }
+      echo "compare: OpenSF title draws $TD, event lag $LAG: $SC non-spark draws agree" >&2
+      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; BESTTD=$TD; }
     done
-    OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
-    echo "compare: kept event lag $BESTLAG" >&2
+    done
+    OSF_TITLE_DRAWS=$BESTTD OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+    echo "compare: kept title draws $BESTTD, event lag $BESTLAG" >&2
   fi
 fi
 python3 -I "$HERE/compare.py" "$NAME" "$RES" "$ROOT/build/sfinfo" "$IN"

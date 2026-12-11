@@ -4241,6 +4241,7 @@ title_session:
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
             respawn = 0;
             dead = 0;
+            game.death_begun = 0;
             pdie_t = -1;
             panim = P_ANIM_IDLE;
             panim_t = 0.0f;
@@ -4269,14 +4270,13 @@ title_session:
                 g_win.help = 0;
                 if (g_win.dye >= 0) dye_cancel(&game);
                 game.map_open = 0;
-                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x435b60: facing by a draw */
             }
-            if (wtick) {
+            if (wtick && game.death_begun) {
                 pdie_draw = pdie_t; /* this tick draws the frame, then the counter moves on (0x435b60) */
                 if (pdie_t != dlen - 1) {
                     pdie_t++;
                 } else {
-                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1;
+                    if (pdie_wait > DEATH_WAIT - 2) respawn = 1;
                     pdie_wait++;
                 }
             }
@@ -4979,6 +4979,7 @@ title_session:
              * own upkeep, the enemies, the companion, then the options and missiles), then the
              * effect list newest first, then the script (below, once the frame's ticks are done). */
             game_tick_begin(&game);
+            if (dead && !game.death_begun) game_death_begin(&game, &au);
             for (int i = 0; i < MAX_ENEMIES; i++) {
                 enemy_t *e = &world.enemies[i];
                 if (!e->active || e->hole) continue;

@@ -2409,7 +2409,9 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
             }
         }
     }
-    game_player_flinch(g, dmg, a, elem_level);
+    /* A hit that takes the HP below 1 jumps over the proc and stagger rolls straight to the tail (0x443cb0, the
+     * `HP < 1` goto), so a lethal blow draws no stagger roll (confirmed against the original's trace) */
+    if (alive) game_player_flinch(g, dmg, a, elem_level);
     return hp_dmg;
 }
 
@@ -2459,9 +2461,8 @@ static void game_death_drop(sf_game *g) {
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
-        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
-                                    (int32_t)llround(g->py));
-        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        world_spawn_drop_st(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                            (int32_t)llround(g->py), &inv->eq_st[s]);
         inv->eq[s] = NULL;
         game_player_stats(g, NULL);
         return;
@@ -2488,14 +2489,22 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
+    return 1; /* the hurt routine set state 5; what the fall does runs on the next tick (game_death_begin) */
+}
+
+/* The fall's first state tick (0x435b60 at counter 0, the tick after the blow): one worn item is thrown, the
+ * clip 0xe (0xd for a woman), half the gold goes, the held item is put away, then the effect 21010 on a
+ * random facing. */
+void game_death_begin(sf_game *g, sf_audio *au) {
+    g->death_begun = 1;
     game_death_drop(g);
+    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);
         else { g->inv->held = NULL; g->inv->held_shop = NULL; }
     }
-    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
-    return 1;
+    game_fx_dir(g, 21010, (int32_t)llround(g->px), (int32_t)llround(g->py), (int)(sf_rng_next(&sf_crt) % 8u));
 }
 
 /* ---- enemy behaviour ---- */
