@@ -222,12 +222,24 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
     const sf_caf_chart *chart = &caf->anims[anim].charts[dir];
     frame = sf_caf_wrap_frame(caf, anim, dir, frame);
 
-    int order[64], n = 0;
-    for (int l = 0; l < chart->nlayers && n < 64; l++) {
+    /* SetObject / SetPacket (0x10001e50, 0x10002260): each layer's cell goes into the bucket of its
+     * priority, in a table of one entry per layer; a second layer with the same priority replaces the
+     * first and a priority outside 0..layers-1 lands where nothing is drawn. Buckets are visited from
+     * the last down to 0, so a higher priority number is drawn first (behind). */
+    int bucket[64], nb = chart->nlayers < 64 ? chart->nlayers : 64;
+    for (int b = 0; b < nb; b++) bucket[b] = -1;
+    for (int l = 0; l < chart->nlayers && l < 64; l++) {
         if (layer_mask && (l >= 32 || !((layer_mask >> l) & 1u))) continue;
         const sf_caf_layer *ly = &chart->layers[l];
         if (frame < 0 || frame >= ly->ncells) continue;
-        int cc = sf_cell_class(ly->cells[frame].status);
+        int pr = ly->cells[frame].priority;
+        if (pr >= 0 && pr < nb) bucket[pr] = l;
+    }
+    int order[64], n = 0;
+    for (int b = nb - 1; b >= 0; b--) {
+        int l = bucket[b];
+        if (l < 0) continue;
+        int cc = sf_cell_class(chart->layers[l].cells[frame].status);
         if (normal_only && cc) continue;
         if (only_class && cc != only_class) continue;
         order[n++] = l;
@@ -242,20 +254,11 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
     }
     if (shadow_pass == 1 || !sprites) return;
 
-    /* Non-shadow layers in descending priority (high priority = body behind). */
+    /* The other layers, in the same bucket order. */
     int spr[64], ns = 0;
     for (int i = 0; i < n; i++) {
         const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
         if (!(c->status & SF_CELL_SHADOW)) spr[ns++] = order[i];
-    }
-    for (int i = 1; i < ns; i++) {
-        int l = spr[i], j = i;
-        int key = chart->layers[l].cells[frame].priority;
-        while (j > 0 && chart->layers[spr[j - 1]].cells[frame].priority < key) {
-            spr[j] = spr[j - 1];
-            j--;
-        }
-        spr[j] = l;
     }
     for (int i = 0; i < ns; i++) {
         const sf_caf_cell *c = &chart->layers[spr[i]].cells[frame];

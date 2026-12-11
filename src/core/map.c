@@ -7,6 +7,13 @@
 #include "fs.h"
 #include "rd.h"
 
+/* RKC_RPGSCRN ReadUpdList (0x10002c90). The file is walked byte by byte (a Shift-JIS lead byte takes
+ * its trail byte along) and every byte below 0x20 ends a token. The loop runs once per LF in the
+ * file and each turn takes the next token: a pattern is slot `token index`, not line number (blank
+ * lines take no slot), a last line without its LF is never counted, and the token "?" takes a slot
+ * but loads nothing. A pattern file that fails to load fails the whole map. */
+static int sjis_lead(unsigned char c) { return c == 0x80 || (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfd); }
+
 static int load_lst(sf_map *m, const char *lst_path, const char *pattern_dir) {
     long len;
     uint8_t *data = sf_read_file(lst_path, &len);
@@ -14,35 +21,41 @@ static int load_lst(sf_map *m, const char *lst_path, const char *pattern_dir) {
     data[len] = 0;
 
     int lines = 0;
-    for (long i = 0; i < len; i++)
+    for (long i = 0; i < len; i++) {
+        if (sjis_lead(data[i]) && i + 1 < len) { i++; continue; }
         if (data[i] == '\n') lines++;
-    if (len && data[len - 1] != '\n') lines++;
+    }
+    for (long i = 0; i < len; i++) {
+        if (sjis_lead(data[i]) && i + 1 < len) { i++; continue; }
+        if (data[i] < 0x20) data[i] = 0;
+    }
     m->nslots = lines;
     m->slot_names = calloc((size_t)lines + 1, sizeof *m->slot_names);
     m->slots = calloc((size_t)lines + 1, sizeof *m->slots);
+    if (!m->slot_names || !m->slots) { free(data); return -1; }
 
-    char *p = (char *)data;
-    for (int i = 0; i < lines && *p; i++) {
-        char *eol = strchr(p, '\n');
-        char *next = eol ? eol + 1 : p + strlen(p);
-        if (eol) *eol = 0;
-        size_t n = strlen(p);
-        while (n && (unsigned char)p[n - 1] < 0x20) p[--n] = 0; /* strip \r */
-        if (n && strcmp(p, "?") != 0) {
-            m->slot_names[i] = strdup(p);
-            char path[1024];
-            sf_upd *u = calloc(1, sizeof *u);
-            if (sf_path_ci(path, sizeof path, pattern_dir, p) && sf_upd_load(u, path) == 0) {
-                m->slots[i] = u;
-            } else {
-                fprintf(stderr, "map: pattern file %s not loaded\n", p);
-                free(u);
-            }
+    long pos = 0;
+    int rc = 0;
+    for (int i = 0; i < lines; i++) {
+        while (pos < len && data[pos] == 0) pos++;
+        if (pos >= len) break;
+        char *tok = (char *)data + pos;
+        pos += (long)strlen(tok);
+        if (strcmp(tok, "?") == 0) continue;
+        m->slot_names[i] = strdup(tok);
+        char path[1024];
+        sf_upd *u = calloc(1, sizeof *u);
+        if (u && sf_path_ci(path, sizeof path, pattern_dir, tok) && sf_upd_load(u, path) == 0) {
+            m->slots[i] = u;
+        } else {
+            fprintf(stderr, "map: pattern file %s not loaded\n", tok);
+            free(u);
+            rc = -1;
+            break;
         }
-        p = next;
     }
     free(data);
-    return 0;
+    return rc;
 }
 
 int sf_map_load(sf_map *m, const char *root, const char *name) {
@@ -66,17 +79,24 @@ int sf_map_load(sf_map *m, const char *root, const char *name) {
     char layerdir[1536];
     snprintf(layerdir, sizeof layerdir, "%s/Pattern", mapdir);
     snprintf(file, sizeof file, "%s%s", name, exts[0]);
-    if (m->has[0] && sf_path_ci(path, sizeof path, layerdir, file)) load_lst(m, path, layerdir);
+    /* ReadMapFile (0x10002790): the first announced layer that fails fails the whole map */
+    int bad = 0;
+    if (m->has[0]) bad |= !sf_path_ci(path, sizeof path, layerdir, file) || load_lst(m, path, layerdir) != 0;
 
     snprintf(layerdir, sizeof layerdir, "%s/%s", mapdir, dirs[1]);
     snprintf(file, sizeof file, "%s%s", name, exts[1]);
-    if (m->has[1] && sf_path_ci(path, sizeof path, layerdir, file))
-        m->has_obl = sf_obl_load(&m->obl, path) == 0;
+    if (m->has[1]) {
+        m->has_obl = sf_path_ci(path, sizeof path, layerdir, file) && sf_obl_load(&m->obl, path) == 0;
+        bad |= !m->has_obl;
+    }
 
     snprintf(layerdir, sizeof layerdir, "%s/%s", mapdir, dirs[3]);
     snprintf(file, sizeof file, "%s%s", name, exts[3]);
-    if (m->has[3] && sf_path_ci(path, sizeof path, layerdir, file))
-        m->has_gnd = sf_gnd_load(&m->gnd, path) == 0;
+    if (m->has[3]) {
+        m->has_gnd = sf_path_ci(path, sizeof path, layerdir, file) && sf_gnd_load(&m->gnd, path) == 0;
+        bad |= !m->has_gnd;
+    }
+    if (bad) { sf_map_free(m); return -1; }
     return 0;
 }
 

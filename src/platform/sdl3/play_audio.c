@@ -106,6 +106,25 @@ void audio_set_focus(sf_audio *au, int focused) {
     if (au->dev) SDL_SetAudioDeviceGain(au->dev, au->unfocused && !g_opt.bg_sound ? 0.0f : 1.0f);
 }
 
+/* The original ignores the window's close button (WM_CLOSE returns 0, 0x402b30): the game ends only
+ * through the ESC window and the title's EXIT. SDL's own quit (a signal, the session ending) still
+ * comes as SDL_EVENT_QUIT; a close request becomes one only with "Window Close Button Quits". */
+static bool SDLCALL close_watch(void *ud, SDL_Event *ev) {
+    (void)ud;
+    if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && g_opt.close_btn) {
+        SDL_Event q;
+        SDL_zero(q);
+        q.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&q);
+    }
+    return true;
+}
+
+void window_close_setup(void) {
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    SDL_AddEventWatch(close_watch, NULL);
+}
+
 /* The original's music is one buffer played with DSBPLAY_LOOPING: it never runs dry. Here the clip
  * is kept queued a full length ahead, so only a stall longer than the track ends it. */
 void audio_update_bgm(sf_audio *au) {

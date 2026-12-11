@@ -386,6 +386,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
             g_opt.fixed_walk = 0;
             g_opt.bg_sound = 0;
+            g_opt.close_btn = 0;
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
@@ -796,6 +797,7 @@ int main(int argc, char **argv) {
     int sdl_ready = 0;
     char title_save_buf[1024] = "";
 
+    window_close_setup();
     if (use_title && !crop_mode) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
             if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -2932,6 +2934,7 @@ title_session:
                     if (row == OR_SMOOTH_CAM) g_opt.smooth_cam = !val;
                     if (row == OR_FIXED_WALK) g_opt.fixed_walk = !val;
                     if (row == OR_BG_SOUND) g_opt.bg_sound = !val;
+                    if (row == OR_CLOSE_BTN) g_opt.close_btn = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

@@ -71,7 +71,7 @@ int sf_obl_parse(sf_obl *o, const uint8_t *data, long len) {
         ob->x = sf_rd_i32(&r);
         ob->y = sf_rd_i32(&r);
         ob->slot = sf_rd_i16(&r);
-        ob->pattern = sf_rd_i16(&r);
+        ob->pattern = (uint16_t)sf_rd_i16(&r);
         ob->palette = sf_rd_i16(&r);
         ob->trans = sf_rd_i16(&r);
         ob->flags = (uint16_t)sf_rd_i16(&r);
