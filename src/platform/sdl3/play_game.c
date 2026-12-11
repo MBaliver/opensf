@@ -3784,6 +3784,8 @@ static void partner_sync_fields(partner_t *pt) {
     pt->x = pt->ai.x;
     pt->y = pt->ai.y;
     pt->dir = pt->ai.draw_dir;
+    pt->draw_dx = pt->ai.draw_dx;
+    pt->draw_dy = pt->ai.draw_dy;
     pt->anim = pt->ai.anim;
     pt->anim_t = pt->ai.anim_t;
     pt->target = pt->ai.target;
@@ -3975,6 +3977,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
     partner_t *pt = &g->partner;
     pt->hp -= dmg;
     g->partner_struck = 1;
+    sf_partner_ai_flinch(&pt->ai); /* +0x228 = 4 (0x45f9f0's last line, reached by every landed blow) */
     if (pt->hp <= 0) {
         pt->hp = 0;
         pt->hp_rem = 0;
@@ -5325,6 +5328,15 @@ void game_partner_ability_test(sf_game *g, const char *what) {
         for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
         partner_tick(g, px, py, &k, NULL);
         game_missiles_tick(g, px, py, &k, NULL);
+        if (getenv("PTFLINCH")) { /* a blow at tick N: the draw offset is (-10, +10), mirrored on an odd shake counter */
+            int at = atoi(getenv("PTFLINCH"));
+            if (t == at) sf_partner_ai_flinch(&pt->ai);
+            if (t >= at - 1 && t <= at + 6)
+                fprintf(stderr, "  tick %3d: shake %d, drawn at (%+d, %+d) from its spot\n", t, pt->ai.shake,
+                        (int)pt->draw_dx, (int)pt->draw_dy);
+        } else if (t == 0 || t == 20) {
+            fprintf(stderr, "  tick %3d: drawn at (%+d, %+d) from its spot, state %d\n", t, (int)pt->draw_dx, (int)pt->draw_dy, pt->ai.state);
+        }
         if (pt->ai.state != last) {
             last = pt->ai.state;
             fprintf(stderr, "  tick %3d: state %d at %d,%d\n", t, last, (int)pt->ai.x, (int)pt->ai.y);

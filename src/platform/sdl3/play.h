@@ -556,6 +556,7 @@ typedef struct {
     int order_idx;        /* drop index for PT_ORD_FETCH */
     int32_t order_x, order_y; /* target world point for PT_ORD_MOVE / PT_ORD_DASH */
     int dash_ticks;       /* remaining ticks for PT_ORD_DASH */
+    int32_t draw_dx, draw_dy; /* the drawing offset of the AI (-10, +10), mirrored while it flinches */
     sf_partner_ai ai;     /* core companion AI state machine */
 } partner_t;
 

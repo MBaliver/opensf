@@ -90,6 +90,8 @@ void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
     memset(ai, 0, sizeof *ai);
     ai->x = x;
     ai->y = y;
+    ai->draw_dx = -10;
+    ai->draw_dy = 10;
     ai->state = SF_PT_ST_IDLE;
     ai->anim = SF_PT_ANIM_IDLE;
     ai->target = -1;
@@ -190,6 +192,10 @@ void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk
     ai->anim = SF_PT_ANIM_HURT;
     ai->draw_dir = ai->facing;
     ai->anim_t = 0.0f;
+}
+
+void sf_partner_ai_flinch(sf_partner_ai *ai) {
+    if (ai->shake == 0) ai->shake = 4; /* 0x45f9f0, the last thing a landed blow does */
 }
 
 void sf_partner_ai_ko(sf_partner_ai *ai) {
@@ -753,7 +759,12 @@ void sf_partner_ai_tick(sf_partner_ai *ai, const sf_pt_host *host,
         ai->pending_state = 0;
         ai->state = 0;
     }
+    /* every state draws the body (-10, +10) off its spot, mirrored on an odd shake counter (the
+     * state functions' SetObject calls); the counter runs down at the end of the tick (0x45f670) */
+    ai->draw_dx = (ai->shake & 1) ? 10 : -10;
+    ai->draw_dy = -ai->draw_dx;
     dispatch_state(ai, host, in, run_st, out);
+    if (ai->shake > 0) ai->shake--;
 
     if (ai->order_cd > 0) ai->order_cd--;
 }

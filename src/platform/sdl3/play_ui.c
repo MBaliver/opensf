@@ -3426,7 +3426,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (pt && pt->active && pt->ca.caf.nanims > 0) {
         int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
         actors[nactors++] = (sf_actor){
-            .x = pt->x, .y = pt->y,
+            .x = pt->x, .y = pt->y, .dx = pt->draw_dx, .dy = pt->draw_dy, /* (-10, +10), 0x45fff0.. */
             .rect = { -60, -60, 59, 59 },
             .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
             .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,

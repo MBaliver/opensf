@@ -120,6 +120,8 @@ typedef struct {
     int follow_delay;    /* pause ticks before walking after leaving <160 */
 
     int hurt_ticks;      /* total ticks of current stagger */
+    int shake;           /* +0x228: 4 when a blow lands, counts down a tick; its parity flips the draw offset */
+    int32_t draw_dx, draw_dy; /* where it is drawn relative to (x, y): (-10, +10), flipped on an odd shake */
     int no_knockback;    /* 1 if stagger does not push */
     int32_t knock_dx;    /* unit knockback vector in thousandths */
     int32_t knock_dy;
@@ -186,6 +188,10 @@ void sf_partner_ai_set_passive(sf_partner_ai *ai, int passive);
 /* Notifies AI of non-lethal stagger or KO. */
 void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk_x, int32_t atk_y);
 void sf_partner_ai_ko(sf_partner_ai *ai);
+/* A blow landed on it: starts the 4-tick draw shake (+0x228, 0x45f9f0). */
+void sf_partner_ai_flinch(sf_partner_ai *ai);
+/* A blow landed on it (not while it leaps, lands or explodes): starts the 4-tick draw shake. */
+void sf_partner_ai_flinch(sf_partner_ai *ai);
 void sf_partner_ai_dash_hitstop(sf_partner_ai *ai);
 
 /* Runs one 33 ms tick of the companion AI.
