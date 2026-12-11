@@ -2482,6 +2482,11 @@ static int game_gold_bonus(const sf_game *g) {
 void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->kills++;
     if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
+    if (!g->kill_by_partner && g->items->has_tbd) { /* 0x44f6f0(7 / 8 / 9, 1): a kill while a buff is on */
+        if (g->buff_moon) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_MOON, 1);
+        if (g->buff_berserk) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_BERSERKER, 1);
+        if (g->buff_eshield) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_ENERGY_SHIELD, 1);
+    }
     if (!e->has_es) {
         world_spawn_drop(g->w, g->items, pick_random_loot(g->items, g->rng), e->x, e->y);
         return;
@@ -3021,12 +3026,18 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_stagger_attack a;
     int spell_elem = sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
-    int dmg = 0;
+    int dmg = 0, landed = 1;
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
         dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
-    else
+    else {
         game_miss_fx(g, e->x, e->y);
+        landed = 0;
+    }
+    /* The hurt routine (0x459690) runs for every hit that lands: the record's word 0x49 is the
+     * spell's id and a player's record counts a use of it (0x44f6f0(spell, 0)). A miss never gets
+     * there. */
+    if (landed && tbd) sf_pstat_spell_use(&g->ps, tbd, b->spell);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
@@ -4899,6 +4910,7 @@ static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio 
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!partner_box_hits(g, e, cx, cy, half)) continue;
         if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) continue;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_EXPLOSION); /* the record's word 0x49 = 20 */
         sf_stagger_attack a;
         int spell_elem = sf_combat_spell_stagger(tbd, SF_SPELL_EXPLOSION, lv,
                                                  e->has_es ? e->es.element : 0, &a);
@@ -5061,7 +5073,6 @@ int game_cast_spend_mp(sf_game *g, int spell) {
     int cost = game_spell_cost(g, spell, NULL);
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
     g->eff[SF_PS_MP] -= cost;
-    if (g->items->has_tbd) sf_pstat_spell_use(&g->ps, &g->items->tbd, spell);
     return 1;
 }
 
@@ -5089,6 +5100,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         if (!game_explosion(g, tx, ty)) return 0;
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
@@ -5097,9 +5109,11 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         sf_econ_item wh[MAX_BAG];
         int nwh = game_econ_list(g, WH_LIST, wk, wh);
         sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* the engine counts it when the item is picked */
     } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;
+        if (*hp != max_hp && tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x44f6f0(6, 0) when HP was short */
         if (add > 0) *hp += add;
         missile_t *f = opt_fx(g, 11000060, g->px, g->py, 8, 0);
         if (f) {

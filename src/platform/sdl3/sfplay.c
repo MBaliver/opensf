@@ -1516,6 +1516,7 @@ title_session:
             game.px = e->x - 500;
             game.py = e->y;
             int hp0 = e->hp, casts = 0, k = 0, hp = 50, marks[3] = { 0, 0, 0 }, fx = 0, rehit = 0;
+            int exp0 = game.ps.spell_exp[spell], lv0 = game.ps.spell_level[spell];
             while (e->state != ST_DEAD && casts < 40 &&
                    !(casts > 0 && sf_spell_look_of(spell)->shape == SF_SPELL_SELF) && /* toggles: once */
                    game_player_cast(&game, spell, e->x, e->y, 2, 0, &hp, 100)) {
@@ -1540,6 +1541,8 @@ title_session:
                 if (e->state == ST_HIT) e->state = ST_IDLE;
                 e->mark = SF_MARK_NONE;
             }
+            fprintf(stderr, "cast: spell exp %d -> %d (level %d -> %d) after %d casts: one use per landed hit, none for the click\n",
+                    exp0, (int)game.ps.spell_exp[spell], lv0, (int)game.ps.spell_level[spell], casts);
             fprintf(stderr, "cast: staggers none %d, chilled %d, petrified %d; ice on the body %d\n",
                     marks[0], marks[1], marks[2], fx);
             fprintf(stderr, "cast %s: hp %d -> %d after %d casts, mp left %d, %d killed, magic kills %d\n",

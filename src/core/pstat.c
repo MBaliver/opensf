@@ -343,8 +343,14 @@ int sf_pstat_accept_class(sf_pstat *p) {
 /* --- spells and companions ------------------------------------------------ */
 
 int sf_pstat_spell_use(sf_pstat *p, const sf_tbd *tbd, int spell) {
+    return sf_pstat_spell_use_kind(p, tbd, spell, 0);
+}
+
+int sf_pstat_spell_use_kind(sf_pstat *p, const sf_tbd *tbd, int spell, int kind) {
     if (spell < 0 || spell >= SF_PSTAT_NSPELLS) return 0;
     if (!(p->spell_flags[spell] & 1)) return 0;
+    /* 0x44f6f0: kind 1 counts only the three buffs that earn per kill (7..9), kind 0 everything else */
+    if (kind == 1 ? (spell < 7 || spell > 9) : (spell >= 7 && spell <= 9)) return 0;
     int level = p->spell_level[spell];
     if (level < 1 || level >= SF_PSTAT_SPELL_LEVEL_MAX) return 0;
     p->spell_exp[spell]++;

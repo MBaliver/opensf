@@ -57,7 +57,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 ## 4. DONE 2026-12-10: The Explosion spell is an instant area hit, not the companion's state 10 (0x461c40)
 
-**Done** (docs/formats.md, "The companion's Explosion"). Corrections to the entry: the level slot 0x15 is real (a quirk, kept: the table row 0x14 is read at the Elemental Strike's level); the order goes to the click's ground point, not the enemy nearest the player; the record's power is the literal 1, so every enemy in the box takes 1 damage (and the stagger of the spell tables), not a "magical attack built from T17 columns": `0x417410` returns table 19 for every column >= 5.
+**Done** (docs/formats.md, "The companion's Explosion"; the spell exp per landed hit, word `0x49`, done 2026-12-10, see "Spell experience"). Corrections to the entry: the level slot 0x15 is real (a quirk, kept: the table row 0x14 is read at the Elemental Strike's level); the order goes to the click's ground point, not the enemy nearest the player; the record's power is the literal 1, so every enemy in the box takes 1 damage (and the stagger of the spell tables), not a "magical attack built from T17 columns": `0x417410` returns table 19 for every column >= 5.
 
 * Original [13]: the companion enters state 10: windup anim 6, jumps to the order target at the blast
   frame (clip 0x2d), blasts at the anim-7 cell whose status has bit 0x40 (clip 0x2e, effect 21031 with the shake):
