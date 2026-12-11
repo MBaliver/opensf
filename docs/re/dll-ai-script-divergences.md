@@ -67,13 +67,15 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   `warp_pending` breaks the loop (5270); the original keeps running later `[ONJUDGE]` blocks of the
   same tick after a `CHANGESCENARIO` (it only sets the pending-warp fields).
 
-## 4. AI chooser: candidates are walked in reverse file order (exe 0x45c9f0) [1.5]
+## 4. DONE: AI chooser: candidates are walked in reverse file order (exe 0x45c9f0) [1.5]
 
 * Original: each passing entry is `Insert`ed at index 0 of a scratch event, so the candidate list
   is the **reverse** of the file order; `rand() % sum` is then walked cumulatively over it.
 * OpenSF: `choose` (src/core/aid.c:152-185) keeps file order (`pick[n++]`) and walks forward from
   the first.
-* Impact: low for the odds (identical distribution), but a given roll selects a different entry:
+* DONE (aid.c `choose`): walks the candidates from the last listed to the first, sums the raw weights; `--test-script`
+  checks rolls 10/49/50/149 of 150. Entry 7 is done by the same change.
+* Impact (before): low for the odds (identical distribution), but a given roll selects a different entry:
   with weights 100/50 listed A then B, roll 10 picks A in OpenSF and B in the original. No
   frame-for-frame replay of the original's fights can match.
 
@@ -103,7 +105,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   names a slot the enemy lacks; where one exists the original would play that attack and OpenSF
   would pick another entry.
 
-## 7. Weight sum 0 chooses the last candidate in the original, nothing in OpenSF (exe 0x45c9f0) [1.5]
+## 7. DONE (with 4): Weight sum 0 chooses the last candidate in the original, nothing in OpenSF (exe 0x45c9f0) [1.5]
 
 * Original: roll = -1 and the cumulative test is true on the first (reverse order) candidate.
 * OpenSF: `choose` returns NULL when `total <= 0` (aid.c:173).

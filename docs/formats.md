@@ -1066,8 +1066,12 @@ not the spawn point). `--crop X --test-walker` checks the jitter numbers.
 
 Each tick (33 ms) the enemy picks, from the list of its current event, an
 entry whose conditions hold: only the highest priority competes (entries of
-lower priority listed *after* it still join, as in the game), by weight. If
-nothing applies it goes on with what it was doing.
+lower priority listed *after* it still join, as in the game), by weight
+(confirmed, `0x45c9f0`: every passing entry is inserted at the head of a scratch
+list, so `rand() % sum` is walked cumulatively over the candidates in
+**reverse file order**; the weights are summed as they are, and a sum of 0 rolls
+-1 and takes no random number, which the first one walked, the last listed,
+beats; `--test-script` checks it). If nothing applies it goes on with what it was doing.
 
 | action | meaning | | event | raised |
 |---|---|---|---|---|

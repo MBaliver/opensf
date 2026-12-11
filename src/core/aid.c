@@ -168,12 +168,13 @@ static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32
         }
         pick[n++] = x;
     }
-    for (int i = 0; i < n; i++)
-        if (pick[i]->param[SF_AIP_WEIGHT] > 0) total += pick[i]->param[SF_AIP_WEIGHT];
-    if (total <= 0) return NULL;
-    roll = sf_rng_next(rng) % total;
-    for (int i = 0; i < n; i++) {
-        if (pick[i]->param[SF_AIP_WEIGHT] <= 0) continue;
+    /* 0x45c9f0 inserts every candidate at the head of its scratch list, so the roll walks
+     * them in reverse file order. The weights are summed as they are (a zero or negative
+     * one included); a sum of 0 rolls -1, which the first one walked (the last in the file)
+     * beats, and takes no random number. */
+    for (int i = 0; i < n; i++) total += pick[i]->param[SF_AIP_WEIGHT];
+    roll = total != 0 ? (long)(sf_rng_next(rng) % total) : -1;
+    for (int i = n - 1; i >= 0; i--) {
         sum += pick[i]->param[SF_AIP_WEIGHT];
         if (roll < sum) return pick[i];
     }

@@ -112,10 +112,75 @@ static void test_onjudge(const char *gamedir) {
     st_check("a zone of width 0 is not skipped", zone_contains(&o, 1000 + 79, 2000), 1);
 }
 
+/* The first seed whose next roll mod `m` is `want`. */
+static uint32_t seed_for(long m, long want) {
+    for (uint32_t sd = 1;; sd++) {
+        sf_rng r;
+        sf_rng_seed(&r, sd);
+        if (sf_rng_next(&r) % m == want) return sd;
+    }
+}
+
+static const sf_aid_entry *think(const sf_aid_list *l, uint32_t seed, uint32_t *after) {
+    sf_ai ai;
+    sf_rng r;
+    int fresh;
+    memset(&ai, 0, sizeof ai);
+    ai.event = SF_AI_WAIT;
+    sf_rng_seed(&r, seed);
+    const sf_aid_entry *x = sf_ai_think(&ai, l, 100, -1, 0, ~0u, &r, &fresh);
+    if (after) *after = r.state;
+    return x;
+}
+
+/* Item 4: the roll walks the candidates in reverse file order; a weight sum of 0 picks the
+ * last one listed and takes no random number. */
+static void test_chooser(const char *gamedir) {
+    sf_aid_entry e[2];
+    memset(e, 0, sizeof e);
+    e[0].action = SF_AI_WAIT;    e[0].param[SF_AIP_WEIGHT] = 100; e[0].param[SF_AIP_TICKS] = 5;
+    e[1].action = SF_AI_WANDER;  e[1].param[SF_AIP_WEIGHT] = 50;  e[1].param[SF_AIP_TICKS] = 5;
+    sf_aid_list l;
+    memset(&l, 0, sizeof l);
+    l.entries[SF_AI_WAIT] = e;
+    l.count[SF_AI_WAIT] = 2;
+    const sf_aid_entry *x = think(&l, seed_for(150, 10), NULL);
+    st_check("roll 10 of 150 picks B (listed second, walked first)", x ? x->action : -1, SF_AI_WANDER);
+    x = think(&l, seed_for(150, 49), NULL);
+    st_check("roll 49 picks B", x ? x->action : -1, SF_AI_WANDER);
+    x = think(&l, seed_for(150, 50), NULL);
+    st_check("roll 50 picks A", x ? x->action : -1, SF_AI_WAIT);
+    x = think(&l, seed_for(150, 149), NULL);
+    st_check("roll 149 picks A", x ? x->action : -1, SF_AI_WAIT);
+    e[0].param[SF_AIP_WEIGHT] = 0;
+    e[1].param[SF_AIP_WEIGHT] = 0;
+    uint32_t after;
+    x = think(&l, 12345, &after);
+    st_check("weight sum 0 picks the last listed", x ? x->action : -1, SF_AI_WANDER);
+    st_check("and takes no random number", after, 12345);
+
+    /* the shipped lists: every weight is positive, so the walk above is the only change */
+    char path[1024];
+    snprintf(path, sizeof path, "%s/System/Game/Parameter/Control.aid", gamedir);
+    sf_aid a;
+    if (sf_aid_load(&a, path) != 0) { printf("FAIL load %s\n", path); st_fail++; return; }
+    long nonpos = 0, entries = 0;
+    for (int i = 0; i < a.nlists; i++)
+        for (int ev = 0; ev < SF_AID_NEVENTS; ev++)
+            for (int k = 0; k < a.lists[i].count[ev]; k++) {
+                entries++;
+                nonpos += a.lists[i].entries[ev][k].param[SF_AIP_WEIGHT] <= 0;
+            }
+    st_check("shipped entries with a weight <= 0", nonpos, 0);
+    printf("     (%ld entries in %d lists)\n", entries, a.nlists);
+    sf_aid_free(&a);
+}
+
 int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
     test_onjudge(gamedir);
+    test_chooser(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);
     return st_fail ? 1 : 0;
 }
