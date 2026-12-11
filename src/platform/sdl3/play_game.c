@@ -2409,7 +2409,10 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
             }
         }
     }
-    game_player_flinch(g, dmg, a, elem_level);
+    /* 0x443cb0 tests HP < 1 (a death-save item has restored it by then) right before Counter Burst, the equipment's
+     * reflect and the stagger roll and skips them all: a lethal hit draws none (confirmed against the original's
+     * trace, Tower of Ordeal: the damage, the three wear rolls, nothing else) */
+    if (alive) game_player_flinch(g, dmg, a, elem_level);
     return hp_dmg;
 }
 
@@ -2447,7 +2450,7 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
 /* 0x451d60: when the player falls, one of the nine worn items, picked by a draw among them in the
  * order helmet, body, boots, weapon, shield, accessories 1..4, is thrown 200 units to the east and
  * lies there as a drop with the state it had. The spare weapon set is not worn and stays. */
-static void game_death_drop(sf_game *g) {
+void game_death_drop(sf_game *g) {
     static const int ORDER[9] = { SF_EQUIP_HEAD, SF_EQUIP_BODY, SF_EQUIP_FEET, SF_EQUIP_WEAPON,
                                   SF_EQUIP_SHIELD, SF_EQUIP_ACCESSORY, SF_EQUIP_ACCESSORY + 1,
                                   SF_EQUIP_ACCESSORY + 2, SF_EQUIP_ACCESSORY + 3 };
@@ -2488,7 +2491,7 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
-    game_death_drop(g);
+    /* the fall state's first tick (0x435b60) throws the worn item (0x451d60), one tick later: sfplay.c */
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);

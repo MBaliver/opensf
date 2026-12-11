@@ -4269,6 +4269,7 @@ title_session:
                 g_win.help = 0;
                 if (g_win.dye >= 0) dye_cancel(&game);
                 game.map_open = 0;
+                game_death_drop(&game); /* 0x435b60 calls 0x451d60 first (the draw), then makes the effect */
                 game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {

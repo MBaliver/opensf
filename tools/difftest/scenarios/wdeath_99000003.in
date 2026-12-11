@@ -1,0 +1,10 @@
+# World II: death and respawn. Tower of Ordeal floor 2 spawn 0: a level-5 character is struck down within 2 s,
+# the fall plays, the respawn to the tower town (revive entry) follows 164 ticks later, then the town runs.
+0     move 320 246
+100   shot d00
+1500  shot d01
+3000  shot d02
+6000  shot d03
+10000 shot d04
+14000 shot d05
+18000 end
