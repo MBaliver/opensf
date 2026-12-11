@@ -1222,7 +1222,7 @@ Rules:
   all (`MAX_ENEMIES` 160; `sfplay` prints `enemies: N of M placed`). Far-away enemies
   tick like near ones (confirmed: the object loop `0x429ce0` calls every object's tick with
   no distance cull; the enemy tick `0x458f70` itself only changes what it does: with no
-  living player within 5000 (`0x459500`) it takes event 11, walk home).
+  living player within 5000 (`0x459500`) it is idle (single player; the walk-home branch is for a network client, see round 4).
 * A weapon loses a durability point on 30 % of the hits it lands. Each
   blow, missile, spell or trap that hurts the player rolls the head and
   feet on 20 %, the body on 30 % and the shield on 30 % (skipped under a
@@ -1325,8 +1325,7 @@ is what makes "hit and away" enemies back off. Distance is measured between
 the two bodies' boxes, edge to edge, minus 1; the player's box is
 (-80, -80, 79, 79). A melee blow reaches `range` (159) and there is no
 cooldown: the attack animation's speed sets the pace. An enemy only thinks
-with a living player within 5000; otherwise it walks home (teleports if more
-than 1800 away).
+with a living player within 5000; otherwise it stands idle (single player; round 4).
 
 **Gaps in OpenSF:** actions 9 and 10 are retreat and approach (confirmed: `0x45c600` and
 `0x45c780` start the same walker `0x454210`, in mode 5 (move away until the gap is at least
