@@ -3370,9 +3370,10 @@ title_session:
                     } else if (hover_kind == 1 && hover_idx >= 0) {
                         pickup_drop_idx = -1;
                         const enemy_t *he = &world.enemies[hover_idx];
-                        double reach = game_has_bowgun(&game) ? SF_MISSILE_RANGE : 260.0;
-                        double gap = enemy_blow_dist(he, px_f, py_f);
-                        if (gap <= reach && !P_BUSY(panim)) {
+                        int in_reach = game_has_bowgun(&game)
+                            ? enemy_blow_dist(he, px_f, py_f) <= SF_MISSILE_RANGE
+                            : sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
+                        if (in_reach && !P_BUSY(panim)) {
                             aim_enemy = hover_idx;
                             if (he->x != px || he->y != py)
                                 pdir = sf_world_dir8(he->x - px, he->y - py);
@@ -3810,12 +3811,23 @@ title_session:
                 }
                 audio_why(&au, "grunt on the blow frame");
                 audio_play_sfx(&au, sf_sfx_blow_grunt(game.sex == 1, game_has_bowgun(&game) ? 0 : patk_step), 1.0f);
-                for (int i = 0; i < MAX_ENEMIES && !game_has_bowgun(&game); i++) {
-                    enemy_t *e = &world.enemies[i];
-                    if (!e->active || e->state == ST_DEAD) continue;
-                    double dx = (double)e->x - px_f, dy = (double)e->y - py_f;
-                    double d = sqrt(dx * dx + dy * dy);
-                    if (enemy_blow_dist(e, px_f, py_f) <= 260.0) {
+                if (!game_has_bowgun(&game)) {
+                    /* One target (the clicked one when it is still in reach, else the nearest in
+                     * the facing arc); the Warrior's chain strikes everyone in five octants, its
+                     * first blow only when there is one target to begin with (0x435e60,
+                     * 0x4364e0, 0x436c20, 0x4372b0). */
+                    int tg[MAX_ENEMIES], nt = 0;
+                    int32_t bx = (int32_t)px_f, by = (int32_t)py_f;
+                    if (lunges) {
+                        if (patk_step > 0 || game_blow_targets(&game, bx, by, pdir, aim_enemy, 0, tg, 1) > 0)
+                            nt = game_blow_targets(&game, bx, by, pdir, aim_enemy, 1, tg, MAX_ENEMIES);
+                    } else {
+                        nt = game_blow_targets(&game, bx, by, pdir, aim_enemy, 0, tg, 1);
+                    }
+                    for (int k = 0; k < nt; k++) {
+                        enemy_t *e = &world.enemies[tg[k]];
+                        double dx = (double)e->x - px_f, dy = (double)e->y - py_f;
+                        double d = sqrt(dx * dx + dy * dy);
                         hit_any = 1;
                         game.blow_chart = patk_chart;
                         game.strike_landed = 0;

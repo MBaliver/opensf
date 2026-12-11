@@ -980,6 +980,8 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
 void game_enemy_dies(sf_game *g, enemy_t *e);
 /* The enemy the companion's melee blow reaches now (0x453fa0 kind 2), -1 = none. */
 int partner_blow_target(const sf_game *g);
+int game_blow_targets(const sf_game *g, int32_t px, int32_t py, int facing, int locked, int mode,
+                      int *out, int max);
 /* The extra spark of a blow (attack word 0x48): 20 % of the time (0x459690). */
 void game_extra_spark(sf_game *g, enemy_t *e);
 /* 1 player, 2 companion, 0 nobody: who an enemy's melee blow reaches now (0x45a2f0). */
