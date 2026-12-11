@@ -1120,6 +1120,9 @@ title_session:
                     fprintf(stderr, "save: stat %d rebuilt from the growth tables: %d -> %d\n", k, (int)saved[k],
                             (int)game.ps.stats[k]);
         }
+        /* the load runs the player's reset (0x440c20: it writes 0 to +0x15c, the respawn countdown, and fills HP and MP): a
+         * save written with the companion knocked out starts with it alive (confirmed: stat 77 = 200 loads with HP 580) */
+        game.ps.stats[SF_PS_COMPANION_DOWN] = 0;
         for (int i = 0; i < save.nspells && i < SF_PSTAT_NSPELLS; i++) {
             game.ps.spell_flags[i] = save.spells[0][i];
             game.ps.spell_level[i] = save.spells[1][i];

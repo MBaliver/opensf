@@ -290,6 +290,10 @@ def main():
                         sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
                         with open(os.environ["TICKRUN_AI"], "a") as af:
                             af.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg(rd_u32(mem, a + o))) for o in (0x1fc, 0x200, 0x204, 0x208, 0x1f4, 0x1f8, 0x278)) for a in enes)))
+                    if os.environ.get("TICKRUN_EHP") and not os.path.exists(os.environ["TICKRUN_EHP"] + ".def"):   # once: +0xe8 (defense), +0xf0 (magic defense), +0xd8 (element) of each enemy
+                        with open(os.environ["TICKRUN_EHP"] + ".def", "w") as df:
+                            for a in enes:
+                                df.write("%d,%d,%d,%d,%d\n" % tuple(((lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x))(rd_u32(mem, a + o)) for o in (0x18, 0x1c, 0xe8, 0xf0, 0xd8)))
                     if os.environ.get("TICKRUN_EHP"):   # `frame hp ...`: +0xd4 of each enemy (same order as the enemies log)
                         with open(os.environ["TICKRUN_EHP"], "a") as hf:
                             hf.write("%d %s\n" % (chg[0], " ".join(str(((lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x))(rd_u32(mem, a + 0xd4))) for a in enes)))
