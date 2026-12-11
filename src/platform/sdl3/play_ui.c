@@ -627,12 +627,20 @@ void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta) {
     if (inv->shop_scroll < 0) inv->shop_scroll = 0;
 }
 
-/* Buys stock entry `row` if the gold and the backpack allow it. */
+/* Buys stock entry `row` if the gold and the backpack allow it. 0x44b020: a consumable with a level goes to
+ * the first free belt spot (row by row) and only then to the backpack. */
 int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row) {
     sf_shop *sh = inv->shop;
     if (!sh || row < 0 || row >= sh->n) return 0;
-    int32_t price = item_buy_price(sh->stock[row], &sh->st[row], inv->price_w);
-    if (price > inv_gold_total(inv) || !inv_add(inv, sh->stock[row], &sh->st[row])) return 0;
+    const sf_item *it = sh->stock[row];
+    int32_t price = item_buy_price(it, &sh->st[row], inv->price_w);
+    if (price > inv_gold_total(inv)) return 0;
+    int bx, by;
+    if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 && grid_find(inv, 1, item_w(it), item_h(it), &bx, &by)) {
+        if (!inv_put(inv, it, &sh->st[row], (sf_cell){ 1, bx, by })) return 0;
+    } else if (!inv_add(inv, it, &sh->st[row])) {
+        return 0;
+    }
     inv_spend_gold(inv, gold, price);
     shop_remove(sh, row); /* sold: off the shelf */
     shop_scroll_by(inv, ui, 0);
@@ -1974,7 +1982,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
 enum { STORE_GX = 16, STORE_GY = 72, STORE_TAB_X = 24, STORE_TAB_Y = 41, STORE_TAB_W = 24 };
 
 static int store_tab_ok(const sf_inv *inv, int t) {
-    return t >= 0 && t < NSTORES && (t == 0 || (inv->store_ok && inv->store_ok[t] != 0));
+    return t >= 0 && t < NSTORES && (inv->store_ok ? inv->store_ok[t] == 1 : t == 0) /* 0x447ca0, 0x404760: Pl+0x55c + 4 t == 1 */;
 }
 
 /* Index of the bag entry covering cell (gx, gy) of a list, -1 = none. */
@@ -1991,14 +1999,16 @@ static int list_item_at(const sf_inv *inv, int list, int gx, int gy) {
 static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!inv->store_open || !b || !b->has_status) return;
+    /* 0x404760: patterns 14 and 15, then (tabbed storage only, +0xa058) the strip 73 and ten key-less 20 x 23
+     * icons at x 24 + 24 i, y 41: 0x4a without the tab, 0x55 + i on the open tab, 0x4b + i on the others. */
     hud_pattern_nokey(s, &b->status, 14, 0, 0);
     hud_pattern_nokey(s, &b->status, 15, 0, 200);
     if (!inv->store_wh) {
+        hud_pattern_nokey(s, &b->status, 73, 0, 0);
         for (int t = 0; t < NSTORES; t++)
-            hud_pattern(s, &b->status, !store_tab_ok(inv, t) ? 25 : t == inv->store_tab ? 23 : 22,
-                        STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
+            hud_pattern_nokey(s, &b->status, !store_tab_ok(inv, t) ? 74 : t == inv->store_tab ? 85 + t : 75 + t,
+                              STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
     }
-    hud_pattern(s, &b->status, pt_in(mx, my, 272, 40, 24, 16) ? 28 : 27, 272, 40);
     int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
     for (int i = 0; i < inv->bag_count; i++) {
         const sf_cell *c = &inv->bag_at[i];
@@ -2162,19 +2172,22 @@ void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key) {
         break;
     case SDLK_BACKSPACE:
         if (p->gprompt.cur > 0) {
-            memmove(t + p->gprompt.cur - 1, t + p->gprompt.cur, (size_t)(p->gprompt.len - p->gprompt.cur + 1));
-            p->gprompt.cur--;
-            p->gprompt.len--;
+            int w = sf_text_width_before(t, p->gprompt.cur);
+            memmove(t + p->gprompt.cur - w, t + p->gprompt.cur, (size_t)(p->gprompt.len - p->gprompt.cur + 1));
+            p->gprompt.cur -= w;
+            p->gprompt.len -= w;
         }
         break;
     case SDLK_DELETE:
         if (p->gprompt.cur < p->gprompt.len) {
-            memmove(t + p->gprompt.cur, t + p->gprompt.cur + 1, (size_t)(p->gprompt.len - p->gprompt.cur));
-            p->gprompt.len--;
+            int w = sf_text_width_at(t, p->gprompt.cur);
+            if (w > p->gprompt.len - p->gprompt.cur) w = p->gprompt.len - p->gprompt.cur;
+            memmove(t + p->gprompt.cur, t + p->gprompt.cur + w, (size_t)(p->gprompt.len - p->gprompt.cur - w + 1));
+            p->gprompt.len -= w;
         }
         break;
-    case SDLK_LEFT:  if (p->gprompt.cur > 0) p->gprompt.cur--; break;
-    case SDLK_RIGHT: if (p->gprompt.cur < p->gprompt.len) p->gprompt.cur++; break;
+    case SDLK_LEFT:  if (p->gprompt.cur > 0) p->gprompt.cur -= sf_text_width_before(t, p->gprompt.cur); break;
+    case SDLK_RIGHT: if (p->gprompt.cur < p->gprompt.len) { p->gprompt.cur += sf_text_width_at(t, p->gprompt.cur); if (p->gprompt.cur > p->gprompt.len) p->gprompt.cur = p->gprompt.len; } break;
     case SDLK_HOME:  p->gprompt.cur = 0; break;
     case SDLK_END:   p->gprompt.cur = p->gprompt.len; break;
     default: break;
@@ -2199,18 +2212,21 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
     inv->gold = *gold;
     int row = shop_row_at(inv, ui, mx, my);
     if (button == SDL_BUTTON_RIGHT && !inv->held && row >= 0) {
+        /* 0x44b020: a mine goes to the carried mines (nothing at the maximum); anything else to the belt or the
+         * backpack; both play the item's own clip (0x466110, k = 0), not a fixed one */
         const sf_item *it = inv->shop->stock[row];
-        if (it->cat == SF_ITEM_MISC && it->id == 1 && inv->ps && inv->eff &&
-            inv->ps->mines < inv->eff[SF_PS_MINE_MAX]) {
-            int32_t pr = item_buy_price(it, &inv->shop->st[row], inv->price_w);
-            if (inv_spend_gold(inv, gold, pr)) {
-                inv->ps->mines++;
-                shop_remove(inv->shop, row);
-                shop_scroll_by(inv, ui, 0);
-                audio_play_sfx(au, 0x37, 0.7f);
+        if (it->cat == SF_ITEM_MISC && it->id == 1 && inv->ps && inv->eff) {
+            if (inv->ps->mines < inv->eff[SF_PS_MINE_MAX]) {
+                int32_t pr = item_buy_price(it, &inv->shop->st[row], inv->price_w);
+                if (inv_spend_gold(inv, gold, pr)) {
+                    inv->ps->mines++;
+                    shop_remove(inv->shop, row);
+                    shop_scroll_by(inv, ui, 0);
+                    audio_play_sfx(au, item_move_sfx(it, 0), 0.7f);
+                }
             }
         } else if (shop_buy(inv, ui, gold, row)) {
-            audio_play_sfx(au, 0x37, 0.7f);
+            audio_play_sfx(au, item_move_sfx(it, 0), 0.7f);
         }
         return 1;
     }
@@ -3205,6 +3221,27 @@ static int handle_magic_click(sf_inv *inv, sf_audio *au, int mx, int my) {
             audio_play_sfx(au, 0x39, 0.7f);
         }
     return 1;
+}
+
+/* 0x44b400, in the right-click chain between the SPECIAL ITEM window and the left-half windows: a strip at
+ * the bottom left swallows the click (nothing closes, nothing attacks) unless the MAGIC window is up. The
+ * engine's boxes are the old bar's: x 0..15 (the switch) and then the eight slots from x 16 with no gaps,
+ * 16 px each (26 for the chosen spell), y 392..407 (382..407 for the chosen). The flag it reads (0x48d528)
+ * is set once at start and never cleared. */
+static int bar_strip_hit(const sf_inv *inv, int mx, int my) {
+    if (inv->magic_open || !inv->ps) return 0;
+    if (mx >= 0 && mx < 16 && my >= 392 && my < 408) return 1;
+    int x = 16;
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++) {
+        int sp = inv->ps->quick[q], w = 16, top = 392;
+        if (sp != -1 && sp == inv->sel_spell) {
+            w = 26;
+            top = 382;
+        }
+        if (mx >= x && mx < x + w && my >= top && my < 408) return 1;
+        x += w;
+    }
+    return 0;
 }
 
 /* A right press in the left half while the STATUS or MAGIC window is up (0x44a8c0, 0x44a8f0): STATUS
@@ -4295,6 +4332,13 @@ static void win_close_others(sf_game *g) {
     g->map_open = 0;
     if (g->au) g->au->vol_open = g->au->vol_drag = 0;
     g_win.missions = g_win.help = g_win.warp = 0;
+    /* 0x4170f0 also zeroes the trade window (0x48ce44) and the card table (0x48ce6c): a TRADE, a TALK or a
+     * CHANGECOLOR over either one drops it. */
+    if (g->inv->shop) {
+        shop_return_held(g->inv);
+        g->inv->shop = NULL;
+    }
+    g->card_on = 0;
 }
 
 /* 0x4170f0 for the rest of the game: a TALK, a trade, the card game, a fall close every window. */
@@ -4385,6 +4429,14 @@ void missions_open(sf_game *g) {
     g_win.mis_sel = -1;
 }
 
+/* The quest banner's click (0x4050f0): the same opening, but the old selection (0x48d770) stays; only
+ * the bar's icon puts it back to -1. */
+static void missions_open_banner(sf_game *g) {
+    int sel = g_win.mis_sel;
+    missions_open(g);
+    g_win.mis_sel = sel;
+}
+
 /* H and the menu's "HELP": the same for the help. */
 void help_open(sf_game *g) {
     int was = g_win.help;
@@ -4397,6 +4449,9 @@ void help_open(sf_game *g) {
 /* Anything else that opened since takes their place. */
 void win_yield(sf_game *g, int dead) {
     if (dead) win_close_others(g); /* 0x435b60: the fall closes every window */
+    /* 0x41e4f0 each frame: while a modal text window exists (0x4587d0, flag 0xc0000000: the TALK box) every
+     * window is closed (0x4170f0), unless the amount box is the active text box (0x48d708 == 1). */
+    if (g->dlg->open && !g->inv->gprompt.open) win_close_others(g);
     if (!g_win.missions && !g_win.help && !g_win.warp) return;
     if ((win_blocked(g) && !g_win.warp) || dead || g->inv->open || g->inv->sheet_open || g->inv->store_open ||
         g->map_open || (g->au && g->au->vol_open))
@@ -5485,6 +5540,7 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
             game_player_stats(g, NULL);
         return 1;
     }
+    if (button == SDL_BUTTON_RIGHT && bar_strip_hit(inv, mx, my)) return 1;
     if (button == SDL_BUTTON_RIGHT && handle_left_window_rclick(inv, au, mx, my)) return 1;
     if (button == SDL_BUTTON_LEFT &&
         (handle_magic_click(inv, au, mx, my) || handle_sheet_click(inv, au, mx, my) ||
@@ -5495,10 +5551,14 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
     if (button == SDL_BUTTON_LEFT && !inv->open && !inv->special_open && !inv->shop && !inv->full_window &&
         inv->bank && inv->bank->has_status_icon) {
         int icon_off = -24;
+        /* 0x4050f0 plays no sound on any of these three clicks */
         if (inv_low_durability(inv, 10)) {
             if (pt_in(mx, my, screen->w - 24, screen->h - 112, 24, 16)) {
-                inv->open ^= 1;
-                audio_play_sfx(au, 0x3a, 0.7f);
+                /* opens the item window over the warp list, the map, the mission list and Help (and the amount box's flag) */
+                inv->gprompt.open = 0;
+                g_win.warp = 0;
+                g->map_open = 0;
+                inv->open = 1;
                 return 1;
             }
             icon_off = -48;
@@ -5506,27 +5566,40 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
         if (hud_has_active_quest(g) &&
             pt_in(mx, my, screen->w + icon_off, screen->h - 112, 24, 16)) {
             missions_open(g);
-            audio_play_sfx(au, 0x3a, 0.7f);
             return 1;
         }
         char qn[96];
         if (quest_banner_name(g, inv->bank, i18n, qn, sizeof qn)) { /* the name, with its two bracket cells, opens it too */
             int right = screen->w + icon_off - 4, qw = text_px_width(qn) + 24;
             if (pt_in(mx, my, right - qw, screen->h - 112, qw, 12)) {
-                missions_open(g);
-                audio_play_sfx(au, 0x3a, 0.7f);
+                missions_open_banner(g);
                 return 1;
             }
         }
     }
-    if (inv->special_open && !inv->open && has_window(inv) &&
-        pt_in(mx, my, screen->w - 320, 0, 320, 412)) {
-        int n = special_item_at(inv, mx, my);
-        if (n >= 0 && inv->bag_at[n].list == SPEC_LIST0 + 3 && game_use_drug(g, n))
-            audio_play_sfx(au, 0x10, 0.7f);
-        else if (button == SDL_BUTTON_RIGHT && !inv->held)
-            inv->special_open = 0;
-        return 1;
+    if (inv->special_open && !inv->open && has_window(inv)) {
+        int in_win = pt_in(mx, my, screen->w - 320, 0, 320, 412);
+        if (button == SDL_BUTTON_RIGHT) {
+            /* 0x44ae20: a right click outside the window closes it and goes on (0); inside, a medicine of the
+             * fourth list is used (hand full or not), a click on any of the four 9-cell areas (2, 1, 1, 2 rows
+             * from y 72, 168, 232, 296) keeps it, anything else closes it. Both swallow the click. */
+            if (!in_win) {
+                inv->special_open = 0;
+            } else {
+                int x0 = screen->w - 320 + GRID_X, hit = 0;
+                for (int k = 0; k < NSPEC; k++) {
+                    int rows = (k == 0 || k == 3) ? 2 : 1;
+                    if (mx >= x0 && mx < x0 + 9 * CELL && my >= SPEC_Y[k] && my < SPEC_Y[k] + rows * CELL) hit = 1;
+                }
+                int n = special_item_at(inv, mx, my);
+                if (n >= 0 && inv->bag_at[n].list == SPEC_LIST0 + 3 && game_use_drug(g, n))
+                    audio_play_sfx(au, 0x10, 0.7f);
+                if (!hit) inv->special_open = 0;
+                return 1;
+            }
+        } else if (in_win) {
+            return 1; /* 0x448620: a left click in the window is the window's */
+        }
     }
     if (handle_store_click(inv, au, &g->gold, php, pmax_hp, mx, my, button, now_ms)) {
         game_player_stats(g, NULL);

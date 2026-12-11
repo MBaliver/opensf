@@ -111,3 +111,25 @@ const char *sf_tr(const sf_i18n *db, const char *key, const char *fallback) {
         if (strcmp(db->entries[i].key, key) == 0) return db->entries[i].val;
     return fallback ? fallback : key;
 }
+
+int sf_sjis_lead_at(const char *s, int n) {
+    int i = 0;
+    if (n < 0) return 0;
+    do {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= 0x80 && (c <= 0x9f || c >= 0xe0)) {
+            if (i == n) return 1;
+            i++;
+        }
+        i++;
+    } while (i <= n);
+    return 0;
+}
+
+int sf_text_width_before(const char *s, int cur) {
+    return (cur > 1 && sf_sjis_lead_at(s, cur - 2)) ? 2 : 1;
+}
+
+int sf_text_width_at(const char *s, int cur) {
+    return sf_sjis_lead_at(s, cur) ? 2 : 1;
+}

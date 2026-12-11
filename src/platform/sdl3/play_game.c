@@ -1050,6 +1050,9 @@ static int game_partner_live_sheet(sf_game *g, char *dst, size_t sz) {
 void game_talk(void *user, const sf_scr_talk *t) {
     sf_game *g = user;
     sf_dlg *d = g->dlg;
+    /* 0x4530c0 (the start of a talk balloon, TALK and TALKPARTNERSTATUS alike): an open text box, the gold
+     * amount box, is closed first; then nothing is made while another balloon is up. */
+    if (t->status_of >= 0 || sf_scs_string(&g->w->scs, t->msg_id)) g->inv->gprompt.open = 0;
     if (t->status_of >= 0) { /* the partner window, no menu */
         g->talk_window = 1;
         if (d->open) return;
@@ -1540,6 +1543,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             game_trigger_endgame(g, args[0]);
         break;
     case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */
+        if (g->inv->shop) break; /* 0x430f80: nothing while the trade window (0x48ce44) is up */
         if (g->card_on) { g->card_on = 0; break; }
         ui_close_all(g); /* 0x430f80 STARTCARDGAME */
         memset(&g->card, 0, sizeof g->card);
