@@ -398,7 +398,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_tickcost = 0, test_navdiff = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0, test_walkstep = 0, force_fixed_walk = 0;
+    int test_reach = 0, test_tickcost = 0, test_navdiff = 0, test_chase = 0, test_corpse = 0, test_npc = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0, test_walkstep = 0, force_fixed_walk = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -646,6 +646,8 @@ int main(int argc, char **argv) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
         } else if (!strcmp(argv[i], "--test-click")) {
             test_click = 1; /* with --crop: the right click's spell refusals and aiming */
+        } else if (!strcmp(argv[i], "--test-npc")) {
+            test_npc = 1; /* with --crop: the people's state machine (C_STOP, C_MOVABLE, C_ACTIONREQ) on a synthetic script */
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
@@ -1098,6 +1100,7 @@ title_session:
 
     int32_t px = 0, py = 0;
     int pdir = 0, bgm_idx = 1;
+    int32_t cur_wx = 0, cur_wy = 0; /* the cursor's world point, read with the tick's input */
     if (use_title && sdl_ready && !crop_mode) loading_present(ren, tex, fb, gamedir);
     if (game_load_world(&game, gamedir, target, start_spawn, &px, &py, &pdir, &bgm_idx) != 0) {
         fprintf(stderr, "cannot load scenario or map %s\n", target);
@@ -1345,6 +1348,7 @@ title_session:
             if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0)
                 fprintf(stderr, "drop %d: gold %d at (%d, %d)\n", i, (int)d->amount, (int)d->x, (int)d->y);
         }
+        if (test_npc && game_npc_selftest(&game)) return 1;
         game_sync_objects(&game);
         for (int i = 0; crop_use >= 0 && i < MAX_SOBJS; i++)
             if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_use) {
@@ -1777,6 +1781,7 @@ title_session:
                 game.py = py;
             }
             clock_gettime(CLOCK_MONOTONIC, &t0);
+            game.pdir = pdir;
             game_tick_begin(&game);
             for (int i = 0; i < MAX_ENEMIES; i++) {
                 enemy_t *e = &world.enemies[i];
@@ -3555,6 +3560,8 @@ title_session:
         g_atk_starts++; \
         panim = P_ANIM_ATK; patk_begin = 1; panim_t = 0.0f; patk_hit = 0; path_n = path_i = 0; \
         walk_chase = 0; hold_req = 0; \
+        in_aim(&ins, cur_wx, cur_wy); /* +0x1268: the angle toward the click, read by the bowgun's bolt */ \
+        game.bolt_aim_set = ins.aim_set; game.bolt_aim_x = ins.aim_x; game.bolt_aim_y = ins.aim_y; \
         patk_chainmode = chain_next && game.ps.stats[SF_PS_CLASS] == 6; chain_next = 0; \
         if (in_is_bow_state(in_weapon_state(inv.eq[SF_EQUIP_WEAPON] ? inv.eq[SF_EQUIP_WEAPON]->subtype : -1))) \
             ins.hold_flag = 1; /* 0x439120 / 0x439130: entering a bow state sets +0x1620 */ \
@@ -3570,6 +3577,10 @@ title_session:
             for (int bi = 0; bi < 2 && !modal; bi++) {
                 if (!in_s.b[bi].pressed) continue;
                 const int button = bi == IN_LEFT ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                if (game_lvmsg_click(&game, mx, my)) { /* the level-up message takes the click first (0x4458c0, 0x445a40) */
+                    chain_took = 1;
+                    continue;
+                }
                 /* the dye window, the mission list and the help take the clicks above the bar */
                 if (((g_win.dye && !dlg.open) || g_win.warp || g_win.missions || g_win.help) &&
                     win_click(&game, mx, my, button == SDL_BUTTON_LEFT)) {
@@ -3577,10 +3588,6 @@ title_session:
                     continue;
                 }
                 if (menu_open && bar_y < WIN_BOTTOM) continue; /* 0x448550: the ESC window's own (its events took it) */
-                if (game_lvmsg_click(&game, mx, my)) { /* the level-up message takes the click first (0x4458c0, 0x445a40) */
-                    chain_took = 1;
-                    continue;
-                }
                 if (game.identify_pick && button == SDL_BUTTON_RIGHT) {
                     game.identify_pick = 0; /* 0x445a40: a right click ends the pick and is eaten */
                     chain_took = 1;
@@ -3698,6 +3705,7 @@ title_session:
             const int tab = keys_held(KA_ORDERS), shift = keys_held(KA_ATTACK_HERE);
             ins.attack_mode = sel_spell < 0 && !mag_none;
             in_head(&ins, &in_s, tab);
+            sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &cur_wx, &cur_wy);
             int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
                           ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
                           (inv.open && mx >= WIN_X && my < 412) ||
@@ -4801,8 +4809,6 @@ title_session:
 
         const float wdt = wtick ? SF_TICK_S : 0.0f; /* what the fallback enemies below count in */
         if (wtick) {
-            for (int i = 0; i < MAX_NPCS; i++)
-                if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * SF_TICK_S;
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim && world.sobjs[i].shown)
                     world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick while it is shown (0x45ddd0) */

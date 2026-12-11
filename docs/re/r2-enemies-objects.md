@@ -331,6 +331,8 @@ Called by every hit on an enemy (blow, missile, spell, companion).
 
 ## World item objects, effect objects (0x45d020..0x45e190)
 
+* **Correction (2026-12-11):** type 1 (vtable `0x476dc0`) is the **NPC** class (the Mct loader `0x427b50` creates it for
+  every NPC, numbered 12000000 + id); the Mct scenery objects are the class-0 effect object. Read "stateful scenery" below as "NPC".
 * **Correction (2026-12-10):** `0x45d020..0x45d850` is the **stateful scenery** object (node type 1, id 10000000), not the
   dropped item; the dropped item is node type 3 (`0x458890`, tick `0x458930`), see formats.md "The dropped item".
 * `0x45d020`: constructor of the stateful scenery object (once called the world item); `0x45d5d0`

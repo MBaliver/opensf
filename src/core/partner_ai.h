@@ -175,7 +175,7 @@ typedef struct {
 void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y);
 
 /* Places companion at a walkable spot near (px, py) and resets transient state. */
-void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py);
+void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py, int facing);
 
 /* 1 if companion is in state 2 (idle/following, no order, no target). */
 int sf_partner_ai_is_free(const sf_partner_ai *ai);

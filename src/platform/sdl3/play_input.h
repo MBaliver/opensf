@@ -34,7 +34,14 @@ typedef struct {
     int hold_flag;           /* +0x1620: set when a bow state starts, cleared while no button is held on */
     int walk_hold;           /* +0x370: the left button was held 10 ticks while walking: let go stops */
     int attack_mode;         /* +0x1288: the plain attack is chosen (1), not a spell or nothing (0) */
+    int aim_set;             /* +0x1268 has been written by a click that began an attack or a cast */
+    int aim_x, aim_y;        /* the world point that click pointed at (the engine stores the angle toward it) */
 } sf_in_state;
+
+/* The click that begins an attack, a cast or a hold-fire shot (0x441c00, 0x448740, 0x4488c0, 0x449a40) stores
+ * the angle toward the cursor's world point in +0x1268; the bowgun's bolt flies that way when it has no
+ * enemy to follow. Keeps the point; the caller hands it to the game. */
+void in_aim(sf_in_state *s, int wx, int wy);
 
 /* The weapon state the engine picks by the weapon's subtype (0x450630): 8, 10, 9 for subtypes 0, 1, 3,
  * 0x13 the bow (4), 0x14 the bowgun (5), 7 for anything else. subtype < 0 = no weapon. */

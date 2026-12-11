@@ -36,9 +36,9 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | +0xa044 | flag | ITEM window (draws Status.njp 5/6 and calls 0x405750) | 0x404760 |
 | +0xa048 | flag | MAGIC/ITEM equipment window group (patterns 2, 3, 0/1) | 0x404760 |
 | +0xa04c | flag | second STATUS-like window (pattern 6 branch) | 0x404760 |
-| +0xa050 | flag | warehouse window (patterns 7, 8, 9) | 0x404760 |
-| +0xa054 | flag | left spell/skill window (patterns 0xe, 0xf) | 0x404760 |
-| +0xa058 | flag | tab window (pattern 0x49 and ten tab icons) | 0x404760 |
+| +0xa050 | flag | trade window `0x48ce44` (patterns 7, 8, 9; corrected 2026-12-11, was called the warehouse) | 0x404760 |
+| +0xa054 | flag | warehouse window `0x48ce48` (patterns 0xe, 0xf; corrected 2026-12-11, was called the left spell window) | 0x404760 |
+| +0xa058 | flag | tabbed storage window `0x48ce4c` (patterns 0xe, 0xf, 0x49 and ten tab icons; corrected 2026-12-11) | 0x404760 |
 | +0xa05c | flag | warp (Transport) list window | 0x404760 |
 | +0xa060 | flag | mission list window | 0x404760 |
 | +0xa064 | flag | HELP window | 0x404760 |

@@ -78,11 +78,12 @@ void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
 
 /* 0x4501c0 (the companion's creation, also from CHANGEPARTNER 0x450500): the object is made at the owner's
  * exact position (+0x2e0 / +0x2e4 copied to +0x18 / +0x1c), not beside it; the follow logic moves it off. */
-void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py) {
+void sf_partner_ai_place(sf_partner_ai *ai, const sf_nav *nav, int32_t px, int32_t py, int facing) {
     (void)nav;
     int32_t hp_rem = ai->hp_rem;
     sf_partner_ai_reset(ai, px, py);
     ai->hp_rem = hp_rem;
+    if (facing >= 0 && facing < 8) ai->facing = ai->draw_dir = facing; /* owner +0x31c copied to object +0x10 */
 }
 
 int sf_partner_ai_is_free(const sf_partner_ai *ai) {

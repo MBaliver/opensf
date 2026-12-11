@@ -1232,52 +1232,163 @@ static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t
     if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */
 }
 
-/* NPC poses, one step per tick as in the engine: a stopped NPC goes to
- * chart 2 unless the last talk was in the partner's window; an action plays
- * its chart once, or keeps repeating a stretch of it. */
-static void game_npcs_tick(sf_game *g) {
-    for (int i = 0; i < MAX_NPCS; i++) {
-        npc_t *n = &g->w->npcs[i];
-        if (!n->active) continue;
-        if (n->act) {
-            const sf_caf *caf = &g->w->npc_cache[n->asset_idx].caf;
-            int len = caf_len(caf, n->act, n->dir), f = (int)n->pose_t;
-            if (!n->act_loop) {
-                if (f >= len - 1) { n->act = 0; n->pose_t = 0.0f; continue; }
-            } else if (f == (n->act_at == -1 ? len - 1 : n->act_at)) {
-                n->pose_t = (float)(n->act_to == -1 ? -1 : n->act_to - 1);
-            }
-            n->pose_t += 1.0f;
-        } else if (!n->stopped) {
-            n->talking = 0;
-        } else if (!n->talking && g->talk_window == 0) {
-            n->talking = 1;
-            n->pose_t = 0.0f;
-        } else {
-            n->pose_t += 1.0f;
+/* One state function of the people's class (0x45d3d0 picks it: 1 -> 0x45d620, 3 -> 0x45d710, 4..19 ->
+ * 0x45d850). Entering a state zeroes the frame counter, staying in it adds one; the call then hands the
+ * chart and frame to the screen (draw_anim / draw_frame) and, for an action, decides how it ends. State 2
+ * (the walk, 0x45d9f0) and anything else is not run. */
+static void npc_run_state(const sf_game *g, npc_t *n, int s) {
+    const sf_caf *caf = &g->w->npc_cache[n->asset_idx].caf;
+    if (s == 1 || s == 3) {
+        if (n->state == s) n->frame++;
+        else { n->state = s; n->frame = 0; }
+        int anim = s == 1 ? 0 : 2;
+        if (s == 3 && n->shown && anim < caf->nanims) {
+            /* a chart that does not loop (status bit 0) holds its last frame; the counter itself is held */
+            int len = caf_len(caf, anim, n->dir);
+            if (!(caf->anims[anim].status & 1) && len <= n->frame) n->frame = len - 1;
+        }
+        n->draw_anim = anim;
+        n->draw_frame = n->frame;
+    } else if (s >= 4 && s <= 19) {
+        int chart = s - 1;
+        if (chart >= caf->nanims) return; /* the engine would read a missing chart: not run */
+        if (n->state == s) n->frame++;
+        else { n->state = s; n->frame = 0; n->busy = 1; }
+        int len = caf_len(caf, chart, n->dir);
+        n->draw_anim = chart;
+        n->draw_frame = n->frame;
+        if (!n->act_loop) {
+            if (n->frame == len - 1) { n->busy = 0; n->req = 1; } /* done: back to the idle pose next tick */
+        } else if (n->frame == (n->act_at == -1 ? len - 1 : n->act_at)) {
+            n->frame = n->act_to == -1 ? -1 : n->act_to - 1; /* the next tick's +1 lands on act_to (or 0) */
         }
     }
 }
 
-/* What an NPC shows now: the action, the talking pose (held on its last
- * frame unless the chart loops) or the idle chart. */
-void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame) {
-    int t = (int)n->pose_t;
-    if (t < 0) t = 0;
-    if (n->act > 0 && n->act < caf->nanims && caf->anims[n->act].charts[n->dir].frames > 0) {
-        int len = caf_len(caf, n->act, n->dir);
-        *anim = n->act;
-        *frame = t < len ? t : len - 1;
-    } else if (n->talking && caf->nanims > 2 && caf->anims[2].charts[n->dir].frames > 0) {
-        int len = caf_len(caf, 2, n->dir);
-        *anim = 2;
-        *frame = (caf->anims[2].status & 1) ? t % len : t < len ? t : len - 1;
-    } else {
-        *anim = 0;
-        *frame = ((int)n->anim_t) % caf_len(caf, 0, n->dir);
+/* The people, one tick (0x45d150): a free one asks for the idle state, a stopped one (C_STOP) for the talk
+ * pose unless the last talk was in the partner's window, and an action in progress (busy) is left alone;
+ * then the pending request is consumed (or the current state runs again). */
+static void game_npcs_tick(sf_game *g) {
+    for (int i = 0; i < MAX_NPCS; i++) {
+        npc_t *n = &g->w->npcs[i];
+        if (!n->active) continue;
+        if (!n->busy) {
+            if (n->movable) {
+                if (n->state != 1) n->req = 1;
+            } else if (n->state != 3 && n->req < 4) {
+                int want = g->talk_window == 0 ? 3 : 1;
+                if (n->state != want) n->req = want;
+            }
+        }
+        int run = n->state;
+        if (!n->busy && n->req) { run = n->req; n->req = 0; }
+        npc_run_state(g, n, run);
     }
 }
 
+/* What an NPC shows now: the chart and frame its state function drew on its last tick. */
+void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame) {
+    int a = n->draw_anim;
+    int f = n->draw_frame;
+    if (a < 0 || a >= caf->nanims || caf->anims[a].charts[n->dir].frames <= 0) { a = 0; f = 0; }
+    if (f < 0) f = 0;
+    *anim = a;
+    /* the draw wraps a looping chart; a state-1 chart is the idle loop */
+    *frame = (a == 0 || (caf->anims[a].status & 1)) ? f % caf_len(caf, a, n->dir) : f;
+}
+
+
+/* --test-npc: the people's state machine (0x45d150 and the states 0x45d620 / 0x45d710 / 0x45d850) on the first NPC
+ * whose model has the charts it needs, driven with the script commands the engine takes. Returns 0 when all hold. */
+static int npc_t_fail;
+static void npc_t_check(const char *what, long got, long want) {
+    if (got != want) { fprintf(stderr, "npc FAIL %s: got %ld want %ld\n", what, got, want); npc_t_fail = 1; }
+}
+int game_npc_selftest(sf_game *g) {
+    npc_t *n = NULL;
+    int len = 0;
+    for (int i = 0; i < MAX_NPCS && !n; i++) {
+        npc_t *c = &g->w->npcs[i];
+        if (!c->active) continue;
+        const sf_caf *caf = &g->w->npc_cache[c->asset_idx].caf;
+        if (caf->nanims > 3 && caf_len(caf, 3, c->dir) >= 4 && caf_len(caf, 3, c->dir) <= 60) { n = c; len = caf_len(caf, 3, c->dir); }
+    }
+    if (!n) { fprintf(stderr, "npc: no NPC with a chart 3 of four frames, nothing to test\n"); return 0; }
+    int32_t id = n->mct_id + 12000000;
+    int32_t a[5];
+    int an, fr, w0 = g->talk_window;
+    const sf_caf *caf = &g->w->npc_cache[n->asset_idx].caf;
+    g->talk_window = 0;
+    n->state = 1; n->req = 0; n->busy = 0; n->movable = 1; n->frame = 0;
+    for (int t = 0; t < 5; t++) game_npcs_tick(g);
+    npc_pose(n, caf, &an, &fr);
+    npc_t_check("idle counter after five ticks", n->frame, 5);
+    npc_t_check("idle chart", an, 0);
+    /* C_STOP: the talk pose from the next tick, its counter from 0 */
+    a[0] = id;
+    game_command(g, SF_SCS_OP_C_STOP, a, 1);
+    game_npcs_tick(g);
+    npc_t_check("stopped goes to state 3", n->state, 3);
+    npc_t_check("talk counter restarts", n->frame, 0);
+    npc_pose(n, caf, &an, &fr);
+    npc_t_check("talk chart", an, 2);
+    /* the partner's window keeps a stopped NPC idle */
+    n->state = 1; n->frame = 0;
+    g->talk_window = 1;
+    game_npcs_tick(g);
+    npc_t_check("partner window: stays idle", n->state, 1);
+    g->talk_window = 0;
+    /* C_MOVABLE: idle at once, the counter untouched */
+    n->state = 3; n->frame = 7;
+    game_command(g, SF_SCS_OP_C_MOVABLE, a, 1);
+    npc_t_check("movable state", n->state, 1);
+    npc_t_check("movable keeps the counter", n->frame, 7);
+    /* an action once (repeat -1): chart 3 from frame 0 to the last, then idle again */
+    a[0] = id; a[1] = 4; a[2] = -1; a[3] = -1; a[4] = -1;
+    game_command(g, SF_SCS_OP_C_ACTIONREQ, a, 5);
+    int seen[64] = {0}, ticks = 0;
+    for (; ticks < 60 && (ticks == 0 || n->busy); ticks++) {
+        game_npcs_tick(g);
+        npc_pose(n, caf, &an, &fr);
+        npc_t_check("action chart", an, 3);
+        if (ticks < 64) seen[ticks] = fr;
+    }
+    npc_t_check("action plays every frame once", ticks, len);
+    for (int k = 0; k < ticks && k < 64; k++) npc_t_check("action frame", seen[k], k);
+    game_npcs_tick(g);
+    npc_t_check("action ends in idle", n->state, 1);
+    /* a loop (repeat 0): frames 0..at, then to..at for ever */
+    a[1] = 4; a[2] = 0; a[3] = 1; a[4] = 2;
+    game_command(g, SF_SCS_OP_C_ACTIONREQ, a, 5);
+    static const int want[] = { 0, 1, 2, 1, 2, 1, 2 };
+    for (int k = 0; k < 7; k++) {
+        game_npcs_tick(g);
+        npc_pose(n, caf, &an, &fr);
+        npc_t_check("loop frame", fr, want[k]);
+        npc_t_check("loop chart", an, 3);
+    }
+    npc_t_check("a loop stays busy", n->busy, 1);
+    /* back to the start (to = -1) restarts at frame 0 */
+    a[1] = 4; a[2] = 0; a[3] = -1; a[4] = 1;
+    game_command(g, SF_SCS_OP_C_ACTIONREQ, a, 5);
+    static const int want2[] = { 0, 1, 0, 1, 0 };
+    n->state = 1;
+    for (int k = 0; k < 5; k++) {
+        game_npcs_tick(g);
+        npc_pose(n, caf, &an, &fr);
+        npc_t_check("loop-to-start frame", fr, want2[k]);
+    }
+    /* C_STOP interrupts the action: the talk pose next tick */
+    a[0] = id;
+    game_command(g, SF_SCS_OP_C_STOP, a, 1);
+    game_npcs_tick(g);
+    npc_t_check("stop ends the action", n->state, 3);
+    npc_t_check("stop clears busy", n->busy, 0);
+    game_command(g, SF_SCS_OP_C_MOVABLE, a, 1);
+    g->talk_window = w0;
+    fprintf(stderr, "npc: %s\n", npc_t_fail ? "FAIL" : "ALL PASS");
+    return npc_t_fail;
+}
 
 void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     sf_game *g = user;
@@ -1285,31 +1396,26 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     case SF_SCS_OP_HEALMENTAL:
         g->eff[SF_PS_MP] = g->eff[SF_PS_MP_MAX];
         break;
-    case SF_SCS_OP_C_STOP: { /* NPC: stands still for a talk, whatever it was doing */
+    case SF_SCS_OP_C_STOP: { /* NPC: stands for a talk (0x45d480 case 0x12) */
         npc_t *n = nargs >= 1 ? game_npc(g, args[0]) : NULL;
-        if (n) { n->stopped = 1; n->act = 0; }
+        if (n) { n->movable = 0; n->busy = 0; }
         break;
     }
-    case SF_SCS_OP_C_MOVABLE: { /* NPC: free again, back to the idle chart */
+    case SF_SCS_OP_C_MOVABLE: { /* NPC: free again, the idle state at once (case 0x13; the frame counter keeps running) */
         npc_t *n = nargs >= 1 ? game_npc(g, args[0]) : NULL;
-        if (n) n->stopped = n->talking = n->act = 0;
+        if (n) { n->movable = 1; n->state = 1; n->busy = 0; }
         break;
     }
-    case SF_SCS_OP_C_ACTIONREQ: { /* NPC, action, repeat (>0 = loop), back to frame, at frame */
+    case SF_SCS_OP_C_ACTIONREQ: { /* NPC, state, repeat (-1 = once), back to frame, at frame (case 0x14) */
         npc_t *n = nargs >= 5 ? game_npc(g, args[0]) : NULL;
         if (!n) break;
-        /* Actions 1..3 are the engine's own states (stand, walk, talk pose);
-         * from 4 on the action plays chart action - 1. */
-        n->act = 0;
-        if (args[1] == 1) n->talking = 0;
-        else if (args[1] == 3) { n->talking = 1; n->pose_t = 0.0f; }
-        if (args[1] < 4 || args[1] - 1 >= g->w->npc_cache[n->asset_idx].caf.nanims) break;
-        n->act = args[1] - 1;
-        n->act_loop = args[2] > 0;
+        /* States 1 (idle), 2 (walk, not modelled) and 3 (talk pose) are the engine's own; from 4 on the
+         * state plays chart state - 1. Anything but -1 as the repeat loops. */
+        n->busy = 0;
+        n->req = args[1];
+        n->act_loop = args[2] != -1;
         n->act_to = args[3];
         n->act_at = args[4];
-        n->talking = 0;
-        n->pose_t = 0.0f;
         break;
     }
     case SF_SCS_OP_RESSURECT: /* enemy, x, y, facing */
@@ -4816,7 +4922,7 @@ void partner_setup(sf_game *g) {
 /* Next to the player, after a load or a warp. */
 void partner_place(sf_game *g, int32_t px, int32_t py) {
     partner_t *pt = &g->partner;
-    sf_partner_ai_place(&pt->ai, &g->w->nav, px, py);
+    sf_partner_ai_place(&pt->ai, &g->w->nav, px, py, g->pdir);
     partner_sync_fields(pt);
 }
 
@@ -5889,7 +5995,7 @@ static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
  * when its box does not fit on the point. */
 static int game_explosion(sf_game *g, int32_t tx, int32_t ty) {
     partner_t *pt = &g->partner;
-    if (!pt->active || pt->hp <= 0) return 0;
+    if (!pt->active || pt->hp < 0) return 0; /* 0x43ff48: the original refuses only HP < 0 */
     if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) partner_sync_fields(pt);
     return 1;
 }
