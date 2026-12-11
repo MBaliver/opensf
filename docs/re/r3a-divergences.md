@@ -97,7 +97,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   toggles, Save Image, Click Range ON/OFF), a click range row (y 0xb6), a click priority row (y 0xc6), two **volume sliders drawn
   with Status pattern 0x78 / 0x44 whose value maps linearly to -3000 .. 0 hundredths of dB over 200 px** (`p * 3000 / 200 - 3000`, 0 px = -10000 = silence), then
   Mission List, MAP, HELP, Save and Return to Title, Save and Exit. Changes in the toggle rows are held in local copies and applied when the window closes.
-  `SFlare.Cfg` is written on "Save and Exit" (and never read back during play).
+  `SFlare.Cfg` is written on "Save and Exit" (and never read back during play). (DONE 2026-12-10: OpenSF writes it on exit and "Screen Mode at Start" no longer switches the display.)
 * OpenSF: `play_ui.c:4182-4290` (`menu_walk`) draws a see-through dark panel with 22 rows, adds Aspect, Window Size, Key Bindings, OpenSF Options,
   Return to Game, Save, Exit without Saving, uses linear 0..100 % sliders and writes its own `opensf-video.cfg` (the original file is read-only by design).
 * Impact: low for play (the extra rows are OpenSF's own), but the original rows (positions, the dB mapping, applying on close) are not reproduced; the volume

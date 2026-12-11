@@ -734,7 +734,8 @@ typedef struct {
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
-typedef struct { int full, aspect, scale; } video_cfg;
+/* full: the screen mode now; start_full: "Screen Mode at Start" (the ESC window's first row, SFlare.Cfg field 0) */
+typedef struct { int full, aspect, scale, start_full; } video_cfg;
 
 static const int ASPECT_W[4] = { 640, 768, 854, 1138 };
 
@@ -1141,6 +1142,16 @@ void win_tick(void);
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
+/* SFlare.Cfg, as the engine keeps it: the file read at start is remembered, the ESC window's choices are
+ * written back on exit (0x401d10); the first time the old file is copied to SFlare.Cfg.opensf-bak.
+ * Returns 0 when written, 1 when the old file was copied too, -1 on failure. */
+void sfcfg_loaded(const sf_sfcfg *c);
+int sfcfg_save(const char *dir, const video_cfg *v, float sfx, float bgm);
+/* Set by an exit the player chose from a menu ("Save and Exit", "Exit without Saving", the Title Screen's Exit);
+ * never by the window's close button or a signal (SDL_EVENT_QUIT, which the original ignores), nor by a test run:
+ * only these exits write SFlare.Cfg. */
+extern int g_exit_cfg;
+extern int g_quit_event;
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value);
 int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my);

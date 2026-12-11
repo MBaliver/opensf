@@ -47,6 +47,23 @@ int sf_sfcfg_load(sf_sfcfg *c, const char *path) {
     return rc;
 }
 
+static void put32(uint8_t *p, int32_t v) {
+    uint32_t u = (uint32_t)v;
+    p[0] = (uint8_t)u;
+    p[1] = (uint8_t)(u >> 8);
+    p[2] = (uint8_t)(u >> 16);
+    p[3] = (uint8_t)(u >> 24);
+}
+
+void sf_sfcfg_serialize(const sf_sfcfg *c, uint8_t out[SF_SFCFG_SIZE]) {
+    int32_t v[16] = { c->windowed != 0, c->shadow_trans, c->fade_occluders, c->darkness, c->hud_layout,
+                      c->click_scheme, c->save_image, c->click_range, c->click_range_on,
+                      c->click_priority[0], c->click_priority[1], c->click_priority[2],
+                      c->click_priority[3], c->click_priority[4], clamp_db(c->sfx_volume),
+                      clamp_db(c->bgm_volume) };
+    for (int i = 0; i < 16; i++) put32(out + 4 * i, v[i]);
+}
+
 /* 10^(h/2000) without libm: whole decades, then a series for the rest. */
 float sf_sfcfg_gain(int32_t h) {
     if (h <= -10000) return 0.0f;

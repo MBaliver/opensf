@@ -1869,6 +1869,28 @@ checks.
 - The volumes are clamped.
 - A priority that is not a permutation rejects the whole file.
 
+### `SFlare.Cfg` is written on exit, and "Screen Mode at Start" (confirmed, 2026-12-10)
+
+- **The original** (`0x401d10`, run by the `WM_USER+6` handler of `0x402b30` right before the shutdown, on "Save and Exit"
+  and on every other exit that reaches state 4): a truncating create (`RKC_FILE::Create` mode 1) of `SFlare.Cfg`, the sixteen i32 in the
+  reader's order from the live globals the ESC window edits: windowed (`0x48d8b8`), shadows (`0x48d530`), objects (`0x48d534`), darkness
+  (`0x48d538`), the layout word (`0x48d528`), the click scheme (`0x48d540`, always 1), save image (`0x48d544`), click range
+  (`0x48d734`), its ON/OFF (`0x48d738`), the five ranks (`0x48d73c`), the effect and music attenuation (`0x48d8e4`, `0x48d8e8`).
+  The real file's date is the last exit of the original.
+- **"Screen Mode at Start"** (`0x4103c0`) only commits `DAT_0048d8b8` when the window closes: the window itself is never switched; the
+  value is what the next start reads (`/w` = 1, `/f` = 0 set it too). OpenSF used to switch the display at once.
+- **OpenSF now:** the row sets `video_cfg.start_full`; nothing changes on screen. On start the mode comes from `SFlare.Cfg` field 0 (a full-screen
+  file starts full screen) unless `opensf-video.cfg` exists, whose first number is now the start mode. OpenSF's own "Screen" and
+  "Window Size" rows (OpenSF Options page) switch the display at once and set the start mode too. On exit (`sfcfg_save`) the file is written exactly as above, **only by an exit the player chose** ("Save and Exit", OpenSF's "Exit
+  without Saving", Escape on the death screen, the Title Screen's Exit): the window's close button and signals (`SDL_EVENT_QUIT`, which the
+  original ignores) and every test or crop run leave it alone (`g_exit_cfg`, `g_quit_event`); the rest of the file is as follows: the loaded file is kept for the words the window does not own (the layout word, 1 when
+  the file was missing), the volumes are the loaded numbers while untouched and the slider's `p * 3000 / 200 - 3000` otherwise.
+  **The first time, the old file is copied to `SFlare.Cfg.opensf-bak`** (never overwritten after that). Crops and `--test-*` runs that
+  do not exit through the game's own path write nothing. `sf_sfcfg_serialize` (`sfcfg.c`) is the writer.
+  `sfplay --test-sfcfg DIR "$SF" 00000001` does a no-op round trip into DIR (the file equals the loaded one), toggles the first row,
+  sets other values and writes again; always point DIR at a scratch copy.
+- Not done: a failed write is ignored (the original too); the window-close button still quits at once (see dll-small).
+
 ### The options window (ESC; confirmed unless noted)
 
 **OpenSF's window is the original's (2026-12-10).** `menu_walk` draws what `0x4103c0` draws: Status.njp patterns `0x3b` (half see-through) and `0x3a`, the rows below at the engine's coordinates (centred sideways), the engine's 6 x 12 text with a +1 black shadow, the chosen cell white, the others grey, blue (`0x4040e0`) under the mouse. Rows: six toggles at y `0x56 + 16 i` (cells at x `0x178` and `0x1aa`), Click Range sizes (y `0xb6`, x `0x13d + 30 k`), Click Priority (y `0xc6`), the `EFF.VOLUME` (y `0xda`) and `BGM VOLUME` (y `0xee`) sliders (track Status pattern `0x78` at x 252, glow `0x44` at the value, alpha cycling 500..1000 with `tick % 100`), then Mission List, MAP, HELP, Save and Return to Title, Save and Exit (centred in 288 px from x 176, y `0xfe + 16 i`). **Sliders:** the mouse x minus 252 is the position `p` (0..200; the track does not move with a translation), the value `p * 3000 / 200 - 3000` hundredths of a dB (`p = 0` is silence), and OpenSF applies that curve to the gain (`esc_pos_gain`, `10^(h / 2000)`; it was a linear 0..100 % before). **The six toggles** are held in local copies and applied when the window closes (`esc_commit`); Screen Mode at Start is OpenSF's start mode (`video.full`). Clicks play clip `0x37` on the toggles / sizes / priority and `0x38` on the buttons. OpenSF's own rows (Screen Mode now, Aspect, Window Size, the switches, Key Bindings, Save, Exit without Saving) are on the **OpenSF page**, opened by one extra button on its own plate under the window ("OpenSF Options", y 342); with every switch off the window looks and works like the original's. `sfplay --crop-menu` renders the window (and prints the volume curve check), `--crop-osf` the OpenSF page.
@@ -1915,7 +1937,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   ignored when read), steady attack, double click, end credits, highlight
   usable objects, belt blink (18th number; 16-number and 17-number files still load)
   (files with only the first nine still load; a missing switch keeps its
-  default). `SFlare.Cfg` gives the starting values and is never written.
+  default). `SFlare.Cfg` gives the starting values and is written back on exit (next section).
 - OpenSF's own switches, which the original does not have, live on the ESC
   menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
   "Per-sound Volume" (off), "Steady Attack" (on: no 10-unit side shake on
@@ -1940,7 +1962,7 @@ The original has no key configuration: its keys are fixed (see "Window flags
 and keys", "Choosing a spell", "Belt keys", "Screen shots"). OpenSF makes
 every hotkey an action with up to two inputs, edited on the ESC menu's
 "Key Bindings" page and kept in `opensf-keys.cfg` in the working folder,
-beside `opensf-video.cfg`. `SFlare.Cfg` is never touched. Code:
+beside `opensf-video.cfg`. Code:
 `src/platform/sdl3/play_keys.c`.
 
 **Format.** Text, one binding per line, `<action> <input>`; `#` starts a

@@ -4426,7 +4426,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
     int full, aspect, scale, a, b;
     if (fscanf(f, "%d %d %d %d %d", &full, &aspect, &scale, &a, &b) == 5 &&
         aspect >= 0 && aspect < 4 && scale >= 1 && scale <= 3) {
-        *v = (video_cfg){ full != 0, aspect, scale };
+        *v = (video_cfg){ full != 0, aspect, scale, full != 0 };
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
@@ -4458,7 +4458,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
 void video_store(const video_cfg *v, float sfx, float bgm) {
     FILE *f = fopen(VIDEO_FILE, "w");
     if (!f) return;
-    fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
+    fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
     fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
@@ -4478,7 +4478,7 @@ typedef struct { int valid, win, objects, shadow, dark, save_image, range_box; }
 static esc_local g_esc;
 
 static void esc_init(const video_cfg *v) {
-    g_esc = (esc_local){ 1, !v->full, g_opt.objects, g_opt.shadow, g_opt.darkness, g_opt.save_image,
+    g_esc = (esc_local){ 1, !v->start_full, g_opt.objects, g_opt.shadow, g_opt.darkness, g_opt.save_image,
                          g_opt.range_box };
 }
 
@@ -4498,8 +4498,10 @@ void esc_toggle(const video_cfg *v, int row, int val) {
 
 int esc_commit(video_cfg *v) {
     if (!g_esc.valid) return 0;
-    int changed = v->full != !g_esc.win;
-    v->full = !g_esc.win;
+    /* "Screen Mode at Start" only sets the mode the next start uses (0x4103c0 writes DAT_0048d8b8, the window
+     * itself is not touched): nothing to apply now. */
+    int changed = 0;
+    v->start_full = !g_esc.win;
     g_opt.objects = g_esc.objects;
     g_opt.shadow = g_esc.shadow;
     g_opt.darkness = g_esc.dark;
@@ -4508,6 +4510,70 @@ int esc_commit(video_cfg *v) {
     g_esc.valid = 0;
     sf_blit_options(g_opt.shadow, g_opt.objects);
     return changed;
+}
+
+/* ---- SFlare.Cfg at exit (0x401d10, run by WM_USER+6 on "Save and Exit" and every other exit) ---- */
+int g_exit_cfg;
+int g_quit_event;
+static sf_sfcfg g_cfg0;
+static int g_cfg0_have;
+
+void sfcfg_loaded(const sf_sfcfg *c) {
+    g_cfg0 = *c;
+    g_cfg0_have = 1;
+}
+
+static int32_t sfcfg_volume(float gain, int32_t loaded, int have) {
+    if (have && gain == sf_sfcfg_gain(loaded)) return loaded; /* untouched: the file's own number */
+    int pos = esc_gain_pos(gain);
+    return pos <= 0 ? -10000 : pos * 3000 / 200 - 3000;       /* the slider's mapping, 0x4103c0 */
+}
+
+int sfcfg_save(const char *dir, const video_cfg *v, float sfx, float bgm) {
+    sf_sfcfg c;
+    if (g_cfg0_have) {
+        c = g_cfg0;
+    } else {
+        memset(&c, 0, sizeof c);
+        c.hud_layout = 1; /* the engine's value when the file is missing or wrong (0x401eb0) */
+    }
+    c.windowed = !v->start_full;
+    c.shadow_trans = g_opt.shadow != 0;
+    c.fade_occluders = g_opt.objects != 0;
+    c.darkness = g_opt.darkness != 0;
+    c.click_scheme = 1;
+    c.save_image = g_opt.save_image != 0;
+    c.click_range = g_opt.range;
+    c.click_range_on = g_opt.range_box != 0;
+    for (int i = 0; i < 5; i++) c.click_priority[i] = g_opt.prio[i];
+    c.sfx_volume = sfcfg_volume(sfx, g_cfg0.sfx_volume, g_cfg0_have);
+    c.bgm_volume = sfcfg_volume(bgm, g_cfg0.bgm_volume, g_cfg0_have);
+    uint8_t out[SF_SFCFG_SIZE];
+    sf_sfcfg_serialize(&c, out);
+    char path[1100], bak[1200];
+    if (!sf_path_ci(path, sizeof path, dir, "SFlare.Cfg")) snprintf(path, sizeof path, "%s/SFlare.Cfg", dir);
+    snprintf(bak, sizeof bak, "%s.opensf-bak", path);
+    int rc = 0;
+    FILE *old = fopen(path, "rb");
+    if (old) { /* the first time: keep the file the original game left */
+        FILE *probe = fopen(bak, "rb");
+        if (probe) {
+            fclose(probe);
+        } else {
+            uint8_t buf[4096];
+            size_t n = fread(buf, 1, sizeof buf, old);
+            FILE *b = fopen(bak, "wb");
+            if (!b || fwrite(buf, 1, n, b) != n) { if (b) fclose(b); fclose(old); return -1; }
+            fclose(b);
+            rc = 1;
+        }
+        fclose(old);
+    }
+    FILE *f = fopen(path, "wb"); /* a truncating create, like RKC_FILE::Create mode 1 */
+    if (!f) return -1;
+    int ok = fwrite(out, 1, sizeof out, f) == sizeof out;
+    if (fclose(f) != 0) ok = 0;
+    return ok ? rc : -1;
 }
 
 void esc_set_full(int full) {

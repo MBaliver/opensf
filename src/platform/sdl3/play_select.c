@@ -497,6 +497,7 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) {
+                g_quit_event = 1;
                 st->result = SELECT_ACT_EXIT;
                 break;
             }
