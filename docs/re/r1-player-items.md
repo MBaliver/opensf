@@ -13,7 +13,7 @@ Conventions. "stat s" means the saved header value `stats[s]` (docs/formats.md,
 block (base stats plus worn items) is at `+0x170 + 4e` where `e = s + 6`.
 `T(n)` is `Table.Tbd` table n. Item category numbers: 0 weapon, 1 armor,
 2 accessory, 3 consumable, 4 misc (4/0 gold, 4/1 landmine). Ticks are 33 ms.
-Nothing here is copied from the decompiler; "guess" marks what is not read.
+Nothing here is copied from the decompiler. Entries that were guesses were settled in the 2026-12-11 round; what could not be read says so.
 
 Functions already described in `docs/formats.md` (the seeded "documented"
 rows) are listed with their name and a pointer; only what the earlier text
@@ -60,7 +60,7 @@ then, for the runner whose scenario the local player is in, each `[ONJUDGE c]`
 **0x430c10 (INITTRADE b of shop a).** Clears the list, then for each column of
 row `b` of T(32): a value other than -1 picks a row of T(33) with columns
 (0 category, 1 range lo, 2 range hi, 3 fixed id or -1, 4 count or -1, 5..6
-unread, 7..9 rolled-attribute parameters). Count -1 means `rand() % 30`.
+the cell (x, y) where the free-spot search in the 9 x 10 shop grid starts, a negative value meaning 0; 7..9 rolled-attribute parameters). Count -1 means `rand() % 30`.
 For each copy: if a fixed id is given, that item; if category is -1, three
 categories are tried and one is chosen by a weighted draw over the item
 counts found by 0x465500; otherwise one id is drawn from the pool 0x465500
@@ -118,7 +118,7 @@ numbering matches docs/formats.md. What the earlier text did not have:
 | 26 MESSAGEBOXVALUE c x y n r g b | Only for the local player's scenario. Position: the screen position of player `c` when `c < 4` (needs an active player), else of the scenario character. The text is the number printed with a plain `%d`, drawn in font 15 centred on its width (`6 * digits >> 1` left of x), a black copy at (+1, y - 11) first and then at (x, y - 12) in colour (r, g, b), opacity 1000 (corrected: it is centred, not left aligned). |
 | 27 MESSAGEBOX c x y msg r g b o | Same position rule. The message text is used as stored (no format substitution), width = 6 px per single-byte character or 12 per double-byte one, line height 12, widest line decides. A black box with 3 px padding is drawn at opacity `o * 500 / 1000` with its bottom at the anchor and top `12 * lines` higher, left edge at `x - width/2`; the text is drawn twice: black at (+1, +1), then in (r, g, b), both with opacity `o`. |
 | 28 ROUTIN n | 0x4309f0. 29 ROUTINNET n sends a network packet (type 6). |
-| 30 CREATEOPTIONANGLE | Builds an attack record (0x417e70) with its type word 2, life field 9999, then 0x42fdc0 spawns the `OPTION` object OP2 at (OP0, OP1) with direction `OP3 * 0x4751b0` radians (degrees to radians), speed OP7 (read as `radius` of 0x4140a0), OP4 as a count (negative becomes 8), attack fields from OP5, OP6, OP9..OP13. Operand 2 = 0 means "random trap shot": hit effect `0x520f + rand() % 3` (21007..21009). Which operand feeds which attack field is not decoded (guess). |
+| 30 CREATEOPTIONANGLE | Builds an attack record (0x417e70) with its type word 2, life field 9999, then 0x42fdc0 spawns the `OPTION` object OP2 at (OP0, OP1) with direction `OP3 * 0x4751b0` radians (degrees to radians), speed OP7 (read as `radius` of 0x4140a0), OP4 as a count (negative becomes 8), attack fields from OP5, OP6, OP9..OP13. Operand 2 = 0 means "random trap shot": hit effect `0x520f + rand() % 3` (21007..21009). The operand to field mapping is fully decoded in formats.md ("Scenario effects and traps"): OP5 power, OP9 fixed-damage flag, OP10..12 stagger, OP13 spark, OP8 facing (negative becomes 8). |
 | 31 / 32 CHECKENEMYLIVE / DEAD | first id in `[OP0, OP1]` whose ELIV entry is 1 / 0, else -1. |
 | 33 GETNEARPLAYERPOS | via 0x430b30 with "must be alive" = 1; stores the player index, x and y, or -1 for the index alone. |
 | 34 CALCMYPLAYERDIST | distance from the local player (0x4143c0, 0 inside the rect) or -1 for a missing character. |
@@ -212,7 +212,7 @@ Increased-Power is on). Frame = `int(tick * W[r])` with
 W = 0.6667, 0.75, 0.8, 0.8333, 0.8571, 1.0, 1.1667, 1.2, 1.25, 1.3333 (the
 exact doubles are in the code: x/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4,
 4/3). The step per tick is `+0x300` (walk) or `+0x304` (run) as a double;
-under Increased-Power the step is `W[r] * 0x475200` (constant not read).
+the walking step is `int(W[r] * 20)` (constant 0x475200 = the double 20.0; the same product is made at 0x450080 and the run step `+0x304` is twice the walk step); under Increased-Power the row is forced to 9 and the tick step becomes `int(W[9] * 20)` = 26 (0x4352ef).
 Every 12th tick (walk) or 8th tick (run) it calls 0x4456d0 with sound 0 (the
 footstep slot). The path walker `+0x378` (0x454930) advances the position;
 on arrival it picks the facing: arrival kind `+0x3c0` 1,2,3,4 give facing
@@ -389,9 +389,13 @@ category (helmet armor subtype 0, body 1, boots 3, weapon category 0, shield
 armor subtype 2, accessories category 2 and width 1), identified, the item's
 required level `<=` the player's level (`+0x34`; the level is 0x467780 of the
 item), and for the weapon (region 3) and the shield (region 4) one more flag
-from per-page tables at 0x48d7c0 / 0x48d7c8 indexed by 0x48d7bc (guess: they
-mark a weapon or shield the class may not wield; set by the status page
-code outside this range). Swapping with a worn item sends the old one to
+from the lock tables 0x48d7c0 (weapon, one word per set) and 0x48d7c8 (shield),
+indexed by 0x48d7bc, the weapon set in use (0 or 1). They are the saved
+weapon / shield set locks (read at load 0x44cac0, cleared when a game starts;
+the exe has no other writer), not a class restriction. The set swap 0x451930
+(keyboard, 0x4429b0) skips exchanging the weapon with the alternate one when both
+weapon lock words (0x48d7c0, 0x48d7c4) are set, and the shield likewise with
+0x48d7c8 / 0x48d7cc. Swapping with a worn item sends the old one to
 the cursor.
 After the change: recompute (0x452910, 0x450080), sound from the item (0x466110).
 An overweight player cannot move (stat 10, see 0x450cd0).
@@ -526,10 +530,17 @@ item is the dword at `options + 12 k` (value; min and max follow).
   and the stats are recomputed (0x452a90).
 * **0x44f7a0 / 0x44f990** a proc roll: the chance is the sum of option 20
   (resp. 24) over the worn items, the value the sum of option 21 (resp. 25) of those
-  that carry a chance; returns the value when `rand() % 100 < chance`, else 0
-  (guess: they feed the weapon's extra effects; their consumers are not
-  in this range).
-* **0x44f8b0** sum of option 26 (durability related, guess).
+  that carry a chance; returns the value when `rand() % 100 < chance`, else 0.
+  0x44f7a0 is the reflection of 0x443cb0: when an enemy still alive hits the player with a melee blow (record word 0x26
+  equal to 1, attacker kind 2) the roll's value, plus T17[19] while Counter
+  Burst is on, is the percent of the damage sent back to the striker (halved
+  against rank 100 enemies). 0x44f990 is the absorption: the blows (0x435e60
+  and the other blow and shot states, 0x437fe0) store its result in attack record word
+  0x27, and the enemy hit routine 0x459690 turns a non-zero word into the
+  orbs that fly back to the striker.
+* **0x44f8b0** sum of option 26, the gold amount percent: the enemy death coin
+  roll adds it to 100 when it scales the coin's amount (0x45a030; the player is
+  the killer's `+0x2a4 % 10`, and a network client never makes the roll).
 * **0x44faa0** true when a worn weapon, helmet, body, boots or shield has
   durability `<= max * p / 100`.
 * **0x44fba0 / 0x44fd10 / 0x44fca0 / 0x44fe30** affinity: the alignment

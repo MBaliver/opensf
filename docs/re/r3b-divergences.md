@@ -52,8 +52,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   `(rand % 3000 - 1500) * 0.001 + atan2(attacker - enemy) + pi` and plays clip **0x3d** at the enemy.
 * OpenSF: no code and no 20013 in `effect_folder` (play_game.c:3306-3326); no `0x3d` clip anywhere in src/.
   `game_extra_spark` (play_game.c:2501-2507) only does the 20 % spark.
-* Impact: high visually on every flagged blow (the blood burst and its sound). Which attacks set `[0x27]`
-  was not traced (guess: weapon blows).
+* Impact: high visually on every flagged blow (the blood burst and its sound). `[0x27]` is set only by the absorption roll `0x44f990` over the player's worn items (see the Done note above), so the blood needs the player to hold an absorb item and land a blow.
 
 ## 4. DONE 2026-12-10: The Explosion spell is an instant area hit, not the companion's state 10 (0x461c40)
 
@@ -80,7 +79,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   MP is taken at the click, before the cast animation.
 * OpenSF: `game_can_cast` (play_game.c:4648-4659) refuses Moon, Berserker and Energy Shield for every cast while
   `power_ticks != 0` (already noted in docs/formats.md), has no Sonic Blade weapon test and no Identify test;
-  Transport is refused by `!has_mct || scen_no == mct.parent_id` (a different rule, not traced to `0x466460`).
+  Transport is refused by `!has_mct || scen_no == mct.parent_id`. The original's test (confirmed 2026-12-11, `0x466460` returns map slot `+0x70`; the Mct loader `0x427b50` fills `+0x70` with the **second of the three trailing ints** `tail[1]`, read at `0x42950e`) refuses Transport when `tail[1] == 0`: the two towns and the 99000000 scenario carry 0, all other shipped maps 1. The towns agree with `scen_no == parent_id`; any map with `tail[1] == 0` that is not its own parent (the 99000000 scenario) would differ. The same getter is read at `0x4423ac`, `0x4427fd` (the click casts) and `0x444e48` (so docs/formats.md's "tail never read back" is wrong for `tail[1]`).
   MP is spent at the click too (sfplay.c:2705-2716): same.
 * Impact: low to medium: a Power-mode player cannot cast Moon / Energy Shield with the plain click; Sonic Blade
   can be cast with a bow or no weapon (the original does nothing).
@@ -114,7 +113,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
   The reflect only runs when HP is still above 0 and the attacker is alive.
 * OpenSF: `effect_folder` has 20014..20017 but nothing creates 21029/21030 (absent from play_game.c:3306-3326); no clip 0x3c.
   The reflect (play_game.c:1957-1968) runs **before** the damage is applied and is rolled by
-  `sf_pstat_reflect` chance (a guess for the equipment's chance; the original calls `0x44f7a0`).
+  `sf_pstat_reflect` chance. The original's roll `0x44f7a0` (confirmed 2026-12-11) sums, over the nine worn slots `+0x4e8..+0x508`, the option record's `+0xf0` (chance) and, for items whose chance is non-zero, `+0xfc` (value), then makes **one** `rand() % 100` draw and returns the value sum when the draw is below the chance sum, else 0 (the slot `+0x4f4` item is skipped when it is kind 1 and `0x4672f0` is true). `sf_pstat_reflect` sums the same two options, so the formula agrees; whether OpenSF skips that same slot under the same condition (`slot_counts`) and draws once is the part still to compare.
 * Impact: low (visual and sound), plus an ordering difference: a reflect that would have run at the player's last HP
   point does not run in the original.
 
@@ -141,7 +140,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 * DONE 2026-12-10: World tick order [4] (objects, effects, script) and the effect list's order [6] (newest first) were traced and fixed: see docs/formats.md, "The tick's order". They differed: OpenSF ticked the spell objects and mine tails before the missiles and the enemies and companion after them (an enemy's missile first moved a tick late), the script at the start of the frame, and the effects oldest first.
 * The map slot's next id `+0x14` = 40000000 and the sorted object list [5] have no counterpart; OpenSF keeps arrays.
-  The effect list [6] ticks newest first (inserted at the head, 0x42fbb0(0, 0)); OpenSF's order of simultaneous effects was not traced.
+  The effect list [6] ticks newest first (inserted at the head, 0x42fbb0(0, 0)); OpenSF's order of simultaneous effects was traced and fixed (the DONE note above).
 * New character [14] (5 mines, companion inactive, 4 + 4 potions in both lists, Leather Cloth): src/core/newchar.c and
   docs/formats.md already carry the same numbers; the sheet ids (600/700 + 1..4, 500..504) are not used by OpenSF.
 * Save writer [15]: the encoding (signed sum, XOR with the random byte, inverse S-box) matches `sf_ssv_serialize_key`

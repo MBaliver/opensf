@@ -267,7 +267,7 @@ The main window's behaviour is not in this DLL. What the exe does, from `0x4022e
   `WM_USER+6`). `WM_SIZE` repaints; `WM_PAINT` runs `0x402920` (the present, which rebuilds a
   640 x 480 picture from the back buffer); **`WM_ACTIVATEAPP` (`0x1c`) stores `wParam` in
   `0x482774`** and returns 0; `WM_SETCURSOR` calls `SetCursor(NULL)` (hides the cursor) for a client-area position while
-  the global `0x48d8d4` is negative (guess from the disassembly: the other path forwards to the default procedure); `WM_USER` (`0x400`) is the draw thread's
+  the global `0x48d8d4` is negative (confirmed in the disassembly at `0x402bd0..0x402c28`: for a client position inside 640 x 480 with the global negative it calls `SetCursor(NULL)` and returns 0; every other case calls `DefWindowProc(WM_SETCURSOR)`); `WM_USER` (`0x400`) is the draw thread's
   "frame ready" message (by the shape of the calls): with `0x48d8d4 >= 0` it only calls `DrawEnd`, otherwise
   it takes the window DC and runs `RKC_DBFCONTROL::Paint(dc, mode)`; `0x401..0x406` and the
   keyboard / mouse / IME messages feed the game's input (not read here).

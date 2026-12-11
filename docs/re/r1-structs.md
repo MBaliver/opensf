@@ -1,8 +1,9 @@
 # RE round 1: structures (ShadowFlare.exe 0x430000..0x44ffff)
 
 Offsets are hex byte offsets. "R" = functions that read it, "W" = that write it
-(addresses in this range only). Sizes are 4 bytes unless stated. Guesses are
-marked (guess).
+(addresses in this range only). Sizes are 4 bytes unless stated. Every field
+below was checked against all its readers and writers in the exe (2026-12-11
+round); fields with no reader are said so.
 
 ## Player manager (`DAT_0048ce0c`)
 
@@ -20,7 +21,7 @@ Header and identity
 |---|---|---|
 | 0 | network role of the player: 0 single, 1 host, 2 client | 0x4526a0 R |
 | 4 | player number (index) | 0x434b00 W |
-| 8 | -1 at construction (guess: connection id; used as the network connection key by 0x449ef0's caller) | 0x4408e0 W |
+| 8 | network connection id of the machine that owns this player; -1 at construction. The host writes it when it assigns a free slot to an incoming connection (0x419f60 W) and matches it against the connection's id | 0x4408e0 W; 0x419f60 R/W |
 | 0xc | player number again (character number of the screen object) | 0x434b00 W; 0x434bb0 R |
 | 0x10..0x16f | saved stat block, 0x58 dwords (the header of the save record: 6 dwords then 82 stats) | 0x445180 W; 0x445210 R; 0x44ea60 R |
 | 0x28 | stat 0: sex (1 male) | 0x44cac0, 0x44ca.. R |
@@ -35,14 +36,14 @@ Header and identity
 | 0x74 / 0x78 | stats 19, 20: the alignment point (x, y) on the affinity compass | 0x44a240 R/W; 0x44fba0, 0x44fd10 R/W |
 | 0xed | start of the 100-byte class history (one byte per level, stats 49..73) | 0x44cac0 R |
 | 0x150 / 0x154 / 0x158 | stats 74..76: companion row, level, experience | 0x430f80 R (op 44, TALKPARTNERSTATUS) |
-| 0x15c | stat 77: companion knocked out (guess) | 0x440c20 W (0) |
+| 0x15c | stat 77: the companion's respawn countdown in ticks, 0 = standing. The companion's death sets it to 900 (600 when the player holds item 0x5d75c82 in the extra special list `+0x550`) if it is 0 (0x461990 W); the companion's tick lowers it by one while it is above 0, and at 0 the companion reappears at the player (0x45f670 R/W, state 8). Non-zero when the companion object is created makes it start down (0x4501c0 R). Cleared when the player revives or the companion row changes | 0x440c20 W (0); 0x440f70 W; 0x450500 W; 0x461990; 0x45f670; 0x4501c0 R |
 | 0x170 + 4e | the effective block, `e = stat + 6` (written by 0x4507xx, not saved) | 0x44ea60 W (into the caller's copy) |
 | 0x198 | effective attack speed (e = 10) | 0x44ea60 |
 | 0x19c | effective walking speed (e = 11) | |
 | 0x1a0 / 0x1a4 | HP max / current HP (e = 12, 13) | 0x430f80 R/W; 0x443490 R; 0x44f2f0 R/W; 0x44a240 R/W; 0x440c20 W |
 | 0x1a8 / 0x1ac | MP max / current MP (e = 14, 15) | same |
 | 0x1b0 | effective strength (e = 16) | overload test 0x450cd0 R |
-| 0x1b4 / 0x1b8 | effective attack / defense, the numbers copied into an attack record by the blows (guess e = 17, 18) | 0x435e60 R |
+| 0x1b4 / 0x1b8 | effective attack (stat 11, e = 17) / defense (stat 12, e = 18): the blows copy both into the attack record; the hit-taking routine uses 0x1b8 as the defense, scaled by 12/10 under Increased-Power (+0x1554 non-zero) and by the Energy Shield percent | 0x435e60 R; 0x443cb0 R |
 | 0x2c0 | effective mine max (e = 84) | 0x446320 R; 0x449ef0 R; 0x44b020 R |
 | 0x2cc | effective cast speed (e = 87) | 0x450cd0 R |
 
@@ -51,7 +52,7 @@ State machine and drawing
 | Off | Field | R / W |
 |---|---|---|
 | 0x2d0 | flags: bit 0 = local player and left button held (also "this player is the local one"), bit 31 = needs a screen-object refresh | 0x434ce0 W; 0x440ca0 W (clears bit 31); 0x443490 R |
-| 0x2d4 | zero at construction (guess) | 0x4408e0 |
+| 0x2d4 | network slot claim: the host sets 1 when it hands this free slot to a connecting client, 0 when the connection ends; the slot counts as taken when this or 0x2d8 is 1. Single player never sets it | 0x4408e0 W (0); 0x419f60 / 0x41a040..0x41a2c0 R/W |
 | 0x2d8 | 1 = the slot is in use | 0x434b00 R; 0x440d00 W (0); 0x434c60 R |
 | 0x2dc | busy flag: 1 while a state is running (blocks the click chain) | 0x435870, 0x435b60, 0x435e60 W |
 | 0x2e0 / 0x2e4 | position x, y | everywhere |
@@ -81,13 +82,13 @@ State machine and drawing
 | 0x3fc | pointer to the mouse position (x, y) | click handlers R |
 | 0x404 / 0x408 / 0x40c | amount box: active flag, buffer, id | 0x441970 W |
 | 0x410 | a left click is pending | 0x443490 R/W |
-| 0x418 | -1 at construction (guess) | |
+| 0x418 | -1 at construction and at release; never written or read afterwards (no reader of this player field exists; 0x453220 reads the same offset of another structure) | 0x4408e0 W; 0x440d00 W |
 | 0x41c | network "request outstanding" flag | 0x4526a0 R/W |
 | 0x420 / 0x424 | the outstanding pickup: drop id and owner | 0x4526a0 W |
 | 0x430 | an `RKC_MEMORY` object | 0x4408e0 |
 | 0x43c | scenario change pending | 0x430f80 W (CHANGESCENARIO); 0x435b60 W |
 | 0x440 / 0x444 | scenario id and spawn id to warp to | same |
-| 0x454 | -1 (guess) | 0x430f80 W |
+| 0x454 | owner key of the arrival spawn point: on entering a warp it is the warp record's first word (the player number that owns the portal), -1 for script / death warps. 0x426200 uses it (-1 replaced by the player's own number) as `key + spawn * 4` to find the arrival spawn in the destination scenario; it is also sent in the network scenario-change packet | 0x420970 W (warp); 0x430f80, 0x40cb2e, 0x435dfa W (-1); 0x41e914 W (network); 0x41c9a0 R (send); 0x426200 gets it as an argument |
 | 0x458 | the scenario (owner) the player is in | 0x434cb0 users R |
 | 0x460, 0x468, 0x470, 0x474, 0x480 | received network position: flag, owner, x, y, facing | 0x443490 R |
 | 0x484, 0x494, 0x498, 0x49c, 0x4a0 | received network walk: flag, mode (0 walk, 1 run, 2 turn), x, y, facing | 0x443490 R/W |
@@ -136,28 +137,28 @@ Combat, spells, auras
 | 0x1550 | cleared when Increased-Power starts | 0x445bd0 W |
 | 0x1554 | Increased-Power ticks left (900 at start) | 0x4351f0, 0x443490 R/W; 0x445bd0 W |
 | 0x1558 | the Increased-Power aura frame | 0x4448b0 |
-| 0x155c, 0x1560 | -1 / 0 at release (guess) | 0x440d00 |
+| 0x155c, 0x1560, 0x1564, 0x1568 | the level-up summary popup (the text with Level, HP, MP and stat gains, "Acquired ...", "Changed your occupation"): handle of its screen object in the effect list `DAT_0048ce10` (-1 none), remaining ticks (900 when made, slides in over the first part and out over the last, 0x451a40 / 0x451cb0), and its start position | 0x450fb0 W (made); 0x451a40, 0x451cb0 R/W; 0x440d00, 0x440f70 W (reset) |
 | 0x1570 / 0x1574 | the gold pile waiting in the amount box; list kind (0 backpack, 1 warehouse, 2 storage) | 0x44a6f0, 0x44a9f0, 0x44ab60 W |
 | 0x1578 | resists being pushed | 0x435870 R |
 | 0x1580 | push direction (double) | 0x435870 R |
 | 0x1588 | blink / shake counter; bit 0 chooses the side of the 10 unit shake | all states R; 0x443490 W |
-| 0x158c, 0x1590, 0x1594 | size and two arrays of the saved mission state (guess) | 0x44cac0 W |
+| 0x158c, 0x1590, 0x1594 | companion rows: row count of table 0x3c, and two per-row arrays (level, experience) that remember each companion's progress when the player swaps companions; the current row's values live in stats 75, 76 (+0x154, +0x158). Level starts at 1, experience at 0 | 0x440f70 W; 0x450500 R/W (swap); 0x44b580 / 0x44cac0 (save, load); 0x41d970 |
 | 0x159c | SETUNLOCKSW flag, cleared each tick | 0x430f80 W; 0x443490 W |
 | 0x15a0 | companion on/off toggle on the bar | 0x445bd0 R/W |
-| 0x15a4, 0x15a8 | saved-file fields (guess) | 0x44cac0 W |
+| 0x15a4, 0x15a8 | where the saved game resumes: the id of the map's parent scenario (0x466430) and the map's revive entry (map slot `+0x64`, 0x427ab0) at the time of saving. Loading warps the player to that scenario at that spawn entry (0x41d970 via 0x426200) | 0x44b580 W; 0x44cac0 R/W; 0x41d970 R |
 | 0x15d8 | a per-player identity number saved in the slot record | 0x445180 R/W |
 | 0x15dc / 0x15e0 | Berserker: drain percent (non-zero = on) and level | 0x44ea60 R; 0x44f2f0 R |
 | 0x15e4 | Moon: drain percent (non-zero = on) | 0x44f2f0 R |
-| 0x15ec | the third toggled spell (Energy Shield, guess) | 0x444be0 R |
+| 0x15ec | Energy Shield on (spell 9): toggled by its cast state 0x1f on the cast frame (switch on only with MP above 0, 0x43d670); cleared when MP reaches 0 (0x443490); reduces damage taken in 0x443cb0; drawn by 0x444be0; sent over the network | 0x43d670 R/W; 0x443490 W; 0x443cb0, 0x444be0 R |
 | 0x15f0 | hit mark on the player: 0 none, 1 stagger mark, 2 petrified | 0x435870, 0x443cb0 |
 | 0x15f4 / 0x15f8 | frames of the berserk and moon auras | 0x444960, 0x444be0 |
-| 0x15fc | (guess) | 0x434ef0 R |
+| 0x15fc | a hold flag that the idle state 0x434ef0 honours (while it is non-zero and SETUNLOCKSW is not pending the idle state does not take clicks). Only ever written with 0 (construction / reset 0x440f70); no code sets it, so it is always 0 | 0x440f70 W; 0x434ef0 R |
 | 0x1618 | blow counter | 0x435e60 W |
 | 0x161c | push delay ticks | 0x435870 R/W |
-| 0x1620 | allows the bow state (guess) | 0x4488c0 R |
-| 0x1624 | (guess) set by an NPC order | 0x443490 R |
-| 0x1628 / 0x162c | Energy Shield flash: active, frame | 0x444a20 |
-| 0x1630 / 0x1634 | Magic Shield flash: active, frame | 0x444b00 |
+| 0x1620 | bow auto-repeat latch: set to 1 on every state change (0x437fe0), cleared when the held-button condition of the input tick fails (0x441c68) and when a click falls through (0x441f0b); 0x4488c0 starts the bow shot (states 0x13 / 0x14) only while it is set together with a held mouse button (the left one, or the second one with the quick strip in use) and the equipped weapon's attack state number in 0x13..0x14 (from 0x450630) | 0x437fe0 (0x4382cc), 0x441c68, 0x441f0b W; 0x4488c0 R |
+| 0x1624 | Identify pick mode: set to 1 on the cast frame (cell status 0x40) of the Identify state 0x27 (0x43f8d0), which also opens the item window (`DAT_0048ce3c = 1`); cleared by the game tick (0x41e4f0) once that window is closed. While set the click chain does not pick up ground items (0x443490, 0x449240), the Identify spell is refused, and the cursor is drawn in its identify form (0x4087b0) | 0x43f8d0 W; 0x41e4f0 W; 0x443490, 0x449240, 0x4087b0 R |
+| 0x1628 / 0x162c | Magic Shield (spell 18) on, and its flash frame. Toggled by cast state 0x28 (0x440180), which also clears Counter Burst; while on it cuts magic-type damage by T17[18] percent and drains MP per hit, turning off at 0 MP (0x443cb0) | 0x440180, 0x443cb0, 0x443490 W; 0x444a20 R |
+| 0x1630 / 0x1634 | Counter Burst (spell 19) on, and its flash frame. Toggled by cast state 0x29 (0x440530), which also clears Magic Shield; while on it adds T17[19] percent to the equipment reflection chance value of 0x44f7a0 in 0x443cb0 | 0x440530, 0x443490, 0x443cb0 W; 0x444b00 R |
 | 0x1638 / 0x163c | HP / MP regeneration remainder accumulators | 0x44f2f0 R/W |
 
 ## Script runner (see section 1 of r1-player-items.md)
@@ -212,7 +213,10 @@ in this range reads.
 9 walking speed, 10 HP max, 11 MP max, 12 strength, 13 spell level bonus
 (all in 0x44ea60); 17 HP regeneration percent, 18 MP regeneration percent
 (0x44f2f0); 19 spell cost cut (0x44f610); 20 chance and 21 value of a proc
-(0x44f7a0); 22 and 23 healing potion boosts for HP and MP (0x44a240); 24
-chance and 25 value (0x44f990); 26 (0x44f8b0, unread consumer); 27 mine power, 28
+(0x44f7a0, the reflection chance and rate, used when the player is hit in 0x443cb0);
+22 and 23 healing potion boosts for HP and MP (0x44a240); 24 chance and 25 value
+(0x44f990, absorption: stored in attack record word 0x27, whose consumer 0x459690
+spawns the HP-orb effect to the striker); 26 gold amount percent (0x44f8b0, read by
+the enemy-death coin roll in 0x45a030); 27 mine power, 28
 mine max, 29 cast speed (0x44ea60); 14, 15, 16 are the stagger resistances
 read by 0x450d90 (other round).

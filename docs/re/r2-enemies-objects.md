@@ -100,7 +100,7 @@ and the wall-follow fields `+0x48`, `+0x4c`.
 | 3 | random point inside the rect: picked once (tick 0), held until `+0x40` ticks |
 | 4 | follow a **player** (`+0x54` = player index), like mode 1 |
 | 5 | keep away from a player, like mode 2 |
-| 6 | a point 30 degrees off the line to the centre of the rectangle (guess: not used by the paths read) |
+| 6 | a point 30 degrees off the line to the centre of the rectangle. **Never started** (confirmed 2026-12-11): the 18 callers of the walker setup `0x454210` pass only modes 0..5: the enemy's wander 3 (`0x45c4fd`), home 0 (`0x45c998`), retreat 5 / 2 (`0x45c715`), approach 4 / 1 (`0x45c892`); the companion 3 and 0 (`0x45d220`, `0x45d2e5`); the player 0, 1 and 4 (`0x44225a`, `0x44378d`, `0x448f39..0x449917`); the objects at `0x4623f7..0x462772` 4 and 1. The branch is dead code |
 
 Jitter (modes 1, 2, 4, 5): every `+0x74` ticks (0 counts as 1), with chance
 `+0x70` %, the goal is rotated by `(rand % 2001 - 1000) * 0.0010472` rad, i.e. a
@@ -116,7 +116,9 @@ side and keeps sliding until the straight line to the goal is clear, then
 clears both fields. Returns 0 when it arrived or cannot progress (it then
 reports its own position). The owner reads the slide field to pick its facing:
 slide 1 -> facing 3, 2 -> 7, 3 -> 5, 4 -> 1, else facing = octant toward the
-goal. `guess` for the exact order of the probes.
+goal.
+
+Probe order (confirmed 2026-12-11, `0x454930` while the slide `+0x48` is 0): the wall-checked step is tried first. When it stops the walker short on **both** axes of the intended step, the four neighbour cells are probed with `0x4145b0` in the order **intended x, intended y, opposite x, opposite y** and the first free one becomes the slide. Slide codes: 1 = toward -y, 2 = toward +y, 3 = toward -x, 4 = toward +x; the return axis `+0x4c` is the intended direction on the other axis. Example for a step toward +x, +y: probe x+1 (slide 4, return 2), then y+1 (slide 2, return 4), then x-1 (slide 3, return 2), then y-1 (slide 1, return 4); if none is free the walker stays and returns 0. The other three diagonals are the same order with the signs of their own step. When only one axis was stopped and the other still advanced, no probe is made: the slide goes along the axis that advanced (x stopped, y advanced toward +y: slide 2, return 4). Steps along a single axis use shorter variants of the probes (not read line by line).
 
 ---
 
@@ -124,7 +126,7 @@ goal. `guess` for the exact order of the probes.
 
 Constructor `0x458de0`: frame `+0x1e8` = 0, state `+0x1f4` = 7 (idle), AI
 action `+0x1fc` = -1, requested state `+0x1f8` = 0, `+0x298` = `rand() % 120`
-(a phase, 0..119, guess: spreads the idle bark/blink), `+0x1e4` = 0 (net sync).
+(a phase 0..119; confirmed 2026-12-11: read only by the enemy's network sync tick `0x45cd80`, which fires when the global frame counter `0x48ce98` modulo 120 equals the phase and HP `+0xd4` is above 0, and sends the enemy's position to the other players (message class `0x20`, sub-type `0x0a`) - the phase staggers the traffic; no effect without a network game, but the `rand()` draw itself happens in the constructor), `+0x1e4` = 0 (net sync).
 
 ### State dispatcher `0x459290(state)` and the action starter `0x459340(action)`
 
@@ -141,7 +143,7 @@ action number:
 | 1 wander | `0x45c3c0` | on entry sets the wander rect = words 2..5 of the stat block (`+0xc4..+0xd0`) **plus the current position** (not the spawn point), timer 0, `+0x278 = param[5] + param[4]` (pause + walk). Whenever `+0x278 == param[5] + param[4]` it starts the walker in mode 3 (random point in that rect) with speed `param[3] * move_speed / 1000` and tick limit `param[4]`, requests state 8 and zeroes `+0x278`. While the action runs with the state not 8, `+0x278` is raised to at least `param[4]`. Event **12** while `+0x208 < param[1]`, else event **1**. |
 | 2, 3, 4 melee 0..2 | `0x45c560(slot)` | if not already this action: timer 0, `+0x1fc = slot + 2`, state `+0x1f4 = 0`, request state `slot + 1`. No event of its own. |
 | 5, 6, 7 spell 0..2 | `0x45c5a0(slot)` | the same with `+0x1fc = slot + 5`, request state `slot + 4`. |
-| 8 | `0x45c5e0` | resets the timer and `+0x1fc = 8`; nothing else (guess: unused by the data). |
+| 8 | `0x45c5e0` | resets the timer and `+0x1fc = 8`; nothing else. No entry of the shipped `Control.aid` uses action 8 (scanned 2026-12-11 over all 64 lists: the actions present are 0, 1, 2, 3, 5, 6, 7, 9 and 10; 4 and 8 never occur). |
 | 9 retreat | `0x45c600` | on entry picks the target: with "use distance" in the entry's condition the nearest in `[min, max]` (`0x459500`), else the nearest of all (`0x4593f0`); none -> event 9. Starts the walker in mode **5** (the target is a player) or **2** (the companion) with range **10000** (keep going), speed `param[3] * move_speed / 1000`, jitter interval `param[7]`, chance `param[8]`; requests state 8. Event **14** while `+0x208 < param[1]`, else event **9**. |
 | 10 approach | `0x45c780` | the same with walker mode **4** (player) or **1** (companion), range **0** (until touching); event **15** while the timer is below `param[1]`, else event **10**. |
 | 11 | `0x45c900` | walk home (`+0x1fc = 0xb`): walker mode 0 toward the home point `+0x33c`, speed `list.walk_speed * move_speed / 1000`, ticks 150; request state 8; event -1 until the timer passes 90, then event 0. |
@@ -203,8 +205,7 @@ strike**, **0x400 / 0x800 / 0x1000 = sound slot 0 / 1 / 2** (`0x45a2a0`: clip =
      player was found: roll `0x413e00(hit[slot], player physical evasion
      +0x1c0)`; a miss plays the miss effect (`0x417a60`); a hit calls the
      player's hurt routine `0x443cb0`; if that call left the **enemy itself** in
-     state 11 (the player's hurt routine can hit back, e.g. a reflecting
-     effect, guess) the enemy runs the death function `0x45bec0` at once and
+     state 11 (confirmed 2026-12-11, `0x443cb0`: when the player takes a melee blow from an enemy and has a reflect percentage - the worn-gear value `0x44f7a0`, plus the table-0x13 value for the level of the `+0x1630` buff while it lasts - the routine builds a record with word `0x25` = 1 (fixed damage) of `damage taken * percent / 100`, at least 1, halved when the attacker's `+0xdc` is 100, and calls the attacker's own hurt method, which can kill it) the enemy runs the death function `0x45bec0` at once and
      the melee function returns. If no
      player was in the sector but the companion was: the same roll against
      `+0x10c` and the companion's hurt method (vtable `+0x14`). If neither: no
@@ -324,8 +325,7 @@ Called by every hit on an enemy (blow, missile, spell, companion).
   word `0x48` != 0: 20 % chance of an extra spark `0x5213 + rand % 2` in a
   random direction. Word `0x49` != -1 and the attacker a player: the weapon's
   on-hit item effect `0x44f6f0(player, word, 0)`.
-* At the end, HP <= 0 -> state 11, counter 0, `+0x254 = 1`. If `+0x338 == 0` it
-  is set to 4 (guess: a damage-text counter).
+* At the end, HP <= 0 -> state 11, counter 0, `+0x254 = 1`. If `+0x338 == 0` it is set to 4 (confirmed 2026-12-11: the four-tick hit-shake counter, see `+0x338` in r2-structs.md).
 
 ---
 
@@ -372,8 +372,7 @@ one 33 ms tick.
    `+0xc8 >= +0x15c` and (`+0x160 == -1` or age `<= +0x160`). Outside the window
    the object moves and draws but touches nothing. **This is the landmine's arming
    rule:** the object exists from age 0 and can only trigger for ages inside
-   `[start, end]`. (guess: start 40, end = the mine's life, set by the creator
-   `0x42bd40`, outside this round.)
+   `[start, end]`. (confirmed 2026-12-11 from the creator `0x42bd40`: the local player's mine child is built with start 45 (`0x2d`) and end -1 (open); a mine owned by another player gets -1 / -1 and never triggers; the child's life is 300.)
 3. **Touch list.** The judgement box is `pos + box (+0x20..+0x2c)`. The screen
    engine returns every object whose box touches it; each is a candidate; the
    nearest is remembered for "nearest only" objects.
@@ -405,8 +404,7 @@ one 33 ms tick.
    `+0x148..+0x158`; otherwise the animation frame is `+0x140 * age / 1000`
    (permille speed), clamped to the last frame unless the chart loops. The
    original has no frame logic that switches the mine's pattern at the arming
-   age in this function: the second (armed) pattern, if any, must be chosen at
-   creation or in a second object (guess, open).
+   age in this function: the second (armed) pattern is set by the **mine object** itself (`0x42bd40`): when its own counter reaches 40 it writes 1 into the child's pattern `+0x144` (confirmed 2026-12-11).
 10. **Life.** `+0xc8` (age) += 1 each tick; at `age >= +0xec` (-1 = infinite)
     the object is finished (`+0xc4 = 1`) and the virtual `+0xc` deletes it.
 
@@ -593,14 +591,12 @@ rechecked: both run through the same per-object resolver as the leap.
 * `0x450d90(mode, field)`: sums an equipment field over the worn items (head,
   body, feet `+0x4e8/+0x4ec/+0x4f0`, shield `+0x4f8`; the weapon `+0x4f4` unless
   `0x4672f0` says it does not count; plus the four belt/misc slots `+0x4fc..`):
-  field 0 = record `+0xe` (guess: stagger-chance resistance), 1 = `+0xf` (stagger
-  time resistance), 2 = a flag from `+0x10` (guess: never pushed). `mode == 1`
+  field 0 = record `+0xe`, summed over the items; 1 = `+0xf`, summed (a zero entry adds nothing); 2 = a flag from `+0x10`, 1 if any counted item has it. Confirmed 2026-12-11 by their consumers, the player's attack-record builders (the blow builders `0x435e60`, `0x4364e0`, `0x4372b0`, `0x437910`, `0x437fe0`, `0x438a90`, `0x439140`), which store them into record word `0x2a` (stagger-chance bonus), `0x2c` (stagger-time bonus) and `0x28` (hold flag: the target is not pushed). `mode == 1`
   reads only the weapon.
 * `0x450f80(value)`: counts entries equal to `value` in the `+0xec` byte array.
 * `0x451930`: swaps weapon set I and II (weapon `+0x4f4` with `+0x50c`, shield
   `+0x4f8` with `+0x510`) unless the lock globals forbid; toggles `DAT_0048d7bc`.
-* `0x451a00`: true if level `+0x1550 > 49`, or if the special `0x5d75c81` is held
-  and level >= 30 (guess: unlock check).
+* `0x451a00`: true if the kill counter `+0x1550` (total kills, not the level) is above 49, or if the special `0x5d75c81` (98000001) is held and the counter is at least 30. Confirmed 2026-12-11: it is the gate of Increased-Power Mode (blinking button in `0x4039f0`, key P in `0x4429b0`, the button click in `0x445bd0`, reset of the counter in `0x4134a0`; see formats.md).
 * `0x451a40 / 0x451cb0`: (corrected 2026-12-10: not a pick-up frame) the tick and the
   click test of the level-up message window (`+0x155c` window id, `+0x1560` counter
   from 900): it slides to the top right after 60 ticks; see formats.md.
@@ -661,7 +657,7 @@ Not enemy code, but it sits in the range.
   `+0x2e8`, `+0xc8..` words, `+0x50/+0x54/+0x58`, `+0xfc..+0x110`, `+0x348`.
   formats.md names `0x467590` the copy of the **Mct scenery entry** (with
   `+0xe8` partner_use and `+0xec` linked_enemy); the code shows an item-like
-  layout. See "Open questions" in r2-divergences.md. Getters `0x467710..0x467820`:
+  layout. Settled 2026-12-11: `0x467590` copies a weapon template into a new item (its only caller is the item factory `0x462d30`, case 0). Getters `0x467710..0x467820`:
   `+0xb8`, `+0xbc` (durability; `0x467550` lowers it, returns 0 at 0), `+0xc4`,
   `+0xe8`, `+0xec`, `+0xfc..+0x10c`, `+0x348`, and the arrays `+0x114`
   (`0x467740(i)` = base + `(3 i + 0x45) * 4`) and `+0x2e8` (`0x467760(i)`).

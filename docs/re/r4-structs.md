@@ -1,6 +1,6 @@
 # RE round 4: struct fields (effects, portals, map slot, items)
 
-Offsets are byte offsets from `this`. `guess` marks inferred meanings. Behaviour is in
+Offsets are byte offsets from `this`. `guess` marks inferred meanings (2026-12-11: those in the portal and map-slot tables are now settled). Behaviour is in
 `r4-effects-tick.md`. Corrections to earlier rounds are marked **fix**.
 
 ## Effect record (0x3b0 bytes) - additions and fixes to `r3b-structs.md`
@@ -38,7 +38,7 @@ Offsets are byte offsets from `this`. `guess` marks inferred meanings. Behaviour
 | +0x18, +0x1c | destination spot | the town's spawn entry `400 + owner` (+8, +0xc of the entry) |
 | +0x20 | age | +1 per `0x4201b0` call |
 | +0x24, +0x28, +0x2c, +0x30 | ring alpha | four dwords, 300 each, -50 a tick after the ring's delay (min 0) |
-| +0x30 | glow off | read as a flag by `0x4201b0` (the fourth ring alpha doubles as it, **guess**: the offsets of the two uses overlap in the decompile) |
+| +0x30 | fourth ring alpha, doubling as the "rings gone" test | confirmed at `0x4201b0` and `0x420970`: it is the same dword as the fourth ring's alpha (the ring loop runs over `+0x24..+0x30`). While it is non-zero the portal's flares are not drawn (`0x4201b0` skips them) and `0x420970` does not test the player at all; it reaches 0 on tick 27 (delay 21, then 300 / 50 = 6 ticks) |
 | +0x34..+0x40 | ring grow | 0, +200 a tick up to 1000 (read as shorts too) |
 | +0x44..+0x50 | ring delay | 0, 7, 14, 21 |
 | +0x54, +0x58 | flare countdown | source end / destination end, `rand() % 90 + 1`, then `rand() % 60 + 30` |
@@ -46,8 +46,7 @@ Offsets are byte offsets from `this`. `guess` marks inferred meanings. Behaviour
 | +0x64 | arrived-here lock | 1 while the player stands on the source end after warping |
 | +0x68 | free | 0 |
 
-(`0x420970` also keeps "standing on the destination end" in two dwords the decompile reads as
-`+0x64` and `+0x68`; the exact split is a guess.)
+(`0x420970` keeps two flags: `+0x64` = the player stands in the source end's box, `+0x68` = the player stands in the destination end's box; each is set while inside and cleared when outside, and a warp only starts on the first tick inside, confirmed at `0x420970`.)
 
 ## Map slot (0x74 bytes) - additions
 
@@ -55,7 +54,7 @@ Offsets are byte offsets from `this`. `guess` marks inferred meanings. Behaviour
 |---|---|---|
 | +0x08 | id count | `n0 + n1 + n2` of the three id lists of `Scenario.Mct` |
 | +0x0c, +0x10 | id arrays | allocated by `0x427b50` (n dwords each, zeroed, then partly filled) |
-| +0x1c | bgm number | `0x427b40` |
+| +0x1c | bgm number | `0x427b40` (the same two-instruction getter, `mov eax,[ecx+0x1c]`, is shared with the item's identified flag: the decompile has one function for both, see the Item table) |
 | +0x20, +0x24, +0x28 | strings | map path (0x104), aid path (0x104), area name (0x100) read by `0x427b50` |
 | +0x60, +0x64 | parent id, revive entry | the Mct ints (`0x466430` returns +0x60) |
 
@@ -71,7 +70,7 @@ by `0x427b20(node)` (the first dword).
 |---|---|---|---|---|
 | attribute triples | +0x114 | +0xec | +0x94 | 39 x {min, max, chance %} (12 bytes) |
 | element triples | +0x2e8 | +0x2c0 | +0x268 | 8 x {min, max, chance %} |
-| +0x1c | all | | | saved value word (copied on import) |
+| +0x1c | all | | | **identified flag** (0 = not identified): `0x427b40` returns it, the script op CHECKUNOPINIONITEM (55) tests the nine worn items and the `0x467110` list scan for `== 0`; created items start at 0 (confirmed at the script dispatcher's case 55 and `0x467110`) |
 | +0xb8, +0xbc | kinds 0, 1 | | | durability max, current |
 | +0x320 / +0x348 | kind 1 / 0 | | | -1 on a new item |
-| +0x28 | | | | weight-like number read by `0x466110` (below 60 = light) |
+| +0x28 | | | | number whose only reader is `0x466110`: below 60 picks the lighter pick-up / blow sound clip, 60 and above the heavier one (confirmed; the field's table meaning is not needed for that) |

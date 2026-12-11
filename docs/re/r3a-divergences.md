@@ -81,7 +81,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * OpenSF: `draw_sheet_tooltip` (`play_ui.c:2412-2431`) only draws the bowgun note; its comment and formats.md call it "the STATUS window's one tooltip". No element or Next Level tooltip.
 * Impact: low (information a player reads off the window; the element effect tooltip is the only place the game tells what an elemental level does).
 
-## 6. The bottom bar is a static copy of the art (0x4039f0, 0x403950) — DONE (2026-12-10; the MP bar was also half its length; the sparks' look is a guess)
+## 6. The bottom bar is a static copy of the art (0x4039f0, 0x403950) — DONE (2026-12-10; the MP bar was also half its length; the sparks' look was read 2026-12-11 and matches)
 
 * Original: the HP bar's width moves **2 px a tick** toward `hp * 206 / hpmax` (min 1 while alive); the lost part is shown with pattern 2 as a trailing
   chunk, and `fps * 2` spark slots per bar start sparks (1 in ~16 per slot per tick, pattern 6 of sheet 10, layer 7) along the filled part; the MP bar eases **4 px a tick**.
@@ -89,6 +89,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   (pattern 14, `exp * 109 / T13[level - 1]`) blinks at tint 1500 on `(tick & 3) < 2` when it is **above 89 %**, and is hidden at level 100.
 * OpenSF: `play_ui.c:2330-2375` clips the pattern at the exact width at once (no easing, trail or sparks), prints the level with the 7 px text font at (50, 53), and
   the EXP bar (`exp_pm`) has no blink. (The companion gauge blink and the power-button blink are right.)
+* Sparks (read 2026-12-11, `0x4039f0`): pattern 6 of sheet 10 (layer/flag word 7) at x = `age * age * speed / 200` from 0x53 (HP) / 0x6c (MP), y = 0x1ab (HP) / 0x1c6 (MP) + offset (0..7) + `rand & 1`, scale 1000 (even speed) or 2000 (odd) on both axes, third blend value `(22 - 7 * (speed & 1)) * speed`; the spark ends when x reaches the filled width - 3. OpenSF's `bar_sparks` and the draw in `play_ui.c` use the same numbers.
 * Impact: low (look and feel); the lag of the HP bar is the thing a player notices when taking a big hit.
 
 ## 7. The ESC window is a different window (0x4103c0) — DONE (2026-12-10: the original's rows and layout, the dB curve, toggles apply on close; OpenSF's rows on the OpenSF page)

@@ -92,7 +92,7 @@ platform behaviour.
 * Original: the exe indexes its 11-entry path table with the `.Mct` `bgm_id` unchecked, then
   `ReadVocFile(path, 500)`. `VOC::Read` releases the slot first, so a missing file (`BGM07..10`
   do not ship) leaves slot 500 empty with a **null voice array**; the next `Play` or `GetPlayStatus`
-  on it dereferences null (a crash in the DLL unless the exe never reaches it; not traced).
+  on it dereferences null (confirmed 2026-12-11: `RKC_DSOUND_VOC::GetPlayStatus` and the voice's `Play` index the voice array with no null check, so an empty slot reads address `0x11c`: an access violation. The shipped data cannot reach it: every `Scenario.Mct` bgm id is 0..6 and those files ship).
   An index beyond the table reads a stray pointer.
 * OpenSF: `audio_load_bgm` returns early for `idx > 10` and **keeps the previous track playing**
   (src/platform/sdl3/play_audio.c:20); a missing file for `idx` 7..10 stops the old track and stays

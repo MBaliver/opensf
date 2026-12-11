@@ -23,7 +23,7 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | +0x5bc | title state | embedded title object | 0x4023d0 |
 | +0x620 | select state | embedded character-select object | 0x4023d0 |
 | +0x684 | game state | embedded game object | 0x4023d0 |
-| +0xa010 | map class? | item 1 kind source (guess) | 0x417070 |
+| +0xa010 | map manager | pointer to the map set (0x1a8 bytes, ctor `0x425e00`; confirmed 2026-12-11): +0 count, +4 array of map objects, +8 current map id, +0xc current map object (its object table is at +0x30, read by `0x427aa0`); `0x426200` switches map and stores +8 / +0xc; `0x417070` looks an object id >= 10000000 up in the current map's table | 0x417070, 0x426200 |
 | +0xa018 | players | the player list (`0x434cb0(+0xa018)` = the local player) | everywhere |
 | +0xa01c | held item | the item under the mouse for the dialog | 0x417300 |
 | +0xa024 | AIControl | RKC_RPG_AICONTROL object | 0x4127d0 |
@@ -33,9 +33,9 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | +0xa038 | level pop | displayed-level counter (-1 start; 10000..10008 pop) | 0x4039f0 |
 | +0xa03c | item-area glow | 0..10 | 0x407170 |
 | +0xa040 | dragged item | the item held by the mouse (0 none) | 0x4087b0, 0x407170, 0x409000 |
-| +0xa044 | flag | ITEM window (draws Status.njp 5/6 and calls 0x405750) | 0x404760 |
-| +0xa048 | flag | MAGIC/ITEM equipment window group (patterns 2, 3, 0/1) | 0x404760 |
-| +0xa04c | flag | second STATUS-like window (pattern 6 branch) | 0x404760 |
+| +0xa044 | flag | STATUS window, first page (draws Status.njp pattern 5 and calls 0x405750; read 2026-12-11) | 0x404760 |
+| +0xa048 | flag | ITEM window: equipment and bag (patterns 2, 3, 0/1, 0x406aa0, 0x408a80; the toggle `0x4050f0` sets it, address 0x48ce3c) | 0x404760 |
+| +0xa04c | flag | STATUS window, second page (pattern 6, same `0x405750`) | 0x404760 |
 | +0xa050 | flag | warehouse window (patterns 7, 8, 9) | 0x404760 |
 | +0xa054 | flag | left spell/skill window (patterns 0xe, 0xf) | 0x404760 |
 | +0xa058 | flag | tab window (pattern 0x49 and ten tab icons) | 0x404760 |
@@ -78,7 +78,7 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | +0xa9c8 | weapon set | 0 = set I active, 1 = II | 0x406aa0 |
 | +0xa9cc, +0xa9d0, +0xa9d4, +0xa9d8 | set locks | weapon I/II and shield I/II "stored" flags | 0x406aa0 |
 | +0xa9e4, +0xa9e8, +0xa9ec | dye backups | saved colour words of weapon, shield, body | 0x410360 |
-| +0xa010 | map owner | `0x456210` class source of the pick filter (guess) | 0x417070 |
+| +0xa010 | map manager | `0x417070` reads its +0xc (`0x456210`) = the current map object; confirmed 2026-12-11 | 0x417070 |
 | +0xadb8 | cfg hud flag | SFlare.Cfg word 4 | 0x401eb0, 0x401d10 |
 | +0xadc0, +0xadc4, +0xadc8 | cfg | semi-transparent shadow, semi-transparent objects, display darkness | 0x401eb0 |
 | +0xadd0 | cfg | forced to 1 on load (click scheme) | 0x401eb0 |
@@ -98,13 +98,14 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 
 | addr | meaning |
 |---|---|
-| 0x48ce38 | window flag (right half): quest / equipment window group |
-| 0x48ce3c | window flag: ITEM (left half) |
-| 0x48ce40, 0x48ce48, 0x48ce4c, 0x48ce50 | right-half window flags (dye / special / ...) |
+| 0x48ce38 | window flag (game object `+0xa044`, address = 0x482df4 + offset): STATUS window, first page (Status.njp pattern 5, `0x405750`), right half |
+| 0x48ce3c | window flag `+0xa048`: ITEM window (equipment and bag: patterns 2, 3, 0/1, `0x406aa0`, `0x408a80`), left half |
+| 0x48ce40 | window flag `+0xa04c`: STATUS window, second page (pattern 6) |
+| 0x48ce48, 0x48ce4c, 0x48ce50 | window flags `+0xa054` (spell window, patterns 0xe/0xf), `+0xa058` (tab window, pattern 0x49 and ten icons), `+0xa05c` (warp list `0x40c950`); right half |
 | 0x48ce44 | window flag: trade or script dialog table (full width; blocks most windows) |
 | 0x48ce54 | Mission List (full width) |
 | 0x48ce58 | HELP (full width) |
-| 0x48ce5c | a counter cleared when MAP opens |
+| 0x48ce5c | window flag `+0xa068`: OPTIONS (ESC) window (`0x4103c0`); the world click is ignored while it is set (confirmed 2026-12-11) |
 | 0x48ce60 | DYE (calls 0x410360 when closed while on) |
 | 0x48ce64 | MAP (right half 0x10) |
 | 0x48ce68 | left-half flag (view mode bit 0) |
@@ -129,8 +130,7 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 ## The mouse object (`Pl+0x3f8`) and pointer (`Pl+0x3fc`)
 
 `*(*(Pl+0x3fc))` = mouse x, `[1]` = mouse y (640x480 UI space). The mouse state object: `+0x8` button held,
-`+0x10` left pressed this tick, `+0x2c` another button pressed, `+0xb0 / +0xcc / +0xe8 / +0x104` arrow keys (up / down / left / right,
-guess: scroll the map), `+0x158`, `+0x17c`, `+0x190`, `+0x198` more keys (centre map, Enter, ...).
+`+0x10` left pressed this tick, `+0x2c` another button pressed, `+0xb0 / +0xcc / +0xe8 / +0x104` arrow keys (up / down / left / right held; confirmed 2026-12-11: they scroll the map window by 10 / 16 units, `0x40d4d0`). The object is the key-slot array of the input object polled by `0x4562f0`: slot `n` is 0x1c bytes at `n * 0x1c` (+0 virtual-key code, +4 previous, +8 held, +0xc changed, +0x10 pressed this tick, +0x14 released this tick, +0x18 ticks held), so `+0x8` / `+0x10` are the left button held / pressed and `+0x24` / `+0x2c` the right button. The codes come from the table at `0x47fac0`: slots 0 left button, 1 right button, 2 Shift, 3 Ctrl, 4 Alt, 5 `0x2a`, 6 Up, 7 Down, 8 Left, 9 Right, 10 numpad +, 11 numpad -, 12 Tab, 13 Esc, 14 Enter, 15 Space, 16..41 A..Z, 42..51 0..9, 52..61 numpad 0..9 (the table has 62 codes but the set-up loop copies 74 words, so slots 62..73 take the first bytes of the string "System\Game\Parameter" as codes; they never read as pressed). Hence `+0x158` = Tab held (with a left click it orders the companion to walk to the point, `0x441c00`, and it blocks the attack click `0x4488c0`), `+0x17c` = Esc pressed, `+0x190` = Enter held (recentres the map window), `+0x198` = Enter pressed (advances a message `0x417bd0`; with no window open it starts the text input, `0x4429b0` -> `0x441970`).
 
 ## Player object additions (`Pl`)
 

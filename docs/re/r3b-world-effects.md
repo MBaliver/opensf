@@ -49,8 +49,7 @@ The Game object is the `this` of the frame tick `0x41e4f0` (about 0xab00 bytes).
 
 ### Reset `0x41d3f0` (called when a game starts)
 
-* `+0xa094..+0xa09c` = 0; `+0xa028` and `+0xa02c` = `0xce` (206: the frame-tick
-  phase constant, guess); `+0xa030` = -1; `+0xa034` = 1; `+0xa038` = -1; the
+* `+0xa094..+0xa09c` = 0; `+0xa028` and `+0xa02c` = `0xce` (206; no reader of `+0xa028` was found in the decompile, so it is initial data only); `+0xa030` = -1; `+0xa034` = 1; `+0xa038` = -1; the
   fields `+0xa03c..+0xa078` = 0; `+0xa9f8` = 1000; `+0xa710` = -1 and eight
   dwords from `+0xa714` = -1 (the remembered slot ids).
 * Clip rectangle (0,0)..(0x27f, 0x1df) = 640 x 480. `+0xa92c` = 1 when
@@ -105,7 +104,7 @@ Draws, with `RKC_UPDIB::SetPacket`, the judgement quads of all objects (green
 objects of the scenery block, layer 1 = objects of the character block) and
 then the ground-cell flag rectangles: a cell is drawn when bit 0 of its area
 judge is set (blue if bit 1 also set). A debug aid, never reachable in
-normal play (`DAT_0048d8bc` is not set by any game code read so far: guess).
+normal play (confirmed: `DAT_0048d8bc` has a single reference in the whole exe, this read at `0x41f4eb`, and lies in the zero-filled part of `.data` past the file image, so it is always 0).
 
 ---
 
@@ -186,7 +185,7 @@ If `DAT_0048d8cc != 0` (a scene change pending): 1 -> 2 and return 0. Polls inpu
 (`0x4562f0`) when `DAT_00482774 != 0` (window focused). Draws the background
 as one UPDIB packet (screen pos from the mouse object, tint = `*(+0)` all three
 channels). Fade: `+8` counts down: tint `(0x15 - +8) * 0x32`. Brightness `+4`: with `+0x18 == 0` it falls by 0x50 per tick while above 0x1f5 (500);
-with `+0x18 != 0` it rises by 0x50 per tick up to 1000 once the fade-in `+8` is 0 (guess: a backdrop level). Page 0 -> `0x423ca0` (menu) with flag +0x40 = 0;
+with `+0x18 != 0` it rises by 0x50 per tick up to 1000 once the fade-in `+8` is 0 (it is the tint of every packet of the page, as `SetPacket`'s three tint arguments at `0x423ca0`). Page 0 -> `0x423ca0` (menu) with flag +0x40 = 0;
 page 1 -> `0x422e30` (list) with +0x40 = 1. Dispatch on `+0x28`:
 `10` -> `0x424d80`; `0xb` -> `0x4253c0` then (if it changed to 0xc) `0x425d40`;
 `0xc` -> `0x425830`; `0x14` -> (`+0xc == 0` -> `+0xc = 0x1392` (5010)); when
@@ -228,7 +227,7 @@ three object blocks each (`InsertGroundBlock(i)`, `InsertObjectBlock(3i + 2, 3i 
 |---|---|
 | +0x00 | loaded flag |
 | +0x04 | scenario number (-1 when empty) |
-| +0x08, +0x0c, +0x10 | counts/arrays: +0xc and +0x10 are arrays of dwords read by `0x427a80/0x427a90` (guess: table rows of the scenario) |
+| +0x08, +0x0c, +0x10 | counts/arrays: +0xc is the id and +0x10 the class of each of the `+8` entries (`0x427a80(i)` / `0x427a90(i)`); on a map change the scene switch compares both with the old map's and, for entries absent there whose class is not 3, 4 or 5, asks `0x455ee0(class, id)` for the definition and loads it (confirmed, ShadowFlare.exe.c near 28030) |
 | +0x14 | **next object id**, initially 40000000; every spawned option object takes `id` and `id += 1` |
 | +0x18 | number of players on this map (set with `0x427ac0`; 0 = the map is idle in host mode) |
 | +0x20..+0x2c | scenario header numbers (BGM number returned by `0x427b40`) |
@@ -357,8 +356,7 @@ phase 0 -> speed 300, phase 1 -> speed 200, phase != 3 -> `+0x2a0++`
 (a three-step bounce: the text rises, flicks to 300 and 200); then speed
 `+= -100` every tick. At phase 3 the alpha `option +0x14c = +0x2a4`
 (clamped >= 0) and `+0x2a4 -= 100` per tick; at `+0x2a4 == 0` the option is
-marked dead (`option +0xc4 = 1`) and the effect ends (returns 0). Total life
-about 10+ ticks after the bounce (guess: 20 to 40 ticks).
+marked dead (`option +0xc4 = 1`) and the effect ends (returns 0). The fade is exactly 10 ticks (alpha 1000 down by 100 a tick, the effect ends on the tick it reaches 0; confirmed in the 20012 case of the effect dispatcher). The lead-in is not a constant: each of the three bounce stages lasts until the offset has risen and fallen back under the height limit `rec +0x24` again, so the total life depends on the limit and the option's start offset (a run-time value).
 The effect keeps running (returns 1) while the tick counter increments.
 
 ### Kind 20013: the blood spray (`0x4e2d`, option `0xa7d8cc` = 11000012), confirmed
@@ -387,15 +385,16 @@ The same routine, when the record's mark `[3] == 1` (chill) and the enemy's stat
 **0x77**; with `[3] == 2` (freeze) it only sets `+0x344 = 2`. Then the record's extra
 effects `[0x22]` (+ `[0x23]` as the chart) and `[0x4a]` (+ `[0x4b]`).
 
-### Kind 9000 (`0x42b9e0`), guess on purpose
+### Kind 9000 (`0x42b9e0`)
+
+**Origin (confirmed 2026-12-11):** record kind 9000 is created only by `0x438a90`, called from the player's blow tick (the caller at ShadowFlare.exe.c line 40852) when the blow state is not 0x15, the Berserker / Power flag `+0x1554` is non-zero, the class `+0x2c == 5`, the blow's frame argument is 0x14 and `rand() % 100 < 33` (a 33 % extra strike). For every id on the blow's target list (`+0x4ac`, count `+0x4aa`) it queues one such record through `0x42fdc0` at the target's id (the same call the spells use), and then `0x452910` / `0x450080` run when the list's check `0x467550(…, 1)` is 0.
 
 On the first tick `+0x298 = 1` and `+0x29c = rand % 15`; `+0x2a0 = 1` once the
 counter reaches that value (the counter then restarts at 0). Then: tick 0 spawns
 option 9000 above the target (`+0x20` times 10 as height; offset
 (`h/4 + 1`, `-(h/4) + 1`)); ticks 1..10 move the option (`+0x124` lowers by `+0x20` per tick:
 a falling object) and slide it toward the target; at tick 11 the option is
-dead (`+0xc4 = 1`) and the effect ends. The 15 slots look like a meteor delay
-(guess; not tied to any spell read so far).
+dead (`+0xc4 = 1`) and the effect ends. The random delay `rand % 15` staggers the extra strikes of the several targets (the 15 slots are a spread of 0..14 ticks, not a spell).
 
 ### Kinds 0x271e..0x2720 (10014..10016) (read in the dispatcher)
 
@@ -467,7 +466,7 @@ override arrays for magic, `[0x48]` blood flag, `[0x4c]` extra stagger.
 10. Effects after the roll: record mark `[3] == 1` (chill) with a stagger: `+0x15f0 = 1`, ice effect `0x5217 + rand % 4` (length `+0x324`),
     clip **0x77**; mark 2 (freeze): `+0x15f0 = 2`. Record effects `[0x22]` (+`[0x23]`) and `[0x4a]` (+`[0x4b]`) are queued
     on the player. If `[0x48] != 0` and `rand % 100 < 20`: effect `0x5213 + rand % 2` with chart `rand % 8`.
-11. `+0x1588 = 4` if it was 0 (a short hit-flash timer, guess).
+11. `+0x1588 = 4` if it was 0 (the **hit-shake** timer, confirmed: the player tick counts it down by 1 a tick, and while it is non-zero the body is drawn offset by (+10, -10) pixels on odd values and (-10, +10) on even ones, `0x43637b` area).
 
 Absent: **there is no 5x blood effect 20013 and no sound 0x3d in the player's hurt routine**; both belong to the enemy hurt
 routine `0x459690` (section 6). The player gets the chill ice (`0x5217..0x521a`) and clip 0x77 only for the chill mark.
@@ -497,8 +496,7 @@ routine `0x459690` (section 6). The player gets the chill ice (`0x5217..0x521a`)
 * `0x458080(up, down, up2, down2, confirm, cancel)` choice list: confirm plays clip **0x39** and stores the highlighted
   index; cancel with an `invalid` item stores -1; up/down move the highlight within 0..count-1 (`+0x1c`'s `+4`).
 * `0x465c30` fills 8 ints with `slotvalue(i) + bonus(i)` (kind 0), `slotvalue(i) + other(i)` (kind 1) or `slot(i)` (kind 2);
-  `0x465f80(dest, mode)` writes the item record into a 200-byte (kind 0, 1, 3?) / 192-byte (kind 2) / 4-byte (coin stack) block
-  (guess on which kind each case is: the switch is on the item kind `+0xc`).
+  `0x465f80(dest, mode)` writes the item record into a 200-byte block (kinds 0 and 1) / 192-byte (kind 2) / 4-byte (kind 4, coin stack) block; kind 3 (potions) writes nothing (confirmed from the switch on the item kind `+0xc` at `0x465f80`).
 
 ---
 
@@ -524,7 +522,7 @@ box state. In order:
      the exact exclusion matrix is in the code at 0x442b85..0x442ebf: not tabulated).
    * **1..8** (keys 43..50): use the belt slot `(k % 4, k / 4)`: `0x44a240(item)`; if used, and the backpack
      (`+0x514`) holds another item of the same kind and number (`0x4671c0`), **that backpack item is removed
-     instead of the belt item**, else the belt item (`0x466c40`) (guess on the intent: the belt stack is refilled from the pack).
+     instead of the belt item**, else the belt item (`0x466c40`) (the refill-from-pack reading is the only consistent one, but the code carries no comment: behaviour is confirmed, intent is not a fact).
    * **SPACE** (key 15): toggles the companion's INACTIVE flag `+0x15a0`; becoming inactive sets its order `+0x184 = 0`
      (and `+0x188 = 2` if its `+0x168 == 0`); sends action 0x2e.
    * **B** (key 17): lays a mine when `+0x328 > 0` and the cooldown `DAT_0048d5d8 == 0`: cooldown = **10**, `+0x328 -= 1`,
@@ -554,7 +552,7 @@ Called each tick after the object-click tests. `+0x3f8` = key entries of the pla
   and the path test `0x4145b0` succeeds; RMB edge: order 5 (dash at the click) only when the companion is within 160 (0xa0) of the player and not already dashing.
   Both send action 0x2e with the order code, the target id (-1) and the click position.
 * Else (no TAB), with **SHIFT not held**:
-  * LMB edge: `0x448690` (blocked?) then **walk to the click** (walker mode 0, speed `+0x300` walk or `+0x304` run when CTRL is held
+  * LMB edge: `0x448690` (a nonzero return ends the click handling before the walk starts; it scans the hover list `DAT_0048d54c` from the last entry and offers it to `0x449240` (arg 0: a player object with index 0..3 other than the local one) or `0x449a40` (arg 1), each gated by one of two setting words; confirmed) then **walk to the click** (walker mode 0, speed `+0x300` walk or `+0x304` run when CTRL is held
     or `DAT_0048ce80` is on; state request `+0x318` = 2 or 3); LMB held 10 ticks sets `+0x370 = 1` (follow-the-mouse).
   * LMB released and the player was walking by mouse: back to idle.
   * RMB edge: with `+0x1288 != 0` (plain attack selected): facing = octant to the click, state request = `0x450630` (the weapon blow state: 8/9/10,
@@ -586,7 +584,7 @@ All look the object up by id in the map's object list and first require it in th
   Without a spell: the weapon blow (Warrior states mapped as above). Types 3 and 5: nothing.
 * `0x448b50(id)` (TAB + left click): needs the object in the hover list; type 0 with `+0xe8 == 1` and no link: order 3 to the object's position (target id = object id);
   a linked object redirects; type 2 enemy: order 3 with the enemy's id and position (path test `0x4145b0`, companion state not 7, 9, 10); type 5 (the companion itself or a remote one): when the player
-  is farther than the reach it walks (mode 1), when the companion belongs to the local player (`id % 10 == local`) and its state `+0x164 == 2` (idle) `0x4507a0` runs (guess: swap places / pet);
+  is farther than the reach it walks (mode 1), when the companion belongs to the local player (`id % 10 == local`) and its state `+0x164 == 2` (idle) `0x4507a0` runs (confirmed: it is not an action but the companion **information text**: it frees the previous text window kept in `+0x1280`, builds a new one from the companion's name (table 0x3c string), its `Level %5d` and the element names, and places it 20 pixels right of and 80 above the companion's screen spot);
   type 3 ground item: order **1** (fetch) with the item id and position. All send action 0x2e and clear the hover entry (`0x412950`).
 * `0x4490b0(id)` (TAB + right click): only an enemy: order **5** when the companion is within 160 of the player and not dashing, target id and position copied, action 0x2e.
 
@@ -596,12 +594,12 @@ Entry (`+0x164 != 9`): state 9, counter `+0x158 = 0`, `+0x168 = 1` (busy), step 
 (order target `+0x190/+0x194`), facing `+0x10` = octant of that angle, hit-stop `+0x250 = 0`, anim frame `+0x24c = 0`.
 Per tick (when `+0x250 == 0`): counter < 10: the frame advances `counter / 3 + 1` (windup, no movement). Counter >= 10: the position moves toward
 `pos + step * (cos, sin)` through the wall-sliding mover `0x414990` (box `+0x20`), `step += 8` (so 30, 38, 46, ... = `30 + 8 * (counter - 10)`),
-the frame advances 5; from counter 18 (`> 0x11`) the first tint cell `+8` of the object is 1 (guess: the dash trail).
+the frame advances 5; from counter 18 (`> 0x11`) the visibility entry `+8` (layer 2) of the object's `+0x3c` array is set to 1 (confirmed at `0x460a00`; `0x45ff50` clears it again; r4-effects-tick.md section on the spell creation).
 The clip `0x5f` is played at counter 0 when column 6 of table `0x3c` for the owner's class (`+0x214 -> +0x150`) is non-zero.
 **Hit test** at counter >= 10 and `counter % 4 == 0`: the box is the companion's own attack box (`+0x138, +0x13c, +0x140, +0x144`, each x 19 / 10 then added to the position),
 objects found by `SetJudgementObject` in the main object block; skipping itself and anything not in the hover list. Type 0 object with no link and `+0xe8 == 1`, when the owner is the local player
 (`+0x2d0 & 1`): **runs its `[CHECK]`** (`0x4308c0(runner, owner % 10, id)`); with a link the target becomes the linked enemy. Type 2 enemy with HP > 0 and a pass of `0x413e00(+0x104, enemy +0xec)` (the
-companion's attack-vs-defence test, guess): an attack record (owner kind 1, companion id, damage `+0x100`, hit from the owner `+0x154`, `+0xe0`) with hit effect `21000 + rand % 4`
+companion's attack-vs-defence hit roll, confirmed: `0x413e00(att, def)` is true when `rand() % 100 < clamp(att - def, 20, 98)`, one draw): an attack record (owner kind 1, companion id, damage `+0x100`, hit from the owner `+0x154`, `+0xe0`) with hit effect `21000 + rand % 4`
 and the enemy's hurt method (vtable +0x14) with a point 100 units behind it along the dash angle; then the hit-stop `+0x250 = 5` (the counter and frame do not advance for 5 ticks), `+0x238 = 1`, and clip **6** at the companion after the loop.
 The counter increases only when `+0x250 == 0`; at counter > 27 (0x1b) the state returns to idle (`+0x164 = 2`, busy 0): **29 body ticks (0..28)** plus hit-stops. The object is drawn
 on anim 2 with an x/y jitter of +-10 alternating on `+0x228 & 1`.

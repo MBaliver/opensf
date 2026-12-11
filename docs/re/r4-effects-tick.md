@@ -130,7 +130,7 @@ attack copy, height `+0x24`, speed `+0x20`, pierce `+0x3a4`, start = owner spot 
 | 10015 | facing from the heading | -80..+79 | **7** | hit sound 155 (0x9b), strike window 0..forever, strikes every body, `+0xc0 = 0` |
 
 After creation: kind 5 clears `+8` and sets `+0xc` of the object's `+0x3c` sub-record to 0 / 1,
-kind 4 the opposite (0xd = which hand, guess), kinds 0 and 7 clear both, kinds 1 and 2 nothing.
+kind 4 the opposite, kinds 0 and 7 clear both, kinds 1 and 2 nothing (confirmed in the tail of the shot creator `0x42a300`, up to `0x42a818`). The `+0x3c` pointer of a player or companion is the per-layer visibility int array (the same array `SetObject` skips layers by when `vis[i] != 1`, dll-rpgscrn-function.md): `+8` = layer 2, `+0xc` = layer 3, so these kinds show one of the two extra layers and hide the other.
 Return 0 for all.
 
 ### 2.2 `0x42a860` hell_fire (10004) - confirmed
@@ -456,7 +456,7 @@ client side line 1; 7/8/9/0xd/0xf/0x10/0x11 line 2.
 | `0x421bf0` | select_free | frees `+0x30`, releases voc clip 500, clears the screen, releases UPDIB 4 |
 | `0x4239b0` | save_list_scan | frees the old list, then for slots 0..5 opens `Save\%04d.Ssv`, reads the 0x10 + 0x160-byte header into a new 0x16c-byte node, loads `Save\%04d.Bmp` as its thumbnail (+4) and appends the node (list head `*list`, next at `+0x168`) |
 | `0x423b60` | save_list_delete | deletes `Save\%04d.Ssv` (the node's path), then the same name with the last 4 characters replaced by the thumbnail extension, unlinks the node and frees it; returns the DeleteFile result |
-| `0x423ca0` | title_page0_tick | the title's first page (guess on what it shows): `+0xc` is a phase counter (0 idle, 1000..1999 and 2000..2999 two exits that count up, 1022 (0x3fe) -> `0x4023d0(0, 0)`, 2022 (0x7e6) -> posts WM `0x406`); two columns with hit boxes x 168..302 and x 390..489, y 107..378, and UP/DOWN/LEFT/RIGHT/ESC/RETURN (input slots 4..7, 0, 9, 10) moving `+0x48`; sounds 0x3a (move), 0x37 (click); brightness `+4` eases by `(5 - n % 1000) * 1000 / 15` |
+| `0x423ca0` | title_page0_tick | the title's first page, the top menu (confirmed at `0x423ca0`: the box x 393..465, y 451..462 sets phase 1000, the quit icon box x 576..632, y 8..19 or ESC sets 2000, both play clip 0x37 and also free the pending list `+0x34`): `+0xc` is a phase counter (0 idle, 1000..1999 and 2000..2999 two exits that count up, 1022 (0x3fe) -> `0x4023d0(0, 0)`, 2022 (0x7e6) -> posts WM `0x406`); two columns with hit boxes x 168..302 and x 390..489, y 107..378, and UP/DOWN/LEFT/RIGHT/ESC/RETURN (input slots 4..7, 0, 9, 10) moving `+0x48`; sounds 0x3a (move), 0x37 (click); brightness `+4` eases by `(5 - n % 1000) * 1000 / 15` |
 | `0x424d80` | title_exit_page_tick | the "10" page: UP/DOWN move `+0x48` (0..2), the YES box x 219..420 y 208..219 (`+0x28 = 0xb` back to the buttons), the second box y 242..253; sound 0x3a / 0x37 |
 | `0x425830` | title_network_page_tick | the "0xc" page: the address text box (`0x457630` text), a confirm box x 369..406 y 276..288 writes `%d.%d.%d.%d` into `+0x2c`, `+0x28 = 0x14` (enter game), sound 0x38; a cancel box x 233..306 y 276..288 |
 | `0x422e30` | title_load_page_tick | the character list: up/down/left/right over the 6 slots, delete (DELETE key, `0x4228b0`), card draw `0x421e10`, RETURN/click starts the game with sound 0x37 |
@@ -484,8 +484,7 @@ client side line 1; 7/8/9/0xd/0xf/0x10/0x11 line 2.
 * `0x466110` item_clip_for(`action`): returns a sound clip number: action 0, 1 (pick up / put
   down): `0x30` when the item's `+0x28` is below 60 else `0x2f` (coin stacks with `+0x14 == 0`:
   `0x55`); action 2: 0xf (coin stack `0x55`); action 3: `0x5d` for kind 2 else `0x31`; action
-  4: `(+0x28 > 59) + 1` (a blow clip 1 or 2, by the weapon's weight, **guess** on which sound it
-  is); kind 2 always `0x5d` for actions 0..2. Called from the player's attack state (action 4)
+  4: `(+0x28 > 59) + 1` (the swing sound clip 1 or 2; confirmed at the callers: the player's attack-animation tick calls `0x4456d0(clip)` = play that clip at the player's spot, clip 1 when no weapon is held, and no sound at all when this returns -1); kind 2 always `0x5d` for actions 0..2. Called from the player's attack state (action 4)
   and the inventory clicks (0, 1, 3).
 * `0x466f80` item_grid_find_free(`grid`, w, h, iw, ih, out*, by_column, start*): finds the first
   free `iw` x `ih` rectangle in a `w` x `h` grid (cells tested by `0x466b60`); row-major when
@@ -562,8 +561,7 @@ also in `r4-structs.md`):
   `0x466cd0` the **fullest** coin stack that is not full (kind 4, number 0, count != 10000),
   `0x466d10` the **emptiest** coin stack (kind 4, number 0, count < 10001), `0x467110` returns 1
   when **some** item has flag `0x427b40` (+0x1c) equal to 0 and 0 when all are non-zero or the
-  list is empty (the catalog said "every item"; guess: the flag is "identified", so this is "any
-  item is unidentified"). Field getters: `0x4663b0` (`+0x48` address), `0x466400` (`+0x50`),
+  list is empty (the catalog said "every item"; confirmed: the flag is the item's `+0x1c` identified flag and the caller is script op 55 CHECKUNOPINIONITEM, so this is "any item is unidentified"). Field getters: `0x4663b0` (`+0x48` address), `0x466400` (`+0x50`),
   `0x466410` (`+0x58`: the map's text/flag holder), `0x466420` (`+0x5c`: the effect list),
   `0x466430` (`+0x60`: parent id), `0x466450` (`+0x68`), `0x466470` (`+0x74`), `0x465990`
   (`+0x2c8`), `0x466940` / `0x466950` (`+0x320` get / set), `0x467810` (`+0x348` set),

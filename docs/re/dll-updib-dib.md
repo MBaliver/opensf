@@ -428,7 +428,7 @@ Per pixel that passes the key test, per channel `c` (`d` = destination, `p` = pa
 | 4 | < 1000 | `d = min(255, d + p * L / 1000)` |
 | 4 | > 1000 | `d = min(255, d + p + (255 - p) * (L - 1000) / 1000)` (hispeed: `satadd[d][T_L[p][L]]`, section 9) |
 | 0x10 (multiply) | any | `d = p * d / 255` — **the level is ignored** |
-| 0x14 (add and multiply) | | not read: the multiply test requires `mode & 4 == 0`, so this combination is skipped by that block and reaches the add block at the end of the function (guess: it behaves as plain add) |
+| 0x14 (add and multiply) | | checked 2026-12-11 in `TransferToDIBEx` (`0x10005260`): the three 24-bit-destination blocks for an 8-bit source test (add, multiply) = (0, 0), (1, 0), (0, 1), so 0x14 matches none of them and control falls to the final 8-bit-source block of the function, which has no mode test (it is the add form). Whether the game ever sends flags 0x2 + 0x8 together was not checked |
 
 8-bit source into an **8-bit destination**: the **level is ignored**. Without add: index copy with
 the key test, `d = (s + paloff) & 0xff` when `s != key`. With add: `d = satadd[(s + paloff) & 0xff][d]`

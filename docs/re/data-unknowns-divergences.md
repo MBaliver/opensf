@@ -52,14 +52,16 @@ Done: the object's opacity is its alpha, only 0 skips it. Crop: as item 2 with `
 
 ## 5. DONE. NPC tail record is discarded
 
-Done: `sf_mct_npc_tail_get`; the balloon uses t11. The box t5..t8 is stored on `npc_t.box` and still unused (its consumer in the original was not confirmed).
+Done: `sf_mct_npc_tail_get`; the balloon uses t11. The box t5..t8 is stored on `npc_t.box`; its consumer in the original is the NPC's wander area (random walk targets, `0x4545cd`), see `data-unknowns.md` NPC tail row; OpenSF does not make NPCs wander yet.
 
 * Original: after the header, an NPC entry carries 12 words (`data-unknowns.md` section 5): a box (`t5..t8`, relative to the position unless `t4` is non-zero) and,
   last, `t11 = -65` (-65 in all 25 shipped NPCs), plus flags and three small numbers. The engine hands the 44-byte block to the object's init as its box and balloon offset.
-* OpenSF: `src/core/mct.c:171-172` reads the 48 bytes with `tail_out = NULL` and throws them away; NPCs then use the header `rect`, and the talk balloon offset is
-  guessed from `label_y` (`formats.md:2780` "Guess: +0xe8 is minus the entry's label_y"). All 25 NPCs share `t11 = -65` while `label_y` ranges 32..90, so
-  the guess is **probably wrong** and balloons sit at different heights than the original.
-* Fix: keep the tail (as `enemy_tails` does) and use `t5..t8` as the NPC's pick/talk box and `t11` as the balloon y offset.
+* OpenSF (historical): `src/core/mct.c:171-172` read the 48 bytes with `tail_out = NULL` and threw them away; the talk balloon offset was
+  guessed from `label_y` (`formats.md:2780` "Guess: +0xe8 is minus the entry's label_y"). Settled 2026-12-11 from the exe: the guess was wrong.
+  `label_y` (object `+0x34`) is the **name tag height** (`0x40ee70` subtracts it from the label's screen y); the balloon's default y offset is the speaker's
+  `+0xe8`, which the NPC class init `0x45d120` fills from `t11` (`0x430f80` op 2 reads it). All 25 NPCs share `t11 = -65`, so balloons sit at one height
+  while name tags use `label_y`.
+* Fix: keep the tail (as `enemy_tails` does) and use `t5..t8` as the NPC's wander area (not the pick box) and `t11` as the balloon y offset.
 
 ## 6. DONE. Inventory icon palette (`Item.Ibn common[14]`) is never read
 
