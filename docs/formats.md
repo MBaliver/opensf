@@ -797,13 +797,22 @@ in a menu a left click on an item stores its index and a right click stores
 `cancel` (nothing happens when `cancel` is -1). A `TALK` issued while a box
 is open is dropped.
 
-Warp gates (confirmed): `WARPGATE n` opens a list built from `Table.Tbd`
-table 40 (51 rows): row `i` is shown when `WARPi` is non-zero, with column 0
-the label, column 1 the scenario id and column 2 the spawn id. Picking a
-row changes scenario directly, without the script. `n` only names the gate,
-so that `DELETEWARPGATE n` (issued when the player walks away) closes the
-list that gate opened. The gates' `[EXECFUNCTION]` blocks set `WARPi` when
-the player first stands in the gate; `WARP0` is forced to 1.
+Warp gates (confirmed; the window is the original's since 2026-12-11, 0x40c950): `WARPGATE n` (0x25) closes every
+window (0x4170f0), sets the window flag 0x48ce50 and goes on (the script is not stopped; nothing happens while the trade
+window 0x48ce44 or the card game 0x48ce6c is up). The list is **a left-half window, not a dialogue**: `Table.Tbd` table 40
+(51 rows), row `i` shown when `WARPi` is non-zero, column 0 the name, 1 the scenario id, 2 the spawn id, **ten to a page**
+(the page, +0xa934, is kept between openings). Drawing: Status.njp 13 at (0, 0); each row is pattern 22 at (52, 59 + 30 k)
+(24 with the mouse over it, 23 with the left button held too, the name then 1 px down and right), the name at (79, 65 + 30 k)
+in grey 0x80, 0xE0 when hovered, black shadow at (+1, +1); page arrows 11 (page > 0) and 12 (more pages) at (0, 0); the
+counter `"%2d / %2d"` (page, pages; the slash a full-width Shift-JIS one) centred in 153 px from x 85 at y 370, shadow at
+y 371, colour 0xE0. **Clicks** (the pass that draws reads the mouse): a row's box is x 32..288, y 63 + 30 k .. 85 + 30 k
+(inclusive): clip 0x3a, `Pl+0x440 / 0x444` = column 1 / 2, `Pl+0x43c = 1` (the warp request; OpenSF `warp_pending`), every
+window closed. Arrows: x 28..92 and 224..288 by y 368..386, clip 0x3a. A left click anywhere in the left half above the
+bar (x < 320, y < 412: 0x448490) is the window's; a **right click** there closes it, silently (0x44acd0); in the right half
+both buttons act as on the world. `DELETEWARPGATE n` (0x26, issued when the player walks away) closes it when `n` is the
+number `WARPGATE` stored. `Pl+0x2dc = 0` and `Pl+0x454 = -1` of the click are not modelled (the warp itself is OpenSF's
+`warp_pending`). Not kept from the old dialogue: the "(stay here)" item, the keyboard choice, the speaker line.
+The gates' `[EXECFUNCTION]` blocks set `WARPi` when the player first stands in the gate; `WARP0` is forced to 1.
 
 Other commands (confirmed in the executor): `PLAYSOUND snd global x y` plays
 clip `snd` of `Voice00.Voc` when `global` is non-zero or the player is
@@ -2455,8 +2464,14 @@ One page, not two: the mouse actions over the keyboard table.
 - Keyboard: two strings of 10 lines at (0x3a, 0xe8), line pitch 14 (spacing
   2): the key names in (0x8b,0xa9,0xc9) at columns 0 and 44, what they do in
   grey 0xc0 at columns 11 and 58 (6 px a column).
-- sfplay keeps this layout as page 0 with its own words and only the keys it
-  has, and adds a page 1 for OpenSF's own keys (not the engine's).
+- **OpenSF draws exactly this (2026-12-11):** every string above verbatim (the pad spaces are the columns), the
+  wave dash of `[F1]～[F9]` / `[1]～[8]` a 12 px Shift-JIS glyph (with Latin-1 Accents ON a `~` and a space), rows 0..2 of
+  the gestures picked by the attack mode (always 1: `L-click on Enemy`, `SHIFT+L-click`) and `sel_spell` (`Magic Not
+  Selected` for the plain attack, `R-click ` else). One page: a left click is claimed (0x448520 only redraws) and does nothing,
+  a right click above y 412 closes it. The translations (`help.o_m<n>`, `help.o_g<n>`, `help.o_l<n>`, `help.o_r<n>` in the
+  language file) follow the same lines. **OpenSF Options "Extra Help Page (OpenSF keys)"**, OFF by default (26th number of
+  `opensf-video.cfg`'s second line, `g_opt.help_extra`): ON adds OpenSF's second page of its own keys and the hint line
+  "Click or any key: other page - ESC: close", and a click or a key turns the page; OFF has neither.
 
 ### Producers (ScrollLock, VK 0x91)
 
@@ -2919,6 +2934,18 @@ Spell 17 does not identify anything by itself: it opens the item window and wait
   three items (two unknown), starts the pick, clicks a known item, an empty cell and an unknown item (logged) and shows the
   window as it waits. **Not done:** the zeroing of the other window state words (OpenSF's windows have their own flags).
 
+## Close-all-windows (0x4170f0): its 21 call sites (read 2026-12-11)
+
+0x4170f0 clears every window flag (0x48ce38..0x48ce6c), cancels the dye window (0x410360) and zeroes the player's trade
+flags (+0x588, +0x58c). Called from: opening the Mission List (0x4050f0 twice: the bar icon and the quest banner; 0x4103c0 from the ESC
+window's row), the Help (0x4103c0), a TALK box (0x430f80 twice, 0x426200 twice), TRADE (0x430f80), CHANGECOLOR (0x430f80), STARTCARDGAME
+(0x430f80), WARPGATE (0x430f80), the ESC window / CLOSE tab (0x4088b0 state 3, never set; 0x445bd0 the ESC tab), the warp list's row
+click (0x40c950), a modal text window each tick (0x41e4f0, `winlist_has_modal`: OpenSF only blocks the input) and the player's fall
+(0x435b60). OpenSF: `win_close_others` (play_ui.c) is the routine; `ui_close_all` is called by TALK (both paths), TRADE,
+STARTCARDGAME and the fall (`win_yield` with `dead`), `warp_open` by WARPGATE, `dye_open`, `missions_open`, `help_open` and the ESC
+tab each call it. Not done: the quest banner click that opens the Mission List (0x4050f0), the per-tick close while a modal text
+window exists, and the gating flags (a TRADE or the card game is dropped while the other is up).
+
 ## Right clicks that close windows (0x445a40 chain; confirmed 2026-12-11)
 
 The right-click chain ends with one routine per window flag: a right click with the pointer above y 412 closes the
@@ -3079,9 +3106,11 @@ shipped character `.Caf` files use at most 7 layers).
   - Equipping requires `identified != 0`, `req_level <= level`, matching slot type (and `inv_w == 1` for accessories). Unidentified items (`rarity` 1 or 2) draw `Status.njp` pattern `17`; durability `<= 9%` blinks (solid at `0`) `Status.njp` pattern `16`; a shield equipped alongside a two-handed weapon renders at 30% alpha.
   - Dropping a held item outside UI windows/HUD spawns a ground drop `200` world units from the player in 8-way direction toward cursor.
   - Item SFX IDs (`Voice00.Voc`): `0x55` gold, `0x5d` accessory, `0x30`/`0x2f` bag lift/place (`weight < 60` vs `>= 60`), `0x31` equip, `0x0f` drop to ground.
-- **Hover Tooltip:**
-  - Appears after cursor rests still over an item (`tip_rest > 2` ticks, `tip_rest > 1` in shops) as a 60%-alpha black box with 4 px padding, 50%-alpha 1 px white outer frame, `#E0E0E0` text with `(1, 1)` black shadow, and `#E00000` overdraw for negative stats, durability `<= max / 10`, and `req_level > level`.
-  - Lists item name, non-zero base stats (`Attack`..`Walking Speed`), `Durability`, `Weight`, `Required Level`, identified rolled options (`SF_OPT_*`, with `attr[16]` omitted), two 4-element affinity lines (`Fire..Metal`), and `Price` (shop / gold) or `Sale Price` (owned items with `key_slot == -1`).
+- **Hover Tooltip (the original's, read from 0x409160 / 0x409a60 / 0x40aed0 in the exe's disassembly; OpenSF 2026-12-11):**
+  - Appears after the cursor rests over an item (`tip_rest > 2` ticks, `> 1` in a store; the third argument of 0x409160 is 0 in the store, 1 for what the player carries).
+  - It is the engine's **text box** (0x456550, flags `0x21`: filled at opacity 600, **no shadow**, font 1, 6 x 12 cells), one **fixed-pitch text** in **one colour, the item's rarity** (1 `0x8080C0`, 2 `0xE0C080`, 3 `0xE0805C`, else `0xE0E0E0`; the whole text, not only the name), and a **second text box of the same size and place** (flags `0x20`: text only, `0xE00000`) holding the same lines with only the red values. Box: `6 * longest line + 8` by `12 * lines + 8`, top left at (mouse x - width / 2, mouse y + 8) in the 640 x 480 frame, x and y at least 1, `x + w >= 640` -> `640 - w`, `y + h >= 480` -> `480 - h`; four white lines at opacity 500 one pixel outside; text at (x + 4, y + 4 + 12 i).
+  - Text: `[name]` (an unidentified item by its base name), then (unless it is an accessory wider than one cell, which shows the name only) the **base lines** (0x409a60), a **blank line**, the identified item's **option lines** (0x40aed0), a **blank line**, the **two element rows**; a blank line that nothing follows is dropped. Base lines have the label padded to column 26, a colon, `%9d`: weapon and armour: the non-zero `Attack, Hit Rate, Defense, Evasion Rate, Magical Attack, Magical Hit Rate, Magical Defense, Magical Evasion Rate, Speed of Attack, Walking Speed`, then `Durability` (always, the current one; red when it is at most a tenth of the maximum, truncating), a weapon's `Orbit Efficiency` (`%9s`: the pattern's name, then `Pierce` **joined with no space**; the even patterns' names end in the two Shift-JIS characters for "homing", which OpenSF shows when Latin-1 Accents is OFF, else "Homing"); weapon, armour and accessory: `Weight`, `Required Level` (red above the player's level); every kind: the price, **never red**: gold is `Price` (0x4661c0 with k = 0), everything else `Sale Price`, in the store the price to pay (k = 0) and in the pack what it fetches (k = 1, from 1 up, even for what no store buys), and in the pack **no line** for a special item (`key_slot != -1`). A negative base stat is red. Option lines: label padded to column 30, colon, `%+9d` (`%+8d%%` for Probability of Stiffness, Stamina / Mental Medicine and Amount of Gold, **`%8d%%` unsigned for Generation of Reflection, Reflection Rate, Incidents of Absorption and Absorption Rate**), in the order `Attack, Defense, Hit Rate, Evasion Rate, Magical Attack, Magical Defense, Magical Hit Rate, Magical Evasion Rate, Speed of Attack, Walking Speed, Maximum HP, Maximum MP, Strength, Magic Level, Probability of Stiffness, Duration of Stiffness (only when the probability is non-zero), Life Recovery, Mental Recovery / Consumption, Mental Consumption (printed negated), Generation of Reflection, Reflection Rate, Effect of Stamina Medicine, Effect of Mental Medicine, Incidents of Absorption, Absorption Rate, Amount of Gold, Effect of Mine, Number of Mines, Speed of Chant, Companion HP, ...Companion Magical Evasion Rate`, then `High damage attack` / `Avoidance of counter attacks`; red when the stored value is negative; Stiffness is shown as stored on a weapon and negated on armour and accessories; Life Recovery and Mental Recovery are `%4d.%1d%%/s` of the tenths (`-%3d.%1d%%/s` and, for Mental, the label `Mental Consumption` when negative). Element rows: `Fire   :%3d Water  :%3d Earth  :%3d Thunder:%3d` and `Holy   :%3d Dark   :%3d Gel    :%3d Metal  :%3d`, a negative value red. Translated labels are cut or padded to the same columns.
+  - OpenSF's earlier tooltip (two aligned columns, only the name in the rarity colour, a shadow, red `Price` above the player's gold, `Sale Price` only in the pack, a space before `Pierce`, no blank lines, the elements in one box width of their own) is gone.
 
 - **Gold in the warehouse:** gold is only ever piles (`SF_ITEM_MISC` id 0,
   up to 10000 each). The player's gold is the sum of the piles in the
@@ -4151,7 +4180,7 @@ Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, 
   `+0x1620` set at the first bow state, never cleared) and so does a held right button in plain attack mode; the Warrior's
   left-held + right-pressed blow chain (`0x448740`); clicking the plain-attack icon of the bar's strip while it is chosen
   drops to "magic mode with no spell" (`0x447570` tests a 16 x 16 box when the big icon is shown, a 26 x 26 box when the small one is);
-  the warp gate list leaves the item window usable (OpenSF's gate dialog takes every click); the bar's belts, mine and run
+  the bar's belts, mine and run
   buttons work under the ESC window and the card game.
 
 

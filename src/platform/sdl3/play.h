@@ -330,7 +330,6 @@ typedef struct {
     int lift;             /* the balloon's point this far above the speaker's feet */
     int status;           /* the companion's status balloon (0x4507a0): re-anchored each tick by 0x4575f0 */
     int thought;          /* window 1: the bubble tail (Hukidasi 5) in place of the speech tail */
-    int gate;             /* the warp gate's list, drawn as its own window */
 } sf_dlg;
 
 typedef struct {
@@ -635,8 +634,6 @@ typedef struct sf_game {
     int nenemy_dead;
     int heal_pending;         /* a script asked for HEALLIFE */
     sf_audio *au;             /* for PLAYSOUND; NULL = silent */
-    int gate_open;            /* the box on screen is the warp gate's list */
-    int gate_row[DLG_MAX_LINES]; /* Table.Tbd 40 row of each entry listed */
     sf_shop shops[MAX_SHOPS];
     sf_combat_tables ct;      /* damage and experience curves (Table.Tbd) */
     sf_rng crng;              /* combat rolls */
@@ -775,6 +772,7 @@ typedef struct {
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
     int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
+    int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -788,9 +786,6 @@ enum { PLAYER_NLAYERS = 32 };
 
 #define WIN_X (SCREEN_W - 320) /* the item window hugs the right edge */
 enum { WIN_W = 320, WIN_H = 416, CELL = 32, GRID_X = 16, GRID_Y = 264 };
-
-enum { GATE_PER = 15, GATE_ROW = 20, GATE_X = 40, GATE_Y = 54, GATE_W = 240,
-       GATE_PREV = -2, GATE_NEXT = -3 };
 
 enum { CARD_HIT_X = 230, CARD_STAND_X = 336, CARD_BTN_Y = 338, CARD_BTN_W = 98, CARD_BTN_H = 32 };
 
@@ -806,7 +801,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
@@ -839,6 +834,7 @@ enum {
 typedef struct {
     int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
     int help, help_page, tick;
+    int warp, warp_page, mdown; /* the warp list (0x40c950) and its page (+0xa934, kept between openings); the left button is held */
     /* The dye window (CHANGECOLOR): tab 0 weapon, 1 shield, 2 body armor,
      * -1 none; the preview's facing; the colours to put back on Cancel. */
     int dye, dye_tab, dye_dir, dye_save[3];
@@ -956,6 +952,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
 void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st);
 int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
 int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
+int32_t item_tip_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w);
 const char *item_label(const sf_item *it, const sf_econ_state *st);
 int item_w(const sf_item *it);
 int item_h(const sf_item *it);
@@ -987,7 +984,6 @@ void draw_dialogue_ui(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui,
                              const sf_i18n *i18n, int mx, int my);
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b);
 void game_talk(void *user, const sf_scr_talk *t);
-void game_open_gate(sf_game *g);
 void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame);
 void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
 /* GETRANDAM's draw: the engine's C runtime generator (sf_loot_rand), shared with the loot rolls. */
@@ -1214,7 +1210,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
 void missions_open(sf_game *g);
 void help_open(sf_game *g);
-void win_yield(const sf_game *g, int dead);
+void win_yield(sf_game *g, int dead);
+void ui_close_all(sf_game *g);
 int mission_state(const sf_game *g, int n);
 void dye_open(sf_game *g);
 void dye_cancel(sf_game *g);
@@ -1222,6 +1219,7 @@ const int16_t *equip_dye(int i);
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer);
 int win_click(sf_game *g, int mx, int my, int left);
 void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
+void warp_open(sf_game *g);
 void staff_start(const char *gamedir);
 void win_tick(void);
 void bar_tab_tick(const sf_game *g);

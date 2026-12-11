@@ -29,6 +29,12 @@ int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_
     return sf_econ_can_sell(&k, st, w) ? sf_econ_sell_price(&k, st, w) : 0;
 }
 
+/* What the tooltip's "Sale Price" shows for an item in the pack: 0x4661c0 with k = 1, whatever the store would pay. */
+int32_t item_tip_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
+    sf_econ_kind k = item_kind(it);
+    return sf_econ_sell_price(&k, st, w);
+}
+
 /* The name the player sees: an unidentified item goes by its base name. */
 const char *item_label(const sf_item *it, const sf_econ_state *st) {
     if (!it) return "-";
@@ -668,51 +674,6 @@ static int dlg_layout(const sf_dlg *d, const sf_ui_layout *ui, char lines[][DLG_
     return n;
 }
 
-/* ---- the warp gate's window ----
- * Status.njp pattern 13 on the left half, 11 and 12 its page arrows. The last
- * menu item ("stay here") sits between them. */
-
-
-static int gate_walk(sf_surface *s, const sf_dlg *d, int mx, int my, int hot) {
-    int places = d->nitems - 1, hit = -1;
-    int page = d->sel < places ? d->sel / GATE_PER : (places - 1) / GATE_PER;
-    if (page < 0) page = 0;
-    if (s) {
-        hud_pattern_nokey(s, g_frame_art, 13, 0, 0);
-    }
-    const char *line = d->text;
-    for (int i = 0; i < d->nitems; i++) {
-        const char *a = strchr(line, '~'), *b = a ? strchr(a + 1, '~') : NULL;
-        if (!b) break;
-        line = b + 1;
-        char name[64];
-        snprintf(name, sizeof name, "%.*s", (int)(b - a - 1), a + 1);
-        int y;
-        if (i == places) y = 370;
-        else if (i / GATE_PER == page) y = GATE_Y + (i % GATE_PER) * GATE_ROW;
-        else continue;
-        int x = (320 - (int)strlen(name) * 6) / 2;
-        if (pt_in(mx, my, i == places ? x - 8 : GATE_X, y,
-                  i == places ? (int)strlen(name) * 6 + 16 : GATE_W, GATE_ROW))
-            hit = i;
-        if (s)
-            for (int k = 0; name[k]; k++)
-                draw_glyph(s, x + k * 6, y + 4, (unsigned char)name[k],
-                           i == hot ? 0xFFFFE070u : 0xFFE8EEF6u);
-    }
-    if (places > GATE_PER) {
-        if (page > 0) {
-            if (pt_in(mx, my, 45, 368, 33, 16)) hit = GATE_PREV;
-            if (s) hud_pattern(s, g_frame_art, 11, 45, 368);
-        }
-        if ((page + 1) * GATE_PER < places) {
-            if (pt_in(mx, my, 243, 368, 32, 16)) hit = GATE_NEXT;
-            if (s) hud_pattern(s, g_frame_art, 12, 243, 368);
-        }
-    }
-    return hit;
-}
-
 /* Draws the box when `s` is given. Returns the menu item under (mx, my), or -1. */
 int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i18n *i18n,
                     int mx, int my, int hot) {
@@ -720,7 +681,6 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
     sf_ui_rect pan;
     int rows, hit = -1;
     if (!d->open) return -1;
-    if (d->gate && g_frame_art) return gate_walk(s, d, mx, my, hot);
     int n = dlg_layout(d, ui, lines, &pan, &rows);
 
     if (s && d->anchored) {
@@ -1100,6 +1060,7 @@ void game_talk(void *user, const sf_scr_talk *t) {
         d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
         d->lift = game_talk_lift(g, t);
         d->thought = t->window != 0;
+        ui_close_all(g); /* 0x430f80: a TALK shuts every window */
         d->open = 1;
         g->talk_serial++;
         return;
@@ -1124,6 +1085,7 @@ void game_talk(void *user, const sf_scr_talk *t) {
     d->anchored = game_char_pos(g, t->speaker, &d->wx, &d->wy);
     d->lift = game_talk_lift(g, t);
     d->thought = t->window != 0;
+    ui_close_all(g); /* 0x430f80, 0x426200: a TALK shuts every window */
     d->open = 1;
     g->talk_serial++;
 }
@@ -1205,38 +1167,6 @@ static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const cha
     snprintf(l->text, sizeof l->text, "%.*s", (int)sizeof l->text - 1, text);
     l->rgb = ((uint32_t)(r & 255) << 16) | ((uint32_t)(gr & 255) << 8) | (uint32_t)(b & 255);
     l->alpha = alpha > 1000 ? 1000 : alpha;
-}
-
-/* WARPGATE: lists the places whose WARPn is set. Row n of Table.Tbd 40 is
- * (label, scenario, spawn) for WARPn. The last entry closes the list. */
-void game_open_gate(sf_game *g) {
-    sf_dlg *d = g->dlg;
-    const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 40) : NULL;
-    if (!t || d->open || g->inv->shop) return;
-    memset(d, 0, sizeof *d);
-    size_t len = 0;
-    for (int i = 0; i < t->rows && i < SF_SCR_NWARP && d->nitems < DLG_MAX_LINES - 2; i++) {
-        const char *label = sf_tbd_get_str(t, i, 0);
-        if (!g->globals.warp[i] || !label) continue;
-        char key[48], name[96];
-        snprintf(key, sizeof key, "warp.%d", i);
-        const char *tr = sf_tr(g->i18n, key, label);
-        if (tr == label) scs_text_to_ascii(name, sizeof name, label);
-        else tr_text_to_latin1(name, sizeof name, tr);
-        int n = snprintf(d->text + len, sizeof d->text - len, "~%s~\n", name);
-        if (n < 0 || (size_t)n >= sizeof d->text - len) break;
-        len += (size_t)n;
-        g->gate_row[d->nitems++] = i;
-    }
-    char back[64];
-    tr_text_to_latin1(back, sizeof back, sf_tr(g->i18n, "ui.gate_close", "(stay here)"));
-    snprintf(d->text + len, sizeof d->text - len, "~%s~", back);
-    d->nitems++;
-    d->cancel_item = d->nitems - 1;
-    tr_text_to_latin1(d->speaker, sizeof d->speaker, sf_tr(g->i18n, "ui.gate", "WARP GATE"));
-    d->open = 1;
-    d->gate = 1;
-    g->gate_open = 1;
 }
 
 /* RESSURECT: a dead scenario enemy stands again at (x, y) with all its HP,
@@ -1367,11 +1297,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (nargs >= 4) game_resurrect(g, args[0], args[1], args[2], args[3]);
         break;
     case SF_SCS_OP_DELETEWARPGATE: /* closes the list WARPGATE opened with the same number */
-        if (nargs >= 1 && g->gate_open && g->gate_id == args[0]) {
-            g->gate_open = 0;
-            g->dlg->open = 0;
-            g->dlg->gate = 0;
-        }
+        if (nargs >= 1 && g_win.warp && g->gate_id == args[0]) g_win.warp = 0; /* 0x26: the window is the list's own */
         break;
     case SF_SCS_OP_DRAWQUESTNAME: /* quest: its name (Table.Tbd 41) for 600 ticks */
         if (nargs >= 1) { g->quest_shown = args[0]; g->quest_flash = 600; }
@@ -1462,6 +1388,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         break;
     case SF_SCS_OP_TRADE: /* shop */
         if (nargs >= 1 && args[0] >= 0 && args[0] < MAX_SHOPS) {
+            ui_close_all(g); /* 0x430f80 TRADE: every other window first */
             g->inv->shop = &g->shops[args[0]];
             g->inv->shop_scroll = 0;
             g->inv->open = 1;
@@ -1528,9 +1455,9 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         break;
     }
     case SF_SCS_OP_WARPGATE: { /* gate number, which only DELETEWARPGATE reads */
-        int was = g->gate_open;
-        game_open_gate(g);
-        if (!was && g->gate_open && nargs >= 1) g->gate_id = args[0];
+        int was = g_win.warp;
+        warp_open(g); /* 0x25: closes every window and opens the list; the script goes on */
+        if (!was && g_win.warp && nargs >= 1) g->gate_id = args[0];
         break;
     }
     case SF_SCS_OP_SETCHARTRANS: { /* character, opacity */
@@ -1627,6 +1554,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         break;
     case SF_SCS_OP_STARTCARDGAME: /* a second call while it runs only clears the flag */
         if (g->card_on) { g->card_on = 0; break; }
+        ui_close_all(g); /* 0x430f80 STARTCARDGAME */
         memset(&g->card, 0, sizeof g->card);
         g->card_on = 1;
         g->card_t = g->card_dealt = g->card_pending = 0;
@@ -1649,16 +1577,6 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
 /* Ends the talk on screen and lets the script react; it may open the next one. */
 void dlg_finish(sf_game *g, int32_t choice) {
     g->dlg->open = 0;
-    if (g->gate_open) { /* the warp gate goes straight to the place, no script involved */
-        const sf_tbd_table *t = g->items->has_tbd ? sf_tbd_find(&g->items->tbd, 40) : NULL;
-        g->gate_open = 0;
-        if (t && choice >= 0 && choice < g->dlg->nitems - 1) {
-            g->warp_pending = 1;
-            g->warp_scen = sf_tbd_get_int(t, g->gate_row[choice], 1, 0);
-            g->warp_spawn = sf_tbd_get_int(t, g->gate_row[choice], 2, 0);
-        }
-        return;
-    }
     if (g->has_vm) sf_scr_talk_end(&g->vm, choice);
 }
 
