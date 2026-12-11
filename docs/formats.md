@@ -1835,13 +1835,13 @@ next frame; scripts call it from an every-tick function (00000006 and
 |---|---|
 | start | x = rand%1000 − 180, y = −30 |
 | direction | 3π/2 − π/(10 + rand%10): down, leaning left |
-| speed | 2000 + rand%1000; head = start + speed·age/100 along it |
-| length | 5 + rand%10 px, drawn as a line from the head |
-| opacity | 300 + rand%700 per mille, colour r g b |
+| speed | 2000 + rand%1000; head = start + (ftol(cos a · d), −ftol(sin a · d)), d = speed·age/100 as an integer, a = 4.712388 − 3.141592 / (rand%10 + 10) |
+| length | 5 + rand%10 px: a `DrawLine` (docs/re/dll-updib-dib.md) from the head to head + (ftol(cos a · len), −ftol(sin a · len)); five `rand()` draws per streak in the order x, speed, length, opacity, angle; the newest streak is drawn first |
+| opacity | 300 + rand%701 per mille (0x2bd), colour r g b |
 | end | dropped once the head reaches y ≥ 479 |
 
 OpenSF widens the start range to the screen width plus 360 (a widescreen
-adaptation) and caps a batch at 64 (guess; the game has no cap).
+adaptation; the same 1000 at 640) and caps a batch at 64 (guess; the game has no cap).
 
 `STARTVISUAL id` holds the world still and shows a picture full screen:
 id 0 is `System/Common/Pattern/Waiting.njp` pattern 4 (the epilogue,
@@ -3984,6 +3984,8 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
 * Item window texts (0x408a80, confirmed): the mine count and the mine maximum both take the palette of the effective mine maximum against the base stat 78 (red below, green above), not of the count against the maximum.
 * MAGIC window (0x407a60, confirmed): the name is at (58, y + 7) over its shadow (59, y + 8); the second line of each row is 13 below the first (linespace 1 over the 12 px line).
 * Map window (0x40d4d0, confirmed): the title box (area-name buffer, `0x44, 0x2e` to `6 n + 0x46, 0x42`, black at 500, the text over its shadow at (0x48, 0x32)) is drawn after the frame; the frame's pulse counter (`+0xa994`) counts only the ticks the window is drawn.
+* Map window scroll (`+0xa998` / `+0xa99c`): zeroed only by the session reset (0x41d3f0) and the recentre key, so it survives a map change.
+* Transport's portal flare (0x4201b0, confirmed): each end keeps a timer and a frame; at timer 0 it plays frame 0 (sound 0x33), one frame a tick, and **on the last frame** draws `rand() % 60 + 30` as the next timer (the draw used to be taken at the first frame).
 * Help window (0x40e710): the player stands in the two-handed pose (anims 0x18 / 0x19) for weapon types 1 / 3, as in the dye window.
 * Session start (0x41d970, confirmed): the plain attack is selected (`player+0x1288 = 1`).
 

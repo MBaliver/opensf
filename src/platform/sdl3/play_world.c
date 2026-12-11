@@ -883,7 +883,7 @@ static void game_map_enter(sf_game *g) {
         g->has_map_icon = sf_path_ci(path, sizeof path, dir, "MapIcon.njp") &&
                           sf_upd_load(&g->map_icon, path) == 0;
     }
-    g->map_sx = g->map_sy = 0;
+    /* the scroll (+0xa998 / +0xa99c) is reset only at a session start (0x41d3f0), not on a map change */
     g->map_last_x = g->map_last_y = INT32_MIN;
 }
 

@@ -5648,12 +5648,20 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     g->w->portal_age = age;
     if (p->wait[side] > 0) {
         p->wait[side]--;
-    } else { /* the flare: OPTION 10000020's shared chart, then 30..89 ticks of rest */
+    } else { /* the flare (0x4201b0): OPTION 10000020's shared chart, a frame a tick */
         int asset = get_opt_asset(g->w, g->gamedir, PORTAL_OPT);
         int len = asset >= 0 ? caf_len(&g->w->opt_cache[asset].caf, 0, 8) : 1;
-        if (asset >= 0) world_new_fx(g->w, asset, x, y);
-        if (au) audio_play_sfx_at(au, 0x33, 0.6f, g->px, g->py, x, y, 0);
-        p->wait[side] = len + (int)(sf_rng_next(&g->crng) % 60) + 29; /* the engine's period is len + 30..89 */
+        if (p->frame[side] == 0) {
+            if (asset >= 0) world_new_fx(g->w, asset, x, y);
+            if (au) audio_play_sfx_at(au, 0x33, 0.6f, g->px, g->py, x, y, 0);
+        }
+        if (p->frame[side] >= len) p->frame[side] = len - 1;
+        if (p->frame[side] == len - 1) { /* the last frame draws the rest to come: rand() % 0x3c + 0x1e */
+            p->frame[side] = 0;
+            p->wait[side] = (int)(sf_rng_next(&g->crng) % 60) + 30;
+        } else {
+            p->frame[side]++;
+        }
     }
     int in = g->px + PLAYER_RECT[2] >= x - PORTAL_HALF && g->px + PLAYER_RECT[0] <= x + PORTAL_HALF &&
              g->py + PLAYER_RECT[3] >= y - PORTAL_HALF && g->py + PLAYER_RECT[1] <= y + PORTAL_HALF;
@@ -6476,28 +6484,35 @@ int game_reach_test(sf_game *g, int32_t sx, int32_t sy) {
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
  * for each zone the player stands in. Zones the player arrived inside stay
  * quiet until left, so a portal does not bounce back. */
-/* Starts the batch SETTINGRAIN asked for and lets every streak fall: each
- * starts 30 px above the screen and moves (20..30 px) * its age a tick. */
+/* Starts the batch SETTINGRAIN asked for and lets every streak fall (0x41fe20): five rand() draws
+ * a streak in the engine's order (x, speed, length, opacity, angle), start y = -30, the head
+ * (speed * age / 100) along the angle, the streak gone once the head is at y >= 479. The draw
+ * (draw_rain) shows the age the engine drew at: one less than the age this leaves. */
+static void rain_head(const rain_t *r, int age, int *hx, int *hy) {
+    int d = r->speed * age / 100;
+    *hx = r->x + (int)(r->ca * d);
+    *hy = -30 - (int)(r->sa * d);
+}
+
 static void game_rain_tick(sf_game *g) {
     for (int n = 0; n < g->rain_batch && g->nrain < MAX_RAIN; n++) {
         rain_t *r = &g->rain[g->nrain++];
-        *g->rng = *g->rng * 1664525u + 1013904223u;
-        uint32_t a = *g->rng >> 8;
         r->age = 0;
-        r->x = (int)(a % (unsigned)(SCREEN_W + 360)) - 180;
-        r->speed = 2000 + (int)((a >> 3) % 1000u);
-        r->len = 5 + (int)((a >> 5) % 10u);
-        r->alpha = 300 + (int)((a >> 7) % 700u);
-        float t = 3.14159265f / (float)(10 + (int)((a >> 11) % 10u)); /* off the vertical */
-        r->dx = -sinf(t);
-        r->dy = cosf(t);
+        r->x = sf_rng_next(&g->crng) % (SCREEN_W + 360) - 180;
+        r->speed = 2000 + sf_rng_next(&g->crng) % 1000;
+        r->len = 5 + sf_rng_next(&g->crng) % 10;
+        r->alpha = 300 + sf_rng_next(&g->crng) % 701;
+        double a = 4.712388 - 3.141592 / (double)(sf_rng_next(&g->crng) % 10 + 10);
+        r->ca = cos(a);
+        r->sa = sin(a);
     }
     g->rain_batch = 0;
     int k = 0;
     for (int i = 0; i < g->nrain; i++) {
         rain_t *r = &g->rain[i];
-        float d = (float)(r->speed * r->age) / 100.0f;
-        if (-30 + (int)(r->dy * d) >= SCREEN_H - 1) continue;
+        int hx, hy;
+        rain_head(r, r->age, &hx, &hy);
+        if (hy >= 0x1df) continue;
         r->age++;
         g->rain[k++] = *r;
     }
@@ -6680,12 +6695,17 @@ void draw_levelup_msg(sf_surface *s, const sf_game *g) {
 
 void draw_rain(sf_surface *s, const sf_game *g) {
     uint32_t rgb = (uint32_t)g->rain_rgb[0] << 16 | (uint32_t)g->rain_rgb[1] << 8 | g->rain_rgb[2];
-    for (int i = 0; i < g->nrain; i++) {
+    for (int i = g->nrain - 1; i >= 0; i--) { /* the engine's list starts with the newest */
         const rain_t *r = &g->rain[i];
-        float d = (float)(r->speed * r->age) / 100.0f;
-        float x = (float)r->x + r->dx * d, y = -30.0f + r->dy * d;
-        for (int j = 0; j <= r->len; j++)
-            blend_px(s, (int)(x + r->dx * (float)j), (int)(y + r->dy * (float)j), rgb, r->alpha);
+        int hx, hy;
+        rain_head(r, r->age - 1, &hx, &hy);
+        int ex = hx + (int)(r->ca * r->len), ey = hy - (int)(r->sa * r->len);
+        /* RKC_DIB::DrawLine: n = |dx| + 1, m = |dy| + 1; the long side steps by one, the other by i * short / long */
+        int n = abs(ex - hx) + 1, m = abs(ey - hy) + 1, sx = ex < hx ? -1 : 1, sy = ey < hy ? -1 : 1;
+        if (m < n)
+            for (int j = 0; j < n; j++) blend_px(s, hx + sx * j, hy + sy * (j * m / n), rgb, r->alpha);
+        else
+            for (int j = 0; j < m; j++) blend_px(s, hx + sx * (j * n / m), hy + sy * j, rgb, r->alpha);
     }
 }
 

@@ -586,6 +586,7 @@ typedef struct {
     int32_t town;        /* the field's town (Scenario.Mct parent_id) */
     int inside[2];       /* standing on the field / town end since arriving */
     int wait[2];         /* ticks before each end's flare plays again */
+    int frame[2];        /* the frame of each end's flare playing (+0x5c, +0x60) */
     int age;             /* ticks since it opened: the four pieces settle from 0, 7, 14, 21 */
 } tportal_t;
 
@@ -594,7 +595,7 @@ typedef struct {
 /* One streak of SETTINGRAIN, in screen pixels. */
 typedef struct {
     int age, x, speed, len, alpha;
-    float dx, dy;             /* unit step along its fall */
+    double ca, sa;            /* cos and sin of its angle, 3 pi / 2 - pi / (10 + rand % 10) as the engine's constants */
 } rain_t;
 enum { MAX_RAIN = 2048 };
 

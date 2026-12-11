@@ -4144,6 +4144,7 @@ static void blend_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col, 
 static void win_close_others(sf_game *g) {
     dye_cancel(g);
     g->inv->open = g->inv->sheet_open = g->inv->store_open = 0;
+    g->inv->magic_open = g->inv->special_open = 0; /* 0x4170f0 closes every window */
     g->map_open = 0;
     if (g->au) g->au->vol_open = g->au->vol_drag = 0;
     g_win.missions = g_win.help = 0;
