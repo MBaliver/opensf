@@ -4487,3 +4487,15 @@ Results (draws that agree index for index, best event lag): cast 61 -> all 319 (
 Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
+
+## Differential run, round 5 (towns, shops, items; confirmed against the original's draw trace and memory)
+
+Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop a gold pile on the shop, CLOSE tab, Save and Exit; all 87 non-spark draws agree at event lag 1) and `shop_services.in` (adds Identify and Repair; 130 draws agree, then an NPC wander step differs by one tick at frame 544, not yet traced). Both need the seed save in the Remote Town: `build/sfsetscen IN.Ssv OUT.Ssv 0 0` and copy it to `$DIFFTEST_WORK/seed/0000.Ssv`. Shop stock generation (INITTRADE rows 0, 8, 22) matches draw for draw.
+
+- Chasing an NPC, object or drop (walker mode 1, `0x454310`): every tick the box gap to the target is read. A gap of 150 or less ends the walk and only then the talk/use/pickup check runs (reach 159). Otherwise exactly one `rand()%100` is drawn (chance 0, `0x454412`) before the step. The first tick of a click chase walks even with RUN on; from the second tick the held-button rule gives run speed. Without `path_assist` OpenSF follows this.
+- Item icons: the anchor is the slot origin plus half the difference of the cell counts (cells of 32 px), plus the pattern's own offsets; it is not centred on the image size.
+- Tooltips: the rest counter counts ticks the cursor did not move and is reset when the previous tick had no hovered item. A held item still gets a tooltip in the item window and shop (shop needs 2 ticks, others 3), none in storage lists. A blank row follows the title.
+- The CLOSE tab above the bar is clickable (x 301..339, y 399..408, or the knob x 314..326, y 393..398): state 3, then it closes every window, except while an unpaid shop item is in the hand; then it falls (state 5).
+- The trade window's Total Gold excludes a gold pile held in the hand; the purchase check still counts it.
+- Harness: `TICKRUN_PDUMP` and `TICKRUN_NPC` (tickrun.py) dump player dwords and NPC fields per frame; `OPENSF_NPC_LOG` is the OpenSF side.
+- Still differs or untested: Malse's talk-pose direction (original 1, OpenSF 0 at frame 136); the belt icon and held-icon anchors; right-click quick-buy of a helmet; the NPC wander step in `shop_services`; storage, selling, drugs, dye, drops, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
