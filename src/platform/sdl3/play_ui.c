@@ -3639,7 +3639,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int raw = (int)b->anim_t;
         int frame = len > 0 ? ((ca->caf.anims[manim].status & 1) ? raw % len
                                : raw < len ? raw : len - 1) : 0;
+        /* 0x42cba0: from its tick 90 the effect's middle tint falls (120 - n) * 500 / 30, to 0 */
+        static int16_t fade_tint[MAX_MISSILES][3];
+        int16_t *ftint = NULL;
+        if (b->fade120 && 120 - b->life >= 90) {
+            ftint = fade_tint[i];
+            ftint[0] = ftint[2] = 1000;
+            ftint[1] = (int16_t)(b->life * 500 / 30);
+        }
         actors[nactors++] = (sf_actor){
+            .tint = ftint,
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
             .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
             .rect = { -SF_MISSILE_HALF, -SF_MISSILE_HALF, SF_MISSILE_HALF, SF_MISSILE_HALF },

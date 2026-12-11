@@ -3898,6 +3898,7 @@ static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
         f->chart = dir;
         f->life = caf_len(caf, 0, dir);
     }
+    if (id >= 21010 && id <= 21012) f->life = 120, f->fade120 = 1; /* 0x42cba0: held 120 ticks, green fades from tick 90 */
 }
 
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
@@ -3921,6 +3922,7 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
         f->chart = chart;
         f->life = caf_len(caf, 0, chart);
     }
+    if (id >= 21010 && id <= 21012) f->life = 120, f->fade120 = 1; /* 0x42cba0: held 120 ticks, green fades from tick 90 */
 }
 
 /* CREATEOPTIONANGLE (0x430f80 op 30), operand by operand as the engine reads them:
@@ -5264,7 +5266,8 @@ static void run_step(sf_game *g, spellrun_t *r) {
             if (f0) f0->height = SF_MISSILE_SPELL_HEIGHT;
         }
         opt_burst(g, r, r->x, r->y);
-        game_shake(g, 0, 8, 6, r->x, r->y);
+        /* 0x42a860 asks for the shake only within 3000 of the player (0x412690 itself allows 4000) */
+        if (sf_geom_distance(g->px, g->py, r->x, r->y) < 3001) game_shake(g, 0, 8, 6, r->x, r->y);
         run_sfx(g, 0x1d, r->x, r->y);
         run_sfx(g, 0x17, r->x, r->y);
         r->active = 0;
@@ -5641,7 +5644,7 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
         int len = asset >= 0 ? caf_len(&g->w->opt_cache[asset].caf, 0, 8) : 1;
         if (asset >= 0) world_new_fx(g->w, asset, x, y);
         if (au) audio_play_sfx_at(au, 0x33, 0.6f, g->px, g->py, x, y, 0);
-        p->wait[side] = len + (int)(sf_rng_next(&g->crng) % 60) + 30;
+        p->wait[side] = len + (int)(sf_rng_next(&g->crng) % 60) + 29; /* the engine's period is len + 30..89 */
     }
     int in = g->px + PLAYER_RECT[2] >= x - PORTAL_HALF && g->px + PLAYER_RECT[0] <= x + PORTAL_HALF &&
              g->py + PLAYER_RECT[3] >= y - PORTAL_HALF && g->py + PLAYER_RECT[1] <= y + PORTAL_HALF;
