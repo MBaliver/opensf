@@ -8,6 +8,7 @@
  *   spell=S:L,...  spell S learned (flag 3) at level L; all others forgotten
  *   quick=a,b,..   the eight quick slots (-1 empty)
  *   then=CLASS:N   N more levels as another class (a class change)
+ *   scenario=ID:SPAWN  where the game resumes (e.g. 1:0 = 00000001, the road with enemies)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,11 +32,12 @@ int main(int argc, char **argv) {
     sf_ssv s;
     sf_tbd tbd;
     if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
-    int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0;
+    int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0, scen = -1, spawn = 0;
     long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
     for (int i = 6; i < argc; i++) {
         if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
         else if (!strncmp(argv[i], "weapon=", 7)) weapon = atol(argv[i] + 7);
+        else if (!strncmp(argv[i], "scenario=", 9)) sscanf(argv[i] + 9, "%d:%d", &scen, &spawn);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);
         else if (!strncmp(argv[i], "then=", 5)) sscanf(argv[i] + 5, "%d:%d", &thencls, &thenn);
         else if (!strncmp(argv[i], "quick=", 6)) {
@@ -60,6 +62,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 22; i++) { s.spells[0][i] = p.spell_flags[i]; s.spells[1][i] = p.spell_level[i]; s.spells[2][i] = p.spell_exp[i]; }
     }
     if (haveq) for (int k = 0; k < 8; k++) s.quick[k] = quick[k];
+    if (scen >= 0) { s.scenario_id = scen; s.spawn_id = spawn; }
     if (weapon >= 0) s.equip[0].id = (int32_t)weapon;
     if (noshield && s.has_equip[3]) { s.has_equip[3] = 0; free(s.equip[3].data); memset(&s.equip[3], 0, sizeof s.equip[3]); }
     if (sf_ssv_save(&s, argv[2])) { fprintf(stderr, "save failed\n"); return 1; }

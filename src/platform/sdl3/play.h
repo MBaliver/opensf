@@ -238,6 +238,7 @@ typedef struct {
     int32_t sh_x0, sh_y0; /* MS_SHOT: where it started */
     int sh_age;          /* MS_SHOT: ticks it has lived (n) */
     int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
+    int born_in_pass;    /* made by an object's tick (the player's state): the object pass does not tick it until the next tick */
     int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */

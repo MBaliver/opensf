@@ -2196,14 +2196,18 @@ static void game_blow_stats(sf_game *g, int32_t ps[4]) {
     }
 }
 
-int game_hit_enemy(sf_game *g, enemy_t *e) {
+static int game_hit_enemy_ex(sf_game *g, enemy_t *e, int wear) {
     int32_t ps[4];
     game_blow_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!game_hit_roll(g, e, ps)) return 0;
     int dmg = game_hit_damage(g, e, ps);
-    game_weapon_wear(g);
+    if (wear) game_weapon_wear(g);
     return dmg;
+}
+
+int game_hit_enemy(sf_game *g, enemy_t *e) {
+    return game_hit_enemy_ex(g, e, 1);
 }
 
 /* A blow that landed on the player wears the armor: head and feet on 20 %
@@ -3461,6 +3465,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_BOLT_RANGE) != 0)
         return NULL;
     b->kind = MS_SHOT;
+    b->born_in_pass = 1; /* made in the player's tick, inside the object pass: first ticked next tick (0x4274f0) */
     shot_fly(b, sx, sy, -ang, speed, -1); /* the bolt's angle is (cos, sin) in the world; the engine's is (cos, -sin) */
     b->from_player = 1;
     b->shooter = -1;
@@ -3523,6 +3528,8 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
                g->w->enemies[aim].state != ST_DEAD ? aim + 1 : 0;
 
+    /* 0x437fe0 spends one point of the weapon's durability on the shot, after its bolts are made (no roll) */
+    sf_econ_lose_durability(&g->inv->eq_st[SF_EQUIP_WEAPON], 1);
     if (pat == 1) { /* 2 bolts standing 200 off at -8 and +8 degrees, flying the base angle */
         static const double OFF2[2] = { -8.0, 8.0 };
         int d = sf_geom_octant_of_angle(base);
@@ -3765,7 +3772,8 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
                            sf_audio *au) {
     double dx = (double)e->x - px, dy = (double)e->y - py;
     g->blow_chart = -1;
-    int dmg = game_hit_enemy(g, e);
+    /* a bolt that lands rolls no wear (0x459690 never touches the weapon): its one point goes at the shot (0x437fe0) */
+    int dmg = game_hit_enemy_ex(g, e, 0);
     if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
@@ -4046,6 +4054,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
         if (b->miss) continue; /* an effect: ticked with the others */
+        if (b->born_in_pass) { b->born_in_pass = 0; continue; }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;

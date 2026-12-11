@@ -1,0 +1,21 @@
+# Warrior level 15 (male, Short Sword) on the road (00000001): F9 plain attack, right clicks at the goblin that closes in, then the two-button blow
+# mksave: 6 15 weapon=0 scenario=1:0
+0     move 320 246
+100   shot w00
+5500  key F9
+5700  move 280 252
+5800  click 280 252 r
+6500  click 280 252 r
+7200  click 280 252 r
+7900  click 280 252 r
+8600  click 280 252 r
+9300  click 280 252 r
+10000 shot w01
+10200 down l
+10400 click 280 252 r
+11400 up l
+12500 shot w02
+13500 key Escape
+14500 click 320 324
+15500 click 345 208
+18000 end
