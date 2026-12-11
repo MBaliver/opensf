@@ -2592,6 +2592,20 @@ carries the request to the player's tick).
   own bolts at each enemy, flying straight at where the enemy stood (the
   engine's missile 9000 is given its target).
 
+## Player auras and Moon (✔ 2026-12-10, `0x4448b0`, `0x444960`, `0x444a20`, `0x444b00`, `0x444be0`, `0x43d290`)
+
+- The tick draws, for the local player only, at its spot (`+0x2e0`, `+0x2e4`), chart 0 facing 8 of the aura sheet (`+0x358`, the Powerup animation 500) with
+  its own frame counter that steps once per tick while the aura is on and is never reset by a new cast: Increased Power (`+0x1554`, counter `+0x1558`,
+  untinted), Berserker (`+0x15dc`, counter `+0x15f4`, tint 1000 / 200 / 200, a red glow) and, in `0x444be0`, the flag `+0x15ec` (Energy Shield,
+  counter `+0x15f8`, tint 1000 / 1000 / 300, a yellow one). **Moon has no aura of its own.**
+- Magic Shield (`+0x1628`, counter `+0x162c`) and Counter Burst (`+0x1630`, counter `+0x1634`) stay drawn while on: table-5 ids `0xa7d9b0` = option
+  object 11000240 and `0xa7d9ba` = 11000250, chart 0 facing 8 at the player's spot (not a 10-tick flash; the hit flashes 21029 / 21030 are separate).
+  OpenSF: `render_frame` (`play_ui.c`), counters in `game_power_tick`.
+- **Moon's cast** (`0x43d290`) only flips `+0x15e4` and stores the level (`+0x15e8`, table 200 column `level - 1`), then recomputes the player (`0x450080`
+  -> `0x4503d0`). That rebuilds the companion's record (`0x4138b0`: gear, Moon percentages, clamps) and keeps its current HP cut to the new maximum (and
+  raised to the maximum only when it was below 1 while alive). It never heals; OpenSF used to fill the companion's HP on a Moon cast (a guess) and now
+  clamps it (`partner_stats`).
+
 ## Belt keys (confirmed)
 
 Keys 1..8 use belt cell (n % 4, n / 4). After a successful use the engine
@@ -3301,6 +3315,17 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   (female); frame tick 6 plays the weapon's sound 4; the body is drawn 10
   units off to either side on alternate ticks (a shake). The third blow
   faces where the first one did.
+- **Who a blow reaches (✔ 2026-12-10, `0x4415b0`, `0x441720`, `0x4417f0`, `0x441550/80`):** the reach is the player's `+0x3f4` = 159 as the *edge to edge gap*
+  (`0x4143c0`, `sf_ai_gap`) between the player's 160 x 160 box and the target's box, never a distance between feet.
+  States 8/9/10 and 7 strike **one** target: the clicked one (`+0x1264`) when it is living, in reach and its octant from the player is the facing or one off
+  it (`0x441720`), else the nearest living enemy that passes the SELECT bit (`0x80000000` of its `+8`: MEAN not 0 and ELIV not 0) in reach with the same
+  one-octant slack (`0x4415b0`; a strictly nearer one replaces, so the first of equals wins). The Warrior's first blow first asks for that one target and then
+  strikes **everyone** in reach whose octant is the facing, one off or two off (`0x4417f0`, five octants, living only); the second and third blows ask for
+  the list directly. State 0xd's loop passes `param_5 = 1`, which accepts every direction. OpenSF: `game_blow_targets` (`play_game.c`) with `mode` 0, 1, 2.
+  Before 2026-12-10 OpenSF struck every enemy whose feet were within 260 units, whatever the facing.
+- **Not done (state 0xd, `0x437910`):** a Warrior with a subtype-1 weapon spins: chart 0x15, then chart 0x16 three times over, then 0x17, a step of 30 units
+  a tick along the aim angle through the swept mover, sound 4 every 8th tick, and every 6th tick everyone around is struck (all directions). OpenSF swings
+  one chart-21 blow with the single-target rule.
 - OpenSF: the weapon's chart for every class (it used chart 5 for all), and
   the Warrior's chain and steps. The blows' side shake is left out
   by default ("Steady Attack" on the ESC menu's "OpenSF Options" page, on by

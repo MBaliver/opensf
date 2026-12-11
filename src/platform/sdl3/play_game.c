@@ -1921,24 +1921,44 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
 
 
 /* The player swings at an enemy. Returns the damage, 0 on a miss. */
-int game_hit_enemy(sf_game *g, enemy_t *e) {
-    int32_t ps[4];
+/* The player's blow on an enemy in the engine's order (0x435e60): the hit roll, the spark's
+ * rand() & 3 (the caller draws it), the damage (the target's take-hit), then the weapon's wear:
+ * with a weapon in hand rand() % 100 < 30 is drawn whether it has durability left or not, and
+ * only then a point is taken (0x467720, 0x467550). `ps` are the player's stats. */
+static int game_hit_roll(sf_game *g, enemy_t *e, const int32_t ps[4]) {
+    if (!e->has_es) return 1;
+    if (sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 1;
+    game_miss_fx(g, e->x, e->y);
+    return 0;
+}
+
+static int game_hit_damage(sf_game *g, enemy_t *e, const int32_t ps[4]) {
+    if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
+    int strong = g->blow_chart == 8 || g->blow_chart == 18;
+    return sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
+}
+
+static void game_weapon_wear(sf_game *g) {
+    if (!g->inv->eq[SF_EQUIP_WEAPON]) return;
+    if (sf_rng_next(&g->crng) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0)
+        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+}
+
+static void game_blow_stats(sf_game *g, int32_t ps[4]) {
     game_player_stats(g, ps);
     if (game_has_bowgun(g)) {
         ps[0] = (int32_t)((int64_t)ps[0] * sf_pstat_bowgun_pct(g->eff) / 100);
         if (ps[0] < 1) ps[0] = 1;
     }
+}
+
+int game_hit_enemy(sf_game *g, enemy_t *e) {
+    int32_t ps[4];
+    game_blow_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
-    if (!sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) {
-        game_miss_fx(g, e->x, e->y);
-        return 0;
-    }
-    int strong = g->blow_chart == 8 || g->blow_chart == 18;
-    int dmg = sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
-    /* The weapon wears: 3 hits in 10 cost a point of durability. */
-    if (g->inv->eq[SF_EQUIP_WEAPON] && g->inv->eq_st[SF_EQUIP_WEAPON].durability > 0 &&
-        sf_rng_next(&g->crng) % 100 < 30)
-        g->inv->eq_st[SF_EQUIP_WEAPON].durability--;
+    if (!game_hit_roll(g, e, ps)) return 0;
+    int dmg = game_hit_damage(g, e, ps);
+    game_weapon_wear(g);
     return dmg;
 }
 
@@ -2855,12 +2875,19 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int32_t blood = game_blow_absorb(g);
-    int dmg = game_hit_enemy(g, e);
-    g->strike_landed = dmg > 0;
-    if (dmg > 0) {
+    int32_t ps[4];
+    game_blow_stats(g, ps);
+    int dmg = 0;
+    if (!e->has_es) {
+        dmg = ps[0] > 0 ? ps[0] : 1;
+    } else if (game_hit_roll(g, e, ps)) {
+        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* drawn before the damage */
+        dmg = game_hit_damage(g, e, ps);
+        game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
-        game_weapon_fx(g, e, 21000 + (int32_t)(sf_rng_next(&g->crng) % 4), w ? w->hit_fx : -1);
+        if (dmg > 0) game_weapon_fx(g, e, spark, w ? w->hit_fx : -1);
     }
+    g->strike_landed = dmg > 0;
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
@@ -3948,6 +3975,9 @@ static void partner_stats(sf_game *g) {
     for (int i = 0; i < 9; i++) {
         if (*v[i] < 1) *v[i] = 1;
     }
+    /* 0x4503d0 (the player's stat recompute): a living companion keeps its HP, cut to the new
+     * maximum; Moon's cast (0x43d290) only flips the flag and never heals. */
+    if (pt->hp > pt->st.hp_max) pt->hp = pt->st.hp_max;
 }
 
 static int game_has_item(const sf_game *g, sf_item_cat cat, int32_t id) {
@@ -4081,6 +4111,52 @@ int partner_blow_target(const sf_game *g) {
         }
     }
     return best;
+}
+
+/* Who the player's weapon blow reaches (0x4415b0 / 0x441720 / 0x4417f0, reach `PLAYER_REACH` as
+ * the edge-to-edge gap of the player's 160 x 160 box). `mode` 0: one target (0x435e60, 0x439140): the
+ * locked one (the enemy that was clicked, 0x441720: in reach, living, facing within one octant)
+ * else the nearest living selectable enemy (strictly nearer replaces, so the first of equals
+ * wins) with its octant equal to the facing or one off it. `mode` 1: every living selectable
+ * enemy within the facing and two octants either side (0x4417f0, the Warrior's blows). `mode` 2:
+ * the same in every direction (0x4417f0 with its last argument 1). Returns how many went to out. */
+int game_blow_targets(const sf_game *g, int32_t px, int32_t py, int facing, int locked, int mode,
+                      int *out, int max) {
+    int n = 0;
+    if (mode == 0 && locked >= 0 && locked < MAX_ENEMIES) {
+        const enemy_t *e = &g->w->enemies[locked];
+        if (e->active && e->state != ST_DEAD && e->hp > 0 &&
+            sf_ai_gap(px, py, PLAYER_RECT, e->x, e->y, e->rect) <= PLAYER_REACH &&
+            sf_blow_sector(facing, sf_world_dir8(e->x - px, e->y - py), 1)) {
+            if (max > 0) out[n++] = locked;
+            return n;
+        }
+    }
+    int best = -1;
+    int32_t best_gap = 0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &g->w->enemies[i];
+        if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+        if (!enemy_shown_or_mean(g, e) || enemy_flag(g, e, 1) == 0) continue;
+        if (e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx])
+            continue;
+        int32_t gap = sf_ai_gap(px, py, PLAYER_RECT, e->x, e->y, e->rect);
+        if (gap > PLAYER_REACH) continue;
+        int oct = sf_world_dir8(e->x - px, e->y - py);
+        if (mode == 0) {
+            if (!sf_blow_sector(facing, oct, 1)) continue;
+            if (best < 0 || gap < best_gap) {
+                best = i;
+                best_gap = gap;
+            }
+        } else {
+            int d = ((facing - oct) % 8 + 8) % 8;
+            if (mode == 1 && d > 2 && d < 6) continue;
+            if (n < max) out[n++] = i;
+        }
+    }
+    if (mode == 0 && best >= 0 && max > 0) out[n++] = best;
+    return n;
 }
 
 /* `blow`: the companion's own melee blow (0x45fff0): a hit plays clip 0x2c at the companion, a
@@ -5618,7 +5694,6 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         game_player_stats(g, NULL);
         if (spell == SF_SPELL_MOON && g->partner.active) {
             partner_stats(g);
-            if (g->buff_moon) g->partner.hp = g->partner.st.hp_max; /* "restores ... entirely" (guess: HP too) */
         }
     } else if (spell == SF_SPELL_EXPLOSION) {
         if (!game_explosion(g, tx, ty)) return 0;
