@@ -2361,12 +2361,13 @@ title_session:
     /* the blow being swung: its chart, its place in a Warrior's three, and
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0;
+    int patk_sonic_req = 0, patk_sonic = 0, patk_bow = 0; /* Sonic Blade (0x43e5e0) is a weapon swing that launches the blade at its blow */
     /* the Warrior's spin with a subtype-1 weapon (state 0xd, 0x437910): charts 21, 22 (facing 8), 23;
      * the ticks counted since it began (-1 = not entered), and whether it ran to its end */
     int patk_spin = 0, pspin_n = -1, pspin_done = 0, pspin_chart = 21, pspin_frame = 0, pspin_dir = 0;
     /* the cast playing: its spell (picked when it began), its chart (11 or
      * 13, then 12 or 14 held for pcast_hold frames) */
-    int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
+    int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1, pcast_portal = 0;
     int pcast_n = -1; /* ticks counted since the state began (the engine's +0x30c; -1 = not entered yet) */
     /* The blow states (0x435e60 .. 0x439140): which one, the tick counter after this tick's update (the
      * engine's +0x30c), the last frame checked for the blow flag (+0x310), the first chart (patk_chart is
@@ -3940,6 +3941,17 @@ title_session:
                                     } else if (game_cast_spend_mp(&game, sel_spell)) {
                                         if (cast_tx != px || cast_ty != py)
                                             pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
+                                        if (sel_spell == SF_SPELL_SONIC_BLADE) {
+                                            /* 0x43e5e0: state 0x25 is a weapon swing (charts by weapon, the swing pace), not a cast */
+                                            panim = P_ANIM_ATK;
+                                            panim_t = 0.0f;
+                                            patk_hit = 0;
+                                            patk_begin = 1;
+                                            patk_chainmode = 0;
+                                            patk_sonic_req = 1;
+                                            path_n = path_i = 0;
+                                            pcast_spell = sel_spell;
+                                        } else {
                                         panim = P_ANIM_CAST;
                                         panim_t = 0.0f;
                                         patk_hit = 0;
@@ -3958,6 +3970,7 @@ title_session:
                                                                   game_cast_wait(&game, &pl.caf, sel_spell, pdir),
                                                                   &php, pmax_hp);
                                             patk_hit = 1;
+                                        }
                                         }
                                     }
                                 }
@@ -4280,13 +4293,21 @@ title_session:
                 panim_t = 0.0f;
                 /* 0x43f8d0, the state's first tick: Identify raises effect 21028 (OPTION 11000230, height 0) on the caster */
                 if (pcast_spell == SF_SPELL_IDENTIFY) game_fx_at(&game, 21028, px, py);
+                /* 0x43a260, the state's first tick: Transport probes and opens the portal here */
+                if (pcast_spell == SF_SPELL_TRANSPORT) {
+                    game.px = px;
+                    game.py = py;
+                    pcast_portal = game_transport_open(&game, cast_tx, cast_ty, &au);
+                }
             } else {
                 panim_t = (float)(int)((double)pcast_n * game_cast_rate(&game, pcast_spell));
                 pcast_n++;
             }
             if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
-                if (game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp) &&
+                if ((pcast_spell == SF_SPELL_TRANSPORT
+                         ? pcast_portal
+                         : game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp)) &&
                     pcast_spell != SF_SPELL_HEAL)
                     audio_play_sfx(&au, 0x16, 0.6f);
             }
@@ -4295,7 +4316,7 @@ title_session:
                 panim = P_ANIM_IDLE;
                 panim_t = 0.0f;
             }
-        } else if (panim == P_ANIM_ATK && (patk_spin || (patk_begin && patk_chainmode && game_attack_spin(&game, &pl.caf, pdir)))) {
+        } else if (panim == P_ANIM_ATK && (patk_spin || (patk_begin && patk_chainmode && !patk_sonic_req && game_attack_spin(&game, &pl.caf, pdir)))) {
             /* 0x437910: chart 21 (A frames), then chart 22 over facing 8 (B frames, three turns),
              * then chart 23 (C frames); the frame is the tick count times the swing pace, truncated.
              * Over the turns the Warrior moves 30 units a tick and, every 6th tick, strikes everyone
@@ -4382,10 +4403,21 @@ title_session:
                 patk_chain = 0;
                 patk_c2 = -1;
                 game.blow_staff = 0;
+                patk_sonic = patk_sonic_req;
+                patk_sonic_req = 0;
+                patk_bow = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
                 const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
                 int sub = wp ? wp->subtype : -1;
-                if (game_wield_bowgun(&game)) { /* state 0x14: chart 10; the Hunter's special (0x15) is rolled first */
+                if (patk_sonic) { /* 0x43e5e0: charts 15+16 (type 3), 19+20 (type 1), else 5+6; effect 21025 on the player at once */
+                    patk_kind = AK_SWING;
+                    patk_c1 = sub == 3 ? 15 : sub == 1 ? 19 : 5;
+                    patk_c2 = patk_c1 + 1;
+                    if (caf_len(&pl.caf, patk_c1, pdir) <= 1) { patk_c1 = 5; patk_c2 = 6; }
+                    game.px = px;
+                    game.py = py;
+                    game_fx_at(&game, 21025, px, py);
+                } else if (game_wield_bowgun(&game)) { /* state 0x14: chart 10; the Hunter's special (0x15) is rolled first */
                     patk_kind = AK_BOLT;
                     patk_c1 = caf_len(&pl.caf, 10, pdir) > 1 ? 10 : P_ANIM_ATK;
                     if (game_volley_roll(&game)) {
@@ -4394,6 +4426,11 @@ title_session:
                             patk_kind = AK_VOLLEY;
                         }
                     }
+                } else if (sub == 4) { /* state 0x13 (0x439130): the bowgun's function again, chart 10, nothing flies */
+                    patk_kind = AK_BOLT;
+                    patk_bow = 1;
+                    patk_c1 = caf_len(&pl.caf, 10, pdir) > 1 ? 10 : P_ANIM_ATK;
+                    game_bow_roll(&game);
                 } else if (patk_chainmode && game_attack_lunges(&game)) { /* states 0xb, 0xc: one chart, the three blows chain */
                     patk_kind = AK_WARRIOR;
                     patk_c1 = game_attack_chart(&game, 0);
@@ -4461,11 +4498,18 @@ title_session:
                     patk_lunge += 10;
                 }
             }
-            if (blow) {
+            if (blow && patk_sonic) { /* 0x43e5e0: the blade (object 10015) and clip 0x9a; no grunt, no blow on the bodies */
+                patk_hit = 1;
+                game.px = px;
+                game.py = py;
+                game_player_cast_blow(&game, SF_SPELL_SONIC_BLADE, cast_tx, cast_ty, pdir, 0, &php, pmax_hp);
+            } else if (blow) {
                 patk_hit = 1;
                 if (patk_kind == AK_BOLT || patk_kind == AK_VOLLEY) { /* no grunt: the bolt (or the volley) alone */
                     game.blow_chart = -1;
-                    if (patk_kind == AK_BOLT || game_fire_volley(&game, pdir, patk_vol_ids, patk_vol_n) == 0)
+                    if (patk_bow)
+                        game_fire_bow(&game);
+                    else if (patk_kind == AK_BOLT || game_fire_volley(&game, pdir, patk_vol_ids, patk_vol_n) == 0)
                         game_fire_bolt(&game, aim_enemy, pdir);
                 } else {
                     if (patk_kind != AK_UNARMED) { /* the grunt (the bare hand's blow has none) */

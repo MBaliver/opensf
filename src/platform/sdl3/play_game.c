@@ -826,6 +826,9 @@ static int game_econ_items(sf_game *g, sf_econ_kind *kinds, sf_econ_item *eq, sf
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
 static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height);
+static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height,
+                           const int32_t *corner);
+static void game_fx_sort_body(const sf_game *g, missile_t *f, int follow, int32_t x, int32_t y);
 static void game_blast_fx(sf_game *g, int32_t x, int32_t y);
 static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio *au);
 static void game_trap(sf_game *g, const int32_t *a, int n);
@@ -1384,7 +1387,10 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         }
         break;
     case SF_SCS_OP_CREATEEFFECT: /* effect x y height dir a b */
-        if (nargs >= 5) game_effect_h(g, args[0], args[1], args[2], args[4], args[3]);
+        if (nargs >= 5) {
+            const int32_t corner[2] = { nargs >= 7 ? args[5] : 0, nargs >= 7 ? args[6] : 0 };
+            game_effect_ex(g, args[0], args[1], args[2], args[4], args[3], nargs >= 7 ? corner : NULL);
+        }
         break;
     case SF_SCS_OP_CREATEEFFECTCHAR: { /* effect character */
         int32_t x = 0, y = 0;
@@ -3154,13 +3160,16 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     return b;
 }
 
-/* The bowgun's bolt(s): at the enemy aimed at, else straight ahead,
- * supporting multi-bolt spread patterns from weapon tail i32[22]. */
+/* The bowgun's bolt(s) (state 0x14, 0x437fe0). The angle is the engine's (cos, -sin): toward the enemy
+ * aimed at (recomputed from the player's spot at the blow), else the angle stored when the attack began
+ * (+0x1268: toward the click, `bolt_aim_*` when the input sets it), else the facing. The offsets of the
+ * patterns are the tables at 0x437fe0 in the engine's order, added to that angle: pattern 3/4 three
+ * bolts 0, -15, +15 degrees, 5/6 five (0, -+10, -+20), 7/8 seven (0, -+8, -+16, -+24); pattern 1 two
+ * bolts that stand 200 off at -8 and +8 degrees but fly the base angle; each bolt starts 200 ahead of the
+ * player (0x4140a0, cut toward zero) and its chart is the facing of its angle (odd patterns: of the base
+ * angle). */
 void game_fire_bolt(sf_game *g, int aim, int dir) {
-    static const int8_t DIR_STEP[8][2] = {
-        { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 },
-    };
-    static const double DEG = 3.14159265358979323846 / 180.0;
+    static const double R = 3.14159265358979323846 / 180.0;
     static const double SPREAD3[3] = { 0.0, -15.0, 15.0 };
     static const double SPREAD5[5] = { 0.0, -10.0, 10.0, -20.0, 20.0 };
     static const double SPREAD7[7] = { 0.0, -8.0, 8.0, -16.0, 16.0, -24.0, 24.0 };
@@ -3174,26 +3183,27 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     if (!game_has_bowgun(g)) return; /* a bowgun with no durability looses nothing */
     if (g->w->bolt_asset < 0 && g->w->stone_asset < 0 && g->w->arrow_asset < 0) return;
 
-    double dx = DIR_STEP[dir & 7][0], dy = DIR_STEP[dir & 7][1];
+    double base = sf_geom_facing_angle(dir & 7);
     if (aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
         g->w->enemies[aim].state != ST_DEAD) {
-        double ex = (double)g->w->enemies[aim].x - g->px;
-        double ey = (double)g->w->enemies[aim].y - g->py;
-        if (ex != 0.0 || ey != 0.0) { dx = ex; dy = ey; }
+        int32_t ex = g->w->enemies[aim].x - g->px, ey = g->w->enemies[aim].y - g->py;
+        if (ex != 0 || ey != 0) base = sf_geom_angle_of_delta(ex, ey);
+    } else if (g->bolt_aim_set && (g->bolt_aim_x != g->px || g->bolt_aim_y != g->py)) {
+        base = sf_geom_angle_of_delta(g->bolt_aim_x - g->px, g->bolt_aim_y - g->py);
     }
-    double base_ang = atan2(dy, dx);
     int pat = w ? w->bolt_pattern : 0;
     /* Even patterns above 0 set a homing target with turn rate bolt_arg (deg/tick). */
     int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
                g->w->enemies[aim].state != ST_DEAD ? aim + 1 : 0;
 
-    if (pat == 1) { /* 2 parallel bolts offset +/- 8 degrees at radius 200 */
+    if (pat == 1) { /* 2 bolts standing 200 off at -8 and +8 degrees, flying the base angle */
         static const double OFF2[2] = { -8.0, 8.0 };
+        int d = sf_geom_octant_of_angle(base);
         for (int i = 0; i < 2; i++) {
-            double a = base_ang + OFF2[i] * DEG;
-            int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
-            int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
-            spawn_player_bolt(g, sx, sy, base_ang, dir, w, 0, blood, fx);
+            int32_t sx, sy;
+            sf_geom_point_from_angle(g->px, g->py, base + OFF2[i] * R, 200, &sx, &sy);
+            missile_t *m = spawn_player_bolt(g, sx, sy, -base, d, w, 0, blood, fx);
+            if (m) m->m.dir = d;
         }
         return;
     }
@@ -3203,11 +3213,27 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     else if (pat == 5 || pat == 6) { angs = SPREAD5; n = 5; }
     else if (pat == 7 || pat == 8) { angs = SPREAD7; n = 7; }
     for (int i = 0; i < n; i++) {
-        double a = base_ang + angs[i] * DEG;
-        int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
-        int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
-        spawn_player_bolt(g, sx, sy, a, dir, w, home, blood, fx);
+        double a = base + angs[i] * R;
+        int32_t sx, sy;
+        sf_geom_point_from_angle(g->px, g->py, a, 200, &sx, &sy);
+        int d = pat > 0 && (pat & 1) ? sf_geom_octant_of_angle(base) : sf_geom_octant_of_angle(a);
+        missile_t *m = spawn_player_bolt(g, sx, sy, -a, d, w, home, blood, fx);
+        if (m) m->m.dir = d;
     }
+}
+
+/* The bow (state 0x13, weapon subtype 4): the same function as the bowgun's with param 0x13. It plays chart
+ * 10 and clip 3 and draws the absorption roll, but the record's kind there is the weapon object's own
+ * address (the decompiler's `local_268`, set to 1/0/4/5 only for param 0x14), which no handler of 0x429ec0
+ * knows, so nothing flies and no spark is rolled. (No shipped weapon has subtype 4.) */
+void game_fire_bow(sf_game *g) {
+    (void)game_blow_absorb(g);
+}
+
+/* The state's entry draws the Hunter's roll whenever the player is a Hunter in Increased-Power Mode, for the
+ * bow too (the `param_1 == 0x14` test comes after the draw); only the bowgun uses the result. */
+void game_bow_roll(sf_game *g) {
+    if (g->power_ticks && g->ps.stats[SF_PS_CLASS] == 5) (void)sf_rng_next(&sf_crt);
 }
 
 /* The Hunter's special shot (0x438a90): in Increased-Power Mode a hunter's
@@ -3535,6 +3561,27 @@ static void shot_fly(missile_t *b, int32_t sx, int32_t sy, double ang, int32_t s
     b->sh_incr = 0;
 }
 
+/* The solid scenery (class 0, +0xf8 == 0: a stateful object whose EXST is on and whose judgement box is
+ * real) that the option object's box of -half..half at (x, y) touches and that stands nearest. Both
+ * player shots (target flags 0x14) and enemy shots (0x13) carry the bit 0x10, so in the engine's touch
+ * list (0x45e1e0) such an object competes with the bodies for the "nearest" one: when it is the
+ * nearest, the shot hits it (no clip: the solid clip pair +0x2b0 is -1 in every creator) and no body.
+ * Returns 1 and the truncated distance (0x414310) of the nearest, else 0. */
+static int scenery_nearest(const sf_game *g, int32_t x, int32_t y, int half, int64_t *dist) {
+    int found = 0;
+    for (int i = 0; i < MAX_SOBJS; i++) {
+        const sobj_t *so = &g->w->sobjs[i];
+        if (!so->active || !so->solid || so->rect[2] <= so->rect[0] || so->rect[3] <= so->rect[1]) continue;
+        if (x + half < so->x + so->rect[0] || x - half > so->x + so->rect[2] ||
+            y + half < so->y + so->rect[1] || y - half > so->y + so->rect[3])
+            continue;
+        int64_t d = opt_near_dist((int64_t)so->x - x, (int64_t)so->y - y);
+        if (!found || d < *dist) *dist = d;
+        found = 1;
+    }
+    return found;
+}
+
 /* What an option shot (spells 12, 15, 21) does on the tick it stands at
  * (x, y), as the engine's tick 0x45e1e0: the bodies its box overlaps are
  * struck, all of them (hit_all) or only the nearest; with `pierce` each
@@ -3558,6 +3605,10 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
             int64_t da = opt_near_dist(pt->x - x, pt->y - y);
             if (da < dp) pl = 0;
             else pa = 0;
+        }
+        if (!b->hit_all && (pl || pa)) { /* a solid scenery object nearer than the body takes the shot */
+            int64_t sd, bd = pl ? opt_near_dist(px - x, py - y) : opt_near_dist(pt->x - x, pt->y - y);
+            if (scenery_nearest(g, x, y, b->half, &sd) && sd < bd) pl = pa = 0;
         }
         if (!pl && !pa) return 0;
         if (pl) {
@@ -3592,6 +3643,10 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
             near = k;
             nd = dd;
         }
+    }
+    if (near >= 0 && !b->hit_all) { /* solid scenery competes in the nearest choice (0x45e1e0) */
+        int64_t sd;
+        if (scenery_nearest(g, x, y, b->half, &sd) && sd < nd) near = -1;
     }
     if (near >= 0) {
         if (b->pierce) STRUCK_SET(b, near);
@@ -3776,6 +3831,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                     nd = dd;
                 }
             }
+            if (near >= 0) { /* solid scenery competes in the nearest choice (0x45e1e0) */
+                int64_t sd;
+                if (scenery_nearest(g, x, y, b->half, &sd) && sd < nd) near = -1;
+            }
             if (near >= 0) {
                 enemy_t *e = &g->w->enemies[near];
                 landed = on_body = 1;
@@ -3804,6 +3863,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 int64_t da = opt_near_dist(pt->x - x, pt->y - y);
                 if (da < dp) pl = 0;
                 else pa = 0;
+            }
+            if (pl || pa) { /* a solid scenery object nearer than the body takes the shot */
+                int64_t sd, bd = pl ? opt_near_dist(px - x, py - y) : opt_near_dist(pt->x - x, pt->y - y);
+                if (scenery_nearest(g, x, y, b->half, &sd) && sd < bd) pl = pa = 0;
             }
             if (pl) {
                 landed = on_body = 1;
@@ -4046,7 +4109,16 @@ static int32_t effect_folder(int32_t id) {
 /* A purely visual effect on a spot, facing `dir` (-1 or 8: the shared chart), drawn `height`
  * high (the record's +0x24, which 0x42b860 hands the option: the scripts' CREATEEFFECT gives
  * its operand 3, every other caller 0). */
+static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height,
+                           const int32_t *corner);
 static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height) {
+    game_effect_ex(g, id, x, y, dir, height, NULL);
+}
+
+/* `corner`: the box's absolute (right, bottom) the creator passed (a script's operands 5 and 6), else
+ * the body standing at (x, y) is the source (0x42b860 sorts by (right + 1, bottom + 1)). */
+static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height,
+                           const int32_t *corner) {
     if (id == 21031) {
         game_blast_fx(g, x, y);
         return;
@@ -4063,6 +4135,13 @@ static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir,
     }
     if (id >= 21010 && id <= 21012) f->life = 120, f->fade120 = 1; /* 0x42cba0: held 120 ticks, green fades from tick 90 */
     f->height = height;
+    if (corner) {
+        f->sort_set = 1;
+        f->sort_x = corner[0] + 1 - x;
+        f->sort_y = corner[1] + 1 - y;
+    } else {
+        game_fx_sort_body(g, f, x == g->px && y == g->py ? 1 : 0, x, y);
+    }
 }
 
 static void game_effect(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
@@ -4077,6 +4156,40 @@ void game_fx_dir(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
     game_effect(g, id, x, y, dir);
 }
 
+/* The engine sorts the option object of an effect record (0x42b860) by the point (right + 1,
+ * bottom + 1) of the judgement box its creator passed (record +0x58, +0x5c; all four corners of the
+ * object's rect), which for a body's spark is the body's own box (absolute). `follow` names the body as
+ * in missile_t; follow 0 finds the enemy standing exactly at (x, y). Anything else keeps the +-30. */
+static void game_fx_sort_body(const sf_game *g, missile_t *f, int follow, int32_t x, int32_t y) {
+    const int32_t *rc = NULL;
+    int32_t bx = x, by = y;
+    if (follow == 1) {
+        rc = PLAYER_RECT;
+        bx = g->px;
+        by = g->py;
+    } else if (follow == FOLLOW_PARTNER) {
+        if (g->partner.active) {
+            rc = SF_PT_RECT;
+            bx = g->partner.x;
+            by = g->partner.y;
+        }
+    } else {
+        int k = follow >= 2 ? follow - 2 : -1;
+        if (k < 0)
+            for (int i = 0; i < MAX_ENEMIES && k < 0; i++)
+                if (g->w->enemies[i].active && g->w->enemies[i].x == x && g->w->enemies[i].y == y) k = i;
+        if (k >= 0 && k < MAX_ENEMIES && g->w->enemies[k].active) {
+            rc = g->w->enemies[k].rect;
+            bx = g->w->enemies[k].x;
+            by = g->w->enemies[k].y;
+        }
+    }
+    if (!rc) return;
+    f->sort_set = 1;
+    f->sort_x = bx - x + rc[2] + 1; /* relative to the effect's own spot, so a follower keeps it */
+    f->sort_y = by - y + rc[3] + 1;
+}
+
 /* An effect riding a body (follow as in missile_t): a spell's hit effect,
  * the attack's word 0x22 on its word 0x23 chart (8, the shared one). */
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y) {
@@ -4085,6 +4198,7 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
     missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, x, y) : NULL;
     if (!f) return;
     f->follow = follow;
+    game_fx_sort_body(g, f, follow, x, y);
     const sf_caf *caf = &g->w->opt_cache[asset].caf;
     if (chart >= 0 && chart < 8 && caf->nanims > 0 && caf->anims[0].charts[chart].frames > 0) {
         f->chart = chart;
@@ -5591,11 +5705,9 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         b->hit_all = 1;
         b->hit_chart = dir_of_angle(a) + 1;
         b->hit_sfx = 0x9b;
-        if (c->from_player) { /* the cast's own flash (effect 21025) on the player, and its sound */
-            missile_t *f = opt_fx(g, SB_FLASH, c->x, c->y, 8, 0);
-            if (f) f->follow = 1;
-            run_sfx(g, 0x9a, c->x, c->y);
-        }
+        /* the swing's own flash (effect 21025) is raised on the state's first tick (sfplay; game_player_cast for
+         * the hooks); the blow's clip 0x9a goes off here (0x43e5e0, FUN_004456d0(0, 0x9a)) */
+        if (c->from_player) run_sfx(g, 0x9a, c->x, c->y);
         return 0;
     }
     spellrun_t *r = NULL;
@@ -5770,8 +5882,7 @@ static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio 
  * Returns 1 if it went off. */
 /* ---- Transport's portal (0x43a260 opens, 0x4201b0 draws, 0x420970 enters) ---- */
 
-enum { PORTAL_ENTRY = 100, PORTAL_OPT = 10000020, PORTAL_REACH = 500, PORTAL_HALF = 50,
-       PORTAL_CLEAR = 80 };
+enum { PORTAL_ENTRY = 100, PORTAL_OPT = 10000020, PORTAL_REACH = 500, PORTAL_HALF = 50 };
 
 static int32_t game_scen_no(const sf_game *g) {
     return (int32_t)strtol(g->w->scenario_id, NULL, 10);
@@ -5788,21 +5899,25 @@ static int game_spawn_pos(const sf_game *g, int32_t id, int32_t *x, int32_t *y) 
     return 0;
 }
 
-static int portal_room(const sf_game *g, int32_t x, int32_t y) {
-    for (int k = 0; k < 4; k++)
-        if (!sf_nav_world_walkable(&g->w->nav, x + (k & 1 ? PORTAL_CLEAR - 1 : -PORTAL_CLEAR),
-                                   y + (k & 2 ? PORTAL_CLEAR - 1 : -PORTAL_CLEAR)))
-            return 0;
-    return 1;
+/* 0x43a260's probe: the swept strip from the player toward the portal's spot, as a free-area test
+ * (0x4145b0, kind mask 2 = class 0 bodies only, which OpenSF has none of: walls and judge cells; mode 0)
+ * on the box (-80, -580)..(79, 79) for "up", (-80, -80)..(79, 579) down, (-580, -80)..(79, 79) left and
+ * (-80, -80)..(579, 79) right, all relative to the player. */
+static int portal_room(const sf_game *g, int d) {
+    static const int32_t BOX[4][4] = {
+        { -80, -580, 79, 79 }, { -80, -80, 79, 579 }, { -580, -80, 79, 79 }, { -80, -80, 579, 79 },
+    };
+    const int32_t pos[2] = { g->px, g->py };
+    return sf_nav_area_free(&g->w->nav, pos, BOX[d], 1, NULL, 0, 0);
 }
 
-/* Opens the portal 500 units from the player on the axis nearer the aim
- * (-y, +y, -x, +x), or on another one if that spot is blocked. Not in a
- * town (a map whose town is itself). */
+/* Opens the portal 500 units from the player on the axis nearer the aim (-y, +y, -x, +x), or on
+ * the first other axis (0..3) whose strip is free; the engine tries ONE strip's portal only (the
+ * site check 0x420020 is the strip's own end box, so it cannot fail where the strip passed, apart
+ * from a town). Not in a town (a map whose town is itself). Run on the state's first tick. */
 static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
     if (!g->w->has_mct) return 0;
     int32_t here = game_scen_no(g), town = g->w->mct.parent_id;
-    if (town == here) return 0;
     static const int32_t OFF[4][2] = {
         { 0, -PORTAL_REACH }, { 0, PORTAL_REACH }, { -PORTAL_REACH, 0 }, { PORTAL_REACH, 0 },
     };
@@ -5811,8 +5926,9 @@ static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
     for (int k = -1; k < 4; k++) {
         int d = k < 0 ? want : k;
         if (k == want) continue;
+        if (!portal_room(g, d)) continue;
+        if (town == here) return 0;
         int32_t x = g->px + OFF[d][0], y = g->py + OFF[d][1];
-        if (!portal_room(g, x, y)) continue;
         tportal_t *p = &g->tportal;
         memset(p, 0, sizeof *p);
         p->active = 1;
@@ -5823,9 +5939,18 @@ static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
         p->wait[0] = (int)(sf_rng_next(&sf_crt) % 90) + 1;
         p->wait[1] = (int)(sf_rng_next(&sf_crt) % 90) + 1;
         if (au) audio_play_sfx_at(au, 0x4f, 0.8f, g->px, g->py, x, y, 0);
+        {
+            const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+            if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_TRANSPORT); /* 0x44f6f0(0, 0) */
+        }
         return 1;
     }
     return 0;
+}
+
+/* The cast state's first tick (0x43a260): the portal is opened here, not at the blow frame. */
+int game_transport_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
+    return game_portal_open(g, tx, ty, au);
 }
 
 void game_portal_tick(sf_game *g, sf_audio *au) {
@@ -5966,7 +6091,21 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
                 : spell == SF_SPELL_MAGIC_SHIELD ? &g->buff_mshield
                 : spell == SF_SPELL_COUNTER_BURST ? &g->buff_counter : NULL;
     if (toggle) { /* casting again switches it off */
-        *toggle = *toggle ? 0 : lv;
+        /* 0x43d670: Energy Shield only switches on while MP (+0x1ac) is not 0. 0x440180 / 0x440530: each of
+         * Magic Shield and Counter Burst switches the other off and restarts its own glow counter
+         * (+0x162c / +0x1634) at 0 on every cast, on or off. */
+        if (spell == SF_SPELL_ENERGY_SHIELD) {
+            *toggle = *toggle ? 0 : (g->eff[SF_PS_MP] != 0 ? lv : 0);
+        } else {
+            *toggle = *toggle ? 0 : lv;
+            if (spell == SF_SPELL_MAGIC_SHIELD) {
+                g->buff_counter = 0;
+                g->aura_t[3] = 0;
+            } else if (spell == SF_SPELL_COUNTER_BURST) {
+                g->buff_mshield = 0;
+                g->aura_t[4] = 0;
+            }
+        }
         game_player_stats(g, NULL);
         if (spell == SF_SPELL_MOON && g->partner.active) {
             partner_stats(g);
@@ -5974,8 +6113,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
     } else if (spell == SF_SPELL_EXPLOSION) {
         if (!game_explosion(g, tx, ty)) return 0;
     } else if (spell == SF_SPELL_TRANSPORT) {
-        if (!game_portal_open(g, tx, ty, g->au)) return 0;
-        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
+        if (!game_portal_open(g, tx, ty, g->au)) return 0; /* the test hooks; in play the first tick did it (sfplay) */
     } else if (spell == SF_SPELL_IDENTIFY) { /* the item window opens and waits for a pick */
         game_identify_begin(g);
     } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 0 (0x43ca60) */
@@ -5987,7 +6125,9 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         if (f) f->follow = 1; /* 0x43ca60 passes height 0 (record +0x24) and the player's box; read 2026-12-11 */
         run_sfx(g, 0x11, g->px, g->py);
     } else if (game_cast(g, 1, -1, 0, spell, lv, wait,
-                         sp.power + g->eff[SF_PS_M_ATTACK] < 1 ? 1 : sp.power + g->eff[SF_PS_M_ATTACK], /* word 4 >= 1 */
+                         spell == SF_SPELL_SONIC_BLADE /* 0x43e5e0: power% of the physical attack (+0x1b4), >= 1 */
+                             ? (sp.power * g->eff[SF_PS_ATTACK] / 100 < 1 ? 1 : sp.power * g->eff[SF_PS_ATTACK] / 100)
+                             : sp.power + g->eff[SF_PS_M_ATTACK] < 1 ? 1 : sp.power + g->eff[SF_PS_M_ATTACK], /* word 4 >= 1 */
                          sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir, NULL) != 0) {
         return 0;
     }
@@ -5999,6 +6139,7 @@ int game_player_cast(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int
     if (!game_can_cast(g, spell, *hp, max_hp)) return 0;
     int cost = game_spell_cost(g, spell, NULL);
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
+    if (spell == SF_SPELL_SONIC_BLADE) game_fx_at(g, 21025, g->px, g->py); /* the hooks: the swing's first tick */
     if (!game_player_cast_blow(g, spell, tx, ty, dir, wait, hp, max_hp)) return 0;
     return game_cast_spend_mp(g, spell);
 }
