@@ -778,7 +778,7 @@ is drawn behind at `opacity / 2`, then the text in black at `(+1, +1)` and in
 with `%d`, centred on `6 * digits` pixels (`>> 1`), at `y - 12` in colour with a
 black copy at `(+1, +1)` from that, opacity 1000, no box.
 
-Hold-to-use levers (confirmed in the executor, `0x4346b0` case 9, including the picking: it walks the mouse pick list `0x48d54c` from its top, takes the first entry that passes `0x417070` (the object's `+8` has bit 0x80000000, i.e. MEAN), and only that one counts; how that list is filled was not traced, so which objects are in it and in what order is the one open point): `CCHECKc` is 1 when the local player's mouse object has
+Hold-to-use levers (confirmed in the executor, `0x4346b0` case 9, including the picking: it walks the mouse pick list `0x48d54c` from its top, takes the first entry that passes `0x417070` (the object's `+8` has bit 0x80000000, i.e. MEAN), and only that one counts. The list is the game object's `+0xa758` (an `RKC_RPGSCRN_OBJECTDISP`), emptied and rebuilt every tick by `0x4165d0` from the screen's object list; confirmed): `CCHECKc` is 1 when the local player's mouse object has
 its `+8` (button held) at 1, the topmost object of the pick list under the
 cursor is `c` (it needs MEAN set) and the gap between its box and the player's
 160 x 160 box (`0x4143c0`) is at most the reach `+0x3f4` = 159. The 27 uses in
@@ -1030,10 +1030,8 @@ chance%}` attribute triples stored in its `Item.Ibn` tail at byte offset 140
 not mapped, and OpenSF does not roll them yet (items carry no instance
 attributes).
 
-The generator is the MSVC `rand()` (confirmed, `0x467c6e`; see "The random stream"). Guesses: `common[3]`
-being a "group mask" (1 for nearly every item, 2 for six special ones) is
-inferred from its use. `sf_item` does not expose `common[3]` yet, so OpenSF
-treats every mask as 1.
+The generator is the MSVC `rand()` (confirmed, `0x467c6e`; see "The random stream"). `common[3]` is the item's group
+mask (confirmed, see below).
 
 Confirmed: the generator is the MSVC C runtime's `rand()` (`0x467c6e`:
 `state = state * 214013 + 2531011`, result `(state >> 16) & 0x7fff`; the state is
@@ -1456,7 +1454,7 @@ value after their arrays is the number of mines carried.
 OpenSF, with what is confirmed:
 - The key is B (confirmed: the shipped manual, `manual/control.html` and `shortcut.html`; the engine reads its state every tick).
 - Only enemies are hurt (confirmed, `0x42bd40`: the blast's target flags are 0x14, enemies and breakable scenery; breakable scenery is not modelled).
-- Damage uses the player's formula against the enemy's physical defense: the blast's hit is 9999 and its power `T23[level - 1]` plus the mine power (confirmed, `0x42bd40`); which defense the generic hit routine uses for it (the record's kind word) was not read, so physical stays unconfirmed.
+- Damage uses the player's formula against the enemy's physical defense: the blast's hit is 9999 and its power `T23[level - 1]` plus the mine power (confirmed, `0x42bd40`); the blast's attack record has word 1 (the kind word) at 0, so the generic hit routine takes the target's physical defense (confirmed).
 
 Level-up: table 13 row `level - 1` is the experience needed; on reaching it
 the level rises by one, experience returns to 0 and HP and MP are refilled.
@@ -1556,7 +1554,7 @@ player. MP is taken when the click starts the cast (0x441c00: the cost
 starts the cast (`0x441c00`) for all spells, pre-checked for Heal (`hp < max_hp`),
 Transport (`parent_id != here`), and Explosion (`partner.active`); Heal plays
 effect 21020 (`11000060`) at height 0 (2026-12-11: the record passes 0; it was drawn at 200) and sound `0x11` on the blow frame
-(`0x43ca60`). Still guessed: F1–F4 and F6–F9 pick the quick slot a right click casts.
+(`0x43ca60`). F1 to F8 pick the spell a right click casts and F9 the plain attack (the shipped manual, `manual/shortcut.html`; OpenSF binds exactly those).
 
 effect 21020 (`11000060`) at height 200 and sound `0x11` on the blow frame
 (`0x43ca60`). F1 to F8 pick the spell a right click casts and F9 the plain attack (the shipped manual, `manual/shortcut.html`; OpenSF binds exactly those).
@@ -1684,17 +1682,17 @@ remembers the pile and which list it came from.
   are the window procedure's IME switches (`0x402d..`: `0x402` / `0x403` re-attach / detach the
   input context with `ImmAssociateContext`, `0x404` / `0x405` open / close it with `ImmSetOpenStatus`); the same pair is posted at
   every scenario change; OpenSF's SDL text-input start and stop stand in for them. Enter acts on the pile
-  pointer stored when the box opened (`0x443300..0x4433f0`) without checking it. Still open: whether the box closes when the
-  window under it does or the game state changes (the closing paths were not all traced); OpenSF checks the pile
-  is still there when Enter comes, and Esc cancels.
+  pointer stored when the box opened (`0x443300..0x4433f0`) without checking it. The box's state is the player's word `+0x404` (set to 1 by the two openers `0x441970` and `0x441ab0`; cleared by
+  the constructor, by the release `0x440d00` and by `0x4530c0`). Confirmed: it closes only on Enter / the answer, on a scenario
+  reset or destroy, and when `0x4530c0` makes a balloon while the global text box is active; closing the window under it or
+  changing the game state does not close it. OpenSF's extra checks (pile still there on Enter, Esc cancels) are its own.
 - OpenSF: `src/platform/sdl3/play_ui.c` (`gold_prompt_*`), the loop in
   `sfplay.c` routes keys and text to it. Headless: `--crop-ops` takes
   `y<n>` (right click gold pile n), `z<amount>` (type it), `j0` / `j1` (Enter,
   Esc), e.g. `--crop-store --crop-ops "k16,y16,z300"` draws the box over the
   storage window.
 
-**OpenSF (not matched against the draw code: the storage window's draw was not located in the binary):** tab icons 22 (usable), 23 (selected), 25 (locked);
-CLOSE is 27, 28 under the cursor. (Confirmed 2026-12-10: 0x44a240 is the
+**Storage window icons (confirmed): strip 0x49 is the window, 0x4a the locked tab, `0x55 + t` the selected tab t and `0x4b + t` every other tab; there is no CLOSE hover pattern.** (Confirmed 2026-12-10: 0x44a240 is the
 consumable use, so the earlier guess that a right click moves a stored item to
 the backpack was wrong and is gone.) Stored gold is kept in the
 save and shown as piles with their tooltip. `CHECKITEM` and `DELETEITEM`
@@ -1881,9 +1879,8 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 - `CREATEEFFECT effect x y height dir a b` (`0x430f80` op 36, operands read in full): the creation record
   gets effect = op 0, position (op 1, op 2), height = op 3 (record dword 9), facing = op 4 (below 0 → 8,
   the shared chart) and the rectangle `(0, 0, op 5, op 6)` (dwords `0x14..0x17`); no attack record. The
-  consumers of the height and of the rectangle are not read: OpenSF plays the effect at (x, y) on chart
-  `dir` and ignores both (the shipped scripts pass 150 and `(1, 1)` / `(-1, -1)` with facing 1/3/5/7 for
-  effect 20009).
+  consumers of the height and of the rectangle are confirmed: only effect 20009's handler uses them (height, and the rectangle as a point box), and
+  the shipped scripts use only 20009 (they pass 150 and `(1, 1)` / `(-1, -1)` with facing 1/3/5/7).
 - `CREATEOPTIONANGLE` (14 operands, op 30, every operand now mapped) queues an `OPTION` object through
   `0x42fdc0` with a 37-word attack record (docs/re/r2-structs.md) of attacker class 2, life field 9999:
 
@@ -1911,9 +1908,9 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 **In OpenSF, and what the original does:**
 - Op 5 is the attack power (confirmed: record word 4); the block's hit rate is 9999, which `0x413e00` turns into a 98 % chance (`clamp(hit - evasion, 20, 98)`; confirmed). With op 9 non-zero the damage is the power itself (confirmed: `0x412a40` returns word 4 when word `0x25` is 1), otherwise the enemy formula against the physical defense, except that the trap's element is -1, which makes the original index the elemental table with the player's magic defense (see "Remaining differences" in the companion section; `sf_combat_trap_hits_player` has the exact rule, OpenSF's trap call site still uses the plain one). The hit lands the stagger of ops 10..12 and the hit effect on the player's body.
 - The record's target flags are 0x13 (confirmed): players, the companion and breakable scenery; OpenSF hurts the player and the companion.
-- Jets (kind 2): `0x42a300` gives them a strike window of ticks 5 to 30 (the two fields set to 5 and 30). Whether a jet strikes once, or on every tick of the window the player overlaps (the fields that decide it, the "end on touch" and "note touched ids" words, are 0 for kind 2 and 1 for the shooters in the creation record, but which option fields they land in was not traced), stays open: OpenSF strikes once.
-- Effects play their chart once at x, y; what the creation record's height (dword 9) and rectangle do was not read (the consumers are unknown), so the operands are ignored.
-- Kinds other than 2 are endless in the original (`0x42a300` sets life -1: they fly until a wall or a body, no 1800 limit; kind 2 lives for its chart's frames); OpenSF stops them at 1800: the fix is in `docs/re/guess-fixes-pending.md`. They hurt what the target flags 0x13 name.
+- Jets (kind 2): `0x42a300` gives them a strike window of ticks 5 to 30 (the two fields set to 5 and 30). A jet strikes on every tick from 5 to 30 (confirmed: its "end on touch" and "note touched ids" words are 0, so it neither ends nor remembers who it hit) and is a strike-all object, hitting every body in its box on each of those ticks; OpenSF does the same.
+- Effects play their chart once at x, y; the creation record's height and rectangle matter only for effect 20009 (the only id the shipped scripts use), where the handler sets the height and a point-sized box (confirmed).
+- Kinds other than 2 are endless in the original (`0x42a300` sets life -1: they fly until a wall or a body, no 1800 limit; kind 2 lives for its chart's frames); OpenSF stops them at 1800: done (see `docs/re/guess-fixes-pending.md`). They hurt what the target flags 0x13 name.
 
 ## Rain and full-screen pictures (confirmed unless noted)
 
@@ -3361,12 +3358,7 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
 - Point: the speaker's screen position (world → screen at its feet) plus the
   TALK y operand, or, when it is −1 (every shipped TALK), plus the
   character's +0xe8. For a scenario NPC +0xe8 is the last word `t11` of its `Scenario.Mct` tail, -65 in all 25 (confirmed, the same value
-  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. **Open guess** (cannot be settled
-  from the binaries): the original adds whatever the speaker object's `+0xe8` holds (`0x430f80` op 2). For an enemy that field is its
-  defense stat (`docs/re/r2-structs.md`, read by `0x459690`), for a player it is the experience accumulator (`0x434347`), so OpenSF's
-  minus `label_y` for an enemy and 80 for the player and objects are stand-ins. A scan of the 36 shipped scripts finds every TALK with
-  speaker -1 and y -1 (9 bound to NPC statuses, 202 inside routines whose speaker is the id the routine runs with), so which object a
-  routine's speaker resolves to is a run-time fact; nothing in the data needs the enemy or player case.
+  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. **Confirmed (`0x430f80` op 2, 2026-12-11):** the speaker id is looked up in the map's object list (`0x4299e0`) and the original adds, unchanged, the word `+0xe8` of that object's body (also stored at the TALK block's `+0x28`). For an enemy that word is its defense stat (`docs/re/r2-structs.md`), for the player the experience accumulator (`0x434347`); OpenSF's minus `label_y` for an enemy and 80 for the player and objects are stand-ins for those two cases. A scan of the 36 shipped scripts finds every TALK with speaker -1 and y -1 (9 bound to NPC statuses, 202 inside routines whose speaker is the id the routine runs with) and all 211 resolve to NPCs, so the enemy and player cases never occur in the shipped data.
 - Lines (0x456550, confirmed 2026-12-11): the text splits at every CR, LF or CRLF and each break makes a line, an
   empty one included, menus too (OpenSF used to squeeze the blank lines out of a menu balloon); a trailing break
   does not add a line, two do; no word wrap. The '~' pairs are removed from the width and kept as the choices.
@@ -3798,8 +3790,7 @@ above for both casters, including:
   `sf_nav_box_walkable` over `-100..100` (Plasma / Lightning Storm) and
   `-150..150` (Earth Spears).
 Not done: the elements of Elemental Strike's blasts, and the kind-0/1/5
-sub-targets; spells with no hit sound of their own play OpenSF's usual 0x13
-when they land. The players' homing balls and orbs seek the enemy nearest the
+sub-targets; the old default of sound 0x13 on landing is removed: a spell plays only the sound of its own option record (confirmed). The players' homing balls and orbs seek the enemy nearest the
 click (within 200).
 
 ### Spell marks (confirmed)
@@ -4282,7 +4273,7 @@ Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, 
 - Hooks: `--test-input` (no game folder: timed input into the poll, the hold-fire flag's life, the Warrior's two buttons and the list's walk),
   `--test-input-live GAMEDIR 00000001` (SDL events in the running game: a tap walks on, a held button stops on release, a bowgun
   held on an enemy looses a blow each time its state is free, none with no weapon).
-- Left as OpenSF's: the world waits while the ESC window is up; the quick-spell strip does not answer under it.
+- **The world under the ESC window (confirmed, 2026-12-11):** the original does not stop it. The object tick `0x4274f0` only branches on the network mode and the frame `0x41e4f0` has no gate on the ESC window's flag (`0x48ce5c`), which is read only to gate input and the hover tag; the window is a window like the status window. OpenSF now keeps ticking the world under it and holds it only under its own Options and Key Bindings pages. Left as OpenSF's: the quick-spell strip does not answer under it.
 
 
 ## Bar, banner and title details, as the original (✔ 2026-12-11)
