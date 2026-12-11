@@ -85,6 +85,10 @@ if(SDL3_FOUND)
   target_link_libraries(sfmap sfcore SDL3::SDL3)
   add_executable(sfanim src/platform/sdl3/sfanim.c)
   target_link_libraries(sfanim sfcore SDL3::SDL3)
+  add_executable(net_io_test tests/net_io_test.c src/platform/sdl3/net_io.c)
+  target_include_directories(net_io_test PRIVATE src/platform/sdl3)
+  target_link_libraries(net_io_test sfcore SDL3::SDL3)
+  add_test(NAME net_io_test COMMAND net_io_test 12731)
   add_executable(sfplay
     src/platform/sdl3/sfplay.c
     src/platform/sdl3/play_audio.c
@@ -99,6 +103,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_endgame.c
     src/platform/sdl3/play_scrtest.c
     src/platform/sdl3/play_replay.c
+    src/platform/sdl3/net_io.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()
