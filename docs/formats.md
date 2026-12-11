@@ -4231,12 +4231,58 @@ Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, 
 - The gold amount box (`0x441ab0`) ends with clip `0x3a`.
 - Player layers (`0x444ca0`): weapon, its second layer, the trail's tint on layer 2, the body armor, the shield (not with a
   two-handed weapon) in that order, a later item winning a layer it shares; layer 2 shows during the blow states.
-- Not done, seen on the way: a held left button with a bow fires an arrow every tick once the player has shot one (`0x4488c0`,
-  `+0x1620` set at the first bow state, never cleared) and so does a held right button in plain attack mode; the Warrior's
-  left-held + right-pressed blow chain (`0x448740`); clicking the plain-attack icon of the bar's strip while it is chosen
-  drops to "magic mode with no spell" (`0x447570` tests a 16 x 16 box when the big icon is shown, a 26 x 26 box when the small one is);
-  the bar's belts, mine and run
-  buttons work under the ESC window and the card game.
+- Done since (2026-12-11, see "The mouse as the tick reads it" below): the bow's hold-fire (`0x4488c0`), the Warrior's
+  left-held + right-pressed blow (`0x448740`), the attack icon's toggle (`0x447570`), the warp gate list, the card table
+  and the ESC window letting the bar through below y 412 (`0x448490`, `0x4484f0`, `0x448550`).
+
+### The mouse as the tick reads it (`0x4562f0`, `0x441c00`; confirmed 2026-12-11)
+
+- **Input state** (`play_input.c`): the SDL events only set the buttons' raw state and the cursor; once per 33 ms tick
+  `in_poll` makes, for the left and right button, the engine's words: down, down a tick ago, changed, pressed, released and the
+  ticks held (1 on the press tick). A button reads as up with the cursor outside the screen. A click let go between two
+  polls is kept for one (the engine would miss it; a 1 ms click is nobody's). Nothing acts on an event: the click routine in
+  `sfplay.c` runs once a tick (`ticked`) after the events, with the windows' and bar's chain first (`0x4458c0` left, `0x445a40`
+  right: dialogs, shop, bar buttons, strip, windows, ... in the engine's order, the first to take the click ends it) and the
+  world's part (`0x441c00`) after.
+- **The hover list** (`0x4165d0`, `find_hover_list`): everything the pick box touches, ordered by the kinds' rank, then
+  nearer last; `find_hover` is its last entry. A click walks it from the top down (`0x448690` left, `0x448aa0` TAB +
+  click) and the first object whose handler takes it acts: left takes an enemy, an NPC, usable scenery and a ground
+  item (the companion and scenery without a `[CHECK]` pass the click on to the next object, then the ground); right (`0x449a40`) only an
+  enemy, and only with the plain attack or an enemy-aimed spell chosen; TAB + left an enemy, a ground item or a lever the companion
+  may use, TAB + right an enemy (with none, the dash goes to the click's spot).
+- **Hold-fire** (`0x4488c0`, flag `+0x1620`): entering a bow or bowgun blow state (`0x439120` / `0x439130`) sets the flag;
+  at the head of every tick it is cleared unless the left button is held past its first tick (the right one too in plain-attack
+  mode, `+0x1288`) and TAB is up. While it is set and the weapon's state is a bow's (`0x450630` = 0x13 / 0x14), a held
+  button requests another blow every tick, toward the first enemy of the list (`+0x1264`) else the cursor; the request is taken the tick the
+  state is free (so a bowgun held on an enemy looses a bolt per blow, as often as its blow lasts). A ground pick-up is
+  not done while the flag is set (`0x449240`). Not with a sword or no weapon.
+- **The Warrior's two buttons** (`0x448740`): left held (down, the press tick counts) + right pressed, class 6, a weapon of
+  state 8, 9 or 10 (subtype 0, 3, 1): the chain blow 0xb / 0xc / 0xd toward the cursor, aimed at the lowest object of the list,
+  whatever the mode or spell and without walking the list. The plain right click in attack mode maps 8, 9, 10 the same way
+  for a Warrior. A Warrior's plain **left** click (an enemy in reach, SHIFT + left, the hold) is the plain states 8 / 9 / 10
+  (`0x435e60`: the swing charts 5 + 6, 15 + 16, 19 + 20), not the chain; OpenSF sets the chain only from those two sites
+  (`chain_next` before `PL_ATK_BEGIN`; confirmed 2026-12-11, was open).
+- **Walk** (`0x441c00`, walker `+0x378`): a left press that nothing takes walks to the cursor (mode 0, `+0x370 = 0`); while
+  the button stays down and the player walks to a point the target is the cursor again every tick (a walk to an object, modes
+  1..4, is not re-aimed); held past 10 ticks (`+0x18 > 9`) sets `+0x370`, and letting go while it is set stops the walk (state 1).
+  A tap keeps walking to the click. A walk that has ended is not restarted by the held button. SHIFT held with no press: the player stands.
+  SHIFT + left: the list's walk first, else a blow in place; SHIFT + right in plain-attack mode does nothing.
+  (The A* path to each target is OpenSF's own: the engine's walker slides along the walls.)
+- **Attack icon** (`0x447570`): with the plain attack chosen the big icon is drawn and only its 16 x 16 corner at y 392 answers: a click
+  drops to magic mode with no spell (`+0x1288 = 0`, `+0x127c = -1`: the small icon, the right click does nothing); with a spell
+  or none chosen a 26 x 26 box at y 382 answers and chooses the attack; an empty quick slot sets magic mode; clip `0x3a`.
+- **ESC window, card table, warp gate** (`0x448550`, `0x4484f0`, `0x448490`): the ESC window takes the clicks above y 412 (and
+  its tab); the card table the clicks above y 412 (HIT, STAND); the warp gate window (`g_win.warp`, `warp_click`) the clicks with x < 320 above y 412; the bar
+  (belts, mine, run) and, for the gate, the item window stay usable.
+- **Hotkeys** (`0x4429b0`): opening ITEM shuts SPECIAL, the map, the mission list and the help; STATUS / MAGIC (one the other's
+  tab) the stores, the map and the lists; SPECIAL the item window, the map and the lists; the map the left half's windows and the
+  mission list only; none of them in a trade. ESC with any window up runs the close-every-window routine (`0x4170f0`:
+  trade, stores, item, status, magic, special, map, lists, dye); the ESC window opens only when none was up.
+- **Idle with a message box up** (`0x434ef0`): the player shows chart 9, frame 0 and holds its counter (one mechanism, `pidle_msg` in `sfplay.c`).
+- Hooks: `--test-input` (no game folder: timed input into the poll, the hold-fire flag's life, the Warrior's two buttons and the list's walk),
+  `--test-input-live GAMEDIR 00000001` (SDL events in the running game: a tap walks on, a held button stops on release, a bowgun
+  held on an enemy looses a blow each time its state is free, none with no weapon).
+- Left as OpenSF's: the world waits while the ESC window is up; the quick-spell strip does not answer under it.
 
 
 ## Bar, banner and title details, as the original (✔ 2026-12-11)
