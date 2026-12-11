@@ -3163,7 +3163,7 @@ title_session:
                     game_lay_mine(&game); /* the key lays it in silence; only the bar's button clicks (0x3a) */
                 }
                 if (hit[KA_WEAPON_SET] && !rep) { /* swap weapon/shield set I <-> II */
-                    if (inv_swap_weapon_set(&inv, &au, -1)) game_player_stats(&game, NULL);
+                    if (inv_swap_weapon_set(&inv, NULL, -1)) game_player_stats(&game, NULL); /* 0x4026e0 -> 0x451930: the key swaps in silence; only the button's click plays 0x3a */
                 }
                 if (hit[KA_WEAPON_LAYER] && !rep) { /* debug: cycle the weapon layer */
                     weapon_layer = weapon_layer >= 18 ? 0 : (weapon_layer < 12 ? 12 : weapon_layer + 1);
