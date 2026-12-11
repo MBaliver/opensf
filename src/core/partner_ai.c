@@ -6,6 +6,7 @@
 
 #include "aid.h"
 #include "blit.h"
+#include "crt_rand.h"
 #include "missile.h"
 #include "obl.h"
 
@@ -416,6 +417,10 @@ static void exec_move(sf_partner_ai *ai, const sf_pt_host *host,
             int nb = host->get_bodies ? host->get_bodies(host->user, bodies, 256) : 0;
             const sf_walk_env env = { host->nav, NULL, 0, bodies, nb, 0, 0 };
             const int32_t cur[2] = { ai->x, ai->y }, goal[2] = { tx, ty };
+            /* The goal step 0x454310 (mode 4 follow, mode 1 combat / fetch; jitter interval 0 = every tick, chance 0) rolls
+             * rand() % 100 against the chance 0 each tick the gap is above its range: one draw, never a jitter (confirmed
+             * against the original's draw trace, 0x4546e8 from the frame the companion starts to follow). */
+            (void)sf_rng_next(&sf_crt);
             int32_t out[2];
             keep = host->nav ? sf_walk_move(&ai->walk, &env, cur, goal, goal, SF_PT_RECT, (double)spd, 1, out)
                              : 0;

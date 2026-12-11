@@ -17,6 +17,7 @@ typedef struct {
      * carried to the next call. Off (0) the step is the engine's, truncated every call. */
     int smooth;
     double carry[2];
+    int ended;        /* the last sf_walk_move returned 0: the engine's player then drops the walk and does not take the step */
 } sf_walk;
 
 /* 0x454210: a new walk from (x, y). */
