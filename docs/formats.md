@@ -4487,3 +4487,18 @@ Results (draws that agree index for index, best event lag): cast 61 -> all 319 (
 Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
+
+## Differential run, round 5 (2026-12-11): walker hint cells, Warrior swing table, kill order, partner and run state (confirmed against the original's draw trace and memory)
+
+Found and fixed (each moved the first mismatching draw):
+- **The swept mover reads one cell more on every side** (`0x414990`, ground cells by `GetGroundRect`, plain C division): with a slide hint the cell range is widened by one cell each way and every blocking cell in it runs the whole step walk, so it sets the hint marks; a wall one cell off the box turns a clear corner into the pull back to the first step. Only the ground cells are widened; wall objects use their exact rectangle. (`nav.c`, `move_slide_impl`.)
+- **The Warrior's chain blows use their own swing-rate table, 0.8 to 1.7** (states `0x4364e0` 0xb/0xc, `0x436c20` 0xe/0xf, `0x4372b0` 0x10/0x11; the generic swing states use 0.6 to 1.5): the first blow lands at frame 191 and the second at 202 as in the original (counter `+0x30c`, frame `+0x308 = ftol(counter * rate)`, blow flag `+0x1610`, lunge `+0x1614` all agree with `TICKRUN_PANIM`). `sf_pstat_step_permille` mode 3.
+- **Draw order of a kill**: hit roll, weapon spark, absorb, damage; the hurt routine (stagger roll, extra spark); then the weapon wear roll (30%, `0x4370dc` / `0x436a42`, after the hurt returns); then, in the enemy's own first dying tick (`0x45bec0`), the drop table (`0x417550`), the gold (`0x45a030`) and the corpse effect (`& 8`, `0x45bfba`). OpenSF rolled wear before the hurt and the loot at the blow.
+- **A dying enemy has no body**: the player's lunge passes through a fresh corpse.
+- **Enemies are not blocked by the companion** (their body mask drops `0x40`): enemy 99 of the pickup scenario walked straight through where the companion stood.
+- **The run state copies the position whatever the walker answers** (`0x435530`, the store at `0x435759` is reached from both branches; the walk state `0x4351f0` takes the step only on 1): the step that crosses the goal stands and the walk ends in the same tick.
+- `tickrun.py`: `TICKRUN_PANIM` (the player's swing state per frame) and `TICKRUN_PARTNER` (the companion objects).
+
+Results (draws that agree index for index, best event lag): fight 221 -> all 494; pickup 309 -> all 363; walk 152 -> 200; cast all 319 and inventory all 220 unchanged; warp 479 unchanged (the Save and Exit one-tick timing).
+
+Still apart: the walk scenario at frame 152, where wander enemy 76 follows a wall down and the original ends its walk (state `+0x1f4` 8 to 7, no draw) at (95120, 6411) while OpenSF steps on.

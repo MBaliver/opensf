@@ -291,7 +291,7 @@ int sf_pstat_cast_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item e
                        const sf_tbd *tbd);
 /* How fast a speed step plays, per mille of the plain rate: the walk and run
  * animations and strides (attack = 0), the swing (attack = 1) or a cast
- * (attack = 2, before the spell's own table 20 pace). */
+ * (attack = 2, before the spell's own table 20 pace), the Warrior's chain blows (attack = 3). */
 int sf_pstat_step_permille(int attack, int step);
 /* The player's walk as the engine does it (0x450080, 0x450d40, walk state 0x4351f0, run state
  * 0x435530): a step of trunc(W[step] * 20) world units a 33 ms tick, a run twice that, and the walk

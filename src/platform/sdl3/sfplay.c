@@ -4597,7 +4597,7 @@ title_session:
                 patk_hit = 0;
             }
             const int warrior = patk_kind == AK_WARRIOR;
-            const double rate = (double)sf_pstat_step_permille(1, game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
+            const double rate = (double)sf_pstat_step_permille(warrior ? 3 : 1, game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
             /* The frame of this tick: ftol(n * rate). The Warrior's first blow and the swing states
              * count first and multiply the new n; the other states multiply the old n and count after;
              * the first tick of a state enters at frame 0 (the Warrior's second and third blows run the
@@ -4742,9 +4742,13 @@ title_session:
             int rc = player_walk_step(&game, &pwalk, &px_f, &py_f, pw_gx, pw_gy, step, &pdir);
             if (pwalk.ended && !g_opt.path_assist) {
                 /* 0x435371: the player takes the walker's step only when it returns 1; any other answer (arrived,
-                 * passed the goal, walled in, a wall-follow that ends) leaves him where he was and ends the walk */
-                px_f = keep_x;
-                py_f = keep_y;
+                 * passed the goal, walled in, a wall-follow that ends) leaves him where he was and ends the walk.
+                 * The run state (0x435530, `running`) copies the position after the call whatever the answer
+                 * (0x435759 is reached from both branches), so the step that crossed the goal stands and the walk ends. */
+                if (!running) {
+                    px_f = keep_x;
+                    py_f = keep_y;
+                }
                 path_n = path_i = 0;
                 pw_idx = -1;
             } else if (rc > 0) {

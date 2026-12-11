@@ -208,6 +208,7 @@ def main():
     # TICKRUN_POS=FILE: `frame x y` of the player (+0x2e0, +0x2e4) at the END of each frame
     posf = open(os.environ["TICKRUN_POS"], "w") if os.environ.get("TICKRUN_POS") else None
     prev_pos = None
+    prev_pa = None
     # TICKRUN_ENEMIES=FILE: `frame x,y x,y ...` of every enemy object (vtable 0x476d98, x/y at +0x18/+0x1c), read 12 ms into each frame
     enef = open(os.environ["TICKRUN_ENEMIES"], "w") if os.environ.get("TICKRUN_ENEMIES") else None
     enes, chg, eth = None, None, None
@@ -238,6 +239,15 @@ def main():
             if v != last and prev_pos is not None:
                 posf.write("%d %d %d\n" % tuple(x - (1 << 32) if i and x >= 1 << 31 else x for i, x in enumerate(prev_pos)))
                 posf.flush()
+            if os.environ.get("TICKRUN_PANIM") and pl:
+                # TICKRUN_PANIM=FILE: `frame` then the player's swing state at the END of each frame: +0x314 state, +0x308 frame, +0x30c counter,
+                # +0x310 last frame, +0x1610 flag, +0x1614 lunge, +0x1554, +0x31c facing, +0x1268 aim
+                sg2 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                pa = [sg2(rd_u32(mem, pl + o)) for o in (0x314, 0x308, 0x30c, 0x310, 0x1610, 0x1614, 0x1554, 0x31c, 0x1268)]
+                if v != last and prev_pa is not None:
+                    with open(os.environ["TICKRUN_PANIM"], "a") as paf:
+                        paf.write("%d %s\n" % (prev_pa[0], " ".join(map(str, prev_pa[1]))))
+                prev_pa = (v, pa)
             prev_pos = cur
             if os.environ.get("TICKRUN_PSTAT") and pl and v != last:
                 # TICKRUN_PSTAT=FILE: `frame` then the player's derived stat block (+0x170, 0x58 dwords) and the durability (+0xbc) of the items at +0x4e8..+0x508
@@ -256,6 +266,7 @@ def main():
                             found = sorted(find_objs(gp, mem, 0x476d98))
                             if len(found) >= 20:
                                 tabs["enes"] = found
+                                tabs["par"] = find_objs(gp, mem, 0x476e38)   # companion objects (vtable +0x1c = 0x462810)
                                 print("tickrun: %d enemy objects" % len(found), file=sys.stderr, flush=True)
                                 return
                             time.sleep(0.3)
@@ -275,6 +286,10 @@ def main():
                         sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
                         with open(os.environ["TICKRUN_AI"], "a") as af:
                             af.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg(rd_u32(mem, a + o))) for o in (0x1fc, 0x200, 0x204, 0x208, 0x1f4, 0x1f8, 0x278)) for a in enes)))
+                    if os.environ.get("TICKRUN_PARTNER") and tabs.get("par"):   # `frame x,y,l,t,r,b ...` of each companion object, `x,y` at +0x18, box +0x20
+                        sg3 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                        with open(os.environ["TICKRUN_PARTNER"], "a") as paf2:
+                            paf2.write("%d %s\n" % (chg[0], " ".join(",".join(str(sg3(rd_u32(mem, a + o))) for o in (0x18, 0x1c, 0x20, 0x24, 0x28, 0x2c)) for a in tabs["par"])))
                     enef.write("%d %s\n" % (chg[0], " ".join(row)))
                     enef.flush()
                 chg = None
