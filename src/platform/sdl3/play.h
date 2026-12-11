@@ -304,7 +304,6 @@ typedef struct {
     int active;
     int32_t x, y;
     int dir;
-    float anim_t;
     int asset_idx;
     int mct_idx;         /* index in Scenario.Mct's NPC list, -1 = not from the scenario */
     int32_t mct_id;      /* Scenario.Mct NPC id: scripts target 12000000 + mct_id */
@@ -312,13 +311,16 @@ typedef struct {
     int32_t rect[4];     /* its body box around (x, y), the Scenario.Mct character's */
     int32_t box[4];      /* the tail's judgement box t5..t8, relative to (x, y) (not picked or collided with: unused) */
     int32_t balloon_y;   /* the tail's t11 (-65): the talk balloon's y offset, added to the screen y */
-    int stopped;         /* C_STOP: held for a talk until C_MOVABLE */
-    int talking;         /* shows chart 2, the pose of a stopped NPC */
     int shown, mean;     /* its SHOW and MEAN flags: drawn, and picked / talked to */
-    int act;             /* C_ACTIONREQ: the chart playing, 0 = none */
-    int act_loop;        /* it repeats: from frame act_at (-1 = the last) back to act_to */
+    /* The state machine of the people's class (vtable 0x476dc0, tick 0x45d150): the state (+0xf0: 1 idle on
+     * chart 0, 3 talk pose on chart 2, n + 4 an action on chart n + 3), the pending request (+0xf4), the busy flag
+     * (+0xf8: an action runs), the frame counter (+0xec), movable (+0x100: C_STOP clears, C_MOVABLE sets) and
+     * the action's loop window (+0x180 / +0x184 / +0x188). */
+    int state, req, busy, movable;
+    int frame;
+    int act_loop;        /* it repeats: from frame act_at (-1 = the last) back to act_to (-1 = frame 0) */
     int32_t act_at, act_to;
-    float pose_t;        /* frame clock of the pose or action, one frame per tick */
+    int draw_anim, draw_frame; /* what the state function handed to SetObject on its last tick */
 } npc_t;
 
 /* A walk-in warp zone, resolved once per scenario load from Scenario.Scs. */
@@ -1128,6 +1130,7 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
+int game_npc_selftest(sf_game *g);
 /* Tells CCHECKn where the pointer is: `held` = left button down, (mx, my) the cursor on
  * the 640 x 480 view at camera (cam_x, cam_y), `on_ui` = it is over a window or the bar. */
 void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui);

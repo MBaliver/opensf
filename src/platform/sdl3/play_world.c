@@ -604,7 +604,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             if (ai < 0) continue;
             nw.npcs[nc] = (npc_t){
                 .active = 1, .x = src->x, .y = src->y, .dir = src->dir & 7,
-                .anim_t = (float)(i * 3), .asset_idx = ai, .mct_idx = i, .mct_id = src->id,
+                .asset_idx = ai, .mct_idx = i, .mct_id = src->id,
+                .state = 1, .movable = 1, /* 0x45d020 / 0x45d5d0: idle, free, frame 0 */
                 .shown = src->show != 0, .mean = src->mean != 0,
                 .rect = { src->rect[0], src->rect[1], src->rect[2], src->rect[3] },
             };

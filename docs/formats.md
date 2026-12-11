@@ -294,7 +294,7 @@ are drawn at `(px, py)` without the height offset.
    differs from the pattern's default in 264 of them (the item looks: steel, gold, colours), so ground items were drawn in the wrong
    colours; OPTION 11000031 computes palette 0, the default. Shadows (palette -1) are unaffected. OpenSF: `sf_draw_caf_frame_fx`.
    *Settled 2026-12-10:* the states `0x45d620` / `0x45d710` / `0x45d850` are **not** the dropped item: their class (vtable
-   `0x476dc0`, node type 1, id 10000000) is the stateful scenery (chests, levers, doors; they pass animation 0, 2, n + 3).
+   `0x476dc0`, node type 1, id 10000000) is the **people** class (the NPCs, `12000000 + id`, created by the Mct loader `0x427b50` with type selector `10000000`; corrected 2026-12-11, they were once called the stateful scenery: the Mct scenery objects are the class-0 effect object `0x45dca0`). They pass animation 0, 2, n + 3; see "The people's state machine".
    The dropped item is node type 3 (id 30000000, `0x429600` allocates 0xe4 bytes; created by `0x427970` with the item
    pointer at `+0xcc`), vtable `0x476d70`, whose tick `0x458930` (missing from the decompiler export, read from the
    disassembly) is the section "The dropped item" below.
@@ -425,7 +425,7 @@ obj[nobjs]:
     i32 strength[3]            R, G, B, 1000 everywhere
 
 i32 nnpcs                      NPCs / partners
-npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; t1..t3, t9 and `1 - t10` land in the object's `+0xc4`, `+0xc8`, `+0xcc`, `+0xd4`, `+0xd0` (`0x45d120` copies the ten block words) and no method of the NPC class, `0x45d000..0x45dca0`, reads them; other readers were not searched for, so t1..t3, t9, t10 stay unnamed):
+npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; t1..t3, t9 and `1 - t10` land in the object's `+0xc4`, `+0xc8`, `+0xcc`, `+0xd4`, `+0xd0` (`0x45d120` copies the ten block words; the tick `0x45d150` reads `1 - t10` and t3, the wander branch, see "The people's state machine"; t1..t3 stay unnamed):
     t0   class, read first (1 for NPCs)
     t1   8..12 (mostly 10)       t2   20..60 (mostly 30)       t3   0, 20..240 (mostly 30)
     t4   0: the box t5..t8 is relative to (x, y); else absolute
@@ -3084,7 +3084,7 @@ Confirmed in `ShadowFlare.exe` (`0x004310xx` executor, `0x004136f0`, `0x00414080
 
 - `TALKPARTNERSTATUS kind dst` (`3`): opens window `1` at `y_offset = -65` showing companion `kind` (`Table.Tbd` 60 + `800 + kind` at `comp_level[kind]`), but prints the active companion's level, cap (`min(35, player_level / 3 + 2)`), and experience, and repeats defense (`raw[7]`) under `M Evasion Rate`. Stores `-1` into `dst` and fires `[TALKEND]` on dismiss.
 - `HEALMENTAL` (`8`): sets current MP to maximum MP.
-- `C_STOP c` (`18`), `C_MOVABLE c` (`19`), `C_ACTIONREQ c action repeat to_frame at_frame` (`20`): act on NPCs (`12xxxxxx`). `C_STOP` holds the NPC in talking pose (chart `2`, unless the last talk used window `1`); `C_MOVABLE` restores idle chart `0`. `C_ACTIONREQ` selects state `1` (stand) or `3` (talk pose), or for `action >= 4` plays chart `action - 1` once when `repeat == 0` (or omitted `-1`) or loops from `at_frame` back to `to_frame`.
+- `C_STOP c` (`18`), `C_MOVABLE c` (`19`), `C_ACTIONREQ c action repeat to_frame at_frame` (`20`): act on NPCs (`12xxxxxx`). `C_STOP` holds the NPC in talking pose (chart `2`, unless the last talk used window `1`); `C_MOVABLE` restores idle chart `0`. `C_ACTIONREQ` selects state `1` (stand) or `3` (talk pose), or for `action >= 4` plays chart `action - 1` once when `repeat == -1` (the only value the shipped scripts use) or, for any other repeat, loops from `at_frame` back to `to_frame` (fixed 2026-12-11; see "The people's state machine").
 - `RESSURECT c x y dir` (`25`): respawns a dead enemy (`14xxxxxx`, HP `<= 0`) at `(x, y)` facing `dir` with full HP and sets `ELIV` back to `1`; no-op while alive.
 - `ROUTINNET n` (`29`): when `PLAYMODE == 2` (network client), sends packet `0x22` (subcommand `6`) to the server; single-player (`0`) and host (`1`) do nothing (scripts call `ROUTIN` themselves when `PLAYMODE != 2`). Receiving a `0x22` packet with subcommand 6 runs `[ROUTIN n]` for the sending player (`0x41bf00` -> `0x4309f0` -> `0x430ab0`, confirmed); which side receives it (host only, or clients after a relay) is network code and stays open (net, phase 5).
 - `GETNEARPLAYERPOS c min max dstPlayer dstX dstY` (`33`): scans player slots `0..3` in the current scenario with HP `> 0`; if `c` exists and the nearest qualifying player's box distance is within `[min, max]` (`-1` unbounded), writes player index, X, Y, else writes `-1` to `dstPlayer` (leaving `dstX`/`dstY` unchanged). Does nothing if `c` does not exist.
@@ -4387,4 +4387,14 @@ Fixed after the first harness run (each confirmed by running the original):
 - 0x44b400: right clicks on the bottom-left spell strip (x 0..15 plus eight slots from x = 16, 16 px each, 26 for the selected one, y 392..407) are swallowed unless the magic window is open.
 - Companions (0x4501c0 / 0x450500) appear at the owner's exact position. TALK start (0x4530c0) closes the gold amount box first and is dropped while another talk balloon is up. The answer report (0x453220) stores and runs only when the speaker has a TALKEND block.
 - Text boxes (RK_CheckStringSJIS 0x10004e80): lead bytes are 0x80..0x9f and 0xe0..0xff; backspace, delete and the cursor keys move over a whole pair.
-- Scenery ACTIONREQ states (0x45d710 / 0x45d850) are decoded (opcodes 0x12..0x15, states 1 idle, 3 once on chart 2, n >= 4 chart n - 1 with an optional loop window) but not implemented; no shipped script uses them.
+- **Correction 2026-12-11:** `0x45d620` / `0x45d710` / `0x45d850` are the NPC's states, not a scenery's; see "The people's state machine" below (implemented).
+
+## The people's state machine (confirmed 2026-12-11; `0x45d150` tick, `0x45d3d0` selector, `0x45d480` commands)
+
+Fields: state `+0xf0` (1 idle, 2 walk, 3 talk pose, 4..19 action), request `+0xf4` (0 = none), busy `+0xf8`, frame counter `+0xec`, movable `+0x100` (starts 1), loop flag `+0x180`, back-to frame `+0x184`, at frame `+0x188`.
+- **Commands** (`0x45d480`): `C_STOP` (0x12): movable = 0, busy = 0. `C_MOVABLE` (0x13): movable = 1, state = 1 at once (the counter is not reset), busy = 0. `C_ACTIONREQ` (0x14): busy = 0, request = action, loop = (repeat != -1), back-to = a3, at = a4. So repeat `0` **loops** (the old note said once); only `-1` plays once. `C_SETANGLETO` (0x15) turns the NPC toward the target.
+- **Tick** (`0x45d150`, wander branch aside): when not busy, a free NPC asks for state 1 unless it is in it; a stopped NPC that is not in state 3 and has no request >= 4 asks for state 3, or state 1 while the last talk was in the partner's window (`0x4308b0` non-zero). Then, busy: run the current state; otherwise run the request (and clear it) or the current state.
+- **State functions:** entering a state sets the counter to 0 (state 1 / 3: `+0xec = +0xfc = 0`; actions also busy = 1), staying adds 1 to the counter. State 1 draws chart 0 at the counter (the draw loops it). State 3 (`0x45d710`) draws chart 2 and, when the chart does not loop (status bit 0) and the counter reached the facing's frame count, holds the counter at count - 1. State n + 4 (`0x45d850`) draws chart n + 3: without the loop flag it ends on the tick whose counter is count - 1 (busy = 0, request = 1); with it, on the tick whose counter equals at (-1 = count - 1) the counter is set to back-to - 1 (back-to -1 = -1, so the next tick draws frame 0). The frame drawn is the one before that reset. All NPCs start at frame 0 and count one a tick (OpenSF drew idle NPCs at 16 frames a second with a per-NPC offset until 2026-12-11).
+- **Not modelled:** state 2 (`0x45d9f0`) and the wander branch of the tick (movable and `+0xd0 == 1`, where `+0xd0 = 1 - t10` of the NPC tail; the other record words are t1 at `+0xc4`, t2 at `+0xc8`, t3 at `+0xcc` (compared with the timer `+0xfc`), t9 at `+0xd4`, the box at `+0xd8..+0xe4`, t11 at `+0xe8`). The shipped NPC tails with t10 = 0 (eight of them) would walk about in the original through the walker setup `0x454210`; OpenSF keeps every NPC where it stands. Left open for a follow-up.
+- Verified by `sfplay --crop OUT --test-npc GAMEDIR 00000000` (idle counter, C_STOP / C_MOVABLE, an action once, a looped window, a loop back to frame 0, C_STOP interrupting an action).
+

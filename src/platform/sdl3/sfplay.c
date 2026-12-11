@@ -398,7 +398,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_tickcost = 0, test_navdiff = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0, test_walkstep = 0, force_fixed_walk = 0;
+    int test_reach = 0, test_tickcost = 0, test_navdiff = 0, test_chase = 0, test_corpse = 0, test_npc = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0, test_walkstep = 0, force_fixed_walk = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -640,6 +640,8 @@ int main(int argc, char **argv) {
             test_shield = 1; /* with --crop: the shields against each damage kind (0x443cb0) */
         } else if (!strcmp(argv[i], "--test-click")) {
             test_click = 1; /* with --crop: the right click's spell refusals and aiming */
+        } else if (!strcmp(argv[i], "--test-npc")) {
+            test_npc = 1; /* with --crop: the people's state machine (C_STOP, C_MOVABLE, C_ACTIONREQ) on a synthetic script */
         } else if (!strcmp(argv[i], "--test-corpse")) {
             test_corpse = 1; /* with --crop: kill a scenario enemy, tick its corpse, report when the scenario hears */
         } else if (!strcmp(argv[i], "--test-loot")) {
@@ -1339,6 +1341,7 @@ title_session:
             if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0)
                 fprintf(stderr, "drop %d: gold %d at (%d, %d)\n", i, (int)d->amount, (int)d->x, (int)d->y);
         }
+        if (test_npc && game_npc_selftest(&game)) return 1;
         game_sync_objects(&game);
         for (int i = 0; crop_use >= 0 && i < MAX_SOBJS; i++)
             if (world.sobjs[i].active && world.sobjs[i].mct_id == crop_use) {
@@ -4785,8 +4788,6 @@ title_session:
 
         const float wdt = wtick ? SF_TICK_S : 0.0f; /* what the fallback enemies below count in */
         if (wtick) {
-            for (int i = 0; i < MAX_NPCS; i++)
-                if (world.npcs[i].active) world.npcs[i].anim_t += 16.0f * SF_TICK_S;
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim && world.sobjs[i].shown)
                     world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick while it is shown (0x45ddd0) */
