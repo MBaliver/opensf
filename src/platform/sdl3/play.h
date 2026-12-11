@@ -14,6 +14,7 @@
 #include "combat.h"
 #include "econ.h"
 #include "fs.h"
+#include "geom.h"
 #include "i18n.h"
 #include "ibn.h"
 #include "loot.h"

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fs.h"
+#include "geom.h"
 #include "rd.h"
 
 /* Engine base parameters (RKC_RPGSCRN defaults: 15, 10, 10). */
@@ -24,22 +25,9 @@ void sf_obl_pixel_to_world(int px, int py, int32_t *wx, int32_t *wy) {
 }
 
 int sf_world_dir8(int32_t dx, int32_t dy) {
-    /* 0x413ec0: the angle of the raw WORLD delta (y up), in tenths of a degree, cut into
-     * 45-degree sectors centred on 0, 45, ... 315 degrees (the thresholds are 226, 676, 1126 ...). */
-    double a = atan2((double)-dy, (double)dx);
-    if (a < 0.0) a += 6.283185307179586;
-    int t = (int)(a * 57.29577951308232 * 10.0);
-    if (t < 0) t += 3600;
-    t %= 3600;
-    if (t < 226) return 1;
-    if (t < 676) return 2;
-    if (t < 1126) return 3;
-    if (t < 1576) return 4;
-    if (t < 2026) return 5;
-    if (t < 2476) return 6;
-    if (t < 2926) return 7;
-    if (t < 3376) return 0;
-    return 1;
+    /* 0x413ec0: the angle of the raw WORLD delta (y up), in tenths of a degree, cut into 45-degree
+     * sectors centred on 0, 45, ... 315 degrees (the thresholds are 226, 676, 1126 ...). */
+    return sf_geom_octant_of_delta(dx, dy);
 }
 
 int sf_obl_height_offset(int16_t height) {

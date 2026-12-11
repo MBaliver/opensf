@@ -1,4 +1,5 @@
 #include "mine.h"
+#include "geom.h"
 
 #include <math.h>
 
@@ -22,8 +23,7 @@ void sf_mine_tail_init(sf_mine_tail *t, int32_t x, int32_t y) {
 /* The point `d` units from (x0, y0) along an angle, the engine's way
  * (0x4140a0): both offsets cut toward zero, up the screen is minus y. */
 static void polar(int32_t x0, int32_t y0, double ang, int32_t d, int32_t *x, int32_t *y) {
-    *x = x0 + (int32_t)(cos(ang) * d);
-    *y = y0 - (int32_t)(sin(ang) * d);
+    sf_geom_point_from_angle(x0, y0, ang, d, x, y);
 }
 
 int sf_mine_tail_tick(sf_mine_tail *t, int (*rnd)(void *), void *ctx, sf_mine_spawn out[SF_MINE_MAX_SPAWN],

@@ -18,6 +18,7 @@ add_library(sfcore STATIC
   src/core/caf.c
   src/core/gnd.c
   src/core/obl.c
+  src/core/geom.c
   src/core/nav.c
   src/core/walk.c
   src/core/voc.c

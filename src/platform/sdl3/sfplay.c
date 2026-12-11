@@ -1791,6 +1791,16 @@ title_session:
                 if (sf_world_dir8(chk[k][0], chk[k][1]) != chk[k][2]) bad3++;
             fprintf(stderr, "facing octants (0x413ec0): %s\n", bad3 ? "WRONG" : "ok");
         }
+        { /* 0x413fd0 + 0x4140a0: the engine's short constants make 200 * sin(90 deg) cut to 199 */
+            static const int want[8][2] = { {141,141}, {200,0}, {141,-141}, {0,-199}, {-141,-141}, {-199,0}, {-141,141}, {0,199} };
+            int bad4 = 0;
+            for (int f = 0; f < 8; f++) {
+                int32_t gx, gy;
+                sf_geom_point_from_angle(0, 0, sf_geom_facing_angle(f), 200, &gx, &gy);
+                if (gx != want[f][0] || gy != want[f][1] || sf_geom_octant_of_angle(sf_geom_facing_angle(f)) != f) bad4++;
+            }
+            fprintf(stderr, "facing angles and points (0x413fd0, 0x4140a0, 0x4140f0): %s\n", bad4 ? "WRONG" : "ok");
+        }
         if (game.partner.active) { /* the companion's blow: exactly its facing octant */
             int bad2 = 0;
             game.partner.ai.x = e->x - 60;
