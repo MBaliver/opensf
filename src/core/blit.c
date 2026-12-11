@@ -370,7 +370,7 @@ static int obj_cmp_initial(const sf_obj *objs, const sf_actor *actors, int ia, i
     int la, lb;
     scene_item_geom(objs, actors, ia, &ax, &ay, &ra, &la);
     scene_item_geom(objs, actors, ib, &bx, &by, &rb, &lb);
-    if (la != lb) return la > lb ? -1 : 1; /* layers 3, 2, 1, 0 */
+    if (la != lb) return la < lb ? -1 : 1; /* InsertSort: class ascending (SortDisplayObject then puts 3 first) */
     int pya = (int)(((int64_t)(ax + ra[0]) + (ay + ra[1])) * 10 / 100);
     int pyb = (int)(((int64_t)(bx + rb[0]) + (by + rb[1])) * 10 / 100);
     if (pya != pyb) return pya < pyb ? -1 : 1;
@@ -419,60 +419,54 @@ static void obj_qsort(const sf_obj *objs, const sf_actor *actors, int *idx, int 
     }
 }
 
+/* SortDisplayObject (0x10006d00), literally: the list arrives in InsertSort's pre-order (class
+ * ascending, key ascending, ties in insertion order). For each position i, the first candidate c
+ * from i on that no other cell d of list[i..] blocks is moved to i. d blocks c when it is of a
+ * higher class, or of the same class and d.l < c.r, d.t < c.b and (d.r < c.r or d.b < c.b). When
+ * every candidate is blocked (a cycle) nothing moves and i advances, leaving at i whatever the
+ * earlier steps left there (a low-class cell in front of the cycle's higher classes). */
+typedef struct {
+    int id, cls;
+    int64_t l, t, r, b;
+} sort_cell;
+
 static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, int n) {
     if (n <= 1) return;
     obj_qsort(objs, actors, idx, 0, n - 1);
 
-    int start = 0;
-    while (start < n) {
-        int32_t sx, sy;
-        const int32_t *srect;
+    sort_cell *c = malloc((size_t)n * sizeof *c);
+    if (!c) return; /* keep the pre-order */
+    int remain[4] = { 0, 0, 0, 0 };
+    for (int i = 0; i < n; i++) {
+        int32_t x, y;
+        const int32_t *r;
         int layer;
-        scene_item_geom(objs, actors, idx[start], &sx, &sy, &srect, &layer);
-        int end = start + 1;
-        while (end < n) {
-            int elayer;
-            scene_item_geom(objs, actors, idx[end], &sx, &sy, &srect, &elayer);
-            if (elayer != layer) break;
-            end++;
-        }
-
-        for (int pos = start; pos < end; pos++) {
-            for (int cand = pos; cand < end; cand++) {
-                int32_t ax, ay;
-                const int32_t *ar;
-                int al;
-                scene_item_geom(objs, actors, idx[cand], &ax, &ay, &ar, &al);
-                int64_t ax1 = (int64_t)ax + ar[2];
-                int64_t ay1 = (int64_t)ay + ar[3];
-                int blocked = 0;
-                for (int j = pos; j < end; j++) {
-                    if (j == cand) continue;
-                    int32_t bx, by;
-                    const int32_t *br;
-                    int bl;
-                    scene_item_geom(objs, actors, idx[j], &bx, &by, &br, &bl);
-                    int64_t bx0 = (int64_t)bx + br[0];
-                    int64_t by0 = (int64_t)by + br[1];
-                    int64_t bx1 = (int64_t)bx + br[2];
-                    int64_t by1 = (int64_t)by + br[3];
-                    if (bx0 < ax1 && by0 < ay1 && (bx1 < ax1 || by1 < ay1)) {
-                        blocked = 1;
-                        break;
-                    }
-                }
-                if (!blocked) {
-                    if (cand != pos) {
-                        int picked = idx[cand];
-                        memmove(&idx[pos + 1], &idx[pos], (size_t)(cand - pos) * sizeof(int));
-                        idx[pos] = picked;
-                    }
-                    break;
-                }
-            }
-        }
-        start = end;
+        scene_item_geom(objs, actors, idx[i], &x, &y, &r, &layer);
+        c[i] = (sort_cell){ idx[i], layer, (int64_t)x + r[0], (int64_t)y + r[1],
+                            (int64_t)x + r[2], (int64_t)y + r[3] };
+        remain[layer]++;
     }
+
+    for (int i = 0; i < n; i++) {
+        for (int j = i; j < n; j++) {
+            int k = c[j].cls, blocked = 0;
+            for (int h = k + 1; h < 4 && !blocked; h++) blocked = remain[h] > 0;
+            for (int d = i; d < n && !blocked; d++) {
+                if (d == j || c[d].cls != k) continue;
+                blocked = c[d].l < c[j].r && c[d].t < c[j].b && (c[d].r < c[j].r || c[d].b < c[j].b);
+            }
+            if (blocked) continue;
+            if (j != i) {
+                sort_cell picked = c[j];
+                memmove(&c[i + 1], &c[i], (size_t)(j - i) * sizeof *c);
+                c[i] = picked;
+            }
+            break;
+        }
+        remain[c[i].cls]--;
+    }
+    for (int i = 0; i < n; i++) idx[i] = c[i].id;
+    free(c);
 }
 
 static int push_idx(int **arr, int *n, int *cap, int val) {
