@@ -2931,14 +2931,19 @@ double enemy_blow_dist(const enemy_t *e, double px, double py) {
 
 /* A melee blow: sparks 21000..21003 (0x435e60). */
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
-    int32_t blood = game_blow_absorb(g);
+    int32_t blood = 0;
     int32_t ps[4];
     game_blow_stats(g, ps);
     int dmg = 0;
     if (!e->has_es) {
+        blood = game_blow_absorb(g);
         dmg = ps[0] > 0 ? ps[0] : 1;
     } else if (game_hit_roll(g, e, ps)) {
-        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* drawn before the damage */
+        /* the record is built after the hit roll passed (0x435e60): the effect, then the absorption
+         * roll (0x44f990, always drawn), then in the unarmed blow a staff's own effect */
+        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4);
+        blood = game_blow_absorb(g);
+        if (g->blow_staff) spark = 21004 + (int32_t)(sf_rng_next(&g->crng) % 3); /* 0x439140: weapon kind 8, 9 */
         dmg = game_hit_damage(g, e, ps);
         game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
@@ -2951,6 +2956,12 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     if (dmg > 0 && blood) game_enemy_blood(g, e);
     if (dmg > 0 && !died) game_extra_spark(g, e);
     return died;
+}
+
+/* The state 0x450630 picks for a bowgun is by the subtype alone (0x14); the bolt itself needs durability. */
+int game_wield_bowgun(const sf_game *g) {
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    return w && w->subtype == 5;
 }
 
 int game_has_bowgun(const sf_game *g) {
@@ -2992,8 +3003,8 @@ int game_attack_lunges(const sf_game *g) {
 }
 
 int is_attack_chart(int chart) {
-    return chart == 22 || chart == 23 || chart == 5 || chart == 7 || chart == 8 || chart == 15 || chart == 17 || chart == 18 ||
-           chart == 19 || chart == 21 || chart == 10;
+    return chart == 22 || chart == 23 || chart == 5 || chart == 6 || chart == 7 || chart == 8 || chart == 15 || chart == 16 ||
+           chart == 17 || chart == 18 || chart == 19 || chart == 20 || chart == 21 || chart == 10;
 }
 
 int missile_live(const missile_t *b) {
@@ -3142,7 +3153,7 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
  * `w` gives its sparks, the weapon's hit effect and piercing (Item.Ibn tail
  * [13], [21], [25]); `home` = enemies[home - 1] it turns toward, 0 = none. */
 static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double ang, int dir,
-                                    const sf_item *w, int home) {
+                                    const sf_item *w, int home, int32_t blood, int32_t fx) {
     int kind = w ? w->bolt_kind : 1;
     int asset = kind == 0 ? g->w->stone_asset : g->w->bolt_asset;
     uint32_t mask = kind == 1 ? 0x3u : kind == 2 ? 0x7u : kind == 3 ? 0xBu : 0u;
@@ -3162,16 +3173,14 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->shooter = -1;
     b->slot = 0;
     b->asset = asset;
-    b->blood = game_blow_absorb(g) != 0;
+    b->blood = blood != 0; /* one absorption roll for the whole volley (the record is built once) */
     b->layer_mask = mask;
     b->height = SF_MISSILE_BOLT_HEIGHT;
     b->anim_t = 0.0f;
     b->spell = -1;
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
-    /* Sparks: kind 0 the melee ones (21000..21003), 1..3 21007..21009 (0x437fe0). */
-    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
-    b->hit_fx = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
+    b->hit_fx = fx;
     b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
     b->pierce = w && w->bolt_pierce == 1;
     if (home > 0) {
@@ -3194,6 +3203,14 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     static const double SPREAD3[3] = { 0.0, -15.0, 15.0 };
     static const double SPREAD5[5] = { 0.0, -10.0, 10.0, -20.0, 20.0 };
     static const double SPREAD7[7] = { 0.0, -8.0, 8.0, -16.0, 16.0, -24.0, 24.0 };
+    /* The record is built once per shot (0x437fe0): the absorption roll, then the spark by the bolt's
+     * kind (0: 21000 + rand % 4, 1..3: 21007 + rand % 3, others none, no draw); every bolt shares them. */
+    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
+    int bkind = w ? w->bolt_kind : 1;
+    int32_t blood = game_blow_absorb(g);
+    int32_t fx = bkind == 0 ? 21000 + (int32_t)(sf_rng_next(&g->crng) % 4)
+               : bkind >= 1 && bkind <= 3 ? 21007 + (int32_t)(sf_rng_next(&g->crng) % 3) : 0;
+    if (!game_has_bowgun(g)) return; /* a bowgun with no durability looses nothing */
     if (g->w->bolt_asset < 0 && g->w->stone_asset < 0 && g->w->arrow_asset < 0) return;
 
     double dx = DIR_STEP[dir & 7][0], dy = DIR_STEP[dir & 7][1];
@@ -3204,7 +3221,6 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
         if (ex != 0.0 || ey != 0.0) { dx = ex; dy = ey; }
     }
     double base_ang = atan2(dy, dx);
-    const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     int pat = w ? w->bolt_pattern : 0;
     /* Even patterns above 0 set a homing target with turn rate bolt_arg (deg/tick). */
     int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
@@ -3216,7 +3232,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
             double a = base_ang + OFF2[i] * DEG;
             int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
             int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
-            spawn_player_bolt(g, sx, sy, base_ang, dir, w, 0);
+            spawn_player_bolt(g, sx, sy, base_ang, dir, w, 0, blood, fx);
         }
         return;
     }
@@ -3229,7 +3245,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
         double a = base_ang + angs[i] * DEG;
         int32_t sx = g->px + (int32_t)llround(cos(a) * 200.0);
         int32_t sy = g->py + (int32_t)llround(sin(a) * 200.0);
-        spawn_player_bolt(g, sx, sy, a, dir, w, home);
+        spawn_player_bolt(g, sx, sy, a, dir, w, home, blood, fx);
     }
 }
 
@@ -3237,33 +3253,52 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
  * bowgun shot is, one time in three (rand % 100 < 33), a bolt at every live
  * enemy within 2000 units (at most 100) instead. */
 int game_volley_roll(sf_game *g) {
-    if (!game_has_bowgun(g) || !g->power_ticks || g->ps.stats[SF_PS_CLASS] != 5) return 0;
+    if (!game_wield_bowgun(g) || !g->power_ticks || g->ps.stats[SF_PS_CLASS] != 5) return 0;
     *g->rng = *g->rng * 1664525u + 1013904223u;
     return (int)((*g->rng >> 8) % 100u) < 33;
 }
 
-/* Returns the bolts loosed; none when no enemy is near (then the shot is the
- * ordinary one). The engine's volley bolts (missile 9000) draw height 400. */
-int game_fire_volley(sf_game *g, int dir) {
+/* The Hunter's special shot gathers its targets when the state begins (0x438a90): every living
+ * enemy whose body is in the 4000 x 4000 box around the player, up to 100, as enemy slots.
+ * Returns how many; with none the shot is the ordinary one. */
+int game_volley_collect(const sf_game *g, int *ids) {
     int n = 0;
-    if (g->w->arrow_asset < 0 && g->w->bolt_asset < 0) return 0;
     for (int i = 0; i < MAX_ENEMIES && n < 100; i++) {
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
         if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
-        missile_t *b = spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir,
-                                         g->inv->eq[SF_EQUIP_WEAPON], 0);
-        if (b) {
-            if (g->w->arrow_asset >= 0) {
-                b->asset = g->w->arrow_asset;
-                b->layer_mask = 0;
-            }
-            b->height = SF_MISSILE_VOLLEY_HEIGHT;
-        }
-        n++;
+        ids[n++] = i;
     }
     return n;
+}
+
+/* The special shot's blow frame: a bolt at each gathered enemy that still lives (the engine's
+ * volley bolts, missile 9000, draw height 400), one absorption roll for the record, and one point
+ * of the weapon's durability (0x467550) when the weapon has any left. Returns the bolts loosed. */
+int game_fire_volley(sf_game *g, int dir, const int *ids, int n) {
+    int fired = 0;
+    int32_t blood = game_blow_absorb(g);
+    if (!game_has_bowgun(g)) return 0;
+    if (g->w->arrow_asset >= 0 || g->w->bolt_asset >= 0) {
+        for (int k = 0; k < n; k++) {
+            const enemy_t *e = &g->w->enemies[ids[k]];
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+            double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
+            missile_t *b = spawn_player_bolt(g, g->px, g->py, atan2(dy, dx), dir,
+                                             g->inv->eq[SF_EQUIP_WEAPON], 0, blood, 0);
+            if (b) {
+                if (g->w->arrow_asset >= 0) {
+                    b->asset = g->w->arrow_asset;
+                    b->layer_mask = 0;
+                }
+                b->height = SF_MISSILE_VOLLEY_HEIGHT;
+            }
+            fired++;
+        }
+    }
+    sf_econ_lose_durability(&g->inv->eq_st[SF_EQUIP_WEAPON], 1);
+    return fired;
 }
 
 /* A spell of the player's lands on an enemy: magic hit against its magic

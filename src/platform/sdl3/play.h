@@ -712,6 +712,7 @@ typedef struct sf_game {
     int hurt_push;            /* the stagger playing pushes the player (0x1578 == 0) */
     int hurt_delay;           /* ticks before that push starts (the attack's word 0x4c) */
     int blow_chart;           /* chart of the player's blow being settled, -1 = a bolt */
+    int blow_staff;           /* the blow settled is the unarmed state's with a staff or rod (kind 8, 9): effect 21004 + rand % 3 */
     int strike_landed;        /* the last game_strike hit its body (a miss plays nothing) */
     int enemy_landed;         /* the last game_enemy_hits passed the hit roll (even if a shield took it) */
     tportal_t tportal;
@@ -1019,10 +1020,12 @@ int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int3
 int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf);
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
 int game_has_bowgun(const sf_game *g);
+int game_wield_bowgun(const sf_game *g);
 int game_attack_chart(const sf_game *g, int step);
 int game_attack_lunges(const sf_game *g);
 int game_volley_roll(sf_game *g);
-int game_fire_volley(sf_game *g, int dir);
+int game_volley_collect(const sf_game *g, int *ids);
+int game_fire_volley(sf_game *g, int dir, const int *ids, int n);
 int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
 void game_fire_bolt(sf_game *g, int aim, int dir);
