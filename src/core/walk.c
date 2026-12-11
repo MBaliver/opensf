@@ -50,9 +50,9 @@ static int free_at(const sf_walk_env *e, const int32_t cur[2], const int32_t box
     return sf_nav_area_free(e->nav, p, box, e->walls_only, list, n, e->mode);
 }
 
-int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], const int32_t goal[2],
-                 const int32_t aim[2], const int32_t box[4], double speed, int stop_at_pass,
-                 int32_t out[2]) {
+static int walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], const int32_t goal[2],
+                     const int32_t aim[2], const int32_t box[4], double speed, int stop_at_pass,
+                     int32_t out[2]) {
     int32_t cur[2] = { cur_in[0], cur_in[1] };
     out[0] = cur[0];
     out[1] = cur[1];
@@ -181,4 +181,12 @@ done:
         (cur[1] - aim[1]) * (w->start[1] - aim[1]) < 0)
         return 0;
     return 1;
+}
+
+int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur[2], const int32_t goal[2],
+                 const int32_t aim[2], const int32_t box[4], double speed, int stop_at_pass,
+                 int32_t out[2]) {
+    int rc = walk_move(w, env, cur, goal, aim, box, speed, stop_at_pass, out);
+    w->ended = !rc;
+    return rc;
 }
