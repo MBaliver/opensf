@@ -7733,7 +7733,7 @@ void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held
 
 void game_script_tick(sf_game *g) {
     if (!g->has_vm) {
-        game_rain_tick(g);
+        if (!g->rain_split) game_rain_tick(g);
         return;
     }
     g->w->nlabels = 0;
@@ -7745,8 +7745,13 @@ void game_script_tick(sf_game *g) {
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
     sf_scr_run_onjudge(&g->vm, judge_hit, g);
     /* the rain objects tick after the script: a SETTINGRAIN of this tick draws its streaks in this tick
-     * (difftest 00000006: the original's draws of the batch are in frame 1, with the first EXECFUNCTION) */
-    game_rain_tick(g);
+     * (difftest 00000006: the original's draws of the batch are in frame 1, with the first EXECFUNCTION); in the frame the
+     * original's HUD bars (their sparks) tick between the script and the rain (sfplay: game_rain_after) */
+    if (!g->rain_split) game_rain_tick(g);
+}
+
+void game_rain_after(sf_game *g, int ticks) {
+    for (int i = 0; i < ticks; i++) game_rain_tick(g);
 }
 
 /* Advances the script clock: the engine's logic thread runs one tick every

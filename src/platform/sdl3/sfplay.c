@@ -5103,7 +5103,12 @@ title_session:
          * sets (a warp, a level, a talk) is taken up at the start of the next frame. */
         game.px = px;
         game.py = py;
+        game.rain_split = 1;
         game_update_scripts(&game, wtick);
+        if (wtick) { /* the HUD bars' logic tick, then the rain objects (the original's order in the frame, difftest 01000004) */
+            hud_bar_advance(&inv, php, pmax_hp);
+            game_rain_after(&game, wtick);
+        }
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
         int map_ph = world.map.gnd.h * world.map.gnd.chip_h;

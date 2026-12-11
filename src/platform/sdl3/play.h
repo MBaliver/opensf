@@ -680,6 +680,7 @@ typedef struct sf_game {
     char lvmsg[1800];         /* the level-up message (0x450fb0): its text, newline-ended lines */
     int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
     int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
+    int rain_split;           /* the caller ticks the rain itself, after the HUD bars (game_rain_after) */
     int defer_kills;          /* inside the objects / effects pass: an enemy that falls is told of it by its own tick, the next one (0x459690) */
     int kill_by_spell;        /* the kill being counted was a spell's */
     int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
@@ -1074,6 +1075,8 @@ void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 /* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start
  * full), then, if pop_at >= 0, puts the level digits at tick pop_at of their 8-tick pop. */
+void hud_bar_advance(const sf_inv *inv, int php, int pmax_hp);
+void game_rain_after(sf_game *g, int ticks);
 void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int pop_at);
 void game_enemy_state(sf_game *g, const enemy_t *e, int dead);
 /* A kill: state, spoils, and the corpse's clock (or the scenario told at once). */

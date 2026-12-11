@@ -2656,6 +2656,9 @@ static void bar_advance(const sf_inv *inv, int php, int pmax_hp) {
     for (int i = 0; i < dt; i++) bar_step(inv, php, pmax_hp);
 }
 
+/* The bars' logic tick of the frame (the engine runs it after the script, before the rain objects). */
+void hud_bar_advance(const sf_inv *inv, int php, int pmax_hp) { bar_advance(inv, php, pmax_hp); }
+
 void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int pop_at) {
     bar_advance(inv, php, pmax_hp);
     for (int i = 0; i < ticks; i++) bar_step(inv, php, pmax_hp);
