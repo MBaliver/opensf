@@ -138,3 +138,7 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
 ## Frame pairing
 
 OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.
+
+## Enemy scenarios (`enemy.sh`, `enc.py`, `mkfix.py`)
+
+`enemy.sh scenarios/en_X.in` reads `# fixture:` lines (`AINAME:char:index:dx:dy[:capatk]`), rewrites the sandbox's `Scenario/00000001/Scenario.Mct` (pristine copy kept as `.orig`) with those enemy records and runs `compare.sh`; `TICKRUN_MINENEMIES` (default: number of specs) is how many enemy objects the memory probe waits for. `enc.py RESULT_DIR` prints the first frame where each enemy's position or AI fields differ. `sites.py RES build/sfplay --cnt` lists frames whose non-spark draw count differs (walker-goal rolls excluded).

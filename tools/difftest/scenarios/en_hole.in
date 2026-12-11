@@ -1,0 +1,11 @@
+# Enemy AI, enemy holes (bodiless) with a goblin, nothing attacks.
+# fixture: 敵の巣:-1:0:400:-200 敵の巣:-1:5:-500:200 ゴブリン通常攻撃:1:0:300:600:25
+0     move 320 246
+100   shot e00
+5000  shot e01
+10000 shot e02
+15000 shot e03
+17000 key Escape
+18000 click 320 324      # Save and Exit
+19000 click 345 208      # YES
+22000 end

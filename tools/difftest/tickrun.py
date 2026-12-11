@@ -279,7 +279,7 @@ def main():
                     def scan_enemies():
                         while True:
                             found = sorted(find_objs(gp, mem, 0x476d98))
-                            if len(found) >= 20:
+                            if len(found) >= int(os.environ.get("TICKRUN_MINENEMIES", "20")):
                                 tabs["enes"] = found
                                 tabs["par"] = find_objs(gp, mem, 0x476e38)   # companion objects (vtable +0x1c = 0x462810)
                                 print("tickrun: %d enemy objects" % len(found), file=sys.stderr, flush=True)

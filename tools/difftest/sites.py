@@ -69,6 +69,19 @@ def main():
             n += 1
         print("all %d/%d non-spark draws at the same index" % (n, len(o)))
         return
+    if sys.argv[3] == "--cnt":
+        # per frame, the non-spark draws without the walker goal roll (0x4546e8 / exec_move, sf_walker_goal: the companion follow and the enemies jitter roll, whose
+        # count depends on where it stands): the frames whose number of draws differs, with both sides' callers
+        n = 0
+        for f in range(1, max(orig)):
+            a = [c for c in orig[f] if not is_spark(c) and c not in (0x4546e8, 0x4546fe, 0x454832, 0x45484c)]
+            b = [fs[0] if fs else "?" for _, fs in osf.get(f + SHIFT, []) if not any("bar_step" in x for x in fs) and not (fs and fs[0] in ("exec_move", "sf_walker_goal"))]
+            if len(a) != len(b):
+                print("frame %d: orig %d %s | osf %d %s" % (f, len(a), " ".join("%x" % c for c in a), len(b), " ".join(b)))
+                n += 1
+                if n >= int(sys.argv[4]) if len(sys.argv) > 4 else n >= 12: break
+        if not n: print("no frame differs in the count of non-companion draws")
+        return
     if sys.argv[3] == "--first":
         for f in range(1, max(orig)):
             a = [c for c in orig[f] if not is_spark(c)]
