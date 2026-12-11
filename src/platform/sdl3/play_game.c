@@ -2599,7 +2599,9 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
 int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
                      double speed, int *dir) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    int nb = game_bodies(g, 0, 0, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    /* the companion does not block the player's walker (confirmed against the original's positions: the walk
+     * round a wall passes through the box where the companion stands) */
+    int nb = game_bodies(g, 0, 0, 0xff & ~0x40, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { (int32_t)llround(*x), (int32_t)llround(*y) }, goal[2] = { gx, gy };
     int32_t out[2];

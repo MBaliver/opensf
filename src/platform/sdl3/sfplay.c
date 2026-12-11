@@ -4117,7 +4117,24 @@ title_session:
                         } else if (!walk_chase && path_i < path_n && !P_BUSY(panim)) {
                             /* held: a walk to a point re-aims at the cursor every tick; ten ticks of it and the walk
                              * follows the mouse (+0x370 = 1) */
-                            if (gx != last_gx || gy != last_gy) {
+                            if (!g_opt.path_assist && pw_idx == path_i && path_n == 1) {
+                                /* 0x442523 (the held button in the walk or run state, walker mode 0): the walker is not
+                                 * restarted. If the new goal lies across the old one on either axis (old goal - old start,
+                                 * times new goal - position) the wall-follow is dropped (+0x3c0, +0x3c4 = 0); then the goal
+                                 * is the cursor and the start the body's own position, every tick. */
+                                if ((int64_t)(int32_t)(pw_gx - pwalk.start[0]) * (int32_t)(gx - px) < 0 ||
+                                    (int64_t)(int32_t)(pw_gy - pwalk.start[1]) * (int32_t)(gy - py) < 0) {
+                                    pwalk.slide = pwalk.back = 0;
+                                }
+                                pwalk.start[0] = px;
+                                pwalk.start[1] = py;
+                                pw_gx = gx;
+                                pw_gy = gy;
+                                path[0].x = gx;
+                                path[0].y = gy;
+                                last_gx = gx;
+                                last_gy = gy;
+                            } else if (gx != last_gx || gy != last_gy) {
                                 path_n = player_path(&world.nav, px, py, gx, gy, path, MAX_PATH);
                                 path_i = 0;
                                 pw_repath = 0;
