@@ -3911,6 +3911,14 @@ static int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
     return sf_scr_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
 }
 
+/* Test hook (PTEMASK): the enemy's MEAN entry set to 0, so its selection bit is clear. */
+static void enemy_mean_off(sf_game *g, const enemy_t *e) {
+    if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return;
+    int32_t id = sf_scr_mean_flag(14000000 + g->w->mct.enemies[e->mct_idx].id);
+    for (int i = 0; i < g->vm.nnet; i++)
+        if (g->vm.net[i].id == id) g->vm.net[i].init_val = 0;
+}
+
 /* The companion's auto-engage filter (0x453e50 with filter 1): an enemy is skipped only when its
  * SHOW and its MEAN entries both exist and hold 0. */
 static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e) {
@@ -4414,7 +4422,10 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
-            if (!struck[i] && !partner_box_hits(g, e, pt->ai.x, pt->ai.y, h)) continue;
+            /* the selection mask 0x417070(id, 0x80000000) for an enemy the box finds itself: its bit 31
+             * is set while its MEAN entry is not 0 (0x459f60; none counts as set); one a linked scenery
+             * object stands in for comes through that object's own mask */
+            if (!struck[i] && !(partner_box_hits(g, e, pt->ai.x, pt->ai.y, h) && enemy_flag(g, e, 1) != 0)) continue;
             partner_leap_strike(g, e, kills);
         }
     }
@@ -4446,7 +4457,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
-            if (!struck[i] && !partner_rect_hits(e, pt->ai.x, pt->ai.y, bx)) continue;
+            if (!struck[i] && !(partner_rect_hits(e, pt->ai.x, pt->ai.y, bx) && enemy_flag(g, e, 1) != 0)) continue; /* the enemy's mask, as in the leap */
             if (partner_dash_strike(g, e, out.dash_dx, out.dash_dy, kills)) hit_any = 1;
         }
         if (hit_any) {
@@ -5676,10 +5687,14 @@ void game_partner_ability_test(sf_game *g, const char *what) {
                 break;
             }
         }
+        if (getenv("PTEMASK")) /* PTEMASK=1: the enemies' selection bit (their MEAN entry = 0) clear: the dash must pass them by */
+            for (int j = 0; j < n; j++) enemy_mean_off(g, &g->w->enemies[idx[j]]);
         cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
         partner_sync_fields(pt);
     } else if (leap) { /* the enemies stand 100, 380 and 1000 east of the landing point (+-450 box) */
         for (int j = 0; j < n; j++) g->w->enemies[idx[j]].hp = g->w->enemies[idx[j]].max_hp = 5000;
+        if (getenv("PTEMASK")) /* as for the dash: the leap must pass them by */
+            for (int j = 0; j < n; j++) enemy_mean_off(g, &g->w->enemies[idx[j]]);
         cast = sf_partner_ai_order_leap(&pt->ai, idx[0], tx, ty, &g->w->nav);
         partner_sync_fields(pt);
     } else {

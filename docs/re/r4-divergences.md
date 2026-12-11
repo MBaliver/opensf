@@ -174,3 +174,11 @@ and strike windows (details at the end).
 * Now: `enemy_tick` takes `enemy_pick`'s target (the player, else the companion, else nobody); the chooser
   gets the player's gap or -1 and the companion's separately; sfplay passes the player's real spot. Hook:
   `--crop OUT --test-foes "$SF" 00000001` (`foes chase` lines).
+
+### 11. DONE The selection mask for the enemies in the companion's dash and leap (`0x460a00`, `0x460420`, `0x459f60`)
+
+* Original: every object the strike box finds must pass `0x417070(id, 0x80000000)`; an enemy's bit 31 is its MEAN
+  entry being non-zero (none counts as set) with its scenario record registered live.
+* OpenSF before: only scenery objects were masked; every enemy in the box was struck.
+* Now: `enemy_flag(g, e, 1) != 0` for an enemy the box finds itself (a linked scenery object's enemy is struck
+  through that object's bit). Hook: `PTEMASK=1 --test-partner dash|leap` (no strike lands; without it they do).
