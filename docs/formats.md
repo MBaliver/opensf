@@ -867,8 +867,11 @@ u8[body_len] body       plain[i] = SBOX[stored[i]] ^ key
 **When the engine writes it (confirmed, round 4, `0x426200`).** Besides the ESC menu's "Save and ..." rows, the
 local player's move to **another map** (portal, Transport, warp gate, scenario door, respawn) writes the explored
 mask of the map being left (`0x4181d0`) and then calls the save writer `0x44b580` for the local player, before the
-new map is read: the `.Ssv` of the running character is rewritten at every map change, and the scenario it holds
-is the map being left (the player's `+0x458` is not updated yet). A move that stays on the same map (the "same
+new map is read: the `.Ssv` of the running character is rewritten at every map change. **The scenario it holds is
+NOT the map being left but that map's `parent_id` (the Scenario.Mct int, map slot `+0x60`) and its `revive_entry`
+(`+0x64`)** (confirmed by running the original, 2026-12-11: Save and Exit on Scenario 00000001 wrote 00000000:0;
+`0x44b580` stores `FUN_00466430(player+0x458)` and `FUN_00427ab0(...)` at `+0x15a4` / `+0x15a8`). So a save made in
+a field map resumes in its town. OpenSF writes `mct.parent_id` / `mct.revive_entry` (`game_save`). A move that stays on the same map (the "same
 map" branch, which only places the player) writes nothing. OpenSF (`game_load_world` -> `game_autosave`,
 play_world.c) does the same, over the session's own file only: `--save-out`, OpenSF's own `opensf*.Ssv`, or the
 slot picked on the Title Screen (the same targets as F5); a save given with `--save` is never overwritten and
@@ -1734,6 +1737,7 @@ Code: `src/core/partner.c`, `src/core/partner_ai.c`, wired in `src/platform/sdl3
   - Teleport leash: if gap to player ≥ `4000`, teleports beside the player (trying `±150` walkable spot).
   - Follow orbit (no active order): gap `< 160` is idle; leaving `< 160` waits `5` ticks before walking (`< 600`) or running (`≥ 600`) toward the player, stopping at gap `≤ 159`.
   - Auto-engage (`!passive`): if player-to-partner gap `< 1200` and nearest live enemy within gap `1200` exists, enters combat order (`2`), chases (`gap ≤ 150`), and attacks (`159` hit scan); breaks off if passive or player-to-partner gap ≥ `1500`.
+  - **A game starts with the companion INACTIVE** (confirmed by running the original: the HUD shows INACTIVE after the load; the player object's constructor sets `+0x15a0 = 1` and no save field holds it); SPACE or the HUD click toggles it. OpenSF starts passive.
   - Passive mode (`SPACE` or HUD click): clears active order, disables auto-aggro, makes companion untargetable, and regenerates `hp_max / 1000` HP per 33 ms tick (with remainder).
   - **Damage & stun (confirmed formulas)**: enemy → companion and companion → enemy use `(rand() % 3 + 9) × attack × elem_mult / 100 − defense`, where `elem_mult` is `10–13` if opposing, `7–10` if equal, else `10`. Non-lethal blows stagger (`state 5`, anim `3`) with knockback; at `0` HP (`state 6`), `SF_PS_COMPANION_DOWN` counts down `900` ticks (or `600` with misc item `98000002`) before respawning at the player in `state 8` (anim `7` chart `8`) at full HP.
   - **What hits it (2026-12-10, from `0x45e1e0`, `0x45f9f0`, `0x412a40`, `0x413e00`; confirmed)**:
@@ -4298,3 +4302,21 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
 - **Heights (`0x42b860`, record `+0x24` = the 7th argument of `0x42fdc0`)**: every effect made for a body or a spot passes **0**: the sparks of a hurt enemy/player/companion, the extra spark, the death-save flash, the Magic Shield and Counter Burst flashes, Identify's flash, the **Heal flash 21020 (`0x43ca60`, which OpenSF drew at 200: fixed to 0)**, the fall 21010, the chill. Exceptions: the miss text 400, the blood 250, the enemy missile's own height (+0x190), the spell objects 200 (250 for an enemy caster, 0 for kinds 0x2713, 0x2714, 0x2715, 0x271a, 0x271d, 0x2725). A script's CREATEEFFECT (`0x430f80` op 0x24) passes its **operand 3** as the height (OpenSF ignored it: `game_effect_h`), operands 5 and 6 as the box corner.
 - **Not modelled**: the effect's box point (`right + 1`, `bottom + 1` of the source's judgement box, all four corners, `0x42b860` locals) that the engine sorts it by; OpenSF sorts effects by +-30.
 - **Chill `0x42d380`** (settled from the disassembly): tick 0 makes OPTION 11000028 (life = its chart 8 length) and 11000029 + n (n = the effect's kind - 21015; life = the wait `+0x44`); then `end = wait - 1` (the tick counter itself when that is negative); on the tick whose counter equals `end` it makes 11000033 at the source's spot **of that moment** and returns 0, otherwise it counts. So the end piece appears on effect tick `wait - 1` (tick 0 when the wait is 0 or 1), one tick **before** the ice piece's life runs out, not when it dies. OpenSF: `game_chill` makes a record (`missile_t.chill`) ticked in the effect phase with the other records (`game_tick_effects`, newest first) and `game_chill_tick` makes the end piece.
+
+
+## Differential-test findings (2026-12-11, `tools/difftest`, the original under Wine against OpenSF)
+
+Fixed after the first harness run (each confirmed by running the original):
+
+- **The player stands on the spawn point itself.** `0x426200` copies the spawn record's x, y into the player
+  (`+0x2e0`, `+0x2e4`) and its direction into `+0x31c`; there is no snapping to a walkable cell. OpenSF snapped to the nearest
+  nav cell centre (up to 80 units), which shifted the whole scene by (-1, 14) px at the start of Scenario 00000001.
+- **Nothing lies on the ground at a map's start.** An early OpenSF demo dropped a Bastard Sword and a potion near the
+  spawn; the original has none (removed).
+- **Ground chips are drawn without colour key.** `GROUNDBLOCK::SetPacket` (`0x100035c0`) passes packet flags 1 (no key),
+  so palette index 0 is a colour, not a hole. OpenSF skipped index 0 and left black dithered dots on grass.
+- **The save's scenario is the parent id** (see "Saved games"), and the companion starts INACTIVE (see the companion notes).
+- **Display Darkness.** The code always draws the darkness pass (`0x41e4f0`: `+0xa744 = 1` since the object was built, level
+  `+0xa9f8 = 1000`, width `iVar5 != 0` outside view mode 0x11; `DAT_0048d538` is read only by the options window), so on Windows
+  the original draws it whatever the option says. The original under Wine draws none (screenshots at the game start show bright
+  corners); why was not found (Wine's DIB / hispeed path is the suspect, unverified). OpenSF is unchanged.

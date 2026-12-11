@@ -23,7 +23,7 @@ cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
 [ "$SLOT" = 0 ] || cp "$WORK/seed/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
 cd "$WORK/osf/cwd"
 set +e
-env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" \
+env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" \
   timeout "$SECS" "$SFPLAY" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
   --save-out "$OUT/Save/0000.Ssv" "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"

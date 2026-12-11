@@ -32,7 +32,7 @@ and strike windows (details at the end).
   of the map being left (`0x4181d0`, `Save\M_%08d_%02d.msk`) and, once the old map had been
   loaded, calls the save writer `0x44b580` for the local player: the `.Ssv` of the running
   character is rewritten at **every** map change (portal, Transport, warp gate, scenario door,
-  respawn). The saved scenario is the map being left.
+  respawn). The saved scenario is the PARENT id (`+0x60` of the map being left), not the map itself (see formats.md, corrected 2026-12-11).
 * OpenSF: the save is written only by F5 and by the ESC menu's "Save and ..." rows
   (src/platform/sdl3/sfplay.c:2891-2903) and at the finale (3613-3616), and only over OpenSF's own
   file (`own_save`, 2894-2895) unless `--save-out` is given. `game_save` also writes the mask

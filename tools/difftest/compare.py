@@ -122,9 +122,34 @@ def parse_events(path):
         return ev
     for ln in open(path):
         p = ln.split()
-        if len(p) >= 3 and p[0].isdigit() and p[2] == "shot":
-            ev[p[3]] = (int(p[0]), int(p[1]))
+        if len(p) >= 4 and p[0].isdigit() and p[2].startswith("tick+") and p[3] == "shot":   # t at tick+N shot NAME
+            ev[p[4]] = (int(p[0]), int(p[1]), int(p[2][5:]))
+        elif len(p) >= 3 and p[0].isdigit() and p[2] == "shot":                              # the old wall-clock format
+            ev[p[3]] = (int(p[0]), int(p[1]), -1)
     return ev
+
+
+def parse_rng(path):
+    """tick -> draws; the original's file has one column per candidate thread block: the logic thread is the one
+    that grew most (the others stay constant)."""
+    if not os.path.exists(path):
+        return {}
+    rows = [ln.split() for ln in open(path) if ln.strip()]
+    if not rows:
+        return {}
+    ncol = min(len(r) for r in rows) - 1
+    if ncol < 1:
+        return {}
+    best = max(range(ncol), key=lambda c: int(rows[-1][1 + c]) - int(rows[0][1 + c]))
+    return {int(r[0]): int(r[1 + best]) for r in rows}
+
+
+def nearest(d, t):
+    """draws at tick t, or at the closest tick logged within 3"""
+    for dt in (0, -1, 1, -2, 2, -3, 3):
+        if t + dt in d:
+            return d[t + dt]
+    return "?"
 
 
 def parse_osf_log(path):
@@ -163,7 +188,8 @@ def main():
     tko, rc = parse_osf_log(os.path.join(res, "osf", "osf.log"))
     for s in shots:
         r = shot_diff(res, s)
-        o = evo.get(s, ("?", "?"))[1]
+        o = evo.get(s, ("?", "?", -1))
+        o = "%s (tick %d)" % (o[1], o[2]) if o[2] >= 0 else o[1]
         t = tko.get(s)
         tt = "%d (%d)" % (t[0], t[0] * 33) if t else "?"
         if r is None:
@@ -214,6 +240,28 @@ def main():
         out.append("| pair | orig dt ms | orig (dx,dy) | orig px/s | OpenSF dt ms | OpenSF (dx,dy) | OpenSF px/s |")
         out.append("|---|---|---|---|---|---|---|")
         out += rows
+    # ---- the rand() stream: draws so far, at the shots' ticks (orig: tickrun.py's rng.log; OpenSF: OPENSF_RNG_LOG) ----
+    ro, rs = parse_rng(os.path.join(res, "orig", "rng.log")), parse_rng(os.path.join(res, "osf", "rng.log"))
+    if ro and rs:
+        out.append("")
+        out.append("## 4. The rand() stream")
+        out.append("")
+        out.append("Number of `rand()` calls so far (the original's logic-thread holdrand read from process memory, as the number of LCG steps from seed 1; OpenSF's `sf_crt.draws`). The original's tick is its frame counter, which is 0 at its session start; OpenSF counts from its first frame, so the original's t0 tick is subtracted (`events.log`).")
+        out.append("")
+        out.append("| shot | orig tick | orig draws | OpenSF tick | OpenSF draws | difference |")
+        out.append("|---|---|---|---|---|---|")
+        t0 = 0
+        for ln in open(os.path.join(res, "orig", "events.log")):
+            m = re.search(r"engine tick at t0: (-?\d+)", ln)
+            if m:
+                t0 = int(m.group(1))
+        for s in shots:
+            if s in evo and evo[s][2] >= 0 and s in tko:
+                ot, st_ = evo[s][2] + t0, tko[s][0]
+                od, sd = nearest(ro, ot), nearest(rs, st_)
+                out.append("| %s | %d | %s | %d | %s | %s |" % (s, ot, od, st_, sd, od - sd if isinstance(od, int) and isinstance(sd, int) else "?"))
+        out.append("")
+        out.append("A constant difference is draws made before the script's t0 (load); a growing one is a per-tick difference. The sparks of the HUD bars (`0x4039f0`) are about 120 draws a tick in both.")
     open(os.path.join(res, "report.md"), "w").write("\n".join(out) + "\n")
     print("\n".join(out))
 

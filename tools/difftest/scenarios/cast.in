@@ -1,0 +1,13 @@
+# Scenario 4: cast the first spell twice (right click), then Save and Exit. t = 0 is where the original is after the HUD appears; shots start at 100 ms (OpenSF draws a stale first frame at tick 0).
+0     move 320 246
+100   shot c00
+500   key F1             # spell slot 1
+1000  click 440 200 r   # cast toward the upper right
+2500  shot c01
+3000  shot c02
+4000  click 250 300 r   # cast toward the lower left
+5500  shot c03
+7000  key Escape
+8000  click 320 324      # Save and Exit
+9000  click 345 208      # YES
+11500 end

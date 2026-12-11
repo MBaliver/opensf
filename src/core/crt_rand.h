@@ -12,6 +12,7 @@
 
 typedef struct {
     uint32_t state;
+    uint64_t draws; /* calls since the last seed: the difftest harness compares it with the original's */
 } sf_rng;
 
 /* A stand-alone generator of the same recurrence (tests, tools). */

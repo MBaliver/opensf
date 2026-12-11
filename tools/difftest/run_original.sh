@@ -34,10 +34,18 @@ rm -rf "$G/Save"; mkdir -p "$G/Save" "$G/ScreenShot"
 cp "$WORK/seed/0000.Ssv" "$WORK/seed/0000.Bmp" "$G/Save/"
 cp "$WORK/seed/SFlare.Cfg" "$G/SFlare.Cfg"
 
+cur_tick() { local v=-1; read -r v <"$TICKF" || true; case $v in -*|"") TICK=-1;; *) TICK=$((10#$v));; esac; }
 now_ms() { local t=${EPOCHREALTIME/./}; echo $((t/1000)); }
 click() { xdotool mousemove $(( $1 + OX )) $(( $2 + OY )); sleep 0.4; xdotool mousedown 1; sleep 0.15; xdotool mouseup 1; }
 
-( cd "$G" && exec wine ShadowFlare.exe /w ) >"$OUT/wine.log" 2>&1 &
+# tickrun.py starts wine as its own child and publishes the engine's tick counter (frame counter 0x48ce98,
+# +1 per 33 ms logic tick) to $OUT/tick, so the events below can be fired by TICK, not by wall clock
+TICKF=$OUT/tick
+# (`unshare -Ur`: a user namespace of its own, so the reader has CAP_SYS_PTRACE over the exe's process, which is a
+# child of the wineserver, not ours; without unshare the run still works but by the wall clock)
+rm -f "$OUT/rng.log"; [ "${RNG_PROBE:-1}" = 1 ] && export TICKRUN_RNG="$OUT/rng.log"   # tick -> number of rand() draws so far (tickrun.py)
+NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
+$NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!
 # the window: 640x480, placed by Wine (no window manager here)
 WID=""
@@ -60,7 +68,9 @@ click 585 456; sleep 2                               # OK
 click 320 246                                        # SINGLE MODE
 python3 -I "$HERE/waitscene.py" "$OX" "$OY" 40 || echo "run_original: scene never appeared" >&2   # LOADING is over
 T0=$(( $(now_ms) + $(awk "BEGIN{printf \"%d\", $LOAD_WAIT*1000}") ))
-echo "# t0 = the HUD bar appears (waitscene.py) + ${LOAD_WAIT}s" >"$OUT/events.log"
+sleep "$LOAD_WAIT"
+cur_tick; TICK0=$TICK
+echo "# t0 = the HUD bar appears (waitscene.py) + ${LOAD_WAIT}s; engine tick at t0: $TICK0 (a script ms t fires at tick t0 + (t+16)/33)" >"$OUT/events.log"
 
 # ---- expand the script to primitives (same constants as play_replay.c) ----
 PRESS=300; HOLD=150; KHOLD=150
@@ -80,9 +90,23 @@ while read -r t op a b c _; do
   esac
 done < <(sed 's/#.*//' "$IN") | sort -s -n -k1,1 >"$PRIM"
 
+LASTT=-9; LASTMS=$(now_ms)
 while read -r t op a b; do
-  while [ $(( $(now_ms) - T0 )) -lt "$t" ]; do sleep 0.005; done
-  at=$(( $(now_ms) - T0 ))
+  if [ "$TICK0" -ge 0 ]; then     # by the engine's tick
+    want=$(( TICK0 + (t + 16) / 33 ))
+    # (a tick that stops for 0.4 s means the engine is not running: the load screen, or it has exited after a
+    # Save and Exit; then the wall clock decides)
+    while :; do
+      cur_tick; [ "$TICK" -ge "$want" ] && break
+      [ "$TICK" != "$LASTT" ] && { LASTT=$TICK; LASTMS=$(now_ms); }
+      [ $(( $(now_ms) - LASTMS )) -gt 400 ] && break
+      sleep 0.001
+    done
+    at=$(( $(now_ms) - T0 )); atick=$(( TICK - TICK0 ))
+  else                            # no tick counter (memory not readable): the wall clock
+    while [ $(( $(now_ms) - T0 )) -lt "$t" ]; do sleep 0.005; done
+    at=$(( $(now_ms) - T0 )); atick=-1
+  fi
   case $op in
     move) xdotool mousemove $(( a + OX )) $(( b + OY ));;
     down) xdotool mousedown "$a";;
@@ -92,7 +116,7 @@ while read -r t op a b; do
     shot) shot "$a";;
     end)  break;;
   esac
-  echo "$t $at $op $a $b" >>"$OUT/events.log"
+  echo "$t $at tick+$atick $op $a $b" >>"$OUT/events.log"
 done <"$PRIM"
 rm -f "$PRIM"
 sleep 3   # a Save and Exit finishes here

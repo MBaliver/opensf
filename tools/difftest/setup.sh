@@ -22,6 +22,26 @@ if [ ! -f "$G/ShadowFlare.exe" ]; then
   # no cnc-ddraw: DirectDraw is Wine's own
   rm -f "$G/ddraw.dll" "$G/ddraw.ini"
 fi
+# Determinism patch, SANDBOX COPY ONLY (never the real folder): RKC_DBFCONTROL.dll's GetFramePerSecond
+# (0x10001ab0, `mov eax,[ecx+0x70]; ret`) returns the MEASURED paint rate, and the HUD bar sparks (0x4039f0) draw
+# `rand()` once per free slot of 2 * fps slots for each of the 2 bars every logic tick, so the original's rand() stream depends on how fast
+# Wine paints (and is 0 draws a tick for the first second, while the measurement is still 0). The patch makes it
+# `mov eax,30; ret` (30 is the logic rate; the slot arrays hold 128 entries, so 60 would overflow them and hang the game): 60
+# slots a bar from the first tick, the ~120 draws a tick the unpatched game makes at its ~30 paints a second.
+# Idempotent, checked byte by byte.
+python3 -I - "$G/RKC_DBFCONTROL.dll" <<'PY'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+off = 0x1ab0
+orig, new = bytes.fromhex("8b4170c3"), bytes.fromhex("b81e000000c3")
+if d[off:off + 4] == orig:
+    d[off:off + len(new)] = new
+    open(p, "wb").write(d)
+    print("setup: patched GetFramePerSecond to return 30 in the sandbox RKC_DBFCONTROL.dll")
+elif d[off:off + len(new)] != new:
+    sys.exit("setup: RKC_DBFCONTROL.dll is not the expected build (bytes at 0x1ab0: %s)" % d[off:off + 6].hex())
+PY
 # the save every scenario starts from (copied OUT of the real folder, never back)
 mkdir -p "$WORK/seed"
 cp -n "$SRC/Save/0000.Ssv" "$SRC/Save/0000.Bmp" "$WORK/seed/"

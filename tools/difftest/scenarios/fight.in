@@ -1,6 +1,6 @@
 # Scenario 2: one fight. Stand still; a Goblin walks in around 5 s; F9 (attack), then right clicks toward it.
 0     move 320 246       # where the original's cursor is after the Single Mode click
-0     shot f00
+100   shot f00
 3000  shot f01
 4500  shot f02
 5500  shot f03

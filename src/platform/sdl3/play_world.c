@@ -283,14 +283,6 @@ static int item_bank_get_model(sf_item_bank *b, int32_t ground_file, int *out_is
     return -1;
 }
 
-static const sf_item *find_item_named(const sf_ibn *ibn, sf_item_cat cat, const char *name) {
-    for (int i = 0; i < ibn->count; i++) {
-        if (ibn->items[i].cat == cat && ibn->items[i].name && strcmp(ibn->items[i].name, name) == 0)
-            return &ibn->items[i];
-    }
-    return NULL;
-}
-
 const sf_item *pick_random_loot(const sf_item_bank *b) {
     if (!b->has_ibn || b->ibn.count <= 0) return NULL;
     int matches = 0;
@@ -541,13 +533,13 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         for (int i = 0; i < nw.mct.nspawns; i++) {
             if (nw.mct.spawns[i].id == spawn_id * 4) { pick = i; break; }
         }
-        int jx, jy;
-        sf_nav_world_to_cell(&nw.nav, nw.mct.spawns[pick].x, nw.mct.spawns[pick].y, &jx, &jy);
-        if (sf_nav_nearest_walkable(&nw.nav, jx, jy, 12, &jx, &jy)) {
-            sf_nav_cell_center(&nw.nav, jx, jy, out_px, out_py);
-            *out_pdir = nw.mct.spawns[pick].dir & 7;
-            spawned = 1;
-        }
+        /* 0x426200 puts the player on the spawn's own x, y (+0x2e0, +0x2e4) and its direction
+         * (+0x31c): no snapping to a walkable cell (confirmed by the differential harness: the
+         * snap moved the whole scene by (-1, 14) px against the original) */
+        *out_px = nw.mct.spawns[pick].x;
+        *out_py = nw.mct.spawns[pick].y;
+        *out_pdir = nw.mct.spawns[pick].dir & 7;
+        spawned = 1;
     }
     if (!spawned) {
         int px_hint = nw.map.gnd.w * nw.map.gnd.chip_w / 2;
@@ -694,15 +686,8 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         *out_bgm = bgm_idx;
     }
 
-    /* Place 2 starter ground drops near spawn when item database is available. */
-    if (ib && ib->has_ibn) {
-        const sf_item *d1 = find_item_named(&ib->ibn, SF_ITEM_WEAPON, "Bastard Sword");
-        const sf_item *d2 = sf_ibn_find(&ib->ibn, SF_ITEM_CONSUMABLE, 1);
-        int32_t dx1 = *out_px + 180, dy1 = *out_py + 120;
-        int32_t dx2 = *out_px - 160, dy2 = *out_py + 140;
-        if (sf_nav_world_walkable(&nw.nav, dx1, dy1)) world_spawn_drop(&nw, ib, d1, dx1, dy1);
-        if (sf_nav_world_walkable(&nw.nav, dx2, dy2)) world_spawn_drop(&nw, ib, d2, dx2, dy2);
-    }
+    /* The original places nothing on the ground at a map's start (confirmed by the differential harness:
+     * an early OpenSF demo dropped a Bastard Sword and a potion near the spawn; removed). */
 
     nw.arrow_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_ARROW);
     nw.bolt_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_BOLT);
@@ -798,8 +783,11 @@ int game_save(const sf_game *g, const char *base, const char *out) {
     sv.weapon_set = g->inv->alt_set ? 1 : 0;
     for (int i = 0; i < SF_SSV_NSET_LOCK; i++) sv.set_lock[i] = g->inv->alt_lock[i];
     if (g->w->has_mct) {
-        sv.scenario_id = atoi(g->w->scenario_id);
-        sv.spawn_id = g->entry_spawn;
+        /* 0x44b580 stores the map's parent id (+0x60) and revive entry (+0x64), not the map itself:
+         * a save resumes in the town the map belongs to (a town is its own parent only if its
+         * Scenario.Mct says so; the starting maps hold 0, 0) */
+        sv.scenario_id = g->w->mct.parent_id;
+        sv.spawn_id = g->w->mct.revive_entry;
     }
     int rc = sf_ssv_save(&sv, out);
     sf_ssv_free(&sv);
@@ -962,7 +950,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         g->shake_t = -1;
         g->shake_x = g->shake_y = 0;
         partner_setup(g);
-        if (g->partner.active) partner_place(g, g->px, g->py);
+        if (g->partner.active) partner_place_facing(g, g->px, g->py, *pdir);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
         sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };

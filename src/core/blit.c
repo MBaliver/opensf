@@ -332,7 +332,8 @@ void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
             if (!c || (int16_t)c->file < 0) continue;
             const sf_upd *u = sf_map_slot(map, c->file);
             if (!u) continue;
-            sf_draw_pattern(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1);
+            /* GROUNDBLOCK::SetPacket 0x100035c0 passes flags 1 (no key): index 0 is drawn too */
+            sf_draw_pattern_nokey(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1, 1000, NULL);
         }
 }
 
