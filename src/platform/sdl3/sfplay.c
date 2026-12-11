@@ -3147,6 +3147,9 @@ title_session:
                 static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
                 if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
                 if (pos_log) fprintf(pos_log, "%ld %.4f %.4f cam %d %d\n", replay_ticks, px_f, py_f, sf_cam_ix(&cam), sf_cam_iy(&cam));
+                static FILE *pa_log; /* OPENSF_PANIM_LOG=FILE: `tick chart t atk_n kind dir hp` of the player at the start of each tick (tools/difftest) */
+                if (!pa_log && getenv("OPENSF_PANIM_LOG")) pa_log = fopen(getenv("OPENSF_PANIM_LOG"), "w");
+                if (pa_log) fprintf(pa_log, "%ld %d %.2f %d %d %d %d\n", replay_ticks, (int)panim, (double)panim_t, patk_n, (int)patk_kind, pdir, php);
                 static FILE *pt_log; /* OPENSF_PARTNER_LOG=FILE: `tick x,y,state,hp` of the companion at the start of each tick */
                 if (!pt_log && getenv("OPENSF_PARTNER_LOG")) pt_log = fopen(getenv("OPENSF_PARTNER_LOG"), "w");
                 if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
