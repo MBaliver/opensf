@@ -204,13 +204,10 @@ the engine's 640x480.
   divide), `w = 0x6d` if exp >= need, `0` -> skipped; **tint 1500 on `(tick & 3) < 2` when `w * 100 / 109 > 89`**; clip rect
   `(0x212, 0x18b, +0x211+w, 0x194)`; pattern 0xe.
 * `0x404760` (the dispatcher, `this`, tick, the mouse and 50 draw parameters passed through): `Pl = 0x434cb0(+0xa018)`;
-  if the ITEM / STATUS window flags `+0xa044` (item) or `+0xa04c` are set: draw Status.njp pattern 5/6 then `0x405750` and
-  `0x407a60`; `+0xa054` (the warehouse, flag `0x48ce48`) or `+0xa058` (the tabbed storage, flag `0x48ce4c`; corrected 2026-12-11, they were taken for the magic and class-tab windows): Status 14, 15, then for the tabbed one pattern 0x49 and ten tab icons (`0x4b + i`, lit `0x55 + i`, `0x4a` when the tab is unavailable; the tab list is `Pl+0x55c`, current `Pl+0x558`), `0x409000`, `0x4090b0`; `+0xa050` (flag `0x48ce44`, the trade window by the object base `0x482df4`): patterns 7, 8, 9 and `0x408f50`;
-
-  if the STATUS window flags `+0xa044` (page 1) or `+0xa04c` (page 2) are set (2026-12-11: these are the STATUS pages, the ITEM window is `+0xa048`): draw Status.njp pattern 5/6 then `0x405750` and
-  `0x407a60`; `+0xa054` (magic left) or `+0xa058` (...): Status 14, 15, +0x49, ten slot icons (`0x4b + i`, lit `0x55 + i`, `0x4a` empty) for the
-  spell classes (`Pl+0x55c`, current `Pl+0x558`), `0x409000`, `0x4090b0`; `+0xa050`: patterns 7, 8, 9 and `0x408f50`;
-  `+0xa074`: `0x40f900` + `0x408db0`; `+0xa048`: patterns 2, 3, 0/1, 0x74/0x75, `0x406aa0`, `0x408a80`; always `0x407170`; `+0xa05c`
+  if the STATUS window flags `+0xa044` (page 1, global `0x48ce38`) or `+0xa04c` (page 2 = the MAGIC window, `0x48ce40`) are set (confirmed 2026-12-11 from the dispatcher's flag tests: these are the two pages of one STATUS / MAGIC window, the ITEM window is `+0xa048`): draw Status.njp pattern 5 (page 1) or 6, then `0x405750` and
+  `0x407a60`; `+0xa054` (the warehouse, `0x48ce48`) or `+0xa058` (the tabbed storage, `0x48ce4c`): Status 14, 15, and for the tabbed one pattern 0x49 and ten tab icons (`0x4b + i`, lit `0x55 + i`, `0x4a` when the tab is unavailable; the tab list is `Pl+0x55c`, current `Pl+0x558`), `0x409000`, `0x4090b0` (they were once taken for the magic and class-tab windows);
+  `+0xa050` (`0x48ce44`, the trade window, full width): patterns 7, 8, 9 and `0x408f50`;
+  `+0xa074` (`0x48ce68`, the SPECIAL ITEM window of key X, left half; reconciled 2026-12-11 with formats.md "Window flags and keys": the test at `0x404a75` runs `0x40f900`, which draws the button pattern 0x65 and 0x72 / 0x73, then `0x408db0`; it is set with the ITEM flag by the click at x 0x177..0x1ba, y 0x189..0x192, `0x4463ae`, not a trade window); `+0xa048`: patterns 2, 3, 0/1, 0x74/0x75, `0x406aa0`, `0x408a80`; always `0x407170`; `+0xa05c`
   warp list `0x40c950`; `+0xa060` mission `0x40cea0`; `+0xa070` map `0x40d4d0`; `+0xa078` blackjack; `+0xa064` help `0x40e710`;
   `+0xa068` options `0x4103c0`; `+0xa06c` dye `0x40f9e0`. The slide state `+0xa0a8` is advanced:
   any window open -> 1 (when 0), none open -> 4 (when 2). `0x4088b0` runs the slide (see below), and the held-item cursor

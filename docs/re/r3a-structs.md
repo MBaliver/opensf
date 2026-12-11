@@ -33,26 +33,19 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | +0xa038 | level pop | displayed-level counter (-1 start; 10000..10008 pop) | 0x4039f0 |
 | +0xa03c | item-area glow | 0..10 | 0x407170 |
 | +0xa040 | dragged item | the item held by the mouse (0 none) | 0x4087b0, 0x407170, 0x409000 |
-| +0xa044 | flag | ITEM window (draws Status.njp 5/6 and calls 0x405750) | 0x404760 |
-| +0xa048 | flag | MAGIC/ITEM equipment window group (patterns 2, 3, 0/1) | 0x404760 |
-| +0xa04c | flag | second STATUS-like window (pattern 6 branch) | 0x404760 |
-| +0xa050 | flag | trade window `0x48ce44` (patterns 7, 8, 9; corrected 2026-12-11, was called the warehouse) | 0x404760 |
-| +0xa054 | flag | warehouse window `0x48ce48` (patterns 0xe, 0xf; corrected 2026-12-11, was called the left spell window) | 0x404760 |
-| +0xa058 | flag | tabbed storage window `0x48ce4c` (patterns 0xe, 0xf, 0x49 and ten tab icons; corrected 2026-12-11) | 0x404760 |
-
-| +0xa044 | flag | STATUS window, first page (draws Status.njp pattern 5 and calls 0x405750; read 2026-12-11) | 0x404760 |
-| +0xa048 | flag | ITEM window: equipment and bag (patterns 2, 3, 0/1, 0x406aa0, 0x408a80; the toggle `0x4050f0` sets it, address 0x48ce3c) | 0x404760 |
-| +0xa04c | flag | STATUS window, second page (pattern 6, same `0x405750`) | 0x404760 |
-| +0xa050 | flag | warehouse window (patterns 7, 8, 9) | 0x404760 |
-| +0xa054 | flag | left spell/skill window (patterns 0xe, 0xf) | 0x404760 |
-| +0xa058 | flag | tab window (pattern 0x49 and ten tab icons) | 0x404760 |
+| +0xa044 | flag | STATUS window, first page (`0x48ce38`; draws Status.njp pattern 5 and calls `0x405750`; right half) | 0x404760 |
+| +0xa048 | flag | ITEM window (`0x48ce3c`): equipment and bag (patterns 2, 3, 0/1, `0x406aa0`, `0x408a80`; the toggle `0x4050f0` sets it); left half | 0x404760 |
+| +0xa04c | flag | STATUS window, second page = the MAGIC window (`0x48ce40`; pattern 6, same `0x405750`) | 0x404760 |
+| +0xa050 | flag | trade window (`0x48ce44`, full width; patterns 7, 8, 9 and `0x408f50`) | 0x404760 |
+| +0xa054 | flag | warehouse window (`0x48ce48`; patterns 0xe, 0xf, `0x409000`) | 0x404760 |
+| +0xa058 | flag | tabbed storage window (`0x48ce4c`; patterns 0xe, 0xf, 0x49 and ten tab icons, `0x4090b0`) | 0x404760 |
 | +0xa05c | flag | warp (Transport) list window | 0x404760 |
 | +0xa060 | flag | mission list window | 0x404760 |
 | +0xa064 | flag | HELP window | 0x404760 |
 | +0xa068 | flag | OPTIONS (ESC) window | 0x404760 |
 | +0xa06c | flag | DYE window | 0x404760 |
 | +0xa070 | flag | MAP window | 0x404760 |
-| +0xa074 | flag | trade window (pattern 0x65 / 0x72) | 0x404760 |
+| +0xa074 | flag | SPECIAL ITEM window (`0x48ce68`, key X, left half; `0x40f900` draws the button pattern 0x65 and 0x72 / 0x73, then `0x408db0`; the ITEM window's click at x 0x177..0x1ba, y 0x189..0x192 sets it, `0x4463ae`). It is not a trade window (reconciled 2026-12-11 with formats.md "Window flags and keys" and r3a-core-ui-combat.md) | 0x404760 |
 | +0xa078 | flag | blackjack table | 0x404760 |
 | +0xa07c, +0xa080, +0xa084 | pressed flashes | patterns 0x11, 0x12, 0x10 at tint 300 for one draw | 0x4039f0 |
 | +0xa08c | run flag | 1 = running (pattern 10 else 11) | 0x4039f0 |
@@ -108,14 +101,14 @@ Reached as `DAT_0048ce0c`'s owner; the same object holds the three states.
 | 0x48ce38 | window flag (game object `+0xa044`, address = 0x482df4 + offset): STATUS window, first page (Status.njp pattern 5, `0x405750`), right half |
 | 0x48ce3c | window flag `+0xa048`: ITEM window (equipment and bag: patterns 2, 3, 0/1, `0x406aa0`, `0x408a80`), left half |
 | 0x48ce40 | window flag `+0xa04c`: STATUS window, second page (pattern 6) |
-| 0x48ce48, 0x48ce4c, 0x48ce50 | window flags `+0xa054` (spell window, patterns 0xe/0xf), `+0xa058` (tab window, pattern 0x49 and ten icons), `+0xa05c` (warp list `0x40c950`); right half |
+| 0x48ce48, 0x48ce4c, 0x48ce50 | window flags `+0xa054` (warehouse, patterns 0xe/0xf), `+0xa058` (tabbed storage, pattern 0x49 and ten icons), `+0xa05c` (warp list `0x40c950`); right half |
 | 0x48ce44 | window flag: trade or script dialog table (full width; blocks most windows) |
 | 0x48ce54 | Mission List (full width) |
 | 0x48ce58 | HELP (full width) |
 | 0x48ce5c | window flag `+0xa068`: OPTIONS (ESC) window (`0x4103c0`); the world click is ignored while it is set (confirmed 2026-12-11) |
 | 0x48ce60 | DYE (calls 0x410360 when closed while on) |
 | 0x48ce64 | MAP (right half 0x10) |
-| 0x48ce68 | left-half flag (view mode bit 0) |
+| 0x48ce68 | window flag `+0xa074`: SPECIAL ITEM window (left half, view mode bit 0) |
 | 0x48ce6c | blackjack (full width) |
 | 0x48ce90 | set to 1: the frame tick returns to the title (0x4023d0(0,0)) |
 | 0x48ce98 | frame counter (also used for the volume bar tint) |

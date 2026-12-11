@@ -6342,6 +6342,7 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
     partner_t *pt = &g->partner;
     if (!pt->present) return;
     if (trials < 1) trials = 6;
+    pt->passive = 0; /* a fresh player object starts it passive until SPACE (0x15a0) */
     int k = -1;
     for (int i = 0; i < MAX_ENEMIES && k < 0; i++)
         if (g->w->enemies[i].active && g->w->enemies[i].has_es && g->w->enemies[i].es.attack[0] > 0) k = i;
@@ -6353,9 +6354,9 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
     int32_t fx = pt->x, fy = pt->y;
     int spell = -1;
     if (!strncmp(what, "spell:", 6)) spell = atoi(what + 6);
-    int mode = !strcmp(what, "melee") ? 0 : !strcmp(what, "bolt") ? 1 : spell >= 0 ? 2 : !strcmp(what, "trap") ? 3 : -1;
+    int mode = !strcmp(what, "melee") ? 0 : !strcmp(what, "bolt") ? 1 : spell >= 0 ? 2 : !strcmp(what, "trap") || !strcmp(what, "trapfixed") ? 3 : -1;
     if (mode < 0) {
-        fprintf(stderr, "--test-partner-hit: melee, bolt, spell:N or trap\n");
+        fprintf(stderr, "--test-partner-hit: melee, bolt, spell:N, trap or trapfixed\n");
         return;
     }
     int32_t far_x = fx - 6000, far_y = fy;
@@ -6407,6 +6408,7 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
             game_cast(g, 0, k, 0, spell, 5, 0, e->es.m_attack[0], sp.hit + 100, e->x, e->y, fx, fy, e->dir, NULL);
         } else {
             int32_t a[14] = { fx - 100, fy, 2, 0, 0, 400, 0, 0, 1, 0, 0, 0, 0, 0 };
+            if (!strcmp(what, "trapfixed")) a[9] = 1; /* word 0x25: the attack power is the damage (0x412a40) */
             game_trap(g, a, 14);
         }
         for (int i = 0; i < MAX_MISSILES; i++) live += missile_live(&g->w->missiles[i]);
