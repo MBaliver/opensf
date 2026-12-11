@@ -3981,3 +3981,10 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
 Gold piles (confirmed 2026-12-11, `0x466e10`): a new pile goes in the first free backpack cell scanning row by row (y outer, x inner), unlike items, which fill the backpack column by column.
 
 Pattern draw validity (confirmed, `RKC_UPDIB_VSPACKET::Render`): a palette number outside the file's palettes, or a build rect with width or height 0, draws nothing; an entry whose part index is out of range ends the pattern (earlier entries stay drawn).
+
+## Mouse buttons outside the screen (0x4562f0) — confirmed
+
+The per-tick input poll reads the cursor in client coordinates and forces the left and right mouse
+buttons (virtual keys 1 and 2) to "up" when the cursor is outside 0..0x27f x 0..0x1df. OpenSF does
+the same with the screen size: a left or right press, and a held left button, are ignored while the
+cursor is outside the screen (sfplay.c).

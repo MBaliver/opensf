@@ -3204,6 +3204,10 @@ title_session:
                 float lx = ev.button.x, ly = ev.button.y;
                 SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                 int mx = (int)lx, my = (int)ly;
+                /* 0x4562f0: the mouse buttons (VK 1 and 2) read as up while the cursor is outside the screen */
+                if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
+                    (lx < 0.0f || ly < 0.0f || lx >= (float)SCREEN_W || ly >= (float)SCREEN_H))
+                    continue;
                 if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
                     game_lvmsg_click(&game, mx, my))
                     continue; /* the level-up message takes the click first (0x4458c0, 0x445a40) */
@@ -3671,6 +3675,13 @@ title_session:
             panim_t = (float)pdie_t;
         }
 
+        if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
+            float wx_m, wy_m, lx, ly;
+            SDL_GetMouseState(&wx_m, &wy_m);
+            SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
+            if (lx < 0.0f || ly < 0.0f || lx >= (float)SCREEN_W || ly >= (float)SCREEN_H)
+                lmb_down = 0; /* 0x4562f0: the button reads as up outside the screen */
+        }
         if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
             float wx_m, wy_m, lx, ly;
             SDL_GetMouseState(&wx_m, &wy_m);

@@ -2861,93 +2861,93 @@ ShadowFlare.exe,004530c0,FUN_004530c0,63,352,1,6,5,ui,talk_balloon_start,documen
 ShadowFlare.exe,00453220,FUN_00453220,25,96,1,4,3,ui,talk_balloon_report,documented,,Reports the open talk balloon's tick to the scenario.
 ShadowFlare.exe,00453280,FUN_00453280,15,32,1,0,5,ui,msglog_line_init,documented,,Initialises one message-log line.
 ShadowFlare.exe,004532a0,thunk_FUN_00453300,13,16,0,1,-1,ui,msglog_line_free_thunk,documented,,Frees a message-log line's text.
-ShadowFlare.exe,004532b0,FUN_004532b0,36,80,2,1,4,ui,msglog_line_set_text,documented,,Copies text into a message-log line.
-ShadowFlare.exe,00453300,FUN_00453300,13,48,4,0,4,ui,msglog_line_free_text,documented,,Frees a message-log line's text.
-ShadowFlare.exe,00453330,FUN_00453330,9,16,1,0,4,ui,msglog_line_age,documented,,Increments a message-log line's age.
-ShadowFlare.exe,00453340,FUN_00453340,9,16,1,0,4,ui,msglog_line_set_color,documented,,Sets the colour of a message-log line.
-ShadowFlare.exe,00453350,FUN_00453350,13,48,1,0,5,ui,msglog_init,documented,,"Initialises the message log (capacity, period)."
-ShadowFlare.exe,00453380,thunk_FUN_004534b0,14,16,0,2,-1,ui,msglog_clear_thunk,documented,,Deletes all message-log lines.
-ShadowFlare.exe,00453390,FUN_00453390,39,144,1,3,4,ui,msglog_insert,documented,,Inserts a new line at an index.
-ShadowFlare.exe,00453420,FUN_00453420,27,80,3,3,4,ui,msglog_remove,documented,,Removes a line by index.
-ShadowFlare.exe,00453470,FUN_00453470,15,32,4,0,4,ui,msglog_get,documented,,Returns a line by index.
-ShadowFlare.exe,00453490,FUN_00453490,15,32,3,0,4,ui,msglog_count,documented,,Counts the lines.
-ShadowFlare.exe,004534b0,FUN_004534b0,14,32,4,1,3,ui,msglog_clear,documented,,Deletes all lines.
-ShadowFlare.exe,004534d0,FUN_004534d0,33,96,1,3,3,ui,msglog_expire,documented,,Ages the lines and deletes the expired.
-ShadowFlare.exe,00453530,FUN_00453530,89,464,1,7,3,ui,msglog_draw_world,documented,,"Draws the log lines at the player's feet, fading by age."
-ShadowFlare.exe,00453700,FUN_00453700,50,272,7,9,3,ui,msglog_add_and_file,documented,,Adds a line and appends it to the dated log file.
-ShadowFlare.exe,00453810,FUN_00453810,68,336,1,4,3,ui,msglog_draw_hud,documented,,"Draws the log lines at the top left (x 5, 14 px per line)."
-ShadowFlare.exe,00453960,FUN_00453960,25,80,6,0,6,world,object_ctor,documented,,Base object constructor.
-ShadowFlare.exe,004539b0,FUN_004539b0,12,32,0,2,-1,world,object_deleting_dtor,documented,,Base object deleting destructor.
-ShadowFlare.exe,004539d0,FUN_004539d0,10,16,13,1,-1,world,object_dtor,documented,,Base object destructor.
-ShadowFlare.exe,004539e0,FUN_004539e0,28,96,2,0,4,world,object_free_tints,documented,,Frees the per-cell tint buffers.
-ShadowFlare.exe,00453a40,FUN_00453a40,12,48,7,1,4,world,object_gap_to_player,documented,,Edge-to-edge box gap between an object and a player (the range test everywhere).
-ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,world,object_gap_to_object,documented,,Edge-to-edge box gap between two objects.
+ShadowFlare.exe,004532b0,FUN_004532b0,36,80,2,1,4,ui,msglog_line_set_text,documented,"net, phase 5 (message log is fed only by chat/login lines)",Copies text into a message-log line.
+ShadowFlare.exe,00453300,FUN_00453300,13,48,4,0,4,ui,msglog_line_free_text,documented,"net, phase 5 (message log is fed only by chat/login lines)",Frees a message-log line's text.
+ShadowFlare.exe,00453330,FUN_00453330,9,16,1,0,4,ui,msglog_line_age,documented,"net, phase 5 (message log is fed only by chat/login lines)",Increments a message-log line's age.
+ShadowFlare.exe,00453340,FUN_00453340,9,16,1,0,4,ui,msglog_line_set_color,documented,"net, phase 5 (message log is fed only by chat/login lines)",Sets the colour of a message-log line.
+ShadowFlare.exe,00453350,FUN_00453350,13,48,1,0,5,ui,msglog_init,documented,"net, phase 5 (message log is fed only by chat/login lines)","Initialises the message log (capacity, period)."
+ShadowFlare.exe,00453380,thunk_FUN_004534b0,14,16,0,2,-1,ui,msglog_clear_thunk,documented,"net, phase 5 (message log is fed only by chat/login lines)",Deletes all message-log lines.
+ShadowFlare.exe,00453390,FUN_00453390,39,144,1,3,4,ui,msglog_insert,documented,"net, phase 5 (message log is fed only by chat/login lines)",Inserts a new line at an index.
+ShadowFlare.exe,00453420,FUN_00453420,27,80,3,3,4,ui,msglog_remove,documented,"net, phase 5 (message log is fed only by chat/login lines)",Removes a line by index.
+ShadowFlare.exe,00453470,FUN_00453470,15,32,4,0,4,ui,msglog_get,documented,"net, phase 5 (message log is fed only by chat/login lines)",Returns a line by index.
+ShadowFlare.exe,00453490,FUN_00453490,15,32,3,0,4,ui,msglog_count,documented,"net, phase 5 (message log is fed only by chat/login lines)",Counts the lines.
+ShadowFlare.exe,004534b0,FUN_004534b0,14,32,4,1,3,ui,msglog_clear,documented,"net, phase 5 (message log is fed only by chat/login lines)",Deletes all lines.
+ShadowFlare.exe,004534d0,FUN_004534d0,33,96,1,3,3,ui,msglog_expire,documented,"net, phase 5 (message log is fed only by chat/login lines)",Ages the lines and deletes the expired.
+ShadowFlare.exe,00453530,FUN_00453530,89,464,1,7,3,ui,msglog_draw_world,documented,"net, phase 5 (message log is fed only by chat/login lines)","Draws the log lines at the player's feet, fading by age."
+ShadowFlare.exe,00453700,FUN_00453700,50,272,7,9,3,ui,msglog_add_and_file,documented,"net, phase 5 (message log is fed only by chat/login lines)",Adds a line and appends it to the dated log file.
+ShadowFlare.exe,00453810,FUN_00453810,68,336,1,4,3,ui,msglog_draw_hud,documented,"net, phase 5 (message log is fed only by chat/login lines)","Draws the log lines at the top left (x 5, 14 px per line)."
+ShadowFlare.exe,00453960,FUN_00453960,25,80,6,0,6,world,object_ctor,implemented,replaced: object ctor/dtor and per-cell tint buffers are memory plumbing; OpenSF keeps tints in sf_obl/mct layer_tint,Base object constructor.
+ShadowFlare.exe,004539b0,FUN_004539b0,12,32,0,2,-1,world,object_deleting_dtor,implemented,replaced: object ctor/dtor and per-cell tint buffers are memory plumbing; OpenSF keeps tints in sf_obl/mct layer_tint,Base object deleting destructor.
+ShadowFlare.exe,004539d0,FUN_004539d0,10,16,13,1,-1,world,object_dtor,implemented,replaced: object ctor/dtor and per-cell tint buffers are memory plumbing; OpenSF keeps tints in sf_obl/mct layer_tint,Base object destructor.
+ShadowFlare.exe,004539e0,FUN_004539e0,28,96,2,0,4,world,object_free_tints,implemented,replaced: object ctor/dtor and per-cell tint buffers are memory plumbing; OpenSF keeps tints in sf_obl/mct layer_tint,Frees the per-cell tint buffers.
+ShadowFlare.exe,00453a40,FUN_00453a40,12,48,7,1,4,world,object_gap_to_player,implemented,"src/core/aid.c:sf_ai_gap (box_gap wrapper, trivial accessor)",Edge-to-edge box gap between an object and a player (the range test everywhere).
+ShadowFlare.exe,00453a70,FUN_00453a70,12,48,2,1,-1,world,object_gap_to_object,implemented,"src/core/aid.c:sf_ai_gap (box_gap wrapper, trivial accessor)",Edge-to-edge box gap between two objects.
 ShadowFlare.exe,00453aa0,FUN_00453aa0,95,448,4,4,3,world,object_init,documented,,"Base object init: class by id range, creates the screen object and the per-cell tint buffers."
 ShadowFlare.exe,00453c60,FUN_00453c60,12,64,10,2,-1,world,object_play_sound,documented,,Plays a sound clip at the object's position.
-ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,world,object_nearest_player,documented,,Nearest living player within a gap.
+ShadowFlare.exe,00453ca0,FUN_00453ca0,43,176,1,2,-1,world,object_nearest_player,implemented,play_game.c:enemy_pick / player_targetable (nearest living player; one player in OpenSF),Nearest living player within a gap.
 ShadowFlare.exe,00453d50,FUN_00453d50,57,256,1,3,-1,world,object_nearest_player_in_front,verified,sf_enemy_blow_target + sf_blow_sector,Nearest player within a gap whose octant is the facing +-1 (enemy blow target).
 ShadowFlare.exe,00453e50,FUN_00453e50,51,336,3,6,-1,world,object_nearest_of_class,implemented,"enemy_shown_or_mean, pt_host_find_nearest_enemy","Nearest object of a class (enemy/companion) with HP, SHOW/MEAN and INACTIVE filters."
 ShadowFlare.exe,00453fa0,FUN_00453fa0,56,400,2,7,-1,world,object_nearest_of_class_in_front,verified,"partner_blow_target, sf_blow_sector","Same, but the target must be in the exact facing octant with bit 31 set."
-ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,documented,,Replaces the object's name string.
+ShadowFlare.exe,00454130,FUN_00454130,49,144,0,0,-1,world,object_set_name,implemented,trivial accessor: names are held in the entity's own char array,Replaces the object's name string.
 ShadowFlare.exe,004541c0,FUN_004541c0,21,80,7,2,1,world,object_screen_flag,implemented,enemy_flag,Looks up scenario screen entry 100M/300M/200M+id (SHOW/MEAN/status); -1 when absent.
 ShadowFlare.exe,00454210,FUN_00454210,48,224,11,0,3,world,walker_setup,implemented,"src/core/walk.c:sf_walk_start (slide, back, start); aid.c:sf_walker_start for the goal step","Initialises the goal controller (mode, speed, range, rect, jitter)."
 ShadowFlare.exe,004542f0,FUN_004542f0,11,32,4,0,3,ai,walker_reset,documented,,Resets the walker's mode field and position.
 ShadowFlare.exe,00454310,FUN_00454310,246,1568,1,7,6,ai,walker_goal_step,verified,sf_walker_goal (modes 4 and 5),"Goal chooser by mode: stand, follow, keep away, random point, player follow/flee; 60 degree jitter."
 ShadowFlare.exe,00454930,FUN_00454930,558,3232,5,4,5,ai,walker_move,verified,"src/core/walk.c:sf_walk_move (entry rules, wall-follow, corner turn, pass test); play_game.c:player_walk_step, enemy_step; partner_ai.c:exec_move; --test-nav","Walker step: straight step with truncated heading, entry rules from the first free neighbour, wall-follow along slide 1..4 with the hint side, clear conditions, pass test; the player, the enemies and the companion use it."
-ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,documented,,Frees the character list.
-ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,ui,character_list_scan,documented,,"Scans Character/OBJECT, PEOPLE, ENEMY, ITEM, PARTNER and Option folders into the character list nodes."
-ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,ui,char_list_append,documented,,Appends a node to the character sheet list.
-ShadowFlare.exe,00455ee0,FUN_00455ee0,14,48,22,0,2,ui,char_list_find,documented,,Finds a character sheet node by type and number.
-ShadowFlare.exe,00455f10,FUN_00455f10,25,64,3,2,2,ui,char_list_free,documented,,Frees the character list.
-ShadowFlare.exe,00455f50,FUN_00455f50,19,48,1,0,4,ui,char_node_init,documented,,Initialises a character list node.
-ShadowFlare.exe,00455f80,thunk_FUN_00455f90,21,16,0,1,-1,ui,char_node_free_thunk,documented,,Frees a character list node.
-ShadowFlare.exe,00455f90,FUN_00455f90,21,80,3,0,3,ui,char_node_free,documented,,Frees a character list node.
-ShadowFlare.exe,00455fe0,FUN_00455fe0,54,160,1,1,3,ui,char_node_load_caf,documented,,Loads <folder>/Animation.Caf for a node when the file exists.
-ShadowFlare.exe,00456080,FUN_00456080,36,256,2,1,3,ui,char_node_load,documented,,Loads a character's Animation.Caf or its patterns.
-ShadowFlare.exe,00456180,FUN_00456180,24,144,1,0,3,ui,char_node_unload,documented,,"Unloads a character's patterns (types 3,4,5 are kept)."
-ShadowFlare.exe,00456210,FUN_00456210,8,16,99,0,1,util,get_field_c,documented,,Returns the field at +0xc (identical code folded across classes).
-ShadowFlare.exe,00456220,FUN_00456220,9,16,1,0,3,util,set_field_8,documented,,Sets the field at +0x8 (identical code folded across classes).
-ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,documented,,Returns the field at +0x4 (identical code folded across classes).
-ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,ui,cellblock_init,documented,,Initialises a block of 0x1c-byte cells.
-ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,ui,cellblock_free_thunk,documented,,Frees a cell block.
-ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,ui,cellblock_free,documented,,Frees a cell block.
-ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,ui,cellblock_alloc,documented,,Allocates n cells.
-ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,ui,cellblock_setup,documented,,Sets a type and allocates cells.
-ShadowFlare.exe,004562f0,FUN_004562f0,66,288,2,0,1,ui,input_poll,documented,,Per-tick input poll: mouse position and each key's down/pressed/released/held-count (0x1c-byte entries).
-ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,ui,cellblock_get,documented,,Returns a cell by index (bounds-checked).
-ShadowFlare.exe,00456440,FUN_00456440,8,16,11,0,2,util,ptr_field_10,documented,,Returns a pointer to the field at +0x10 (identical code folded across classes).
-ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,documented,,Returns a pointer to the field at +0x8 (identical code folded across classes).
-ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,documented,,Text balloon/window constructor.
-ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,documented,,Text balloon/window destructor.
-ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,documented,,Resets a window's fields and choice list.
-ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,"text_face(0) (name box, play_select.c)",Creates the engine text box (documented in formats.md; body not re-read this round).
-ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,ui,text_box_draw,documented,,Draws the engine text box (documented in formats.md; body not re-read this round).
-ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,ui,window_post_caret,documented,,Posts the caret position to the window.
-ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,ui,balloon_anchor,documented,,Anchors a balloon above a point.
-ShadowFlare.exe,00457630,FUN_00457630,21,48,2,1,-1,ui,window_text_len,documented,,Adds a line and returns its length.
-ShadowFlare.exe,00457660,FUN_00457660,15,48,1,2,-1,ui,window_set_text,documented,,Sets the text of the first line.
-ShadowFlare.exe,00457690,FUN_00457690,12,32,7,0,2,ui,rect_get,documented,,Copies out a window's rectangle.
-ShadowFlare.exe,004576b0,FUN_004576b0,12,32,6,0,1,ui,rect_set,documented,,Sets a window's rectangle.
-ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,util,set_field_0,documented,,Sets the field at +0x0 (identical code folded across classes).
-ShadowFlare.exe,004576e0,thunk_FUN_00457880,16,16,0,4,-1,ui,strlist_clear_thunk,documented,,Clears a string list.
-ShadowFlare.exe,004576f0,FUN_004576f0,41,176,1,5,4,ui,strlist_insert,documented,,Inserts a string node.
-ShadowFlare.exe,004577a0,FUN_004577a0,29,112,2,5,4,ui,strlist_remove,documented,,Removes a string node.
-ShadowFlare.exe,00457810,FUN_00457810,17,64,5,2,3,ui,strlist_get,documented,,Returns a string node by index.
-ShadowFlare.exe,00457850,FUN_00457850,17,48,2,2,3,ui,strlist_count,documented,,Counts string nodes.
-ShadowFlare.exe,00457880,FUN_00457880,16,64,5,3,3,ui,strlist_clear,documented,,Clears a string list.
-ShadowFlare.exe,004578c0,FUN_004578c0,58,176,2,4,-1,ui,textbox_get_text,documented,,Joins the lines of a text list into one newline-separated global block.
-ShadowFlare.exe,00457970,FUN_00457970,11,16,1,0,5,ui,strnode_init,documented,,Initialises a string node.
-ShadowFlare.exe,00457980,thunk_FUN_004579f0,15,16,0,3,-1,ui,strnode_free_thunk,documented,,Frees a string node's text.
-ShadowFlare.exe,00457990,FUN_00457990,38,96,4,3,4,ui,strnode_set,documented,,Copies text into a string node.
-ShadowFlare.exe,004579f0,FUN_004579f0,15,64,3,2,5,ui,strnode_free,documented,,Frees a string node's text.
-ShadowFlare.exe,00457a30,FUN_00457a30,9,16,1,0,5,util,set_field_10,documented,,Sets the field at +0x10 (identical code folded across classes).
-ShadowFlare.exe,00457a40,FUN_00457a40,16,32,1,0,-1,ui,choice_init,documented,,Initialises a choice entry with default colours.
-ShadowFlare.exe,00457a60,thunk_FUN_00457a70,25,16,0,3,-1,ui,choice_list_free_thunk,documented,,Frees a choice list.
-ShadowFlare.exe,00457a70,FUN_00457a70,25,64,5,2,2,ui,choice_list_free,documented,,Frees a choice list.
-ShadowFlare.exe,00457ab0,FUN_00457ab0,37,144,1,3,4,ui,choice_list_add,documented,,Appends a choice node.
-ShadowFlare.exe,00457b40,FUN_00457b40,15,32,1,0,5,ui,choice_list_get,documented,,Returns a choice node by index.
-ShadowFlare.exe,00457b60,FUN_00457b60,14,48,1,0,3,ui,choice_list_find,documented,,Finds a choice node by position.
-ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,ui,choice_list_count,documented,,Counts choice nodes.
+ShadowFlare.exe,004555d0,thunk_FUN_00455f10,25,16,0,3,-1,ui,char_list_free_thunk,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Frees the character list.
+ShadowFlare.exe,004555e0,FUN_004555e0,485,2176,1,6,2,ui,character_list_scan,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,"Scans Character/OBJECT, PEOPLE, ENEMY, ITEM, PARTNER and Option folders into the character list nodes."
+ShadowFlare.exe,00455e60,FUN_00455e60,40,128,1,1,3,ui,char_list_append,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Appends a node to the character sheet list.
+ShadowFlare.exe,00455ee0,FUN_00455ee0,14,48,22,0,2,ui,char_list_find,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Finds a character sheet node by type and number.
+ShadowFlare.exe,00455f10,FUN_00455f10,25,64,3,2,2,ui,char_list_free,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Frees the character list.
+ShadowFlare.exe,00455f50,FUN_00455f50,19,48,1,0,4,ui,char_node_init,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Initialises a character list node.
+ShadowFlare.exe,00455f80,thunk_FUN_00455f90,21,16,0,1,-1,ui,char_node_free_thunk,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Frees a character list node.
+ShadowFlare.exe,00455f90,FUN_00455f90,21,80,3,0,3,ui,char_node_free,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Frees a character list node.
+ShadowFlare.exe,00455fe0,FUN_00455fe0,54,160,1,1,3,ui,char_node_load_caf,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Loads <folder>/Animation.Caf for a node when the file exists.
+ShadowFlare.exe,00456080,FUN_00456080,36,256,2,1,3,ui,char_node_load,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,Loads a character's Animation.Caf or its patterns.
+ShadowFlare.exe,00456180,FUN_00456180,24,144,1,0,3,ui,char_node_unload,implemented,replaced: OpenSF loads character folders on demand (play_world.c get_*_asset) instead of the scanned character list,"Unloads a character's patterns (types 3,4,5 are kept)."
+ShadowFlare.exe,00456210,FUN_00456210,8,16,99,0,1,util,get_field_c,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Returns the field at +0xc (identical code folded across classes).
+ShadowFlare.exe,00456220,FUN_00456220,9,16,1,0,3,util,set_field_8,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Sets the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00456230,FUN_00456230,8,16,81,0,1,util,get_field_4,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Returns the field at +0x4 (identical code folded across classes).
+ShadowFlare.exe,00456240,FUN_00456240,14,32,0,0,-1,ui,cellblock_init,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Initialises a block of 0x1c-byte cells.
+ShadowFlare.exe,00456260,thunk_FUN_00456270,17,16,0,1,-1,ui,cellblock_free_thunk,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Frees a cell block.
+ShadowFlare.exe,00456270,FUN_00456270,17,48,3,0,3,ui,cellblock_free,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Frees a cell block.
+ShadowFlare.exe,004562a0,FUN_004562a0,16,48,4,1,2,ui,cellblock_alloc,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Allocates n cells.
+ShadowFlare.exe,004562d0,FUN_004562d0,10,32,1,1,-1,ui,cellblock_setup,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Sets a type and allocates cells.
+ShadowFlare.exe,004562f0,FUN_004562f0,66,288,2,0,1,ui,input_poll,implemented,"sfplay.c main loop: SDL events replace GetAsyncKeyState; left/right buttons read as up with the cursor outside the screen (0x27f/0x1df clamp), confirmed 2026-12-11",Per-tick input poll: mouse position and each key's down/pressed/released/held-count (0x1c-byte entries).
+ShadowFlare.exe,00456410,FUN_00456410,11,48,10,0,2,ui,cellblock_get,implemented,replaced: cell block is GlobalAlloc plumbing for the input key array; OpenSF uses SDL state,Returns a cell by index (bounds-checked).
+ShadowFlare.exe,00456440,FUN_00456440,8,16,11,0,2,util,ptr_field_10,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Returns a pointer to the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,00456450,FUN_00456450,8,16,6,0,2,util,ptr_field_8,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Returns a pointer to the field at +0x8 (identical code folded across classes).
+ShadowFlare.exe,00456460,FUN_00456460,23,80,1,2,4,ui,window_ctor,implemented,replaced: window object and IME caret post are Win32/engine plumbing; OpenSF uses sf_dlg,Text balloon/window constructor.
+ShadowFlare.exe,004564b0,FUN_004564b0,20,80,2,2,2,ui,window_dtor,implemented,replaced: window object and IME caret post are Win32/engine plumbing; OpenSF uses sf_dlg,Text balloon/window destructor.
+ShadowFlare.exe,00456500,FUN_00456500,23,80,3,2,3,ui,window_reset,implemented,replaced: window object and IME caret post are Win32/engine plumbing; OpenSF uses sf_dlg,Resets a window's fields and choice list.
+ShadowFlare.exe,00456550,FUN_00456550,362,1632,11,13,3,ui,text_box_create,documented,"text_face(0) (name box, play_select.c); compared 2026-12-11: size, '~' choice parse match; blank-line squeeze for menus unverified",Creates the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00456bb0,FUN_00456bb0,323,2528,3,9,2,ui,text_box_draw,documented,"balloon branch (flags 0x101/0x201) compared = draw_balloon; plain box, cursor, shadow unverified",Draws the engine text box (documented in formats.md; body not re-read this round).
+ShadowFlare.exe,00457590,FUN_00457590,14,96,2,0,4,ui,window_post_caret,implemented,replaced: window object and IME caret post are Win32/engine plumbing; OpenSF uses sf_dlg,Posts the caret position to the window.
+ShadowFlare.exe,004575f0,FUN_004575f0,12,64,1,0,4,ui,balloon_anchor,documented,"differs: original re-anchors at (x-w/2-12, y-h+16), 24 px left of the create position; OpenSF keeps it fixed",Anchors a balloon above a point.
+ShadowFlare.exe,00457630,FUN_00457630,21,48,2,1,-1,ui,window_text_len,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Adds a line and returns its length.
+ShadowFlare.exe,00457660,FUN_00457660,15,48,1,2,-1,ui,window_set_text,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Sets the text of the first line.
+ShadowFlare.exe,00457690,FUN_00457690,12,32,7,0,2,ui,rect_get,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Copies out a window's rectangle.
+ShadowFlare.exe,004576b0,FUN_004576b0,12,32,6,0,1,ui,rect_set,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Sets a window's rectangle.
+ShadowFlare.exe,004576d0,FUN_004576d0,9,16,6,0,5,util,set_field_0,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Sets the field at +0x0 (identical code folded across classes).
+ShadowFlare.exe,004576e0,thunk_FUN_00457880,16,16,0,4,-1,ui,strlist_clear_thunk,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Clears a string list.
+ShadowFlare.exe,004576f0,FUN_004576f0,41,176,1,5,4,ui,strlist_insert,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Inserts a string node.
+ShadowFlare.exe,004577a0,FUN_004577a0,29,112,2,5,4,ui,strlist_remove,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Removes a string node.
+ShadowFlare.exe,00457810,FUN_00457810,17,64,5,2,3,ui,strlist_get,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Returns a string node by index.
+ShadowFlare.exe,00457850,FUN_00457850,17,48,2,2,3,ui,strlist_count,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Counts string nodes.
+ShadowFlare.exe,00457880,FUN_00457880,16,64,5,3,3,ui,strlist_clear,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Clears a string list.
+ShadowFlare.exe,004578c0,FUN_004578c0,58,176,2,4,-1,ui,textbox_get_text,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Joins the lines of a text list into one newline-separated global block.
+ShadowFlare.exe,00457970,FUN_00457970,11,16,1,0,5,ui,strnode_init,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Initialises a string node.
+ShadowFlare.exe,00457980,thunk_FUN_004579f0,15,16,0,3,-1,ui,strnode_free_thunk,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Frees a string node's text.
+ShadowFlare.exe,00457990,FUN_00457990,38,96,4,3,4,ui,strnode_set,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Copies text into a string node.
+ShadowFlare.exe,004579f0,FUN_004579f0,15,64,3,2,5,ui,strnode_free,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Frees a string node's text.
+ShadowFlare.exe,00457a30,FUN_00457a30,9,16,1,0,5,util,set_field_10,implemented,trivial accessor (field of a UI list node; OpenSF holds the data in its own structs),Sets the field at +0x10 (identical code folded across classes).
+ShadowFlare.exe,00457a40,FUN_00457a40,16,32,1,0,-1,ui,choice_init,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Initialises a choice entry with default colours.
+ShadowFlare.exe,00457a60,thunk_FUN_00457a70,25,16,0,3,-1,ui,choice_list_free_thunk,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Frees a choice list.
+ShadowFlare.exe,00457a70,FUN_00457a70,25,64,5,2,2,ui,choice_list_free,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Frees a choice list.
+ShadowFlare.exe,00457ab0,FUN_00457ab0,37,144,1,3,4,ui,choice_list_add,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Appends a choice node.
+ShadowFlare.exe,00457b40,FUN_00457b40,15,32,1,0,5,ui,choice_list_get,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Returns a choice node by index.
+ShadowFlare.exe,00457b60,FUN_00457b60,14,48,1,0,3,ui,choice_list_find,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Finds a choice node by position.
+ShadowFlare.exe,00457b90,FUN_00457b90,15,32,4,0,4,ui,choice_list_count,implemented,replaced: string/choice lists are linked-list plumbing; OpenSF keeps lines and choices in sf_dlg arrays,Counts choice nodes.
 ShadowFlare.exe,00457bb0,FUN_00457bb0,32,192,1,0,4,ui,choice_hit_test,documented,,Hit test of a click on a choice list entry.
 ShadowFlare.exe,00457c70,FUN_00457c70,34,112,1,1,-1,ui,winlist_ctor,documented,,Window list constructor.
 ShadowFlare.exe,00457ce0,FUN_00457ce0,16,48,1,3,-1,ui,winlist_dtor,documented,,Window list destructor.
