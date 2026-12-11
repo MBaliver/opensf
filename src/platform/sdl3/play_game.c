@@ -2807,6 +2807,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
                 game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
+            } else {
+                /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
+                 * for a target, so a swing at the air draws it too (confirmed against the original's trace) */
+                (void)sf_rng_next(&sf_crt);
             }
         }
         if ((int)e->anim_t >= len - 1) { /* the frame reached the last one (clamped) */
@@ -4980,8 +4984,8 @@ static int partner_opposed(const sf_game *g, int attack_elem) {
  * of the pair (0x10002, see sf_partner_calc_damage). Returns the damage. */
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
     partner_t *pt = &g->partner;
+    int spark = 21000 + (int)(sf_rng_next(&sf_crt) % 4); /* rolled before the target is looked at (0x45a9a1) */
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
-    int spark = 21000 + (int)(sf_rng_next(&sf_crt) % 4);
     if (partner_untouchable(g)) return 0;
     if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], pt->st.evasion)) {
         game_miss_fx(g, pt->x, pt->y);

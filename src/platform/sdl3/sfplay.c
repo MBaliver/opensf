@@ -2450,6 +2450,7 @@ title_session:
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
+    double patk_ang = 0.0; /* the blow's aim angle (+0x1268, 0x414080 of the click's delta), used by the Warrior's lunge */
     uint32_t weapon_layer = 0;
     int test_regen_t = 0;
     int test_regen_n = 0;
@@ -4452,6 +4453,9 @@ title_session:
                 pspin_n = -1;
                 pspin_done = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
+                patk_ang = aim_enemy >= 0 && aim_enemy < MAX_ENEMIES ? sf_geom_angle_of_delta(world.enemies[aim_enemy].x - px, world.enemies[aim_enemy].y - py)
+                         : game.bolt_aim_set ? sf_geom_angle_of_delta(game.bolt_aim_x - px, game.bolt_aim_y - py)
+                                             : sf_geom_facing_angle(pdir); /* the target of the click: the enemy under it, else the ground */
             }
             if (pspin_done) {
                 patk_spin = 0;
@@ -4490,11 +4494,16 @@ title_session:
                         audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
                                             : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
                     }
-                    double nx = px_f + patk_lx * 30.0, ny = py_f + patk_ly * 30.0;
-                    if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
-                        px_f = nx;
-                        py_f = ny;
-                    }
+                    int32_t sox, soy; /* 0x4140a0, r = 30 */
+                    sf_geom_point_from_angle(0, 0, patk_ang, 30, &sox, &soy);
+                    const int32_t sfrom[2] = { (int32_t)px_f, (int32_t)py_f };
+                    const int32_t sto[2] = { sfrom[0] + sox, sfrom[1] + soy };
+                    sf_nav_rect sbodies[MAX_ENEMIES + MAX_NPCS + 4];
+                    int snb = game_bodies(&game, 0, 0, 0xff, sbodies, (int)(sizeof sbodies / sizeof *sbodies));
+                    int32_t sout[2];
+                    sf_nav_move_swept(&world.nav, sfrom, PLAYER_RECT, sto, 0, sbodies, snb, 0, sout);
+                    px_f = sout[0];
+                    py_f = sout[1];
                     if (every6) {
                         int tg[MAX_ENEMIES];
                         int nt = game_blow_targets(&game, (int32_t)px_f, (int32_t)py_f, pdir, aim_enemy, 2, tg, MAX_ENEMIES);
@@ -4532,6 +4541,9 @@ title_session:
                 patk_sonic_req = 0;
                 patk_bow = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
+                patk_ang = aim_enemy >= 0 && aim_enemy < MAX_ENEMIES ? sf_geom_angle_of_delta(world.enemies[aim_enemy].x - px, world.enemies[aim_enemy].y - py)
+                         : game.bolt_aim_set ? sf_geom_angle_of_delta(game.bolt_aim_x - px, game.bolt_aim_y - py)
+                                             : sf_geom_facing_angle(pdir); /* the target of the click: the enemy under it, else the ground */
                 const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
                 int sub = wp ? wp->subtype : -1;
                 if (patk_sonic) { /* 0x43e5e0: charts 15+16 (type 3), 19+20 (type 1), else 5+6; effect 21025 on the player at once */
@@ -4616,11 +4628,18 @@ title_session:
             if (warrior) { /* this blow's step forward, 0, 10, 20 .. 60 units, until the flag frame (+0x584) */
                 if (blow) patk_flag = 1;
                 if (!patk_flag && patk_lunge <= 60) {
-                    double nx = px_f + patk_lx * patk_lunge, ny = py_f + patk_ly * patk_lunge;
-                    if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
-                        px_f = nx;
-                        py_f = ny;
-                    }
+                    /* 0x4140a0 from the aim angle: each offset cut toward zero (up the screen is minus y) */
+                    int32_t lox, loy;
+                    sf_geom_point_from_angle(0, 0, patk_ang, patk_lunge, &lox, &loy);
+                    /* 0x414990 with mask 0xff: the swept move stops at a wall or at any other body (an enemy in reach) */
+                    const int32_t lfrom[2] = { (int32_t)px_f, (int32_t)py_f };
+                    const int32_t lto[2] = { lfrom[0] + lox, lfrom[1] + loy };
+                    sf_nav_rect lbodies[MAX_ENEMIES + MAX_NPCS + 4];
+                    int lnb = game_bodies(&game, 0, 0, 0xff, lbodies, (int)(sizeof lbodies / sizeof *lbodies));
+                    int32_t lout[2];
+                    sf_nav_move_swept(&world.nav, lfrom, PLAYER_RECT, lto, 0, lbodies, lnb, 0, lout);
+                    px_f = lout[0];
+                    py_f = lout[1];
                     patk_lunge += 10;
                 }
             }
