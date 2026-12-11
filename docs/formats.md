@@ -245,6 +245,10 @@ are drawn at `(px, py)` without the height offset.
 2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
+   **An exact tie of the key** (same layer, same `py0`): the pre-order puts a new cell after every cell of the same class
+   and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
+   actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
+   Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
 3. Per-channel RGB tinting (`s = tint[c]`, `d = s - 1000`):
    `c + c * d / 1000` for `d <= 0`, `c + (255 - c) * d / 1000` for `d > 0`.
 

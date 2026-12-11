@@ -309,6 +309,11 @@ static int obj_cmp_initial(const sf_obj *objs, const sf_actor *actors, int ia, i
     int pya = (int)(((int64_t)(ax + ra[0]) + (ay + ra[1])) * 10 / 100);
     int pyb = (int)(((int64_t)(bx + rb[0]) + (by + rb[1])) * 10 / 100);
     if (pya != pyb) return pya < pyb ? -1 : 1;
+    /* An exact tie: the engine's InsertSort puts a new cell after every cell of the same class and
+     * key, and the frame queues the map objects before the dynamic list, so a map object comes
+     * first (is drawn behind) and an actor later (in front). Map objects keep map order; actors
+     * keep OpenSF's order (the higher slot first, the engine's newest-first head insertion). */
+    if ((ia >= 0) != (ib >= 0)) return ia >= 0 ? -1 : 1;
     return ia < ib ? -1 : (ia > ib ? 1 : 0);
 }
 

@@ -58,7 +58,12 @@ exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already show
   bosses) pops in or out at the view edge in OpenSF while the original still shows part of it; because the sort is
   topological, the set of queued objects also changes the order of its neighbours slightly at the edge.
 
-## 5. Sort tie-break between actors and map objects
+## 5. Sort tie-break between actors and map objects -- DONE
+
+**DONE (2026-12-10).** `obj_cmp_initial` (`blit.c`) now puts a map object before an actor on an exact key tie (map objects keep map
+order, actors keep the higher-slot-first order). Checked with a synthetic scene (one map object and one actor on the same
+key): before, the object was drawn over the actor; now the actor is on top. The five sample scenarios render identically (ties
+are rare). The order among actors on a tie is still OpenSF's (the engine's creation order was not traced).
 
 * Original: the pre-order is built by `InsertSort` (`0x10006a40`): a new cell goes **after** every cell with the
   same class and the same key, and the frame queues the map objects first, then the dynamic list. So on an exact key
