@@ -4507,3 +4507,12 @@ Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop 
 - The trade window's Total Gold excludes a gold pile held in the hand; the purchase check still counts it.
 - Harness: `TICKRUN_PDUMP` and `TICKRUN_NPC` (tickrun.py) dump player dwords and NPC fields per frame; `OPENSF_NPC_LOG` is the OpenSF side.
 - Still differs or untested: Malse's talk-pose direction (original 1, OpenSF 0 at frame 136); the belt icon and held-icon anchors; right-click quick-buy of a helmet; the NPC wander step in `shop_services`; storage, selling, drugs, dye, drops, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
+
+## Network play behaviours (milestone 2, confirmed from the binary; wire layouts in re/exe-netmsg.md)
+
+- Message log: line life 400 ticks; say log 4 lines fade 50, top-left log 29 lines fade 100; newest line first;
+  `Log\YYYYMMDD.log` appended (`name:text` for chat, text alone for system lines).
+- IP banner `HOST IP Address : %03d.%03d.%03d.%03d` (or `CLIENT`), 300 ticks, x = 635 - 6 len, y 4.
+- Error pages (title tick): 1 connection error, 2 communication error, 3 network errors; 150 ticks.
+- ESC window rows `%s[%-*s Lv.%3d] %s` at (0xac, 0x156 + 13 i).
+- The 0x12 damage-array index is `[1] & 3`; script `ROUTINNET` in mode 2 only sends request kind 6.

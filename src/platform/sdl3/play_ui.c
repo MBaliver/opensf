@@ -3889,12 +3889,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         .nlayer_tint = PLAYER_NLAYERS,
     };
 
-    for (int i = 0; i < 3; i++) { /* the other players of a network game: body layers only for now */
+    for (int i = 0; i < 3; i++) { /* the other players of a network game */
         if (!w->remote[i].active || !w->remote[i].ca) continue;
         const char_assets *rc = w->remote[i].ca;
         int16_t rtint[PLAYER_NLAYERS][3];
         static int16_t rtint_keep[3][PLAYER_NLAYERS][3];
-        uint32_t rmask = player_layers(NULL, w->remote[i].anim, 0, rtint);
+        uint32_t rmask = player_layers(w->remote[i].inv, w->remote[i].anim, 0, rtint); /* the worn items of info 0xd */
         memcpy(rtint_keep[i], rtint, sizeof rtint);
         actors[nactors++] = (sf_actor){
             .x = w->remote[i].x, .y = w->remote[i].y,
@@ -5500,9 +5500,14 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
             if (s) esc_str(s, ox, 0xb0 + (288 - text_px_width(t)) / 2, B[k].y, t, over ? HOVER : LABEL);
         }
     }
+    if (s) { /* network play (0x4103c0): one row a player from y 0x156, 13 px apart, shadow at (+1, +1) */
+        for (int k = 0; k < g_net_esc.n; k++) {
+            win_text(s, ox + 0xac, 0x156 + 13 * k, g_net_esc.line[k], 0xFFC0C0C0u);
+        }
+    }
     { /* OpenSF's one extra button, on its own plate under the window */
         const char *t = sf_tr(i18n, "ui.m_opensf", "OpenSF Options");
-        int w = text_px_width(t) + 20, x = (640 - w) / 2, y = 342;
+        int w = text_px_width(t) + 20, x = (640 - w) / 2, y = 342 + (g_net_esc.n ? 13 * g_net_esc.n + 2 : 0);
         int over = mx >= x && mx < x + w && my >= y && my < y + 16;
         if (over) hit = MR_OPENSF;
         if (s) {

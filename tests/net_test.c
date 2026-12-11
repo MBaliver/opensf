@@ -451,7 +451,10 @@ static void settle(sf_nhost *h, sf_nsess *hs, cl_t *cl, int ncl) {
 static int has_event(sf_nsess *s, int kind, int slot) {
     sf_nsev e;
     int found = 0;
-    while (sf_nsess_event(s, &e)) if (e.kind == kind && (slot < 0 || e.slot == slot)) found = 1;
+    while (sf_nsess_event(s, &e)) {
+        if (e.kind == kind && (slot < 0 || e.slot == slot)) found = 1;
+        sf_nsev_free(&e);
+    }
     return found;
 }
 
@@ -517,6 +520,132 @@ static void test_session(void) {
     while (sf_nsess_event(&hs, &e)) if (e.kind == SF_NSE_CHAT && e.slot == 2 && !strcmp(e.text, "[Bob] hello")) got_h = 1;
     while (sf_nsess_event(&cl[0].s, &e)) if (e.kind == SF_NSE_CHAT && e.slot == 2 && e.channel == 1) got_a = 1;
     CHECK(got_h && got_a);
+
+    /* ---- milestone 2: equipment, actions, map change, game messages ---- */
+    {
+        /* Alice wears a weapon (info 0xd, 0x710 bytes): the host and Bob keep it, the host relays with disc slot + 4 */
+        sf_np_equip eq;
+        sf_np_equip_empty(&eq, 1);
+        eq.id[SF_NE_WEAPON] = 12;
+        memset(eq.data[SF_NE_WEAPON], 0x5a, 200);
+        eq.id[SF_NE_ARMOR] = 3;
+        sf_nsess_send_equip(&cl[0].s, &eq);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.pl[1].eq_ok && hs.pl[1].eq.id[SF_NE_WEAPON] == 12 && hs.pl[1].eq.data[SF_NE_WEAPON][199] == 0x5a);
+        CHECK(cl[1].s.pl[1].eq_ok && cl[1].s.pl[1].eq.id[SF_NE_ARMOR] == 3 && cl[1].s.pl[1].eq.id[SF_NE_HELMET] == -1);
+        CHECK(!memcmp(hs.pl[1].rec.equip + 4, cl[1].s.pl[1].rec.equip + 4, 0x70c)); /* the snapshot keeps it too */
+        /* a client may only speak for its own slot (OpenSF hardening) */
+        sf_np_equip eq2 = eq;
+        eq2.slot = 2;
+        uint8_t eb[SF_NP_EQUIP_SZ];
+        sf_np_enc_equip(eb, sizeof eb, &eq2);
+        unsigned bad = hs.bad_packets;
+        sf_nend_send(&cl[0].c.e, 1, SF_NI_EQUIP, eb, sizeof eb, 6, 1, 0);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.bad_packets == bad + 1 && hs.pl[2].eq.id[SF_NE_WEAPON] == -1 && cl[1].s.pl[2].eq.id[SF_NE_WEAPON] == -1);
+
+        /* the action (info 0x10): a blow, state 8, with the sender's serial; relayed; applied only when on the same map */
+        sf_np_action a;
+        memset(&a, 0, sizeof a);
+        a.d[0] = 1; a.d[1] = cl[0].s.pl[1].serial; a.d[2] = 1; a.d[3] = 8; a.d[5] = 4; a.d[11] = 1234; a.d[12] = 2345;
+        sf_nsess_send_action(&cl[0].s, &a, 1);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.pl[1].act[3] == 8 && hs.pl[1].act[5] == 4 && hs.pl[1].act_updates == 1);
+        CHECK(cl[1].s.pl[1].act[3] == 8 && cl[1].s.pl[1].act[11] == 1234 && cl[1].s.pl[1].act[12] == 2345);
+        a.d[1] = 77; /* a stale serial */
+        a.d[3] = 9;
+        sf_nsess_send_action(&cl[0].s, &a, 1);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.pl[1].act[3] == 8 && cl[1].s.pl[1].act[3] == 8);
+        /* explicit blocks (0x2c: a mine, 0x16: Transport) reach the game as messages */
+        a.d[1] = cl[0].s.pl[1].serial; a.d[3] = 0x2c; a.d[8] = 5; a.d[9] = 10; a.d[10] = 20;
+        sf_nsess_send_action(&cl[0].s, &a, 0);
+        a.d[3] = 0x16; a.d[9] = 300; a.d[10] = 400;
+        sf_nsess_send_action(&cl[0].s, &a, 0);
+        settle(&h, &hs, cl, 2);
+        int mines = 0, portals = 0;
+        sf_nsev ev;
+        while (sf_nsess_event(&cl[1].s, &ev)) {
+            if (ev.kind == SF_NSE_MSG && ev.info == SF_NI_ACTION && ev.len == SF_NP_ACTION_SZ) {
+                sf_np_action q;
+                sf_np_dec_action(ev.data, ev.len, &q);
+                if (q.d[3] == 0x2c && q.d[8] == 5) mines++;
+                if (q.d[3] == 0x16 && q.d[9] == 300) portals++;
+            }
+            sf_nsev_free(&ev);
+        }
+        CHECK(mines == 1 && portals == 1);
+        CHECK(cl[1].s.portals[1].active == 1 && cl[1].s.portals[1].x == 300 && cl[1].s.portals[1].map == 1);
+        CHECK(hs.portals[1].active == 1);
+        (void)has_event(&hs, SF_NSE_NONE, 0);
+
+        /* a map change (info 0xe): the host gets a message, Alice the snapshot and three markers, Bob the relay */
+        CHECK(!sf_nsess_waiting(&cl[0].s));
+        sf_np_mapchg mc = { 1, 1, 2, 3, 0, 0, 0, 0, -1 };
+        cl[0].s.snap_cb = NULL;
+        sf_nsess_local_mapchange(&cl[0].s, &mc, 0, 500, 600, 1);
+        CHECK(sf_nsess_waiting(&cl[0].s));
+        sf_nsess_local_tick(&cl[0].s, 1, 2, 500, 600, 1, 2, 0, 0); /* no streams while waiting */
+        CHECK(!cl[0].s.have_walk || cl[0].s.last_walk.map != 2);
+        settle(&h, &hs, cl, 2);
+        CHECK(!sf_nsess_waiting(&cl[0].s) && cl[0].s.barrier_bits == 7);
+        CHECK(hs.pl[1].map == 2 && cl[1].s.pl[1].map == 2);
+        int got_mc = 0, got_sync = 0;
+        while (sf_nsess_event(&hs, &ev)) {
+            if (ev.kind == SF_NSE_MSG && ev.info == SF_NI_MAPCHG) {
+                sf_np_mapchg q;
+                got_mc = sf_np_dec_mapchg(ev.data, ev.len, &q) == 0 && q.slot == 1 && q.to_map == 2 && q.entry == 3;
+            }
+            sf_nsev_free(&ev);
+        }
+        while (sf_nsess_event(&cl[0].s, &ev)) { if (ev.kind == SF_NSE_SYNCED) got_sync = 1; sf_nsev_free(&ev); }
+        CHECK(got_mc && got_sync);
+        /* the same map again: only the hard position, no wait; serial bumped by the reset flag on both ends */
+        int ser = cl[0].s.pl[1].serial;
+        sf_np_mapchg same = { 1, 2, 2, 0, 1, 0, 0, 0, -1 };
+        sf_nsess_local_mapchange(&cl[0].s, &same, 1, 700, 800, 3);
+        CHECK(!sf_nsess_waiting(&cl[0].s) && cl[0].s.pl[1].serial == ser + 1);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.pl[1].x == 700 && hs.pl[1].serial == ser + 1 && cl[1].s.pl[1].y == 800);
+        /* walk back to map 1 for the rest of the test */
+        sf_np_mapchg back = { 1, 2, 1, 0, 0, 0, 0, 0, -1 };
+        sf_nsess_local_mapchange(&cl[0].s, &back, 0, 100, 100, 0);
+        settle(&h, &hs, cl, 2);
+        CHECK(!sf_nsess_waiting(&cl[0].s)); /* the barrier bits stay set (the original never clears them) */
+        while (sf_nsess_event(&hs, &ev)) sf_nsev_free(&ev);
+
+        /* game messages: the host applies a client's hurt packet, a client gets the host's death packet */
+        sf_np_hurt hu = { 1, 1, 14000003, 0, 25, 0, 640, 480 };
+        uint8_t hb[SF_NP_HURT_SZ];
+        sf_np_enc_hurt(hb, sizeof hb, &hu);
+        sf_nsess_send(&cl[0].s, -1, 0, SF_NI_HURT, hb, sizeof hb, -1, 0);
+        sf_np_death dt;
+        memset(&dt, 0, sizeof dt);
+        dt.d[0] = 1; dt.d[1] = 1; dt.d[2] = 14000003; dt.d[5] = 25;
+        uint8_t db[SF_NP_DEATH_SZ];
+        sf_np_enc_death(db, sizeof db, &dt);
+        sf_nsess_send(&hs, -1, 0, SF_NI_DEATH, db, sizeof db, -1, 0);
+        sf_nsess_send_map(&hs, -1, 2, 0, SF_NI_REVIVE, db, SF_NP_REVIVE_SZ, -1, 0); /* nobody is on map 2 */
+        settle(&h, &hs, cl, 2);
+        int hurt_h = 0, death_c = 0, rev = 0;
+        while (sf_nsess_event(&hs, &ev)) {
+            sf_np_hurt q;
+            if (ev.kind == SF_NSE_MSG && ev.info == SF_NI_HURT && ev.slot == 1 && sf_np_dec_hurt(ev.data, ev.len, &q) == 0)
+                hurt_h = q.enemy == 14000003 && q.damage == 25;
+            sf_nsev_free(&ev);
+        }
+        while (sf_nsess_event(&cl[0].s, &ev)) {
+            if (ev.kind == SF_NSE_MSG && ev.info == SF_NI_DEATH) death_c = 1;
+            if (ev.kind == SF_NSE_MSG && ev.info == SF_NI_REVIVE) rev = 1;
+            sf_nsev_free(&ev);
+        }
+        CHECK(hurt_h && death_c && !rev);
+        /* a client may not send what only the host sends (0x21, 0x24): counted, not delivered */
+        bad = hs.bad_packets;
+        sf_nend_send(&cl[0].c.e, 0, SF_NI_NETFLAG, hb, SF_NP_NETFLAG_SZ, -1, 0, 0);
+        settle(&h, &hs, cl, 2);
+        CHECK(hs.bad_packets == bad + 1);
+    }
 
     /* Alice leaves: the host drops her and tells Bob */
     for (int i = 0; i < 6; i++) sf_nsock_fail(&cl[0].pr[i].c);

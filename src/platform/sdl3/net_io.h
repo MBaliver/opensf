@@ -24,6 +24,12 @@ int netio_event(sf_netio *io, sf_nsev *ev);
 void netio_local_tick(sf_netio *io, unsigned tick, int32_t map, int32_t x, int32_t y, int facing, int move,
                       int32_t tx, int32_t ty);
 void netio_send_chat(sf_netio *io, int channel, const char *text);
+/* The session itself, under the lock (call netio_unlock when done): for the game's own sends and the
+ * host's snapshot callback. Never call anything that blocks in between. */
+sf_nsess *netio_lock(sf_netio *io);
+/* The address shown in the HOST / CLIENT IP line: the host's bind address (or its first interface), the client's end. */
+void netio_my_ip(sf_netio *io, uint8_t ip[4]);
+void netio_unlock(sf_netio *io);
 /* Copies the player table. Returns our slot (-1 while joining) and whether the session is running. */
 int netio_players(sf_netio *io, sf_ns_player out[SF_NET_MAX_PLAYERS], int *running);
 

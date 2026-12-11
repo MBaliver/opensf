@@ -1,4 +1,5 @@
 #include "play.h"
+#include "play_net.h"
 
 #include <dirent.h>
 #include <time.h>
@@ -895,6 +896,12 @@ static int game_script_find_item(const sf_game *g, int32_t cat, int32_t id, int 
     return 0;
 }
 
+void game_net_revive(sf_game *g, int32_t enemy_id, int32_t x, int32_t y, int32_t dir) {
+    game_resurrect(g, enemy_id, x, y, dir);
+}
+
+void game_net_store(void *user, int32_t id, int32_t value) { pnet_net_flag(user, id, value); }
+
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
     int32_t x = 0, y = 0;
@@ -983,6 +990,8 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         }
         return 0;
     }
+    case SF_SCR_Q_PLAY_MODE: return g->net_mode;  /* 0x4346b0: 0 single player, 1 host, 2 client */
+    case SF_SCR_Q_MY_PLAYER_NO: return g->net_slot;
     default: return 0; /* single player, player number 0 */
     }
 }
@@ -1195,7 +1204,7 @@ static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const cha
 
 /* RESSURECT: a dead scenario enemy stands again at (x, y) with all its HP,
  * as it was placed. Nothing happens to one that is alive. */
-static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
+void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     sf_world *w = g->w;
     int mi = -1, slot = -1;
     for (int i = 0; w->has_mct && i < w->mct.nenemies; i++)
@@ -1577,8 +1586,17 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         n->timer = 0;
         break;
     }
+    case SF_SCS_OP_ROUTINNET: /* only reached in PLAYMODE 2 (scr.c): the host runs the block (info 0x22, kind 6) */
+        if (nargs >= 1) pnet_script_request(6, args[0]);
+        break;
     case SF_SCS_OP_RESSURECT: /* enemy, x, y, facing */
-        if (nargs >= 4) game_resurrect(g, args[0], args[1], args[2], args[3]);
+        if (nargs >= 4) {
+            game_resurrect(g, args[0], args[1], args[2], args[3]);
+            if (g->net_mode == 1) { /* 0x45ce90: the clients stand it up too (info 0x24) */
+                enemy_t *e = pnet_find_enemy(g, args[0]);
+                if (e) pnet_enemy_revived(g, e, args[1], args[2], args[3]);
+            }
+        }
         break;
     case SF_SCS_OP_DELETEWARPGATE: /* closes the list WARPGATE opened with the same number */
         if (nargs >= 1 && g_win.warp && g->gate_id == args[0]) g_win.warp = 0; /* 0x26: the window is the list's own */
@@ -1944,6 +1962,7 @@ static int32_t pickup_gold(sf_game *g, const sf_item *git, int32_t amount, int *
  * item's own for the hand and special lists, none for gold topped up or a mine. */
 int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
     if (!d->active || !d->item) return 0;
+    if (g->net_mode == 2 && pnet_pickup_request(g, d)) return 0; /* the host decides who gets it (info 0xc) */
     sf_inv *inv = g->inv;
     const sf_item *it = d->item;
     int clip = -1, gone = 0;
@@ -1990,8 +2009,16 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
         }
     }
     if (!gone) return 0;
+    if (g->net_mode == 1) pnet_picked_up(g, d); /* everyone drops it from the map */
     d->active = 0;
     if (clip >= 0 && au) audio_play_sfx(au, clip, 0.7f);
+    return 1;
+}
+
+/* A [CHECKNET] block (param 1) is not run by a client: 0x4308c0 sends the request (info 0x22, kind 0) to the host. */
+static int check_net(sf_game *g, int32_t target) {
+    if (g->net_mode != 2 || sf_scr_block_param(&g->vm, SF_SCS_ST_CHECK, target) != 1) return 0;
+    pnet_script_request(0, target);
     return 1;
 }
 
@@ -2001,6 +2028,7 @@ int game_check_npc(sf_game *g, int npc_idx) {
         !g->w->npcs[npc_idx].mean)
         return 0;
     g->dlg->open = 0;
+    if (check_net(g, 12000000 + g->w->npcs[npc_idx].mct_id)) return 0;
     sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 12000000 + g->w->npcs[npc_idx].mct_id);
     return g->dlg->open;
 }
@@ -2026,6 +2054,7 @@ int game_check_obj(sf_game *g, int obj_idx) {
     const sobj_t *so = &g->w->sobjs[obj_idx];
     if (!so->active || !so->usable) return 0;
     g->dlg->open = 0;
+    if (check_net(g, 10000000 + so->mct_id)) return 1;
     return sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 10000000 + so->mct_id) > 0;
 }
 
@@ -3009,6 +3038,7 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
  * hit: 0x45a000 the drop table, then 0x45a030 the gold, then the death spark): the drop table and the gold. */
 static void game_enemy_spoils(sf_game *g, const enemy_t *e) {
     if (!e->has_es) return;
+    if (g->net_mode == 2) return; /* 0x45bec0: only a machine that is not a client rolls the loot; the items come as info 0xb */
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
@@ -3039,6 +3069,7 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
  * one of the fallback stray enemies is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
+    if (g->net_mode == 1) pnet_enemy_died(g, e); /* 0x45bec0: the host tells everyone, with the damage table */
     game_enemy_killed(g, e);
     e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
     e->fade = 0;
@@ -3092,6 +3123,10 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
+    if (g->net_mode && e->has_es) { /* network play: the hit goes to the host; a client's copy never drops below 1 (0x459690) */
+        if (g->net_mode == 2 && e->hp < 1) e->hp = 1;
+        pnet_enemy_hurt(g, e, dmg, 0, g->kill_by_partner);
+    }
     /* Scenario enemies flinch only when the stagger roll says so; the stray
      * bats always do. */
     sf_stagger st = { 0, 0, 0, 0 };

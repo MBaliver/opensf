@@ -709,6 +709,7 @@ done:
 }
 
 static void title_tick_step(title_state *st, sf_audio *au) {
+    if (g_net_error_ticks > 0 && --g_net_error_ticks == 0) g_net_error = 0;
     if (st->screen == TS_MAIN) {
         if (st->fade_in > 0) {
             st->fade_in--;
@@ -816,6 +817,22 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     draw_text(view, 8, 460, "User:", ver_col);
     draw_text(view, 40, 460, "OpenSF", ver_col);
     draw_text(view, 530, 460, "Version 2.001.000", ver_col);
+
+    if (g_net_error > 0 && g_net_error_ticks > 0) { /* the network error page (0x420e60), white over a black shadow */
+        static const char *const l1[4] = { "", "Network Connection Error!", "Network Communication Error!",
+                                           "Network Errors have occurred." };
+        static const char *const l2[4] = { "", "Please check if your IP Address and", "Please verify that you are properly",
+                                           "Please check your Network Settings" };
+        static const char *const l3[4] = { "", "version of the game are correct.", "connected.", "configuration." };
+        int e = g_net_error > 3 ? 3 : g_net_error;
+        const char *rows[5] = { l1[e], l2[e], l3[e], "",
+                                "Please contact our Support Center if you continue to have problems." };
+        for (int i = 0; i < 5; i++) {
+            if (!rows[i][0]) continue;
+            draw_text(view, 0x41, 0x61 + 14 * i, rows[i], 0xFF000000u);
+            draw_text(view, 0x40, 0x60 + 14 * i, rows[i], 0xFFE0E0E0u);
+        }
+    }
 }
 
 /* Text with the engine's +1,+1 black shadow at one alpha (SetStringsPacket's last argument). */
