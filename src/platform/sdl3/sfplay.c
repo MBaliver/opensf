@@ -1165,6 +1165,7 @@ title_session:
     }
 
     play_net pnet;
+    int net_fail = 0; /* the page the title shows when the session could not start */
     memset(&pnet, 0, sizeof pnet);
     if (g_net_req.mode && !crop_mode) {
         if (!net_rec_ok) pnet_make_record(&net_rec, &game, "Player", NULL, 0, 0, 0, 0);
@@ -1175,9 +1176,10 @@ title_session:
         net_rec.y = py;
         net_rec.facing = pdir;
         char nerr[160] = "";
-        if (pnet_start(&pnet, &g_net_req, gamedir, &net_rec, nerr, sizeof nerr) != 0) {
-            /* the original shows error 3 (host) or 1 (client) and returns to the title */
+        if (pnet_start(&pnet, &g_net_req, gamedir, &net_rec, &items, &game, nerr, sizeof nerr) != 0) {
+            /* the original shows error 3 (host) or 1 (client) on the title (0x41d970) */
             fprintf(stderr, "net: %s\n", nerr);
+            net_fail = g_net_req.mode == 1 ? 3 : 1;
             memset(&pnet, 0, sizeof pnet);
         } else {
             fprintf(stderr, "net: %s as map %d at %d,%d\n", g_net_req.mode == 1 ? "hosting" : "joining", net_map,
@@ -3007,6 +3009,12 @@ title_session:
     sf_replay *replay = replay_path ? replay_load(replay_path) : NULL; /* --replay */
     long replay_ticks = 0;    /* ticks the frames have run, menus too: the replay's clock */
     if (replay_path && !replay) return 2;
+    if (net_fail) { /* DAT_00482d74 = 3 / 1, 150 ticks, back to the title (0x41d970) */
+        g_net_error = net_fail;
+        g_net_error_ticks = 150;
+        return_to_title = 1;
+        goto done;
+    }
     long test_enemy_ticks = 0;
     double ipx0 = 0.0, ipy0 = 0.0, test_walked = 0.0; /* the player's spot before this tick (drawn interpolated) */
     int test_dir_x = 0, test_dir_y = 0;
@@ -3093,8 +3101,8 @@ title_session:
             cam_y = sf_cam_iy(&t);
         }
 
-        if (win && SDL_TextInputActive(win) != (inv.gprompt.open != 0)) {
-            if (inv.gprompt.open) SDL_StartTextInput(win);
+        if (win && SDL_TextInputActive(win) != (inv.gprompt.open != 0 || pnet.chat_open != 0)) {
+            if (inv.gprompt.open || pnet.chat_open) SDL_StartTextInput(win);
             else SDL_StopTextInput(win);
         }
         SDL_Event ev;
@@ -3330,6 +3338,10 @@ title_session:
                  ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
                 want_shot = 1; /* in any state */
             if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
+            /* network play: RETURN opens the chat box (0x441970) unless something else holds the keys */
+            if (pnet.io && pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
+                                      !game.card_on && !game.map_open && !g_win.missions && !g_win.help))
+                continue;
             if (inv.gprompt.open) { /* the gold amount box takes the keys; clicks do nothing */
                 if (ev.type == SDL_EVENT_KEY_DOWN) gold_prompt_key(&inv, &au, ev.key.key);
                 else if (ev.type == SDL_EVENT_TEXT_INPUT) gold_prompt_text(&inv, ev.text.text);
@@ -4944,6 +4956,7 @@ title_session:
             game.warp_at = 0;
             snprintf(to_id, sizeof to_id, "%08d", (int)(game.warp_scen < 0 ? 0 : game.warp_scen));
             snprintf(ddir, sizeof ddir, "%s/Scenario/%s", gamedir, to_id);
+            int net_from_map = (int)strtol(world.scenario_id, NULL, 10);
             if (use_title && sdl_ready && !crop_mode) loading_present(ren, tex, fb, gamedir);
             int nbgm = au.bgm_index;
             if (game.warp_scen >= 0 && game.warp_scen <= 99999999 &&
@@ -4958,6 +4971,9 @@ title_session:
                     game.py = py;
                 }
                 px_f = (double)px; py_f = (double)py;
+                if (pnet.io) /* 0x41c9a0: info 0xe (or the hard position on the same map), the barrier is waited for */
+                    pnet_map_changed(&pnet, net_from_map, (int)game.warp_scen, (int)to_spawn, 0, to_spot,
+                                     to_spot ? (int32_t)game.warp_x : 0, to_spot ? (int32_t)game.warp_y : 0, 0, -1, px, py, pdir);
                 for (int k = 0; k < NUM_SCENARIOS; k++)
                     if (ci_eq(to_id, SCENARIO_LIST[k])) scen_idx = k;
                 path_n = path_i = 0;
@@ -5010,7 +5026,7 @@ title_session:
             inv.tick++;
             belt_press_tick(&inv);
             inv_window_tick(&inv);
-            if (keys_held(KA_MINE) && !menu_open && !dlg.open && !dead) { /* the engine reads the key's state every tick */
+            if (keys_held(KA_MINE) && !menu_open && !dlg.open && !dead && !pnet.chat_open) { /* the engine reads the key's state every tick */
                 game.px = px;
                 game.py = py;
                 game_lay_mine(&game);
@@ -5146,7 +5162,23 @@ title_session:
             int32_t ntx = px, nty = py;
             if (nmove != 2 && path_n > 0) { ntx = path[path_n - 1].x; nty = path[path_n - 1].y; }
             else if (nmove != 2) nmove = 2;
-            pnet_tick(&pnet, &game, (int)strtol(world.scenario_id, NULL, 10), px, py, pdir, nmove, ntx, nty);
+            pnet_in nin = { .g = &game, .map = (int)strtol(world.scenario_id, NULL, 10), .px = px, .py = py, .pdir = pdir,
+                            .move = nmove, .tx = ntx, .ty = nty, .panim = panim, .spell = sel_spell, .inv = &inv };
+            int nerr = pnet_tick(&pnet, &nin);
+            if (pnet.tp_set) { /* the client's own spawn, once the host named the slot */
+                pnet.tp_set = 0;
+                px = pnet.tp_x; py = pnet.tp_y; pdir = pnet.tp_dir;
+                px_f = (double)px; py_f = (double)py;
+                path_n = path_i = 0;
+                cam_snap_px(&cam, px_f, py_f, world.map.gnd.w * world.map.gnd.chip_w, world.map.gnd.h * world.map.gnd.chip_h);
+            }
+            if (nerr) { /* the link is gone: the title shows the error page for 150 ticks (0x41c7b0) */
+                fprintf(stderr, "net: error %d, back to the title\n", nerr);
+                g_net_error = nerr;
+                g_net_error_ticks = 150;
+                return_to_title = 1;
+                goto done;
+            }
         }
 
         int map_pw = world.map.gnd.w * world.map.gnd.chip_w;
@@ -5206,6 +5238,7 @@ title_session:
         g_win.my = (int)cur_my;
         g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
         draw_windows(&s, &game, &pl, weapon_layer);
+        if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (saved_t > 0.0f) {

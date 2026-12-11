@@ -77,7 +77,11 @@ static void store(sf_scr *vm, const sf_scs_op *op, int32_t val) {
         if ((f = find_flag(vm->temp, vm->ntemp, v)) != NULL) f->init_val = val;
         break;
     case OT_NET:
-        if ((f = find_flag(vm->net, vm->nnet, v)) != NULL) f->init_val = val;
+        if ((f = find_flag(vm->net, vm->nnet, v)) != NULL) {
+            /* 0x434920: the host tells the clients of the map what it is about to store */
+            if (vm->host.net_store && query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) == 1) vm->host.net_store(vm->host.user, v, val);
+            f->init_val = val;
+        }
         break;
     case OT_WARP:   if (v >= 0 && v < SF_SCR_NWARP) vm->g->warp[v] = val; break;
     case OT_SAVE:   if (v >= 0 && v < SF_SCR_NSAVE) vm->g->save[v] = val; break;
@@ -212,10 +216,10 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
     case SF_SCS_OP_ROUTIN:
         return n >= 1 ? run_routin(vm, eval(vm, &o[0])) : 1;
     case SF_SCS_OP_ROUTINNET:
-        /* The engine only sends the request to the server when PLAYMODE is 2
-         * (network client); off-line nothing runs. */
-        if (n >= 1 && query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) == 2)
-            return run_routin(vm, eval(vm, &o[0]));
+        /* 0x430f80 case 0x1d: 0x419050 sends the request (info 0x22, kind 6) to the host, and only when
+         * PLAYMODE is 2; nothing runs on this machine (the host runs [ROUTIN n] for the sender). Off-line
+         * and on the host the command does nothing. The host callback gets the evaluated operand. */
+        if (n >= 1 && query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) == 2) host_command(vm, cmd);
         return 1;
     case SF_SCS_OP_GETNEARPLAYERPOS: { /* character, min, max, player, x, y */
         /* The nearest living player whose distance to the character is
@@ -482,6 +486,24 @@ char *sf_scr_format(const sf_scr *vm, const char *text, char *dst, size_t dst_sz
     return dst;
 }
 
+int sf_scr_recv_netflag(sf_scr *vm, int32_t id, int32_t value) {
+    if (query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) != 2) return 0;
+    sf_scs_flag *f = find_flag(vm->net, vm->nnet, id);
+    if (f) f->init_val = value;
+    return sf_scr_run(vm, SF_SCS_ST_RECVNETFLAG, id);
+}
+
+int sf_scr_set_net_flag(sf_scr *vm, int32_t id, int32_t value) {
+    sf_scs_flag *f = find_flag(vm->net, vm->nnet, id);
+    if (f) f->init_val = value;
+    return f != NULL;
+}
+int32_t sf_scr_block_param(const sf_scr *vm, int32_t type, int32_t target) {
+    if (!vm->scs) return -1;
+    for (int i = 0; i < vm->scs->nstatus; i++)
+        if (vm->scs->status[i].type == type && vm->scs->status[i].target == target) return vm->scs->status[i].param;
+    return -1;
+}
 int32_t sf_scr_net_flag(const sf_scr *vm, int32_t id, int32_t fallback) {
     const sf_scs_flag *f = find_flag(vm->net, vm->nnet, id);
     return f ? f->init_val : fallback;

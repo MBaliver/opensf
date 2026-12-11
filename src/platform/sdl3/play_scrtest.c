@@ -53,7 +53,7 @@ static void test_first_block(const char *gamedir) {
     sf_scr_globals g;
     memset(&g, 0, sizeof g);
     st_host h = { 0, 0 };
-    sf_scr_host host = { &h, NULL, NULL, st_command, NULL };
+    sf_scr_host host = { &h, NULL, NULL, st_command, NULL, NULL };
     sf_scr vm;
     sf_scr_init(&vm, &scs, &g, &host, 1);
     static const int32_t objs[] = { 10040000, 10040001, 10040010 };
@@ -87,7 +87,7 @@ static void test_getrandam(void) {
     memset(&g, 0, sizeof g);
     static const int32_t cases[][2] = { { 1, 6 }, { -10, 10 }, { 5, 5 }, { 100, 1000 }, { 7, 3 }, { 4, 3 } };
     for (int c = 0; c < 6; c++) {
-        sf_scr_host host = { NULL, NULL, NULL, NULL, st_rand };
+        sf_scr_host host = { NULL, NULL, NULL, NULL, st_rand, NULL };
         sf_scr vm;
         sf_scr_init(&vm, &scs, &g, &host, 1);
         sf_scr_add_net_flag(&vm, 1, -7777);
@@ -137,7 +137,7 @@ static void test_missing_reads(void) {
         scs.nsentences = 1; scs.sentences = &sent;
         sf_scr_globals g;
         memset(&g, 0, sizeof g);
-        sf_scr_host host = { NULL, nothing_query, NULL, NULL, NULL };
+        sf_scr_host host = { NULL, nothing_query, NULL, NULL, NULL, NULL };
         sf_scr vm;
         sf_scr_init(&vm, &scs, &g, &host, 1);
         sf_scr_add_net_flag(&vm, 1, 777);
@@ -165,7 +165,7 @@ static void test_onjudge(const char *gamedir) {
     sf_scr_globals g;
     memset(&g, 0, sizeof g);
     st_host h = { 0, 0 };
-    sf_scr_host host = { &h, NULL, NULL, st_command, NULL };
+    sf_scr_host host = { &h, NULL, NULL, st_command, NULL, NULL };
     sf_scr vm;
     sf_scr_init(&vm, &scs, &g, &host, 1);
     st_check("01020001 has ONJUDGE blocks", total > 0, 1);

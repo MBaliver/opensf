@@ -175,6 +175,9 @@ typedef struct {
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
+    /* network play (+0x288..+0x2a4): the damage each player did, the killer and whether a spell killed */
+    int32_t net_dmg[4];
+    int net_killer, net_spell, net_revive;
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
@@ -407,6 +410,8 @@ typedef struct {
     int model_idx;
     int is_anim;
     sf_drop_fall fall;   /* the drop's bounce (0x458930) */
+    int32_t net_id;      /* network play: the host's ground-object number, 0 = none */
+    int net_pending;     /* client: a pick-up request is out for this drop */
 } drop_t;
 
 typedef struct {
@@ -589,7 +594,7 @@ typedef struct {
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
-    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; } remote[3];
+    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
 } sf_world;
 
 enum {
@@ -656,6 +661,8 @@ typedef struct sf_game {
     sf_scr_globals globals;   /* quest/save/warp variables, kept across scenarios */
     int32_t gold, level, sex;
     int32_t entry_spawn;      /* spawn id the current scenario was entered at */
+    int net_mode;             /* PLAYMODE: 0 single player, 1 host, 2 client (play_net.c); the scripts read it */
+    int net_slot;             /* this machine's player number (MYPLAYERNO); 0 off-line and on the host */
     int32_t px, py;           /* player position */
     int pdir;                 /* the player's facing (+0x31c), 0..7: the companion is made facing the same way (0x4501c0) */
     int talk_serial;          /* counts the boxes the scripts have opened */
@@ -810,6 +817,15 @@ typedef struct {
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
 } play_opt;
 extern play_opt g_opt;
+
+/* network play (play_net.c): rows of the ESC window and the spawn slot of 0x426200 (entry * 4 + slot) */
+typedef struct { int n; char line[4][96]; } net_esc_rows;
+extern net_esc_rows g_net_esc;
+extern int g_spawn_slot;
+extern int g_net_active;   /* a session runs: world_spawn_drop marks the drops for the network */
+void game_net_store(void *user, int32_t id, int32_t value); /* the script stored a NET flag (host) */
+void game_net_revive(sf_game *g, int32_t enemy_id, int32_t x, int32_t y, int32_t dir); /* info 0x24 */
+void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir);
 
 /* The waypoints of a click's walk. The original has no path search (its walker heads for the click and follows walls),
  * so with "Path Finding on Clicks" off the one waypoint is the goal itself. */

@@ -16,6 +16,8 @@ static void sock_nonblock(sock_t s) { u_long on = 1; ioctlsocket(s, FIONBIO, &on
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -46,6 +48,7 @@ struct sf_netio {
     int nsocks;
     /* client connect */
     struct sockaddr_in addr;
+    uint8_t my_ip[4];       /* the host's bind address or first interface; the client's own end, once connected */
     sock_t cfd;             /* a socket still connecting */
     int cidx;
     Uint64 cstart;
@@ -98,6 +101,12 @@ static void client_connect_step(sf_netio *io) {
             if (!s || io->nsocks >= MAX_IO_SOCKS) { free(s); sock_close(io->cfd); io->cfd = SOCK_BAD; sf_nclient_release(c); c->state = 3; return; }
             sf_nsock_init(s);
             sf_nclient_attach(c, io->cidx, s);
+            {
+                struct sockaddr_in me;
+                socklen_t ml = sizeof me;
+                if (getsockname(io->cfd, (struct sockaddr *)&me, &ml) == 0 && me.sin_family == AF_INET)
+                    memcpy(io->my_ip, &me.sin_addr, 4);
+            }
             io->socks[io->nsocks++] = (io_sock){ io->cfd, s };
             io->cfd = SOCK_BAD;
         } else if (SDL_GetTicks() > io->deadline) {
@@ -232,6 +241,20 @@ sf_netio *netio_host_start(const char *bind_ip, int port, const sf_np_player *lo
         goto fail;
     }
     sock_nonblock(io->listen_fd);
+    memcpy(io->my_ip, &sa.sin_addr, 4);
+#ifndef _WIN32
+    if (!sa.sin_addr.s_addr) { /* every interface: show the first one that is not the loopback (RKC_NETWORK_SERVER::GetIP) */
+        struct ifaddrs *ifa = NULL;
+        if (getifaddrs(&ifa) == 0) {
+            for (struct ifaddrs *a = ifa; a; a = a->ifa_next)
+                if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET && !(a->ifa_flags & IFF_LOOPBACK)) {
+                    memcpy(io->my_ip, &((struct sockaddr_in *)a->ifa_addr)->sin_addr, 4);
+                    break;
+                }
+            freeifaddrs(ifa);
+        }
+    }
+#endif
     sf_nsess_host_init(&io->sess, &io->host, local);
     io->th = SDL_CreateThread(io_thread, "net", io);
     if (!io->th) { snprintf(err, errsz, "cannot start the network thread"); goto fail; }
@@ -275,6 +298,7 @@ void netio_stop(sf_netio *io) {
     SDL_UnlockMutex(io->mu);
     SDL_WaitThread(io->th, NULL);
     /* the core lets go of the sockets first (it writes into them), then the platform frees them */
+    sf_nsess_free(&io->sess);
     sf_nhost_destroy(&io->host);
     sf_nclient_destroy(&io->client);
     while (io->nsocks > 0) drop_sock(io, io->nsocks - 1);
@@ -308,6 +332,16 @@ void netio_send_chat(sf_netio *io, int channel, const char *text) {
     sf_nsess_send_chat(&io->sess, channel, text);
     SDL_UnlockMutex(io->mu);
 }
+void netio_my_ip(sf_netio *io, uint8_t ip[4]) {
+    SDL_LockMutex(io->mu);
+    memcpy(ip, io->my_ip, 4);
+    SDL_UnlockMutex(io->mu);
+}
+sf_nsess *netio_lock(sf_netio *io) {
+    SDL_LockMutex(io->mu);
+    return &io->sess;
+}
+void netio_unlock(sf_netio *io) { SDL_UnlockMutex(io->mu); }
 int netio_players(sf_netio *io, sf_ns_player out[SF_NET_MAX_PLAYERS], int *running) {
     SDL_LockMutex(io->mu);
     memcpy(out, io->sess.pl, sizeof io->sess.pl);

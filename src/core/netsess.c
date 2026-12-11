@@ -14,9 +14,32 @@ static void ev_push(sf_nsess *s, int kind, int slot) {
 int sf_nsess_event(sf_nsess *s, sf_nsev *out) {
     if (!s->ev_n) return 0;
     *out = s->ev[s->ev_head];
+    s->ev[s->ev_head].data = NULL; /* the payload now belongs to the caller */
     s->ev_head = (s->ev_head + 1) % SF_NS_EVQ;
     s->ev_n--;
     return 1;
+}
+void sf_nsev_free(sf_nsev *e) {
+    free(e->data);
+    e->data = NULL;
+    e->len = 0;
+}
+void sf_nsess_free(sf_nsess *s) {
+    sf_nsev e;
+    while (sf_nsess_event(s, &e)) sf_nsev_free(&e);
+}
+/* A message for the game: the payload is copied (the packet is freed by the queue). */
+static void msg_event(sf_nsess *s, int info, int slot, const void *d, uint32_t n) {
+    if (s->ev_n >= SF_NS_EVQ) { s->dropped_infos++; return; }
+    ev_push(s, SF_NSE_MSG, slot);
+    sf_nsev *e = &s->ev[(s->ev_head + s->ev_n - 1) % SF_NS_EVQ];
+    e->info = info;
+    if (n) {
+        e->data = malloc(n);
+        if (!e->data) { e->len = 0; return; }
+        memcpy(e->data, d, n);
+        e->len = n;
+    }
 }
 
 /* ---- helpers ---- */
@@ -37,6 +60,8 @@ static void set_record(sf_nsess *s, int slot, const sf_np_player *r) {
     p->facing = r->facing;
     p->move = 2;
     p->updates++;
+    p->eq_ok = sf_np_dec_equip(r->equip, SF_NP_EQUIP_SZ, &p->eq) == 0;
+    p->eq_updates++;
 }
 static void send_to_all_but(sf_nsess *s, int except, int line, int info, const void *d, uint32_t n, int32_t disc,
                             int replace) {
@@ -97,13 +122,22 @@ static void send_snapshot(sf_nsess *s, int slot, sf_nend *e) {
         }
     int len = sf_np_enc_player_list(buf, sizeof buf, recs, n);
     if (len >= 0) sf_nend_send(e, 0, SF_NI_SNAP_PLAYERS, buf, (uint32_t)len, -1, 0, 0);
-    /* the items, then the objects, enemies, companions, mines, flags: nothing of them is shared yet,
-     * so each part is an empty packet (the client counts parts, not contents) */
+    /* the items, then the objects, enemies, companions, mines, flags: the game fills them (snap_cb); a part
+     * with nothing in it is an empty packet, the client counts parts */
     static const int order[] = { SF_NI_SNAP_ITEM0, SF_NI_SNAP_ITEM1, SF_NI_SNAP_ITEM2, SF_NI_SNAP_ITEM3,
                                  SF_NI_SNAP_ITEM4, SF_NI_SNAP_OBJ0, SF_NI_SNAP_OBJ1, SF_NI_SNAP_ENEMIES,
                                  SF_NI_SNAP_COMPANIONS, SF_NI_SNAP_MINES, SF_NI_SNAP_NETFLAGS, SF_NI_SNAP_ELIV };
-    for (size_t i = 0; i < sizeof order / sizeof order[0]; i++)
-        sf_nend_send(e, 0, order[i], NULL, 0, -1, 0, 0);
+    enum { PART_CAP = 1 << 16 };
+    uint8_t *part = s->snap_cb ? malloc(PART_CAP) : NULL;
+    for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+        int pl = 0;
+        if (part) {
+            pl = s->snap_cb(s->snap_user, slot, s->pl[slot].map, order[i], part, PART_CAP);
+            if (pl < 0 || pl > PART_CAP) pl = 0;
+        }
+        sf_nend_send(e, 0, order[i], pl ? part : NULL, (uint32_t)pl, -1, 0, 0);
+    }
+    free(part);
 }
 
 /* ---- host ---- */
@@ -277,23 +311,66 @@ static int dispatch(sf_nsess *s, int from, const sf_npkt *pk) {
         free(m);
         return 1;
     }
-    case SF_NI_EQUIP: case SF_NI_ACTION: case SF_NI_RECORD: {
-        /* relayed untouched; their effect on the game is milestone 2 */
-        if (host) {
-            int32_t disc = -1, replace = 0;
-            int32_t slot = pk->size >= 4 ? (int32_t)(pk->data[0] | pk->data[1] << 8 | pk->data[2] << 16 | (uint32_t)pk->data[3] << 24) : -1;
-            if (pk->info == SF_NI_EQUIP && pk->size == SF_NP_EQUIP_SZ && slot == from) { disc = from + 4; replace = 1; }
-            else if (pk->info == SF_NI_RECORD && pk->size == SF_NP_PLAYER_SZ && slot == from) { disc = -1; }
-            else if (pk->info == SF_NI_ACTION && pk->size == SF_NP_ACTION_SZ) {
-                const uint8_t *d = pk->data;
-                int32_t sender = (int32_t)(d[8] | d[9] << 8 | d[10] << 16 | (uint32_t)d[11] << 24);
-                int32_t code = (int32_t)(d[12] | d[13] << 8 | d[14] << 16 | (uint32_t)d[15] << 24);
-                if (sender != from) { s->bad_packets++; return 1; }
-                if (code < 0x2c && code != 0x16) { disc = from + 8; replace = 1; }
-            } else { s->bad_packets++; return 1; }
-            send_to_all_but(s, from, 1, (int)pk->info, pk->data, pk->size, disc, replace);
+    case SF_NI_EQUIP: { /* 0x41ac90 / 0x418d40: apply with 0x445430, the host relays */
+        sf_np_equip *q = malloc(sizeof *q);
+        if (!q) return 1;
+        int ok = pk->size == SF_NP_EQUIP_SZ && sf_np_dec_equip(pk->data, pk->size, q) == 0 &&
+                 q->slot >= 0 && q->slot < SF_NET_MAX_PLAYERS && s->pl[q->slot].in_use && q->slot != s->local &&
+                 (!host || q->slot == from);
+        if (ok) {
+            sf_ns_player *p = &s->pl[q->slot];
+            p->eq = *q;
+            p->eq_ok = 1;
+            p->eq_updates++;
+            memcpy(p->rec.equip, pk->data, SF_NP_EQUIP_SZ);
+            if (host) send_to_all_but(s, from, 1, SF_NI_EQUIP, pk->data, pk->size, q->slot + 4, 1);
+        } else {
+            s->bad_packets++;
         }
-        s->dropped_infos++;
+        free(q);
+        return 1;
+    }
+    case SF_NI_RECORD: { /* 0x41c590 / 0x418d80: the record, but the receiver keeps its companion fields */
+        sf_np_player *r = malloc(sizeof *r);
+        if (!r) return 1;
+        if (sf_np_dec_player(pk->data, pk->size, r) == 0 && r->slot >= 0 && r->slot < SF_NET_MAX_PLAYERS &&
+            s->pl[r->slot].in_use && r->slot != s->local && (!host || r->slot == from)) {
+            int slot = r->slot;
+            memcpy(r->stat + 0x140, s->pl[slot].rec.stat + 0x140, 16); /* player +0x150..+0x15f */
+            set_record(s, slot, r);
+            if (host) send_to_all_but(s, from, 1, SF_NI_RECORD, pk->data, pk->size, -1, 0);
+        } else {
+            s->bad_packets++;
+        }
+        free(r);
+        return 1;
+    }
+    case SF_NI_ACTION: {
+        sf_np_action a;
+        if (sf_np_dec_action(pk->data, pk->size, &a) != 0) { s->bad_packets++; return 1; }
+        int sender = a.d[2], code = a.d[3];
+        if (sender < 0 || sender >= SF_NET_MAX_PLAYERS || !s->pl[sender].in_use || sender == s->local ||
+            (host && sender != from)) {
+            s->bad_packets++;
+            return 1;
+        }
+        if (host) /* 0x41aed0: the relay (replace for the plain states) goes before the apply */
+            send_to_all_but(s, from, 1, SF_NI_ACTION, pk->data, pk->size, code < 0x2c && code != 0x16 ? sender + 8 : -1,
+                            code < 0x2c && code != 0x16 ? 1 : 0);
+        sf_ns_player *p = &s->pl[sender];
+        if (a.d[1] != p->serial) return 1; /* 0x41cbe0: a stale serial */
+        if (code == 0x16) { /* Transport: the sender's portal opens wherever the receiver is */
+            s->portals[sender] = (sf_np_portal){ 1, a.d[2], a.d[0], a.d[9], a.d[10] };
+            msg_event(s, SF_NI_ACTION, sender, pk->data, pk->size);
+        }
+        int mymap = s->local >= 0 ? s->pl[s->local].map : 0;
+        if (a.d[0] != p->map || (!host && a.d[0] != mymap)) return 1; /* the host skips its own map test */
+        if (code < 0x2c) {
+            memcpy(p->act, a.d, sizeof p->act);
+            p->act_updates++;
+        } else if (code == 0x2c || code == 0x2d || code == 0x2e || code == 0x30) {
+            msg_event(s, SF_NI_ACTION, sender, pk->data, pk->size);
+        }
         return 1;
     }
     case SF_NI_PLAYER_JOINED: {
@@ -311,6 +388,7 @@ static int dispatch(sf_nsess *s, int from, const sf_npkt *pk) {
         if (host || sf_np_dec_i32(pk->data, pk->size, &slot) != 0) { s->bad_packets++; return 1; }
         if (slot > 0 && slot < SF_NET_MAX_PLAYERS && slot != s->local && s->pl[slot].in_use) {
             memset(&s->pl[slot], 0, sizeof s->pl[slot]);
+            memset(&s->portals[slot], 0, sizeof s->portals[slot]); /* 0x4201a0 */
             ev_push(s, SF_NSE_LEFT, slot);
         }
         return 1;
@@ -319,10 +397,13 @@ static int dispatch(sf_nsess *s, int from, const sf_npkt *pk) {
         sf_np_mapchg m;
         if (sf_np_dec_mapchg(pk->data, pk->size, &m) != 0) { s->bad_packets++; return 1; }
         if (m.slot < 0 || m.slot >= SF_NET_MAX_PLAYERS || !s->pl[m.slot].in_use || m.slot == s->local) return 1;
+        if (host && (m.slot != from || m.from_map == m.to_map)) { s->bad_packets++; return 1; }
+        if (m.entry == -1 && m.own_portal == 1) memset(&s->portals[m.slot], 0, sizeof s->portals[m.slot]); /* 0x4201a0 */
+        s->pl[m.slot].map = s->pl[m.slot].rec.scenario = m.to_map;
+        if (m.reset) s->pl[m.slot].serial++;
+        s->pl[m.slot].updates++;
+        msg_event(s, SF_NI_MAPCHG, m.slot, pk->data, pk->size); /* the game places the mover at the entry */
         if (host) {
-            if (m.slot != from || m.from_map == m.to_map) { s->bad_packets++; return 1; }
-            s->pl[from].map = s->pl[from].rec.scenario = m.to_map;
-            s->pl[from].updates++;
             sf_nend *e = peer_end(s, from);
             if (e) { /* the mover gets the snapshot of its new map and a barrier marker on each line */
                 send_snapshot(s, from, e);
@@ -333,18 +414,48 @@ static int dispatch(sf_nsess *s, int from, const sf_npkt *pk) {
                 }
             }
             send_to_all_but(s, from, 0, SF_NI_MAPCHG, pk->data, pk->size, -1, 0);
-        } else {
-            s->pl[m.slot].map = s->pl[m.slot].rec.scenario = m.to_map;
-            s->pl[m.slot].updates++;
         }
         return 1;
     }
-    case SF_NI_BARRIER: case SF_NI_COMPANION: case SF_NI_ITEM_DROP: case SF_NI_ITEM_PICKUP: case SF_NI_HURT:
-    case SF_NI_DEATH: case SF_NI_NETFLAG: case SF_NI_SCRIPT_REQ: case SF_NI_REVIVE:
-        s->dropped_infos++; /* milestone 2: removed unread so that the queue does not fill */
+    case SF_NI_BARRIER: { /* 0x418ea0 */
+        int32_t line;
+        if (host || sf_np_dec_i32(pk->data, pk->size, &line) != 0 || line < 0 || line > 2) { s->bad_packets++; return 1; }
+        s->barrier_bits |= 1 << line;
+        if (s->waiting && s->barrier_bits == 7 && s->snap_mask == SF_NP_SNAP_ALL) {
+            s->waiting = 0;
+            ev_push(s, SF_NSE_SYNCED, s->local);
+        }
+        return 1;
+    }
+    case SF_NI_COMPANION: case SF_NI_ITEM_DROP: case SF_NI_ITEM_PICKUP: case SF_NI_HURT: case SF_NI_DEATH:
+    case SF_NI_SCRIPT_REQ: {
+        /* what the host accepts from a client and what a client accepts from the host (the dispatch tables of
+         * exe-netmsg.md section 3); the game applies them (it knows the objects) and does its own relaying */
+        if (host && pk->info == SF_NI_COMPANION && pk->line != 2) { s->bad_packets++; return 1; }
+        msg_event(s, (int)pk->info, from, pk->data, pk->size);
+        return 1;
+    }
+    case SF_NI_NETFLAG: case SF_NI_REVIVE:
+        if (host) { s->bad_packets++; return 1; } /* host to client only */
+        msg_event(s, (int)pk->info, from, pk->data, pk->size);
         return 1;
     default:
-        if (sf_np_snap_bit((int)pk->info)) { s->dropped_infos++; return 1; } /* a snapshot after the join */
+        if (sf_np_snap_bit((int)pk->info) && !host) { /* a snapshot after the join (a map change) */
+            s->snap_mask |= sf_np_snap_bit((int)pk->info);
+            if (pk->info == SF_NI_SNAP_PLAYERS) {
+                sf_np_player *recs = malloc(sizeof(sf_np_player) * SF_NET_MAX_PLAYERS);
+                int n = recs ? sf_np_dec_player_list(pk->data, pk->size, recs, SF_NET_MAX_PLAYERS) : -1;
+                for (int i = 0; i < n; i++) {
+                    int sl = recs[i].slot;
+                    if (sl < 0 || sl >= SF_NET_MAX_PLAYERS || sl == s->local || !s->pl[sl].in_use) continue;
+                    set_record(s, sl, &recs[i]);
+                }
+                free(recs);
+            } else {
+                msg_event(s, (int)pk->info, 0, pk->data, pk->size);
+            }
+            return 1;
+        }
         s->bad_packets++;
         return 1;
     }
@@ -434,6 +545,8 @@ static void client_tick(sf_nsess *s) {
                         set_record(s, sl, &recs[i]);
                     }
                     free(recs);
+                } else {
+                    msg_event(s, (int)q->info, 0, q->data, q->size);
                 }
                 sf_npq_remove(&c->e.recvq, q);
             }
@@ -468,6 +581,7 @@ static void send_all(sf_nsess *s, int line, int info, const void *d, uint32_t n,
 void sf_nsess_local_tick(sf_nsess *s, unsigned tick, int32_t map, int32_t x, int32_t y, int facing,
                          int move, int32_t tx, int32_t ty) {
     if (s->local < 0 || (s->mode == SF_NS_CLIENT && s->join_state != 5)) return;
+    if (s->waiting) return; /* +0x43c == 2: the tick skips the player until the host's barrier */
     sf_ns_player *me = &s->pl[s->local];
     sf_nsess_set_local(s, map, x, y, facing);
     uint8_t b[SF_NP_POS_SZ];
@@ -492,10 +606,91 @@ void sf_nsess_send_chat(sf_nsess *s, int channel, const char *text) {
     sf_np_chat *m = calloc(1, sizeof *m);
     if (!m) return;
     m->slot = s->local; m->channel = channel; m->map = s->pl[s->local].map;
-    m->col_c = 0xe0; m->col_b = 0xe0; m->col_a = 0xe0;
+    m->col_c = m->col_b = m->col_a = channel == 1 ? 0xc0 : 0xe0; /* 0x4522b0 */
     snprintf(m->text, sizeof m->text, "%s", text);
     uint8_t b[SF_NET_CHAT_MAX + 0x20];
     int n = sf_np_enc_chat(b, sizeof b, m);
     if (n > 0) send_all(s, 1, SF_NI_CHAT, b, (uint32_t)n, -1, 0);
     free(m);
+}
+
+/* ---- more local sends ---- */
+void sf_nsess_send(sf_nsess *s, int to, int line, int info, const void *d, uint32_t n, int32_t disc, int replace) {
+    if (s->mode == SF_NS_HOST) {
+        if (to < 0) send_to_all_but(s, 0, line, info, d, n, disc, replace);
+        else { sf_nend *e = peer_end(s, to); if (e) sf_nend_send(e, line, info, d, n, disc, replace, 0); }
+    } else if (s->join_state == 5) {
+        sf_nend_send(&s->client->e, line, info, d, n, disc, replace, 0);
+    }
+}
+void sf_nsess_send_map(sf_nsess *s, int except, int map, int line, int info, const void *d, uint32_t n,
+                       int32_t disc, int replace) {
+    if (s->mode != SF_NS_HOST) return;
+    for (int i = 1; i < SF_NET_MAX_PLAYERS; i++) {
+        if (i == except || !s->pl[i].in_use || (map >= 0 && s->pl[i].map != map)) continue;
+        sf_nend *e = peer_end(s, i);
+        if (e) sf_nend_send(e, line, info, d, n, disc, replace, 0);
+    }
+}
+void sf_nsess_send_action(sf_nsess *s, const sf_np_action *a, int replace) {
+    if (s->local < 0) return;
+    uint8_t b[SF_NP_ACTION_SZ];
+    if (sf_np_enc_action(b, sizeof b, a) < 0) return;
+    int code = a->d[3];
+    if (code == 0x16 && s->local < 4) s->portals[s->local] = (sf_np_portal){ 1, a->d[2], a->d[0], a->d[9], a->d[10] };
+    /* 0x452bc0: disc slot + 8 and the caller's replace flag for the automatic shape; explicit blocks -1 / 0 */
+    sf_nsess_send(s, -1, 1, SF_NI_ACTION, b, sizeof b, replace ? s->local + 8 : -1, replace);
+}
+void sf_nsess_send_equip(sf_nsess *s, const sf_np_equip *e) {
+    if (s->local < 0) return;
+    uint8_t b[SF_NP_EQUIP_SZ];
+    sf_np_equip q = *e;
+    q.slot = s->local;
+    if (sf_np_enc_equip(b, sizeof b, &q) < 0) return;
+    memcpy(s->pl[s->local].rec.equip, b, sizeof b);
+    s->pl[s->local].eq = q;
+    s->pl[s->local].eq_ok = 1;
+    sf_nsess_send(s, -1, 1, SF_NI_EQUIP, b, sizeof b, s->local + 4, 1);
+}
+void sf_nsess_send_record(sf_nsess *s, const sf_np_player *r) {
+    if (s->local < 0) return;
+    sf_np_player q = *r;
+    q.slot = s->local;
+    uint8_t *b = malloc(SF_NP_PLAYER_SZ);
+    if (!b) return;
+    if (sf_np_enc_player(b, SF_NP_PLAYER_SZ, &q) == SF_NP_PLAYER_SZ) {
+        s->pl[s->local].rec = q;
+        sf_nsess_send(s, -1, 1, SF_NI_RECORD, b, SF_NP_PLAYER_SZ, -1, 0);
+    }
+    free(b);
+}
+void sf_nsess_local_mapchange(sf_nsess *s, const sf_np_mapchg *mc, int same_map, int32_t x, int32_t y, int facing) {
+    if (s->local < 0 || (s->mode == SF_NS_CLIENT && s->join_state != 5)) return;
+    sf_ns_player *me = &s->pl[s->local];
+    sf_np_mapchg m = *mc;
+    m.slot = s->local;
+    if (m.reset) me->serial++; /* 0x426200 with the reset flag */
+    if (same_map) { /* the hard position, replace 0, companion 1, reset byte = the flag */
+        sf_nsess_set_local(s, mc->to_map, x, y, facing);
+        sf_np_pos p = { s->local, mc->to_map, me->serial, x, y, 1, 1, (uint8_t)(m.reset != 0), 0, 0, 0, (uint8_t)facing, 0, 0, 0 };
+        uint8_t b[SF_NP_POS_SZ];
+        if (sf_np_enc_pos(b, sizeof b, &p) > 0) sf_nsess_send(s, -1, 1, SF_NI_POS, b, sizeof b, s->local, 0);
+        s->have_walk = 0;
+        return;
+    }
+    uint8_t b[SF_NP_MAPCHG_SZ];
+    if (sf_np_enc_mapchg(b, sizeof b, &m) < 0) return;
+    sf_nsess_set_local(s, mc->to_map, x, y, facing);
+    sf_nsess_send(s, -1, 0, SF_NI_MAPCHG, b, sizeof b, -1, 0);
+    if (m.entry == -1 && m.own_portal == 1) memset(&s->portals[s->local], 0, sizeof s->portals[s->local]);
+    s->have_walk = 0;
+    if (s->mode == SF_NS_CLIENT) s->waiting = 1; /* wait for the host's snapshot and the three markers */
+}
+void sf_nsess_place_remote(sf_nsess *s, int slot, int32_t x, int32_t y, int facing) {
+    if (slot < 0 || slot >= SF_NET_MAX_PLAYERS || !s->pl[slot].in_use) return;
+    sf_ns_player *p = &s->pl[slot];
+    p->x = p->tx = x; p->y = p->ty = y;
+    p->facing = facing;
+    p->move = 2;
+    p->updates++;
 }

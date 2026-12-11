@@ -4495,3 +4495,12 @@ Still apart:
 - **A kill's spoils fall one tick after the killing hit** (`0x45bec0`, the death state's first tick): the hit (`0x459690`) gives the experience (`0x4134a0`), the death tick draws the drop table (`0x45a000` -> `0x417550`), then the gold (`0x45a030`), then the death spark (`rand() % 8`, effect 0x5212). OpenSF rolled the table and the gold inside the hit (`game_enemy_spoils` now runs on the corpse's first tick).
 - **The ice effect draw happens on a killing blow too** (`0x459690`, attack word 3 = 1): a chilling spell that kills a staggerable enemy still draws `rand() & 3` for the ice piece.
 - Result: `mage_cast1` (Magician level 20, spells 1..8 at the goblins): 168 -> all 445 non-spark draws agree. The Magician's other spells belong to another agent; Warrior, Hunter, class change, level-up and the female character are not yet compared.
+
+## Network play behaviours (milestone 2, confirmed from the binary; wire layouts in re/exe-netmsg.md)
+
+- Message log: line life 400 ticks; say log 4 lines fade 50, top-left log 29 lines fade 100; newest line first;
+  `Log\YYYYMMDD.log` appended (`name:text` for chat, text alone for system lines).
+- IP banner `HOST IP Address : %03d.%03d.%03d.%03d` (or `CLIENT`), 300 ticks, x = 635 - 6 len, y 4.
+- Error pages (title tick): 1 connection error, 2 communication error, 3 network errors; 150 ticks.
+- ESC window rows `%s[%-*s Lv.%3d] %s` at (0xac, 0x156 + 13 i).
+- The 0x12 damage-array index is `[1] & 3`; script `ROUTINNET` in mode 2 only sends request kind 6.

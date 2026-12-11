@@ -499,7 +499,7 @@ host) or `0x41c250` (H, to every human on the same map). Layout:
 | 0x1c | enemy y |
 
 Client side: HP -= damage locally (floor 1) right after sending. Host receiver `0x41bfa0`: the enemy `[2]`
-must be class 2 with HP > 0. Credits `min(HP, damage)` to `enemy+0x288 + 4 * ([1] mod 10)` (the per-player
+must be class 2 with HP > 0. Credits `min(HP, damage)` to `enemy+0x288 + 4 * ([1] & 3), milestone 2 check: the index is masked with 0x80000003, the killer slot stays [1] mod 10` (the per-player
 damage array), HP -= damage. If HP <= 0: HP = 0, position = reported, `+0x29c = [3]`, `+0x2a0 = 0`,
 `+0x2a4 = [1] mod 10` (the killer slot), and `on_enemy_killed` (`0x4134a0`) runs for the host's own player. Else,
 if `[5] == 0` and the host's enemy is 300 or more units from the reported position, the host snaps it there

@@ -1,4 +1,5 @@
 #include "play.h"
+#include "play_net.h"
 
 /* ---- Character asset loading ---- */
 
@@ -464,6 +465,7 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
     w->drops[slot] = (drop_t){
         .active = 1, .x = x, .y = y, .item = it,
         .model_idx = mid, .is_anim = is_anim,
+        .net_id = g_net_active ? -1 : 0, /* network play: the tick sends it (info 0xb) once its amount is set */
     };
     sf_drop_fall_init(&w->drops[slot].fall);
     if (ib) item_roll(ib, it, &w->drops[slot].st);
@@ -531,7 +533,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
          * id = entry * 4 + player (0x426200). We are player 0. */
         int pick = 0;
         for (int i = 0; i < nw.mct.nspawns; i++) {
-            if (nw.mct.spawns[i].id == spawn_id * 4) { pick = i; break; }
+            if (nw.mct.spawns[i].id == spawn_id * 4 + g_spawn_slot) { pick = i; break; }
         }
         /* 0x426200 puts the player on the spawn's own x, y (+0x2e0, +0x2e4) and its direction
          * (+0x31c): no snapping to a walkable cell (confirmed by the differential harness: the
@@ -968,7 +970,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (g->partner.active) partner_place_on_player(g, g->px, g->py, *pdir);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
-        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };
+        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand, game_net_store };
         if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, 1u) == 0) { /* host.rand is the one stream */
             const sf_mct *m = &g->w->mct;
             g->has_vm = 1;
@@ -989,7 +991,8 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
                 sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
                 sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), c->exst);
             }
-            if (rc == 0) sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
+            /* a client runs the entry scripts when the host's barrier completes (0x418ea0), not at the load */
+            if (rc == 0 && !(g->net_mode == 2 && g_pnet && g_pnet->ready))  sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
             game_sync_objects(g);
         }
     }
