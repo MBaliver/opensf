@@ -70,14 +70,13 @@ static void blend_rect(sf_surface *s, int x, int y, int w, int h,
     int y0 = y < 0 ? 0 : y;
     int x1 = x + w > s->w ? s->w : x + w;
     int y1 = y + h > s->h ? s->h : y + h;
-    int inv = 1000 - alpha;
     for (int py = y0; py < y1; py++) {
         uint32_t *row = s->px + (long)py * s->pitch;
         for (int px = x0; px < x1; px++) {
             uint32_t dst = row[px];
-            uint32_t r = (((dst >> 16) & 255u) * (uint32_t)inv + (uint32_t)cr * (uint32_t)alpha) / 1000u;
-            uint32_t g = (((dst >> 8) & 255u) * (uint32_t)inv + (uint32_t)cg * (uint32_t)alpha) / 1000u;
-            uint32_t b = ((dst & 255u) * (uint32_t)inv + (uint32_t)cb * (uint32_t)alpha) / 1000u;
+            uint32_t r = (uint32_t)sf_blend_ch((int)((dst >> 16) & 255u), cr, alpha);
+            uint32_t g = (uint32_t)sf_blend_ch((int)((dst >> 8) & 255u), cg, alpha);
+            uint32_t b = (uint32_t)sf_blend_ch((int)(dst & 255u), cb, alpha);
             row[px] = 0xFF000000u | (r << 16) | (g << 8) | b;
         }
     }

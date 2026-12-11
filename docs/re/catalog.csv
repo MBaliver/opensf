@@ -57,7 +57,7 @@ RKC_DBFCONTROL.dll,10001fb0,Unwind@10001fb0,13,32,0,0,-1,crt,,library,,
 RKC_DBFCONTROL.dll,10001fd0,Unwind@10001fd0,11,0,0,1,-1,crt,,library,,
 RKC_DIB.dll,10001000,Fill,88,448,0,0,-1,gfx,dib_fill,documented,fill_rect,"Fills the whole DIB with a colour value per bpp (1: 0/0xff, 4: nibble, 8: byte, 16, 24 as COLORREF)."
 RKC_DIB.dll,100011c0,FillByte,30,96,0,0,-1,gfx,dib_fill_byte,documented,,Sets every byte of stride * height to one value.
-RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,gfx,dib_draw_point,documented,blend_px,One pixel: clip rect (inclusive) then bounds; 8-bit writes the index; 24-bit solid / alpha / shade / add (add stores R into the G byte: bug).
+RKC_DIB.dll,10001220,DrawPoint,192,2048,0,0,-1,gfx,dib_draw_point,implemented,"blend_px; sf_blend_ch, blend_px",One pixel: clip rect (inclusive) then bounds; 8-bit writes the index; 24-bit solid / alpha / shade / add (add stores R into the G byte: bug).
 RKC_DIB.dll,10001a20,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10001a40,operator=,14,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10001a60,GetBitmapInfo,11,16,0,0,-1,gfx,dib_get_bitmap_info,documented,,Returns the BITMAPINFOHEADER pointer.
@@ -66,7 +66,7 @@ RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,gfx,dib_get_bitmap,documented,,Retur
 RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,gfx,dib_get_rect,documented,,"Fills (0, 0, w, h) for the DIB."
 RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,documented,,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
 RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,documented,stroke_rect,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
-RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,documented,fill_rect,"Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
+RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,implemented,"fill_rect; sf_blend_ch, blend_rect, blend_rect_alpha","Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
 RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,gfx,dib_read_file,documented,load_bmp_rgba,Reads a BMP of 1 / 4 / 8 / 16 / 24 bits (accepted by a mask) with the odd 24-bit stride of GetAlignWidth.
 RKC_DIB.dll,100039d0,Release,20,64,0,0,-1,gfx,dib_release,documented,,Frees the header block and the pixels.
 RKC_DIB.dll,10003a10,WriteFile,80,448,0,0,-1,gfx,dib_write_file,documented,write_bmp24,"Writes a BMP: file header, the stored 40-byte header, palette, stride * h bytes (24-bit stride is (w+1)*3 aligned)."
@@ -82,14 +82,14 @@ RKC_DIB.dll,100045d0,ClearUnusedArea,66,224,0,0,-1,gfx,dib_clear_unused_area,doc
 RKC_DIB.dll,100046b0,PaintArea,75,416,0,0,-1,gfx,dib_paint_area,documented,,Scanline flood fill for 8 / 24-bit DIBs; editor tool.
 RKC_DIB.dll,10004850,CompareBitmapColor,33,192,0,0,-1,gfx,dib_compare_bitmap_color,documented,,Tests one pixel against a colour (8-bit: index vs rgbRed).
 RKC_DIB.dll,10004910,ScreenPaintLineScan,132,720,0,0,-1,gfx,dib_screen_paint_line_scan,documented,,One scanline step of PaintArea: fills the run and queues the runs above and below.
-RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,gfx,hispeedmode_ctor,documented,,"Builds the 0x11a300-byte tables: v*k/1000, v*(1000-k)/1000, level table to 2000, saturating add, multiply v*k/255."
+RKC_DIB.dll,10004be0,RKC_DIBHISPEEDMODE,108,416,0,0,-1,gfx,hispeedmode_ctor,implemented,sf_blend_ch (the tables hold the same two terms),"Builds the 0x11a300-byte tables: v*k/1000, v*(1000-k)/1000, level table to 2000, saturating add, multiply v*k/255."
 RKC_DIB.dll,10004d80,~RKC_DIBHISPEEDMODE,11,16,0,0,-1,gfx,hispeedmode_dtor,documented,,Empty.
 RKC_DIB.dll,10004d90,RKC_DIB,14,16,0,0,-1,gfx,dib_ctor,documented,,RKC_DIB constructor: three null pointers.
 RKC_DIB.dll,10004da0,~RKC_DIB,19,16,0,0,-1,gfx,dib_dtor,documented,,RKC_DIB destructor: frees header block and pixels.
 RKC_DIB.dll,10004db0,TransferToDDB,21,64,0,0,-1,gfx,dib_transfer_to_ddb,documented,,"SetDIBitsToDevice of the whole DIB at (x, y); the game's final present."
 RKC_DIB.dll,10004df0,TransferToDDB,136,1072,0,0,-1,gfx,dib_transfer_to_ddb_zoom,documented,,Tiled StretchDIBits at zoom 1..16 in 0x480-pixel blocks (editor view).
 RKC_DIB.dll,10005220,TransferToDIBEx,21,64,0,0,-1,gfx,dib_transfer_ex_whole,documented,,"TransferToDIBEx for the whole source from (0, 0): takes the size from the source."
-RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,documented,draw_pattern_mode,"Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
+RKC_DIB.dll,10005260,TransferToDIBEx,2916,24256,0,0,-1,gfx,dib_transfer_ex,implemented,"draw_pattern_mode; sf_blend_ch (blit.h), draw_pattern_mode","Clipped copy with palette offset, colour key, opacity, mirror, add and multiply; formulas in dll-updib-dib.md section 7."
 RKC_DIB.dll,1000b120,TransferToDIB,16,48,0,0,-1,gfx,dib_transfer_whole,documented,,"TransferToDIB for the whole source from (0, 0)."
 RKC_DIB.dll,1000b150,TransferToDIB,310,1664,0,0,-1,gfx,dib_transfer,documented,draw_pattern_mode,"Opaque colour-keyed copy for every depth pair, same clip rules as TransferToDIBEx."
 RKC_DIB.dll,1000b7d0,TransferToDIBFast,26,128,0,0,-1,gfx,dib_transfer_fast_whole,documented,,"TransferToDIBFast for the whole source: 1 / 4-bit through TransferToDIB(-1), else row copy."

@@ -5396,7 +5396,7 @@ static void blend_px(sf_surface *s, int x, int y, uint32_t rgb, int alpha) {
     uint32_t *p = s->px + (long)y * s->pitch + x, d = *p, o = 0;
     for (int sh = 0; sh < 24; sh += 8) {
         int dc = (int)(d >> sh & 255), sc = (int)(rgb >> sh & 255);
-        o |= (uint32_t)(dc + (sc - dc) * alpha / 1000) << sh;
+        o |= (uint32_t)sf_blend_ch(dc, sc, alpha) << sh;
     }
     *p = 0xFF000000u | o;
 }

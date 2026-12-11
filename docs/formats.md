@@ -77,6 +77,9 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
   `SetPacket` calls (flags 5): the window plates (Status.njp 0-10, 13-15, 66, 71, 73, 101, 102, 109,
   119 and more), the HUD plates (Bar.njp 8-11), the card table, the Select.njp backdrops. 1-bit
   shadow masks always key out their 0. OpenSF: `sf_draw_pattern_nokey`.
+* **Translucent blend** (confirmed, `RKC_DIB` 7.2): per channel `d' = d * (1000 - L) / 1000 + s * L / 1000`, two
+  truncating divisions added (not one division of the difference or of the sum: they differ by 1 in up to a third of the
+  cases). Add: `min(255, d + s * L / 1000)`. OpenSF: `sf_blend_ch`.
 * **Scaled draws** (confirmed, `dll-updib-dib.md` 4.3 and 7.6): an entry's scale and the packet's
   scale (per mille) place each part at `left = psx * x / 1000 + ax`, `right = (w * sx / 1000 + x) * psx / 1000 - 1 + ax`
   (the same for y). A part whose destination size equals its own is copied 1:1; any other is sampled

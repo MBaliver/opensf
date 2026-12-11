@@ -14,7 +14,7 @@ static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
     uint32_t out = 0xFF000000u;
     for (int s = 0; s < 24; s += 8) {
         int d = (dst >> s) & 0xFF, c = (src >> s) & 0xFF;
-        out |= (uint32_t)(d + (c - d) * alpha / 1000) << s;
+        out |= (uint32_t)sf_blend_ch(d, c, alpha) << s;
     }
     return out;
 }

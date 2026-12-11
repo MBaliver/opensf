@@ -167,7 +167,7 @@ static void glyph_px(sf_surface *s, long idx, uint32_t col) {
     if (g_text_alpha >= 1000) { s->px[idx] = col; return; }
     uint32_t d = s->px[idx], o = 0xFF000000u, a = (uint32_t)(g_text_alpha < 0 ? 0 : g_text_alpha);
     for (int sh = 0; sh < 24; sh += 8)
-        o |= ((((col >> sh) & 255u) * a + ((d >> sh) & 255u) * (1000u - a)) / 1000u) << sh;
+        o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255u), (int)((col >> sh) & 255u), (int)(a > 1000u ? 1000u : a)) << sh;
     s->px[idx] = o;
 }
 
@@ -779,14 +779,12 @@ int item_move_sfx(const sf_item *it, int mode) {
 static void blend_rect_alpha(sf_surface *s, int x, int y, int w, int h, uint32_t col, int alpha) {
     int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
     int x1 = x + w > s->w ? s->w : x + w, y1 = y + h > s->h ? s->h : y + h;
-    uint32_t inv_a = (uint32_t)(1000 - alpha);
     for (int yy = y0; yy < y1; yy++) {
         uint32_t *row = &s->px[yy * s->pitch];
         for (int xx = x0; xx < x1; xx++) {
             uint32_t d = row[xx], o = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8)
-                o |= ((((col >> sh) & 255u) * (uint32_t)alpha +
-                       ((d >> sh) & 255u) * inv_a) / 1000u) << sh;
+                o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255u), (int)((col >> sh) & 255u), alpha) << sh;
             row[xx] = o;
         }
     }
@@ -3234,8 +3232,7 @@ void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area) {
         for (int x = 0; x < tw; x++) {
             uint32_t *p = &s->px[(long)(y0 + y) * s->pitch + x0 + x], d = keep[y * tw + x], o = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8)
-                o |= ((((*p >> sh) & 255) * (uint32_t)alpha +
-                       ((d >> sh) & 255) * (uint32_t)(1000 - alpha)) / 1000) << sh;
+                o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255), (int)((*p >> sh) & 255), alpha) << sh;
             *p = o;
         }
 }
@@ -3853,8 +3850,7 @@ static void blend_rect(sf_surface *s, int x, int y, int w, int h, uint32_t col, 
         for (int xx = x < 0 ? 0 : x; xx < x + w && xx < s->w; xx++) {
             uint32_t *p = &s->px[(long)yy * s->pitch + xx], d = *p, o = 0xFF000000u;
             for (int sh = 0; sh < 24; sh += 8)
-                o |= ((((col >> sh) & 255) * (uint32_t)alpha +
-                       ((d >> sh) & 255) * (uint32_t)(1000 - alpha)) / 1000) << sh;
+                o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255), (int)((col >> sh) & 255), alpha) << sh;
             *p = o;
         }
 }

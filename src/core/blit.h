@@ -8,6 +8,12 @@
 #include "map.h"
 #include "upd.h"
 
+/* The engine's translucent blend of one channel, `L` per mille of the source: two truncating
+ * divisions added (RKC_DIB 7.2). Not `d + (s - d) * L / 1000`, which differs by one in 1/3 of cases. */
+static inline int sf_blend_ch(int d, int s, int L) {
+    return d * (1000 - L) / 1000 + s * L / 1000;
+}
+
 typedef struct {
     uint32_t *px;  /* 0xAARRGGBB */
     int w, h;

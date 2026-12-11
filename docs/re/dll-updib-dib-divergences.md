@@ -70,7 +70,13 @@ flags 4, palette -1 (the element icon of the name tag), so there is nothing to p
 * **Visible impact**: wrong size or position of those effects; resampling differences (OpenSF,
   if it filters or centres the sample) shift the glyph edges by up to one source pixel.
 
-## 3. Packets other than patterns are drawn per pixel, with different rounding  (MEDIUM, everywhere)
+## 3. Packets other than patterns are drawn per pixel, with different rounding  (MEDIUM, everywhere) -- DONE
+
+**DONE (2026-12-10).** `sf_blend_ch(d, s, L) = d * (1000 - L) / 1000 + s * L / 1000` (`blit.h`) replaces every blend
+of the drawing code: `mix` (`blit.c`), `glyph_px`, `blend_rect_alpha`, `blend_rect` and the compass text
+(`play_ui.c`), `blend_px` (`play_game.c`) and `blend_rect` of `play_select.c`. The title and select fades that
+scale a colour towards black (`c * alpha / 1000`, `play_title.c`) are the same formula with `d = 0`.
+Measured: the ESC menu's translucent panel changes by one level on 40,872 pixels; black fills are unchanged.
 
 * **Original** (7.2, 7.4, 8, 9): every translucent blend is
   `d' = d * (1000 - L) / 1000 + s * L / 1000`, two truncating divisions added (also what the hispeed
