@@ -53,8 +53,9 @@ void sf_draw_pattern_ex(sf_surface *dst, const sf_upd *u, int index, int ax, int
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]);
 
-/* The original's two drawing options, both on by default. Shadows: a 50%
- * darkening when translucent, solid black otherwise. Occluders: map objects in
+/* The original's two drawing options, both on by default. Shadows: black at level 500 when
+ * translucent, 1000 otherwise (the screen's shadow flag; a shadow cell's own opacity and the tint
+ * of the sprite are not passed on, RKC_RPGSCRN OBJECT::SetPacket). Occluders: map objects in
  * front of the player fade to 50%. */
 void sf_blit_options(int shadow_trans, int fade_occluders);
 

@@ -46,8 +46,21 @@ enum { MODE_ADD = 1, MODE_GREY = 2, MODE_NOKEY = 4 };
 static void put_px(uint32_t *px, const sf_upd *u, const sf_part *p, int pal, int v, int off,
                    int alpha, const int16_t tint[3], int tinted, int mode) {
     if (p->bpp == 1) {
-        uint32_t c = *px;
-        *px = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
+        /* A shadow pixel is palette entry 1 of the carrier (black unless the tint is not neutral)
+         * at the engine's shadow level: 500 with the translucent-shadow option, else 1000 (what
+         * RKC_RPGSCRN's OBJECT::SetPacket passes, whatever the object's own opacity). */
+        int cr = 0, cg = 0, cb = 0;
+        if (tinted) { /* RKC_UPDIB 4.4: G and B are computed from the R tint (a bug of the engine) */
+            int q = (tint[0] - 1000) * 255 / 1000;
+            cr = tint[0] < 1000 ? 0 : (uint8_t)q;
+            cg = tint[1] < 1000 ? 0 : (uint8_t)q;
+            cb = tint[2] < 1000 ? 0 : (uint8_t)q;
+        }
+        int level = (g_shadow_trans ? 500 : 1000) * alpha / 1000;
+        uint32_t d = *px;
+        *px = 0xFF000000u | (uint32_t)sf_blend_ch((int)((d >> 16) & 255), cr, level) << 16 |
+              (uint32_t)sf_blend_ch((int)((d >> 8) & 255), cg, level) << 8 |
+              (uint32_t)sf_blend_ch((int)(d & 255), cb, level);
     } else if (u->npalettes) {
         /* the palette offset shifts the index (mod 256); 4-bit parts ignore it */
         const uint8_t *c = u->palettes[pal][p->bpp == 4 ? v : (v + off) & 0xFF];
@@ -206,7 +219,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
         for (int i = 0; i < n; i++) {
             const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
             if (!(c->status & SF_CELL_SHADOW)) continue;
-            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, c->trans * alpha / 1000);
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, 1000); /* the cell's own opacity is not passed on */
         }
     }
     if (shadow_pass == 1 || !sprites) return;

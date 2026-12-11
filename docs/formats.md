@@ -1781,8 +1781,12 @@ Then Click Range (MINI, SMAL, NORM, LARG, MAX. = field 7 values 0–4),
 Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
 "Save and Return to Title" and "Save and Exit".
 
-- **Shadows.** Translucent shadows are drawn at 50 %; with the option off
-  they are solid black.
+- **Shadows** (confirmed, `RKC_RPGSCRN` `OBJECT::SetPacket` `0x10004e40` and `RKC_UPDIB` 4.4). A shadow is a
+  1-bit pixel drawn as palette entry 1 (black) at **level 500 with the option on, 1000 with it off**; the
+  object's or cell's own opacity and the sprite's tint are not passed on (the packet's tints are 1000). With a
+  non-neutral tint the engine would colour the entry with a bug: `R = tintR >= 1000 ? (tintR - 1000) * 255 / 1000 : 0`,
+  and G and B use the **R** tint's value too (when their own tint is >= 1000); no packet of the game does that.
+  OpenSF: `put_px` in `blit.c` (the bug is reproduced for a caller that passes a tint on a shadow).
 - **Objects.** With the option on, objects sorted in front of the player
   are faded.
 - **Click range.** The pick collects the objects inside a box around the

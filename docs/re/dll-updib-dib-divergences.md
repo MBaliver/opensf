@@ -110,7 +110,14 @@ OpenSF's clamp (no caller passes above 1000).
   (converging on white), OpenSF `s * (1 + t)` (clipped at 255 per channel, keeps the hue). *Not
   measured:* whether any shipped value exceeds 1000.
 
-## 5. Shadows (1-bit) tinting and strength  (LOW-MEDIUM)
+## 5. Shadows (1-bit) tinting and strength  (LOW-MEDIUM) -- DONE
+
+**DONE (2026-12-10).** What `RKC_RPGSCRN` passes (`OBJECT::SetPacket`, `0x10004e40`, re-read): the shadow level is
+**500 when the screen's flag `+0x28` is 1, else 1000**, tint 1000 / 1000 / 1000, never the cell's or the object's opacity.
+`put_px` (`blit.c`) now draws a 1-bit pixel as black at that level (`sf_blend_ch`), with the engine's tint quirk (G and B
+from the R tint) for a caller that passes a tint; `sf_draw_caf_frame_fx` no longer passes the cell's `trans`. The shipped
+data gives the same picture as before (every shadow cell has opacity 1000); the difference shows only for a cell
+with `trans` below 1000. The tint quirk is unreachable from the game (the shadow packet's tints are always 1000).
 
 * **Original** (4.4, 7.3): a `ShadowLowPat` pixel is drawn with palette entry 1 of the carrier at opacity `L`
   (black by default, so `d * (1000 - L) / 1000` with the three-way truncation; solid black at
