@@ -22,7 +22,7 @@ with `palette[0]`, tinted and blended like the rest (1-bit masks keep their key)
 27493) and mapped by (file, pattern): Status.njp 0-10, 13-15, 32, 58-66, 71, 73, 95-102, 106, 109-113, 119,
 Bar.njp 8-11, Select.njp 36-38, 40-47, 41, the card table and BLACKJACK/BUST (Card.Njp 57, 58, 65) now use it;
 the (12, 8, 8) rectangles are gone. Patterns the exe draws with flag 4 stay keyed. *Not drawn by OpenSF
-(nothing to port):* the loading screen's pattern (line 18393) and the scaled glows (flag 7, item 2). Only
+(nothing to port):* the scaled glows (flag 7, item 2). (The "loading screen" pattern of line 18393 is not one: it is the STARTVISUAL / epilogue picture `Waiting.njp` 4, which OpenSF draws; DONE 2026-12-10, now with no colour key and the engine's fade counter. The original has no loading screen on map loads; see formats.md "There is no loading screen".) Only
 patterns that actually have index-0 pixels change anything (Status 0-10, 13-15, 66, 71, 73, 101, 102, 109,
 119; Bar 8): the rest were already identical.
 

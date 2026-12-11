@@ -97,7 +97,7 @@ enemy-on-companion, fixed damage excepted) **matches**.
   toggles, Save Image, Click Range ON/OFF), a click range row (y 0xb6), a click priority row (y 0xc6), two **volume sliders drawn
   with Status pattern 0x78 / 0x44 whose value maps linearly to -3000 .. 0 hundredths of dB over 200 px** (`p * 3000 / 200 - 3000`, 0 px = -10000 = silence), then
   Mission List, MAP, HELP, Save and Return to Title, Save and Exit. Changes in the toggle rows are held in local copies and applied when the window closes.
-  `SFlare.Cfg` is written on "Save and Exit" (and never read back during play).
+  `SFlare.Cfg` is written on "Save and Exit" (and never read back during play). (DONE 2026-12-10: OpenSF writes it on exit and "Screen Mode at Start" no longer switches the display.)
 * OpenSF: `play_ui.c:4182-4290` (`menu_walk`) draws a see-through dark panel with 22 rows, adds Aspect, Window Size, Key Bindings, OpenSF Options,
   Return to Game, Save, Exit without Saving, uses linear 0..100 % sliders and writes its own `opensf-video.cfg` (the original file is read-only by design).
 * Impact: low for play (the extra rows are OpenSF's own), but the original rows (positions, the dB mapping, applying on close) are not reproduced; the volume
@@ -117,9 +117,9 @@ enemy-on-companion, fixed damage excepted) **matches**.
 * OpenSF: `play_game.c:2358` runs `sf_pstat_companion_kill` on every kill when `partner.active`, with no HP test.
 * Impact: low in single player (a KO'd companion should not train: while it counts down 900 ticks it still levels in OpenSF).
 
-## 10. Documented sounds and effects of the table are missing (0x40da90 and others)
+## 10. Documented sounds and effects of the table are missing (0x40da90 and others) — sounds DONE 2026-12-10 (`card_clip`)
 
-(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade".)
+(The occluder-fade half of this entry is DONE 2026-12-10: see formats.md "The occluder fade". The blackjack deal / win / loss clips `0x2c` / `0x40` / `0x41` are DONE 2026-12-10, `--crop-card TICKS HITS` plays a hand; the two characters animated beside the table are not drawn.)
 
 * Original: blackjack deals play clip `0x2c`, a win `0x40`, a loss `0x41`; the occluder fade of `0x4032c0` fades class-0 objects with `+0xe0 != 1` and
   scenery by status (details in section 2 of the notes).
@@ -157,3 +157,5 @@ of the target's: the `+ 1` in the r2 note was the `- 1` of the table row index. 
 * **0x4032c0 occluder fade (DONE 2026-12-10 for class-0 scenario objects too, see formats.md "The occluder fade"; `+0xe0` is the floor-layer flag):** compared with `blit.c`. The box (50 x 60 on the feet), the "drawn after the player" test and the exclusion flag agree for map objects. Fixed:
   the translucency is **set to 500**, OpenSF halved the object's own. ~~Not done: class 0 scenario objects~~ now done: the actor list carries a `fadeable` flag and the drawn rectangle of each frame is taken from its patterns.
 * **0x4145b0 / 0x414990 (free area, swept move):** compared and partly fixed 2026-12-10, see entry 11.
+
+* **Digit advance (0x405590) DONE 2026-12-10 (`draw_num8`):** the STATUS and ITEM windows draw every number at 8 px a digit with the engine's positions, black shadow and stat palette (formats.md, "The number drawer"). Hooks: `--crop-sheet`, `--crop-inv`.

@@ -128,7 +128,9 @@ have nothing OpenSF has to copy; they are listed for the three or four behaviour
   frame in full-screen mode) is not reproduced: the original's full-screen picture has 5-6-5 colour
   precision, the windowed one 8-8-8. Not compared pixel by pixel (not checked).
 
-## 9. `SFlare.Cfg` is written by the original at exit; OpenSF never writes it (`0x401d10`, `RKC_FILE::Create` mode 1)
+## 9. DONE 2026-12-10: `SFlare.Cfg` is written by the original at exit; OpenSF now writes it too (`0x401d10`, `RKC_FILE::Create` mode 1)
+
+**Done** (docs/formats.md, "`SFlare.Cfg` is written on exit"): `sfcfg_save` writes the sixteen words as the engine does on every exit, after copying the old file once to `SFlare.Cfg.opensf-bak`; "Screen Mode at Start" is now only the start mode. The text below is the original finding.
 
 * Original: the ESC window's choices (screen mode, fade, shadows, darkness, click range, priority,
   volumes) are saved to `SFlare.Cfg` (64 bytes, truncating create) when the game exits through

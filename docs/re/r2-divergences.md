@@ -226,3 +226,5 @@ function), what OpenSF does (file:line, worktree of 2026-12-10, master
 * The dash and explosion bodies (`0x460a00`, `0x461c40`) were not re-derived.
 * `0x45e1e0` flag bit 3 (people) and the object ids `+0x2cc` are described but
   their producers (scenario people shots) were not traced.
+
+* **Dropped items (0x458930) DONE 2026-12-10:** the class that draws a dropped item is the ground-item object (node type 3), not `0x45d620` (stateful scenery). Animation `ground_pat`, chart 8, frame 0, the item tint, the two-bounce fall with its landing clip; the rarity 3 halo is not done. Hook: `--crop-drops T`.

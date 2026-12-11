@@ -475,8 +475,9 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
     int mid = ib ? item_bank_get_model(ib, it->ground_file, &is_anim) : -1;
     w->drops[slot] = (drop_t){
         .active = 1, .x = x, .y = y, .item = it,
-        .model_idx = mid, .is_anim = is_anim, .anim_t = 0.0f,
+        .model_idx = mid, .is_anim = is_anim,
     };
+    sf_drop_fall_init(&w->drops[slot].fall);
     if (ib) item_roll(ib, it, &w->drops[slot].st);
     else w->drops[slot].st.identified = 1;
     return slot;

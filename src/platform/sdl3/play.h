@@ -361,7 +361,7 @@ typedef struct {
     sf_econ_state st;    /* this instance: rolled values, durability, identified */
     int model_idx;
     int is_anim;
-    float anim_t;
+    sf_drop_fall fall;   /* the drop's bounce (0x458930) */
 } drop_t;
 
 typedef struct {
@@ -634,6 +634,7 @@ typedef struct sf_game {
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int power_charge, power_ticks, power_flash;
+    int identify_pick;        /* player +0x1624: the Identify spell is waiting for an item to be picked */
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
     int ptr_held;             /* the left button is down (the mouse object's +8, read by CCHECKn) */
@@ -743,7 +744,8 @@ typedef struct {
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
-typedef struct { int full, aspect, scale; } video_cfg;
+/* full: the screen mode now; start_full: "Screen Mode at Start" (the ESC window's first row, SFlare.Cfg field 0) */
+typedef struct { int full, aspect, scale, start_full; } video_cfg;
 
 static const int ASPECT_W[4] = { 640, 768, 854, 1138 };
 
@@ -1033,6 +1035,10 @@ void game_partner_ability_test(sf_game *g, const char *what); /* --test-partner 
 int game_spell_aims_at_enemy(int spell);
 int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift);
 int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
+/* Identify (spell 17): the blow frame opens the item window and waits for a click on an unidentified
+ * backpack item (`+0x1624`); a right click, closing the window or leaving the map cancels. */
+void game_identify_begin(sf_game *g);
+int game_identify_click(sf_game *g, sf_inv *inv, int gx, int gy);
 int game_cast_spend_mp(sf_game *g, int spell);
 int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
                           int *hp, int max_hp);
@@ -1162,6 +1168,16 @@ void win_tick(void);
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
+/* SFlare.Cfg, as the engine keeps it: the file read at start is remembered, the ESC window's choices are
+ * written back on exit (0x401d10); the first time the old file is copied to SFlare.Cfg.opensf-bak.
+ * Returns 0 when written, 1 when the old file was copied too, -1 on failure. */
+void sfcfg_loaded(const sf_sfcfg *c);
+int sfcfg_save(const char *dir, const video_cfg *v, float sfx, float bgm);
+/* Set by an exit the player chose from a menu ("Save and Exit", "Exit without Saving", the Title Screen's Exit);
+ * never by the window's close button or a signal (SDL_EVENT_QUIT, which the original ignores), nor by a test run:
+ * only these exits write SFlare.Cfg. */
+extern int g_exit_cfg;
+extern int g_quit_event;
 int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
                      float sfx, float bgm, int mx, int my, int *value);
 int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my);

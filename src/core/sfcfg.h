@@ -26,6 +26,9 @@ typedef struct {
 /* Returns 0 on success, -1 when the engine would reject the file. */
 int sf_sfcfg_parse(sf_sfcfg *c, const uint8_t *data, long len);
 int sf_sfcfg_load(sf_sfcfg *c, const char *path);
+/* The writer the engine runs at exit (0x401d10): the sixteen i32, little endian, in the reader's
+ * order; the click scheme is written as it is held (always 1), the volumes clamped to -10000..0. */
+void sf_sfcfg_serialize(const sf_sfcfg *c, uint8_t out[SF_SFCFG_SIZE]);
 /* Attenuation (1/100 dB) to a linear gain 0..1, as DirectSound applies it. */
 float sf_sfcfg_gain(int32_t hundredths_db);
 

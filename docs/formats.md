@@ -271,8 +271,11 @@ are drawn at `(px, py)` without the height offset.
    (1, 2) and `OPTION/11000031` (1, 1). For ITEM 0..6 the computed palette is always in range (checked on all 271 sprite cells) and
    differs from the pattern's default in 264 of them (the item looks: steel, gold, colours), so ground items were drawn in the wrong
    colours; OPTION 11000031 computes palette 0, the default. Shadows (palette -1) are unaffected. OpenSF: `sf_draw_caf_frame_fx`.
-   *Not confirmed:* which of the exe's object classes draws a dropped item and with which animation/facing (OpenSF
-   uses the item's `ground_pat` as the animation of chart 8, which the data supports: 58-77 one-look animations per ITEM file).
+   *Settled 2026-12-10:* the states `0x45d620` / `0x45d710` / `0x45d850` are **not** the dropped item: their class (vtable
+   `0x476dc0`, node type 1, id 10000000) is the stateful scenery (chests, levers, doors; they pass animation 0, 2, n + 3).
+   The dropped item is node type 3 (id 30000000, `0x429600` allocates 0xe4 bytes; created by `0x427970` with the item
+   pointer at `+0xcc`), vtable `0x476d70`, whose tick `0x458930` (missing from the decompiler export, read from the
+   disassembly) is the section "The dropped item" below.
    **Frame wrap** (confirmed, `SetObject` `0x10001e50`, `SetPacket` `0x10002260`): when the animation's status bit 0 is set and the
    facing's frame count is not 0 the frame drawn is `frame % count`; otherwise it is used as it is (a frame past a layer's cells
    draws that layer as nothing, no clamp). OpenSF: `sf_caf_wrap_frame`, applied by every `sf_draw_caf_*` call and by the culling.
@@ -1861,7 +1864,8 @@ of the shipped game uses any of them, and no key opens the table.
   The deck is 7 backs from x 562 to 502 at y 60. The buttons are at
   (230, 338) and (336, 338), 98×32.
 - **OpenSF differences:** the world is held while the table is open (guess).
-  The deal, win and lose sounds (0x2C/0x40/0x41) and the two characters the
+  The deal, win and lose sounds (0x2C/0x40/0x41) are played since 2026-12-10 (clip `0x2c` on each of the four first deals and
+  on the player's hit, `0x40` for a player's win, `0x41` for the house's; the house's own draws make no sound in the code read); the two characters the
   game animates beside the table are left out. `--crop-card TICKS HITS`
   plays a hand headless.
 
@@ -1944,6 +1948,28 @@ checks.
 - The volumes are clamped.
 - A priority that is not a permutation rejects the whole file.
 
+### `SFlare.Cfg` is written on exit, and "Screen Mode at Start" (confirmed, 2026-12-10)
+
+- **The original** (`0x401d10`, run by the `WM_USER+6` handler of `0x402b30` right before the shutdown, on "Save and Exit"
+  and on every other exit that reaches state 4): a truncating create (`RKC_FILE::Create` mode 1) of `SFlare.Cfg`, the sixteen i32 in the
+  reader's order from the live globals the ESC window edits: windowed (`0x48d8b8`), shadows (`0x48d530`), objects (`0x48d534`), darkness
+  (`0x48d538`), the layout word (`0x48d528`), the click scheme (`0x48d540`, always 1), save image (`0x48d544`), click range
+  (`0x48d734`), its ON/OFF (`0x48d738`), the five ranks (`0x48d73c`), the effect and music attenuation (`0x48d8e4`, `0x48d8e8`).
+  The real file's date is the last exit of the original.
+- **"Screen Mode at Start"** (`0x4103c0`) only commits `DAT_0048d8b8` when the window closes: the window itself is never switched; the
+  value is what the next start reads (`/w` = 1, `/f` = 0 set it too). OpenSF used to switch the display at once.
+- **OpenSF now:** the row sets `video_cfg.start_full`; nothing changes on screen. On start the mode comes from `SFlare.Cfg` field 0 (a full-screen
+  file starts full screen) unless `opensf-video.cfg` exists, whose first number is now the start mode. OpenSF's own "Screen" and
+  "Window Size" rows (OpenSF Options page) switch the display at once and set the start mode too. On exit (`sfcfg_save`) the file is written exactly as above, **only by an exit the player chose** ("Save and Exit", OpenSF's "Exit
+  without Saving", Escape on the death screen, the Title Screen's Exit): the window's close button and signals (`SDL_EVENT_QUIT`, which the
+  original ignores) and every test or crop run leave it alone (`g_exit_cfg`, `g_quit_event`); the rest of the file is as follows: the loaded file is kept for the words the window does not own (the layout word, 1 when
+  the file was missing), the volumes are the loaded numbers while untouched and the slider's `p * 3000 / 200 - 3000` otherwise.
+  **The first time, the old file is copied to `SFlare.Cfg.opensf-bak`** (never overwritten after that). Crops and `--test-*` runs that
+  do not exit through the game's own path write nothing. `sf_sfcfg_serialize` (`sfcfg.c`) is the writer.
+  `sfplay --test-sfcfg DIR "$SF" 00000001` does a no-op round trip into DIR (the file equals the loaded one), toggles the first row,
+  sets other values and writes again; always point DIR at a scratch copy.
+- Not done: a failed write is ignored (the original too); the window-close button still quits at once (see dll-small).
+
 ### The options window (ESC; confirmed unless noted)
 
 **OpenSF's window is the original's (2026-12-10).** `menu_walk` draws what `0x4103c0` draws: Status.njp patterns `0x3b` (half see-through) and `0x3a`, the rows below at the engine's coordinates (centred sideways), the engine's 6 x 12 text with a +1 black shadow, the chosen cell white, the others grey, blue (`0x4040e0`) under the mouse. Rows: six toggles at y `0x56 + 16 i` (cells at x `0x178` and `0x1aa`), Click Range sizes (y `0xb6`, x `0x13d + 30 k`), Click Priority (y `0xc6`), the `EFF.VOLUME` (y `0xda`) and `BGM VOLUME` (y `0xee`) sliders (track Status pattern `0x78` at x 252, glow `0x44` at the value, alpha cycling 500..1000 with `tick % 100`), then Mission List, MAP, HELP, Save and Return to Title, Save and Exit (centred in 288 px from x 176, y `0xfe + 16 i`). **Sliders:** the mouse x minus 252 is the position `p` (0..200; the track does not move with a translation), the value `p * 3000 / 200 - 3000` hundredths of a dB (`p = 0` is silence), and OpenSF applies that curve to the gain (`esc_pos_gain`, `10^(h / 2000)`; it was a linear 0..100 % before). **The six toggles** are held in local copies and applied when the window closes (`esc_commit`); Screen Mode at Start is OpenSF's start mode (`video.full`). Clicks play clip `0x37` on the toggles / sizes / priority and `0x38` on the buttons. OpenSF's own rows (Screen Mode now, Aspect, Window Size, the switches, Key Bindings, Save, Exit without Saving) are on the **OpenSF page**, opened by one extra button on its own plate under the window ("OpenSF Options", y 342); with every switch off the window looks and works like the original's. `sfplay --crop-menu` renders the window (and prints the volume curve check), `--crop-osf` the OpenSF page.
@@ -1990,7 +2016,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   ignored when read), steady attack, double click, end credits, highlight
   usable objects, belt blink (18th number; 16-number and 17-number files still load)
   (files with only the first nine still load; a missing switch keeps its
-  default). `SFlare.Cfg` gives the starting values and is never written.
+  default). `SFlare.Cfg` gives the starting values and is written back on exit (next section).
 - OpenSF's own switches, which the original does not have, live on the ESC
   menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
   "Per-sound Volume" (off), "Steady Attack" (on: no 10-unit side shake on
@@ -2015,7 +2041,7 @@ The original has no key configuration: its keys are fixed (see "Window flags
 and keys", "Choosing a spell", "Belt keys", "Screen shots"). OpenSF makes
 every hotkey an action with up to two inputs, edited on the ESC menu's
 "Key Bindings" page and kept in `opensf-keys.cfg` in the working folder,
-beside `opensf-video.cfg`. `SFlare.Cfg` is never touched. Code:
+beside `opensf-video.cfg`. Code:
 `src/platform/sdl3/play_keys.c`.
 
 **Format.** Text, one binding per line, `<action> <input>`; `#` starts a
@@ -2727,6 +2753,83 @@ Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
 - No other part of the window reacts to the mouse (the class change button
   excepted, and the ten tooltips above).
 - OpenSF draws all ten (`draw_sheet_tooltip`); `--crop-sheet OUT --crop-mx X --crop-my Y` hovers a spot, `--crop-bowgun` wields the bank's first bowgun for a test render. The text box's line height (12 px, 3 px of padding) is OpenSF's: only the single-line size (15 px) is confirmed.
+
+### The number drawer `0x405590` — confirmed (2026-12-10, `draw_num8`)
+
+Every number of the STATUS window and of the ITEM window (and so of the store, which is the same window with the
+shop's list) goes through `0x405590(x, y, value, palette)`: the digits of `value` from the right, **one every 8 px**
+(the font's cell is 6 px, so the digits have a 2 px gap), the last digit's cell at `x - 8`. Each digit is drawn twice, in
+black at `(x - 8 - 8 i + 1, y + 3)` and in the colour at `(x - 8 - 8 i, y + 2)`. A digit is `'0' + value % 10` with C's
+truncating `%`, so a negative value draws characters under `'0'` (`-3` gives `'-'`); `0` draws `0`. Palettes: 0 white
+`(E0,E0,E0)`, 1 red `(E0,40,40)`, 2 gold `(E0,C0,80)` (read from the three byte tables on the stack; the byte order is the
+same as the text boxes' **guess**: R, G, B).
+
+- STATUS (`x, y` as the engine passes them): level `(0x12f, 0x29)` (gold at level 100, then the word `Max` at `(0x11b, 0x43)`,
+  gold, its black shadow on the same spot so it never shows, **instead of** the experience); experience `(0x12f, 0x41)` white,
+  **the number alone** (the older OpenSF drew `exp / next`; the need is only in the Next Level tooltip, drawn at
+  `(0x9f + 6 * 24, 0x4f)`); HP: the maximum `(0x7c, 0x59)`, a `/` (black `(0x54, 0x5c)`, white `(0x53, 0x5b)`) and the current
+  value `(0x51, 0x59)`, both in the maximum's palette; Strength `(0x5f, 0x71)`, Attack `(0xc6, 0x71)`, Defense `(0x12f, 0x71)`,
+  Hit `(0x96, 0x89)`, Evasion `(0x12f, 0x89)`, Walking Speed `(0x96, 0xa1)`, Attack Speed `(0x12f, 0xa1)`, MP like the HP
+  at y `0xc0` (slash `y + 3` / `+ 2`), Magical Attack `(0x96, 0xd9)`, Defense `(0x12f, 0xd9)`, Hit `(0x96, 0xf1)`, Evasion
+  `(0x12f, 0xf1)`.
+- Palette of a stat: the effective value against the base one (`+0x38..+0x70` against the locals the gear block built):
+  equal 0, above 2 (gold), below 1 (red). With a bowgun in the hand of a class other than Hunter the Attack is drawn at
+  `pct` percent **in palette 2** (the code writes the constant 2; the earlier note called it the "lower" colour).
+- ITEM window (`0x408a80`, window x = 320): gold `(471, 28)` white; mine power `(471, 80)` (palette from the option bonus sign:
+  above 0 gold, below 0 red); stock `(446, 116)` / `/` black `(446, 118)`, white `(445, 117)` / maximum `(471, 116)` (current
+  below the maximum 1, above 2); weight `(471, 224)` (red when above the effective Strength).
+- OpenSF drew them at a 6 px advance, a few pixels left and up, in white. Now exact; the elemental level rows, `Max` aside,
+  are not drawn by this function.
+
+## The dropped item (ground-item object, tick `0x458930`) — confirmed from the disassembly (2026-12-10)
+
+- **Which object:** node type 3 (id 30000000), made by `0x427970(map, item, mode, id)`; every caller passes mode 0
+  (`+0xc8`), so every drop bounces. The tick takes the item's position (`item +0x48 / +0x4c`) as `+0x18 / +0x1c`, a
+  judgement rectangle `(-20, -20, 19, 19)` (`+0x20`) and looks the ground model up in the character table by
+  `(kind 4, item +0x34)`; **the character is the item's ground file and the animation is `item +0x38` = `ground_pat`**
+  (OpenSF's choice was right).
+- **Draw:** if the model has animations (`CHARANIM::GetCount() != 0`): `CHARANIMBLOCK::SetObject(model, anim = ground_pat,
+  chart = 8, frame = 0, x, y, height, ...)` with the item's tint `(item +0x50, +0x54, +0x58)` as layer 0's strengths (layer 1
+  stays 1000); frame **0 always** (the shipped ITEM files have one frame in chart 8 and none in chart 0, so the
+  old looping frame changed nothing). A model without animations draws the object pattern `ground_pat`.
+  313 of the 2860 items have a tint other than 1000: the ground look used to ignore it.
+- **Bounce** (`+0xd0` phase, `+0xd4` speed = 1600, `+0xd8` gravity = 280, `+0xdc` height, set by the constructor `0x458890`): each
+  tick the object is drawn at the current height and then `height += speed / 10`, `speed -= 280`; at height 0 or below it is
+  set to 0 and lands: the **first landing** plays the sound and gives speed 700, the **second** settles it (`+0xc8 = 1`,
+  phase 2, height 0 and speed 0 from then on). The peak is 540 and the first landing comes on tick 13.
+  The sound is `0x466110(item, 2)`: `0x5d` for an accessory, `0x55` for gold (misc id 0), else `0x0f`, played in the world
+  (silent beyond 3000 units of the player, `0x417260`).
+- **Not done:** the **rarity 3 halo**: for rarity 3 the tick adds a second object, sheet 4 pattern `0x44` flag `0x10` at the
+  drop's spot, with a strength pulsing 0, 100 .. 900, 1000, 900 .. 100 over 20 ticks (`+0xe0`), at the same height (the sheet
+  is not identified: unknown which file the object table's character 4 is); the network `+0xc0` flag.
+- OpenSF: `sf_drop_fall_*` (`loot.c`), the drop's actor in `play_ui.c`, the tick and the sound in `sfplay.c`;
+  `sfplay --crop OUT --crop-drops T "$SF" 00000001` drops six items beside the player and shows them T ticks into the fall
+  (logs the landings).
+
+## The Identify spell's pick (player `+0x1624`) — confirmed from the disassembly (2026-12-10)
+
+Spell 17 does not identify anything by itself: it opens the item window and waits for the player to pick an item.
+
+- **Cast** (the blow frame, the cell with flag `0x40`, in the cast state `0x4465xx..`): `+0x1624 = 1`; if the item window flag
+  `DAT_0048ce3c` is 0 it is set to 1 and the other window state words (`0x48ce30`, `0x48ce50`, `0x48ce54`, `0x48ce58`, `0x48ce64`,
+  `0x48ce68`) are zeroed. MP is paid at the click like any spell.
+- **Refusal** (`0x441c00`): a second Identify is refused while `+0x1624 == 1`. In practice the right click that would cast
+  never gets there (below); the key cast does.
+- **The pick** (`0x446320`, the item window's left click, the branch at `0x4471e8` taken when `+0x1624 != 0`): inside the window
+  (x >= 320, y < 412) the click is eaten and does nothing else; on a **backpack cell** (region 9 of `0x447290`) with **nothing in the
+  hand** (`DAT_0048ce34 == 0`) holding an item whose instance word `+0x1c` is 0 (not identified), it sets the word to 1
+  (`0x4663c0`), counts the spell's use (`0x44f6f0(0x11, 0)`, the spell experience) and ends the mode (`+0x1624 = 0`). An already known item, an
+  empty cell, a worn or stored item: nothing happens and the mode stays. There is no sound.
+- **Everything else while it waits:** the left-click chain `0x4458c0` runs the HUD handlers first, then ends with `return +0x1624 == 1`, so
+  walking, attacking and picking up with the left button are eaten; ground items cannot be picked up (`0x4526a0` is not called
+  with `+0x1624 != 0`); the right-click chain `0x445a40` starts with "`+0x1624 == 1` -> `+0x1624 = 0`, click eaten"
+  (a **right click cancels**); each tick (`0x41e4f0`) shuts the mode when the item window is shut; the cursor (`System.njp` through
+  sheet 3, `0x4088b0`) is **pattern 1** instead of 0 while it waits.
+- OpenSF: `game_identify_begin` / `game_identify_click` (`play_game.c`), the window's branch in `ui_mouse_click`, the eaten clicks, the
+  right-click cancel, the per-frame shut test and the cursor pattern in `sfplay.c`. Replaces the instant "identify everything carried"
+  of OpenSF (the IDENTIFY *script command* still does that, as the original). `sfplay --crop-identify OUT "$SF" 00000001` adds
+  three items (two unknown), starts the pick, clicks a known item, an empty cell and an unknown item (logged) and shows the
+  window as it waits. **Not done:** the zeroing of the other window state words (OpenSF's windows have their own flags).
 
 ## Screen shots: PrintScreen and Pause — confirmed
 
@@ -3598,6 +3701,8 @@ Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `
   - `Visual01..06.njp`: Episode 2 intro (`01`), Episode 2 epilogue (`02`, 2 pages), Episode 3 intro (`03`), Episode 3 epilogue (`04`), Episode 4 intro (`05`), Episode 4 epilogue (`06`).
 - **Campaign-end trigger**: in `Scenario/01050002/Scenario.Scs`, defeating the Gargoyles sets `QUEST10 = 2`. Returning to `Scenario/01000000/Scenario.Scs` and speaking to Captain (`12000000`) sets `SAVE11 = 2`, delivers `MSG1000030`–`MSG1000031`, and `[TALKEND 12000000]` executes `STARTVISUAL 0` (the only `STARTVISUAL` call across all 36 shipped `Scenario.Scs` files).
 - **Epilogue playback (`0x417bd0`)**: fades in from black over 120 ticks, locks input until tick `300`, then bobs `WaitIcon.njp` pattern `0` at `(590 + 0/8/16, 440)` and advances on click / Enter / Escape.
+- **There is no loading screen** (2026-12-10, confirmed): the pattern drawn at `0x417bd0` (`Waiting.njp` pattern 4, or `VisualNN.njp` page n) is the STARTVISUAL picture and nothing else. `0x417bd0` returns 0 straight away unless its length word (`0x48d778`) was set, and the only writer of it is script op `0x40` (STARTVISUAL, length 300); a map load resets it to -1 (`0x41d3f0`, `+0xa984 = -1`). `Waiting.njp` is also read once at start-up (`0x4016b0`) only to paint the four window bitmaps (patterns 0..3) and is deleted again. Map loads in the original show no picture at all, so OpenSF draws none. The earlier divergence note that called pattern 4 "the loading screen" was wrong.
+- **Draw details, as the original (fixed 2026-12-10):** the picture's packet has flags 5, **no colour key** (palette index 0 is painted: `sf_draw_pattern_nokey`); the icon is flag 4 (keyed). The fade uses the counter *before* the frame's increment (0 on the first frame: black), the icon uses the counter after it.
 - **Credits (`0x412380`)**: triggered in the original by `ScrollLock` (`VK_SCROLL` = `0x91`, `0x48d760 = 0`). With "Credits after the Last Epilogue" on (OpenSF Options, off by default) OpenSF (`play_endgame.{c,h}`) follows the triggered epilogue with a black screen holding the `391×114` final world photo (captured, and saved beside the `.Ssv`, as the finale starts) and the `SHADOW FLARE STAFF` roll, then returns to the Title Screen. The original does not roll the credits at the end of the campaign: that is an OpenSF addition. `--crop-epilogue` / `--crop-endgame` render both screens headlessly; `--test-flow endgame` triggers the finale one second into a live session.
 
 

@@ -307,7 +307,8 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0;
+    const char *test_sfcfg_dir = NULL;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -510,6 +511,12 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-visual") && i + 2 < argc) {
             crop_vis = atoi(argv[++i]);
             crop_vis_ticks = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-sfcfg") && i + 1 < argc) {
+            test_sfcfg_dir = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-identify")) {
+            crop_mode = 1; crop_inv = 1; crop_identify = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-drops") && i + 1 < argc) {
+            crop_drops = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-trap") && i + 1 < argc) {
             crop_trap = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--config") && i + 1 < argc) {
@@ -713,11 +720,13 @@ int main(int argc, char **argv) {
 
     sf_audio au;
     audio_init(&au, cfg.bgm_vol, cfg.sfx_vol);
-    video_cfg video = { 0, 0, 2 };
+    video_cfg video = { 0, 0, 2, 0 };
     { /* the original's own settings first; OpenSF's file, when there, overrides them */
         char cfgp[1024];
         sf_sfcfg sc;
         if (sf_path_ci(cfgp, sizeof cfgp, gamedir, "SFlare.Cfg") && sf_sfcfg_load(&sc, cfgp) == 0) {
+            sfcfg_loaded(&sc);
+            video.full = video.start_full = !sc.windowed; /* "Screen Mode at Start"; opensf-video.cfg overrides */
             g_opt.objects = sc.fade_occluders;
             g_opt.shadow = sc.shadow_trans;
             g_opt.darkness = sc.darkness;
@@ -739,6 +748,36 @@ int main(int argc, char **argv) {
     else if (crop_keys_file && keys_load(crop_keys_file) != 0)
         fprintf(stderr, "cannot read %s\n", crop_keys_file);
     if (crop_fade >= 0) g_opt.objects = crop_fade;
+    if (test_sfcfg_dir) { /* --test-sfcfg DIR "$SF": what the exit would write, into DIR (never the game folder) */
+        fprintf(stderr, "sfcfg: read start mode %s, shadow %d objects %d dark %d range %d prio %d%d%d%d%d\n",
+                video.start_full ? "FULL" : "WINDOW", g_opt.shadow, g_opt.objects, g_opt.darkness, g_opt.range,
+                g_opt.prio[0], g_opt.prio[1], g_opt.prio[2], g_opt.prio[3], g_opt.prio[4]);
+        int r0 = sfcfg_save(test_sfcfg_dir, &video, au.sfx_vol, au.bgm_vol); /* a no-op round trip */
+        {
+            char pa[1100], pb[1200];
+            long la = 0, lb = 0;
+            snprintf(pa, sizeof pa, "%s/SFlare.Cfg", test_sfcfg_dir);
+            snprintf(pb, sizeof pb, "%s/SFlare.Cfg.opensf-bak", test_sfcfg_dir);
+            uint8_t *da = sf_read_file(pa, &la), *db = sf_read_file(pb, &lb);
+            fprintf(stderr, "sfcfg: round trip rc %d, the file %s the backup\n", r0,
+                    da && db && la == lb && !memcmp(da, db, (size_t)la) ? "equals" : "DIFFERS from");
+            free(da);
+            free(db);
+        }
+        esc_toggle(&video, MR_SCREEN, video.start_full ? 0 : 1); /* the first row: the other mode */
+        esc_toggle(&video, MR_SHADOW, g_opt.shadow ? 1 : 0);
+        int shown_before = video.full;
+        esc_commit(&video);
+        fprintf(stderr, "sfcfg: after the row: start %s, window itself %s\n", video.start_full ? "FULL" : "WINDOW",
+                video.full == shown_before ? "unchanged" : "CHANGED");
+        g_opt.range = 4;
+        g_opt.prio[0] = 3; g_opt.prio[1] = 4; g_opt.prio[2] = 0; g_opt.prio[3] = 2; g_opt.prio[4] = 1;
+        au.sfx_vol = esc_pos_gain(150);
+        au.bgm_vol = esc_pos_gain(0);
+        int r1 = sfcfg_save(test_sfcfg_dir, &video, au.sfx_vol, au.bgm_vol);
+        fprintf(stderr, "sfcfg: second write rc %d\n", r1);
+        return 0;
+    }
     sf_blit_options(g_opt.shadow, g_opt.objects);
     SCREEN_W = crop_width >= 640 && crop_width <= 1920 ? crop_width : ASPECT_W[video.aspect];
 
@@ -817,6 +856,7 @@ title_session:
         }
         if (menu_done < 0) {
             video_store(&video, au.sfx_vol, au.bgm_vol);
+            if (!crop_mode && !g_quit_event) sfcfg_save(gamedir, &video, au.sfx_vol, au.bgm_vol); /* WM_USER+6: 0x401d10 */
             if (g_kui.dirty) keys_store(KEYS_FILE);
             audio_free(&au);
             free(fb);
@@ -1075,6 +1115,61 @@ title_session:
             fprintf(stderr, "visual %d: %s, page %d of %d, tick %d\n", crop_vis,
                     game.vis_len >= 0 ? "on screen" : "closed", game.vis_page,
                     game.vis_loaded ? game.vis_upd.npatterns : 0, game.vis_tick);
+        }
+        if (crop_identify) { /* --crop-identify OUT: the Identify pick, step by step, then the window as it waits */
+            sf_item_cat cats[3] = { SF_ITEM_WEAPON, SF_ITEM_ARMOR, SF_ITEM_ACCESSORY };
+            int added = 0;
+            for (int k = 0; k < 3; k++) {
+                for (int n = 0; n < items.ibn.count; n++) {
+                    const sf_item *c = &items.ibn.items[n];
+                    if (c->cat != cats[k] || c->rarity < 1) continue;
+                    sf_econ_state st = { 0 };
+                    st.identified = k == 2; /* two unknown items and one known */
+                    if (inv_add(&inv, c, &st) > 0) added++;
+                    break;
+                }
+            }
+            game.ps.spell_flags[SF_SPELL_IDENTIFY] = 1;
+            int hp = 100;
+            fprintf(stderr, "identify: %d items added; castable idle %d\n", added,
+                    game_can_cast(&game, SF_SPELL_IDENTIFY, hp, 100));
+            game_identify_begin(&game);
+            fprintf(stderr, "identify: waiting %d, window open %d, castable while busy %d\n", game.identify_pick,
+                    inv.open, game_can_cast(&game, SF_SPELL_IDENTIFY, hp, 100));
+            int idl[3] = { 1, 1, 1 }, first = inv.bag_count - added; /* the three just added are the last */
+            for (int i = 0; i < 3 && first + i < inv.bag_count; i++) idl[i] = inv.bag_st[first + i].identified;
+            for (int i = first; i < inv.bag_count; i++)
+                fprintf(stderr, "identify: bag %d at %d,%d identified %d\n", i, inv.bag_at[i].gx, inv.bag_at[i].gy,
+                        inv.bag_st[i].identified);
+            int r_known = added > 2 ? game_identify_click(&game, &inv, inv.bag_at[first + 2].gx, inv.bag_at[first + 2].gy) : -1;
+            int r_empty = game_identify_click(&game, &inv, 8, 3);
+            fprintf(stderr, "identify: known item -> %d, empty cell -> %d, still waiting %d\n", r_known, r_empty,
+                    game.identify_pick);
+            int r_unk = added > 0 ? game_identify_click(&game, &inv, inv.bag_at[first].gx, inv.bag_at[first].gy) : -1;
+            fprintf(stderr, "identify: unknown item -> %d (identified %d -> %d), waiting %d\n", r_unk, idl[0],
+                    added > 0 ? inv.bag_st[first].identified : -1, game.identify_pick);
+            game_identify_begin(&game); /* the second unknown one stays for the picture */
+        }
+        if (crop_drops >= 0) { /* --crop-drops T: six drops beside the player, T ticks into their fall */
+            static const struct { int cat, rar; } WANT[6] = { { 0, 3 }, { 1, 2 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, 0 } };
+            int placed = 0, slots[6];
+            for (int k = 0; k < 6; k++) {
+                const sf_item *pick = NULL;
+                for (int n = 0; n < items.ibn.count && !pick; n++) {
+                    const sf_item *c = &items.ibn.items[n];
+                    if ((int)c->cat == WANT[k].cat && c->rarity == WANT[k].rar &&
+                        (WANT[k].cat != 4 || c->id == 0 || k != 4)) pick = c;
+                }
+                if (!pick) continue;
+                slots[placed++] = world_spawn_drop(&world, &items, pick, px + (k - 3) * 90 + 40, py + 80 + (k & 1) * 50);
+            }
+            for (int n = 0; n < crop_drops; n++)
+                for (int k = 0; k < placed; k++)
+                    if (slots[k] >= 0 && sf_drop_fall_step(&world.drops[slots[k]].fall))
+                        fprintf(stderr, "drop %d lands at tick %d: clip 0x%x\n", k, n + 1,
+                                sf_drop_land_clip(world.drops[slots[k]].item->cat, world.drops[slots[k]].item->id));
+            fprintf(stderr, "drops: %d placed, height of the first %d\n", placed,
+                    placed > 0 && slots[0] >= 0 ? (int)world.drops[slots[0]].fall.height : -1);
         }
         if (crop_trap > 0) { /* scripts and missiles; the player steps into the first jet */
             int jets = 0, shots = 0, hurt = 0, hits = 0, effects = 0, placed = 0;
@@ -2538,7 +2633,7 @@ title_session:
             osf_walk(&s, &i18n, &video, crop_mx, crop_my, &val);
         } else if (crop_menu) {
             int val = 0;
-            video_cfg v = { 0, 0, 2 };
+            video_cfg v = { 0, 0, 2, 0 };
             menu_walk(&s, &i18n, &v, au.sfx_vol, au.bgm_vol, crop_mx, crop_my, &val);
             { /* the sliders' curve: p * 3000 / 200 - 3000 hundredths of a dB, 0 px = silence */
                 int ok = esc_pos_gain(0) == 0.0f && esc_pos_gain(200) == 1.0f && esc_gain_pos(esc_pos_gain(100)) == 100 &&
@@ -2649,6 +2744,7 @@ title_session:
             if (tick_ns > TICK_NS) tick_ns = TICK_NS; /* no catch-up: the next frame ticks at once */
             ticked = 1;
         }
+        if (game.identify_pick && !inv.open) game.identify_pick = 0; /* the window shut: the pick ends (0x41e4f0) */
         int wtick = ticked; /* the world's tick: not while a menu, a picture or a card holds it */
         if (test_clock_fps > 0 && test_fall && world_ticks == 30 && wtick) dead = 1; /* --test-fall */
         if (test_clock_fps > 0 && wtick && world_ticks % 60 == 0)
@@ -2794,6 +2890,7 @@ title_session:
                             want_save = 2;
                             confirm_mode = CONFIRM_SAVING;
                         } else {
+                            g_exit_cfg = 1;
                             goto done;
                         }
                     } else if (btn == 2) {
@@ -2812,9 +2909,9 @@ title_session:
                     float lx, ly;
                     SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
                     int val = 0, row = osf_walk(NULL, &i18n, &video, (int)lx, (int)ly, &val);
-                    if (row == OR_SCREEN) { video.full = val; esc_set_full(val); video_dirty = 1; }
+                    if (row == OR_SCREEN) { video.full = video.start_full = val; esc_set_full(val); video_dirty = 1; }
                     if (row == OR_ASPECT) { video.aspect = val; video_dirty = 1; }
-                    if (row == OR_SIZE) { video.scale = val + 1; video.full = 0; esc_set_full(0); video_dirty = 1; }
+                    if (row == OR_SIZE) { video.scale = val + 1; video.full = video.start_full = 0; esc_set_full(0); video_dirty = 1; }
                     if (row == OR_KEYS) keys_page_open();
                     if (row == OR_SAVE) { want_save = 1; menu_open = 0; osf_open = 0; }
                     if (row == OR_EXIT) {
@@ -2873,7 +2970,10 @@ title_session:
                 continue;
             }
             if (dead) {
-                if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) goto done;
+                if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
+                    g_exit_cfg = 1;
+                    goto done;
+                }
                 if (pdie_wait >= DEATH_WAIT &&
                     (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                      (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
@@ -3066,6 +3166,10 @@ title_session:
                 if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
                     game_lvmsg_click(&game, mx, my))
                     continue; /* the level-up message takes the click first (0x4458c0, 0x445a40) */
+                if (game.identify_pick && ev.button.button == SDL_BUTTON_RIGHT) {
+                    game.identify_pick = 0; /* 0x445a40: a right click ends the pick and is eaten */
+                    continue;
+                }
                 if (dlg.open) {
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
@@ -3138,6 +3242,7 @@ title_session:
                     }
                     continue;
                 }
+                if (game.identify_pick) continue; /* 0x445a22: the pick eats the world's clicks */
                 int32_t gx, gy;
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
                 if (inv.held) {
@@ -3434,6 +3539,7 @@ title_session:
                 int ret_title = want_save == 3;
                 if (!g_opt.save_image) {
                     if (ret_title) return_to_title = 1;
+                    else g_exit_cfg = 1; /* "Save and Exit" */
                     goto done;
                 }
                 /* Save Image at Game End: the picture with this frame, then out */
@@ -3949,9 +4055,13 @@ title_session:
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim)
                     world.sobjs[i].anim_t += 16.0f * SF_TICK_S;
-            for (int i = 0; i < MAX_DROPS; i++)
-                if (world.drops[i].active && world.drops[i].is_anim)
-                    world.drops[i].anim_t += 12.0f * SF_TICK_S;
+            for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick */
+                drop_t *dr = &world.drops[i];
+                if (!dr->active || !dr->item) continue;
+                if (sf_drop_fall_step(&dr->fall))
+                    audio_play_sfx_at(&au, sf_drop_land_clip(dr->item->cat, dr->item->id), 0.7f, px, py,
+                                      dr->x, dr->y, 0);
+            }
         }
 
         /* The enemies, missiles, spells and companion: one tick, never caught up. The world goes on while
@@ -4231,6 +4341,7 @@ title_session:
         }
         if (quit_after_shot && (!pause_shot || ++quit_wait > 2)) {
             if (quit_after_shot == 2) return_to_title = 1;
+            else g_exit_cfg = 1;
             goto done;
         }
         if (g_opt.range_box && g_game_ui && !cur_on_ui && !dead && !game.map_open)
@@ -4240,7 +4351,8 @@ title_session:
             SDL_GetMouseState(&wx_m, &wy_m);
             SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
             if (lx >= 0 && ly >= 0 && lx < SCREEN_W && ly < SCREEN_H) {
-                hud_pattern(&s, &items.cursor, 0, (int)lx, (int)ly);
+                hud_pattern(&s, &items.cursor, game.identify_pick && items.cursor.npatterns > 1 ? 1 : 0,
+                            (int)lx, (int)ly); /* 0x4088b0: pattern 1 while Identify waits */
                 SDL_HideCursor();
             } else {
                 SDL_ShowCursor(); /* over the black bars */
@@ -4290,6 +4402,7 @@ done:
         goto title_session;
     }
     video_store(&video, au.sfx_vol, au.bgm_vol);
+    if (!crop_mode && g_exit_cfg) sfcfg_save(gamedir, &video, au.sfx_vol, au.bgm_vol); /* WM_USER+6: 0x401d10 */
     if (g_kui.dirty) keys_store(KEYS_FILE); /* changed, and the game closed on the page */
     audio_free(&au);
     free(fb);

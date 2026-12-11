@@ -850,6 +850,26 @@ static void draw_shadow_text(sf_surface *s, int x, int y, const char *txt, uint3
     draw_text(s, x, y, txt, col);
 }
 
+/* The engine's number drawer (0x405590): the digits of v from the right, one every 8 px (the font's
+ * cell is 6 px wide), the last digit at px - 8; each is drawn twice, in black at (+1, +1) and in
+ * the colour at (px - 8 - 8 i, py + 2). A digit is '0' + v % 10 with C's truncating %, so a negative
+ * value draws the characters below '0' ('-' for -3). pal: 0 white, 1 red (E0,40,40), 2 gold (E0,C0,80). */
+static void draw_num8(sf_surface *s, int px, int py, int32_t v, int pal) {
+    static const uint32_t COL[3] = { 0xFFE0E0E0u, 0xFFE04040u, 0xFFE0C080u };
+    uint32_t col = COL[pal < 0 || pal > 2 ? 0 : pal];
+    int x = px;
+    do {
+        x -= 8;
+        char d[2] = { (char)('0' + v % 10), 0 };
+        draw_text(s, x + 1, py + 3, d, 0xFF000000u);
+        draw_text(s, x, py + 2, d, col);
+        v /= 10;
+    } while (v != 0);
+}
+
+/* The palette index of a stat: 0 when it equals its base, 2 above it, 1 below it (0x405750). */
+static int stat_pal(int32_t eff, int32_t base) { return eff == base ? 0 : (base <= eff) + 1; }
+
 static uint32_t item_rarity_color(int rarity) {
     switch (rarity) {
     case 1: return 0xFF8080C0u;
@@ -1148,12 +1168,10 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         hud_pattern_nokey(s, &b->status, si, WIN_X + 170, 257);
         hud_pattern_nokey(s, &b->status, sii, WIN_X + 193, 257);
     }
-    char line[96];
-    /* Shadowed text is 8 px tall: centred in each box, the shadow 4 px short of
-     * the right border (WIN_X + 150). */
     draw_shadow_text(s, WIN_X + 22, 30, sf_tr(i18n, "ui.total_gold", "Total Gold"), 0xFFE0C080u);
-    snprintf(line, sizeof line, "%d", (int)inv->gold);
-    draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 30, line, 0xFFE0E0E0u);
+    /* The numbers are the engine's (0x408a80 -> 0x405590): right edges at WIN_X + 151, a digit every
+     * 8 px, y 28 / 80 / 116 / 224 (the glyph's top is 2 below). */
+    draw_num8(s, WIN_X + 151, 28, inv->gold, 0);
     if (inv->ps && inv->eff) { /* the LANDMINE box: icon, power, and stock / max */
         if (inv->ps->mines > 0 && b->status.npatterns > 67)
             sf_draw_pattern(s, &b->status, 67, WIN_X - 320, 0, -1);
@@ -1164,24 +1182,16 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
             int lv = inv->eff[SF_PS_LEVEL];
             if (mt && lv >= 1 && lv <= mt->rows) mpow_base = sf_tbd_get_int(mt, lv - 1, 0, 0);
         }
-        uint32_t pcol = mpow > mpow_base ? 0xFFE0C080u
-                      : mpow < mpow_base ? 0xFFE04040u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)mpow);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 81, line, pcol);
+        draw_num8(s, WIN_X + 151, 80, mpow, mpow > mpow_base ? 2 : mpow < mpow_base ? 1 : 0);
         int32_t cur_m = inv->ps->mines, max_m = inv->eff[SF_PS_MINE_MAX];
-        uint32_t mcol = cur_m < max_m ? 0xFFE04040u
-                      : cur_m > max_m ? 0xFFE0C080u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)cur_m);
-        draw_shadow_text(s, WIN_X + 118 - text_px_width(line), 117, line, mcol);
-        draw_shadow_text(s, WIN_X + 120, 117, "/", 0xFFE0E0E0u);
-        snprintf(line, sizeof line, "%d", (int)max_m);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 117, line, mcol);
+        int mpal = cur_m < max_m ? 1 : cur_m > max_m ? 2 : 0;
+        draw_num8(s, WIN_X + 126, 116, cur_m, mpal);
+        draw_text(s, WIN_X + 126, 118, "/", 0xFF000000u);
+        draw_text(s, WIN_X + 125, 117, "/", 0xFFE0E0E0u);
+        draw_num8(s, WIN_X + 151, 116, max_m, mpal);
     }
-    if (inv->eff) {
-        uint32_t wcol = inv->weight > inv->eff[SF_PS_STRENGTH] ? 0xFFE04040u : 0xFFE0E0E0u;
-        snprintf(line, sizeof line, "%d", (int)inv->weight);
-        draw_shadow_text(s, WIN_X + 145 - text_px_width(line), 228, line, wcol);
-    }
+    if (inv->eff)
+        draw_num8(s, WIN_X + 151, 224, inv->weight, inv->eff[SF_PS_STRENGTH] < inv->weight ? 1 : 0);
     if (!inv->shop) /* to the SPECIAL ITEM window; lit under the cursor */
         hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
                     WIN_X + 41, 393);
@@ -2690,21 +2700,13 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
         if (!need || lvl < 1 || lvl > need->rows) return;
         /* A strip under the box at (160, 81), 24 characters of 6 px: the words, a shadow 2 px
          * right and 1 down, and the exp the next level asks for at its right end. */
-        char num[16];
-        snprintf(num, sizeof num, "%d", (int)sf_tbd_get_int(need, lvl - 1, 0, 0));
         const char *name = sf_tr(i18n, "ui.tt_next_level", "Next Level");
         blend_rect_alpha(s, 160, 81, 144, 13, 0xFF000000u, 600);
         blend_frame(s, 159, 80, 146, 15, 0xFFFFFFFFu, 500);
         draw_text(s, 165, 80, name, 0xFF000000u);
         draw_text(s, 163, 79, name, 0xFFE0E0E0u);
-        draw_text(s, 301 - text_px_width(num), 81, num, 0xFFE0E0E0u);
+        draw_num8(s, 0x9f + 6 * 24, 0x4f, (int32_t)sf_tbd_get_int(need, lvl - 1, 0, 0), 0);
     }
-}
-
-static void sheet_value(sf_surface *s, int right, int y, int32_t v) {
-    char t[16];
-    snprintf(t, sizeof t, "%d", (int)v);
-    draw_text(s, right - text_px_width(t), y - 2, t, 0xFFFFFFFFu);
 }
 
 static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
@@ -2715,35 +2717,49 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
     draw_text(s, 94, 42, inv->hero, 0xFFFFFFFFu);
-    sheet_value(s, 299, 44, v[SF_PS_LEVEL]);
-    const sf_tbd_table *need = b->has_tbd ? sf_tbd_find(&b->tbd, 13) : NULL;
+    /* Every number is the engine's 0x405590 (8 px a digit, a black shadow, the palette by effective
+     * against base: equal white, above gold, below red; 0x405750). */
+    const int32_t *bs = inv->ps ? inv->ps->stats : v;
     int lv = v[SF_PS_LEVEL];
-    if (need && lv > 0 && lv <= need->rows)
-        snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_EXP], (int)sf_tbd_get_int(need, lv - 1, 0, 0));
-    else
-        snprintf(t, sizeof t, "%d", (int)v[SF_PS_EXP]);
-    draw_text(s, 299 - text_px_width(t), 66, t, 0xFFFFFFFFu);
-    snprintf(t, sizeof t, "%d/%d", php, pmax_hp);
-    draw_text(s, 123 - text_px_width(t), 90, t, 0xFFFFFFFFu);
-    sheet_value(s, 91, 116, v[SF_PS_STRENGTH]);
+    draw_num8(s, 0x12f, 0x29, lv, lv == 100 ? 2 : 0);
+    if (lv == 100) { /* "Max", the shadow on the same spot as the text */
+        draw_text(s, 0x11b, 0x43, "Max", 0xFF000000u);
+        draw_text(s, 0x11b, 0x43, "Max", 0xFFE0C080u);
+    } else {
+        draw_num8(s, 0x12f, 0x41, v[SF_PS_EXP], 0);
+    }
+    int hpal = stat_pal(pmax_hp, bs[SF_PS_HP_MAX]);
+    draw_num8(s, 0x7c, 0x59, pmax_hp, hpal);
+    draw_text(s, 0x54, 0x5c, "/", 0xFF000000u);
+    draw_text(s, 0x53, 0x5b, "/", 0xFFE0E0E0u);
+    draw_num8(s, 0x51, 0x59, php, hpal);
+    draw_num8(s, 0x5f, 0x71, v[SF_PS_STRENGTH], stat_pal(v[SF_PS_STRENGTH], bs[SF_PS_STRENGTH]));
     {
         int32_t disp_atk = v[SF_PS_ATTACK];
+        int apal = stat_pal(disp_atk, bs[SF_PS_ATTACK]);
         if (inv->eq[SF_EQUIP_WEAPON] && inv->eq[SF_EQUIP_WEAPON]->subtype == 5 &&
-            inv->eq_st[SF_EQUIP_WEAPON].durability > 0)
-            disp_atk = (int32_t)((int64_t)disp_atk * sf_pstat_bowgun_pct(v) / 100);
-        sheet_value(s, 195, 116, disp_atk);
+            inv->eq_st[SF_EQUIP_WEAPON].durability > 0) {
+            int pct = sf_pstat_bowgun_pct(v);
+            disp_atk = (int32_t)((int64_t)disp_atk * pct / 100);
+            if (pct != 100) apal = 2; /* the engine forces the gold palette here */
+        }
+        draw_num8(s, 0xc6, 0x71, disp_atk, apal);
     }
-    sheet_value(s, 299, 116, v[SF_PS_DEFENSE]);
-    sheet_value(s, 146, 140, v[SF_PS_HIT]);
-    sheet_value(s, 299, 140, v[SF_PS_EVASION]);
-    sheet_value(s, 146, 164, v[SF_PS_WALK_SPEED]);
-    sheet_value(s, 299, 164, v[SF_PS_ATTACK_SPEED]);
-    snprintf(t, sizeof t, "%d/%d", (int)v[SF_PS_MP], (int)v[SF_PS_MP_MAX]);
-    draw_text(s, 123 - text_px_width(t), 194, t, 0xFFFFFFFFu);
-    sheet_value(s, 147, 220, v[SF_PS_M_ATTACK]);
-    sheet_value(s, 299, 220, v[SF_PS_M_DEFENSE]);
-    sheet_value(s, 147, 244, v[SF_PS_M_HIT]);
-    sheet_value(s, 299, 244, v[SF_PS_M_EVASION]);
+    draw_num8(s, 0x12f, 0x71, v[SF_PS_DEFENSE], stat_pal(v[SF_PS_DEFENSE], bs[SF_PS_DEFENSE]));
+    draw_num8(s, 0x96, 0x89, v[SF_PS_HIT], stat_pal(v[SF_PS_HIT], bs[SF_PS_HIT]));
+    draw_num8(s, 0x12f, 0x89, v[SF_PS_EVASION], stat_pal(v[SF_PS_EVASION], bs[SF_PS_EVASION]));
+    draw_num8(s, 0x96, 0xa1, v[SF_PS_WALK_SPEED], stat_pal(v[SF_PS_WALK_SPEED], bs[SF_PS_WALK_SPEED]));
+    draw_num8(s, 0x12f, 0xa1, v[SF_PS_ATTACK_SPEED],
+              stat_pal(v[SF_PS_ATTACK_SPEED], bs[SF_PS_ATTACK_SPEED]));
+    int mpal = stat_pal(v[SF_PS_MP_MAX], bs[SF_PS_MP_MAX]);
+    draw_num8(s, 0x7c, 0xc0, v[SF_PS_MP_MAX], mpal);
+    draw_text(s, 0x54, 0xc3, "/", 0xFF000000u);
+    draw_text(s, 0x53, 0xc2, "/", 0xFFE0E0E0u);
+    draw_num8(s, 0x51, 0xc0, v[SF_PS_MP], mpal);
+    draw_num8(s, 0x96, 0xd9, v[SF_PS_M_ATTACK], stat_pal(v[SF_PS_M_ATTACK], bs[SF_PS_M_ATTACK]));
+    draw_num8(s, 0x12f, 0xd9, v[SF_PS_M_DEFENSE], stat_pal(v[SF_PS_M_DEFENSE], bs[SF_PS_M_DEFENSE]));
+    draw_num8(s, 0x96, 0xf1, v[SF_PS_M_HIT], stat_pal(v[SF_PS_M_HIT], bs[SF_PS_M_HIT]));
+    draw_num8(s, 0x12f, 0xf1, v[SF_PS_M_EVASION], stat_pal(v[SF_PS_M_EVASION], bs[SF_PS_M_EVASION]));
 
     /* Class, by sex as the engine names them (its status text). */
     if (inv->ps) {
@@ -3469,9 +3485,8 @@ int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out) {
     int dir = 0, fr = 0;
     if (d->is_anim) {
         if (anim < 0 || anim >= ca->caf.nanims) return 0;
-        dir = ca->caf.anims[anim].charts[0].frames > 0 ? 0 : 8;
-        int len = caf_len(&ca->caf, anim, dir);
-        fr = ((int)d->anim_t) % len;
+        dir = 8; /* 0x458930: chart 8, frame 0, as render_frame draws it */
+        fr = 0;
     } else {
         if (anim < 0 || anim >= ca->sprites.npatterns) return 0;
         fr = anim;
@@ -3616,10 +3631,42 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         };
     }
 
+    static int16_t drop_tint[MAX_DROPS][2][3]; /* the ground items' layer tints, alive for the frame */
+    int ndt = 0;
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
-        if (!d->active || !pick_actor_drop(ib, d, &actors[nactors])) continue;
-        nactors++;
+        if (!d->active || !d->item || d->model_idx < 0 || !ib) continue;
+        const char_assets *ca = &ib->models[d->model_idx];
+        if (!ca->loaded) continue;
+        /* The ground-item object (0x458930, which the old notes mixed up with the stateful scenery's
+         * 0x45d620): the model is the item's ground file, the animation its ground pattern, always
+         * chart 8, frame 0 (no shipped ITEM file has a second frame); a model without animations draws
+         * the pattern with that number. Layer 0 takes the item's own tint, the height is the bounce. */
+        int anim = d->item->ground_pat;
+        int fr = 0;
+        if (d->is_anim) {
+            if (anim < 0 || anim >= ca->caf.nanims) continue;
+        } else {
+            if (anim < 0 || anim >= ca->sprites.npatterns) continue;
+            fr = anim;
+            anim = 0;
+        }
+        if (ndt >= MAX_DROPS) continue;
+        for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = drop_tint[ndt][1][c] = 1000;
+        for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = (int16_t)d->item->tint[c];
+        actors[nactors++] = (sf_actor){
+            .x = d->x, .y = d->y,
+            .rect = { -20, -20, 19, 19 },
+            .caf = d->is_anim ? &ca->caf : NULL,
+            .sprites = &ca->sprites,
+            .shadow = ca->has_shadow ? &ca->shadow : NULL,
+            .anim = anim, .dir = d->is_anim ? 8 : 0, .frame = fr,
+            .layer_mask = 0, .is_player = 0,
+            .tint = d->is_anim ? NULL : drop_tint[ndt][0],
+            .layer_tint = d->is_anim ? drop_tint[ndt] : NULL, .nlayer_tint = d->is_anim ? 2 : 0,
+            .height = d->fall.height,
+        };
+        ndt++;
     }
 
     if (show_objs) {
@@ -4433,7 +4480,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
     int full, aspect, scale, a, b;
     if (fscanf(f, "%d %d %d %d %d", &full, &aspect, &scale, &a, &b) == 5 &&
         aspect >= 0 && aspect < 4 && scale >= 1 && scale <= 3) {
-        *v = (video_cfg){ full != 0, aspect, scale };
+        *v = (video_cfg){ full != 0, aspect, scale, full != 0 };
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
@@ -4467,7 +4514,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
 void video_store(const video_cfg *v, float sfx, float bgm) {
     FILE *f = fopen(VIDEO_FILE, "w");
     if (!f) return;
-    fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
+    fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
     fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
@@ -4488,7 +4535,7 @@ typedef struct { int valid, win, objects, shadow, dark, save_image, range_box; }
 static esc_local g_esc;
 
 static void esc_init(const video_cfg *v) {
-    g_esc = (esc_local){ 1, !v->full, g_opt.objects, g_opt.shadow, g_opt.darkness, g_opt.save_image,
+    g_esc = (esc_local){ 1, !v->start_full, g_opt.objects, g_opt.shadow, g_opt.darkness, g_opt.save_image,
                          g_opt.range_box };
 }
 
@@ -4508,8 +4555,10 @@ void esc_toggle(const video_cfg *v, int row, int val) {
 
 int esc_commit(video_cfg *v) {
     if (!g_esc.valid) return 0;
-    int changed = v->full != !g_esc.win;
-    v->full = !g_esc.win;
+    /* "Screen Mode at Start" only sets the mode the next start uses (0x4103c0 writes DAT_0048d8b8, the window
+     * itself is not touched): nothing to apply now. */
+    int changed = 0;
+    v->start_full = !g_esc.win;
     g_opt.objects = g_esc.objects;
     g_opt.shadow = g_esc.shadow;
     g_opt.darkness = g_esc.dark;
@@ -4518,6 +4567,70 @@ int esc_commit(video_cfg *v) {
     g_esc.valid = 0;
     sf_blit_options(g_opt.shadow, g_opt.objects);
     return changed;
+}
+
+/* ---- SFlare.Cfg at exit (0x401d10, run by WM_USER+6 on "Save and Exit" and every other exit) ---- */
+int g_exit_cfg;
+int g_quit_event;
+static sf_sfcfg g_cfg0;
+static int g_cfg0_have;
+
+void sfcfg_loaded(const sf_sfcfg *c) {
+    g_cfg0 = *c;
+    g_cfg0_have = 1;
+}
+
+static int32_t sfcfg_volume(float gain, int32_t loaded, int have) {
+    if (have && gain == sf_sfcfg_gain(loaded)) return loaded; /* untouched: the file's own number */
+    int pos = esc_gain_pos(gain);
+    return pos <= 0 ? -10000 : pos * 3000 / 200 - 3000;       /* the slider's mapping, 0x4103c0 */
+}
+
+int sfcfg_save(const char *dir, const video_cfg *v, float sfx, float bgm) {
+    sf_sfcfg c;
+    if (g_cfg0_have) {
+        c = g_cfg0;
+    } else {
+        memset(&c, 0, sizeof c);
+        c.hud_layout = 1; /* the engine's value when the file is missing or wrong (0x401eb0) */
+    }
+    c.windowed = !v->start_full;
+    c.shadow_trans = g_opt.shadow != 0;
+    c.fade_occluders = g_opt.objects != 0;
+    c.darkness = g_opt.darkness != 0;
+    c.click_scheme = 1;
+    c.save_image = g_opt.save_image != 0;
+    c.click_range = g_opt.range;
+    c.click_range_on = g_opt.range_box != 0;
+    for (int i = 0; i < 5; i++) c.click_priority[i] = g_opt.prio[i];
+    c.sfx_volume = sfcfg_volume(sfx, g_cfg0.sfx_volume, g_cfg0_have);
+    c.bgm_volume = sfcfg_volume(bgm, g_cfg0.bgm_volume, g_cfg0_have);
+    uint8_t out[SF_SFCFG_SIZE];
+    sf_sfcfg_serialize(&c, out);
+    char path[1100], bak[1200];
+    if (!sf_path_ci(path, sizeof path, dir, "SFlare.Cfg")) snprintf(path, sizeof path, "%s/SFlare.Cfg", dir);
+    snprintf(bak, sizeof bak, "%s.opensf-bak", path);
+    int rc = 0;
+    FILE *old = fopen(path, "rb");
+    if (old) { /* the first time: keep the file the original game left */
+        FILE *probe = fopen(bak, "rb");
+        if (probe) {
+            fclose(probe);
+        } else {
+            uint8_t buf[4096];
+            size_t n = fread(buf, 1, sizeof buf, old);
+            FILE *b = fopen(bak, "wb");
+            if (!b || fwrite(buf, 1, n, b) != n) { if (b) fclose(b); fclose(old); return -1; }
+            fclose(b);
+            rc = 1;
+        }
+        fclose(old);
+    }
+    FILE *f = fopen(path, "wb"); /* a truncating create, like RKC_FILE::Create mode 1 */
+    if (!f) return -1;
+    int ok = fwrite(out, 1, sizeof out, f) == sizeof out;
+    if (fclose(f) != 0) ok = 0;
+    return ok ? rc : -1;
 }
 
 void esc_set_full(int full) {
@@ -4790,6 +4903,16 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
             return 1;
         }
         /* Keep trade modal so unpaid shop items cannot be dropped on ground. */
+        return 1;
+    }
+    if (g->identify_pick && button == SDL_BUTTON_LEFT && inv->open && has_window(inv) &&
+        pt_in(mx, my, WIN_X, 0, WIN_W, 412)) {
+        /* The Identify pick (0x446320): the item window takes every click inside it; only a backpack cell
+         * with an unidentified item does anything. */
+        if (mx >= WIN_X + GRID_X && my >= GRID_Y && mx < WIN_X + GRID_X + PACK_W * CELL &&
+            my < GRID_Y + PACK_H * CELL &&
+            game_identify_click(g, inv, (mx - WIN_X - GRID_X) / CELL, (my - GRID_Y) / CELL))
+            game_player_stats(g, NULL);
         return 1;
     }
     if (button == SDL_BUTTON_LEFT &&

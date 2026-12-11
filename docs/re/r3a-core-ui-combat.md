@@ -169,7 +169,7 @@ ends). State block at `0x48d7f0` (the `this` of the helpers; the UI draw uses `D
   60 (player), each with clip **0x2c**; then the player's buttons, only on counters that are a multiple of 15: HIT x 0xe6..0x147, y 0x152..0x171; STAND x 0x150..0x1b1 same y.
   HIT: clip 0x2c and a card for A; a bust (-1) ends the hand with `DAT_0048d880 = 200`. STAND reveals B and lets the house draw one card per 15 ticks. When the result
   timer `DAT_0048d880` is armed (200 ticks) the result `0x4037c0` is computed once: 1 (player) plays clip **0x40**, 2 (house) clip **0x41**; at 0 the window flag `0x48ce6c` clears
-  and `0x430540` tells the script. OpenSF `src/core/card.c` matches this (value, result, deal order); the deal / result sounds are left out there (formats.md).
+  and `0x430540` tells the script. OpenSF `src/core/card.c` matches this (value, result, deal order); the deal / result sounds are played since 2026-12-10 (`card_clip`, formats.md).
 
 ## 4. The bottom bar (0x4039f0, 0x403950, 0x4088b0, 0x404ee0, 0x4050f0, 0x405590)
 

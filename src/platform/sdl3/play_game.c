@@ -5430,8 +5430,7 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
 
 /* The click's refusals (0x441c00): in Increased-Power Mode only Berserker with the plain right
  * click, plus Moon and Energy Shield with SHIFT + right click; Sonic Blade without a weapon of
- * subtype 0, 1 or 3. (Identify while its item window is open: OpenSF's Identify is instant, so
- * that state never exists.) */
+ * subtype 0, 1 or 3; Identify while it waits for its pick. */
 /* A right click on an enemy casts at it only these spells (0x449a40); every other one goes to the
  * ground point of the click. */
 int game_spell_aims_at_enemy(int spell) {
@@ -5448,6 +5447,7 @@ int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift)
         if (!w || (w->subtype != 0 && w->subtype != 1 && w->subtype != 3)) return 0;
     }
     if (spell == SF_SPELL_HEAL && hp >= max_hp) return 0;
+    if (spell == SF_SPELL_IDENTIFY && g->identify_pick) return 0; /* 0x441c00: busy while +0x1624 == 1 */
     if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
     if (spell == SF_SPELL_TRANSPORT &&
         (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
@@ -5464,6 +5464,36 @@ int game_cast_spend_mp(sf_game *g, int spell) {
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
     g->eff[SF_PS_MP] -= cost;
     return 1;
+}
+
+/* The cast's blow frame (cell flag 0x40, 0x4465xx): `+0x1624 = 1`; when the item window is shut
+ * (`DAT_0048ce3c == 0`) it opens, with the other trade state reset. */
+void game_identify_begin(sf_game *g) {
+    g->identify_pick = 1;
+    if (!g->inv->open) {
+        g->inv->open = 1;
+        g->inv->special_open = 0;
+    }
+}
+
+/* The click of the pick (0x446320 -> 0x4471e8): backpack cell (gx, gy) with nothing in the hand; an
+ * unidentified item there is identified (`0x4663c0(item, 1)`), the spell's use counted (`0x44f6f0(0x11, 0)`)
+ * and the mode ends. Any other cell does nothing and the mode stays. Returns 1 when it identified. */
+int game_identify_click(sf_game *g, sf_inv *inv, int gx, int gy) {
+    if (!g->identify_pick || inv->held) return 0;
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list != 0 || gx < c->gx || gx >= c->gx + item_w(inv->bag[i]) || gy < c->gy ||
+            gy >= c->gy + item_h(inv->bag[i]))
+            continue;
+        if (inv->bag_st[i].identified) return 0;
+        inv->bag_st[i].identified = 1;
+        const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_IDENTIFY);
+        g->identify_pick = 0;
+        return 1;
+    }
+    return 0;
 }
 
 int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
@@ -5491,15 +5521,8 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
         if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
-    } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
-        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
-        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
-        int nbag = game_econ_items(g, kinds, eq, bag);
-        sf_econ_kind wk[MAX_BAG];
-        sf_econ_item wh[MAX_BAG];
-        int nwh = game_econ_list(g, WH_LIST, wk, wh);
-        sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
-        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* the engine counts it when the item is picked */
+    } else if (spell == SF_SPELL_IDENTIFY) { /* the item window opens and waits for a pick */
+        game_identify_begin(g);
     } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;
@@ -6457,12 +6480,15 @@ void draw_visual(sf_surface *s, const sf_game *g) {
     if (g->vis_len < 0 || !g->vis_loaded) return;
     int idx = g->vis_id == 0 ? 4 : g->vis_page;
     if (idx >= g->vis_upd.npatterns) return;
-    int k = g->vis_tick < 120 ? g->vis_tick * 1000 / 120 : 1000;
+    /* The engine fades with the counter as it was before the tick's increment (0 on the first frame). */
+    int c0 = g->vis_tick > 0 ? g->vis_tick - 1 : 0;
+    int k = c0 < 120 ? c0 * 1000 / 120 : 1000;
     int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
     fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
-    sf_draw_pattern_tinted(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
-                           oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
+    /* The picture's packet has flags 5 (no colour key, 0x417bd0): palette index 0 is painted. */
+    sf_draw_pattern_nokey(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
+                          oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
     if (g->vis_tick >= g->vis_len && g->has_wait_icon) { /* WaitIcon bobs: input is taken */
         int b = g->vis_tick % 15;
         sf_draw_pattern_tinted(s, &g->wait_icon, 0, ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16),
@@ -6482,12 +6508,22 @@ static void card_deal(sf_game *g, sf_card_hand *h, int down) {
 /* One 33 ms tick of the table: the deal (house, player, house face down,
  * player), the player's hits, then the house draws to 17; 200 ticks show the
  * outcome before [ENDCARDGAME] runs. */
+/* The table's sounds (0x40da90): clip 0x2c on each of the four first deals and on the player's hit, 0x40 when
+ * the result is the player's win and 0x41 when it is the house's. */
+static void card_clip(sf_game *g, int clip) {
+    if (g->au) audio_play_sfx(g->au, clip, 0.7f);
+}
+
 void game_card_tick(sf_game *g) {
     if (!g->card_on) return;
     int click = g->card_click;
     g->card_click = 0;
     if (g->card_end > 0) {
-        if (g->card_end == 200) g->card_result = sf_card_result(&g->card);
+        if (g->card_end == 200) {
+            g->card_result = sf_card_result(&g->card);
+            if (g->card_result == 1) card_clip(g, 0x40);
+            else if (g->card_result == 2) card_clip(g, 0x41);
+        }
         if (--g->card_end == 0) {
             g->card_on = 0;
             if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENDCARDGAME, -1);
@@ -6496,10 +6532,11 @@ void game_card_tick(sf_game *g) {
     }
     if (!g->card_dealt) {
         int t = ++g->card_t;
-        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); }
-        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); }
-        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); }
+        if (t == 15) { g->card_fly = 0; card_deal(g, &g->card.house, 0); card_clip(g, 0x2c); }
+        if (t == 30) { g->card_fly = 1; card_deal(g, &g->card.player, 0); card_clip(g, 0x2c); }
+        if (t == 45) { g->card_fly = 0; card_deal(g, &g->card.house, 1); card_clip(g, 0x2c); }
         if (t == 60) {
+            card_clip(g, 0x2c);
             g->card_fly = 0;
             card_deal(g, &g->card.player, 0);
             g->card_dealt = 1;
@@ -6545,6 +6582,7 @@ void game_card_tick(sf_game *g) {
     }
     if (g->card_t % 15 == 0 && g->card_fly == 0 && g->card_pending) { /* a hit */
         card_deal(g, &g->card.player, 0);
+        card_clip(g, 0x2c);
         g->card_t++;
         if (sf_card_value(&g->card.player) == -1) {
             g->card_stood = 1;
