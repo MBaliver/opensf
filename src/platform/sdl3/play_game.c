@@ -1011,6 +1011,48 @@ static int game_partner_sheet(sf_game *g, int kind, char *dst, size_t sz) {
     return 1;
 }
 
+/* 0x4507a0, the sheet TAB + click on the companion opens: unlike TALKPARTNERSTATUS it prints the
+ * companion object's own numbers (gear and Moon included, the HP it has now over its maximum) under
+ * the name in brackets, and still repeats the defense under "M Evasion Rate". */
+static int game_partner_live_sheet(sf_game *g, char *dst, size_t sz) {
+    static const char *const elem[8] = { "Fire", "Water", "Earth", "Thunder",
+                                         "Holy", "Dark", "Gel", "Metal" };
+    const partner_t *pt = &g->partner;
+    const int32_t *ps = g->ps.stats;
+    char name[64], key[32], exp[64];
+    scs_text_to_ascii(name, sizeof name, pt->look.name ? pt->look.name : "");
+    int cap = sf_pstat_companion_cap(ps[SF_PS_LEVEL]);
+    if (ps[SF_PS_COMPANION_LEVEL] != cap)
+        snprintf(exp, sizeof exp, "%-14s %5d", sf_tr(g->i18n, "ui.ps_exp", "Experience"),
+                 (int)ps[SF_PS_COMPANION_EXP]);
+    else if (cap == SF_PSTAT_COMPANION_LEVEL_MAX)
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_max", "Experience   Max"));
+    else
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_limit", "Experience Limit"));
+    int e = pt->st.element;
+    snprintf(key, sizeof key, "ui.elem%d", e);
+    char utf[1024];
+    snprintf(utf, sizeof utf,
+             "[%s]\n\n%-14s %5d\n%-10s %4d/%4d\n%-14s %5s\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n%s",
+             name,
+             sf_tr(g->i18n, "ui.ps_level", "Level"), (int)ps[SF_PS_COMPANION_LEVEL],
+             sf_tr(g->i18n, "ui.ps_hp", "HP"), (int)pt->hp, (int)pt->st.hp_max,
+             sf_tr(g->i18n, "ui.ps_attribute", "Attribute"),
+             e >= 0 && e < 8 ? sf_tr(g->i18n, key, elem[e]) : "?",
+             sf_tr(g->i18n, "ui.ps_attack", "Attack"), (int)pt->st.attack,
+             sf_tr(g->i18n, "ui.ps_defense", "Defense"), (int)pt->st.defense,
+             sf_tr(g->i18n, "ui.ps_hit", "Hit Rate"), (int)pt->st.hit,
+             sf_tr(g->i18n, "ui.ps_evasion", "Evasion Rate"), (int)pt->st.evasion,
+             sf_tr(g->i18n, "ui.ps_m_defense", "M Defense"), (int)pt->st.m_defense,
+             sf_tr(g->i18n, "ui.ps_m_evasion", "M Evasion Rate"), (int)pt->st.defense,
+             sf_tr(g->i18n, "ui.ps_attack_speed", "Attack Speed"), (int)pt->st.attack_speed,
+             sf_tr(g->i18n, "ui.ps_walk_speed", "Walking Speed"), (int)pt->st.walk_speed, exp);
+    tr_text_to_latin1(dst, sz, utf);
+    return 1;
+}
+
 void game_talk(void *user, const sf_scr_talk *t) {
     sf_game *g = user;
     sf_dlg *d = g->dlg;
@@ -2048,7 +2090,8 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
     if (alive && melee) {
         int32_t r_chance = 0, r_pct = 0;
         sf_pstat_reflect(g->eq, &r_chance, &r_pct);
-        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
+        int32_t ref_roll = (int32_t)(sf_rng_next(&g->crng) % 100); /* 0x44f7a0 draws once whatever the chance */
+        int32_t ref_pct = ref_roll < r_chance ? r_pct : 0;
         if (ref_pct != 0 || g->buff_counter) {
             if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
             if (e && e->has_es) { /* the attacker is an enemy */
@@ -4310,7 +4353,7 @@ int partner_show_status(sf_game *g) {
     sf_dlg *d = g->dlg;
     if (!d || d->open || !partner_free(g)) return 0;
     memset(d, 0, sizeof *d);
-    if (!game_partner_sheet(g, g->ps.stats[SF_PS_COMPANION], d->text, sizeof d->text)) return 0;
+    if (!game_partner_live_sheet(g, d->text, sizeof d->text)) return 0;
     d->cancel_item = -1;
     scs_text_to_ascii(d->speaker, sizeof d->speaker, g->partner.look.name ? g->partner.look.name : "");
     d->anchored = 1;
