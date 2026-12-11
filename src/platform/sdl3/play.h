@@ -787,6 +787,7 @@ typedef struct {
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
     int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
     int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
+    int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -815,7 +816,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
