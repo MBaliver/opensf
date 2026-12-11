@@ -22,7 +22,10 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp |
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, see below) |
+| `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Town scenarios need `$DIFFTEST_WORK/seed/0000.Ssv` made this way (the header of each `.in` says so) |
+
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |
 
 ## Safety and what the sandbox is
 
@@ -131,3 +134,11 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
 * t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * Not compared: sound; the original's world state beyond what the picture and the save show.
+
+## Frame pairing
+
+OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.
+
+## Enemy scenarios (`enemy.sh`, `enc.py`, `mkfix.py`)
+
+`enemy.sh scenarios/en_X.in` reads `# fixture:` lines (`AINAME:char:index:dx:dy[:capatk]`), rewrites the sandbox's `Scenario/00000001/Scenario.Mct` (pristine copy kept as `.orig`) with those enemy records and runs `compare.sh`; `TICKRUN_MINENEMIES` (default: number of specs) is how many enemy objects the memory probe waits for. `enc.py RESULT_DIR` prints the first frame where each enemy's position or AI fields differ. `sites.py RES build/sfplay --cnt` lists frames whose non-spark draw count differs (walker-goal rolls excluded).

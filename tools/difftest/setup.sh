@@ -54,7 +54,7 @@ mkdir -p "$O/Save" "$WORK/osf/cwd"
 for d in Character Map Player Scenario System Shaders; do ln -sfn "$G/$d" "$O/$d"; done
 # 640x480 window, sound 0, every OpenSF extra switch OFF (the original's behaviour); Display Darkness OFF:
 # the original under Wine draws no darkness overlay (README, differences)
-[ -f "$WORK/osf/cwd/opensf-video.cfg" ] || printf '0 0 1 0 0\n1 1 0 2 4 2 3 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0\n' > "$WORK/osf/cwd/opensf-video.cfg"
+[ -f "$WORK/osf/cwd/opensf-video.cfg" ] || printf '0 0 1 0 0\n1 1 0 3 4 2 3 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0\n' > "$WORK/osf/cwd/opensf-video.cfg"
 # the Wine prefix
 if [ ! -d "$WORK/pfx/drive_c" ]; then
   echo "setup: creating the Wine prefix $WORK/pfx"

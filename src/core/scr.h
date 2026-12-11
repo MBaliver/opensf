@@ -81,6 +81,9 @@ typedef struct {
      * draws from it. NULL: the interpreter keeps a stream of its own, the same generator
      * (a linear congruential one, seeded from sf_scr_init's `seed`). */
     int (*rand)(void *user);
+    /* The host's own store into a NET flag the script declares, in play mode 1 only (0x434920 case 5:
+     * the engine tells every client on the map, 0x41be40, before it stores). NULL: nothing. */
+    void (*net_store)(void *user, int32_t id, int32_t value);
 } sf_scr_host;
 
 typedef struct {
@@ -136,6 +139,13 @@ void sf_scr_talk_end(sf_scr *vm, int32_t choice);
  * translation of it. Returns dst. */
 char *sf_scr_format(const sf_scr *vm, const char *text, char *dst, size_t dst_sz);
 
+/* A client's receipt of the host's NET flag message (0x430a40, play mode 2 only): stores the value if the
+ * script declares the flag, then runs its [RECVNETFLAG id] block. Returns the blocks run (0 outside mode 2). */
+int sf_scr_recv_netflag(sf_scr *vm, int32_t id, int32_t value);
+/* Sets a declared NET flag without telling the host callback (the snapshot's table). Returns 1 if it exists. */
+int sf_scr_set_net_flag(sf_scr *vm, int32_t id, int32_t value);
+/* The parameter of the first block of `type` for `target`, -1 if there is none ([CHECK c] with param 1 is [CHECKNET]). */
+int32_t sf_scr_block_param(const sf_scr *vm, int32_t type, int32_t target);
 /* Reads a net flag. Returns `fallback` if it was never declared. */
 int32_t sf_scr_net_flag(const sf_scr *vm, int32_t id, int32_t fallback);
 

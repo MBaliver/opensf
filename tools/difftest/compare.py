@@ -78,13 +78,26 @@ def shot_diff(res, name):
     po, ps = os.path.join(res, "orig", name + ".png"), os.path.join(res, "osf", name + ".png")
     if not (os.path.exists(po) and os.path.exists(ps)):
         return None
-    a, b = load(po), load(ps)
+    a = load(po)
+    # the original's picture is the frame of the event's tick or a neighbour (README): of OpenSF's frame at that
+    # tick and the ones either side (NAME_m1, NAME_p1) the closest one is compared
+    best = None
+    for suf in ("", "_m1", "_p1"):
+        pv = os.path.join(res, "osf", name + suf + ".png")
+        if not os.path.exists(pv):
+            continue
+        bv = load(pv)
+        e = float((np.abs(a - bv).max(axis=2) > TOL).mean())
+        if best is None or e < best[0] - 1e-9:
+            best = (e, bv, suf)
+    b = best[1]
     d = np.abs(a - b).max(axis=2) > TOL
     world = d[:HUD_Y]
     r = {
         "all": 100.0 * d.mean(),
         "world": 100.0 * world.mean(),
         "hud": 100.0 * d[HUD_Y:].mean(),
+        "variant": best[2] or "0",
         "mad": float(np.abs(a - b)[:HUD_Y].mean()),
         "bright_o": float(a[:HUD_Y].mean()),
         "bright_s": float(b[:HUD_Y].mean()),
@@ -157,7 +170,7 @@ def parse_osf_log(path):
     if not os.path.exists(path):
         return ticks, ""
     txt = open(path, errors="replace").read()
-    for m in re.finditer(r"replay: shot (\S+?)\.ppm\nreplay: shot at tick (\d+) \(world ticks (\d+), (\d+) ms\)", txt):
+    for m in re.finditer(r"replay: shot (\S+?)\.ppm\n(?:replay: shot \S+_m1\.ppm\n)?replay: shot at tick (\d+) \(world ticks (\d+), (\d+) ms\)", txt):
         nm = os.path.basename(m.group(1))
         ticks[nm] = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
     rc = re.findall(r"^rc=(\d+)", txt, re.M)
@@ -170,7 +183,7 @@ def main():
     out = ["# difftest report: %s" % name, "", "Input: `%s`. Original = Wine + the unpatched ShadowFlare.exe, OpenSF = `sfplay --replay`." % inp, ""]
 
     out.append("## 1. Saves (field by field, `sfinfo -v`)")
-    seed = os.path.join(os.path.dirname(os.path.dirname(res)), "seed", "0000.Ssv")
+    seed = os.path.join(os.environ.get("DIFFTEST_SEED") or os.path.join(os.path.dirname(os.path.dirname(res)), "seed"), "0000.Ssv")
     L, nd = compare_saves(sfinfo_bin, seed, os.path.join(res, "orig", "Save", "0000.Ssv"), os.path.join(res, "osf", "Save", "0000.Ssv"))
     out += L if nd or len(L) > 1 else ["- identical"]
     out.append("")
@@ -195,7 +208,7 @@ def main():
         if r is None:
             out.append("| %s | %d | %s | %s | missing | | | | | |" % (s, planned[s], o, tt))
         else:
-            out.append("| %s | %d | %s | %s | %.1f | %.1f | %.1f | %.1f | (%d,%d) c=%.2f | %.1f |" % (s, planned[s], o, tt, r["all"], r["world"], r["hud"], r["mad"], r["shift"][0], r["shift"][1], r["shift"][2], r["aligned"]))
+            out.append("| %s | %d | %s | %s%s | %.1f | %.1f | %.1f | %.1f | (%d,%d) c=%.2f | %.1f |" % (s, planned[s], o, tt, "" if r["variant"] == "0" else " frame " + r["variant"][1:], r["all"], r["world"], r["hud"], r["mad"], r["shift"][0], r["shift"][1], r["shift"][2], r["aligned"]))
     out.append("")
     out.append("Side-by-side pictures (original | OpenSF | difference x2): `diff_<shot>.png` in this folder.")
     out.append("")

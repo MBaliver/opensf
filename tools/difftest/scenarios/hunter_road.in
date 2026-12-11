@@ -1,0 +1,16 @@
+# Hunter level 15, Wood Bowgun: the right button held (hold-fire, a bolt a free tick, the Hunter's volley roll) at the goblins
+# mksave: 5 15 weapon=1000000 scenario=1:0
+0     move 320 246
+100   shot h00
+5500  key F9
+5700  move 365 235
+5800  down r
+8800  up r
+9500  move 330 240
+9600  down r
+11600 up r
+12500  shot h01
+13500 key Escape
+14500 click 320 324
+15500 click 345 208
+18000 end

@@ -1,0 +1,24 @@
+# Hunter level 15 with a Wood Bowgun: the fight script (plain shots)
+# mksave: 5 15 weapon=1000000
+0     move 320 246       # where the original's cursor is after the Single Mode click
+100   shot f00
+3000  shot f01
+4500  shot f02
+5500  shot f03
+5550  key F9            # select the plain attack: OpenSF starts with spell slot 1 selected, the original with the attack
+5700  click 365 235 r
+6400  click 365 235 r
+7200  click 365 235 r
+8000  shot f04
+8000  click 365 235 r
+8800  click 365 235 r
+9600  click 365 235 r
+10400 click 365 235 r
+11200 shot f05
+12000 click 365 235 r
+12800 click 365 235 r
+14000 shot f06
+14500 key Escape
+15500 click 320 324      # Save and Exit
+16500 click 345 208      # YES
+19000 end

@@ -143,13 +143,11 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
     return 0;
 }
 
-int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
-    if (!r->shot[0]) return 0;
+static void write_ppm(const char *dir, const char *name, const uint32_t *fb, int fb_w, int ox, int oy) {
     char path[640];
-    snprintf(path, sizeof path, "%s/%s.ppm", r->dir, r->shot);
-    r->shot[0] = 0;
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
     FILE *f = fopen(path, "wb");
-    if (!f) { fprintf(stderr, "replay: cannot write %s\n", path); return 0; }
+    if (!f) { fprintf(stderr, "replay: cannot write %s\n", path); return; }
     fprintf(f, "P6\n640 480\n255\n");
     for (int y = 0; y < 480; y++)
         for (int x = 0; x < 640; x++) {
@@ -159,7 +157,31 @@ int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
         }
     fclose(f);
     fprintf(stderr, "replay: shot %s\n", path);
-    return 1;
+}
+
+/* A shot also writes the frame before (NAME_m1) and the frame after (NAME_p1): the original's frame a shot catches
+ * is the event's tick or a neighbour, so the comparison picks the closest of the three. */
+int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
+    static uint32_t *prev; /* the previous frame's 640 x 480 window */
+    static char post[64];
+    if (!prev) prev = malloc(640 * 480 * sizeof *prev);
+    int hit = 0;
+    if (post[0]) { write_ppm(r->dir, post, fb, fb_w, ox, oy); post[0] = 0; }
+    if (r->shot[0]) {
+        char nm[64];
+        write_ppm(r->dir, r->shot, fb, fb_w, ox, oy);
+        if (prev) {
+            snprintf(nm, sizeof nm, "%s_m1", r->shot);
+            write_ppm(r->dir, nm, prev, 640, 0, 0);
+        }
+        snprintf(post, sizeof post, "%s_p1", r->shot);
+        r->shot[0] = 0;
+        hit = 1;
+    }
+    if (prev)
+        for (int y = 0; y < 480; y++)
+            memcpy(prev + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *prev);
+    return hit;
 }
 
 void replay_free(sf_replay *r) {

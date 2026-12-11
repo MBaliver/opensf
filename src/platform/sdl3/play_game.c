@@ -1,4 +1,5 @@
 #include "play.h"
+#include "play_net.h"
 
 #include <dirent.h>
 #include <time.h>
@@ -895,6 +896,12 @@ static int game_script_find_item(const sf_game *g, int32_t cat, int32_t id, int 
     return 0;
 }
 
+void game_net_revive(sf_game *g, int32_t enemy_id, int32_t x, int32_t y, int32_t dir) {
+    game_resurrect(g, enemy_id, x, y, dir);
+}
+
+void game_net_store(void *user, int32_t id, int32_t value) { pnet_net_flag(user, id, value); }
+
 int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
     sf_game *g = user;
     int32_t x = 0, y = 0;
@@ -983,6 +990,8 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         }
         return 0;
     }
+    case SF_SCR_Q_PLAY_MODE: return g->net_mode;  /* 0x4346b0: 0 single player, 1 host, 2 client */
+    case SF_SCR_Q_MY_PLAYER_NO: return g->net_slot;
     default: return 0; /* single player, player number 0 */
     }
 }
@@ -1195,7 +1204,7 @@ static void game_label(sf_game *g, int32_t ch, int32_t ox, int32_t oy, const cha
 
 /* RESSURECT: a dead scenario enemy stands again at (x, y) with all its HP,
  * as it was placed. Nothing happens to one that is alive. */
-static void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
+void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     sf_world *w = g->w;
     int mi = -1, slot = -1;
     for (int i = 0; w->has_mct && i < w->mct.nenemies; i++)
@@ -1577,8 +1586,17 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         n->timer = 0;
         break;
     }
+    case SF_SCS_OP_ROUTINNET: /* only reached in PLAYMODE 2 (scr.c): the host runs the block (info 0x22, kind 6) */
+        if (nargs >= 1) pnet_script_request(6, args[0]);
+        break;
     case SF_SCS_OP_RESSURECT: /* enemy, x, y, facing */
-        if (nargs >= 4) game_resurrect(g, args[0], args[1], args[2], args[3]);
+        if (nargs >= 4) {
+            game_resurrect(g, args[0], args[1], args[2], args[3]);
+            if (g->net_mode == 1) { /* 0x45ce90: the clients stand it up too (info 0x24) */
+                enemy_t *e = pnet_find_enemy(g, args[0]);
+                if (e) pnet_enemy_revived(g, e, args[1], args[2], args[3]);
+            }
+        }
         break;
     case SF_SCS_OP_DELETEWARPGATE: /* closes the list WARPGATE opened with the same number */
         if (nargs >= 1 && g_win.warp && g->gate_id == args[0]) g_win.warp = 0; /* 0x26: the window is the list's own */
@@ -1944,6 +1962,7 @@ static int32_t pickup_gold(sf_game *g, const sf_item *git, int32_t amount, int *
  * item's own for the hand and special lists, none for gold topped up or a mine. */
 int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
     if (!d->active || !d->item) return 0;
+    if (g->net_mode == 2 && pnet_pickup_request(g, d)) return 0; /* the host decides who gets it (info 0xc) */
     sf_inv *inv = g->inv;
     const sf_item *it = d->item;
     int clip = -1, gone = 0;
@@ -1990,8 +2009,16 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
         }
     }
     if (!gone) return 0;
+    if (g->net_mode == 1) pnet_picked_up(g, d); /* everyone drops it from the map */
     d->active = 0;
     if (clip >= 0 && au) audio_play_sfx(au, clip, 0.7f);
+    return 1;
+}
+
+/* A [CHECKNET] block (param 1) is not run by a client: 0x4308c0 sends the request (info 0x22, kind 0) to the host. */
+static int check_net(sf_game *g, int32_t target) {
+    if (g->net_mode != 2 || sf_scr_block_param(&g->vm, SF_SCS_ST_CHECK, target) != 1) return 0;
+    pnet_script_request(0, target);
     return 1;
 }
 
@@ -2001,6 +2028,7 @@ int game_check_npc(sf_game *g, int npc_idx) {
         !g->w->npcs[npc_idx].mean)
         return 0;
     g->dlg->open = 0;
+    if (check_net(g, 12000000 + g->w->npcs[npc_idx].mct_id)) return 0;
     sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 12000000 + g->w->npcs[npc_idx].mct_id);
     return g->dlg->open;
 }
@@ -2026,6 +2054,7 @@ int game_check_obj(sf_game *g, int obj_idx) {
     const sobj_t *so = &g->w->sobjs[obj_idx];
     if (!so->active || !so->usable) return 0;
     g->dlg->open = 0;
+    if (check_net(g, 10000000 + so->mct_id)) return 1;
     return sf_scr_run(&g->vm, SF_SCS_ST_CHECK, 10000000 + so->mct_id) > 0;
 }
 
@@ -2196,14 +2225,18 @@ static void game_blow_stats(sf_game *g, int32_t ps[4]) {
     }
 }
 
-int game_hit_enemy(sf_game *g, enemy_t *e) {
+static int game_hit_enemy_ex(sf_game *g, enemy_t *e, int wear) {
     int32_t ps[4];
     game_blow_stats(g, ps);
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     if (!game_hit_roll(g, e, ps)) return 0;
     int dmg = game_hit_damage(g, e, ps);
-    game_weapon_wear(g);
+    if (wear) game_weapon_wear(g);
     return dmg;
+}
+
+int game_hit_enemy(sf_game *g, enemy_t *e) {
+    return game_hit_enemy_ex(g, e, 1);
 }
 
 /* A blow that landed on the player wears the armor: head and feet on 20 %
@@ -2462,9 +2495,8 @@ static void game_death_drop(sf_game *g) {
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
-        /* the item is thrown, not made: it keeps its state and nothing is rolled (the original's trace: 2 draws, the pick and the facing) */
-        world_spawn_drop_kept(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200, (int32_t)llround(g->py),
-                              &inv->eq_st[s]);
+        world_spawn_drop_st(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                            (int32_t)llround(g->py), &inv->eq_st[s]);
         inv->eq[s] = NULL;
         game_player_stats(g, NULL);
         return;
@@ -2491,20 +2523,22 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
-    return 1;
+    return 1; /* the hurt routine set state 5; what the fall does runs on the next tick (game_death_begin) */
 }
 
-/* The fall itself (0x435b60) runs in the player's tick AFTER the one that struck the blow (the original's trace: the hit's
- * draws in frame f, the death drop pick and the effect's facing in frame f + 1): the worn item is thrown, half the gold
- * goes, the held item is put away, the voice. */
-void game_player_fell(sf_game *g, sf_audio *au) {
+/* The fall's first state tick (0x435b60 at counter 0, the tick after the blow): one worn item is thrown, the
+ * clip 0xe (0xd for a woman), half the gold goes, the held item is put away, then the effect 21010 on a
+ * random facing. */
+void game_death_begin(sf_game *g, sf_audio *au) {
+    g->death_begun = 1;
     game_death_drop(g);
+    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);
         else { g->inv->held = NULL; g->inv->held_shop = NULL; }
     }
-    if (au) audio_play_sfx(au, 0xe - (g->sex ? 1 : 0), 0.8f);
+    game_fx_dir(g, 21010, (int32_t)llround(g->px), (int32_t)llround(g->py), (int)(sf_rng_next(&sf_crt) % 8u));
 }
 
 /* ---- enemy behaviour ---- */
@@ -2558,7 +2592,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
             if (!e->active || (self_kind == 1 && self == i)) continue;
-            if ((e->state == ST_DEAD || e->hp <= 0) && e->death_t < 0) continue; /* the corpse is gone */
+            if (e->state == ST_DEAD || e->hp <= 0) continue; /* a dying enemy has no body (observed: the original lunges through a fresh corpse) */
             /* 0x459f60: the judgement object is on (status 1) while the EXST entry is not 0; the shipped
              * bodiless enemies have EXST 0 */
             if (e->mct_idx >= 0 && g->has_vm ? enemy_flag(g, e, 2) == 0 : e->hole) continue;
@@ -2570,7 +2604,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
             if (!c->active || !c->shown || (self_kind == 3 && self == i)) continue;
             PUT(c->x, c->y, c->rect);
         }
-    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0)
+    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0 && !g->partner.passive)
         PUT(g->partner.x, g->partner.y, SF_PT_RECT);
 #undef PUT
     return n;
@@ -2632,7 +2666,7 @@ void player_step_free(const sf_game *g, double *x, double *y, double tx, double 
 static int enemy_step(sf_game *g, enemy_t *e, int32_t gx, int32_t gy, int32_t ax, int32_t ay,
                       int speed, int stop_at_pass /* the walker's flag +0x6c: 0 = a pass of the goal ends the walk */) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff & ~0x40, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { e->x, e->y }, goal[2] = { gx, gy }, aim[2] = { ax, ay };
     int32_t out[2];
@@ -2759,6 +2793,31 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
     int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
 
+    /* This gate comes before the flinch and the blow: in 0x458f70 the idle default (mode 7, nothing chosen, busy cleared) skips the
+     * state functions altogether, so an enemy in the middle of a blow or a flinch drops it the tick its last target goes (the player
+     * died: the original's four goblins all went idle on the same frame, mid-swing; confirmed by the difftest, en_melee).
+     * 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
+     * RECTANGLE gap (0x4143c0), not of the centres (the search is 0x459500 with the range 0..5000: a living player
+     * inside it, else a companion that is out, alive and not INACTIVE inside it; confirmed with a companion that walked
+     * into the range of an enemy 5300 from the player): an enemy whose centre is 5137 away but whose box is
+     * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
+     * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
+     * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
+     * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
+     * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
+    int32_t wx, wy;
+    if (!enemy_pick(g, e, px, py, 0, SF_ENEMY_WAKE_DISTANCE, &wx, &wy) || !enemy_shown_or_mean(g, e)) {
+        e->ai.event = 0;
+        e->ai.ticks++;
+        e->cur_action = 0;
+        e->wcount++;
+        e->has_goal = 0;
+        e->moving = 0;
+        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+        enemy_cycle(g, e, caf, au, 0, 0);
+        return 0;
+    }
+
     if (e->state == ST_HIT) { /* flinching (0x45bb20); petrified, it holds the first frame */
         if (e->hit_time <= 0) {
             e->hit_t = 0;
@@ -2809,8 +2868,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 game_enemy_cast(g, e, qx, qy); /* no event 17: only the end raises slot + 5 */
             } else if (e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot &&
                 e->missile_asset >= 0) {
-                game_enemy_throw(g, e, px, py); /* the blow is the throw */
-                sf_ai_attack_landed(&e->ai);
+                game_enemy_throw(g, e, px, py); /* the blow is the throw; the missile branch of 0x45a2f0 jumps past the event 17 (0x45ab24),
+                                                 * only a melee blow that reached its target raises it (confirmed against the original's AI log) */
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 1) {
                 g->enemy_landed = 0;
                 dmg = game_enemy_hits(g, e, e->slot);
@@ -2818,10 +2877,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                     audio_why(au, "enemy blow lands");
                     audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
                 }
-                sf_ai_attack_landed(&e->ai);
+                /* event 17 is raised at 0x45ab24, after the hurt call: a blow that missed (the roll failed, 0x45aaad / 0x45ab30)
+                 * jumps past it (confirmed by the original's AI log) */
+                if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
+                g->enemy_landed = 0;
                 game_enemy_hits_partner(g, e, e->slot, au);
-                sf_ai_attack_landed(&e->ai);
+                if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
             } else {
                 /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
                  * for a target, so a swing at the air draws it too (confirmed against the original's trace;
@@ -2834,25 +2896,6 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             sf_ai_attack_end(&e->ai);
         }
         return dmg;
-    }
-
-    /* 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
-     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
-     * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
-     * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
-     * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
-     * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
-     * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
-    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
-        e->ai.event = 0;
-        e->ai.ticks++;
-        e->cur_action = 0;
-        e->wcount++;
-        e->has_goal = 0;
-        e->moving = 0;
-        enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
-        enemy_cycle(g, e, caf, au, 0, 0);
-        return 0;
     }
 
     /* the companion is a target for the distance conditions when no player is in range */
@@ -2990,7 +3033,8 @@ static int game_gold_bonus(const sf_game *g) {
 
 /* Spoils of a kill: experience by the share of damage dealt, the enemy's
  * drop table and its gold. */
-void game_enemy_killed(sf_game *g, const enemy_t *e) {
+void game_enemy_spoils(sf_game *g, const enemy_t *e);
+static void game_enemy_killed_ex(sf_game *g, const enemy_t *e, int spoils) {
     g->kills++;
     if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
     if (!g->kill_by_partner && g->items->has_tbd) { /* 0x44f6f0(7 / 8 / 9, 1): a kill while a buff is on */
@@ -3023,6 +3067,19 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
+    if (spoils) game_enemy_spoils(g, e);
+}
+
+void game_enemy_killed(sf_game *g, const enemy_t *e) {
+    game_enemy_killed_ex(g, e, 1);
+}
+
+/* The loot of a kill is rolled by the dying routine (0x45bec0), which the enemy's own tick runs on the
+ * first tick of its dying state (so after the blow's draws and the companion's tick of the same frame,
+ * confirmed against the draw trace): the drop table (0x45a000 -> 0x417550), then the gold (0x45a030). */
+void game_enemy_spoils(sf_game *g, const enemy_t *e) {
+    if (!e->has_es) return;
+    if (g->net_mode == 2) return; /* 0x45bec0: only a machine that is not a client rolls the loot; the items come as info 0xb */
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
@@ -3053,15 +3110,9 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
  * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
  * one of the fallback stray enemies is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
+    if (g->net_mode == 1) pnet_enemy_died(g, e); /* 0x45bec0: the host tells everyone, with the damage table */
     e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
-    /* 0x459690 only takes the HP off: the drop, the gold and the experience are the enemy's own tick's (0x45bec0, the object
-     * pass: enemies tick BEFORE the options and the effects that struck it, so the spoils come on the next tick; the original's
-     * trace of a mine blast: the hits' draws in frame 321, the drop table, gold and corpse draws in 322) */
-    if (g->defer_kills && e->death_t == 0) {
-        e->kill_pending = 1 + (g->kill_by_partner ? 1 : 0) + (g->kill_by_spell ? 4 : 0);
-    } else {
-        game_enemy_killed(g, e);
-    }
+    game_enemy_killed_ex(g, e, e->death_t < 0); /* with a corpse the loot waits for its first tick */
     e->fade = 0;
     if (e->death_t < 0) game_enemy_state(g, e, 1);
 }
@@ -3069,20 +3120,11 @@ void game_enemy_dies(sf_game *g, enemy_t *e) {
 /* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
  * next 120, and at anim length + 119 the scenario is told of the death. */
 int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
-    if (e->kill_pending) { /* the spoils of a kill made after this enemy's tick last frame */
-        int by = e->kill_pending;
-        e->kill_pending = 0;
-        int sp = g->kill_by_spell, pa = g->kill_by_partner;
-        g->kill_by_partner = (by & 3) == 2;
-        g->kill_by_spell = (by & 4) != 0;
-        game_enemy_killed(g, e);
-        g->kill_by_partner = pa;
-        g->kill_by_spell = sp;
-    }
     if (e->death_t < 0) return 0;
     if (e->death_t == 0) {
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
+        game_enemy_spoils(g, e);
         game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u));
     }
     /* A chart 8 of the death animation, when there is one, is what plays. */
@@ -3119,6 +3161,10 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
+    if (g->net_mode && e->has_es) { /* network play: the hit goes to the host; a client's copy never drops below 1 (0x459690) */
+        if (g->net_mode == 2 && e->hp < 1) e->hp = 1;
+        pnet_enemy_hurt(g, e, dmg, 0, g->kill_by_partner);
+    }
     /* Scenario enemies flinch only when the stagger roll says so; the stray
      * bats always do. */
     sf_stagger st = { 0, 0, 0, 0 };
@@ -3135,6 +3181,9 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->anim = E_ANIM_DIE;
         e->anim_t = 0.0f;
         e->state_timer = 5.0f;
+        /* 0x459690: the ice on the body (the stagger's effect draw) does not wait for the HP check */
+        if (st.staggered && e->brain && st.time > 0 && mark == SF_MARK_CHILL)
+            game_chill(g, 2 + (int)(e - g->w->enemies), e->x, e->y, st.time);
         if (g->au && e->asset_idx >= 0) { /* the death cry (table at 0x4815d8) */
             int clip = sf_sfx_enemy_death(g->w->enemy_cache[e->asset_idx].char_id);
             audio_why(g->au, "enemy death cry");
@@ -3222,18 +3271,18 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int32_t blood = 0;
     int32_t ps[4];
     game_blow_stats(g, ps);
-    int dmg = 0;
+    int dmg = 0, wear = 0;
     if (!e->has_es) {
         blood = game_blow_absorb(g);
         dmg = ps[0] > 0 ? ps[0] : 1;
     } else if (game_hit_roll(g, e, ps)) {
+        wear = 1;
         /* the record is built after the hit roll passed (0x435e60): the effect, then the absorption
          * roll (0x44f990, always drawn), then in the unarmed blow a staff's own effect */
         int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4);
         blood = game_blow_absorb(g);
         if (g->blow_staff) spark = 21004 + (int32_t)(sf_rng_next(&sf_crt) % 3); /* 0x439140: weapon kind 8, 9 */
         dmg = game_hit_damage(g, e, ps);
-        game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
         if (dmg > 0) game_weapon_fx(g, e, spark, w ? w->hit_fx : -1);
     }
@@ -3243,6 +3292,9 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
     if (dmg > 0 && blood) game_enemy_blood(g, e);
     if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
+    /* the weapon's wear roll (30 %) comes after the target's hurt method returned (0x436a3d in 0x4364e0, the
+     * same in its siblings), so after the stagger and the spark rolls (confirmed against the draw trace) */
+    if (wear) game_weapon_wear(g);
     return died;
 }
 
@@ -3485,6 +3537,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     if (sf_missile_launch(&b->m, sx, sy, tx, ty, dir, speed, SF_MISSILE_BOLT_RANGE) != 0)
         return NULL;
     b->kind = MS_SHOT;
+    b->born_in_pass = 1; /* made in the player's tick, inside the object pass: first ticked next tick (0x4274f0) */
     shot_fly(b, sx, sy, -ang, speed, -1); /* the bolt's angle is (cos, sin) in the world; the engine's is (cos, -sin) */
     b->from_player = 1;
     b->shooter = -1;
@@ -3547,6 +3600,8 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
     int home = pat > 0 && !(pat & 1) && aim >= 0 && aim < MAX_ENEMIES && g->w->enemies[aim].active &&
                g->w->enemies[aim].state != ST_DEAD ? aim + 1 : 0;
 
+    /* 0x437fe0 spends one point of the weapon's durability on the shot, after its bolts are made (no roll) */
+    sf_econ_lose_durability(&g->inv->eq_st[SF_EQUIP_WEAPON], 1);
     if (pat == 1) { /* 2 bolts standing 200 off at -8 and +8 degrees, flying the base angle */
         static const double OFF2[2] = { -8.0, 8.0 };
         int d = sf_geom_octant_of_angle(base);
@@ -3684,6 +3739,10 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
                                   g->kill_by_partner ? 0 : game_elem_vs(g, e, 0));
     g->kill_by_spell = 0;
+    /* the attack's word 0x48 is set only by Earth Spears and Sonic Blade (0x43e000, 0x43e5e0): the 20 % extra spark of
+     * the hurt routine's tail (0x459690), rolled before the death check, so a killing blow rolls too */
+    if (landed && dmg > 0 && (b->spell == SF_SPELL_EARTH_SPEARS || b->spell == SF_SPELL_SONIC_BLADE))
+        game_extra_spark(g, e);
     if (died && kills) (*kills)++;
     /* An option object's own hit sound (record words 0x76 / 0x77, -1 = none: the hurt routine 0x459690
      * plays only 0x3d and 0x77) plays when its blow lands, and nothing else does. */
@@ -3789,7 +3848,8 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
                            sf_audio *au) {
     double dx = (double)e->x - px, dy = (double)e->y - py;
     g->blow_chart = -1;
-    int dmg = game_hit_enemy(g, e);
+    /* a bolt that lands rolls no wear (0x459690 never touches the weapon): its one point goes at the shot (0x437fe0) */
+    int dmg = game_hit_enemy_ex(g, e, 0);
     if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
@@ -4078,6 +4138,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         missile_t *b = &g->w->missiles[i];
         if (!missile_live(b)) continue;
         if (b->miss) continue; /* an effect: ticked with the others */
+        if (b->born_in_pass) { b->born_in_pass = 0; continue; }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
         if (b->kind == MS_FX && b->mine == 1) { /* the mine's child (0x42bd40 and the option tick) */
             int age = b->mine_age++;
@@ -4171,7 +4232,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         /* 0x45e1e0, in the engine's order: the point the line reaches this tick is worked out first (a homing
          * shot turns and steps from where it stands), the strike is tested with the box at the object's old
          * spot, the object then moves (swept, walls only) to that point, and the life is counted. */
-        if (b->sh_age == 0 && b->home) b->sh_incr = 1;
+        if (b->sh_age == 0 && (b->home || b->home_mode)) b->sh_incr = 1;
         if (b->home) game_shot_home(g, b);
         const int32_t x = sf_missile_x(&b->m), y = sf_missile_y(&b->m);
         int32_t nx, ny;
@@ -4891,11 +4952,13 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
         game_miss_fx(g, e->x, e->y);
         return;
     }
+    /* the blow's spark (rand() & 3, 0x45ffa0) is rolled after the hit and before the damage (0x412a40) */
+    int32_t spark_id = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
     int dmg = !e->has_es ? pt->st.attack
             : sf_partner_calc_damage(&sf_crt, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
     double dx = (double)e->x - ox, dy = (double)e->y - oy;
-    game_body_fx(g, 21000 + (int)(sf_rng_next(&sf_crt) % 4), -1, 0, e->x, e->y);
+    game_body_fx(g, spark_id, -1, 0, e->x, e->y);
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
@@ -4992,6 +5055,12 @@ static int partner_untouchable(const sf_game *g) {
     return st == SF_PT_ST_LEAP || st == SF_PT_ST_RESPAWN || st == SF_PT_ST_EXPLOSION;
 }
 
+static void game_partner_extra_spark(sf_game *g) {
+    if ((int)(sf_rng_next(&sf_crt) % 100u) >= 20) return;
+    int ch = (int)(sf_rng_next(&sf_crt) % 8u);
+    game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&sf_crt) % 2u), ch, FOLLOW_PARTNER, g->partner.x, g->partner.y);
+}
+
 /* A hit that landed on the companion (0x45f9f0, the vtable's +0x14 of its
  * class): damage off its HP; at 0 it is knocked out for 900 ticks (30 s), or
  * 600 (20 s) with special item 98000002, before it comes back at the
@@ -4999,12 +5068,16 @@ static int partner_untouchable(const sf_game *g) {
  * whose chance and time rise when the attack's element opposes its own, and
  * which a chilling spell turns to ice. (ax, ay) is where the blow came from. */
 static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a, int opposing,
-                                int mark, int32_t ax, int32_t ay) {
+                                int mark, int32_t ax, int32_t ay, int extra) {
     partner_t *pt = &g->partner;
     pt->hp -= dmg;
     g->partner_struck = 1;
     sf_partner_ai_flinch(&pt->ai); /* +0x228 = 4 (0x45f9f0's last line, reached by every landed blow) */
+    /* 0x45f9f0 ends with the attack's body effects and then, with its word 0x48 set, the 20 % extra spark on the
+     * companion (the chance, the chart, the id: 0x45fe8d, 0x45feb2, 0x45fedf), after the stagger roll and before the
+     * knock-out state (confirmed against the original's trace) */
     if (pt->hp <= 0) {
+        if (extra) game_partner_extra_spark(g);
         pt->hp = 0;
         pt->hp_rem = 0;
         pt->active = 0;
@@ -5021,6 +5094,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
         sf_partner_ai_hurt(&pt->ai, st.time, st.push, ax, ay);
         if (mark == SF_MARK_CHILL) game_chill(g, FOLLOW_PARTNER, pt->x, pt->y, st.time);
     }
+    if (extra) game_partner_extra_spark(g);
     partner_sync_fields(pt);
 }
 
@@ -5041,6 +5115,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
         game_miss_fx(g, pt->x, pt->y);
         return 0;
     }
+    g->enemy_landed = 1; /* the blow passed its roll: the caller raises event 17 */
     int dmg = sf_partner_calc_damage(&sf_crt, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
@@ -5053,7 +5128,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     a.chance = e->es.stagger_chance[slot];
     a.time = e->es.stagger_time[slot];
     a.hold = e->es.hold[slot] != 0;
-    game_partner_struck(g, dmg, &a, partner_opposed(g, e->es.element), SF_MARK_NONE, e->x, e->y);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, e->es.element), SF_MARK_NONE, e->x, e->y, 1);
     return dmg;
 }
 
@@ -5108,7 +5183,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
                                                                 pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, pt->x, pt->y, 0);
-    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy, b->extra_spark);
     return dmg;
 }
 
@@ -5594,7 +5669,9 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
-    (void)sf_rng_next(&sf_crt); /* 0x45a78a draws the 21000 + rand % 4 spark before the kind's switch, which draws again (0x45a831..0x45a8cc) */
+    /* 0x45a78a rolls `0x5208 + (rand() & 3)` first and then every kind's case rolls again (the table at 0x45ac68: kind 0, 4, 5, 7
+     * `% 3`, the rest `& 3`) and overwrites it: two draws a throw, the first one never used (confirmed against the draw trace) */
+    (void)sf_rng_next(&sf_crt);
     uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
                                                                        : 21000 + (int32_t)(r % 4u);
@@ -5932,6 +6009,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
             missile_t *b = opt_shot(g, r, sf_spell_look_of(r->spell)->missile, sx, sy, ang, speed, FS_LIFE, 80);
             if (b) {
                 b->home = r->target;
+                b->home_mode = 1;
                 b->light = 0;
             }
         }
@@ -6060,6 +6138,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 if (b) {
                     b->light = 0;
                     b->home = r->target;
+                    b->home_mode = 1;
                     b->cadence_pm = (speed * 1000) / 30;
                 }
             }

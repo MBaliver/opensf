@@ -101,7 +101,7 @@ enum {
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
 /* The player's reach (+0x3f4): the gap to an object a click or CCHECKn still counts. */
-enum { PLAYER_REACH = 159 };
+enum { PLAYER_REACH = 159, PLAYER_CHASE_RANGE = 150 /* the walker's range of a chase (+0x3f0), 0x454310 case 1 */ };
 
 /* A path for the player's body: the waypoints leave out a corner only where the box still gets by. */
 static inline int player_path_astar(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
@@ -173,10 +173,12 @@ typedef struct {
                           * one down a tick (0x459279) */
     int shake_draw;      /* the value this tick's state drew with: the body is drawn at (+10, -10) on an odd one,
                           * (-10, +10) on an even one or 0 (0x45ab82, 0x45b4c1, 0x45b70d, 0x45ba62, 0x45bd55, 0x45c206) */
-    int kill_pending;    /* the spoils wait for this enemy's next tick (killed by an object or effect, which tick after the enemies): 1 player, 2 companion, +4 spell */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
+    /* network play (+0x288..+0x2a4): the damage each player did, the killer and whether a spell killed */
+    int32_t net_dmg[4];
+    int net_killer, net_spell, net_revive;
 } enemy_t;
 
 enum { MS_SHOT, MS_FX };
@@ -240,7 +242,9 @@ typedef struct {
     int32_t sh_x0, sh_y0; /* MS_SHOT: where it started */
     int sh_age;          /* MS_SHOT: ticks it has lived (n) */
     int sh_life;         /* MS_SHOT: life in ticks, -1 = until a wall or a body */
+    int born_in_pass;    /* made by an object's tick (the player's state): the object pass does not tick it until the next tick */
     int sh_incr;         /* MS_SHOT: a homing object steps from where it stands instead of from its start */
+    int home_mode;       /* MS_SHOT: the creation struct's homing flag (+0x08) is 1, with or without a target: Flame Strike and Elemental Strike balls step incrementally from tick 0 (0x45e1e0) */
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */
@@ -410,6 +414,8 @@ typedef struct {
     int model_idx;
     int is_anim;
     sf_drop_fall fall;   /* the drop's bounce (0x458930) */
+    int32_t net_id;      /* network play: the host's ground-object number, 0 = none */
+    int net_pending;     /* client: a pick-up request is out for this drop */
 } drop_t;
 
 typedef struct {
@@ -502,6 +508,7 @@ typedef struct {
     int special_open;         /* the SPECIAL ITEM window, in the item window's place */
     int sel_spell;            /* what a right click casts, -1 = the plain attack */
     int mag_none;             /* with sel_spell -1: magic mode and no spell (+0x1288 = 0), the small attack icon, the right click idle */
+    int map_open;             /* the automap: a left-half window (the spell bar slides right of it, as for the status window) */
     int full_window;          /* a full-width window (Mission List, Help, the card table): view mode 0x11 hides the spell bar */
     int power_ready, power_on, power_flash; /* Increased-Power Mode, for the bar */
     int running;              /* WALK vs RUN toggle for the bar's RUN/WALK buttons */
@@ -521,7 +528,8 @@ typedef struct {
     /* The amount box a right click on a gold pile opens (0x441ab0): where it
      * sits, the typed text, the caret, and the pile (bag entry and its list). */
     struct { int open, x, y, len, cur, idx, list; char text[8]; } gprompt;
-    int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested on an item */
+    int tip_rest, tip_tick, tip_mx, tip_my; /* ticks the cursor has rested (+0xa978) */
+    int tip_flag;        /* an item was hovered on the last tick (+0xa980) */
     uint64_t dbl_ms;          /* previous left click on an item slot for double-click */
     int dbl_x, dbl_y, dbl_src, dbl_a, dbl_b;
     int alt_set;              /* 0 = Weapon/Shield Set I, 1 = Set II (the save's weapon_set) */
@@ -591,6 +599,8 @@ typedef struct {
     int portal_age;      /* its tportal_t age when this end was last set */
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
+    /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
+    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
 } sf_world;
 
 enum {
@@ -657,6 +667,8 @@ typedef struct sf_game {
     sf_scr_globals globals;   /* quest/save/warp variables, kept across scenarios */
     int32_t gold, level, sex;
     int32_t entry_spawn;      /* spawn id the current scenario was entered at */
+    int net_mode;             /* PLAYMODE: 0 single player, 1 host, 2 client (play_net.c); the scripts read it */
+    int net_slot;             /* this machine's player number (MYPLAYERNO); 0 off-line and on the host */
     int32_t px, py;           /* player position */
     int pdir;                 /* the player's facing (+0x31c), 0..7: the companion is made facing the same way (0x4501c0) */
     int talk_serial;          /* counts the boxes the scripts have opened */
@@ -681,7 +693,6 @@ typedef struct sf_game {
     int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
     int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
     int rain_split;           /* the caller ticks the rain itself, after the HUD bars (game_rain_after) */
-    int defer_kills;          /* inside the objects / effects pass: an enemy that falls is told of it by its own tick, the next one (0x459690) */
     int kill_by_spell;        /* the kill being counted was a spell's */
     int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
     int hurt_mark;            /* SF_MARK_* of the player's stagger playing */
@@ -754,6 +765,7 @@ typedef struct sf_game {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int death_begun;    /* the fall's first state tick has run (0x435b60 at counter 0: drop, gold, sound, effect) */
     int hp_unapplied;   /* HP the hurt routine has taken this tick that the caller has not subtracted yet (0x443cb0 subtracts per hit) */
     /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body
      * is drawn at (+10, -10) on an odd value, (-10, +10) on an even one, in every state. pshake_draw
@@ -813,6 +825,15 @@ typedef struct {
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
 } play_opt;
 extern play_opt g_opt;
+
+/* network play (play_net.c): rows of the ESC window and the spawn slot of 0x426200 (entry * 4 + slot) */
+typedef struct { int n; char line[4][96]; } net_esc_rows;
+extern net_esc_rows g_net_esc;
+extern int g_spawn_slot;
+extern int g_net_active;   /* a session runs: world_spawn_drop marks the drops for the network */
+void game_net_store(void *user, int32_t id, int32_t value); /* the script stored a NET flag (host) */
+void game_net_revive(sf_game *g, int32_t enemy_id, int32_t x, int32_t y, int32_t dir); /* info 0x24 */
+void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir);
 
 /* The waypoints of a click's walk. The original has no path search (its walker heads for the click and follows walls),
  * so with "Path Finding on Clicks" off the one waypoint is the goal itself. */
@@ -989,11 +1010,8 @@ int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fal
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
 void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
-int world_spawn_drop_kept(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y,
-                          const sf_econ_state *keep);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
-void game_player_fell(sf_game *g, sf_audio *au);
 int game_save(const sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
 int game_autosave(const sf_game *g);
@@ -1061,6 +1079,8 @@ int game_hit_enemy(sf_game *g, enemy_t *e);
 int enemy_flag(const sf_game *g, const enemy_t *e, int index);
 int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
+void game_death_begin(sf_game *g, sf_audio *au);
+int world_spawn_drop_st(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y, const sf_econ_state *st);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au);
 /* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion
@@ -1072,6 +1092,7 @@ int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32
 int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 int game_foes_chase_test(sf_game *g, int32_t px, int32_t py);
 void game_enemy_killed(sf_game *g, const enemy_t *e);
+void game_enemy_spoils(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 /* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start
  * full), then, if pop_at >= 0, puts the level digits at tick pop_at of their 8-tick pop. */
@@ -1219,6 +1240,9 @@ void gold_prompt_key(sf_inv *inv, sf_audio *au, SDL_Keycode key);
 int inv_swap_weapon_set(sf_inv *inv, sf_audio *au, int target_set);
 int opt_prio_ok(const int *p);
 void opt_prio_click(play_opt *o, int pos);
+/* A function render_frame runs just before the bar is drawn (the original draws the bar over the map and the
+ * full-screen windows as well); NULL for none. */
+void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg);
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 
 /* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole
@@ -1287,7 +1311,8 @@ void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
 void warp_open(sf_game *g);
 void staff_start(const char *gamedir);
 void win_tick(void);
-void bar_tab_tick(const sf_game *g);
+void bar_tab_tick(sf_game *g, int esc_open); /* esc_open: the ESC window counts as a window */
+int ui_tab_click(sf_audio *au, int bx, int by); /* 0x445b50: the CLOSE tab above the bar */
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);

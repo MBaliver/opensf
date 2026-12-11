@@ -51,6 +51,9 @@ add_library(sfcore STATIC
   src/core/cfg.c
   src/core/map.c
   src/core/sfx.c
+  src/core/netpkt.c
+  src/core/netlink.c
+  src/core/netsess.c
 )
 target_include_directories(sfcore PUBLIC src/core)
 if(UNIX)
@@ -66,9 +69,13 @@ if(NINTENDO_3DS)
   return()
 endif()
 
+enable_testing()
+add_executable(net_test tests/net_test.c)
+target_link_libraries(net_test sfcore)
+add_test(NAME net_test COMMAND net_test)
+
 add_executable(sfinfo tools/sfinfo.c)
 target_link_libraries(sfinfo sfcore)
-
 add_executable(sfsetscen tools/sfsetscen.c)
 target_link_libraries(sfsetscen sfcore)
 
@@ -80,6 +87,10 @@ if(SDL3_FOUND)
   target_link_libraries(sfmap sfcore SDL3::SDL3)
   add_executable(sfanim src/platform/sdl3/sfanim.c)
   target_link_libraries(sfanim sfcore SDL3::SDL3)
+  add_executable(net_io_test tests/net_io_test.c src/platform/sdl3/net_io.c)
+  target_include_directories(net_io_test PRIVATE src/platform/sdl3)
+  target_link_libraries(net_io_test sfcore SDL3::SDL3)
+  add_test(NAME net_io_test COMMAND net_io_test 12731)
   add_executable(sfplay
     src/platform/sdl3/sfplay.c
     src/platform/sdl3/play_audio.c
@@ -94,6 +105,9 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_endgame.c
     src/platform/sdl3/play_scrtest.c
     src/platform/sdl3/play_replay.c
+    src/platform/sdl3/net_io.c
+    src/platform/sdl3/play_net.c
+    src/platform/sdl3/play_netpage.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
 endif()

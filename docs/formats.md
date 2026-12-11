@@ -4488,7 +4488,7 @@ Still apart:
 - **fight**: the Warrior's first swing. The original stops lunging one tick before the blow tick, and its second swing starts one tick earlier than OpenSF's, so the blow of the second swing is one tick earlier (original frame 202, OpenSF 203). Not explained by the frame's x87 truncation (tested with long double: no change). Enemy 82's wall slide at frame 86 (y 4719 -> 4704 in OpenSF) is the walker (`sf_walk_move`, 0x454930), not touched here.
 - **pickup**: enemy 99 slides along a wall at frame 266 (the original keeps going -x by 45 a tick, OpenSF steps in y): the walker again.
 
-## Differential run, round 5 (2026-12-11): the world (areas, mines, death, rain) (confirmed against the original's draw trace and memory)
+## Differential run, round 5b (2026-12-11): the world (areas, mines, death, rain) (confirmed against the original's draw trace and memory)
 
 Method: every scenario of the first half of the story (`00000000`..`00000006`, `00010000`..`00010005`, `01000001`..`01000004`, `01020000`, `01020001`) as `tools/difftest/scenarios/area_<id>.in`: the seed save moved to that scenario's spawn 0 (`# seed SCENARIO SPAWN [MINES]` in the script; `compare.sh` builds it with `build/sfsetscen` into `$DIFFTEST_WORK/seeds/`, `SEED_DIR` is honoured by `run_original.sh` / `run_osf.sh`), the player stands still for 24 s while enemies, script traps, rain and scenery act. Two more scenarios: `mine.in` (five mines laid in 00000001, the goblins set them off) and `death.in` (stand in 00000005 until the player is killed, the fall, the respawn in town, Save and Exit; the saves are field for field identical). `titledraws.py` reads how many `rand()` calls the original's title loop made in this run (10 or 11, run to run) and `compare.sh` passes it as `--skip-draws`.
 
@@ -4510,3 +4510,132 @@ Still apart (not mine, noted):
 - **Labels**: the Goblin name label under the cursor can sit on another goblin of a crowd than in the original (picture only, 00000001).
 - 00000006 (a town with a shop) draws shop-stock rolls (`0x465816`, 234 + 48 + 6 + 312 ... draws) at the entry that the towns' agent owns; the stream is two draws apart before the first tick.
 - Not exercised: chests and breakables (the first chest of 00000001 is 7000 units from every spawn), the automap, darkness maps, a trap walked into.
+
+## Differential run, round 5 (2026-12-11): classes and spells (confirmed against the original's draw trace)
+
+`tools/difftest/mksave.c` writes a start save from the seed (class, level, sex, weapon id, spells, quick slots; `# mksave:` line in a scenario, built by `compare.sh`, `DIFFTEST_SEED` selects the seed dir). Saves are never committed.
+
+- **A kill's spoils fall one tick after the killing hit** (`0x45bec0`, the death state's first tick): the hit (`0x459690`) gives the experience (`0x4134a0`), the death tick draws the drop table (`0x45a000` -> `0x417550`), then the gold (`0x45a030`), then the death spark (`rand() % 8`, effect 0x5212). OpenSF rolled the table and the gold inside the hit (`game_enemy_spoils` now runs on the corpse's first tick).
+- **The ice effect draw happens on a killing blow too** (`0x459690`, attack word 3 = 1): a chilling spell that kills a staggerable enemy still draws `rand() & 3` for the ice piece.
+- Result: `mage_cast1` (Magician level 20, spells 1..8 at the goblins): 168 -> all 445 non-spark draws agree. The Magician's other spells belong to another agent; Warrior, Hunter, class change, level-up and the female character are not yet compared.
+
+## Differential run, round 5 (towns, shops, items; confirmed against the original's draw trace and memory)
+
+Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop a gold pile on the shop, CLOSE tab, Save and Exit; all 87 non-spark draws agree at event lag 1) and `shop_services.in` (adds Identify and Repair; 130 draws agree, then an NPC wander step differs by one tick at frame 544, not yet traced). Both need the seed save in the Remote Town: `build/sfsetscen IN.Ssv OUT.Ssv 0 0` and copy it to `$DIFFTEST_WORK/seed/0000.Ssv`. Shop stock generation (INITTRADE rows 0, 8, 22) matches draw for draw.
+
+- Chasing an NPC, object or drop (walker mode 1, `0x454310`): every tick the box gap to the target is read. A gap of 150 or less ends the walk and only then the talk/use/pickup check runs (reach 159). Otherwise exactly one `rand()%100` is drawn (chance 0, `0x454412`) before the step. The first tick of a click chase walks even with RUN on; from the second tick the held-button rule gives run speed. Without `path_assist` OpenSF follows this.
+- Item icons: the anchor is the slot origin plus half the difference of the cell counts (cells of 32 px), plus the pattern's own offsets; it is not centred on the image size.
+- Tooltips: the rest counter counts ticks the cursor did not move and is reset when the previous tick had no hovered item. A held item still gets a tooltip in the item window and shop (shop needs 2 ticks, others 3), none in storage lists. A blank row follows the title.
+- The CLOSE tab above the bar is clickable (x 301..339, y 399..408, or the knob x 314..326, y 393..398): state 3, then it closes every window, except while an unpaid shop item is in the hand; then it falls (state 5).
+- The trade window's Total Gold excludes a gold pile held in the hand; the purchase check still counts it.
+- Harness: `TICKRUN_PDUMP` and `TICKRUN_NPC` (tickrun.py) dump player dwords and NPC fields per frame; `OPENSF_NPC_LOG` is the OpenSF side.
+- Still differs or untested: Malse's talk-pose direction (original 1, OpenSF 0 at frame 136); the belt icon and held-icon anchors; right-click quick-buy of a helmet; the NPC wander step in `shop_services`; storage, selling, drugs, dye, drops, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
+
+## Network play behaviours (milestone 2, confirmed from the binary; wire layouts in re/exe-netmsg.md)
+
+- Message log: line life 400 ticks; say log 4 lines fade 50, top-left log 29 lines fade 100; newest line first;
+  `Log\YYYYMMDD.log` appended (`name:text` for chat, text alone for system lines).
+- IP banner `HOST IP Address : %03d.%03d.%03d.%03d` (or `CLIENT`), 300 ticks, x = 635 - 6 len, y 4.
+- Error pages (title tick): 1 connection error, 2 communication error, 3 network errors; 150 ticks.
+- ESC window rows `%s[%-*s Lv.%3d] %s` at (0xac, 0x156 + 13 i).
+- The 0x12 damage-array index is `[1] & 3`; script `ROUTINNET` in mode 2 only sends request kind 6.
+
+## Differential run, round 5 (2026-12-11): walker hint cells, Warrior swing table, kill order, partner and run state (confirmed against the original's draw trace and memory)
+
+Found and fixed (each moved the first mismatching draw):
+- **The swept mover reads one cell more on every side** (`0x414990`, ground cells by `GetGroundRect`, plain C division): with a slide hint the cell range is widened by one cell each way and every blocking cell in it runs the whole step walk, so it sets the hint marks; a wall one cell off the box turns a clear corner into the pull back to the first step. Only the ground cells are widened; wall objects use their exact rectangle. (`nav.c`, `move_slide_impl`.)
+- **The Warrior's chain blows use their own swing-rate table, 0.8 to 1.7** (states `0x4364e0` 0xb/0xc, `0x436c20` 0xe/0xf, `0x4372b0` 0x10/0x11; the generic swing states use 0.6 to 1.5): the first blow lands at frame 191 and the second at 202 as in the original (counter `+0x30c`, frame `+0x308 = ftol(counter * rate)`, blow flag `+0x1610`, lunge `+0x1614` all agree with `TICKRUN_PANIM`). `sf_pstat_step_permille` mode 3.
+- **Draw order of a kill**: hit roll, weapon spark, absorb, damage; the hurt routine (stagger roll, extra spark); then the weapon wear roll (30%, `0x4370dc` / `0x436a42`, after the hurt returns); then, in the enemy's own first dying tick (`0x45bec0`), the drop table (`0x417550`), the gold (`0x45a030`) and the corpse effect (`& 8`, `0x45bfba`). OpenSF rolled wear before the hurt and the loot at the blow.
+- **A dying enemy has no body**: the player's lunge passes through a fresh corpse.
+- **Enemies are not blocked by the companion** (their body mask drops `0x40`): enemy 99 of the pickup scenario walked straight through where the companion stood.
+- **The run state copies the position whatever the walker answers** (`0x435530`, the store at `0x435759` is reached from both branches; the walk state `0x4351f0` takes the step only on 1): the step that crosses the goal stands and the walk ends in the same tick.
+- `tickrun.py`: `TICKRUN_PANIM` (the player's swing state per frame) and `TICKRUN_PARTBOX` (`partbox.log`: position and box of each companion object).
+
+Results (draws that agree index for index, best event lag): fight 221 -> all 494; pickup 309 -> all 363; walk 152 -> 200; cast all 319 and inventory all 220 unchanged; warp 479 unchanged (the Save and Exit one-tick timing).
+
+Still apart: the walk scenario at frame 152, where wander enemy 76 follows a wall down and the original ends its walk (state `+0x1f4` 8 to 7, no draw) at (95120, 6411) while OpenSF steps on.
+
+## Differential run, round 5 (2026-12-11): the picture (draw order, HUD, windows, icons)
+
+Method: tools/difftest compares each shot of the original (Wine, private Xvfb) with OpenSF's frame at the matching tick, now taking the closest of the frame, the one before and the one after (the original's capture lands on the event tick or a neighbour). Replay (`--replay`) draws at the end of the tick (no sub-tick interpolation). Scenarios: walk, fight, warp, cast, inventory, pickup, idle, windows, talk. Options all off, 640x480, click range 3 as in the seed SFlare.Cfg.
+
+Draw order (larger layer is drawn later, over): windows are layer 4, the HUD bar is layer 5, so the bar draws over every window, and the CLOSE tab (layer 4) slides out from under the bar. The ESC window counts as an open window for the tab. Map, help and mission full-screen windows are drawn before the bar; the spell strip slides to x=344 while the automap is open.
+
+Elements fixed:
+- Item icons (inventory, equipment, belt): origin is the item's cell box (w*32, h*32, centred inside an equipment slot) plus the pattern's own trim offset rect[0], rect[1]; the belt box is at y-1.
+- HP/MP bars: flags 0x25 (no colour key plus clip), rows start at rect[1] (426 and 453), clip bottom inclusive (oy+25, oy+52). EXP bar stays keyed (0x24). Partner gauge bottom row inclusive.
+- Pick box: alpha 300 when the pick list is non-empty (any non-floor actor, including the player and companion), else 100. Shown in the free half of the view (view mode 1: x<320, 0x10: x>=320, 0x11: none), y<408; the ESC window and the map do not hide it.
+- Status window: class and hero names with shadow colour 0xFFE0E0E0; the eight element rows are patterns 0x24+clamp(level+10,0,20) with no numbers; the alignment dot is pattern 0x39, alpha pulse of period 50 ticks.
+- Item tooltip: a blank row under the title (the engine appends a newline to both columns).
+- ESC menu: toggle cells are the engine's strings centred in six characters ("  ON  ", " OFF  ", " FULL ", "WINDOW"); the volume knob (pattern 0x44) is drawn additively.
+
+Results (world / HUD difference, before -> after): inventory 2.8/12 -> 0.1/0.0; HUD bars 7.4 -> 0.2; idle 0.0 world on every shot, HUD 0-0.6 (sparks equal when frames align); walk w01-w07 8-10 -> 0.0-0.1; cast 0.0; warp 0.0-0.1; pickup HUD 4.5 -> 0.1; windows: none 0.2, status 0.3, item 1.6 -> 0.3, magic 0.0, special 0.1, map 1.5 -> 0.1, help 1.0 -> 0.3, ESC 0.5 (the rest is OpenSF's own "OpenSF Options" button, an addition).
+
+Still differing, not picture: the second click-walk (original ends at a different spot, walker speed), fight f04+ and the talk scenario after the NPC walk (player/NPC positions diverge, so every pixel shifts; balloon position and text match). Title, load/save, shop, storage and level-up were not captured (the replay starts in the world).
+
+## Differential run, round 5 (2026-12-11): enemy AI per kind (confirmed against the original's draw trace, positions and AI fields)
+
+Enemy kinds by AI list (Control.aid name, 1794 enemies over 36 scenarios): goblin normal attack (1034, melee, char 1), bat HIT and AWAY (197, char 0), goblin ranged (168, archer, char 2, missile kind 1), golem (100, char 4), goblin HIT and AWAY (92), goblin shaman (75, char 5, spells 3/4/5), bat ranged magic (59), gargoyle normal (29, char 3), enemy hole (24, bodiless, char -1), gargoyle MAGIC (10), goblin GUARD (6).
+
+Method: `tools/difftest/enemy.sh SCENARIO.in` builds a sandbox `Scenario.Mct` for scenario 1 with chosen enemy records transplanted from any scenario (`mkfix.py`, spec `AINAME:char:index:dx:dy[:capatk]`, attack power capped so the level 5 player survives), runs both sides and `enc.py RES` prints the first frame where each enemy's position or AI fields (`+0x1fc` current action, `+0x204` event, `+0x208` timer) differ. Scenarios `en_melee`, `en_bat`, `en_ranged`, `en_caster`, `en_heavy`, `en_hole`: the player stands still and shoots at fixed times.
+
+Found and fixed:
+- **Idle gate** (`0x458f70`): the AI thinks only while a living player is within 5000 and the enemy is shown; otherwise the enemy takes the idle default (mode 7, current action 0, event 0, busy cleared) and the state functions (`0x459290`) do NOT run, so a blow or flinch in progress is dropped. OpenSF now tests the gate before the hurt and attack states.
+- **Missile blow** (`0x45a2f0`): two draws per throw (`0x45a78a` `&3`, then the per-kind case: kinds 0, 4, 5, 7 `%3` + 21007, others `&3` + 21000), and the code jumps past event 17, so a throw never sets the AI event.
+- **Event 17 on melee** is set only when the hit roll passed (`0x45ab10`); a miss leaves the event at -1. Same for the companion path.
+- **Player stagger push** (`0x435870`): `r = (time - t) * 120 / time` in integers, the point from `0x4140a0(pos, angle, r)` (truncated cos/sin), the angle fixed at the start of the stagger as the angle from the attacker's point to the player (`+0x1580`), then the swept mover.
+- Move speed of an enemy = `param[speed] * move_speed / 1000` (integer, `0x45c859`): already right.
+
+Results (draws that agree index for index; positions and AI fields of every enemy): melee + HIT and AWAY + GUARD all 1129 draws, four enemies identical for 589 frames; bats all 2334 draws, four enemies identical; archers 55 draws; casters 238 draws; golems/gargoyles 301 draws.
+
+Still apart:
+- **archers**: tick 34, an arrow that hits the player in OpenSF is stopped in the original (three draws at `0x4331dc`, `0x431c70`): missile versus wall/body, `0x45e1e0` not read yet.
+- **casters**: enemies walking near the companion deviate (companion position, companion area).
+- **golems/gargoyles**: from frame 61 the approach steps differ by 1 to 2 units (orig (90210,5458), OpenSF (90211,5460)) with the AI states identical: walker step rounding at move speeds of 2300 to 2500 permille (speed 11), walker area.
+- **holes**: not measured; the probe found no enemy objects with the hole's vtable (`ai.log` missing).
+- Reported by the classes agent, not reproduced here: two walker wander-goal draws (`0x4545d5`) at frame 141 in the original against tick 150 in OpenSF with a mksave Hunter/Warrior L15; the draws agree to frame 137.
+- Enemy hurt/death/drops from the player's blows are not covered: the Warrior's first swing is off by one tick (round 4).
+
+## Differential run, round 5 (2026-12-11): bosses, the fall and the companion (confirmed against the original's draw trace and memory)
+
+Method (tools/difftest, scratch tools outside the repo): start saves are made by loading the harness seed with `sf_ssv_load`, setting `scenario_id`, `spawn_id` and `stats[74..77]` (companion kind, level, exp, respawn countdown) and writing it with `sf_ssv_save`; the harness runs on a seed swapped into `$DIFFTEST_WORK/seed/0000.Ssv`. A boss map cannot be reached from the town in a few seconds, so the sandbox copy's `Scenario.Mct` (never the real folder) was patched: the spawn moved next to the bosses (the 8-byte `x, y` pair of the spawn entry), and for the fight scenario the bosses' melee power and HP words in their 320-byte tails (found by the `-800 -800 799 799` roam words). The scenarios say so in their header. New harness logs: `partner.log` (`tick x,y,state,hp,speed,frame,counter,hit,attack` of the companion object, vtable `0x476e38`; OpenSF writes `x,y,state,hp,attack,hit`), `ehp.log` (+ `ehp.log.def`: every enemy's HP `+0xd4`, defense `+0xe8`, magic defense `+0xf0`, element `+0xd8`), and `compare.sh` now runs OpenSF with both 10 and 11 title-loop draws: **the original's title loop draws 10 or 11 times, run to run** (its first tick starts at 256 or 257 draws), so the shifted run scored 0 draws until the right one was tried.
+
+Found and fixed:
+- **The fall runs on the tick after the blow** (`0x435b60` at counter 0, the player's state 5). The hurt routine (`0x443cb0`) only sets state 5 and `+0x308 = 0`; the next tick's player step (before the enemies) throws one worn item (`0x451d60`: one draw among the worn items, no state roll: the thrown item keeps its instance, OpenSF rolled four state draws for it), plays clip 0xe/0xd, halves the gold, puts the held item away, and draws the facing of the 21010 effect (`rand() & 7`, 0x5212 is 21010). OpenSF did all this in the tick of the blow, and the effect draw after the enemies (`game_death_begin`, `game.death_begun`). The fall's frame counter and the 120-tick wait start from that tick too; the warp that revives him now fires one tick earlier (`DEATH_WAIT - 2`), which is where the original's save key draw lands (first draw of the tick, before the enemies and the bar sparks).
+- **A lethal blow draws no stagger roll**: `0x443cb0` jumps from `HP < 1` straight to its tail (the attack's effects and the word-0x48 extra spark), over the proc roll and the stagger roll. OpenSF rolled the stagger too, so the extra spark's roll took the next value.
+- **Enemies wake on the companion**: `0x458f70` calls `0x459500` with the range `0..5000` and the living flag; a living player inside the range wins, else the nearest companion that is out, alive and not INACTIVE inside it. OpenSF took the nearest player at any distance and measured the 5000 on it, so an enemy 5300 from the player but 4900 from the active companion stayed asleep until the player came near (the original woke it, 25 ticks earlier in `partner_fight`).
+- **The companion's attack frame** (`0x45fff0`): the first tick of state 1 sets frame 0 and counter 0; every later tick the frame is `ftol(counter * table[speed / 32])`, with the counter before this tick's increment (the second tick still draws frame 0), `speed` the companion's attack speed (`+0xe4`, table row 0; 128 for the dogs) divided by 32 cut toward zero, and the table of doubles 0.2, 0.3 .. 1.1 (ten entries). OpenSF added `speed / 128` a tick (0.78, a blow 5 ticks early). Read from the original: frames 0 0 0 1 1 2 3 3 4 4 5 6 6 7 7 8 9 for 128.
+- **The companion's hurt routine rolls the word-0x48 extra spark** (`0x45f9f0` tail, `0x45fe8d / 0x45feb2 / 0x45fedf`): after the stagger roll and before the knock-out state, `rand() % 100 < 20`, then the chart `% 8`, then the id `21011 + % 2`, for an enemy's melee blow and for a missile whose record has word 0x48 (the docs listed it as not done).
+- **The companion's blow rolls its spark before the damage**: hit roll (`0x413e26`), the blow's spark `rand() & 3` (`0x4602a0`), then the damage (`0x412a40`: the element multiplier, then `rand() % 3 + 9`), then the enemy's stagger. OpenSF had the spark last, so the damage rolls took the wrong values.
+- **A load revives the companion**: the save's `stats[77]` (respawn countdown) is ignored at load (the player's reset `0x440c20` writes 0 to it); a game saved with a knocked-out companion starts with it alive (original: HP 580 at tick 15 with `stats[77] = 200`).
+
+Results (draws that agree index for index): `boss_dusty_death` (eight Garam Goblins kill the level-20 player, the fall, the revive in town, the map-change save) 62 -> **all 448**; `boss_dusty` (patched weak bosses, the player's swings) 567 (first mismatch is the Warrior's first blow, three ticks late: the swing agent's area); `partner_fight` (SPACE, auto-engage, TAB + right click dash, TAB + left click leap and leap strike) 96 -> 366, the companion's positions equal for all 512 ticks (shifted one tick, the harness lag), HP equal; `partner_orders` (companion kind 0 at level 3, stat 77 = 200) 142.
+
+Still apart:
+- **The companion's damage in `partner_orders`**: at frame 129 the original's first blow takes an enemy from 40 to 4 (36), OpenSF to 8 (32), with the same draws at the same indices (hit, spark, then the multiplier and roll): attack 60, defense 10, element 0 on both sides. 36 needs a roll of 11 with multiplier 7 (the rolls at the next two indices), so the original's damage draws may sit two behind; not explained (the `0x412a40` case for attacker kind 2 on target kind 1 was read: multiplier first, then the roll, `defense = [target + 0xc]`). The same strike matched in `partner_fight`'s two blows after the spark fix.
+- **The leap is drawn on the ground in OpenSF**: in the original's state 7 (leap) the dog is drawn lifted and translucent (`partner_fight` shot p06); OpenSF draws it standing at the landing spot. The shots p07/p08 of `partner_fight` also differ by a whole screen scroll (the player's and companion's positions agree), cause not found.
+- A corpse in OpenSF stays on the ground where the original has already faded it (`partner_fight` p06).
+- The Warrior's swing timing and the walker's wall slide (other agents' areas) end `boss_dusty` and `partner_orders` early; the HUD's partner bar text differs from the original in 7 % of the HUD pixels in every scenario (not looked at).
+- Not run: the other bosses (Frost, Purgatory, Earth, the Gargoyles, the Tower), the epilogue and the ending, food, companion creation and the status sheet pictures; the seven other boss maps need the same patched-spawn method.
+
+## Differential run, round 6 (2026-12-11): Warrior, Hunter, level-up (confirmed against the original's draw trace)
+
+Scenarios (`tools/difftest/scenarios`): `fight_w5` (a mksave male Warrior 5 reproduces `fight.in`: the save pipeline is sound), `hunter_fire1`, `hunter_hold`, `hunter_fan1` (bowgun 11000400, pattern 1), `hunter_fan3` (11000500, pattern 3) all agree on every non-spark draw; `hunter_road` / `hunter_levelup` (the road `00000001`, `mksave ... scenario=1:0`, `exp=near`) agree through the first kill and its spoils. `stats_*` (Warrior 30/50, female Hunter 25, female Magician 20, class changes Warrior->Hunter, Hunter->Warrior (f), Magician->Warrior) compare the derived stat block at load: `tools/difftest/pstatcmp.py` (original `+0x170` block against `OPENSF_PSTAT_LOG`): 0 of 82 differ in all of them. `hunter_levelup` (level 14, one exp point short, a bolt kills): the original's saved character equals OpenSF's field by field (level 15, HP 540, MP 420, every stat).
+
+- **The earlier "enemy-walker draws at frame 141 vs tick 150"** with mksave saves did not reproduce: with the report's frame/tick alignment (original frame N = OpenSF tick N + 1) the draws of `fight_w5` agree to frame 218 and the first mismatch is the walker wall-slide of the round-5 notes. (The original itself starts differently run to run in about one run in five: a mismatch at frame 2 is the load, not OpenSF.)
+- **Hold-fire (`0x4488c0`) is evaluated only while the state is free** (`0x441c00` returns at `+0x2dc != 0`): a request kept from an earlier tick must not outlive the held button. OpenSF kept `hold_req` and looses a second bolt 15 ticks after a plain click.
+- **The bowgun state (`0x437fe0`, states 0x13/0x14) and the Hunter's volley (`0x438a90`) have their own pace tables**, not the swing table: bolt `0.3 0.4 0.5 0.6 0.8 1.0 1.2 1.4 1.7 2.0`, volley `0.6 0.9 1.2 1.3 1.5 1.7 1.9 2.2 2.7 3.0` (index = attack-speed step, 9 under Increased-Power). A held bowgun at step 8 looses a bolt every 12 ticks. `sf_pstat_step_permille` modes 5 (bolt) and 4 (volley); mode 3 is the Warrior chain table.
+- **A state's last frame frees the click chain in that tick** (`+0x2dc = 0` is written by the state function itself), so a click or the held button starts the next state on the following tick without an idle tick between. OpenSF idled one tick (`patk_done` only cleared after the chain ran): `PL_BUSY()`.
+- **A bolt made by the player's state is first ticked on the next tick** (it is appended during the object pass); OpenSF struck with it in the tick it was made (`born_in_pass`). A close target is therefore hit, and the kill's spoils fall, one tick later.
+- **A shot spends one durability point at the shot (`0x437fe0`, after its bolts; no roll), and a bolt that lands rolls no weapon wear** (`0x459690` never touches the weapon). OpenSF rolled `rand() % 100 < 30` per hit (an extra draw before the stagger roll) and never took the shot's point.
+- Not resolved: Warrior melee against walking goblins (blocked by the enemy walker/AI rows: from tick 236 of the road scenarios an enemy's event-15 timer expires at 130 in the original, at 150 in OpenSF; `warrior_road.in` shows the divergences from the walker, not the Warrior). Female sprites/sounds, skill levels and MP costs of Warrior/Hunter not covered. A Novice level 4 -> 5 kill did not level up in either (the test save's exp threshold).
+
+## Magician spells 9..15 and 16..21, differential run (2026-12-11; confirmed against the original's draw trace and memory)
+
+- **The player's stagger push** (`0x435870`): the distance is the integer `((time - t) * 120) / time`; the offset comes from `0x4140a0` with the angle `atan2(player - attacker)` taken on the integer positions (both offsets cut toward zero), and the move goes through the swept mover `0x414990`. Positions after a hit now equal the original's to the unit.
+- **An INACTIVE companion is no body** for enemy walkers (nor for the player): `game_bodies` skips the wolf while it is passive. An enemy that walked through the wolf's place in the original used to turn back in OpenSF.
+- **Flame Strike / Elemental Strike balls are homing-mode option objects** (creation flag +0x08 = 1) even with no target: they step incrementally from their own position from age 0, so the first strike lands one tick earlier than a straight flight.
+- **The extra spark (20 %: `rand() % 100 < 20`, `% 8`, `% 2`) of the hurt routine `0x459690`** is gated by the attack's word 0x48, which only Earth Spears (`0x43e000`) and Sonic Blade (`0x43e5e0`) set among the spells; it is rolled before the death check, so a killing blow rolls too.
+- **Cursor world point**: the scroll words at `0x48cdf4 - 0x48cdfc` and `0x48cdf8 - 0x48ce00` equal `sf_cam_orig_aim`'s scroll exactly. `TICKRUN_PTGT=FILE` (`PTGT=1` for `run_original.sh`) logs the player's target, state, angle, scroll words, facing and counter per tick (it slows the probe and loses draws, so it is opt-in).
+- **Harness limits found**: the Title's smoke draws (`0x4218c2`) vary 10..11 between runs of the original, so the OpenSF side needs `OSF_TITLE_DRAWS` to match the run (the first orig draw index shows it); the HUD spark count per frame jitters by a few draws between runs, which shifts later draw indices (compare per frame with `sites.py A B` when the index drifts).
+- Results (non-spark draws that agree from the first): `mage_cast2` (Fire Ball, Energy Shield, Earth Spears, Flame Strike, Dread Deathscythe, Lightning Storm, Medusa, Sonic Blade at spell level 5) 23 -> 440 of ~450; the rest is a 2-tick offset of an enemy walker goal at frame 471 (cause not found). `mage_cast3` (Mud Javelin, Identify, Magic Shield, Counter Burst, Explosion, Elemental Strike, Transport) 292 draws up to frame 296: there an enemy that slides along a wall (goal behind the wall, `sf_walk_move`'s wall-follow) stops at the original's x = 87529, y = 4474 while OpenSF's keeps sliding east; this is the walker's wall-follow (enemy AI), not a spell.

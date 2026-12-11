@@ -1,0 +1,24 @@
+# Companion without enemies in reach: SPACE, follow while the player walks, TAB + left click on the ground (Leap), TAB + left click on the
+# companion (its status sheet), SPACE again. Start save by a scratch tool (see below); run on a KO'd companion (stat 77 = 200) and on another kind.
+0     move 320 246
+100   shot o00
+400   key space
+1200  shot o01
+1500  click 520 330 l     # walk to the lower right
+3500  shot o02
+4500  keydown Tab
+4550  click 250 200 l     # Leap
+5000  keyup Tab
+5800  shot o03
+7000  shot o04
+8000  keydown Tab
+8050  click 330 250 l     # the companion's status sheet (if the dog is under the cursor)
+8500  keyup Tab
+9500  shot o05
+10500 key space
+11500 shot o06
+13000 shot o07
+14500 key Escape
+15500 click 320 324      # Save and Exit
+16500 click 345 208      # YES
+19000 end

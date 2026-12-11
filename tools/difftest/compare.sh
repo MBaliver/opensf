@@ -13,15 +13,26 @@ while [ $# -gt 0 ]; do
 done
 NAME=$(basename "$IN" .in)
 RES=$WORK/results/$NAME
+mkdir -p "$RES"
 # "# seed SCENARIO SPAWN [MINES]" in the script: start from the seed save moved to that area (build/sfsetscen)
 SD=$(sed -n 's/^# seed \([0-9]*\) *\([0-9]*\) *\([0-9]*\).*/\1 \2 \3/p' "$IN" | head -1)
 if [ -n "$SD" ]; then
-  set -- $SD; SEED_DIR=$WORK/seeds/$1_${2:-0}_${3:-keep}; mkdir -p "$SEED_DIR"
-  cp "$WORK/seed/0000.Bmp" "$WORK/seed/SFlare.Cfg" "$SEED_DIR/"
-  "$ROOT/build/sfsetscen" "$WORK/seed/0000.Ssv" "$SEED_DIR/0000.Ssv" "$1" "${2:-0}" ${3:-}
-  export SEED_DIR
+  set -- $SD; DIFFTEST_SEED=$WORK/seeds/$1_${2:-0}_${3:-keep}; mkdir -p "$DIFFTEST_SEED"
+  cp "$WORK/seed/0000.Bmp" "$WORK/seed/SFlare.Cfg" "$DIFFTEST_SEED/"
+  "$ROOT/build/sfsetscen" "$WORK/seed/0000.Ssv" "$DIFFTEST_SEED/0000.Ssv" "$1" "${2:-0}" ${3:-}
+  export DIFFTEST_SEED
 fi
-mkdir -p "$RES"
+# a scenario may name its own start save: a line `# mksave: CLASS LEVEL [options]` (see mksave.c) builds it from the seed
+MK=$(sed -n 's/^# mksave: //p' "$IN" | head -1)
+if [ -n "$MK" ]; then
+  "$HERE/setup.sh" >&2
+  [ -x "$WORK/mksave" ] && [ "$WORK/mksave" -nt "$HERE/mksave.c" ] || cc -O1 -I"$ROOT/src/core" -o "$WORK/mksave" "$HERE/mksave.c" "$ROOT/build/libsfcore.a" -lm
+  mkdir -p "$WORK/seeds/$NAME"
+  # shellcheck disable=SC2086
+  "$WORK/mksave" "$WORK/seed/0000.Ssv" "$WORK/seeds/$NAME/0000.Ssv" "$WORK/game/System/Game/Parameter/Table.Tbd" $MK
+  cp "$WORK/seed/0000.Bmp" "$WORK/seeds/$NAME/"
+  export DIFFTEST_SEED=$WORK/seeds/$NAME
+fi
 if [ $RUN = 1 ]; then
   [ "$ONLY" = osf ]  || "$HERE/run_original.sh" "$IN" "$RES/orig"
   if [ "$ONLY" != orig ]; then
@@ -29,16 +40,19 @@ if [ $RUN = 1 ]; then
     T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' "$RES/orig/events.log" 2>/dev/null | head -1)
     # the original takes an event in the frame it fires in or in the next one, run to run (see README): OpenSF runs with
     # both and the run whose rand() stream agrees with the original's for longer is kept
-    OSF_TITLE_DRAWS=$(python3 -I "$HERE/titledraws.py" "$RES"); export OSF_TITLE_DRAWS
-    BEST=-1; BESTLAG=0
+    # the title loop before a --save start draws 10 or 11 times in the original, run to run (the original's first
+    # tick starts at 256 or 257 draws): OpenSF is run with both
+    BEST=-1; BESTLAG=0; BESTTD=11
+    for TD in $(python3 -I "$HERE/titledraws.py" "$RES"); do # the title loop's draws, read from the original's trace (falls back to 11)
     for LAG in 0 1; do
-      OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
+      OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
       SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
-      echo "compare: OpenSF event lag $LAG: $SC non-spark draws agree" >&2
-      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; }
+      echo "compare: OpenSF title draws $TD, event lag $LAG: $SC non-spark draws agree" >&2
+      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; BESTTD=$TD; }
     done
-    OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
-    echo "compare: kept event lag $BESTLAG" >&2
+    done
+    OSF_TITLE_DRAWS=$BESTTD OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+    echo "compare: kept title draws $BESTTD, event lag $BESTLAG" >&2
   fi
 fi
 python3 -I "$HERE/compare.py" "$NAME" "$RES" "$ROOT/build/sfinfo" "$IN"

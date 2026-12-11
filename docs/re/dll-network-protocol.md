@@ -273,5 +273,9 @@ the client. There are no callbacks and no error codes.
   timeout, which the original lacks), close and free half-joined slots on a timer, bound
   `length` (suggest well under 1 MiB; a full character set is 3 * 2232 bytes), validate record
   sizes, and send fully. None of these changes the bytes on the wire.
-- Do not run any of this against the original game from a test: the repository has no network
-  tests; a loopback harness between two OpenSF instances is the safe check.
+- Tests (phase 5, milestone 1): `tests/net_test.c` (byte-exact layouts, the handshake transcript of sections 3-5
+  in memory, full host + 2 clients), `tests/net_io_test.c` (two sessions over real 127.0.0.1 sockets). Interop
+  with the original was run once in each direction inside a private network namespace (`unshare -Urn`, only
+  `lo`, because the original's server binds 0.0.0.0): the original accepted a six-socket OpenSF client (handshake
+  and acks exactly as in sections 3-5) and an OpenSF host accepted the original's client; see `docs/net-design.md`
+  section 9. Never run the original against a real network.
