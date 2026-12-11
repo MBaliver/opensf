@@ -3297,6 +3297,7 @@ static int game_shot_on_player(sf_game *g, const missile_t *b) {
  * roll (a miss never reaches it), shield or no shield, damage or none: the attack's words 0x22 and
  * 0x4a, then with word 0x48 set, 20 % of the time 21011 or 21012 on a random chart. */
 static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, int extra) {
+    if (g->pshake == 0) g->pshake = 4; /* the tail of 0x443cb0 starts the 4 tick flinch shake (+0x1588) */
     if (fx > 0) game_body_fx(g, fx, chart, 1, g->px, g->py);
     if (fx2 > 0) game_body_fx(g, fx2, chart, 1, g->px, g->py);
     if (extra && (int)(sf_rng_next(&g->crng) % 100u) < 20) {
@@ -5455,9 +5456,12 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
     c.level = level;
     c.attack = attack;
     c.hit = hit;
-    /* An enemy's record (0x45ac90) draws rand() for Earth Spears only; the others draw nothing. */
-    c.hit_fx = sf_spell_hit_effect(spell, from_player,
-                                   from_player || spell == SF_SPELL_EARTH_SPEARS ? (uint32_t)sf_rng_next(&g->crng) : 0u);
+    /* The record's hit effect: only the states that pick 21000 + rand % 4 draw (the player's Earth
+     * Spears 0x43e000, Mud Javelin 0x43ecf0, Elemental Strike 0x43f2e0; an enemy's record,
+     * 0x45ac90, for Earth Spears only). Every other cast draws nothing. */
+    int draws = spell == SF_SPELL_EARTH_SPEARS ||
+                (from_player && (spell == SF_SPELL_MUD_JAVELIN || spell == SF_SPELL_ELEMENTAL_STRIKE));
+    c.hit_fx = sf_spell_hit_effect(spell, from_player, draws ? (uint32_t)sf_rng_next(&g->crng) : 0u);
     c.x = x;
     c.y = y;
     if (from_player) {
@@ -5781,7 +5785,8 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
             f->height = SF_MISSILE_SPELL_HEIGHT;
         }
         run_sfx(g, 0x11, g->px, g->py);
-    } else if (game_cast(g, 1, -1, 0, spell, lv, wait, sp.power + g->eff[SF_PS_M_ATTACK],
+    } else if (game_cast(g, 1, -1, 0, spell, lv, wait,
+                         sp.power + g->eff[SF_PS_M_ATTACK] < 1 ? 1 : sp.power + g->eff[SF_PS_M_ATTACK], /* word 4 >= 1 */
                          sp.hit + g->eff[SF_PS_M_HIT], g->px, g->py, tx, ty, dir, NULL) != 0) {
         return 0;
     }

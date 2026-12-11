@@ -3564,6 +3564,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     uint32_t pmask = player_layers(inv, panim, weapon_layer, ptint);
     actors[nactors++] = (sf_actor){
         .x = px, .y = py,
+        .dx = w->player_dx, .dy = -w->player_dx, /* every state of 0x4351f0.. draws at (x + 10 i, y - 10 i) */
         .rect = { -80, -80, 79, 79 },
         .caf = &pl->caf,
         .sprites = &pl->sprites,
