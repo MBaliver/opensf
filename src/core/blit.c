@@ -91,12 +91,15 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
     if (alpha > ((mode & MODE_ADD) ? 2000 : 1000)) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
-    if (pal < 0 || pal >= u->npalettes) pal = 0;
+    /* GetPalette is null outside 0..npalettes-1: the packet draws nothing (VSPACKET::Render 0x10003550) */
+    if (pal < 0 || pal >= u->npalettes) return;
+    /* a build rect with w or h of 0 draws nothing */
+    if (pt->rect[2] == 0 || pt->rect[3] == 0) return;
     int tinted = tint && (tint[0] != 1000 || tint[1] != 1000 || tint[2] != 1000);
 
     for (int e = 0; e < pt->nentries; e++) {
         const sf_entry *en = &pt->entries[e];
-        if (en->part < 0) continue;
+        if (en->part < 0) return; /* a null part aborts the rest of the pattern */
         const sf_part *p = &u->parts[en->part];
         int wsc = (int)((int64_t)en->c * p->w / 1000), hsc = (int)((int64_t)en->d * p->h / 1000);
         int left = (int)((int64_t)psx * en->x / 1000) + ax;

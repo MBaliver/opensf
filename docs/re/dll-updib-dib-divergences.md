@@ -219,3 +219,11 @@ with `trans` below 1000. The tint quirk is unreachable from the game (the shadow
 when the target DIB is 1280 pixels wide or more; a capture from it is not a capture of the original
 unless the target is 640 x 480 (then the hook is a pass-through). Compare against
 `RKC_UPDIB.dll.orig.bak`.
+
+## 14. Pattern validity checks of `VSPACKET::Render`  -- DONE
+
+**DONE (2026-12-11).** `draw_pattern_mode` (`blit.c`) now draws nothing when the palette number (explicit or the pattern's default)
+is outside `0..npalettes-1`, when the build rect has `w == 0` or `h == 0`, and stops the pattern at an entry whose part index is out of
+range (earlier entries stay drawn). *Measured on the install:* no pattern has art after a null entry or a zero build rect; only the shadow
+files `Map/Pattern/Ex_obj.sdw` (8 patterns) and `Sstone.sdw` (19) have a default palette outside their one palette, so those shadows are
+no longer drawn (as in the original).
