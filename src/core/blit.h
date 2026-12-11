@@ -29,6 +29,19 @@ void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, 
 void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                            int palette, int alpha, const int16_t tint[3]);
 
+/* The engine's general pattern draw: any combination of the packet flags below, and the packet's
+ * scale per mille on each axis (1000 = none; entry scales in the file apply too). Scaled parts are
+ * sampled nearest-neighbour from the top-left, `src = (dx - x) * sw / w`, and only 8-bit parts can
+ * be scaled (1-bit and 4-bit parts draw nothing, as in the original). */
+enum {
+    SF_PAT_NOKEY = 1, /* packet flag 1: palette index 0 is painted */
+    SF_PAT_ADD = 2,   /* flag 2: added to the screen */
+    SF_PAT_GREY = 4,  /* flag 0x2000 */
+};
+void sf_draw_pattern_ex(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                        int palette, int alpha, const int16_t tint[3], int flags,
+                        int scale_x, int scale_y);
+
 /* Same, with per-channel RGB strength `tint` per mille (NULL or
  * {1000,1000,1000} = unchanged). */
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,

@@ -2412,18 +2412,7 @@ static void bar_digit(sf_surface *s, const sf_upd *u, int ox, int base_y, int x,
     int pat = 0x13 + d;
     if (pat >= u->npatterns) return;
     int dx = ox + x + 8 - scale * 8 / 1000, dy = base_y + 0x1dd - scale * 12 / 1000;
-    int tw = 6 * scale / 1000, th = 9 * scale / 1000;
-    if (scale == 1000) { sf_draw_pattern(s, u, pat, dx, dy, -1); return; }
-    uint32_t tmp[6 * 9];
-    memset(tmp, 0, sizeof tmp);
-    sf_surface t = { tmp, 6, 9, 6 };
-    sf_draw_pattern(&t, u, pat, 0, 0, -1);
-    for (int y = 0; y < th; y++)
-        for (int xx = 0; xx < tw; xx++) {
-            uint32_t p = tmp[(y * 9 / th) * 6 + xx * 6 / tw];
-            int px = dx + xx, py = dy + y;
-            if ((p >> 24) && px >= 0 && py >= 0 && px < s->w && py < s->h) s->px[py * s->pitch + px] = p;
-        }
+    sf_draw_pattern_ex(s, u, pat, dx, dy, -1, 1000, NULL, 0, scale, scale); /* flags 4: keyed */
 }
 
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
@@ -2474,19 +2463,16 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
         bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 13, lo, hi, 1000);
         /* MP: pattern 3 at the width on show, 4 px a tick, no trail */
         bar_range(s, &ib->hud, 3, ox + 106, oy + 40, 0, g_bar.mp_d, 1000);
-        /* sparks over the filled parts (pattern 6, a dot; guessed look: additive, 1 or 2 px) */
+        /* sparks over the filled parts (Bar pattern 6, a dot; the look is the engine's, the motion is read) */
         for (int bar = 0; bar < 2 && ib->hud.npatterns > 6; bar++)
             for (int k = 0; k < BAR_SLOTS; k++) {
                 if (g_bar.sp[bar][k].n == 0) continue;
-                int big = g_bar.sp[bar][k].s & 1;
+                /* 0x4039f0: Bar 6, flags 7 (no key, added, no clip), scale 1000 or 2000, opacity
+                 * (22 - 7 * (s & 1)) * s */
+                int sp = g_bar.sp[bar][k].s, big = sp & 1;
                 int sx = ox + (bar ? 0x6c : 0x53) + g_bar.sp[bar][k].x, sy = base_y + (bar ? 0x1c6 : 0x1ab) + g_bar.sp[bar][k].y;
-                for (int yy = 0; yy <= big; yy++)
-                    for (int xx = 0; xx <= big; xx++)
-                        if (sx + xx >= 0 && sx + xx < s->w && sy + yy >= 0 && sy + yy < s->h) {
-                            uint32_t *p = &s->px[(sy + yy) * s->pitch + sx + xx];
-                            uint32_t r = ((*p >> 16) & 255) + 160, g = ((*p >> 8) & 255) + 160, b = (*p & 255) + 160;
-                            *p = 0xFF000000u | ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
-                        }
+                sf_draw_pattern_ex(s, &ib->hud, 6, sx, sy, -1, (22 - 7 * big) * sp, NULL,
+                                   SF_PAT_NOKEY | SF_PAT_ADD, big ? 2000 : 1000, big ? 2000 : 1000);
             }
     }
     hud_pattern(s, &ib->hud, 15, ox + 515, oy - 19); /* EXP, over the MENU tab */

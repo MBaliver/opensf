@@ -18,10 +18,11 @@ typedef struct {
 } sf_part;
 
 typedef struct {
-    int32_t a;        /* unknown */
+    int32_t a;        /* flags (bit 30/31 mirror; not honoured, 0 in every shipped file) */
     int32_t part;     /* index into parts, -1 if none */
     int32_t x, y;
-    int32_t b, c, d;  /* unknown */
+    int32_t b;        /* palette offset (added to the index, mod 256) */
+    int32_t c, d;     /* x and y scale per mille (1000 = none) */
 } sf_entry;
 
 typedef struct {

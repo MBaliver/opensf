@@ -39,9 +39,37 @@ static uint32_t add_px(uint32_t dst, uint32_t src, int alpha) {
 
 enum { MODE_ADD = 1, MODE_GREY = 2, MODE_NOKEY = 4 };
 
+/* One source pixel of an entry (palette index `v`, already unpacked) onto `px`. */
+static void put_px(uint32_t *px, const sf_upd *u, const sf_part *p, int pal, int v, int off,
+                   int alpha, const int16_t tint[3], int tinted, int mode) {
+    if (p->bpp == 1) {
+        uint32_t c = *px;
+        *px = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
+    } else if (u->npalettes) {
+        /* the palette offset shifts the index (mod 256); 4-bit parts ignore it */
+        const uint8_t *c = u->palettes[pal][p->bpp == 4 ? v : (v + off) & 0xFF];
+        int r = c[0], g = c[1], b = c[2];
+        if (tinted) {
+            r = apply_tint(r, tint[0]);
+            g = apply_tint(g, tint[1]);
+            b = apply_tint(b, tint[2]);
+        }
+        if (mode & MODE_GREY) { /* the engine's 0x2000: every channel the brightest */
+            int m = r > g ? r : g;
+            r = g = b = m > b ? m : b;
+        }
+        uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+        *px = (mode & MODE_ADD) ? add_px(*px, src, alpha) : mix(*px, src, alpha);
+    }
+}
+
+/* The engine's pattern draw (RKC_UPDIB_VSPACKET::Render, section 4.3 of dll-updib-dib.md): the
+ * entry's own scale and the packet's (psx, psy, per mille) place each part's rectangle; a part
+ * whose destination size equals its own is copied 1:1, any other is sampled nearest-neighbour,
+ * src = (dx - left) * w / dw, and only 8-bit parts are (1-bit and 4-bit scaled draw nothing). */
 static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
-                              int palette, int alpha, const int16_t tint[3], int mode) {
-    int add = mode & MODE_ADD;
+                              int palette, int alpha, const int16_t tint[3], int mode,
+                              int psx, int psy) {
     if (index < 0 || index >= u->npatterns || alpha <= 0) return;
     const sf_pattern *pt = &u->patterns[index];
     int pal = palette >= 0 ? palette : pt->palette;
@@ -52,51 +80,65 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
         const sf_entry *en = &pt->entries[e];
         if (en->part < 0) continue;
         const sf_part *p = &u->parts[en->part];
-        for (int y = 0; y < p->h; y++) {
-            int dy = ay + en->y + y;
-            if (dy < 0 || dy >= dst->h) continue;
-            uint32_t *row = dst->px + (long)dy * dst->pitch;
-            for (int x = 0; x < p->w; x++) {
-                int dx = ax + en->x + x;
-                if (dx < 0 || dx >= dst->w) continue;
-                int v = sf_part_pixel(p, x, y);
-                if (!v && (!(mode & MODE_NOKEY) || p->bpp == 1)) continue;
-                if (p->bpp == 1) {
-                    uint32_t c = row[dx];
-                    row[dx] = mix(c, (c & 0xFF000000u) | (g_shadow_trans ? (c >> 1) & 0x7F7F7F : 0), alpha);
-                } else if (u->npalettes) {
-                    const uint8_t *c = u->palettes[pal][v];
-                    int r = c[0], g = c[1], b = c[2];
-                    if (tinted) {
-                        r = apply_tint(r, tint[0]);
-                        g = apply_tint(g, tint[1]);
-                        b = apply_tint(b, tint[2]);
-                    }
-                    if (mode & MODE_GREY) { /* the engine's 0x2000: every channel the brightest */
-                        int m = r > g ? r : g;
-                        r = g = b = m > b ? m : b;
-                    }
-                    uint32_t src = 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
-                    row[dx] = add ? add_px(row[dx], src, alpha) : mix(row[dx], src, alpha);
+        int wsc = (int)((int64_t)en->c * p->w / 1000), hsc = (int)((int64_t)en->d * p->h / 1000);
+        int left = (int)((int64_t)psx * en->x / 1000) + ax;
+        int top = (int)((int64_t)psy * en->y / 1000) + ay;
+        int dw = (int)((int64_t)(wsc + en->x) * psx / 1000) - 1 + ax - left + 1;
+        int dh = (int)((int64_t)(hsc + en->y) * psy / 1000) - 1 + ay - top + 1;
+        if (dw <= 0 || dh <= 0) continue;
+        int nokey = mode & MODE_NOKEY;
+        if (dw == p->w && dh == p->h) {
+            for (int y = 0; y < p->h; y++) {
+                int dy = top + y;
+                if (dy < 0 || dy >= dst->h) continue;
+                uint32_t *row = dst->px + (long)dy * dst->pitch;
+                for (int x = 0; x < p->w; x++) {
+                    int dx = left + x;
+                    if (dx < 0 || dx >= dst->w) continue;
+                    int v = sf_part_pixel(p, x, y);
+                    if (!v && (!nokey || p->bpp == 1)) continue;
+                    put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
+                }
+            }
+        } else if (p->bpp == 8) {
+            for (int y = 0; y < dh; y++) {
+                int dy = top + y;
+                if (dy < 0 || dy >= dst->h) continue;
+                uint32_t *row = dst->px + (long)dy * dst->pitch;
+                int sy = (int)((int64_t)y * p->h / dh);
+                for (int x = 0; x < dw; x++) {
+                    int dx = left + x;
+                    if (dx < 0 || dx >= dst->w) continue;
+                    int v = sf_part_pixel(p, (int)((int64_t)x * p->w / dw), sy);
+                    if (!v && !nokey) continue;
+                    put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
                 }
             }
         }
     }
 }
 
+void sf_draw_pattern_ex(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
+                        int palette, int alpha, const int16_t tint[3], int flags,
+                        int scale_x, int scale_y) {
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint,
+                      (flags & SF_PAT_ADD ? MODE_ADD : 0) | (flags & SF_PAT_NOKEY ? MODE_NOKEY : 0) |
+                      (flags & SF_PAT_GREY ? MODE_GREY : 0), scale_x, scale_y);
+}
+
 void sf_draw_pattern_tinted(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                             int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, 0, 1000, 1000);
 }
 
 void sf_draw_pattern_nokey(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                            int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_NOKEY);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_NOKEY, 1000, 1000);
 }
 
 void sf_draw_pattern_add(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
                          int palette, int alpha, const int16_t tint[3]) {
-    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_ADD);
+    draw_pattern_mode(dst, u, index, ax, ay, palette, alpha, tint, MODE_ADD, 1000, 1000);
 }
 
 void sf_draw_pattern_alpha(sf_surface *dst, const sf_upd *u, int index, int ax, int ay,
@@ -190,7 +232,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
             t = mixed;
         }
         draw_pattern_mode(dst, sprites, c->object, ax, ay, -1, c->trans * alpha / 1000, t,
-                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey);
+                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey, 1000, 1000);
     }
 }
 

@@ -61,7 +61,8 @@ pattern[npatterns]:
         i32 a          unknown, 0 in every file seen
         i32 part       index, or out of range for "nothing"
         i32 x, y       offset of the part's top-left from the anchor
-        i32 b, c, d    unknown; c = d = 1000 everywhere seen (guess: scale per mille)
+        i32 b, c, d    palette offset (added to the index, mod 256; 0 everywhere seen), x and y
+                       scale per mille (1000 everywhere seen) -- confirmed, `RKC_UPDIB_UPD::Read` / `Render`
 i32 npalettes
 palette[npalettes]: 256 × {u8 r, g, b, unused}
 [v>1] name[npatterns]: i32 len, char[len]   (optional trailer)
@@ -76,6 +77,13 @@ palette[npalettes]: 256 × {u8 r, g, b, unused}
   `SetPacket` calls (flags 5): the window plates (Status.njp 0-10, 13-15, 66, 71, 73, 101, 102, 109,
   119 and more), the HUD plates (Bar.njp 8-11), the card table, the Select.njp backdrops. 1-bit
   shadow masks always key out their 0. OpenSF: `sf_draw_pattern_nokey`.
+* **Scaled draws** (confirmed, `dll-updib-dib.md` 4.3 and 7.6): an entry's scale and the packet's
+  scale (per mille) place each part at `left = psx * x / 1000 + ax`, `right = (w * sx / 1000 + x) * psx / 1000 - 1 + ax`
+  (the same for y). A part whose destination size equals its own is copied 1:1; any other is sampled
+  nearest-neighbour from the top-left, `src = (dx - left) * sw / dw` (truncating, no half-pixel offset, no
+  filter). Only 8-bit (and 24-bit) parts can be scaled: a scaled 1-bit or 4-bit part draws **nothing**.
+  The exe scales in two places: the level digits of the bar (`0x403950`, Bar 0x13 + d, scale `s` on both axes,
+  keyed) and the bar's sparks (`0x4039f0`, Bar 6, additive, scale 1000/2000). OpenSF: `sf_draw_pattern_ex`.
 * The anchor is the character's feet for sprites, the top-left for map tiles.
 * Character `.Njp` files start with empty slots, one per shadow pattern (see `.Caf` below).
 
@@ -2433,13 +2441,13 @@ Source: ShadowFlare.exe 0x40f9e0 (draw with click = 0, click with 1),
   (ESC, another window) cancels.
 - OpenSF: right click does nothing; ESC is Cancel.
 
-## The bottom bar's animation — confirmed except the sparks' look (`0x4039f0`, `0x403950`, 2026-12-10)
+## The bottom bar's animation — confirmed (`0x4039f0`, `0x403950`, 2026-12-10)
 
 The engine keeps the widths on show between draws (constructor values: HP 206, MP 206, level counter -1) and moves them once per draw (30 a second):
 
 - **HP bar** (Bar pattern 0, 206 px at x 81): target `w = hp * 206 / hpmax`, 1 if hp > 0 and it computes 0. The width on show `D` moves **2 px a tick** toward `w` without overshooting. Pattern 0 is drawn over `[0, w)`; while `D > w` the part `[w, D)` comes from pattern 2 (the dark trail of what was lost), while `D < w` the part `[D, w)` from pattern 1 (the bright part not yet reached).
 - **MP bar** (pattern 3, 206 px at x 106): the same target, **4 px a tick**, drawn up to `D`, no trail. (OpenSF drew this bar at most 100 px long: it took the pattern's `rect` width as `right - left`; `rect` is `x, y, w, h`.)
-- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. OpenSF draws it as an additive grey dot; the engine's brightness argument `(22 - 7 (s & 1)) * s` is not understood, so the look is a **guess**. OpenSF's spark randomness is its own (the game's random numbers are untouched).
+- **Sparks**: `fps * 2` (60) slots per bar. A free slot starts a spark with probability 1 in 16 per tick (`(rand & 0x7f) / 0x78`; HP: any non-zero, MP: exactly 1) with `s = (rand & 7) + 5` and a row `0..7`. A live spark is at `x = n * n * s / 200` along the bar (HP: screen x 0x53 + x, y 0x1ab + `rand & 1` + row; MP: 0x6c + x, 0x1c6 + ...) and ends when `x >= w - 3`; it is Bar pattern 6 (a 1 x 1 dot), 1 px for even `s`, 2 px for odd. The packet is `SetPacket(block, 10, file 5, pattern 6, -1, flags 7, x, y, scale, scale, opacity)`: flags 7 = no key + additive + no clip, the scale is 1000 for even `s` and 2000 for odd, the **opacity is `(22 - 7 (s & 1)) * s`** (105..264 per mille, an additive level). OpenSF draws exactly that through `sf_draw_pattern_ex` (nearest-neighbour scale, `src = (dx - x) * sw / w`); the look is no longer a guess. OpenSF's spark randomness is its own (the game's random numbers are untouched).
 - **Level**: Bar patterns `0x13 + d` (6 x 9) at y 0x1dd; x (+8, then minus `scale * 8 / 1000`) one digit 0x3c; two 0x38 and 0x41; three 0x33, 0x3c, 0x45; y also minus `scale * 12 / 1000`. A level counter takes the level; a different level starts a pop: counter 10000, then +1 a tick, and at 10008 it snaps to the level. Ones digit scale 1500 at 10000, `0x195ae2 - 166 c` at 10001..10003, else 1000; tens 1500 at 10004, `0x195cd4 - 166 c` at 10005..10007; hundreds 1500 at 10008. (OpenSF drew the level with its 7 px text font at x 50.)
 - **EXP bar** (pattern 14): none at level 100; `w = exp * 109 / need` (109 when `exp >= need`), nothing at 0; tint 1500 on ticks 0 and 1 of every 4 when `w * 100 / 109 > 89`.
 

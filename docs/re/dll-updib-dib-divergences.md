@@ -44,7 +44,16 @@ patterns that actually have index-0 pixels change anything (Status 0-10, 13-15, 
   Fix: a `nokey` argument to `draw_pattern_mode` (index 0 painted with `palette[pal][0]`, tinted
   and blended like the rest) used by every call the exe makes with flag 1.
 
-## 2. Scaled sprites: there is no scaled blit  (HIGH where used)
+## 2. Scaled sprites: there is no scaled blit  (HIGH where used) -- DONE
+
+**DONE (2026-12-10).** `sf_draw_pattern_ex` (`blit.c`) places every entry by the packet's and the entry's scale
+(4.3) and samples 8-bit parts nearest-neighbour `src = (dx - x) * sw / w`; 1-bit and 4-bit parts draw nothing when
+scaled; entry scales and palette offsets (`upd.h`: fields `b`, `c`, `d`) are honoured. Call sites checked
+in the exe: `0x403950` (the level digits: scale `param_5` both axes, keyed) and `0x4039f0` (the sparks: Bar 6,
+flags 7, scale 1000 / 2000, opacity `(22 - 7 (s & 1)) * s`, replacing OpenSF's guessed grey dot) are now exact.
+**Entry corrected:** `0x40ee70` does *not* scale: the packet at line 12605 passes scale 1000, 1000, opacity 1000,
+flags 4, palette -1 (the element icon of the name tag), so there is nothing to port there. Entry mirror flags
+(bits 30/31) are not honoured (0 in every shipped file).
 
 * **Original** (4.3, 7.6): entry scales and the packet's `+0x14/+0x18` scale the picture;
   nearest neighbour, `src = srect.x + (dx - drect.x) * srect.w / drect.w` (and y), top-left origin,
