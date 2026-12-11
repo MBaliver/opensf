@@ -4055,6 +4055,8 @@ static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
     return 1;
 }
 
+void (*g_partner_sfx_trace)(int id, int32_t x, int32_t y);
+
 static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
     int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
@@ -4385,12 +4387,21 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             pt->ai.hp_rem = 0;
         }
     }
+    if (g_partner_sfx_trace) { /* test hook: the clips this tick asks for, in order, with or without audio */
+        if (out.sfx_pre_id >= 0) g_partner_sfx_trace(out.sfx_pre_id, out.sfx_pre_x, out.sfx_pre_y);
+        if (out.sfx_id >= 0) g_partner_sfx_trace(out.sfx_id, pt->ai.x, pt->ai.y);
+        if (out.sfx_post_id >= 0) g_partner_sfx_trace(out.sfx_post_id, pt->ai.x, pt->ai.y);
+    }
+    if (out.sfx_pre_id >= 0 && au) /* the leap's first clip 0x2d, at the spot it leaves */
+        audio_play_sfx_at(au, out.sfx_pre_id, 0.6f, g->px, g->py, out.sfx_pre_x, out.sfx_pre_y, 0);
     if (out.sfx_id >= 0 && au) {
         if (out.sfx_positional)
             audio_play_sfx_at(au, out.sfx_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
         else
             audio_play_sfx(au, out.sfx_id, 0.7f);
     }
+    if (out.sfx_post_id >= 0 && au) /* and the second, once it has landed */
+        audio_play_sfx_at(au, out.sfx_post_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
         drop_t *d = &g->w->drops[out.pickup_drop];
         if (d->active) game_pickup(g, d, au);
@@ -5634,6 +5645,13 @@ void game_partner_hit_test(sf_game *g, const char *what, int trials, sf_audio *a
 /* --test-partner explosion|dash: casts the Explosion at a point 700 east of the player with three
  * enemies set around it (inside the box, at its edge, outside), then ticks the companion and
  * reports its states, where it lands, and each enemy's HP. */
+static int test_sfx_tick, test_sfx_n_2d, test_sfx_n_2e;
+static void test_sfx_trace(int id, int32_t x, int32_t y) {
+    fprintf(stderr, "  tick %3d: companion clip 0x%02x at %d,%d\n", test_sfx_tick, id, (int)x, (int)y);
+    test_sfx_n_2d += id == 0x2d;
+    test_sfx_n_2e += id == 0x2e;
+}
+
 void game_partner_ability_test(sf_game *g, const char *what) {
     partner_t *pt = &g->partner;
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
@@ -5706,11 +5724,13 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     fprintf(stderr, "partner-test %s: target %d,%d cast=%d order %d (5 dash, 6 explosion), companion at %d,%d\n", what, tx, ty,
             cast, pt->ai.order, (int)pt->ai.x, (int)pt->ai.y);
     int last = -1, hp0[3] = { 0, 0, 0 };
+    g_partner_sfx_trace = test_sfx_trace;
     for (int j = 0; j < n; j++) hp0[j] = g->w->enemies[idx[j]].hp;
     int k = 0, hits = 0, ticks = getenv("PTTICKS") ? atoi(getenv("PTTICKS")) : 200; /* PTTICKS: stop early, for a picture */
     for (int t = 0; t < ticks; t++) {
         int before[3] = { 0, 0, 0 };
         for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
+        test_sfx_tick = t;
         partner_tick(g, px, py, &k, NULL);
         game_missiles_tick(g, px, py, &k, NULL);
         if (getenv("PTFLINCH")) { /* a blow at tick N: the draw offset is (-10, +10), mirrored on an odd shake counter */
@@ -5739,6 +5759,10 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     for (int j = 0; j < n; j++)
         fprintf(stderr, "partner-test %s: enemy %d hp %d -> %d\n", what, j, hp0[j], g->w->enemies[idx[j]].hp);
     fprintf(stderr, "partner-test %s: %d hits\n", what, hits);
+    g_partner_sfx_trace = NULL;
+    if (leap)
+        fprintf(stderr, "partner-test leap: clip 0x2d asked for %d times (two on the landing tick), 0x2e %d: %s\n",
+                test_sfx_n_2d, test_sfx_n_2e, test_sfx_n_2d == 2 && test_sfx_n_2e >= 1 ? "ok" : "WRONG");
 }
 
 /* --test-order (with --crop): the tick's parts (0x4274f0) and the effect list's order. Effects of

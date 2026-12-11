@@ -182,3 +182,11 @@ and strike windows (details at the end).
 * OpenSF before: only scenery objects were masked; every enemy in the box was struck.
 * Now: `enemy_flag(g, e, 1) != 0` for an enemy the box finds itself (a linked scenery object's enemy is struck
   through that object's bit). Hook: `PTEMASK=1 --test-partner dash|leap` (no strike lands; without it they do).
+
+### 12. DONE The leap's doubled clip 0x2d (`0x460420`)
+
+* Original: at the landing tick the clip is played twice, at the old spot before the companion moves and at
+  the new one after the strike block (`0x2e` in between).
+* OpenSF before: one play, at the new spot.
+* Now: `sf_pt_tick_out.sfx_pre_id` / `sfx_post_id` (Leap only). Hook: `--crop OUT --test-partner leap "$SF" 00000001`
+  prints each clip with its tick and spot and checks the two `0x2d`.

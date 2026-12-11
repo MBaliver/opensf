@@ -954,6 +954,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                       sf_audio *au);
 /* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion
  * that can be targeted; 0 nobody, 1 player, 2 companion, spot in *tx, *ty. */
+extern void (*g_partner_sfx_trace)(int id, int32_t x, int32_t y); /* test hook: each companion clip asked for */
 int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32_t lo, int32_t hi,
                int32_t *tx, int32_t *ty);
 /* --test-foes: the enemy missile kinds, the target search ...; returns the number of wrong results. */
