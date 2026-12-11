@@ -4309,9 +4309,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
      * bar (13), the windows (14) and the menu (12); layers compose from 20 to 0. */
     if (g_game_ui) draw_compass(s, ib, aname);
 
+    /* The bar is layer 13 and the windows 14, composed from 20 to 0: the bar, its EXP and MENU tabs included,
+     * is drawn OVER the windows (0x4039f0 packets layer 5 against the windows' 4, where the larger is later),
+     * so the windows come first here. */
     if (ib->has_hud) {
-        draw_hud(s, ib, inv, php, pmax_hp, pt);
-        magic_bar_walk(s, inv, -1, -1);
         if (inv->sheet_open && !inv->shop && ib->has_status && inv->eff)
             draw_sheet(s, inv, php, pmax_hp);
         else if (inv->magic_open && !inv->shop && ib->has_status && inv->eff && inv->ps)
@@ -4353,6 +4354,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
+    if (ib->has_hud) {
+        draw_hud(s, ib, inv, php, pmax_hp, pt);
+        magic_bar_walk(s, inv, -1, -1);
+    }
     draw_bar_tab(s, ib);
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
