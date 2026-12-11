@@ -3901,3 +3901,25 @@ offset + the scroll; DLL `RKC_RPGSCRN` `SetDisplayObject` pick form `0x10006350`
   decompile: OpenSF keeps the first found); that CCHECK reads this very list (OpenSF applies the pixel test and
   the box to it but keeps its "lowest on screen" rule among scenery); OpenSF's own tests of an NPC's name and a
   scenery's name/usable/link stand in for the status-bit-31 mask (see the selection mask note above).
+
+## Engine geometry constants and the bar's CLOSE tab — confirmed (audit of 0x401000..0x421a00)
+
+Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disassembled, with the data at
+0x475160..0x4751c8), 0x417550, 0x412690, 0x4088b0 with its caller 0x404760.
+
+- The angle helpers use decimal literals cut short, not the exact values: "2 pi" = 6.283184 (wrap of
+  0x413e40), degrees to radians 0.01745328888888889 (0x413fd0), radians to degrees 57.29579143313326 times 10
+  (tenths of a degree, 0x413ec0 / 0x4140f0), and the item ring's "2 pi" = 6.29184 (0x417550). The facing angles are
+  `deg * 0.0174532888...` for 315, 0, 45, 90 ... 270, so `sin(90 deg)` is a hair under 1 and `200 * sin` truncates
+  to 199: a shot or a drop at facing 3 goes 199 units, at facing 1 exactly 200. Every conversion to an integer
+  cuts toward zero (x87 `__ftol`). OpenSF: `src/core/geom.c`, checked by `--crop ... --test-sector`.
+- 0x4141f0 is `p2 + (p1 - p2) * dist / hypot` (an integer distance, ratio 1 when the points are equal);
+  0x414290 is `p1 + (cos, sin)(atan2(dy, dx) + extra) * |p2 - p1|`, both parts truncated.
+- The item ring of a drop table (0x417550): item k of `rolls` lies at angle `k * 6.29184 / rolls`, radius 200,
+  `k` counting only the items made. The camera shake starts only within 4000 of the player (0x412690, the
+  truncated hypot of 0x414310); sounds within 3000 (0x417260).
+- The bar's CLOSE tab (0x4088b0): Status.njp patterns 27..31 (39 x 16) at x 301 on layer 12 (over the bar).
+  When any window is open the tab slides up from y 413 to 394 in 20 ticks, holds at y 393 and blinks
+  27, 28, 29, 30, 30, 29, 28, 27 (4 ticks each); when every window is closed it slides back down in 20 ticks.
+  Its "pressed" state 3 is never set anywhere in the exe: the tab is not clickable. OpenSF: `bar_tab_tick`,
+  `draw_bar_tab` (play_ui.c), `--crop-sheet OUT --crop-tab T`.

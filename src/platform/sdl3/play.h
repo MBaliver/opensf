@@ -1166,6 +1166,7 @@ int win_click(sf_game *g, int mx, int my, int left);
 void win_key(sf_game *g, SDL_Keycode key, int help, int missions);
 void staff_start(const char *gamedir);
 void win_tick(void);
+void bar_tab_tick(const sf_game *g);
 void draw_staff(sf_surface *s, int bar_h);
 void video_load(video_cfg *v, float *sfx, float *bgm);
 void video_store(const video_cfg *v, float sfx, float bgm);
