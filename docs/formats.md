@@ -2078,14 +2078,30 @@ windows, the map window and the full-screen pictures on the tick itself. No othe
 real time and the player is **drawn** between the last tick's start and end (nothing reads that position).
 
 Where it is not the original, and why:
-* Walk and run pace: OpenSF keeps its own strides (420 and 720 units a second, 13.86 and 23.76 a tick) and its
-  animation paces (22, 24 and 20 frames a second); they were measured on elapsed time, not read. The engine's
-  step (`0x450080`, `0x4351f0`) is `trunc(W[r] * 20)` units a tick, run twice that, with the animation at
-  `tick * W[r]` frames, `W` = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3 and `r` the walking-speed row
-  (`(speed + 32) / 32` clamped to 0..9, 0 when overloaded, 9 in Increased-Power Mode): 13 to 26 units a tick
-  walking. OpenSF uses the row only for Increased-Power Mode. Switching to the engine's values would change
-  how fast the character walks, so it is a separate decision (guess: the stride constant is what the original
-  uses for a new character, not checked).
+* Walk and run pace (✔ 2026-12-10, `0x450080`, `0x450d40`, walk state `0x4351f0`, run state `0x435530`; confirmed
+  by the disassembly, including the constants 20.0 at `0x475200` and 40.0 at `0x475208`): the player's walk step is
+  `+0x300 = trunc(W[r] * 20)` world units a 33 ms tick and the run step `+0x304` is twice that, with
+  `W = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3` (doubles at `0x450080`'s frame) and `r` the walking-speed row,
+  `(walking speed stat + 32) / 32` clamped to 0..9, **0 when the worn weight is over the strength** (`0x450d40`).
+  So walking is 13, 15, 16, 16, 17, 20, 23, 24, 25, 26 units a tick for r = 0..9 and running 26, 30, 32, 32, 34, 40, 46,
+  48, 50, 52 (394 to 788 units a second walking; the stat 160..191 of r = 5 is 20 a tick = 606 a second). The animation
+  frame is `floor(ticks * W[r])` with `ticks` the counter of the state (0 on its first tick, reset when the state
+  changes: idle, walk and run each restart it), so the walk plays faster than one frame a tick above r = 5. In
+  **Increased-Power Mode** (`+0x1554`) both states use row 9 for the animation and the step is `trunc(W[9] * 20)` = 26
+  walking and `trunc(W[9] * 40)` = **53** running (not 52). (The double 1.2 is a hair under 1.2, so `W[7] * 20` is 23.999999999999999 in x87 extended precision
+  (a step of 23) and exactly 24.0 at the 53-bit precision the Windows runtime sets, which gives 24.
+  Guess: that setting is what the shipped game runs with.) The footstep sound is every 12th tick of the walk and
+  every 8th of the run (`0x4456d0`), not modelled here.
+  **The companion and the enemies do not use this**: the companion walks `walk_speed / 5` and runs `run_speed / 5` units
+  a tick from its own table (800 + k rows 1 and 2) and the enemies at the entry's speed times their `move_speed` (see
+  their sections), their animations at their own rates; the row `r` belongs to the player's stat block.
+  OpenSF: `sf_pstat_walk_units` / `sf_pstat_walk_frame` (`core/pstat.c`), used by `player_stride` and `player_walk_anim`
+  (`sfplay.c`) by default. Its old pace, 420 and 720 units a second (13.86 and 23.76 a tick) with the animation at 22 and
+  24 frames a second, measured on elapsed time and the same for every character (Increased-Power Mode a ratio on
+  top), is kept behind **"Fixed Walk Speed"** on the OpenSF Options page (`g_opt.fixed_walk`, off by default; the 20th
+  number of the second line of `opensf-video.cfg`; `--fixed-walk` forces it for a test run). `--crop X --test-walkstep` prints
+  the table above and the first twelve frames of each row; `--test-clock 60` walks 5036 units in ten seconds by default
+  and 3825 with `--fixed-walk` (walls included).
 * A display slower than a tick (under 30.3 Hz) runs one tick a frame, so a 30 Hz display runs the game 1 %
   slow (30.0 ticks a second) and a 15 Hz one at half speed, as the original on a machine that slow.
 * Fallback enemies without an AI brain, the NPC, object and drop animations and the title, select and ending

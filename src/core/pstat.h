@@ -293,6 +293,14 @@ int sf_pstat_cast_step(const int32_t eff[SF_PSTAT_NSTATS], const sf_pstat_item e
  * animations and strides (attack = 0), the swing (attack = 1) or a cast
  * (attack = 2, before the spell's own table 20 pace). */
 int sf_pstat_step_permille(int attack, int step);
+/* The player's walk as the engine does it (0x450080, 0x450d40, walk state 0x4351f0, run state
+ * 0x435530): a step of trunc(W[step] * 20) world units a 33 ms tick, a run twice that, and the walk
+ * animation at floor(ticks * W[step]) frames, W = 2/3, 3/4, 4/5, 5/6, 6/7, 1, 7/6, 6/5, 5/4, 4/3.
+ * Increased-Power Mode (`power`) takes step 9 for both, a walk of 26 and a run of trunc(W[9] * 40) = 53.
+ * Only the player's: the companion and the enemies have tables of their own. */
+int sf_pstat_walk_units(int step, int run, int power);
+/* Frame of the walk or run animation `ticks` ticks after the state began (0 on the first tick). */
+int sf_pstat_walk_frame(int step, int ticks);
 
 /* Increased-Power Mode: each kill charges it; at SF_POWER_NEED kills (or
  * SF_POWER_NEED_STONE with item 4/SF_POWER_STONE_ID carried) it can be

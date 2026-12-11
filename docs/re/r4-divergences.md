@@ -190,3 +190,13 @@ and strike windows (details at the end).
 * OpenSF before: one play, at the new spot.
 * Now: `sf_pt_tick_out.sfx_pre_id` / `sfx_post_id` (Leap only). Hook: `--crop OUT --test-partner leap "$SF" 00000001`
   prints each clip with its tick and spot and checks the two `0x2d`.
+
+### 13. DONE The player's walk step is the engine's, with a switch for OpenSF's old fixed stride (`0x450080`, `0x450d40`, `0x4351f0`, `0x435530`)
+
+* Original: `trunc(W[r] * 20)` units a tick (run: twice; Increased-Power Mode 26 and 53), the animation at
+  `floor(ticks * W[r])` frames, `r` from the walking-speed stat (0 when overloaded). Only the player's: the
+  companion and the enemies have their own tables.
+* OpenSF before: 420 and 720 units a second and 22 / 24 frames a second whatever the stat.
+* Now: the engine's by default (`sf_pstat_walk_units`, `sf_pstat_walk_frame`); the old pace behind "Fixed Walk
+  Speed" on the OpenSF Options page, off by default. Hooks: `--crop OUT --test-walkstep`, `--test-clock 60 [--fixed-walk]`,
+  `--crop-osf OUT` (the page).

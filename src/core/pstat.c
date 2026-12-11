@@ -519,6 +519,24 @@ int sf_pstat_step_permille(int attack, int step) {
     return attack == 2 ? CAST[step] : attack ? 600 + 100 * step : WALK[step];
 }
 
+/* W[step] as a ratio; the engine's doubles round to the same integers after the multiply (53-bit
+ * precision control, as the Windows runtime sets it). */
+static const int WALK_NUM[10] = { 2, 3, 4, 5, 6, 1, 7, 6, 5, 4 };
+static const int WALK_DEN[10] = { 3, 4, 5, 6, 7, 1, 6, 5, 4, 3 };
+
+int sf_pstat_walk_units(int step, int run, int power) {
+    if (power) step = 9;
+    step = step < 0 ? 0 : step > 9 ? 9 : step;
+    if (power) return run ? 40 * WALK_NUM[9] / WALK_DEN[9] : 20 * WALK_NUM[9] / WALK_DEN[9];
+    int walk = 20 * WALK_NUM[step] / WALK_DEN[step];
+    return run ? walk * 2 : walk;
+}
+
+int sf_pstat_walk_frame(int step, int ticks) {
+    step = step < 0 ? 0 : step > 9 ? 9 : step;
+    return ticks * WALK_NUM[step] / WALK_DEN[step];
+}
+
 int sf_pstat_power_ready(int32_t charge, int has_stone) {
     return charge >= SF_POWER_NEED || (has_stone && charge >= SF_POWER_NEED_STONE);
 }

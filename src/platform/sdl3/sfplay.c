@@ -97,15 +97,39 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
  * 0 down, 2 right, 4 up, 6 left). */
 /* Attacking or staggered: the player takes no new orders. */
 #define P_BUSY(a) ((a) == P_ANIM_ATK || (a) == P_ANIM_HURT)
-/* What the player does in one tick (SF_TICK_S = 33 ms): OpenSF's walk and run strides (420 and 720
- * units a second) and animation paces (22, 24 and 20 frames a second), kept as they were when they ran
- * on elapsed time. Guess: the engine's walk step is the stat-row factor W[r] * 20 units (run: twice),
- * r from the walking speed (0x450080), which OpenSF does not use here. */
+/* What the player does in one tick (SF_TICK_S = 33 ms). By default the engine's walk: trunc(W[r] * 20)
+ * units a tick (run: twice that), the animation at floor(ticks * W[r]) frames, r from the walking
+ * speed (0x450080, 0x4351f0; sf_pstat_walk_units / sf_pstat_walk_frame). "Fixed Walk Speed" on the
+ * OpenSF Options page (g_opt.fixed_walk) brings back OpenSF's old walk and run strides (420 and 720
+ * units a second) and animation paces (22, 24 and 20 frames a second), measured on elapsed time and
+ * the same for every character; Increased-Power Mode then counts as the ratio of the two steps. */
 #define PLAYER_WALK_STEP (420.0 * SF_TICK_S)
 #define PLAYER_RUN_STEP (720.0 * SF_TICK_S)
 #define PLAYER_WALK_FRAMES (22.0f * SF_TICK_S)
 #define PLAYER_RUN_FRAMES (24.0f * SF_TICK_S)
 #define PLAYER_IDLE_FRAMES (20.0f * SF_TICK_S)
+
+/* The player's step this tick, in world units. */
+static double player_stride(const sf_game *g, int running, double pw_walk) {
+    if (g_opt.fixed_walk) return (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk;
+    return (double)sf_pstat_walk_units(g->walk_step, running, g->power_ticks != 0);
+}
+
+/* The walk or run animation after this tick's step: `*k` counts the ticks since the state began. */
+static void player_walk_anim(const sf_game *g, int *panim, float *panim_t, int *k, int anim, int running,
+                             float pw_walk) {
+    if (*panim != anim) {
+        *panim = anim;
+        *panim_t = 0.0f;
+        *k = 0;
+    } else {
+        (*k)++;
+    }
+    if (g_opt.fixed_walk)
+        *panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
+    else
+        *panim_t = (float)sf_pstat_walk_frame(g->power_ticks ? SF_POWER_STEP : g->walk_step, *k);
+}
 
 static void dir8_world(int dir, double *wx, double *wy) {
     static const int sxs[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, sys[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
@@ -256,7 +280,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0;
+    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0, test_walkstep = 0, force_fixed_walk = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -306,6 +330,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-menu") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-orig")) { /* the original's blows */
+            g_opt.fixed_walk = 0;
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
@@ -470,6 +495,10 @@ int main(int argc, char **argv) {
             test_reach = 1; /* with --crop: every zone, NPC, object and item reached the old way and with the walker */
         } else if (!strcmp(argv[i], "--test-walker")) {
             test_walker = 1; /* with --crop: the approach/retreat jitter of 0x454310, as numbers */
+        } else if (!strcmp(argv[i], "--test-walkstep")) {
+            test_walkstep = 1; /* with --crop: the engine's walk step and animation per speed row, as numbers */
+        } else if (!strcmp(argv[i], "--fixed-walk")) {
+            force_fixed_walk = 1; /* OpenSF's old fixed walk and run strides (the "Fixed Walk Speed" option), over the saved options */
         } else if (!strcmp(argv[i], "--test-foes")) {
             test_foes = 1; /* with --crop: the enemy missile kinds, the target search, the body sparks on the player */
         } else if (!strcmp(argv[i], "--test-sector")) {
@@ -638,6 +667,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!crop_mode) video_load(&video, &au.sfx_vol, &au.bgm_vol);
+    if (force_fixed_walk) g_opt.fixed_walk = 1;
     keys_defaults(); /* the original's keys; OpenSF's file, when there, overrides them */
     if (!crop_mode) keys_load(KEYS_FILE);
     else if (crop_keys_file && keys_load(crop_keys_file) != 0)
@@ -1492,6 +1522,33 @@ title_session:
         if (amin < -60.5 || amax > 60.5 || amax < 55.0 || amin > -55.0) bad++;
         fprintf(stderr, "walker: %s\n", bad ? "WRONG" : "ok");
     }
+    if (crop_mode && test_walkstep) {
+        /* 0x450080: the step is trunc(W[r] * 20), a run twice that, the animation frame floor(tick * W[r]) */
+        static const int walk_ref[10] = { 13, 15, 16, 16, 17, 20, 23, 24, 25, 26 };
+        static const int frames_ref[10][12] = {
+            { 0, 0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7 }, { 0, 0, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8 },
+            { 0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8 }, { 0, 0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9 },
+            { 0, 0, 1, 2, 3, 4, 5, 6, 6, 7, 8, 9 }, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
+            { 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12 }, { 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13 },
+            { 0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13 }, { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 },
+        };
+        int bad = 0;
+        for (int r = 0; r < 10; r++) {
+            int w = sf_pstat_walk_units(r, 0, 0), ru = sf_pstat_walk_units(r, 1, 0);
+            fprintf(stderr, "walkstep row %d: walk %d, run %d, frames", r, w, ru);
+            for (int k = 0; k < 12; k++) {
+                int f = sf_pstat_walk_frame(r, k);
+                fprintf(stderr, " %d", f);
+                bad += f != frames_ref[r][k];
+            }
+            fprintf(stderr, "\n");
+            bad += w != walk_ref[r] || ru != 2 * walk_ref[r];
+        }
+        int pw = sf_pstat_walk_units(0, 0, 1), pr = sf_pstat_walk_units(0, 1, 1);
+        fprintf(stderr, "walkstep Increased-Power Mode: walk %d, run %d (row 9 factor: 20 and 40 x 4/3)\n", pw, pr);
+        bad += pw != 26 || pr != 53;
+        fprintf(stderr, "walkstep: %s\n", bad ? "WRONG" : "ok");
+    }
     for (int i = 0; crop_mode && test_foes && i < MAX_ENEMIES; i++) {
         enemy_t *e = &world.enemies[i];
         if (!e->active || !e->has_es) continue;
@@ -2338,7 +2395,7 @@ title_session:
     sf_wp path[MAX_PATH];
     int path_n = 0, path_i = 0;
     sf_walk pwalk = { .smooth = 1 };         /* the player's walker (0x454930): a fresh one for every waypoint */
-    int pw_idx = -1, pw_stuck = 0, pw_repath = 0;
+    int pw_idx = -1, pw_stuck = 0, pw_repath = 0, pwalk_k = 0;
     int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
     int lmb_down = 0;
@@ -2565,6 +2622,7 @@ title_session:
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
                     if (row == OR_BELT_PRESS) g_opt.belt_press = !val;
                     if (row == OR_SET_BUTTONS) g_opt.set_buttons = !val;
+                    if (row == OR_FIXED_WALK) g_opt.fixed_walk = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -3478,15 +3536,13 @@ title_session:
             use_obj_idx = -1;
             double wdx = sy_in * 150.0 + sx_in * 100.0;
             double wdy = sy_in * 150.0 - sx_in * 100.0;
-            double step = (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk; /* one 33 ms tick */
+            double step = player_stride(&game, running, pw_walk); /* one 33 ms tick */
             game.px = px;
             game.py = py;
             player_step_free(&game, &px_f, &py_f, px_f + wdx, py_f + wdy, step, &pdir);
-            int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
-            if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
+            player_walk_anim(&game, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else if (path_i < path_n) {
-            double step = (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk; /* one 33 ms tick */
+            double step = player_stride(&game, running, pw_walk); /* one 33 ms tick */
             /* click-to-move is the engine's walker (0x454930, mode 0) toward each waypoint of
              * the path: the body's box over the exact walls and the other bodies */
             if (pw_idx != path_i || pw_gx != path[path_i].x || pw_gy != path[path_i].y) {
@@ -3516,9 +3572,7 @@ title_session:
             } else if (rc == 0) {
                 pw_stuck = 0;
             }
-            int next_anim = running ? P_ANIM_RUN : P_ANIM_WALK;
-            if (panim != next_anim) { panim = next_anim; panim_t = 0.0f; }
-            panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
+            player_walk_anim(&game, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
             panim_t += PLAYER_IDLE_FRAMES;

@@ -2823,7 +2823,7 @@ ShadowFlare.exe,0044fba0,FUN_0044fba0,47,256,1,1,4,items,affinity_from_alignment
 ShadowFlare.exe,0044fca0,FUN_0044fca0,29,112,25,2,3,items,affinity_total,documented,src/core/pstat.c sf_pstat_affinity,"Alignment term plus worn items and charms, clamped to -10..10."
 ShadowFlare.exe,0044fd10,FUN_0044fd10,56,288,1,1,5,items,alignment_move_toward,documented,src/core/pstat.c sf_pstat_align_shift,"Moves the alignment point toward a pole by a distance, snapping on arrival."
 ShadowFlare.exe,0044fe30,FUN_0044fe30,126,592,2,10,3,items,affinity_from_items,documented,src/core/pstat.c sf_pstat_affinity,Sums the 8 elemental values of the worn items and of the charms in the backpack.
-ShadowFlare.exe,00450080,FUN_00450080,27,320,28,3,3,combat,player_rebuild_stats,documented,,"Rebuilds the player's stat block, clamps HP/MP, recomputes speed grades, rebuilds the companion."
+ShadowFlare.exe,00450080,FUN_00450080,27,320,28,3,3,combat,player_rebuild_stats,verified,"src/core/pstat.c sf_pstat_walk_units/sf_pstat_walk_frame (player_stride, player_walk_anim in sfplay.c; g_opt.fixed_walk keeps the old pace); --test-walkstep","Rebuilds the player's stat block, clamps HP/MP, recomputes speed grades, rebuilds the companion."
 ShadowFlare.exe,004501c0,FUN_004501c0,102,528,2,8,3,partner,companion_create,documented,,"Creates the companion object 16000000+player: table 60 character, box -80..79, HP from the owner, born knocked out if the respawn wait runs."
 ShadowFlare.exe,004503d0,FUN_004503d0,60,304,1,6,4,partner,companion_rebuild_stats,documented,,Rebuilds an existing companion's stats from tables 800+ and copies the 37-word stat block.
 ShadowFlare.exe,00450500,FUN_00450500,33,208,2,5,3,partner,companion_switch,documented,,"Switches the owner's companion: saves level/exp, loads the new one at full HP."
@@ -2834,7 +2834,7 @@ ShadowFlare.exe,004506b0,FUN_004506b0,42,240,1,7,3,partner,companion_talk_balloo
 ShadowFlare.exe,004507a0,FUN_004507a0,432,1216,1,10,6,partner,companion_status_sheet,documented,,"Builds the TALKPARTNERSTATUS sheet text for the companion (name, level, elements); layout not read line by line."
 ShadowFlare.exe,00450c60,FUN_00450c60,30,112,9,1,5,combat,attack_speed_grade,documented,,"Attack speed grade 0..9 from the attack speed stat (table 4), 0 when overweight."
 ShadowFlare.exe,00450cd0,FUN_00450cd0,30,112,21,1,5,combat,spell_speed_grade,documented,,"Spell speed grade 0..9 from the spell speed stat (table 4), 0 when overweight."
-ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,documented,,"Move speed grade 0..9 = (stat+32)/32, 0 when overweight."
+ShadowFlare.exe,00450d40,FUN_00450d40,23,80,3,1,4,combat,move_speed_grade,verified,src/core/pstat.c sf_pstat_walk_step (with the overload test); --test-walkstep,"Move speed grade 0..9 = (stat+32)/32, 0 when overweight."
 ShadowFlare.exe,00450d90,FUN_00450d90,99,496,9,4,5,combat,equipment_resist_sum,documented,,Sums stagger-related item fields (+0xe/+0xf/+0x10) over worn gear and belt slots.
 ShadowFlare.exe,00450f80,FUN_00450f80,21,48,2,0,3,items,count_slots_equal,documented,,Counts entries equal to a value in the player's byte slot array.
 ShadowFlare.exe,00450fb0,FUN_00450fb0,881,2432,1,9,6,ui,levelup_message,implemented,"src/platform/sdl3/play_game.c:game_levelup_msg, draw_levelup_msg","Level-up / equip-change message: lists changed stats, new spells and class change, shows a 900-tick balloon."
