@@ -633,10 +633,10 @@ RKC_MEMORY.dll,10003afe,FUN_10003afe,14,223,1,0,-1,crt,crt_local_unwind_step,lib
 RKC_MEMORY.dll,10003bdd,FUN_10003bdd,9,35,0,0,-1,crt,crt_ctype_10003bdd,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
 RKC_MEMORY.dll,10003c00,FUN_10003c00,19,48,2,0,-1,crt,crt_fatal_10003c00,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_MEMORY.dll,10003c30,RtlUnwind,11,0,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10001000,RKC_NETWORK,43,176,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100010b0,~RKC_NETWORK,25,64,0,1,-1,,,unread,,
-RKC_NETWORK.dll,100010f0,SetMutex,12,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001110,ResetMutex,12,32,0,0,-1,,,unread,,
+RKC_NETWORK.dll,10001000,RKC_NETWORK,43,176,0,0,-1,net,net_ctor,documented,,"RKC_NETWORK constructor: creates the one unnamed global mutex, news a SERVER (0x1dc bytes) at +0 and a CLIENT (0x1d0 bytes) at +4"
+RKC_NETWORK.dll,100010b0,~RKC_NETWORK,25,64,0,1,-1,net,net_dtor,documented,,"RKC_NETWORK destructor: deletes the server and the client, closes the global mutex"
+RKC_NETWORK.dll,100010f0,SetMutex,12,32,0,0,-1,net,net_set_mutex,documented,,"SetMutex: WaitForSingleObject(global mutex, INFINITE), returns 1; the game wraps its queue walks in it (the mutex is recursive)"
+RKC_NETWORK.dll,10001110,ResetMutex,12,32,0,0,-1,net,net_reset_mutex,documented,,"ResetMutex: ReleaseMutex(global mutex), returns 1"
 RKC_NETWORK.dll,10001130,operator=,14,16,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10001140,operator=,22,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10001160,operator=,15,16,0,0,-1,crt,,library,,
@@ -646,105 +646,105 @@ RKC_NETWORK.dll,100011b0,operator=,18,48,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,100011e0,operator=,23,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10001200,operator=,22,32,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10001220,operator=,14,32,0,0,-1,crt,,library,,
-RKC_NETWORK.dll,10001240,RKC_NETWORK_CLIENT,50,192,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001300,~RKC_NETWORK_CLIENT,24,64,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10001340,Release,66,288,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001460,Initialize,79,352,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100015c0,Connect,36,160,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001660,GetIP,11,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001670,GetIP,28,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100016c0,ConnectThread,144,928,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10001a60,SetSendPacket,74,304,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10001b90,GetRecvPacket,22,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001be0,CreateConnectionThread,18,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10001c40,ConnectionThread,178,976,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002010,DeleteRecvPacket,16,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002030,GetSendPacketBlock,14,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002040,GetRecvPacketBlock,14,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002050,GetConnectionID,11,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002060,GetUserInfo,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002070,RKC_NETWORK_PACKET,17,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002090,~RKC_NETWORK_PACKET,21,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100020a0,Release,21,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100020f0,SetParam,38,112,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002160,AllocateData,18,64,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100021a0,SetLine,14,48,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100021d0,SetID,14,48,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002200,SetDisc,14,48,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002230,SetInfoID,14,48,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002260,GetNext,11,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002270,GetDisc,11,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002280,GetActiveFlag,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002290,GetConnectionCount,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100022a0,GetData,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100022b0,~RKC_NETWORK_PACKETBLOCK,25,16,0,1,-1,,,unread,,
-RKC_NETWORK.dll,100022c0,Release,25,80,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10002310,Insert,43,160,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100023b0,Get,21,64,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100023f0,Delete,42,112,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10002460,Delete,33,128,0,1,-1,,,unread,,
-RKC_NETWORK.dll,100024e0,GetCount,20,64,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002520,GetCount,22,64,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002560,GetNo,32,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100025b0,RKC_NETWORK_SERVER,41,128,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002630,~RKC_NETWORK_SERVER,19,48,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10002660,Release,44,160,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10002700,Initialize,144,624,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002970,GetConnection,53,160,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002a10,GetUseConnection,53,176,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002ac0,GetEmptyConnection,36,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002b20,GetActiveConnectionCount,29,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002b70,Start,32,112,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002be0,Stop,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002bf0,AcceptThreadFunction,23,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002c50,GetSocketCount,11,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002c60,GetConnection,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002c70,GetUserInfoBlock,14,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002c80,RKC_NETWORK_SERVER_CONNECTION,47,160,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002d20,~RKC_NETWORK_SERVER_CONNECTION,31,96,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10002d80,Release,45,208,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002e50,CreateConnectionThread,24,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10002eb0,ConnectionThread,179,912,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003240,SetSendPacket,75,288,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10003360,GetRecvPacket,25,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100033b0,DeleteRecvPacket,19,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100033c0,GetIP,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100033d0,GetSocket,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100033e0,SetStatus,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,100033f0,SetIP,14,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003400,SetSocket,14,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003420,SetUserID,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003430,GetSendPacketBlock,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003440,GetRecvPacketBlock,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003450,RKC_NETWORK_SERVER_SOCKET,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003460,Get,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003470,SocketComparisionThread,198,1024,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003870,RKC_NETWORK_SERVER_SOCKETCOMP,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003880,~RKC_NETWORK_SERVER_SOCKETCOMP,30,16,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10003890,Release,29,128,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10003910,InsertComparisionSocket,65,256,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10003a10,RKC_NETWORK_TRANSFER,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003a20,~RKC_NETWORK_SERVER_SOCKET,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003a30,RecvSub,27,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003a90,Recv,20,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ae0,SendSub,25,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003b40,Send,22,80,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003b90,RKC_NETWORK_USERINFO,16,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003bb0,~RKC_NETWORK_USERINFO,23,64,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003bf0,GetActiveFlag,15,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003c00,SetID,14,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003c10,SetPassword,51,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003c70,SetUserData,12,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003c80,SetUserName,51,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ce0,RKC_NETWORK_PACKETBLOCK,13,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003cf0,~RKC_NETWORK_USERINFOBLOCK,18,16,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003d00,Append,42,128,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003d80,Get,21,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003da0,GetFromID,19,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003dc0,GetFromName,48,96,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003e20,Delete,34,96,0,1,-1,,,unread,,
-RKC_NETWORK.dll,10003e80,GetCount,18,32,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ea0,Release,17,32,0,0,-1,,,unread,,
+RKC_NETWORK.dll,10001240,RKC_NETWORK_CLIENT,50,192,0,0,-1,net,client_ctor,documented,,"RKC_NETWORK_CLIENT constructor: port 0x3168 at +0x1a8, empty send and recv PACKETBLOCKs, serial 0, connection id slot untouched until Connect"
+RKC_NETWORK.dll,10001300,~RKC_NETWORK_CLIENT,24,64,0,1,-1,net,client_dtor,documented,,"client destructor: Release, then deletes the two packet blocks"
+RKC_NETWORK.dll,10001340,Release,66,288,0,0,-1,net,client_release,documented,,"client Release: kills every connection thread, shutdown+closesocket each socket, frees thread/socket tables, empties both queues, clears the connected flag"
+RKC_NETWORK.dll,10001460,Initialize,79,352,0,0,-1,net,client_initialize,documented,,"client Initialize(ip, lines, userinfo, pwLen, byName, nameLen): WSAStartup(0x101), allocates 2*lines socket and thread slots (even = receive, odd = send), keeps the server ip and a copy of the userinfo; no connecting yet"
+RKC_NETWORK.dll,100015c0,Connect,36,160,0,0,-1,net,client_connect,documented,,"client Connect(timeoutMs): starts ConnectThread, polls its result every 10 ms; on failure or timeout kills the thread and Releases; returns 1 only when every socket is joined"
+RKC_NETWORK.dll,10001660,GetIP,11,16,0,0,-1,net,client_get_ip,documented,,"returns the address of the stored server ip (+0x198, 4 bytes)"
+RKC_NETWORK.dll,10001670,GetIP,28,80,0,0,-1,net,net_get_local_ip,documented,,"GetIP / GetMyIP: gethostname + gethostbyname, copies the first IPv4 address (4 bytes) to the caller; shared by server and client"
+RKC_NETWORK.dll,100016c0,ConnectThread,144,928,0,1,-1,net,client_connect_thread,documented,,"the join handshake: per socket index i: socket, connect to ip:12648, send i, send connection id (-1 first), first socket also sends credentials and receives the assigned connection id and user id; then starts the 2*lines connection threads"
+RKC_NETWORK.dll,10001a60,SetSendPacket,74,304,0,1,-1,net,client_set_send_packet,documented,,"SetSendPacket(line,size,info,data,disc,replace,front): copies the payload into a new queue node tagged with the next send serial; replace drops queued nodes with the same line+disc; returns the serial"
+RKC_NETWORK.dll,10001b90,GetRecvPacket,22,80,0,0,-1,net,client_get_recv_packet,documented,,first received packet with the given line and (info == arg or arg == -1); null if none; not removed
+RKC_NETWORK.dll,10001be0,CreateConnectionThread,18,96,0,0,-1,net,client_create_connection_thread,documented,,CreateThread for socket slot n (slot record + n*0x14); false if the thread cannot be made
+RKC_NETWORK.dll,10001c40,ConnectionThread,178,976,0,0,-1,net,client_connection_thread,documented,,"per-socket loop: receive slots read [u32 len][records] frames into the recv queue; send slots pack all queued packets of their line into one frame and send it, then Sleep(1); any failure Releases the client"
+RKC_NETWORK.dll,10002010,DeleteRecvPacket,16,32,0,0,-1,net,client_delete_recv_packet,documented,,removes and frees one packet from the client recv queue
+RKC_NETWORK.dll,10002030,GetSendPacketBlock,14,16,0,0,-1,net,client_get_send_block,documented,,returns the client send queue (+0x1b0)
+RKC_NETWORK.dll,10002040,GetRecvPacketBlock,14,16,0,0,-1,net,client_get_recv_block,documented,,returns the client recv queue (+0x1b4)
+RKC_NETWORK.dll,10002050,GetConnectionID,11,16,0,0,-1,net,client_get_connection_id,documented,,"returns the connection id the server assigned (+0x1bc, -1 before the handshake)"
+RKC_NETWORK.dll,10002060,GetUserInfo,12,16,0,0,-1,net,client_get_user_info,documented,,returns the client USERINFO copy pointer (+0x1c8)
+RKC_NETWORK.dll,10002070,RKC_NETWORK_PACKET,17,32,0,0,-1,net,packet_ctor,documented,,"RKC_NETWORK_PACKET constructor: line -1, everything else 0 (node is 0x1c bytes)"
+RKC_NETWORK.dll,10002090,~RKC_NETWORK_PACKET,21,16,0,0,-1,net,packet_dtor,documented,,packet destructor: under the mutex resets the fields and GlobalFrees the payload
+RKC_NETWORK.dll,100020a0,Release,21,80,0,0,-1,net,packet_release,documented,,"same body as the destructor: clears fields, frees the payload"
+RKC_NETWORK.dll,100020f0,SetParam,38,112,0,0,-1,net,packet_set_param,documented,,"SetParam(line,id,size,info,data,disc): stores the fields and GlobalAllocs+copies size bytes of payload"
+RKC_NETWORK.dll,10002160,AllocateData,18,64,0,0,-1,net,packet_allocate_data,documented,,AllocateData(size): sets size and GlobalAllocs an uninitialised payload (no check of the result)
+RKC_NETWORK.dll,100021a0,SetLine,14,48,0,0,-1,net,packet_set_line,documented,,sets +0 line under the mutex
+RKC_NETWORK.dll,100021d0,SetID,14,48,0,0,-1,net,packet_set_id,documented,,sets +4 id (send serial) under the mutex
+RKC_NETWORK.dll,10002200,SetDisc,14,48,0,0,-1,net,packet_set_disc,documented,,sets +0x14 disc (the replace key) under the mutex
+RKC_NETWORK.dll,10002230,SetInfoID,14,48,0,0,-1,net,packet_set_info_id,documented,,sets +0xc info (message type) under the mutex
+RKC_NETWORK.dll,10002260,GetNext,11,16,0,0,-1,net,packet_get_next,documented,,returns the next node (+0x18)
+RKC_NETWORK.dll,10002270,GetDisc,11,16,0,0,-1,net,packet_get_disc,documented,,returns +0x14 disc
+RKC_NETWORK.dll,10002280,GetActiveFlag,15,16,0,0,-1,net,net_get_field_4,documented,,"mov eax,[ecx+4]: CLIENT::GetActiveFlag (connected), RKC_NETWORK::GetClient, PACKET::GetID, CONNECTION::GetUserID, USERINFO::GetUserName"
+RKC_NETWORK.dll,10002290,GetConnectionCount,13,16,0,0,-1,net,net_get_field_c,documented,,"mov eax,[ecx+0xc]: SERVER::GetConnectionCount (slots), PACKET::GetInfoID, USERINFO::GetUserData"
+RKC_NETWORK.dll,100022a0,GetData,12,16,0,0,-1,net,net_get_field_10,documented,,"mov eax,[ecx+0x10]: PACKET::GetData, CONNECTION::GetStatus (0 free, 1 joining, 2 active)"
+RKC_NETWORK.dll,100022b0,~RKC_NETWORK_PACKETBLOCK,25,16,0,1,-1,net,packetblock_dtor,documented,,frees every node of the queue under the mutex
+RKC_NETWORK.dll,100022c0,Release,25,80,0,1,-1,net,packetblock_release,documented,,"same as the destructor: frees every node, head = 0"
+RKC_NETWORK.dll,10002310,Insert,43,160,0,0,-1,net,packetblock_insert,documented,,"Insert(i): new node at index i (0 = head, else after node i-1); mutex held; returns the node"
+RKC_NETWORK.dll,100023b0,Get,21,64,0,0,-1,net,packetblock_get,documented,,"Get(i): i-th node, null past the end"
+RKC_NETWORK.dll,100023f0,Delete,42,112,0,1,-1,net,packetblock_delete_packet,documented,,Delete(node): unlinks and frees that node; 0 if it is not in the list
+RKC_NETWORK.dll,10002460,Delete,33,128,0,1,-1,net,packetblock_delete_index,documented,,Delete(i): unlinks and frees the i-th node; 0 on an empty list
+RKC_NETWORK.dll,100024e0,GetCount,20,64,0,0,-1,net,packetblock_count,documented,,number of queued nodes
+RKC_NETWORK.dll,10002520,GetCount,22,64,0,0,-1,net,packetblock_count_line,documented,,number of queued nodes whose line equals the argument
+RKC_NETWORK.dll,10002560,GetNo,32,80,0,0,-1,net,packetblock_get_no,documented,,"index of a node, -1 if absent"
+RKC_NETWORK.dll,100025b0,RKC_NETWORK_SERVER,41,128,0,0,-1,net,server_ctor,documented,,"RKC_NETWORK_SERVER constructor: port 0x3168 at +8, news the SOCKETCOMP (+0x14) pointing back at the server, counters 0"
+RKC_NETWORK.dll,10002630,~RKC_NETWORK_SERVER,19,48,0,1,-1,net,server_dtor,documented,,"server destructor: Release, then deletes the SOCKETCOMP (kills handshake threads)"
+RKC_NETWORK.dll,10002660,Release,44,160,0,1,-1,net,server_release,documented,,"server Release: kills the accept thread, WSACleanup, deletes every connection slot, clears started/initialised flags and the userinfo pointer"
+RKC_NETWORK.dll,10002700,Initialize,144,624,0,0,-1,net,server_initialize,documented,,"server Initialize(slots, lines, userinfoBlock, pwLen, byName, nameLen): WSAStartup, socket+bind(INADDR_ANY:12648), builds the slot table, 2*lines sockets per slot; no listen yet"
+RKC_NETWORK.dll,10002970,GetConnection,53,160,0,0,-1,net,server_get_connection,documented,,"GetConnection(id, ip, userId): first ACTIVE (status 2) slot matching the id, or the user id when id < 0, or the 4-byte ip"
+RKC_NETWORK.dll,10002a10,GetUseConnection,53,176,0,0,-1,net,server_get_use_connection,documented,,same lookup but over every slot with status != 0 (joining or active)
+RKC_NETWORK.dll,10002ac0,GetEmptyConnection,36,96,0,0,-1,net,server_get_empty_connection,documented,,"first slot with status 0, null when the table is full"
+RKC_NETWORK.dll,10002b20,GetActiveConnectionCount,29,80,0,0,-1,net,server_active_connection_count,documented,,counts slots with status != 0 (joining slots count)
+RKC_NETWORK.dll,10002b70,Start,32,112,0,0,-1,net,server_start,documented,,"Start: listen(sock, 1) and starts the accept thread; sets the started flag"
+RKC_NETWORK.dll,10002be0,Stop,12,16,0,0,-1,net,server_stop,documented,,Stop: just Release
+RKC_NETWORK.dll,10002bf0,AcceptThreadFunction,23,96,0,0,-1,net,server_accept_thread,documented,,loop: accept() on the listening socket and hand each socket to SOCKETCOMP::InsertComparisionSocket; ends when accept fails
+RKC_NETWORK.dll,10002c50,GetSocketCount,11,16,0,0,-1,net,server_get_socket_count,documented,,sockets per connection slot (+0x1c = 2 * lines)
+RKC_NETWORK.dll,10002c60,GetConnection,15,16,0,0,-1,net,server_get_connection_at,documented,,"GetConnection(i): slot i, no checks"
+RKC_NETWORK.dll,10002c70,GetUserInfoBlock,14,16,0,0,-1,net,server_get_userinfo_block,documented,,"returns the USERINFOBLOCK pointer (+0x1d4, null when no login is used)"
+RKC_NETWORK.dll,10002c80,RKC_NETWORK_SERVER_CONNECTION,47,160,0,0,-1,net,conn_ctor,documented,,"RKC_NETWORK_SERVER_CONNECTION constructor (0x28 bytes): empty send and recv queues, id and user id -1, status 0"
+RKC_NETWORK.dll,10002d20,~RKC_NETWORK_SERVER_CONNECTION,31,96,0,1,-1,net,conn_dtor,documented,,"connection destructor: Release, deletes both queues, frees the thread and socket tables"
+RKC_NETWORK.dll,10002d80,Release,45,208,0,0,-1,net,conn_release,documented,,"connection Release: status 0, terminates its threads, shutdown+closesocket every socket, empties both queues, id and user id -1"
+RKC_NETWORK.dll,10002e50,CreateConnectionThread,24,96,0,0,-1,net,conn_create_connection_thread,documented,,CreateThread for socket slot n of a connection; Releases the connection on failure
+RKC_NETWORK.dll,10002eb0,ConnectionThread,179,912,0,0,-1,net,conn_connection_thread,documented,,"server per-socket loop, mirror of the client one (even sockets send, odd sockets receive); a failure Releases that connection slot only"
+RKC_NETWORK.dll,10003240,SetSendPacket,75,288,0,1,-1,net,conn_set_send_packet,documented,,"SetSendPacket on one connection: same queue/replace/front logic as the client, but the serial counter is the server-wide one (+0x1c8)"
+RKC_NETWORK.dll,10003360,GetRecvPacket,25,80,0,0,-1,net,conn_get_recv_packet,documented,,first received packet of this connection with the line and info filter
+RKC_NETWORK.dll,100033b0,DeleteRecvPacket,19,16,0,0,-1,net,conn_delete_recv_packet,documented,,removes and frees one packet from the connection recv queue
+RKC_NETWORK.dll,100033c0,GetIP,12,16,0,0,-1,net,conn_get_ip,documented,,address of the 4-byte peer ip (+0x14)
+RKC_NETWORK.dll,100033d0,GetSocket,12,16,0,0,-1,net,conn_get_socket,documented,,socket n of the connection (-1 = not joined yet)
+RKC_NETWORK.dll,100033e0,SetStatus,13,16,0,0,-1,net,conn_set_status,documented,,sets +0x10 status
+RKC_NETWORK.dll,100033f0,SetIP,14,16,0,0,-1,net,conn_set_ip,documented,,copies the 4-byte peer ip to +0x14
+RKC_NETWORK.dll,10003400,SetSocket,14,32,0,0,-1,net,conn_set_socket,documented,,stores socket for index n
+RKC_NETWORK.dll,10003420,SetUserID,13,16,0,0,-1,net,conn_set_user_id,documented,,sets +4 user id
+RKC_NETWORK.dll,10003430,GetSendPacketBlock,15,16,0,0,-1,net,conn_get_send_block,documented,,returns the connection send queue (+0x20)
+RKC_NETWORK.dll,10003440,GetRecvPacketBlock,15,16,0,0,-1,net,conn_get_recv_block,documented,,returns the connection recv queue (+0x24)
+RKC_NETWORK.dll,10003450,RKC_NETWORK_SERVER_SOCKET,15,16,0,0,-1,net,socket_node_ctor,documented,,"RKC_NETWORK_SERVER_SOCKET constructor: thread 0, socket 0, next 0"
+RKC_NETWORK.dll,10003460,Get,13,16,0,0,-1,net,net_get_field_8,documented,,"mov eax,[ecx+8]: SERVER_SOCKET::Get (socket), USERINFO::GetPassword, PACKET::GetSize"
+RKC_NETWORK.dll,10003470,SocketComparisionThread,198,1024,0,0,-1,net,server_socket_handshake_thread,documented,,"per accepted socket: reads socket index and connection id, authenticates (optional), allocates or finds the connection slot, replies with ids, and when all sockets of the slot are in starts its threads and sets status 2"
+RKC_NETWORK.dll,10003870,RKC_NETWORK_SERVER_SOCKETCOMP,13,16,0,0,-1,net,socketcomp_ctor,documented,,SOCKETCOMP constructor: list head 0
+RKC_NETWORK.dll,10003880,~RKC_NETWORK_SERVER_SOCKETCOMP,30,16,0,1,-1,net,socketcomp_dtor,documented,,terminates every handshake thread and frees the nodes
+RKC_NETWORK.dll,10003890,Release,29,128,0,1,-1,net,socketcomp_release,documented,,same as the destructor
+RKC_NETWORK.dll,10003910,InsertComparisionSocket,65,256,0,1,-1,net,socketcomp_insert_socket,documented,,InsertComparisionSocket(sock): new node at the list head and a SocketComparisionThread for it; closes the socket if the thread cannot start
+RKC_NETWORK.dll,10003a10,RKC_NETWORK_TRANSFER,12,16,0,0,-1,net,transfer_ctor,documented,,RKC_NETWORK_TRANSFER constructor (empty class)
+RKC_NETWORK.dll,10003a20,~RKC_NETWORK_SERVER_SOCKET,13,16,0,0,-1,net,empty_dtor,documented,,empty destructor (SERVER_SOCKET and TRANSFER share it)
+RKC_NETWORK.dll,10003a30,RecvSub,27,96,0,0,-1,net,transfer_recv_sub,documented,,"recv() until n bytes are in, Sleep(1) after every call; 0 on close or error"
+RKC_NETWORK.dll,10003a90,Recv,20,80,0,0,-1,net,transfer_recv,documented,,RecvSub then sends the 4-byte ack 0xFFFFFFFF
+RKC_NETWORK.dll,10003ae0,SendSub,25,96,0,0,-1,net,transfer_send_sub,documented,,"one send() call (a partial send is wrongly counted as success); 0 on close, error or zero length"
+RKC_NETWORK.dll,10003b40,Send,22,80,0,0,-1,net,transfer_send,documented,,SendSub then waits for a 4-byte ack that must be 0xFFFFFFFF
+RKC_NETWORK.dll,10003b90,RKC_NETWORK_USERINFO,16,32,0,0,-1,net,userinfo_ctor,documented,,"USERINFO constructor (0x14 bytes): id -1, name, password, data, next 0"
+RKC_NETWORK.dll,10003bb0,~RKC_NETWORK_USERINFO,23,64,0,0,-1,net,userinfo_dtor,documented,,frees name and password
+RKC_NETWORK.dll,10003bf0,GetActiveFlag,15,16,0,0,-1,net,net_get_field_0,documented,,"mov eax,[ecx]: SERVER::GetActiveFlag (started), CONNECTION::GetID, USERINFO::GetID, PACKET::GetLine, RKC_NETWORK::GetServer"
+RKC_NETWORK.dll,10003c00,SetID,14,16,0,0,-1,net,net_set_field_0,documented,,"mov [ecx],arg: CONNECTION::SetID, USERINFO::SetID"
+RKC_NETWORK.dll,10003c10,SetPassword,51,96,0,0,-1,net,userinfo_set_password,documented,,frees the old password and stores a GlobalAlloc copy of the string
+RKC_NETWORK.dll,10003c70,SetUserData,12,16,0,0,-1,net,userinfo_set_user_data,documented,,stores the user data pointer (+0xc)
+RKC_NETWORK.dll,10003c80,SetUserName,51,96,0,0,-1,net,userinfo_set_user_name,documented,,frees the old name and stores a GlobalAlloc copy of the string
+RKC_NETWORK.dll,10003ce0,RKC_NETWORK_PACKETBLOCK,13,16,0,0,-1,net,block_ctor,documented,,PACKETBLOCK / USERINFOBLOCK constructor: head = 0
+RKC_NETWORK.dll,10003cf0,~RKC_NETWORK_USERINFOBLOCK,18,16,0,0,-1,net,userinfoblock_dtor,documented,,deletes entries from the head until none are left
+RKC_NETWORK.dll,10003d00,Append,42,128,0,0,-1,net,userinfoblock_append,documented,,appends a new USERINFO node at the tail and returns it
+RKC_NETWORK.dll,10003d80,Get,21,32,0,0,-1,net,userinfoblock_get,documented,,i-th entry
+RKC_NETWORK.dll,10003da0,GetFromID,19,32,0,0,-1,net,userinfoblock_get_from_id,documented,,entry with the given user id
+RKC_NETWORK.dll,10003dc0,GetFromName,48,96,0,0,-1,net,userinfoblock_get_from_name,documented,,entry whose name is strcmp-equal
+RKC_NETWORK.dll,10003e20,Delete,34,96,0,1,-1,net,userinfoblock_delete,documented,,"Delete(i): unlinks and frees the i-th entry, 0 when out of range"
+RKC_NETWORK.dll,10003e80,GetCount,18,32,0,0,-1,net,userinfoblock_count,documented,,number of entries
+RKC_NETWORK.dll,10003ea0,Release,17,32,0,0,-1,net,userinfoblock_release,documented,,deletes every entry
 RKC_NETWORK.dll,10003ec0,Ordinal_3,11,6,0,0,-1,,,unread,,
 RKC_NETWORK.dll,10003ec6,Ordinal_22,11,6,0,0,-1,,,unread,,
 RKC_NETWORK.dll,10003ecc,Ordinal_116,11,6,0,0,-1,,,unread,,
