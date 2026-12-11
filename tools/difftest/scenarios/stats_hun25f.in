@@ -1,0 +1,5 @@
+# Stat check (derived stats at load, tools/difftest/pstatcmp.py): stats_hun25f
+# mksave: 5 25 sex=0
+0 move 320 246
+1500 shot s00
+2500 end
