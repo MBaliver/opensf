@@ -200,49 +200,49 @@ RKC_DIB.dll,10013910,FUN_10013910,19,48,2,0,-1,crt,crt_chkstk,library,,__chkstk:
 RKC_DIB.dll,10013940,RtlUnwind,11,16,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013950,Unwind@10013950,13,32,0,0,-1,crt,,library,,
 RKC_DIB.dll,10013970,Unwind@10013970,13,0,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,10001000,RKC_DSOUND,13,16,0,0,-1,audio,dsound_ctor,documented,,"RKC_DSOUND constructor: IDirectSound = null, ready = 0"
-RKC_DSOUND.dll,10001010,~RKC_DSOUND,26,16,0,2,-1,audio,dsound_dtor,documented,,destroys the bank slots and releases the IDirectSound
-RKC_DSOUND.dll,10001020,GetSoundObject,11,16,0,0,-1,audio,dsound_get_sound_object,documented,,returns the IDirectSound pointer (+0)
+RKC_DSOUND.dll,10001000,RKC_DSOUND,13,16,0,0,-1,audio,dsound_ctor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),"RKC_DSOUND constructor: IDirectSound = null, ready = 0"
+RKC_DSOUND.dll,10001010,~RKC_DSOUND,26,16,0,2,-1,audio,dsound_dtor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),destroys the bank slots and releases the IDirectSound
+RKC_DSOUND.dll,10001020,GetSoundObject,11,16,0,0,-1,audio,dsound_get_sound_object,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),returns the IDirectSound pointer (+0)
 RKC_DSOUND.dll,10001030,Initialize,43,192,0,1,-1,audio,dsound_initialize,implemented,"replaced: SDL audio device; focus mute via audio_set_focus, ""Sound in Background"" option","DirectSoundCreate, SetCooperativeLevel(hwnd, DSSCL_NORMAL), allocates N empty bank slots (the game passes 1000)"
-RKC_DSOUND.dll,100010f0,ReadVocFile,23,96,0,0,-1,audio,dsound_read_voc_file,documented,"sf_voc_load, audio_open, audio_load_bgm",loads a .Voc into slot n (Read; on failure releases the slot); needs a device
-RKC_DSOUND.dll,10001150,Release,26,80,0,2,-1,audio,dsound_release,documented,audio_free,destroys every slot and releases the IDirectSound
+RKC_DSOUND.dll,100010f0,ReadVocFile,23,96,0,0,-1,audio,dsound_read_voc_file,implemented,"sf_voc_load, audio_open, audio_load_bgm; compared; non-PCM clips silent (clip_playable), music loops via get-callback",loads a .Voc into slot n (Read; on failure releases the slot); needs a device
+RKC_DSOUND.dll,10001150,Release,26,80,0,2,-1,audio,dsound_release,implemented,"audio_free; compared; non-PCM clips silent (clip_playable), music loops via get-callback",destroys every slot and releases the IDirectSound
 RKC_DSOUND.dll,100011a0,Play,20,64,0,0,-1,audio,dsound_play,implemented,audio_play_sfx (returns voice index copy*count+clip),"Play(slot,clip,loop,pan,volume): -1 without a device, else the slot play; returns voice index copy*count+clip or -1"
 RKC_DSOUND.dll,100011e0,Stop,14,48,0,0,-1,audio,dsound_stop,implemented,unused by the game,"Stop(slot,clip): stops copy 0 of the clip; never called by the game"
-RKC_DSOUND.dll,10001210,ReleaseVoc,29,96,0,0,-1,audio,dsound_release_voc,documented,,"ReleaseVoc(slot): empties one slot, or all when slot == -1"
+RKC_DSOUND.dll,10001210,ReleaseVoc,29,96,0,0,-1,audio,dsound_release_voc,implemented,"compared; non-PCM clips silent (clip_playable), music loops via get-callback","ReleaseVoc(slot): empties one slot, or all when slot == -1"
 RKC_DSOUND.dll,10001270,SetVocCount,47,240,0,3,-1,audio,dsound_set_voc_count,implemented,unused by the game,SetVocCount(n): replaces the slot array with n empty slots; never called (Initialize already makes them)
 RKC_DSOUND.dll,10001360,GetVoice,15,64,0,0,-1,audio,dsound_get_voice,implemented,unused by the game,"GetVoice(slot,clip): the voice of copy 0 of the clip; never called"
-RKC_DSOUND.dll,100013a0,GetPlayStatus,18,48,0,0,-1,audio,dsound_get_play_status,documented,au->bgm_stream,"GetPlayStatus(slot,clip): is copy 0 of the clip playing (music slot only)"
-RKC_DSOUND.dll,100013d0,SetVolume,15,48,0,0,-1,audio,dsound_set_volume,documented,audio_set_bgm_vol,"SetVolume(slot,clip,v): DirectSound volume (1/100 dB) of copy 0; used for the music volume"
+RKC_DSOUND.dll,100013a0,GetPlayStatus,18,48,0,0,-1,audio,dsound_get_play_status,implemented,"au->bgm_stream; compared; non-PCM clips silent (clip_playable), music loops via get-callback","GetPlayStatus(slot,clip): is copy 0 of the clip playing (music slot only)"
+RKC_DSOUND.dll,100013d0,SetVolume,15,48,0,0,-1,audio,dsound_set_volume,implemented,"audio_set_bgm_vol; compared; non-PCM clips silent (clip_playable), music loops via get-callback","SetVolume(slot,clip,v): DirectSound volume (1/100 dB) of copy 0; used for the music volume"
 RKC_DSOUND.dll,10001400,GetVolume,18,48,0,0,-1,audio,dsound_get_volume,implemented,unused by the game,"GetVolume(slot,clip): DirectSound volume of copy 0, -1 if none; never called"
 RKC_DSOUND.dll,10001430,operator=,22,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001450,operator=,21,32,0,0,-1,crt,,library,,
 RKC_DSOUND.dll,10001470,operator=,15,48,0,0,-1,crt,,library,,
-RKC_DSOUND.dll,100014a0,RKC_DSOUND_VOC,16,32,0,0,-1,audio,dsound_voc_ctor,documented,,RKC_DSOUND_VOC (one bank slot) constructor: empty
-RKC_DSOUND.dll,100014c0,~RKC_DSOUND_VOC,23,16,0,2,-1,audio,dsound_voc_dtor,documented,,destroys the voices of the slot and clears it
+RKC_DSOUND.dll,100014a0,RKC_DSOUND_VOC,16,32,0,0,-1,audio,dsound_voc_ctor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),RKC_DSOUND_VOC (one bank slot) constructor: empty
+RKC_DSOUND.dll,100014c0,~RKC_DSOUND_VOC,23,16,0,2,-1,audio,dsound_voc_dtor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),destroys the voices of the slot and clears it
 RKC_DSOUND.dll,100014d0,Read,322,2208,0,3,-1,audio,dsound_voc_read,implemented,"sf_voc_parse (V001/V002/V003+, aliases by case-insensitive name)","loads a .Voc bank (V001 / V002 / V003+): static PCM DirectSound buffers (flags 0xC2), alias clips by case-insensitive name, extra copies by DuplicateSoundBuffer, non-PCM kept as PlaySound image"
-RKC_DSOUND.dll,10001d70,Release,23,80,0,2,-1,audio,dsound_voc_release,documented,,destroys the voice array and zeroes the slot
+RKC_DSOUND.dll,10001d70,Release,23,80,0,2,-1,audio,dsound_voc_release,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),destroys the voice array and zeroes the slot
 RKC_DSOUND.dll,10001dc0,Play,62,400,0,0,-1,audio,dsound_voc_play,implemented,"audio_play_sfx, sf_sfx_pick_copy (first idle copy, no steal)",first idle copy of the clip is started and its voice index returned; all busy -> -1 (the steal test can never succeed)
-RKC_DSOUND.dll,10001f50,GetPlayStatus,15,32,0,0,-1,audio,dsound_voc_get_play_status,documented,,is copy 0 of the clip playing
-RKC_DSOUND.dll,10001f70,SetVolume,13,32,0,0,-1,audio,dsound_voc_set_volume,documented,,sets the volume of copy 0 of the clip
-RKC_DSOUND.dll,10001f90,GetVolume,15,32,0,0,-1,audio,dsound_voc_get_volume,documented,,volume of copy 0 of the clip
-RKC_DSOUND.dll,10001fb0,Stop,12,32,0,0,-1,audio,dsound_voc_stop,documented,,stops copy 0 of the clip
-RKC_DSOUND.dll,10001fd0,RKC_DSOUND_VOICE,15,48,0,0,-1,audio,dsound_voice_ctor,documented,,"RKC_DSOUND_VOICE constructor: no buffer, no image, source = -1"
-RKC_DSOUND.dll,10002000,~RKC_DSOUND_VOICE,24,16,0,0,-1,audio,dsound_voice_dtor,documented,,releases the DirectSound buffer and frees the raw image
-RKC_DSOUND.dll,10002010,Release,24,80,0,0,-1,audio,dsound_voice_release,documented,,same as the destructor: releases buffer and image
-RKC_DSOUND.dll,10002060,Play,38,208,0,0,-1,audio,dsound_voice_play,documented,audio_play_sfx (SDL_PutAudioStreamData),"PCM: Stop, SetCurrentPosition(0), SetPan, SetVolume, Play (DSBPLAY_LOOPING when loop == 1). Other formats: PlaySound(SND_MEMORY|ASYNC[|LOOP]), no volume or pan"
-RKC_DSOUND.dll,10002130,Stop,28,80,0,0,-1,audio,dsound_voice_stop,documented,,PCM: stop if playing (cursor kept); other formats: PlaySound(NULL)
-RKC_DSOUND.dll,10002180,SetImage,29,80,0,0,-1,audio,dsound_voice_set_image,documented,,copies a raw clip image into a new GlobalAlloc block (non-PCM clips)
-RKC_DSOUND.dll,100021d0,SetVolume,12,32,0,0,-1,audio,dsound_voice_set_volume,documented,SDL_SetAudioStreamGain,"IDirectSoundBuffer::SetVolume(v), no clamp"
-RKC_DSOUND.dll,100021f0,GetVolume,21,48,0,0,-1,audio,dsound_voice_get_volume,documented,,"IDirectSoundBuffer::GetVolume, -1 on failure"
-RKC_DSOUND.dll,10002220,GetName,11,16,0,0,-1,audio,dsound_voice_get_name,documented,,returns the name (char[256] at +0)
-RKC_DSOUND.dll,10002230,GetSize,11,16,0,0,-1,audio,dsound_voice_get_size,documented,,returns the payload size (+0x100)
-RKC_DSOUND.dll,10002240,GetFormat,11,16,0,0,-1,audio,dsound_voice_get_format,documented,,returns the WAVEFORMATEX (+0x108)
-RKC_DSOUND.dll,10002250,GetBuffer,11,16,0,0,-1,audio,dsound_voice_get_buffer,documented,,returns the IDirectSoundBuffer (+0x11c)
-RKC_DSOUND.dll,10002260,SetName,38,48,0,0,-1,audio,dsound_voice_set_name,documented,,"strcpy into the 256-byte name, unbounded"
-RKC_DSOUND.dll,10002290,SetSize,12,16,0,0,-1,audio,dsound_voice_set_size,documented,,stores the payload size (+0x100)
-RKC_DSOUND.dll,100022a0,SetFormat,16,48,0,0,-1,audio,dsound_voice_set_format,documented,,copies the 18-byte WAVEFORMATEX to +0x108
-RKC_DSOUND.dll,100022d0,SetBuffer,12,16,0,0,-1,audio,dsound_voice_set_buffer,documented,,stores the IDirectSoundBuffer (+0x11c)
-RKC_DSOUND.dll,100022e0,GetPlayStatus,17,32,0,0,-1,audio,dsound_voice_get_play_status,documented,voice_busy,IDirectSoundBuffer::GetStatus & DSBSTATUS_PLAYING; faults on a null buffer
+RKC_DSOUND.dll,10001f50,GetPlayStatus,15,32,0,0,-1,audio,dsound_voc_get_play_status,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),is copy 0 of the clip playing
+RKC_DSOUND.dll,10001f70,SetVolume,13,32,0,0,-1,audio,dsound_voc_set_volume,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),sets the volume of copy 0 of the clip
+RKC_DSOUND.dll,10001f90,GetVolume,15,32,0,0,-1,audio,dsound_voc_get_volume,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),volume of copy 0 of the clip
+RKC_DSOUND.dll,10001fb0,Stop,12,32,0,0,-1,audio,dsound_voc_stop,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),stops copy 0 of the clip
+RKC_DSOUND.dll,10001fd0,RKC_DSOUND_VOICE,15,48,0,0,-1,audio,dsound_voice_ctor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),"RKC_DSOUND_VOICE constructor: no buffer, no image, source = -1"
+RKC_DSOUND.dll,10002000,~RKC_DSOUND_VOICE,24,16,0,0,-1,audio,dsound_voice_dtor,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),releases the DirectSound buffer and frees the raw image
+RKC_DSOUND.dll,10002010,Release,24,80,0,0,-1,audio,dsound_voice_release,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),same as the destructor: releases buffer and image
+RKC_DSOUND.dll,10002060,Play,38,208,0,0,-1,audio,dsound_voice_play,implemented,"audio_play_sfx (SDL_PutAudioStreamData); compared; non-PCM clips silent (clip_playable), music loops via get-callback","PCM: Stop, SetCurrentPosition(0), SetPan, SetVolume, Play (DSBPLAY_LOOPING when loop == 1). Other formats: PlaySound(SND_MEMORY|ASYNC[|LOOP]), no volume or pan"
+RKC_DSOUND.dll,10002130,Stop,28,80,0,0,-1,audio,dsound_voice_stop,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),PCM: stop if playing (cursor kept); other formats: PlaySound(NULL)
+RKC_DSOUND.dll,10002180,SetImage,29,80,0,0,-1,audio,dsound_voice_set_image,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),copies a raw clip image into a new GlobalAlloc block (non-PCM clips)
+RKC_DSOUND.dll,100021d0,SetVolume,12,32,0,0,-1,audio,dsound_voice_set_volume,implemented,"SDL_SetAudioStreamGain; compared; non-PCM clips silent (clip_playable), music loops via get-callback","IDirectSoundBuffer::SetVolume(v), no clamp"
+RKC_DSOUND.dll,100021f0,GetVolume,21,48,0,0,-1,audio,dsound_voice_get_volume,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),"IDirectSoundBuffer::GetVolume, -1 on failure"
+RKC_DSOUND.dll,10002220,GetName,11,16,0,0,-1,audio,dsound_voice_get_name,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),returns the name (char[256] at +0)
+RKC_DSOUND.dll,10002230,GetSize,11,16,0,0,-1,audio,dsound_voice_get_size,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),returns the payload size (+0x100)
+RKC_DSOUND.dll,10002240,GetFormat,11,16,0,0,-1,audio,dsound_voice_get_format,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),returns the WAVEFORMATEX (+0x108)
+RKC_DSOUND.dll,10002250,GetBuffer,11,16,0,0,-1,audio,dsound_voice_get_buffer,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),returns the IDirectSoundBuffer (+0x11c)
+RKC_DSOUND.dll,10002260,SetName,38,48,0,0,-1,audio,dsound_voice_set_name,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),"strcpy into the 256-byte name, unbounded"
+RKC_DSOUND.dll,10002290,SetSize,12,16,0,0,-1,audio,dsound_voice_set_size,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),stores the payload size (+0x100)
+RKC_DSOUND.dll,100022a0,SetFormat,16,48,0,0,-1,audio,dsound_voice_set_format,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),copies the 18-byte WAVEFORMATEX to +0x108
+RKC_DSOUND.dll,100022d0,SetBuffer,12,16,0,0,-1,audio,dsound_voice_set_buffer,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),stores the IDirectSoundBuffer (+0x11c)
+RKC_DSOUND.dll,100022e0,GetPlayStatus,17,32,0,0,-1,audio,dsound_voice_get_play_status,implemented,replaced: DirectSound object/field plumbing (SDL3 streams in play_audio.c),IDirectSoundBuffer::GetStatus & DSBSTATUS_PLAYING; faults on a null buffer
 RKC_DSOUND.dll,10002300,Ordinal_1,11,6,0,0,-1,crt,directsound_create,library,,import thunk (ordinal 1 of dsound.dll): DirectSoundCreate
 RKC_DSOUND.dll,10002306,FUN_10002306,9,11,9,1,-1,crt,operator_delete,library,,C++ operator delete (calls free)
 RKC_DSOUND.dll,10002311,FUN_10002311,25,106,3,1,-1,crt,vector_constructor_iterator,library,,MSVC array new: runs a constructor over count elements
@@ -1650,33 +1650,33 @@ RKC_RPG_SCRIPT.dll,1000cd60,Unwind@1000cd60,11,11,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd6b,Unwind@1000cd6b,11,21,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd80,Unwind@1000cd80,11,11,0,1,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000cd8b,Unwind@1000cd8b,11,0,0,1,-1,crt,,library,,
-RKC_RPG_TABLE.dll,10001000,FUN_10001000,25,64,1,0,-1,util,table_buf_write,documented,,"memcpy of n bytes to base+pos, pos += n; no bounds check (writer helper)"
-RKC_RPG_TABLE.dll,10001040,FUN_10001040,25,64,1,0,-1,util,table_buf_read,documented,"sf_rd_* (rd.h), bounds-checked","memcpy of n bytes from base+pos, pos += n; no bounds check (reader helper)"
-RKC_RPG_TABLE.dll,10001080,RKC_RPG_TABLE,12,16,0,0,-1,util,table_list_ctor,documented,,RKC_RPG_TABLE constructor: head = null
-RKC_RPG_TABLE.dll,10001090,~RKC_RPG_TABLE,28,16,0,1,-1,util,table_list_dtor,documented,,RKC_RPG_TABLE destructor: frees every table of the list
-RKC_RPG_TABLE.dll,100010a0,Release,28,64,0,1,-1,util,table_list_release,documented,sf_tbd_free,"frees every table, head = null (ReadBinaryFile calls it first)"
-RKC_RPG_TABLE.dll,100010e0,Get,21,48,0,0,-1,util,table_list_get,documented,,Get(i): i-th table of the list; null for i < 0 or past the end
-RKC_RPG_TABLE.dll,10001110,GetNo,28,48,0,0,-1,util,table_list_index_of,documented,,"GetNo(node): index of the node in the list, -1 if absent"
-RKC_RPG_TABLE.dll,10001140,GetCount,18,32,0,0,-1,util,table_list_count,documented,sf_tbd.count,GetCount: length of the list
-RKC_RPG_TABLE.dll,10001160,Insert,62,272,0,0,-1,util,table_list_insert,documented,,"Insert(i,node): i == 0 new head, else after element i-1 (null if missing); allocates a 0x18-byte node when none given"
-RKC_RPG_TABLE.dll,10001270,Delete,40,112,0,1,-1,util,table_list_delete,documented,,"Delete(i,out): unlink element i; hand it back via out or destroy it; 0 if the list or element is missing"
+RKC_RPG_TABLE.dll,10001000,FUN_10001000,25,64,1,0,-1,util,table_buf_write,implemented,unused by the game (editor-side list/text code),"memcpy of n bytes to base+pos, pos += n; no bounds check (writer helper)"
+RKC_RPG_TABLE.dll,10001040,FUN_10001040,25,64,1,0,-1,util,table_buf_read,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),"memcpy of n bytes from base+pos, pos += n; no bounds check (reader helper)"
+RKC_RPG_TABLE.dll,10001080,RKC_RPG_TABLE,12,16,0,0,-1,util,table_list_ctor,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),RKC_RPG_TABLE constructor: head = null
+RKC_RPG_TABLE.dll,10001090,~RKC_RPG_TABLE,28,16,0,1,-1,util,table_list_dtor,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),RKC_RPG_TABLE destructor: frees every table of the list
+RKC_RPG_TABLE.dll,100010a0,Release,28,64,0,1,-1,util,table_list_release,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),"frees every table, head = null (ReadBinaryFile calls it first)"
+RKC_RPG_TABLE.dll,100010e0,Get,21,48,0,0,-1,util,table_list_get,implemented,unused by the game (editor-side list/text code),Get(i): i-th table of the list; null for i < 0 or past the end
+RKC_RPG_TABLE.dll,10001110,GetNo,28,48,0,0,-1,util,table_list_index_of,implemented,unused by the game (editor-side list/text code),"GetNo(node): index of the node in the list, -1 if absent"
+RKC_RPG_TABLE.dll,10001140,GetCount,18,32,0,0,-1,util,table_list_count,implemented,unused by the game (editor-side list/text code),GetCount: length of the list
+RKC_RPG_TABLE.dll,10001160,Insert,62,272,0,0,-1,util,table_list_insert,implemented,unused by the game (editor-side list/text code),"Insert(i,node): i == 0 new head, else after element i-1 (null if missing); allocates a 0x18-byte node when none given"
+RKC_RPG_TABLE.dll,10001270,Delete,40,112,0,1,-1,util,table_list_delete,implemented,unused by the game (editor-side list/text code),"Delete(i,out): unlink element i; hand it back via out or destroy it; 0 if the list or element is missing"
 RKC_RPG_TABLE.dll,100012e0,GetFromTableNo,17,32,0,0,-1,util,table_list_find_by_number,implemented,sf_tbd_find (first match),"GetFromTableNo(no): first table whose table_no matches, null if none (the lookup the exe uses, 95 sites)"
 RKC_RPG_TABLE.dll,10001300,ReadAllTextTable,174,432,0,1,-1,util,table_list_read_all_text,implemented,unused by the game,"ReadAllTextTable(dir): load every dir/Table*.txt; table number = atoi of the 3 chars after ""Table""; not used by the exe"
 RKC_RPG_TABLE.dll,100014b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100014d0,operator=,12,16,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,100014e0,WriteBinaryFile,283,1376,0,1,-1,util,table_list_write_binary,implemented,unused by the game,"WriteBinaryFile: writes the TABLE DATA V000 stream, LZ-compressed when RK_LzEncode succeeds; editor side, not used by the exe"
 RKC_RPG_TABLE.dll,10001a40,ReadBinaryFile,357,1616,0,2,-1,util,table_list_read_binary,implemented,"sf_tbd_parse/load (12-byte case-insensitive signature, no caps, partial list on short data)","ReadBinaryFile: Release(), then load Table.Tbd (12-byte signature check, raw or LZ payload, tables appended, strings un-inverted); no bounds or size checks"
-RKC_RPG_TABLE.dll,10002090,RKC_RPG_TABLEDATA,16,32,0,0,-1,util,table_data_ctor,documented,,"RKC_RPG_TABLEDATA constructor: table_no = -1, rows = cols = 0, arrays null"
-RKC_RPG_TABLE.dll,100020b0,~RKC_RPG_TABLEDATA,51,16,0,0,-1,util,table_data_dtor,documented,,frees the value rows and the string cells and resets the table
-RKC_RPG_TABLE.dll,100020c0,Release,51,176,0,0,-1,util,table_data_release,documented,,"same as the destructor: frees values and strings, table_no = -1"
-RKC_RPG_TABLE.dll,10002170,FUN_10002170,46,96,1,0,-1,util,table_text_is_integer,documented,,"true when a text-table token is a plain integer (digits, at most one leading -); lead bytes make it a string"
+RKC_RPG_TABLE.dll,10002090,RKC_RPG_TABLEDATA,16,32,0,0,-1,util,table_data_ctor,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),"RKC_RPG_TABLEDATA constructor: table_no = -1, rows = cols = 0, arrays null"
+RKC_RPG_TABLE.dll,100020b0,~RKC_RPG_TABLEDATA,51,16,0,0,-1,util,table_data_dtor,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),frees the value rows and the string cells and resets the table
+RKC_RPG_TABLE.dll,100020c0,Release,51,176,0,0,-1,util,table_data_release,implemented,replaced: sf_tbd parse/free (bounds-checked sf_rd reader),"same as the destructor: frees values and strings, table_no = -1"
+RKC_RPG_TABLE.dll,10002170,FUN_10002170,46,96,1,0,-1,util,table_text_is_integer,implemented,unused by the game (editor-side list/text code),"true when a text-table token is a plain integer (digits, at most one leading -); lead bytes make it a string"
 RKC_RPG_TABLE.dll,100021d0,ReadTextTable,191,784,0,2,-1,util,table_data_read_text,implemented,unused by the game,"ReadTextTable: parse a tab/CRLF text table (rows = CR count, cols = tabs in row 0 + 1); empty cells make no token; numbers via sscanf %d; not used by the exe"
-RKC_RPG_TABLE.dll,100024e0,GetRowCount,11,16,0,0,-1,util,table_data_get_row_count,documented,sf_tbd_table.rows,GetRowCount: rows (+4)
-RKC_RPG_TABLE.dll,100024f0,GetColCount,11,16,0,0,-1,util,table_data_get_col_count,documented,sf_tbd_table.cols,GetColCount: cols (+8)
-RKC_RPG_TABLE.dll,10002500,GetTable,11,16,0,0,-1,util,table_data_get_values,documented,sf_tbd_table.values,GetTable: the int** value rows (+0xc)
-RKC_RPG_TABLE.dll,10002510,GetTableNo,11,16,0,0,-1,util,table_data_get_number,documented,sf_tbd_table.table_no,GetTableNo: table_no (+0)
+RKC_RPG_TABLE.dll,100024e0,GetRowCount,11,16,0,0,-1,util,table_data_get_row_count,implemented,sf_tbd_table.rows (compared),GetRowCount: rows (+4)
+RKC_RPG_TABLE.dll,100024f0,GetColCount,11,16,0,0,-1,util,table_data_get_col_count,implemented,sf_tbd_table.cols (compared),GetColCount: cols (+8)
+RKC_RPG_TABLE.dll,10002500,GetTable,11,16,0,0,-1,util,table_data_get_values,implemented,sf_tbd_table.values (compared),GetTable: the int** value rows (+0xc)
+RKC_RPG_TABLE.dll,10002510,GetTableNo,11,16,0,0,-1,util,table_data_get_number,implemented,sf_tbd_table.table_no (compared),GetTableNo: table_no (+0)
 RKC_RPG_TABLE.dll,10002520,GetValue,15,48,0,0,-1,util,table_data_get_value,implemented,"sf_tbd_get_int (-1 out of range, as GetValue)","GetValue(row,col): value, or -1 when row or col is out of range"
-RKC_RPG_TABLE.dll,10002550,GetStringsTable,11,16,0,0,-1,util,table_data_get_strings_table,documented,sf_tbd_table.strings,GetStringsTable: the char*** string rows (+0x10)
+RKC_RPG_TABLE.dll,10002550,GetStringsTable,11,16,0,0,-1,util,table_data_get_strings_table,implemented,sf_tbd_table.strings (compared),GetStringsTable: the char*** string rows (+0x10)
 RKC_RPG_TABLE.dll,10002560,GetStrings,15,48,0,0,-1,util,table_data_get_string,implemented,sf_tbd_get_str,"GetStrings(row,col): string pointer, or null when out of range or the cell has no string"
 RKC_RPG_TABLE.dll,10002590,RK_ReleaseFilesExist,11,6,0,0,-1,crt,,library,,
 RKC_RPG_TABLE.dll,10002596,RK_CheckFilesExist,11,6,0,0,-1,crt,,library,,
@@ -2123,11 +2123,11 @@ RKC_WINDOW.dll,10003ebe,FUN_10003ebe,14,223,1,0,-1,crt,crt_local_unwind_step,lib
 RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,crt,crt_ctype_10003f9d,library,,"MSVC CRT (ctype / memory-check helper); inferred from its calls, not game code"
 RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,crt,crt_fatal_10003fc0,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
-RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,crt,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
+RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,crt,rk_system_time_compare,implemented,unused by the game (no call in ShadowFlare.exe),"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
 RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,documented,,"FindFirstFile after cutting a trailing backslash; 0 none, 1 file, 2 directory; optionally returns the WIN32_FIND_DATA."
 RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,implemented,unused by the game,True when the drive letter (any case) is set in GetLogicalDrives.
-RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,documented,,"Reads a file's last-write time (FindFirstFile, wildcards allowed) as a local SYSTEMTIME."
-RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,documented,,"Sets a file's last-write time from a local SYSTEMTIME (opens it read+write, no sharing)."
+RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,implemented,unused by the game (no call in ShadowFlare.exe),"Reads a file's last-write time (FindFirstFile, wildcards allowed) as a local SYSTEMTIME."
+RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,implemented,unused by the game (no call in ShadowFlare.exe),"Sets a file's last-write time from a local SYSTEMTIME (opens it read+write, no sharing)."
 RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,implemented,unused by the game,"Open/Save common dialog; varargs filter list (description\npattern\n), mode 0 open, 1 save, 2 no dialog; flags 0x180c. Unused."
 RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,implemented,unused by the game,SHBrowseForFolder wrapper; mode 1 also lists files; preselect string via BFFM_SETSELECTION. Unused.
 RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,documented,,"FindFirst/Next twice: counts, then returns a GlobalAlloc array of WIN32_FIND_DATA (0x140 each); returns the count."
@@ -2145,9 +2145,9 @@ RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffm
 RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,implemented,unused by the game,"RCLIB-H Huffman decoder, file to GlobalAlloc(original size); unchecked against the header size."
 RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,implemented,unused by the game,"RCLIB-H Huffman decoder, memory to memory; -1 if len < 0x14, 0 on a wrong magic; no bounds checks."
 RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,implemented,unused by the game,"RCLIB-H Huffman decoder, memory to file."
-RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,documented,,"Bit writer with global state: mode 0 reset, 1 append nbits MSB first (flush each 0x400 bytes), 2 flush the pending bytes."
-RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,documented,,"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
-RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,documented,,LZSS encoder: unlinks ring position p from its tree
+RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,implemented,unused by the game (no call in ShadowFlare.exe),"Bit writer with global state: mode 0 reset, 1 append nbits MSB first (flush each 0x400 bytes), 2 flush the pending bytes."
+RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,implemented,unused by the game (no call in ShadowFlare.exe),"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
+RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,implemented,unused by the game (no call in ShadowFlare.exe),LZSS encoder: unlinks ring position p from its tree
 RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,implemented,unused by the game,"RCLIB-L LZSS encoder, file to file (4 KiB ring from 0xFEE, matches 3..18); rewrites the 16-byte header at the end; 0 on an empty input."
 RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,implemented,unused by the game,"RCLIB-L LZSS encoder, file to a caller buffer (needs out_cap >= 0x10; 0 if it does not fit)."
 RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,crt,rk_lz_encode_memory_to_memory,implemented,unused by the game,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
@@ -2157,22 +2157,22 @@ RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decod
 RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,crt,rk_lz_decode_memory_to_memory,implemented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
 RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,implemented,unused by the game,"RCLIB-L LZSS decoder, memory to file; -1 if len <= 0x10; header copied to a required buffer."
 RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,crt,rk_check_sjis,documented,,True for a Shift-JIS lead byte: 0x80..0x9f or >= 0xe0 (0xa0..0xdf half-width katakana and ASCII are single bytes)
-RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,crt,rk_strings_compare,documented,,"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
-RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,crt,rk_mes_define_check,documented,,True when a string starts and ends with a double quote
-RK_FUNCTION.dll,10004de0,RK_MesDefineCut,35,64,0,0,-1,crt,rk_mes_define_cut,documented,,Strips the surrounding double quotes in place
-RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,crt,rk_mes_define_set,documented,,Adds the surrounding double quotes in place
+RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,crt,rk_strings_compare,implemented,unused by the game (no call in ShadowFlare.exe),"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
+RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,crt,rk_mes_define_check,implemented,unused by the game (no call in ShadowFlare.exe),True when a string starts and ends with a double quote
+RK_FUNCTION.dll,10004de0,RK_MesDefineCut,35,64,0,0,-1,crt,rk_mes_define_cut,implemented,unused by the game (no call in ShadowFlare.exe),Strips the surrounding double quotes in place
+RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,crt,rk_mes_define_set,implemented,unused by the game (no call in ShadowFlare.exe),Adds the surrounding double quotes in place
 RK_FUNCTION.dll,10004e80,RK_CheckStringSJIS,29,64,0,0,-1,crt,rk_check_string_sjis,documented,,True when character position n of a string is the lead byte of a pair
-RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,crt,rk_strings_copy_auto,documented,,"Frees the old buffer, GlobalAllocs a new one and copies a string into it"
-RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,crt,rk_analyze_filename,documented,,"Splits a name at its last dot (Shift-JIS aware) into base and extension; ""."" and "".."" are all base"
-RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,documented,,"Normalises a directory path ending in backslash in place (drops ""."", resolves ""..""); false when "".."" has no parent; unsafe without a trailing backslash."
-RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,documented,,"DOS-style 8.3 wildcard match (? and *, split at the last dot, ASCII case-insensitive, Shift-JIS pairs exact); *.* does not match names without a dot."
-RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,crt,rk_string_copy_number,documented,,"Copies at most n bytes without splitting a Shift-JIS pair, pads with spaces when the source ends early, always terminates"
+RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,crt,rk_strings_copy_auto,implemented,unused by the game (no call in ShadowFlare.exe),"Frees the old buffer, GlobalAllocs a new one and copies a string into it"
+RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,crt,rk_analyze_filename,implemented,unused by the game (no call in ShadowFlare.exe),"Splits a name at its last dot (Shift-JIS aware) into base and extension; ""."" and "".."" are all base"
+RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,implemented,unused by the game (no call in ShadowFlare.exe),"Normalises a directory path ending in backslash in place (drops ""."", resolves ""..""); false when "".."" has no parent; unsafe without a trailing backslash."
+RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,implemented,unused by the game (no call in ShadowFlare.exe),"DOS-style 8.3 wildcard match (? and *, split at the last dot, ASCII case-insensitive, Shift-JIS pairs exact); *.* does not match names without a dot."
+RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,crt,rk_string_copy_number,implemented,unused by the game (no call in ShadowFlare.exe),"Copies at most n bytes without splitting a Shift-JIS pair, pads with spaces when the source ends early, always terminates"
 RK_FUNCTION.dll,10005630,RK_SetLastRoot,72,128,0,0,-1,crt,rk_set_last_root,documented,,Ensures a path ends with a backslash (empty path becomes the constant dir string)
-RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,crt,rk_cut_last_root,documented,,Removes a trailing backslash
-RK_FUNCTION.dll,10005710,RK_CheckLastRoot,40,80,0,0,-1,crt,rk_check_last_root,documented,,True when the path ends with a backslash
-RK_FUNCTION.dll,10005760,RK_DeleteTabSpaceString,52,176,0,0,-1,crt,rk_delete_tab_space_string,documented,,"Trims spaces and tabs from the front (mode 0), the back (1) or both (2)"
-RK_FUNCTION.dll,10005810,RK_CutFilenameFromFullPath,33,80,0,0,-1,crt,rk_cut_filename_from_full_path,documented,,"Cuts the file name: truncates at the last backslash, leaving the directory"
-RK_FUNCTION.dll,10005860,RK_CutDirectoryFromFullPath,43,96,0,0,-1,crt,rk_cut_directory_from_full_path,documented,,Keeps only the file name: moves the text after the last backslash to the front
+RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,crt,rk_cut_last_root,implemented,unused by the game (no call in ShadowFlare.exe),Removes a trailing backslash
+RK_FUNCTION.dll,10005710,RK_CheckLastRoot,40,80,0,0,-1,crt,rk_check_last_root,implemented,unused by the game (no call in ShadowFlare.exe),True when the path ends with a backslash
+RK_FUNCTION.dll,10005760,RK_DeleteTabSpaceString,52,176,0,0,-1,crt,rk_delete_tab_space_string,implemented,unused by the game (no call in ShadowFlare.exe),"Trims spaces and tabs from the front (mode 0), the back (1) or both (2)"
+RK_FUNCTION.dll,10005810,RK_CutFilenameFromFullPath,33,80,0,0,-1,crt,rk_cut_filename_from_full_path,implemented,unused by the game (no call in ShadowFlare.exe),"Cuts the file name: truncates at the last backslash, leaving the directory"
+RK_FUNCTION.dll,10005860,RK_CutDirectoryFromFullPath,43,96,0,0,-1,crt,rk_cut_directory_from_full_path,implemented,unused by the game (no call in ShadowFlare.exe),Keeps only the file name: moves the text after the last backslash to the front
 RK_FUNCTION.dll,100058c0,GetSaveFileNameA,13,6,0,0,-1,crt,import_getsavefilenamea,library,,Import thunk to comdlg32
 RK_FUNCTION.dll,100058c6,GetOpenFileNameA,13,6,0,0,-1,crt,import_getopenfilenamea,library,,Import thunk to comdlg32
 RK_FUNCTION.dll,100058cc,FUN_100058cc,19,49,13,2,-1,crt,crt_fclose,library,,"MSVC runtime: stdio (fclose, fopen, fread, fwrite and their locked halves)"

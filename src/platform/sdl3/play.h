@@ -846,6 +846,7 @@ void audio_open(sf_audio *au, const char *gamedir, int bgm_idx);
 void audio_set_bgm_vol(sf_audio *au, float v);
 void audio_set_sfx_vol(sf_audio *au, float v);
 void audio_update_bgm(sf_audio *au);
+void audio_music_start(sf_audio *au);
 /* Both return the copy that plays, or -1 when the sound is dropped. */
 int audio_play_sfx(sf_audio *au, int id, float gain);
 /* Names the next sound for OPENSF_SFX_LOG (a string that outlives the call). */

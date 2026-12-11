@@ -173,3 +173,15 @@ platform behaviour.
 ## Audit 2026-12-10 (DLL pass)
 
 DONE: 1 (-1 cells), 2/3 (V001/V002/aliases), 5 (music kept a full clip ahead), 6 (focus mutes; "Sound in Background" option, off), 8 (Play returns the voice index), 10 (volume 0 plays), 11 (negative extra fails), 12 (lax Tbd loader). Left: 4 (non-PCM), 7, 9, 13, 14.
+
+## Audit 2026-12-11 (DLL pass 2)
+
+DONE (confirmed): 4 (a clip that is not PCM, or whose format DirectSound would refuse, makes no
+sound: the original has no buffer for it and `VOC::Play` faults on the null buffer, so OpenSF keeps it
+silent via `clip_playable`; the PlaySound path is never reached by the game); 5 (the music stream
+refills itself from the SDL get-callback in the audio thread whenever less than one clip is queued,
+so a stalled main loop cannot end it, like the hardware loop flag). `VOC::Read` also now treats byte
+15 of the signature as 0 (the original forces it before the `V001` compare). The 71 remaining
+`documented` rows of RKC_RPG_TABLE / RKC_DSOUND / RK_FUNCTION are implemented, replaced or unused.
+Left documented: the RK_FUNCTION rows the exe calls (CheckFileExist, CheckFilesExist,
+ReleaseFilesExist, CheckSJIS, CheckStringSJIS, SetLastRoot), not compared this pass.
