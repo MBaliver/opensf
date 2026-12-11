@@ -6501,8 +6501,7 @@ void draw_visual(sf_surface *s, const sf_game *g) {
 
 
 static void card_deal(sf_game *g, sf_card_hand *h, int down) {
-    *g->rng = *g->rng * 1664525u + 1013904223u;
-    sf_card_deal(&g->card, h, *g->rng >> 8, down);
+    sf_card_deal(&g->card, h, &g->crng, down, 0); /* 0x4035a0: the game's rand(), redrawn on a taken card */
 }
 
 /* One 33 ms tick of the table: the deal (house, player, house face down,
