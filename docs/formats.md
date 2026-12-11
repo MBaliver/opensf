@@ -3161,9 +3161,21 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
   non-zero pixel is ink; the colour comes from the packet.
 - Inside a cell: capitals on rows 2..9, small letters 4..9, descenders to
   row 11; the digits are bold. The advance is a fixed 6 px.
-- Patterns 1..64 are the Shift-JIS full-width pages (not used by OpenSF).
+- Patterns 1..64 are the Shift-JIS full-width pages, 192x192 (a 16x16 grid of 12x12 cells, trail byte `t` at column
+  `t & 15`, row `t >> 4`; pattern `lead - 0x7f` for lead 0x80..0x9f, `lead - 0xbf` for lead >= 0xe0). **Confirmed
+  (2026-12-11, `RKC_UPDIB::SetStringsPacket` 0x10001c00, `RK_CheckSJIS` 0x10004ce0):** the engine reads a string as raw
+  Shift-JIS bytes: a lead byte (0x80..0x9f or >= 0xe0, the engine's own looser test) plus the next byte is one 12-px glyph
+  from the page, every other byte (0xa0..0xdf are the half-width katakana) a 6-px cell of pattern 0. OpenSF does this
+  when the OpenSF Options switch **Latin-1 Accents** is OFF (`g_opt.latin1_accents`, 25th number of `opensf-video.cfg`'s
+  second line, ON by default since the user plays in Portuguese): `draw_text` and `text_px_width` walk the string's bytes
+  as they are (12 px a pair, 6 a single byte, a missing page draws nothing), and `draw_glyph` of a byte >= 0x80 draws
+  that byte's cell of pattern 0. ON keeps OpenSF's Latin-1 reading (UTF-8 decoded to Latin-1, base letter plus its own
+  marks). Not done with the switch OFF: text that OpenSF first converts to Latin-1 buffers (`tr_text_to_latin1`, the
+  dialogue boxes) still reaches the font as Latin-1 bytes; the UTF-8 bytes of translated strings are not Shift-JIS.
 - Inferred: the files are written at first run by `RKC_FONTMAKER.dll` (6×12)
   when missing, so their look can follow the system font of that machine.
+  Generation (MS Mincho / MS Gothic through GDI, `SaveNJPFile`) is not ported: *replaced, shipped font files required*
+  (without the files OpenSF draws its own 5x7 face).
 - OpenSF (2026-12-10, confirmed against `RKC_UPDIB` 5 and `RKC_DIB` 7.1): `draw_text(x, y)` puts the **cell's top
   left** at `(x, y)`, as the engine's text packet does (the capitals' top is `y + 2`); `win_text` no longer adds 2.
   The advance is **6 px a letter and `text_px_width` is `6 n`** (it was `6 n - 1`), which is what the engine's centring
