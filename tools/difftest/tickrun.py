@@ -256,7 +256,7 @@ def main():
                 tabs["npcs"] = sorted(find_objs(gp, mem, 0x476dc0))
             row = []
             for a in tabs["npcs"]:
-                w = [rd_u32(mem, a + o) for o in (0x18, 0x1c, 0x10, 0xf0, 0xf4, 0xf8, 0xfc, 0xec, 0x100)]
+                w = [rd_u32(mem, a + o) for o in (0x18, 0x1c, 0x10, 0xf0, 0xf4, 0xf8, 0xfc, 0xec, 0x100, 0xd8, 0xdc, 0xe0, 0xe4, 0x118, 0x11c, 0x120, 0x124, 0x14c)]
                 if None in w: continue
                 row.append("%x:%s" % (a, ",".join(str(x - (1 << 32) if x >= 1 << 31 else x) for x in w)))
             with open(os.environ["TICKRUN_NPC"], "a") as nf:
