@@ -1216,6 +1216,8 @@ void esc_set_full(int full);                                   /* the OpenSF pag
 /* The volume sliders: 0..200 px, -3000..0 hundredths of a dB (0 px = silence) as the original maps them. */
 float esc_pos_gain(int pos);
 int esc_gain_pos(float gain);
+int ui_esc_tab_click(sf_game *g, sf_audio *au, int bx, int by, int *menu); /* 0x445bd0's ESC tab */
+int ui_bar_click(sf_game *g, sf_audio *au, int bx, int by, int menu_open, int *run); /* 0x445bd0's bar buttons */
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms);

@@ -2969,6 +2969,12 @@ title_session:
                 float lx, ly;
                 SDL_RenderCoordinatesFromWindow(ren, down ? ev.button.x : ev.motion.x,
                                                 down ? ev.button.y : ev.motion.y, &lx, &ly);
+                if (down && ev.button.button == SDL_BUTTON_LEFT &&
+                    pt_in((int)lx - (SCREEN_W - 640) / 2, (int)ly - (SCREEN_H - 480), 589, 402, 51, 12)) {
+                    menu_open = 0; /* 0x4458c0: the ESC tab closes the window first of all, clip 0x39 */
+                    audio_play_sfx(&au, 0x39, 0.7f);
+                    continue;
+                }
                 int val = 0;
                 int row = menu_walk(NULL, &i18n, &video, au.sfx_vol, au.bgm_vol,
                                     (int)lx, (int)ly, &val);
@@ -3236,17 +3242,15 @@ title_session:
                                    &php, pmax_hp, mx, my, ev.button.button, SDL_GetTicks());
                     continue;
                 }
+                int bar_x = mx - (SCREEN_W - 640) / 2, bar_y = my - (SCREEN_H - 480); /* the 640 x 480 frame of 0x445bd0 */
                 if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT && game.partner.present &&
-                    pt_in(mx - (SCREEN_W - 640) / 2, my - (SCREEN_H - 480), 0, 393, 112, 16)) {
-                    partner_toggle_passive(&game);
-                    audio_play_sfx(&au, 0x3a, 0.7f);
+                    pt_in(bar_x, bar_y, 0, 393, 112, 16)) {
+                    partner_toggle_passive(&game); /* 0x445bd0: the toggle is silent */
                     continue;
                 }
                 if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT &&
-                    pt_in(mx - (SCREEN_W - 640) / 2, my, 584, SCREEN_H - HUD_H - 14, 56, 20)) {
-                    menu_open = 1; /* the bar's MENU */
+                    ui_esc_tab_click(&game, &au, bar_x, bar_y, &menu_open))
                     continue;
-                }
                 if (items.has_hud && ev.button.button == SDL_BUTTON_LEFT) {
                     /* the bar's Magic/Attack menu, then its power button */
                     int pick = magic_bar_walk(NULL, &inv, mx, my);
@@ -3269,27 +3273,19 @@ title_session:
                                        &php, pmax_hp, mx, my, ev.button.button, SDL_GetTicks()))
                         continue;
                 }
-                if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 416) continue;
-                if (game.map_open && mx < 320 && my < 416) continue;
+                if ((inv.sheet_open || inv.magic_open) && mx < 320 && my < 412) continue; /* 0x4474b0, 0x447790: the window swallows its area */
+                if (game.map_open && mx < 320 && my < 412) continue;
                 if (items.has_hud && my >= SCREEN_H - HUD_H) { /* the bar is not ground */
                     if (ev.button.button == SDL_BUTTON_LEFT) {
-                        if (pt_in(mx - (SCREEN_W - 640) / 2, my, 590, SCREEN_H - HUD_H + 16, 46, 22)) {
-                            inv.open ^= 1; /* the bar's ITEM */
-                        } else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 530, SCREEN_H - HUD_H + 2, 56, 18)) {
-                            inv.sheet_open ^= 1; /* the bar's STATUS */
-                            inv.magic_open = 0;
-                        } else if (pt_in(mx - (SCREEN_W - 640) / 2, my - (SCREEN_H - 480), 496, 424, 16, 16)) {
-                            game.px = px; /* the bar's MINE button */
-                            game.py = py;
-                            if (game_lay_mine(&game)) audio_play_sfx(&au, 0x3a, 0.7f);
-                        } else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 360, SCREEN_H - 32, 32, 16)) {
-                            run_toggle = 1;
-                        } else if (pt_in(mx - (SCREEN_W - 640) / 2, my, 368, SCREEN_H - 16, 32, 16)) {
-                            run_toggle = 0;
-                        }
+                        game.px = px; /* the MINE button lays it here */
+                        game.py = py;
+                        ui_bar_click(&game, &au, bar_x, bar_y, menu_open, &run_toggle);
                     }
                     continue;
                 }
+                if (items.has_hud && ev.button.button == SDL_BUTTON_RIGHT &&
+                    bar_x > 588 && bar_x < 640 && bar_y > 401 && bar_y < 414)
+                    continue; /* 0x44a9b0: the ESC tab swallows the right click too */
                 if (game.identify_pick) continue; /* 0x445a22: the pick eats the world's clicks */
                 int32_t gx, gy;
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
@@ -3388,8 +3384,7 @@ title_session:
                     } else if (hover_kind == 2 && hover_idx >= 0) {
                         pickup_drop_idx = -1;
                         const npc_t *hn = &world.npcs[hover_idx];
-                        double dx = (double)hn->x - px_f, dy = (double)hn->y - py_f;
-                        if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
+                        if (click_in_reach(px_f, py_f, hn->x, hn->y, hn->rect)) { /* 0x449240: the box gap within 159 */
                             if (!P_BUSY(panim) && game_check_npc(&game, hover_idx)) {
                                 if (hn->x != px || hn->y != py)
                                     pdir = sf_world_dir8(hn->x - px, hn->y - py);
@@ -4066,7 +4061,7 @@ title_session:
             double dx = (double)tn->x - px_f, dy = (double)tn->y - py_f;
             double d2 = dx * dx + dy * dy;
             int arrived = path_i >= path_n;
-            if (d2 <= TALK_RANGE * TALK_RANGE ||
+            if (click_in_reach(px_f, py_f, tn->x, tn->y, tn->rect) ||
                 (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
                 if (game_check_npc(&game, talk_npc_idx)) {
                     if (tn->x != px || tn->y != py)
@@ -4385,7 +4380,10 @@ title_session:
                         (inv.special_open && (int)cur_mx >= WIN_X && (int)cur_my < WIN_H) ||
                         ((inv.shop || inv.store_open || inv.sheet_open || inv.magic_open || game.map_open) &&
                          (int)cur_mx < 320 && (int)cur_my < 416) ||
-                        (items.has_hud && (int)cur_my >= SCREEN_H - HUD_H);
+                        (items.has_hud && (int)cur_my >= SCREEN_H - HUD_H) ||
+                        g_win.missions || g_win.help || game.card_on || /* 0x445750: these cover the whole screen */
+                        (items.has_hud && pt_in((int)cur_mx - (SCREEN_W - 640) / 2, (int)cur_my - (SCREEN_H - 480),
+                                               589, 402, 51, 12)); /* and the ESC tab above the bar */
         if (!cur_on_ui) {
             find_hover(&world, &items, cam_x, cam_y, (int)cur_mx, (int)cur_my, &hover_kind, &hover_idx);
         } else {
