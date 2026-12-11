@@ -81,7 +81,9 @@ int sf_walk_move(sf_walk *w, const sf_walk_env *env, const int32_t cur_in[2], co
                 w->carry[1] = whole ? fy - ftol(fy) : 0.0;
             }
             if (cut) {
-                int sx = sgn(dx), sy = sgn(dy);
+                /* 0x454930 branches on the sign of the step it tried (the clamped, truncated point `n` against
+                 * the body), not of the way to the aim: a step that truncated to 0 on an axis counts as level there */
+                int sx = sgn(n[0] - cur[0]), sy = sgn(n[1] - cur[1]);
                 int stuck = o[0] == cur[0] && o[1] == cur[1];
                 int xsame = o[0] == cur[0], ysame = o[1] == cur[1];
                 const probe_t *seq = NULL;

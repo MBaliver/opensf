@@ -626,7 +626,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
         } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
-            /* melee | bolt | spell:N | trap [trials]: enemy hits on the companion */
+            /* melee | bolt | spell:N | trap | trapfixed [trials]: enemy hits on the companion */
             test_pt_hit = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') test_pt_trials = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--test-partner") && i + 1 < argc) {
@@ -2423,7 +2423,7 @@ title_session:
      * (0x449a40) or the two buttons (0x448740) are 0xb/0xc/0xd (the chain, the lunge, the spin). `chain_next` is set
      * by those two sites just before PL_ATK_BEGIN and read once by the blow's first tick. */
     int chain_next = 0, patk_chainmode = 0;
-    int patk_flag = 0, patk_done = 0, patk_chain = 0, patk_vol_n = 0, patk_vol_ids[100];
+    int patk_flag = 0, patk_done = 0, patk_chain = 0, patk_vol_n = 0, patk_vol_ids[100], patk_hold_prev = 0;
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
@@ -3598,6 +3598,7 @@ title_session:
         in_aim(&ins, cur_wx, cur_wy); /* +0x1268: the angle toward the click, read by the bowgun's bolt */ \
         game.bolt_aim_set = ins.aim_set; game.bolt_aim_x = ins.aim_x; game.bolt_aim_y = ins.aim_y; \
         patk_chainmode = chain_next && game.ps.stats[SF_PS_CLASS] == 6; chain_next = 0; \
+        patk_hold_prev = ins.hold_flag; \
         if (in_is_bow_state(in_weapon_state(inv.eq[SF_EQUIP_WEAPON] ? inv.eq[SF_EQUIP_WEAPON]->subtype : -1))) \
             ins.hold_flag = 1; /* 0x439120 / 0x439130: entering a bow state sets +0x1620 */ \
     } while (0)
@@ -3827,7 +3828,7 @@ title_session:
                                     if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
                                         talk_partner = 0;
                                         path_n = path_i = 0;
-                                        if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                                        partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
                                     } else if (!P_BUSY(panim)) {
                                         talk_partner = 1;
                                         walk_chase = 1;
@@ -4485,6 +4486,7 @@ title_session:
                         patk_vol_n = game_volley_collect(&game, patk_vol_ids);
                         if (patk_vol_n > 0) {
                             patk_kind = AK_VOLLEY;
+                            ins.hold_flag = patk_hold_prev; /* 0x437fe0 returns after 0x438a90 before it sets +0x1620 */
                         }
                     }
                 } else if (sub == 4) { /* state 0x13 (0x439130): the bowgun's function again, chart 10, nothing flies */
@@ -4723,7 +4725,7 @@ title_session:
          * It moves, so the path is aimed again at where it stands now. */
         if (talk_partner) {
             if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
-                if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
+                partner_show_status(&game); /* 0x448b50 type 5 plays no sound */
                 path_n = path_i = 0;
                 talk_partner = 0;
             } else if (path_i >= path_n || !game.partner.active || game.partner.hp <= 0) {
@@ -4897,6 +4899,8 @@ title_session:
                     /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
                     if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
                 }
+                e->shake_draw = e->shake; /* this tick's state drew with it, then it runs down (0x459279) */
+                if (e->shake) e->shake--;
             }
             partner_tick(&game, px, py, &kills, &au);
             int hurt = game_tick_objects(&game, px, py, &kills, &au);

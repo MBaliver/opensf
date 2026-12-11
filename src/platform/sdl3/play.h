@@ -167,6 +167,10 @@ typedef struct {
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
     int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0); the
                           * game never reads it, but the draw keeps the stream in step */
+    int shake;           /* +0x338: the hit flinch counter, set to 4 when 0 at the end of a landed hit (0x459f44),
+                          * one down a tick (0x459279) */
+    int shake_draw;      /* the value this tick's state drew with: the body is drawn at (+10, -10) on an odd one,
+                          * (-10, +10) on an even one or 0 (0x45ab82, 0x45b4c1, 0x45b70d, 0x45ba62, 0x45bd55, 0x45c206) */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
     char name[64];
