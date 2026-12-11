@@ -4317,7 +4317,9 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         unsigned char struck[MAX_ENEMIES] = { 0 };
         for (int i = 0; i < MAX_SOBJS; i++) {
             const sobj_t *so = &g->w->sobjs[i];
-            if (!so->active) continue;
+            /* the selection mask 0x417070(id, 0x80000000): a scenery object's status bit 31 (its MEAN
+             * flag, as for the people and the enemies: 0x45d420, 0x459f60) must be set */
+            if (!so->active || !so->mean) continue;
             if (pt->ai.x + bx[2] < so->x + so->rect[0] || pt->ai.x + bx[0] > so->x + so->rect[2] ||
                 pt->ai.y + bx[3] < so->y + so->rect[1] || pt->ai.y + bx[1] > so->y + so->rect[3])
                 continue;
@@ -5307,6 +5309,7 @@ void game_partner_ability_test(sf_game *g, const char *what) {
                 g->py = py;
                 tx = so->x + 400;
                 ty = so->y;
+                if (getenv("PTMASK")) g->w->sobjs[i].mean = 0; /* PTMASK=1: its selection bit (31 of +8) clear: the dash must pass it by */
                 break;
             }
         }
