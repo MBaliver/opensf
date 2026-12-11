@@ -3979,3 +3979,5 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
 - Warrior with a subtype-1 weapon: chart 21, then chart 22 (facing 8) three turns, then chart 23; frame = trunc(ticks x swing pace); during the turns 30 units a tick and, every 6th tick, a strike on everyone around.
 
 Gold piles (confirmed 2026-12-11, `0x466e10`): a new pile goes in the first free backpack cell scanning row by row (y outer, x inner), unlike items, which fill the backpack column by column.
+
+Pattern draw validity (confirmed, `RKC_UPDIB_VSPACKET::Render`): a palette number outside the file's palettes, or a build rect with width or height 0, draws nothing; an entry whose part index is out of range ends the pattern (earlier entries stay drawn).

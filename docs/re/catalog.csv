@@ -64,7 +64,7 @@ RKC_DIB.dll,10001a60,GetBitmapInfo,11,16,0,0,-1,gfx,dib_get_bitmap_info,document
 RKC_DIB.dll,10001a70,GetPalette,11,16,0,0,-1,gfx,dib_get_palette,documented,,Returns the palette pointer (null for 16 / 24-bit).
 RKC_DIB.dll,10001a80,GetBitmap,11,16,0,0,-1,gfx,dib_get_bitmap,documented,,Returns the pixel pointer.
 RKC_DIB.dll,10001a90,GetRect,20,64,0,0,-1,gfx,dib_get_rect,documented,,"Fills (0, 0, w, h) for the DIB."
-RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,documented,,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
+RKC_DIB.dll,10001ad0,DrawLine,190,1488,0,0,-1,gfx,dib_draw_line,implemented,axis-aligned only (fill/blend_frame); diagonal DrawLine is never called by the game,"Line from two inclusive endpoints: major axis i, minor axis i * (len_minor + 1) / (len_major + 1), each pixel through DrawPoint."
 RKC_DIB.dll,100020a0,DrawBox,108,480,0,0,-1,gfx,dib_draw_box,implemented,stroke_rect; stroke_rect; blend_frame,Box outline as four DrawLine calls on the clamped sides; corners are drawn twice.
 RKC_DIB.dll,10002280,DrawFill,582,5424,0,0,-1,gfx,dib_draw_fill,implemented,"fill_rect; fill_rect; sf_blend_ch, blend_rect, blend_rect_alpha","Filled rectangle, inclusive, clipped to rect and DIB; 24-bit solid / alpha (two truncating divisions) / shade / add (saturating, up to 2000), hispeed tables when given."
 RKC_DIB.dll,100037b0,ReadFile,113,544,0,0,-1,gfx,dib_read_file,documented,load_bmp_rgba,Reads a BMP of 1 / 4 / 8 / 16 / 24 bits (accepted by a mask) with the odd 24-bit stride of GetAlignWidth.
@@ -1853,7 +1853,7 @@ RKC_UPDIB.dll,10001190,InsertVSBlock,56,224,0,0,-1,gfx,updib_insert_vsblock,docu
 RKC_UPDIB.dll,10001270,DeleteVSBlock,40,112,0,1,-1,gfx,updib_delete_vsblock,documented,,Unlinks and frees VS block i; returns 0 when i >= count.
 RKC_UPDIB.dll,100012e0,GetVSBlockCount,18,32,0,0,-1,gfx,updib_vsblock_count,documented,,Counts the VS blocks by walking the list.
 RKC_UPDIB.dll,10001300,GetVSBlock,24,32,0,0,-1,gfx,updib_get_vsblock,documented,,"VS block at list position i, null past the end."
-RKC_UPDIB.dll,10001320,ReadUpd,100,656,0,0,-1,gfx,updib_read_upd,documented,sf_upd_load,Reads a pattern file into slot i; optionally rebuilds the temporary DIB and renders per-pattern icons (editor use; game passes 0 x 0).
+RKC_UPDIB.dll,10001320,ReadUpd,100,656,0,0,-1,gfx,updib_read_upd,implemented,sf_upd_load (pre-render only when a size is given; the game passes 0 x 0),Reads a pattern file into slot i; optionally rebuilds the temporary DIB and renders per-pattern icons (editor use; game passes 0 x 0).
 RKC_UPDIB.dll,100015b0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015d0,operator=,22,32,0,0,-1,crt,,library,,
 RKC_UPDIB.dll,100015f0,operator=,13,32,0,0,-1,crt,,library,,
@@ -1881,18 +1881,18 @@ RKC_UPDIB.dll,10002080,GetName,11,16,0,0,-1,gfx,pattern_get_name,documented,,"Pa
 RKC_UPDIB.dll,10002090,GetIcon,12,16,0,0,-1,gfx,pattern_get_icon,documented,,"Pattern icon DIB (+0x24) (also UPD::GetVersionNo, folded)."
 RKC_UPDIB.dll,100020a0,RKC_UPDIB_UPD,23,48,0,0,-1,gfx,upd_ctor,documented,,RKC_UPDIB_UPD constructor: zeroes the 0x30-byte file object.
 RKC_UPDIB.dll,100020d0,~RKC_UPDIB_UPD,97,16,0,2,-1,gfx,upd_dtor,documented,,RKC_UPDIB_UPD destructor: same body as Release.
-RKC_UPDIB.dll,100020e0,Release,97,368,0,2,-1,gfx,upd_release,documented,sf_upd_free,"Frees parts, patterns, palettes and the file name of a loaded pattern file."
-RKC_UPDIB.dll,10002250,Read,448,2800,0,2,-1,gfx,upd_read,documented,sf_upd_parse,"Reads UnitePatData / NJudgeUniPat / ShadowLowPat files (version 0..3): parts (raw or LZ), patterns with entries, palettes, names."
-RKC_UPDIB.dll,10002d40,GetParts,14,32,0,0,-1,gfx,upd_get_parts,documented,,"Part i (0x10 bytes: bpp, w, h, pixels), null past the end."
-RKC_UPDIB.dll,10002d60,GetPattern,14,32,0,0,-1,gfx,upd_get_pattern,documented,,"Pattern i (0x28 bytes), null past the end."
-RKC_UPDIB.dll,10002d80,GetPalette,14,32,0,0,-1,gfx,upd_get_palette,documented,,"Palette i as RGBQUAD array, null outside 0..count-1."
-RKC_UPDIB.dll,10002da0,GetPaletteDIB,14,32,0,0,-1,gfx,upd_get_palette_dib,documented,,Palette i as its 1x1 8-bit RKC_DIB carrier.
-RKC_UPDIB.dll,10002dc0,GetPartsCount,11,16,0,0,-1,gfx,upd_get_parts_count,documented,,Number of parts.
-RKC_UPDIB.dll,10002dd0,GetPatternCount,11,16,0,0,-1,gfx,upd_get_pattern_count,documented,,Number of patterns.
-RKC_UPDIB.dll,10002de0,GetFilename,13,16,0,0,-1,gfx,upd_get_filename,documented,,"Returns +4 (file name; also UPDIB::GetUpdCount and VSBLOCK::GetVSCount, folded)."
-RKC_UPDIB.dll,10002df0,SetStatus,12,16,0,0,-1,gfx,upd_set_status,documented,,Stores a status word (+8).
-RKC_UPDIB.dll,10002e00,GetJudgement,12,16,0,0,-1,gfx,upd_get_status,documented,,"Returns +8 (status word; also PATTERN::GetJudgement, folded)."
-RKC_UPDIB.dll,10002e10,GetPartsListCount,12,16,0,0,-1,gfx,upd_get_type,documented,,"Returns +0: file kind 1 / 2 / 4 (also PATTERN::GetPartsListCount, folded)."
+RKC_UPDIB.dll,100020e0,Release,97,368,0,2,-1,gfx,upd_release,implemented,replaced: sf_upd_free,"Frees parts, patterns, palettes and the file name of a loaded pattern file."
+RKC_UPDIB.dll,10002250,Read,448,2800,0,2,-1,gfx,upd_read,implemented,"sf_upd_parse (compared 2026-12-11: fields, strides, version gates, LZ, palettes, names)","Reads UnitePatData / NJudgeUniPat / ShadowLowPat files (version 0..3): parts (raw or LZ), patterns with entries, palettes, names."
+RKC_UPDIB.dll,10002d40,GetParts,14,32,0,0,-1,gfx,upd_get_parts,implemented,replaced: sf_upd.parts[i],"Part i (0x10 bytes: bpp, w, h, pixels), null past the end."
+RKC_UPDIB.dll,10002d60,GetPattern,14,32,0,0,-1,gfx,upd_get_pattern,implemented,replaced: sf_upd.patterns[i],"Pattern i (0x28 bytes), null past the end."
+RKC_UPDIB.dll,10002d80,GetPalette,14,32,0,0,-1,gfx,upd_get_palette,implemented,"replaced: sf_upd.palettes[i], out of range draws nothing (blit.c)","Palette i as RGBQUAD array, null outside 0..count-1."
+RKC_UPDIB.dll,10002da0,GetPaletteDIB,14,32,0,0,-1,gfx,upd_get_palette_dib,implemented,replaced: sf_upd.palettes[i],Palette i as its 1x1 8-bit RKC_DIB carrier.
+RKC_UPDIB.dll,10002dc0,GetPartsCount,11,16,0,0,-1,gfx,upd_get_parts_count,implemented,replaced: sf_upd.nparts,Number of parts.
+RKC_UPDIB.dll,10002dd0,GetPatternCount,11,16,0,0,-1,gfx,upd_get_pattern_count,implemented,replaced: sf_upd.npatterns,Number of patterns.
+RKC_UPDIB.dll,10002de0,GetFilename,13,16,0,0,-1,gfx,upd_get_filename,implemented,replaced: file name kept by the caller,"Returns +4 (file name; also UPDIB::GetUpdCount and VSBLOCK::GetVSCount, folded)."
+RKC_UPDIB.dll,10002df0,SetStatus,12,16,0,0,-1,gfx,upd_set_status,implemented,unused by the game,Stores a status word (+8).
+RKC_UPDIB.dll,10002e00,GetJudgement,12,16,0,0,-1,gfx,upd_get_status,implemented,replaced: sf_pattern.unite,"Returns +8 (status word; also PATTERN::GetJudgement, folded)."
+RKC_UPDIB.dll,10002e10,GetPartsListCount,12,16,0,0,-1,gfx,upd_get_type,implemented,replaced: sf_pattern.nentries,"Returns +0: file kind 1 / 2 / 4 (also PATTERN::GetPartsListCount, folded)."
 RKC_UPDIB.dll,10002e20,RKC_UPDIB_VS,13,16,0,0,-1,gfx,vs_ctor,documented,,RKC_UPDIB_VS constructor: owner and packet list empty.
 RKC_UPDIB.dll,10002e30,~RKC_UPDIB_VS,18,16,0,0,-1,gfx,vs_dtor,documented,,RKC_UPDIB_VS destructor: deletes all packets.
 RKC_UPDIB.dll,10002e40,SetPacket,20,48,0,0,-1,gfx,vs_set_packet_copy,documented,,Queues a copy of a packet at list position i and stamps the VS owner.
