@@ -1927,7 +1927,7 @@ next frame; scripts call it from an every-tick function (00000006 and
 | end | dropped once the head reaches y ≥ 479 |
 
 OpenSF widens the start range to the screen width plus 360 (a widescreen
-adaptation; the same 1000 at 640) and caps a batch at 64 (guess; the game has no cap).
+adaptation; the same 1000 at 640) and has no cap on a batch either (confirmed, `0x41fe20`: it allocates one list node per streak up to `n`; `MAX_RAIN` is only OpenSF's storage).
 
 `STARTVISUAL id` holds the world still and shows a picture full screen:
 id 0 is `System/Common/Pattern/Waiting.njp` pattern 4 (the epilogue,
@@ -1964,7 +1964,7 @@ of the shipped game uses any of them, and no key opens the table.
   (158 + 80i, 210). From the fifth card on, the hand spreads over 240 px.
   The deck is 7 backs from x 562 to 502 at y 60. The buttons are at
   (230, 338) and (336, 338), 98×32.
-- **OpenSF differences:** the world is held while the table is open (guess).
+- **OpenSF differences:** the world is held while the table is open. The original does **not** hold it (confirmed by absence: `0x48ce6c` is read only by the input gates of the player's step `0x443490`, the click handler and the view-mode word `0x416fb0`, never by the object managers' ticks), so enemies and people keep running under the table; left as OpenSF's choice because the table covers the whole view (`0x11`) and only the input paths, not the world, were audited.
   The deal, win and lose sounds (0x2C/0x40/0x41) are played since 2026-12-10 (clip `0x2c` on each of the four first deals and
   on the player's hit, `0x40` for a player's win, `0x41` for the house's; the house's own draws make no sound in the code read); the two characters the
   game animates beside the table are left out. `--crop-card TICKS HITS`
@@ -2035,7 +2035,7 @@ checks.
 | 1 | shadows drawn translucent | 0/1 |
 | 2 | objects in front of the player fade to 50 % | 0/1 |
 | 3 | Display Darkness (only the options window reads it: this build always draws the darkness) | 0/1 |
-| 4 | read by the loader (`0x401eb0`) and written back (`0x401d10`) and by nothing else: the flag does nothing (confirmed: unread; the earlier "bottom-bar layout" guess was wrong). OpenSF keeps it (`sfcfg.c`) | 0/1 |
+| 4 | read by the loader (`0x401eb0`) and written back (`0x401d10`) and by nothing else: the flag does nothing (confirmed: unread; an earlier reading as a "bottom-bar layout" flag was wrong). OpenSF keeps it (`sfcfg.c`) | 0/1 |
 | 5 | click scheme (1: L-click attacks, SHIFT+L-click casts; 0: R-click casts) | read, then forced to 1 |
 | 6 | Save Image at Game End (the load screen's picture) | 0/1 |
 | 7 | Click Range: 0 MINI, 1 SMALL, 2 NORMAL, 3 LARGE, 4 MAX. | default 2 |
@@ -2287,7 +2287,7 @@ Where it is not the original, and why:
   **Increased-Power Mode** (`+0x1554`) both states use row 9 for the animation and the step is `trunc(W[9] * 20)` = 26
   walking and `trunc(W[9] * 40)` = **53** running (not 52). (The double 1.2 is a hair under 1.2, so `W[7] * 20` is 23.999999999999999 in x87 extended precision
   (a step of 23) and exactly 24.0 at the 53-bit precision the Windows runtime sets, which gives 24.
-  Guess: that setting is what the shipped game runs with.) The footstep sound is every 12th tick of the walk and
+  Confirmed: the C runtime initialiser at `0x467f8f` (in the exe's init table) calls `_controlfp(_PC_53, _MCW_PC)`, `0x46a3da`, so the shipped game runs at 53-bit precision.) The footstep sound is every 12th tick of the walk and
   every 8th of the run (`0x4456d0`), not modelled here.
   **The companion and the enemies do not use this**: the companion walks `walk_speed / 5` and runs `run_speed / 5` units
   a tick from its own table (800 + k rows 1 and 2) and the enemies at the entry's speed times their `move_speed` (see
@@ -2339,7 +2339,7 @@ view is wholly covered by windows (view mode 0x11):
 3. For each entity in the map's list whose SHOW flag is not 0 and whose `light`
    is not -1, part `light + 1` is added, centred on its position. Entities of
    kind 20000000 are skipped when their field +0xD4 is below 1, and of kind
-   40000000 when +0xFC is not above 0 (dead enemies / spent things, guess).
+   40000000 when +0xFC is not above 0 (confirmed, `0x41e4f0`; the object factory `0x429600` builds kind 20000000 with the enemy constructor `0x458de0`, whose +0xD4 is the HP, and kind 40000000 with the companion constructor `0x45f410`, whose +0xFC is the HP: a dead enemy and a knocked-out companion give no light).
    Scenario objects get their `light` from the data. The spell handlers set
    `+0xC0` on their own objects after creating them (confirmed, round 4,
    `0x42ae40` .. `0x42eeb0`, the dispatcher's Medusa and Mud Javelin): light 0
@@ -2349,9 +2349,13 @@ view is wholly covered by windows (view mode 0x11):
    orbs and on the Sonic Blade blade (and enemy shot kinds 3 and 6, 10015);
    light 1 (part 2, 120x80) on Elemental Strike's four blast objects (not on
    the two bolt graphics that stage 3 adds). Hell Fire, Ice Blast, Earth Spears
-   and the flashes set none. Everything else is created with -1. OpenSF stamps
-   them at the object's world spot (no height) in `draw_darkness`; whether the
-   original uses the raised draw spot is not checked (guess).
+   the flashes set none. Everything else is created with -1, **except the
+   companion**: `0x45f4f0` (its constructor and every reset) sets `+0xC0 = 1`, so a
+   companion with HP above 0 carries part 2 (120x80) (OpenSF lights it since 2026-12-11).
+   The player objects reset `+0xC0 = 0` (`0x440f70`) but the pass lights the four
+   player slots separately with part 3 (whether the player objects are also in the
+   map's list was not traced). The stamp is at the object's world spot (`+0x18`, `+0x1C`
+   through `CalcRealPos`, no height; confirmed in `0x41e4f0`), as `draw_darkness` does.
 4. Positions: the sheet's (320,240) is the local player's map pixel
    (`CalcRealPos` of his world position); another point lands at its map pixel
    less the player's, plus (320,240). A sprite's top-left is its centre less
@@ -2390,8 +2394,8 @@ changes nothing.
 
 ### Guesses and open points
 
-- What kinds 20000000 / 40000000 and their fields +0xD4 / +0xFC are exactly
-  (hit points of an enemy, uses left of an object: guess).
+- Kinds 20000000 / 40000000 and their fields +0xD4 / +0xFC: settled, enemy HP and
+  companion HP (see step 3 above).
 - Whether anything outside ShadowFlare.exe (a network message) could set the
   level: no writer was found in the exe.
 - The render order of virtual screens (high to low) is read from
@@ -2442,9 +2446,11 @@ The options window's rows are, in order, "Mission List" (y 0xfe), "MAP"
 Mission List and Help put the view in mode 0x11 (the whole area above the
 bar, y < 0x19c = 412, belongs to the window); MAP is a left-half window
 (x < 0x140). A click above the bar with one open closes it (routines
-0x44ad10 / 0x44ad80; **guess**: which mouse button, sfplay uses the right
-one). None of them is opened while flags 0x48ce44 or 0x48ce6c are set
-(guess: a dialogue / a trade).
+0x44ad10 / 0x44ad80, reached from `0x445a40`, which the player's step runs on the
+**right** button's press (the input entries are `.data 0x47fac0`: entry 0 = VK 1, entry 1 = VK 2,
+read by `0x4562f0`; `+0x2c` is entry 1's press edge), so the right button, as sfplay does). None
+of them is opened while flags 0x48ce44 (the TRADE window) or 0x48ce6c (the card table, script
+command 0x49) are set (confirmed, `0x430f80` ops 5 and 0x49).
 
 The bar also shows an icon (StatusIcon pattern 0 at x 0x280-0x30, y 0x168)
 while any mission has state 1, which opens the list on a click, and for a
@@ -2459,8 +2465,10 @@ y 0x170 (counter at +0xa90c, row at +0xa908). Not implemented in sfplay.
 - State: an int per row (engine +0xa0c4, count +0xa0c0 = the table's rows):
   0 not listed, 1 taken, 2 done. sfplay uses its `QUESTn` values, which the
   save stores as its first variable array (48 entries). That the engine's
-  array is exactly QUESTn is a **guess** (same count, same three values; the
-  writer was not traced).
+  array is exactly QUESTn is confirmed: the script operand type 0xc (`QUEST`,
+  read by `0x4346b0` from `DAT_0048ceb8`, written by `SETQUESTFLAG`) is the array at
+  game `+0xa0c4` (the game object sits at `0x482df4`, so `+0xa0c4` is `0x48ceb8`) that
+  the mission list reads, sized by the rows of table 0x29.
 - Background: Status.njp 10 at (0,0), 640x415.
 - Page buttons: Status.njp 110/111 (I, II) and 112/113 (the same, lit), at
   their own rects (276,10) and (344,10), 20x23. Page 0 draws 112 + 111, page
@@ -2478,7 +2486,8 @@ y 0x170 (counter at +0xa90c, row at +0xa908). Not implemented in sfplay.
   and the text lines at (0xbe, 0x78 + 16*i) in grey 0xe0. Any click above
   the bar puts the panel away.
 - The text lines use font 0 of `SetStringsPacket`, everything else font 1
-  (**guess**: what differs between the two).
+  (the two are `Font00.njp` and `Font01.njp`, the UPD ids 0 and 1 that the start-up
+  loads; see "The engine's font").
 
 ### Help
 
@@ -2488,9 +2497,9 @@ One page, not two: the mouse actions over the keyboard table.
   0xd3), both (0xe0,0xe0,0x40).
 - Status.njp 66 (a 230x128 piece of ground) at (0x40, 0x46), then a packet of
   sheet 0 with mode 0x404, (0x3f,0x45)-(0x126,0xc6), strength 500, white
-  (**guess**: a frame around the ground at half strength; sfplay draws that).
-  On it the player's sprite at (0x98, 0x94), facing 7, animation 0 (0x18 or
-  0x19 by the kind of the weapon in hand, **guess**), and the companion's at
+  (confirmed: mode bit 0x400 is `RenderBox`, an outline, in RKC_UPDIB's packet dispatch; sfplay draws that).
+  On it the player's sprite at (0x98, 0x94), facing 7, animation 0 (0x18 for a weapon of
+  subtype 1, 0x19 for subtype 3, else 0; confirmed in the help draw, `0x4663a0` of the weapon), and the companion's at
   (0xd4, 0x9e), animation 0; both advance one frame per engine frame.
 - Mouse actions: two multi-line strings at (0x136, 0x44), line pitch 20
   (the packet's spacing argument 8 over the 12 px line), names in
@@ -2531,7 +2540,7 @@ One page, not two: the mouse actions over the keyboard table.
   title by its text, walks the neighbours and shows nothing unless all 23 are
   there and well formed (tested on the Steam install's patched .exe, which
   differs from the original but still yields all 23).
-- sfplay's 33 ms tick stands in for the engine's frame (**guess**: the pace).
+- sfplay's 33 ms tick stands in for the engine's frame (confirmed: one logic tick per 33 ms, `docs/re/dll-small.md` section 1).
 
 # Notes for docs/formats.md: MAGIC window, SPECIAL ITEM window, Increased-Power Mode, belt keys, UnlockSW
 
@@ -2662,8 +2671,9 @@ carries the request to the player's tick).
   companion HP; Vitality Source 35 % HP, Mental Source 35 % MP; Apple 10 % HP, Green Apple 10 % MP, Walnut 15 % HP,
   Chinese Matrimony Vine 15 % MP, Chico Nut 20 % HP, Smart Orange 20 % MP, Mandragora 50 % MP, Akebi Fruit 30 % HP.
   The old OpenSF bug: only rows with kind [1] == 1 were read, as flat HP, defaulting to 25 when [2] was 0, so every
-  Capsule and Meat healed 25 HP and never restored MP, and a tablet was spent even at full HP. Guess: the companion must
-  be in the scene (`partner.active`), as the original looks it up among the scenario's objects.
+  Capsule and Meat healed 25 HP and never restored MP, and a tablet was spent even at full HP. The companion must
+  be in the scene (`partner.active`): confirmed, `0x44a240` looks it up by id (player number + 16000000) in
+  the map's object list and needs its HP above 0 and below its maximum.
 
 ## Increased-Power Mode (confirmed unless noted)
 
@@ -2721,7 +2731,7 @@ carries the request to the player's tick).
   OpenSF: `render_frame` (`play_ui.c`), counters in `game_power_tick`.
 - **Moon's cast** (`0x43d290`) only flips `+0x15e4` and stores the level (`+0x15e8`, table 200 column `level - 1`), then recomputes the player (`0x450080`
   -> `0x4503d0`). That rebuilds the companion's record (`0x4138b0`: gear, Moon percentages, clamps) and keeps its current HP cut to the new maximum (and
-  raised to the maximum only when it was below 1 while alive). It never heals; OpenSF used to fill the companion's HP on a Moon cast (a guess) and now
+  raised to the maximum only when it was below 1 while alive). It never heals; OpenSF used to fill the companion's HP on a Moon cast (wrong) and now
   clamps it (`partner_stats`).
 
 ## Belt keys (confirmed)
@@ -2783,7 +2793,7 @@ is over the world and the hover tags (17) but under the HUD bar (13), the
 windows (14: STATUS, ITEM, MAGIC, …) and the menu (12); layers 0–2 (cursor
 item, tooltips) are over everything.
 
-Guess: the clock's initial value at game start.
+The clock's initial value at game start is 0 (confirmed: `+0xa800` is `0x48d5f4`, past the exe's initialised data, i.e. zero-filled, and nothing but `SETCOMPASSES` and the tick `0x412345` writes it); OpenSF's `compass_show(NULL)` at each map load stands in for it.
 
 The STATUS window's compass is part of `Status.njp` pattern 5 and unrelated;
 the alignment point is still drawn on it.
@@ -2871,7 +2881,7 @@ Source: ShadowFlare.exe 0x405750 (the STATUS window), 0x405590 (its numbers),
 0x456550 (the text box), string at 0x47d5b8.
 
 - **The window has ten tooltips** (the older text here said one; corrected 2026-12-10): the bowgun note below, one over each of the eight elemental-level rows and one for the experience box.
-  - *Element rows*: cursor x 157..304 (`0x9d..0x130`), y `0x10a + 0x10 k .. 0x118 + 0x10 k` (k = 0..7, the row order of the art: Fire, Water, Earth, Thunder, Holy, Dark, Gel, Metal). The engine text box (below) shows `Effect of <Element>` and a second line `<stat> %+d%%` with the row's elemental level as the percent: Fire / Attack, Water / Defense, Earth / Hit Rate, Thunder / Evasion Rate, Holy / Magical Attack, Dark / Magical Defense, Gel / Magical Hit Rate, Metal / Magical Evasion Rate. When the level is 10 **and its pole's partner (`k ^ 1`) is 10 too** a third line follows: rows 0/1 `Maximum HP +10%`, 2/3 `Speed of Attack +10%`, 4/5 `Maximum MP +10%`, 6/7 `Speed of Chant +10%`. Text colour (bytes in the order the bowgun note uses, red = `0xE00000`): level > 0 `(0xE0, 0xC0, 0x80)`, = 0 `(0xE0, 0xE0, 0xE0)`, < 0 red. (The channel order of the first is the one guess: the bowgun's red fixes byte 2 as red.)
+  - *Element rows*: cursor x 157..304 (`0x9d..0x130`), y `0x10a + 0x10 k .. 0x118 + 0x10 k` (k = 0..7, the row order of the art: Fire, Water, Earth, Thunder, Holy, Dark, Gel, Metal). The engine text box (below) shows `Effect of <Element>` and a second line `<stat> %+d%%` with the row's elemental level as the percent: Fire / Attack, Water / Defense, Earth / Hit Rate, Thunder / Evasion Rate, Holy / Magical Attack, Dark / Magical Defense, Gel / Magical Hit Rate, Metal / Magical Evasion Rate. When the level is 10 **and its pole's partner (`k ^ 1`) is 10 too** a third line follows: rows 0/1 `Maximum HP +10%`, 2/3 `Speed of Attack +10%`, 4/5 `Maximum MP +10%`, 6/7 `Speed of Chant +10%`. Text colour (bytes in the order the bowgun note uses, red = `0xE00000`): level > 0 `(0xE0, 0xC0, 0x80)`, = 0 `(0xE0, 0xE0, 0xE0)`, < 0 red. (Channel order confirmed: `SetStringsPacket`'s three bytes land in the palette entry as R, G, B, in RKC_UPDIB's text branch of the packet render.)
   - *Next Level*: cursor x 171..312 (`0xab..0x138`), y 59..84, level below 100: a strip of 24 characters x 13 px at (160, 81) with `Next Level` (a black shadow at +2, +1 and white text at (163, 81)) and `T13[level - 1]` ending at its right edge (the number is drawn by `0x405590` at x `0x9f + 6 * 24`). The fill and the frame of the strip are OpenSF's reading (black 600, white 500, as the other boxes); the call that draws them is not decoded.
   - With a bowgun (item type 5) in hand and a class
   other than Hunter, Attack is drawn at `pct` percent, `pct = skill * 50 / 30
@@ -2895,7 +2905,7 @@ shop's list) goes through `0x405590(x, y, value, palette)`: the digits of `value
 black at `(x - 8 - 8 i + 1, y + 3)` and in the colour at `(x - 8 - 8 i, y + 2)`. A digit is `'0' + value % 10` with C's
 truncating `%`, so a negative value draws characters under `'0'` (`-3` gives `'-'`); `0` draws `0`. Palettes: 0 white
 `(E0,E0,E0)`, 1 red `(E0,40,40)`, 2 gold `(E0,C0,80)` (read from the three byte tables on the stack; the byte order is the
-same as the text boxes' **guess**: R, G, B).
+same as the text boxes': R, G, B, confirmed from RKC_UPDIB's string-packet colour branch).
 
 - STATUS (`x, y` as the engine passes them): level `(0x12f, 0x29)` (gold at level 100, then the word `Max` at `(0x11b, 0x43)`,
   gold, its black shadow on the same spot so it never shows, **instead of** the experience); experience `(0x12f, 0x41)` white,
@@ -3072,7 +3082,7 @@ Confirmed in `ShadowFlare.exe` (`0x004310xx` executor, `0x004136f0`, `0x00414080
 - `HEALMENTAL` (`8`): sets current MP to maximum MP.
 - `C_STOP c` (`18`), `C_MOVABLE c` (`19`), `C_ACTIONREQ c action repeat to_frame at_frame` (`20`): act on NPCs (`12xxxxxx`). `C_STOP` holds the NPC in talking pose (chart `2`, unless the last talk used window `1`); `C_MOVABLE` restores idle chart `0`. `C_ACTIONREQ` selects state `1` (stand) or `3` (talk pose), or for `action >= 4` plays chart `action - 1` once when `repeat == 0` (or omitted `-1`) or loops from `at_frame` back to `to_frame`.
 - `RESSURECT c x y dir` (`25`): respawns a dead enemy (`14xxxxxx`, HP `<= 0`) at `(x, y)` facing `dir` with full HP and sets `ELIV` back to `1`; no-op while alive.
-- `ROUTINNET n` (`29`): when `PLAYMODE == 2` (network client), sends packet `0x22` (subcommand `6`) to the server; single-player (`0`) and host (`1`) do nothing (scripts call `ROUTIN` themselves when `PLAYMODE != 2`). **Guess**: the server reply triggers `[ROUTIN n]` on clients (`0x0041bf00`).
+- `ROUTINNET n` (`29`): when `PLAYMODE == 2` (network client), sends packet `0x22` (subcommand `6`) to the server; single-player (`0`) and host (`1`) do nothing (scripts call `ROUTIN` themselves when `PLAYMODE != 2`). Receiving a `0x22` packet with subcommand 6 runs `[ROUTIN n]` for the sending player (`0x41bf00` -> `0x4309f0` -> `0x430ab0`, confirmed); which side receives it (host only, or clients after a relay) is network code and stays open (net, phase 5).
 - `GETNEARPLAYERPOS c min max dstPlayer dstX dstY` (`33`): scans player slots `0..3` in the current scenario with HP `> 0`; if `c` exists and the nearest qualifying player's box distance is within `[min, max]` (`-1` unbounded), writes player index, X, Y, else writes `-1` to `dstPlayer` (leaving `dstX`/`dstY` unchanged). Does nothing if `c` does not exist.
 - `CALCANGLE dx dy dst` (`35`): stores `(int32_t)(atan2(-dy, dx) * 180 / pi)` (truncated toward zero; `0` east, `90` north).
 - `DELETEWARPGATE n` (`38`): closes the warp gate menu if it was opened by `WARPGATE n` (matching `-1 - n`).
@@ -3163,7 +3173,7 @@ shipped character `.Caf` files use at most 7 layers).
   4. Landmine (4/1): consumed and the carried mines (`+0x328`) go up by one while below the maximum (`+0x2c0`, option 28); at the maximum the drop stays. No clip, and a mine never enters the backpack.
   5. Consumable whose tail `[0]` is non-zero (every potion and food; the data's value is a level): the first free spot of the belt, row by row. Clip `0x30`.
   6. Everything else (and a consumable that did not fit the belt): the first free backpack spot, column by column. Clip `0x30`. No room: the drop stays.
-  The item's own clip (`0x466110` with `k = 0`): `0x5d` for an accessory, `0x55` for gold, else `0x30` below weight 60 and `0x2f` from 60 on. OpenSF's earlier fixed `0x37` was a guess.
+  The item's own clip (`0x466110` with `k = 0`): `0x5d` for an accessory, `0x55` for gold, else `0x30` below weight 60 and `0x2f` from 60 on. OpenSF's earlier fixed `0x37` was wrong.
 
 ### OpenSF Additions / Inferred Choices
 
@@ -3347,8 +3357,12 @@ Source: ShadowFlare.exe 0x456550 (text box setup), 0x456bb0 (its drawing),
 - Point: the speaker's screen position (world → screen at its feet) plus the
   TALK y operand, or, when it is −1 (every shipped TALK), plus the
   character's +0xe8. For a scenario NPC +0xe8 is the last word `t11` of its `Scenario.Mct` tail, -65 in all 25 (confirmed, the same value
-  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. Guess: an enemy's +0xe8 is minus its
-  `label_y` (60..120), as OpenSF does; no shipped TALK has an enemy speaker with operand -1 that was checked.
+  TALKPARTNERSTATUS passes): the balloon points 65 up from the feet; `label_y` is not the balloon's offset. **Open guess** (cannot be settled
+  from the binaries): the original adds whatever the speaker object's `+0xe8` holds (`0x430f80` op 2). For an enemy that field is its
+  defense stat (`docs/re/r2-structs.md`, read by `0x459690`), for a player it is the experience accumulator (`0x434347`), so OpenSF's
+  minus `label_y` for an enemy and 80 for the player and objects are stand-ins. A scan of the 36 shipped scripts finds every TALK with
+  speaker -1 and y -1 (9 bound to NPC statuses, 202 inside routines whose speaker is the id the routine runs with), so which object a
+  routine's speaker resolves to is a run-time fact; nothing in the data needs the enemy or player case.
 - Lines (0x456550, confirmed 2026-12-11): the text splits at every CR, LF or CRLF and each break makes a line, an
   empty one included, menus too (OpenSF used to squeeze the blank lines out of a menu balloon); a trailing break
   does not add a line, two do; no word wrap. The '~' pairs are removed from the width and kept as the choices.
@@ -3928,9 +3942,9 @@ Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `
 
 **The player's blow (0x435e60 and its three siblings 0x4364e0, 0x436c20, 0x4372b0).** On the blow frame (layer-0 cell 0x40) the player's grunt plays: man `0x60`, `0x61`, `0x62` for the first, second and third blow of the Warrior's chain (`0x60` for a single blow), woman `99`, `100`, `101` (0x63..0x65). A blow that lands on a body plays **clip 6** (`FUN_004456d0(this, 0, 6)`), once per blow, never on a miss (a miss plays effect `0x4e2c`). Tick 6 of the blow (the object's +0x30c) plays the weapon's own clip, `FUN_00466110(weapon, 4)` = 2 when the weapon weighs 60 or more, else 1; a bowgun or subtype-4 weapon (states 0x13, 0x14) plays 3; with no weapon 1. The earlier OpenSF clips (0x16 on the click, 0x13/0x17 on the hit) were guesses and are gone. No other hit sound for a melee blow exists in the executable (the blow object carries none). Guess: bolts and spells keep their old hit clips.
 
-**An enemy's blow (0x45a2f0).** The melee state plays **clip 6** when the blow lands on the player or the companion (`FUN_00453c60(this, 0, 6)`), not 0x15. The enemy's own animation asks for sounds through its layer-0 cell flags **0x400, 0x800 and 0x1000** (`FUN_0045a2a0`): the clip is `table[char][bit][anim]` at `.data 0x480a20` (3 x 10 ints per character 0..24), falling back to the shared table at `0x4809a8`, which only has clip 86 for animation 3. `sf_sfx_enemy_cell` holds every entry that is not -1; Goblins (char 2) have none, chars 3, 4 and 24 have many. The death cry (`0x4815d8[char]`, at the dying animation's start) is `sf_sfx_enemy_death` (goblin 104). Guess: enemy missiles and spells keep their old clips; the dying animation's own cell sounds are not ticked.
+**An enemy's blow (0x45a2f0).** The melee state plays **clip 6** when the blow lands on the player or the companion (`FUN_00453c60(this, 0, 6)`), not 0x15. The enemy's own animation asks for sounds through its layer-0 cell flags **0x400, 0x800 and 0x1000** (`FUN_0045a2a0`): the clip is `table[char][bit][anim]` at `.data 0x480a20` (3 x 10 ints per character 0..24), falling back to the shared table at `0x4809a8`, which only has clip 86 for animation 3. `sf_sfx_enemy_cell` holds every entry that is not -1; Goblins (char 2) have none, chars 3, 4 and 24 have many. The death cry (`0x4815d8[char]`, at the dying animation's start) is `sf_sfx_enemy_death` (goblin 104). The dying animation's own cell sounds are ticked (confirmed, `0x45c0a7..0x45c142`: layer-0 cell at the counter, `0x45a2a0` with animation 3, so the shared table's clip 86; OpenSF since 2026-12-11 in `game_corpse_tick`). Guess (open, see docs/re/guess-fixes-pending-2.md): enemy missiles and spells keep their old clips.
 
-**Damage (0x412a40 and its callers 0x443cb0, 0x459690): rechecked, no difference found.** Hit roll `rand % 100 < clamp(hit - evasion, 20, 98)` (0x413e00); enemy to player `(rand % 3 + 9) * attack / 10 - defense * T11[resist + 10] / 10` (defense +0x1b8, x1.2 in Increased-Power Mode, magic defense +0x1c8 for spells), minimum 1; player to enemy `attack * (rand % 3 + 9, or + 10 for attack kind 1 = the Warrior's third blow) * T7[opposing level + 10] / 100 - defense`. No critical hits exist in 0x412a40. Not modelled: an attack whose word 0x25 is 1 deals its attack value as fixed damage. A well-armoured character takes very little: `sfplay --crop-fight N` prints `table ...` lines with each enemy's damage range for the loaded character (a level-5 Warrior with defense 40 takes 1..4 from a Goblin of attack 40). Open guess: the original needs the target in the enemy's facing sector (its direction +-1) at the blow; OpenSF only checks the reach, so it is the more generous.
+**Damage (0x412a40 and its callers 0x443cb0, 0x459690): rechecked, no difference found.** Hit roll `rand % 100 < clamp(hit - evasion, 20, 98)` (0x413e00); enemy to player `(rand % 3 + 9) * attack / 10 - defense * T11[resist + 10] / 10` (defense +0x1b8, x1.2 in Increased-Power Mode, magic defense +0x1c8 for spells), minimum 1; player to enemy `attack * (rand % 3 + 9, or + 10 for attack kind 1 = the Warrior's third blow) * T7[opposing level + 10] / 100 - defense`. No critical hits exist in 0x412a40. Not modelled: an attack whose word 0x25 is 1 deals its attack value as fixed damage. A well-armoured character takes very little: `sfplay --crop-fight N` prints `table ...` lines with each enemy's damage range for the loaded character (a level-5 Warrior with defense 40 takes 1..4 from a Goblin of attack 40). The original needs the target in the enemy's facing sector (its direction +-1) at the blow (confirmed, `0x453d50`; OpenSF's `sf_enemy_blow_target` does this).
 
 **The landmine (0x42bd40; confirmed from the disassembly unless marked guess).** The mine is a pair of objects. The mine itself (kind 1000, class 20000000, tick 0x42bd40) only keeps a counter `s` (its int 0x18); on `s = 0` it makes a **child**, an option object with id 1000, and keeps its handle. The child (class 50000000, tick 0x45e1e0) is what is on the ground:
 
@@ -3962,11 +3976,11 @@ Order, as read: `D` from the record; the Energy Shield's defense percentage and 
 4. Only if HP is still above 0, with the record's word `0x26` = 1 (set only by an enemy's melee blow) and the equipment proc (`0x44f7a0`) non-zero or Counter Burst on: the percentage is the proc plus `T17[0x13]`; an enemy attacker with HP takes `D * R / 100` (halved at rank 100, minimum 1) with hit effect `0x4e2f + rand % 3` (20015..20017); clip `0x3c` plays for any enemy attacker; the equipment reflect (no Counter Burst) queues effect 20014 (`OPTION 11000013`) at the player toward the attacker's octant; Counter Burst gives spell exp when `D > 19`, queues 21030 (`OPTION 11000251`), pays its MP, and goes off at MP < 1.
 5. The **player's own tick** (not the hurt routine) switches off Berserker (`+0x15dc`), Moon (`+0x15e4`) and the Energy Shield when MP == 0, and (`0x44386x`, with the other flags) the Magic Shield and Counter Burst when MP < 1. So all five go off at MP 0, one tick later; the hurt routine only ever switches off the shield it was paying.
 
-OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which the callers set; arrows and traps now use the Energy Shield and its defense percentage), `game_shield_cost`, `game_buffs_dry` (the tick; `game_buff_mp` that cleared all five from the hurt routine is gone), effects 21029, 21030, 20014 and 20015..20017 in `effect_folder`, clip `0x3c` through `game_player_sfx`. Guess: "HP above 0" is the HP before this tick's other hits (OpenSF subtracts the tick's damage once, after all the hits). `sfplay --crop OUT --test-shield "$SF" 00000001` prints ten cases.
+OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which the callers set; arrows and traps now use the Energy Shield and its defense percentage), `game_shield_cost`, `game_buffs_dry` (the tick; `game_buff_mp` that cleared all five from the hurt routine is gone), effects 21029, 21030, 20014 and 20015..20017 in `effect_folder`, clip `0x3c` through `game_player_sfx`. "HP above 0" is read after this and the earlier hits: `0x443cb0` takes `+0x1a4 -= D` per call and tests `HP < 1` afterwards (confirmed); OpenSF keeps `hp_unapplied` for the hits not subtracted yet. `sfplay --crop OUT --test-shield "$SF" 00000001` prints ten cases.
 
 ### The blood burst (effect 20013, clip 0x3d, attack word `0x27`; ✔ confirmed, implemented)
 
-- **Who sets word `0x27`:** only `0x44f990`, called when the player's weapon blow record is built: eight sites (`0x435e60`, `0x4364e0`, `0x436c20`, `0x4372b0`, `0x437910` the blows, `0x437fe0` the bowgun's bolt, `0x438a90` the Hunter shot, `0x439140` the bare hand). Nothing else (an enemy, the companion, a mine, a spell) sets it; the record init (`0x417e70`) zeroes it. `0x44f990` sums the worn items' option 24 (chance) over slots 0..8 (the shield is skipped under a two-handed weapon, like option 20) and, from the items that carry a chance, option 25 (value); `rand() % 100` is **always** drawn, and the value is returned when it is below the chance, else 0. The value itself is never read: only "non-zero" matters. (The name "absorption" is the catalogue's guess; the only reader is the blood.)
+- **Who sets word `0x27`:** only `0x44f990`, called when the player's weapon blow record is built: eight sites (`0x435e60`, `0x4364e0`, `0x436c20`, `0x4372b0`, `0x437910` the blows, `0x437fe0` the bowgun's bolt, `0x438a90` the Hunter shot, `0x439140` the bare hand). Nothing else (an enemy, the companion, a mine, a spell) sets it; the record init (`0x417e70`) zeroes it. `0x44f990` sums the worn items' option 24 (chance) over slots 0..8 (the shield is skipped under a two-handed weapon, like option 20) and, from the items that carry a chance, option 25 (value); `rand() % 100` is **always** drawn, and the value is returned when it is below the chance, else 0. The value itself is never read: only "non-zero" matters. (The name "absorption" is the game's own: the item tooltip `0x40aed0` prints option 24 as "Incidents of Absorption" and the rate as "Absorption Rate"; the only reader of the roll is the blood.)
 - **The reader** is the enemy's hurt routine `0x459690` (called only on a hit; the damage is already taken, so it bleeds on the killing blow too): it needs word `0x27 != 0` **and the attacker of type 0, the player** (the player object is looked up only then). Angle `a = atan2(player - enemy) + pi + (rand % 3000 - 1500) * 0.001`, the math angle with y up, so away from the attacker. Five effects 20013 are queued, then clip `0x3d` at the enemy.
 - **Each effect 20013** (`0x429ec0` case `0x4e2d`, one tick, returns 0) makes one option object `OPTION 11000012` (`Animation.Caf`, chart 8, the shared one): life 60 ticks, box -30..30, drawn at height 250, **starts 250 units from the enemy along the angle** (`pos + 250 * (cos a, -sin a)`) and flies **100 units a tick** along it (`start + dir * speed * n`, `n` from 0), with the collision flag off so no wall stops it.
 - **OpenSF:** `sf_pstat_absorb`, `game_blow_absorb` (rolled in `game_strike` and in `spawn_player_bolt`, kept in `missile_t.blood` for bolts), `game_enemy_blood` (five `MS_FX` with `fx_speed` 100 and `fx_free`), clip 0x3d at the enemy. `sfplay --crop OUT --crop-blood N "$SF" 00000001` bleeds the first enemy, N ticks old, and prints the roll's rate for a 30 % item.
@@ -3987,7 +4001,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **The hit box** is not a fixed 152: it is the companion's own box `+0x138..+0x144` times 19 / 10 (C division) added to its position, so `(-80, -80, 79, 79)` gives **(-152, -152, +150, +150)** (every companion has that box: the stat block `0x4503d0` builds it as -80, -80, 79, 79; `0x45f670` copies it to `+0x20` every tick). Tested on counter >= 10 and `counter % 4 == 0`, not during a hit-stop.
 - **What the box meets** (`SetJudgementObject` on the main object block; the object must not be the companion and must pass the selection mask `0x417070(id, 0x80000000)`): a scenery object (type 0) with no link (`+0xec == -1`) and `+0xe8 == 1` runs its **`[CHECK]` block** (`0x4308c0(runner, owner % 10, id)`) when the owner is the local player, on **every** hit-test tick it stays in the box (no once-only guard); a scenery object with a link stands in for its enemy (`14000000 + link`, as for a click), and the enemy is struck as below; an enemy with HP > 0 is struck when `0x413e00(companion hit, enemy evasion)` passes (no miss text: the dash never calls `0x417a60`).
 - **The record** of a strike: class 1, kind 0, power `+0x100` (`pt->st.attack`), the companion's element and level, hit effect `21000 + rand % 4`, melee flag (word `0x26`) 1, **stagger chance 100, time 10, push delay 3**, word `0x48` 0 (**no extra spark**). The attacker point is **100 units behind the enemy along the dash** (`enemy - 100 * direction`), so the push runs the way the companion does. A strike that landed sets the hit-stop `+0x250` to 5 ticks (the counter and the frame stand still), `+0x238 = 1`, and after the loop plays clip **6** once at the companion.
-- **The selection mask** (✔ 2026-12-10): every object the box finds must pass `0x417070(id, 0x80000000)`, the object's status `+8` bit 31. For a scenery object that bit is its MEAN flag (**guess** from the people and enemies, whose `+8` is set from their MEAN entry by `0x45d420` and `0x459f60`: the pick list of `0x4165d0` wants the same bit for any object the mouse may pick), so a scenery object whose MEAN flag is off is neither operated nor redirected to its enemy. OpenSF tests `sobj_t.mean` (the net flag already folded in, `forced` flags included) before both branches. `PTMASK=1 PTCHECK=1 sfplay --crop OUT --test-partner dash "$SF" 00010001` clears it on the object the companion stands at: no `[CHECK]` runs. **Enemies (✔ 2026-12-10, confirmed from `0x459f60`):** an enemy's bit 31 is set when its MEAN entry (`300000000 + id`, `0x4541c0` index 1) is not 0 (no entry reads -1, so it passes) **and** its scenario record is registered live (the `+4` of its `14000000 + id` entry, set to 1 when it spawns and to 0 when its corpse is gone); the box strikes an enemy it finds itself only when that bit is set, in the dash and in the leap. An enemy a linked scenery object stands in for is struck through that object's own bit, not the enemy's. OpenSF: `enemy_flag(g, e, 1) != 0` (enemies with no scenario entry pass); `PTEMASK=1 sfplay --crop OUT --test-partner dash|leap "$SF" 00000001` clears the MEAN entry of the three test enemies: no strike lands (without it the dash and the leap hit them). **Not done otherwise:** (the dash now heads along the exact angle and moves by the swept mover `0x414990`, see its entry); (the draw offset: done, see "The companion's draw offset").
+- **The selection mask** (✔ 2026-12-10): every object the box finds must pass `0x417070(id, 0x80000000)`, the object's status `+8` bit 31. For a scenery object that bit is its MEAN flag (confirmed: the scenery's slot `0x45e080`, like the people's `0x45d420` and the enemies' `0x459f60`, sets `+8` bit 31 from its MEAN entry, `0x4541c0` index 1, or from `+0x104` when `+0xfc` is set), so a scenery object whose MEAN flag is off is neither operated nor redirected to its enemy. OpenSF tests `sobj_t.mean` (the net flag already folded in, `forced` flags included) before both branches. `PTMASK=1 PTCHECK=1 sfplay --crop OUT --test-partner dash "$SF" 00010001` clears it on the object the companion stands at: no `[CHECK]` runs. **Enemies (✔ 2026-12-10, confirmed from `0x459f60`):** an enemy's bit 31 is set when its MEAN entry (`300000000 + id`, `0x4541c0` index 1) is not 0 (no entry reads -1, so it passes) **and** its scenario record is registered live (the `+4` of its `14000000 + id` entry, set to 1 when it spawns and to 0 when its corpse is gone); the box strikes an enemy it finds itself only when that bit is set, in the dash and in the leap. An enemy a linked scenery object stands in for is struck through that object's own bit, not the enemy's. OpenSF: `enemy_flag(g, e, 1) != 0` (enemies with no scenario entry pass); `PTEMASK=1 sfplay --crop OUT --test-partner dash|leap "$SF" 00000001` clears the MEAN entry of the three test enemies: no strike lands (without it the dash and the leap hit them). **Not done otherwise:** (the dash now heads along the exact angle and moves by the swept mover `0x414990`, see its entry); (the draw offset: done, see "The companion's draw offset").
 - **OpenSF:** `sf_pt_tick_out.dash_box` / `dash_dx` / `dash_dy` (`partner_ai.c`), and in `partner_tick` (`play_game.c`) the scenery loop and `partner_dash_strike`. `sfplay --crop OUT --test-partner dash "$SF" 00000001` runs a dash through three enemies and prints each hit; with `PTCHECK=1` and scenario `00010001` it starts at a scenery object the companion can operate and prints each `[CHECK]` run.
 
 ### The walker (`0x454930`; goal controller `0x454310`, setup `0x454210`; ✔ confirmed from the disassembly, implemented 2026-12-10)
@@ -4000,8 +4014,8 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **Wall-follow** (slide 1..4): first the ways out. With the aim below (`dy > 0`): `dx > 0` and `(slide, back)` = `(1,3)` or `(3,1)`; `dx < 0` and `(1,4)` or `(4,1)`; `dx = 0` and slide 1. Aim above: `dx > 0`, `(2,3)` or `(3,2)`; `dx < 0`, `(2,4)` or `(4,2)`; `dx = 0`, slide 2. Aim level: `dx = 0`, or `dx < 0` and slide 4, or `dx > 0` and slide 3. Then the slide is cleared and **the call returns 0 without moving** (one idle tick, as the engine does). Otherwise it moves `speed` (truncated) one way along the slide (1 up, 2 down, 3 left, 4 right) with the swept move **with the slide hint = `back`**, `only_walls` 0, kind mask `0xff` (every body blocks, whatever the caller's mask) and mode 0. If it did not move, the slide turns about (`slide = opposite of back`, `back = the old slide`). If the hint's nudge moved the body sideways (a corner turned), it looks at the aim again from there: aim below-right: `back` 3 -> `(3,2)`, `back` 1 -> `(1,4)`; below-left: 4 -> `(4,2)`, 2 -> `(2,3)`; above-right: 3 -> `(3,1)`, 1 -> `(1,4)`; above-left: 4 -> `(4,1)`, 2 -> `(2,3)`; anything else (aim level, or other `back`) clears the slide.
 - **After:** the position is `out`; when the walker's flag `+0x6c` is 0 and the body has passed the aim on both axes seen from its start (`(start.x - aim.x) * (cur.x - aim.x) < 0` and the same for y) it returns 0, else 1.
 - **Facing** (the callers, `0x45b7c0`, the player, the companion): slide 1 -> 3, 2 -> 7, 3 -> 5, 4 -> 1, else the octant toward the aim.
-- **The callers' arguments:** the player (`0x435xxx`, mode 0 toward the click point; mask `0xffffffff`, `only_walls` 0, flag `+0x6c` 0); the enemies (mask 0xff, `only_walls` 0; the flag is 1 for a wander and 0 for the others as far as read, **guess** for approach, retreat and walk home); the companion (follow and fetch: `0x45f670`.. mode 1 / 4, **mask 2: only scenery blocks the straight try and the probes**, flag 1; while it follows a wall the bodies of mask `0xff` block it).
-- **Bodies as blockers** (`0x4145b0`, see above): the other player, the enemies with HP above 0, the people, the companion (kind bits 1, 8, 4, 0x40; the scenery objects are the nav's solid rectangles). OpenSF leaves a dead enemy and a bodiless "Enemy Hole" out (**guess**: the engine's per-object test reads only the class and the box, and a corpse's object is gone once it is) and gives a person the box of its Scenario.Mct entry (**guess**: that rect is the character's body box; it is the same field as an enemy's).
+- **The callers' arguments:** the player (`0x435xxx`, mode 0 toward the click point; mask `0xffffffff`, `only_walls` 0, flag `+0x6c` 0); the enemies (mask 0xff, `only_walls` 0; the flag is 1 for a wander and 0 for the others as far as read, **open guess** for approach, retreat and walk home: the 15 argument words of the walker setup `0x454210` at `0x45c4fd`, `0x45c715`, `0x45c892` and `0x45c998` are interleaved with RKC_RPGSCRN getter calls whose argument pops are not in the decompile, so the flag's push cannot be told apart statically); the companion (follow and fetch: `0x45f670`.. mode 1 / 4, **mask 2: only scenery blocks the straight try and the probes**, flag 1; while it follows a wall the bodies of mask `0xff` block it).
+- **Bodies as blockers** (`0x4145b0`, see above): the other player, the enemies with HP above 0, the people, the companion (kind bits 1, 8, 4, 0x40; the scenery objects are the nav's solid rectangles). The per-object test reads only the screen object's status bit and judgement box and the object's class (`0x4145b0`, `SetJudgementObject` at RKC_RPGSCRN `0x10005cb0`); no enemy code clears the box, so a corpse still lying (death animation and fade) **blocks** until the scenario is told it is gone (confirmed; OpenSF since 2026-12-11), and a bodiless "Enemy Hole" (EXST 0, status 0) does not. A person's box is the rect the loader hands to `0x453aa0` and the slot `0x45d420` sets as the judgement (confirmed); that OpenSF's Mct rect is that same field was not re-derived.
 - **OpenSF:** `sf_walk_move` / `sf_walk_start` (`src/core/walk.c`), `game_bodies`, `enemy_step`, `player_walk_step`, `player_step_free` (the keyboard walk, an OpenSF extra: the swept move toward the point, sliding along an axis when cut short) in `play_game.c`; `sf_partner_ai`'s follow (`exec_move`) with `sf_pt_host.get_bodies`. `sfplay --crop X.png --test-chase "$SF" 00000001` lets the five enemies nearest the spawn walk at the standing player through the real walls and prints the gap every 50 ticks (one reaches melee range in 200 ticks, others detour round walls, with the wall-follow active); `sfplay --test-nav` checks the slide hints and the walker on a made-up grid (a 160-wide box walking east at a long wall stops at 720, follows it down with `(slide, back) = (2, 4)`, turns its end and reaches the goal; a body stops a straight try 11 units short; mask 2 lets the body through).
 - **The player's step carries its remainder** (OpenSF's own, `sf_walk.smooth`): the engine's step is truncated every 33 ms tick (`ftol`), which is right for a whole-unit speed a tick; OpenSF steps the player with the frame (speed x dt), where the same truncation would make him slower the higher the frame rate (a 2.5-unit step loses a fifth). With `smooth` set the part of a step the truncation drops is carried to the next call (and forgotten when a step is cut short or clamped). The enemies and the companion step with whole numbers a tick and keep the engine's truncation. `--test-nav` checks 40 steps of 2.5 units: 80 without the carry (the engine's), 100 with it.
 - **The path (OpenSF's own, kept):** the original has no path search: the player's walker heads for the click and follows walls. OpenSF still plans with A* over the judge grid (`sf_nav_find_path_box`), because a wall-follower alone gets stuck where the engine's maps rely on the player's patience; the waypoints are dropped only where the box can still go straight over the exact walls (the swept move, not the cell line of sight), and the walker goes waypoint to waypoint. If the walker cannot move for 20 frames, the path is planned again from where the body is, once; then the click is dropped. This is an OpenSF addition (it only decides *where* the walker heads, never how it moves). `sfplay --crop OUT --test-reach "$SF" SCENARIO` walks the spawn to every trigger zone, person, usable object and item of the map the old way (a point, `step_toward`) and with the walker and lists any place the old way reached and the new one did not (none in 00000000: 9 of 9, 00000001: 8 reached both ways, 00010001: 4 both). All 36 scenarios finish in about 12 s: 978 places, 265 reached either way, none lost or gained. The walls are looked up in a grid of 320-unit buckets (`sf_nav_index_build`; `sfplay --test-nav-diff` checks it against the plain scan), and the swept move skips the steps the box cannot touch a blocker on (speed only, same answers).
@@ -4086,7 +4100,7 @@ both halves or a full-width window leave it alone. No clamp to the map, no easin
 OpenSF (`src/core/cam.c`, `sf_cam_orig_aim`, default): exactly that; a negative scroll shows the cleared background.
 OpenSF's own extensions: on a wide view the player stands at `view_w / 2` (and the centre of the free half with a
 window); the "Smooth Camera" switch (OpenSF Options, OFF) restores the earlier eased, map-clamped camera.
-Guess: the shake offset's order against the half-window shift (the engine adds it after).
+The shake offset is added after the half-window shift (confirmed, tail of `0x41e4f0`: `0x4032a0(shake + (origin - picture offset))`).
 
 
 ## The mouse pick: sprite pixels inside the Click Range box
@@ -4114,15 +4128,17 @@ offset + the scroll; DLL `RKC_RPGSCRN` `SetDisplayObject` pick form `0x10006350`
   the hover tags read `find_hover`'s answer as before. Test: `sfplay --crop OUT --test-pick "$SF" 00000001`
   (the cursor swept over the screen at range 0 and 16; each found thing's pixel count against its area),
   `--crop-at enemy`, `--crop-range N`.
-- **Guess:** the order of two objects at equal truncated distance (the exe's bubble sort over the garbled
-  decompile: OpenSF keeps the first found); that CCHECK reads this very list (OpenSF applies the pixel test and
+- **Open guess:** the order of two objects at equal truncated distance. Read from `0x4165d0`: the bubble sort swaps
+  only on a strict `<` (confirmed, equal distances keep their order) and the consumers take the end of the list, so
+  the tie falls to the object the engine's screen-object list holds last, whose order (creation order across the
+  object blocks) OpenSF does not mirror; OpenSF keeps the first found; that CCHECK reads this very list (OpenSF applies the pixel test and
   the box to it but keeps its "lowest on screen" rule among scenery); OpenSF's own tests of an NPC's name and a
   scenery's name/usable/link stand in for the status-bit-31 mask (see the selection mask note above).
 
 **Frame counters and choice lists (confirmed, 2026-12-10).** The idle (`0x45b600`) and walk (`0x45b7c0`) states of an enemy count `+0x1e8` up by one a tick; sounds come from the cell `counter % frames`, the drawn frame is the counter (idle) or `ftol(counter * speed)` (walk; the walk speed table is 0.2, 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3, 4, the attack table starts at 0.3). A scenery object (`0x45d620`) counts its frame by one a tick from 0 and every object starts in phase. Choice lists (`0x458080`, `0x457fa0`): up/left and down/right stop at the ends, confirm plays clip 0x39, cancel (ESC, right click) only stores the cancel item when the script gave one. The companion carries OPTION 11000040 (chart 8) while Moon is on (`0x45f550`). The follow order at a gap of 4000 or more puts it at the player spot + (200, 200) with no wall check (`0x4622b0`). Gold is spent from the emptiest pile first (`0x466da0`).
 
 **Audit of `0x457d10..0x4659c0` (2026-12-11, all confirmed from the disassembly).**
-- *Enemy constructor `0x458de0`:* each enemy object draws `rand() % 120` (+0x298) from the C runtime stream as it is built. The game never reads the value; the draw keeps the stream in step. OpenSF draws one number per `Scenario.Mct` enemy, in file order, when the map loads (`game_script_rand`, the loot generator), keeps it as `enemy_t.phase`, and a re-placed enemy (RESSURECT, a far one coming in) keeps the number it drew (the object is never rebuilt). *Guess:* the original builds every enemy of the file at load, in file order, including bodiless and far ones; no creation site was found in the exe (the object factory `0x4298c0` is reached by the map loader inside the engine).
+- *Enemy constructor `0x458de0`:* each enemy object draws `rand() % 120` (+0x298) from the C runtime stream as it is built. The game never reads the value; the draw keeps the stream in step. OpenSF draws one number per `Scenario.Mct` enemy, in file order, when the map loads (`game_script_rand`, the loot generator), keeps it as `enemy_t.phase`, and a re-placed enemy (RESSURECT, a far one coming in) keeps the number it drew (the object is never rebuilt). Confirmed: the map loader (`0x428bed`, inside `0x426200`) reads each enemy record and builds its object at once with kind 20000000 and id 14000000 + n, in file order, with no test in between, bodiless and far ones included.
 - *Enemy flags `0x459f60`:* the body's judgement object (status bit 1, the one other bodies and the player's walk stop at) is on while the enemy's EXST entry (`200000000 + id`) is not 0, its ELIV entry is not 0 and it is not dead (+0x258); a missing entry counts as not 0. OpenSF's `game_bodies` now reads EXST (`enemy_flag(.., 2)`) instead of "not bodiless"; the shipped bodiless enemies have EXST 0 so nothing changes there, but `SETINACTIVE` on an enemy now frees its spot.
 - *Ground item `0x458da0` (the vtable's flags method of the ground-item class):* the SELECT bit (the mouse can pick it) is set only when `+0xc8 = 1`, that is after the second landing. OpenSF let a bouncing drop be picked; now only a settled one (`fall.phase == 2`).
 - *Drop table `0x45a000` -> `0x417550`:* it returns only for a table below 0. Table 0 is a real row of Table.Tbd 0x1E (one roll, 15 %), and the Goblins of `00000001` carry table 0; OpenSF used `> 0` and gave them nothing (fixed).

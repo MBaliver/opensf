@@ -3004,7 +3004,7 @@ static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, i
     }
 }
 
-static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w,
+static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, const partner_t *pt,
                           int32_t px, int32_t py, int cam_x, int cam_y) {
     static uint8_t buf[DARK_MAX_W * SCREEN_H];
     static int col[DARK_MAX_W];
@@ -3035,6 +3035,14 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w,
         int lx, ly;
         sf_obl_world_to_pixel(so->x, so->y, &lx, &ly);
         dark_light(buf, s->w, s->h, &dk->parts[so->light + 1], lx - cam_x, ly - cam_y);
+    }
+    /* The companion's own light is 1 (0x45f4f0 sets +0xc0 = 1, its constructor and each reset): part 2
+     * around it at its world spot while its HP (+0xfc) is above 0 (0x41e4f0 skips
+     * kind 40000000 otherwise). An enemy (kind 20000000) keeps the base object's -1. */
+    if (pt && pt->active && pt->hp > 0 && dk->nparts > 2) {
+        int lx, ly;
+        sf_obl_world_to_pixel(pt->x, pt->y, &lx, &ly);
+        dark_light(buf, s->w, s->h, &dk->parts[2], lx - cam_x, ly - cam_y);
     }
     /* Spell objects light too (their +0xc0, set by the handlers 0x42ae40 .. 0x42eeb0): fire
      * and ice missiles, a bolt's third piece, Flame Strike and Dread Deathscythe's
@@ -3975,7 +3983,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     if (g_hud) draw_rain(s, g_hud);
-    if (g_opt.darkness && ib->has_dark) draw_darkness(s, &ib->dark, w, px, py, cam_x, cam_y);
+    if (g_opt.darkness && ib->has_dark) draw_darkness(s, &ib->dark, w, pt, px, py, cam_x, cam_y);
 
     /* The save's picture: the engine renders layers 20, 19, 18 (the world and
      * its darkness) into a 516x279 sheet from the screen's corner and keeps its
