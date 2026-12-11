@@ -1011,6 +1011,48 @@ static int game_partner_sheet(sf_game *g, int kind, char *dst, size_t sz) {
     return 1;
 }
 
+/* 0x4507a0, the sheet TAB + click on the companion opens: unlike TALKPARTNERSTATUS it prints the
+ * companion object's own numbers (gear and Moon included, the HP it has now over its maximum) under
+ * the name in brackets, and still repeats the defense under "M Evasion Rate". */
+static int game_partner_live_sheet(sf_game *g, char *dst, size_t sz) {
+    static const char *const elem[8] = { "Fire", "Water", "Earth", "Thunder",
+                                         "Holy", "Dark", "Gel", "Metal" };
+    const partner_t *pt = &g->partner;
+    const int32_t *ps = g->ps.stats;
+    char name[64], key[32], exp[64];
+    scs_text_to_ascii(name, sizeof name, pt->look.name ? pt->look.name : "");
+    int cap = sf_pstat_companion_cap(ps[SF_PS_LEVEL]);
+    if (ps[SF_PS_COMPANION_LEVEL] != cap)
+        snprintf(exp, sizeof exp, "%-14s %5d", sf_tr(g->i18n, "ui.ps_exp", "Experience"),
+                 (int)ps[SF_PS_COMPANION_EXP]);
+    else if (cap == SF_PSTAT_COMPANION_LEVEL_MAX)
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_max", "Experience   Max"));
+    else
+        snprintf(exp, sizeof exp, "%s", sf_tr(g->i18n, "ui.ps_exp_limit", "Experience Limit"));
+    int e = pt->st.element;
+    snprintf(key, sizeof key, "ui.elem%d", e);
+    char utf[1024];
+    snprintf(utf, sizeof utf,
+             "[%s]\n\n%-14s %5d\n%-10s %4d/%4d\n%-14s %5s\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n"
+             "%-14s %5d  %-14s %5d\n%-14s %5d  %-14s %5d\n%s",
+             name,
+             sf_tr(g->i18n, "ui.ps_level", "Level"), (int)ps[SF_PS_COMPANION_LEVEL],
+             sf_tr(g->i18n, "ui.ps_hp", "HP"), (int)pt->hp, (int)pt->st.hp_max,
+             sf_tr(g->i18n, "ui.ps_attribute", "Attribute"),
+             e >= 0 && e < 8 ? sf_tr(g->i18n, key, elem[e]) : "?",
+             sf_tr(g->i18n, "ui.ps_attack", "Attack"), (int)pt->st.attack,
+             sf_tr(g->i18n, "ui.ps_defense", "Defense"), (int)pt->st.defense,
+             sf_tr(g->i18n, "ui.ps_hit", "Hit Rate"), (int)pt->st.hit,
+             sf_tr(g->i18n, "ui.ps_evasion", "Evasion Rate"), (int)pt->st.evasion,
+             sf_tr(g->i18n, "ui.ps_m_defense", "M Defense"), (int)pt->st.m_defense,
+             sf_tr(g->i18n, "ui.ps_m_evasion", "M Evasion Rate"), (int)pt->st.defense,
+             sf_tr(g->i18n, "ui.ps_attack_speed", "Attack Speed"), (int)pt->st.attack_speed,
+             sf_tr(g->i18n, "ui.ps_walk_speed", "Walking Speed"), (int)pt->st.walk_speed, exp);
+    tr_text_to_latin1(dst, sz, utf);
+    return 1;
+}
+
 void game_talk(void *user, const sf_scr_talk *t) {
     sf_game *g = user;
     sf_dlg *d = g->dlg;
@@ -2048,7 +2090,8 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
     if (alive && melee) {
         int32_t r_chance = 0, r_pct = 0;
         sf_pstat_reflect(g->eq, &r_chance, &r_pct);
-        int32_t ref_pct = (r_chance > 0 && sf_rng_next(&g->crng) % 100 < r_chance) ? r_pct : 0;
+        int32_t ref_roll = (int32_t)(sf_rng_next(&g->crng) % 100); /* 0x44f7a0 draws once whatever the chance */
+        int32_t ref_pct = ref_roll < r_chance ? r_pct : 0;
         if (ref_pct != 0 || g->buff_counter) {
             if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
             if (e && e->has_es) { /* the attacker is an enemy */
@@ -2109,6 +2152,30 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
                               1, e, &a, game_elem_vs(g, e, 1));
 }
 
+/* 0x451d60: when the player falls, one of the nine worn items, picked by a draw among them in the
+ * order helmet, body, boots, weapon, shield, accessories 1..4, is thrown 200 units to the east and
+ * lies there as a drop with the state it had. The spare weapon set is not worn and stays. */
+static void game_death_drop(sf_game *g) {
+    static const int ORDER[9] = { SF_EQUIP_HEAD, SF_EQUIP_BODY, SF_EQUIP_FEET, SF_EQUIP_WEAPON,
+                                  SF_EQUIP_SHIELD, SF_EQUIP_ACCESSORY, SF_EQUIP_ACCESSORY + 1,
+                                  SF_EQUIP_ACCESSORY + 2, SF_EQUIP_ACCESSORY + 3 };
+    sf_inv *inv = g->inv;
+    int worn = 0;
+    for (int i = 0; i < 9; i++) worn += inv->eq[ORDER[i]] != NULL;
+    if (!worn) return;
+    int pick = sf_rng_next(&g->crng) % worn;
+    for (int i = 0, seen = 0; i < 9; i++) {
+        int s = ORDER[i];
+        if (!inv->eq[s] || seen++ != pick) continue;
+        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                                    (int32_t)llround(g->py));
+        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        inv->eq[s] = NULL;
+        game_player_stats(g, NULL);
+        return;
+    }
+}
+
 /* Applies damage to the player's HP: checks special item 98000000 auto-revive
  * before triggering death parity (halve gold, clear held item, death voice).
  * Returns 1 if the player is now dead, 0 if still alive. */
@@ -2128,6 +2195,7 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
     }
     *php = 0;
     g->eff[SF_PS_HP] = 0;
+    game_death_drop(g);
     if (g->gold / 2 > 0) inv_spend_gold(g->inv, &g->gold, g->gold / 2);
     if (g->inv->held) {
         if (g->inv->held_shop) shop_return_held(g->inv);
@@ -3736,6 +3804,10 @@ void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y) {
     game_effect(g, id, x, y, -1);
 }
 
+void game_fx_dir(sf_game *g, int32_t id, int32_t x, int32_t y, int dir) {
+    game_effect(g, id, x, y, dir);
+}
+
 /* An effect riding a body (follow as in missile_t): a spell's hit effect,
  * the attack's word 0x22 on its word 0x23 chart (8, the shared one). */
 static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t x, int32_t y) {
@@ -4281,7 +4353,7 @@ int partner_show_status(sf_game *g) {
     sf_dlg *d = g->dlg;
     if (!d || d->open || !partner_free(g)) return 0;
     memset(d, 0, sizeof *d);
-    if (!game_partner_sheet(g, g->ps.stats[SF_PS_COMPANION], d->text, sizeof d->text)) return 0;
+    if (!game_partner_live_sheet(g, d->text, sizeof d->text)) return 0;
     d->cancel_item = -1;
     scs_text_to_ascii(d->speaker, sizeof d->speaker, g->partner.look.name ? g->partner.look.name : "");
     d->anchored = 1;

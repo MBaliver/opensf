@@ -871,6 +871,7 @@ void world_place_hole(sf_world *w, int slot, int mi);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 /* Plays effect id (20000+, the engine's numbering) once at (x, y). */
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
+void game_fx_dir(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
 /* The miss text (effect 20012) over a body at (x, y). */
 void game_miss_fx(sf_game *g, int32_t x, int32_t y);
 /* The blood burst (effect 20013 x5, clip 0x3d) of a blow that hit enemy `e` (0x459690). */

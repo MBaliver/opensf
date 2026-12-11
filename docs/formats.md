@@ -1548,8 +1548,9 @@ engine's click handler: ten tabs 24 px wide from x 24, y 41–64; CLOSE at
 picked only when its `EXSTRGn` is set; clicking outside the window closes it.
 A left click lifts or puts down an item like the backpack's (gold piles merge
 up to 10000; the handler is 0x447ca0). A **right click on a gold pile** with
-the hand empty opens the amount box (below); on any other item it sends it to
-the backpack (0x44ab60). Gold is never a number here: the stored gold is the
+the hand empty opens the amount box (below); on a consumable it uses it, as the
+backpack's right click does (0x44a240; the item is spent when a gauge or the
+alignment moved), and on anything else it does nothing (0x44a9f0, 0x44ab60). Gold is never a number here: the stored gold is the
 piles in the list, shown as icons, with the pile's tooltip (`Amount of Gold`).
 There is no deposit or withdraw button and no stored-gold counter; the
 player's gold stays the backpack's piles alone.
@@ -1592,9 +1593,9 @@ remembers the pile and which list it came from.
   storage window.
 
 **OpenSF (guesses):** tab icons 22 (usable), 23 (selected), 25 (locked);
-CLOSE is 27, 28 under the cursor. A right click on a stored item that is not
-gold moves it to the first backpack spot it fits (the engine's 0x44a240 does
-this, or uses it; its rules are not read). Stored gold is kept in the
+CLOSE is 27, 28 under the cursor. (Confirmed 2026-12-10: 0x44a240 is the
+consumable use, so the earlier guess that a right click moves a stored item to
+the backpack was wrong and is gone.) Stored gold is kept in the
 save and shown as piles with their tooltip. `CHECKITEM` and `DELETEITEM`
 ignore stored items. Double-left-click on a held pile in the storage window
 deposits it into the backpack gold (an OpenSF addition behind "Double Click
@@ -3075,7 +3076,7 @@ and renders the first pressed frame; `a<n>` in `--crop-ops` lets n ticks pass fi
   0.15. OpenSF used to add 1 HP and 1 MP every 1.5 s on top, 0.67 a second for everyone, stronger than a +4
   item and absent from the original
   (an invented rule, removed). `sfplay --test-regen` starts at half HP/MP and logs both once a second of play.
-- **Player death (`FUN_00435b60`)**: Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
+- **Player death (`FUN_00435b60`)**: first (`0x451d60`, local player only) one of the nine worn items (helmet, body, boots, weapon, shield, four accessories; the spare weapon set is not worn) is picked by `rand() % count` over the occupied slots, thrown to (x + 200, y) and left there as a drop with its state, the stats rebuilt; then the sound, then half the gold goes, then `rand() & 7` is the facing of effect 21010 at the body (✔ read 2026-12-10, implemented: `game_death_drop`, `game_fx_dir`). Halves carried gold (`gold -= gold / 2`), clears any cursor-held item, and plays the sex-specific death voice (`0xe - sex`: `0xd` male, `0xe` female).
 
 ### Companion State, KO Countdown & HUD Gauge (`Bar.njp` 29..32)
 

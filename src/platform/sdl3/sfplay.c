@@ -3617,7 +3617,7 @@ title_session:
             if (pdie_t < 0) { /* just fell: effect 21010 at the body */
                 pdie_t = 0;
                 pdie_wait = 0;
-                game_fx_at(&game, 21010, px, py);
+                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&game.crng) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {
                 if (pdie_t < dlen - 1) pdie_t++;
