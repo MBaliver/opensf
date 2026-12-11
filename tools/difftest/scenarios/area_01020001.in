@@ -1,0 +1,12 @@
+# area 01020001 spawn 0: stand still 24 s at the spawn point; enemies, traps and scenery act on their own. Compared: rand() draws, positions, pictures.
+# seed 01020001 0
+0 move 320 246
+1000 shot s1000
+4000 shot s4000
+7000 shot s7000
+10000 shot s10000
+13000 shot s13000
+16000 shot s16000
+19000 shot s19000
+22000 shot s22000
+24500 end

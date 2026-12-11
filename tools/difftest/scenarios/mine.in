@@ -1,0 +1,17 @@
+# Landmines: five laid at the spawn point of 00000001 (key B, one every 20 ticks or so), then the goblins that walk in set them off. Compared: rand() draws (blast and debris), enemy positions and hp, pictures.
+# seed 00000001 0 5
+0     move 320 246
+100   shot k00
+500   key b
+1200  key b
+1900  key b
+2600  key b
+3300  key b
+4000  shot k01
+7000  shot k02
+9000  shot k03
+11000 shot k04
+13000 shot k05
+16000 shot k06
+19000 shot k07
+20500 end

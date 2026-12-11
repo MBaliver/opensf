@@ -14,6 +14,14 @@ done
 NAME=$(basename "$IN" .in)
 RES=$WORK/results/$NAME
 mkdir -p "$RES"
+# "# seed SCENARIO SPAWN [MINES]" in the script: start from the seed save moved to that area (build/sfsetscen)
+SD=$(sed -n 's/^# seed \([0-9]*\) *\([0-9]*\) *\([0-9]*\).*/\1 \2 \3/p' "$IN" | head -1)
+if [ -n "$SD" ]; then
+  set -- $SD; DIFFTEST_SEED=$WORK/seeds/$1_${2:-0}_${3:-keep}; mkdir -p "$DIFFTEST_SEED"
+  cp "$WORK/seed/0000.Bmp" "$WORK/seed/SFlare.Cfg" "$DIFFTEST_SEED/"
+  "$ROOT/build/sfsetscen" "$WORK/seed/0000.Ssv" "$DIFFTEST_SEED/0000.Ssv" "$1" "${2:-0}" ${3:-}
+  export DIFFTEST_SEED
+fi
 # a scenario may name its own start save: a line `# mksave: CLASS LEVEL [options]` (see mksave.c) builds it from the seed
 MK=$(sed -n 's/^# mksave: //p' "$IN" | head -1)
 if [ -n "$MK" ]; then
@@ -35,7 +43,7 @@ if [ $RUN = 1 ]; then
     # the title loop before a --save start draws 10 or 11 times in the original, run to run (the original's first
     # tick starts at 256 or 257 draws): OpenSF is run with both
     BEST=-1; BESTLAG=0; BESTTD=11
-    for TD in 11 10; do
+    for TD in $(python3 -I "$HERE/titledraws.py" "$RES"); do # the title loop's draws, read from the original's trace (falls back to 11)
     for LAG in 0 1; do
       OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
       SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
