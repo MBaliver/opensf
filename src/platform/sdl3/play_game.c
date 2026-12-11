@@ -164,18 +164,25 @@ int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta) {
     return left == 0;
 }
 
-/* Deducts `cost` gold from physical backpack piles (smallest/last first). */
+/* Deducts `cost` gold from the backpack's piles the way 0x466da0 does: the emptiest pile first (the
+ * first of equal ones in the list), a pile that the rest covers is removed whole, the last one is
+ * lowered. */
 int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost) {
     if (cost <= 0) return 1;
     if (inv_gold_total(inv) < cost) return 0;
     int32_t left = cost;
-    for (int i = inv->bag_count - 1; i >= 0 && left > 0; i--) {
-        if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
-        if (inv->bag_st[i].amount <= left) {
-            left -= inv->bag_st[i].amount;
-            inv_remove(inv, i);
+    while (left > 0) {
+        int low = -1;
+        for (int i = 0; i < inv->bag_count; i++) {
+            if (inv->bag_at[i].list != 0 || !inv_is_gold(inv->bag[i])) continue;
+            if (low < 0 || inv->bag_st[i].amount < inv->bag_st[low].amount) low = i;
+        }
+        if (low < 0) break;
+        if (inv->bag_st[low].amount <= left) {
+            left -= inv->bag_st[low].amount;
+            inv_remove(inv, low);
         } else {
-            inv->bag_st[i].amount -= left;
+            inv->bag_st[low].amount -= left;
             left = 0;
         }
     }

@@ -592,7 +592,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             trim_name(so->name, sizeof so->name, src->name);
             so->is_anim = want_anim;
             so->anim_or_pat = idx;
-            so->anim_t = (float)(i * 2);
+            so->anim_t = 0.0f; /* every scenery object starts at frame 0 (0x45d5d0) */
             so->asset_idx = ai;
             so->mct_id = src->id;
             so->shown = src->visible != 0;
