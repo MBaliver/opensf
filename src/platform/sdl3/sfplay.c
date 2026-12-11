@@ -79,6 +79,8 @@
 
 #include <SDL3/SDL_main.h>
 #include "play.h"
+
+#include <time.h>
 #include "play_keys.h"
 #include "play_select.h"
 #include "play_title.h"
@@ -256,7 +258,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
+    int test_reach = 0, test_tickcost = 0, test_navdiff = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -466,6 +468,10 @@ int main(int argc, char **argv) {
             test_loot = 1; /* with --crop: where gold lands, and how often a blow sparks */
         } else if (!strcmp(argv[i], "--test-chase")) {
             test_chase = 1; /* with --crop: the enemies nearest the player chase him for 300 ticks with the engine's walker */
+        } else if (!strcmp(argv[i], "--test-tickcost")) {
+            test_tickcost = 1; /* with --crop: 600 world ticks as the loop runs them (enemies, companion, objects, effects), ms per tick */
+        } else if (!strcmp(argv[i], "--test-nav-diff")) {
+            test_navdiff = 1; /* GAMEDIR: the wall index against the plain scan on random boxes and moves, every scenario's map */
         } else if (!strcmp(argv[i], "--test-reach")) {
             test_reach = 1; /* with --crop: every zone, NPC, object and item reached the old way and with the walker */
         } else if (!strcmp(argv[i], "--test-walker")) {
@@ -531,6 +537,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (test_nav) return game_nav_test() ? 1 : 0;
+    if (test_navdiff) return game_nav_diff_test(argc > 1 ? argv[argc - 1] : ".") ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
     if (test_script) return script_selftest(gamedir);
 
@@ -1451,6 +1458,53 @@ title_session:
             }
             fprintf(stderr, " (slide %d)\n", e->walk.slide);
         }
+    }
+    if (crop_mode && test_tickcost) {
+        double sum = 0.0, worst = 0.0;
+        const int nt = 600;
+        int tk = 0;
+        game.px = px;
+        game.py = py;
+        int hop = 0;
+        int32_t x_was[MAX_ENEMIES], y_was[MAX_ENEMIES];
+        for (int i = 0; i < MAX_ENEMIES; i++) { x_was[i] = world.enemies[i].x; y_was[i] = world.enemies[i].y; }
+        for (int t = 0; t < nt; t++) {
+            struct timespec t0, t1;
+            if (t % 60 == 0) { /* the player stands by the next live enemy, so that the pack is awake and walking */
+                for (int k = 0; k < MAX_ENEMIES; k++) {
+                    const enemy_t *e = &world.enemies[(hop + k) % MAX_ENEMIES];
+                    if (e->active && !e->hole && e->state != ST_DEAD) {
+                        px = e->x + 500;
+                        py = e->y;
+                        hop = (hop + k + 1) % MAX_ENEMIES;
+                        break;
+                    }
+                }
+                game.px = px;
+                game.py = py;
+            }
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            game_tick_begin(&game);
+            for (int i = 0; i < MAX_ENEMIES; i++) {
+                enemy_t *e = &world.enemies[i];
+                if (!e->active || e->hole) continue;
+                const char_assets *ca = &world.enemy_cache[e->asset_idx];
+                if (e->brain && e->state != ST_DEAD && e->has_es && e->asset_idx >= 0) {
+                    enemy_tick(&game, e, &ca->caf, px, py, NULL);
+                    if (e->state == ST_ATK && e->anim_t > 0.0f) e->state = ST_IDLE; /* no blows: only the walk */
+                }
+            }
+            partner_tick(&game, px, py, &tk, NULL);
+            game_tick_objects(&game, px, py, &tk, NULL);
+            game_tick_effects(&game);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            double ms = (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
+            sum += ms;
+            if (ms > worst) worst = ms;
+        }
+        int moved = 0;
+        for (int i = 0; i < MAX_ENEMIES; i++) moved += world.enemies[i].active && (world.enemies[i].x != x_was[i] || world.enemies[i].y != y_was[i]);
+        fprintf(stderr, "tickcost: %s: %d ticks, avg %.3f ms, worst %.3f ms (%d enemies moved, %d walls)\n", world.scenario_id, nt, sum / nt, worst, moved, world.nav.nwalls);
     }
     if (crop_mode && test_reach) {
         game.px = px;

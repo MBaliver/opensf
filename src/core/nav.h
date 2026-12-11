@@ -27,6 +27,7 @@ typedef struct {
     int nwalls;
     struct sf_nav_rect *dyn;   /* scenery a script made solid (sf_nav_block_rect) */
     int ndyn, dyn_cap;
+    struct sf_nav_grid *grid;  /* the wall index (sf_nav_index_build); NULL = scan every wall */
 } sf_nav;
 
 typedef struct {
@@ -51,6 +52,17 @@ int sf_nav_world_walkable(const sf_nav *nav, int32_t wx, int32_t wy);
 int sf_nav_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
 /* Same box test using the flying-projectile grid (skips low/passable obstacles). */
 int sf_nav_proj_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
+
+/* The wall index: a grid of cell buckets over `walls`, made by sf_nav_build (call it again if the
+ * walls are changed by hand). Pure speed: every query answers as the plain scan does. The _ref
+ * twins always scan every wall; --test-nav-diff compares the two. */
+int sf_nav_index_build(sf_nav *nav);
+void sf_nav_index_free(sf_nav *nav);
+int sf_nav_area_free_ref(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                         const sf_nav_rect *chars, int nchars, int mode);
+int sf_nav_move_slide_ref(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                          const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                          int mode, int slide, int32_t out[2]);
 
 /* The engine's free-area test (0x4145b0): is the box `box` (l, t, r, b relative to `pos`) clear of
  * every wall object (exact rectangles), of the `nchars` character rectangles given (the caller
