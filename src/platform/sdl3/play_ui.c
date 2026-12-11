@@ -2328,7 +2328,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2647,7 +2647,8 @@ static void bar_step(const sf_inv *inv, int php, int pmax_hp) {
 
 /* Runs the ticks since the last draw (a test hook may run them ahead of the first). */
 static void bar_advance(const sf_inv *inv, int php, int pmax_hp) {
-    if (!g_bar.init) { g_bar.init = 1; g_bar.tick = inv->tick; }
+    /* the original's sparks step on every logic tick from the first one (0x4039f0 draws 144 of rand() in frame 1) */
+    if (!g_bar.init) { g_bar.init = 1; g_bar.tick = inv->tick > 0 ? inv->tick - 1 : 0; }
     int dt = inv->tick - g_bar.tick;
     g_bar.tick = inv->tick;
     if (dt < 0) dt = 0;
@@ -5173,11 +5174,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused, steady_unused, unused19; /* retired: 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &steady_unused, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &o.calm_follow);
+                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &o.calm_follow, &o.path_assist);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -5197,6 +5198,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.latin1_accents = n >= 25 ? o.latin1_accents != 0 : 1;
             o.help_extra = n >= 26 ? o.help_extra != 0 : 0;
             o.calm_follow = n >= 27 ? o.calm_follow != 0 : 1;
+            o.path_assist = n >= 28 ? o.path_assist != 0 : 0;
             g_opt = o;
         }
     }
@@ -5208,12 +5210,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, 0, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, 0,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, g_opt.calm_follow);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, g_opt.calm_follow, g_opt.path_assist);
     fclose(f);
 }
 
@@ -5481,6 +5483,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2 },
         [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2 },
         [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2 },
+        [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -5490,11 +5493,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_CALM_FOLLOW; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_PATH; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;

@@ -43,7 +43,8 @@ click() { xdotool mousemove $(( $1 + OX )) $(( $2 + OY )); sleep 0.4; xdotool mo
 TICKF=$OUT/tick
 # (`unshare -Ur`: a user namespace of its own, so the reader has CAP_SYS_PTRACE over the exe's process, which is a
 # child of the wineserver, not ours; without unshare the run still works but by the wall clock)
-rm -f "$OUT/rng.log"; [ "${RNG_PROBE:-1}" = 1 ] && export TICKRUN_RNG="$OUT/rng.log"   # tick -> number of rand() draws so far (tickrun.py)
+# every rand() call of the exe is recorded by the trace patch of setup.sh (patch_trace.py) and copied out by tickrun.py
+rm -f "$OUT/rng.log" "$OUT/draws.bin" "$OUT/ai.log" "$OUT/enemies.log.rect"; export TICKRUN_TRACE="$OUT/draws.bin" TICKRUN_POS="$OUT/pos.log" TICKRUN_ENEMIES="$OUT/enemies.log" TICKRUN_AI="$OUT/ai.log"
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!
@@ -90,6 +91,8 @@ while read -r t op a b c _; do
   esac
 done < <(sed 's/#.*//' "$IN") | sort -s -n -k1,1 >"$PRIM"
 
+# the resident injector (xin.py): an event reaches the game ~1 ms after the tick counter changed
+coproc XIN { python3 -I "$HERE/xin.py"; }
 LASTT=-9; LASTMS=$(now_ms)
 while read -r t op a b; do
   if [ "$TICK0" -ge 0 ]; then     # by the engine's tick
@@ -102,17 +105,18 @@ while read -r t op a b; do
       [ $(( $(now_ms) - LASTMS )) -gt 400 ] && break
       sleep 0.001
     done
+    # the game takes its input at a point of the frame that sits right behind the counter's change (fired at +0..3 ms the
+    # event was taken by this frame in one run and the next frame in another); fired in the idle time at +EV_DELAY it
+    # is taken by the next frame, every run
+    [ "$op" = shot ] || sleep "${EV_DELAY:-0.015}"
     at=$(( $(now_ms) - T0 )); atick=$(( TICK - TICK0 ))
   else                            # no tick counter (memory not readable): the wall clock
     while [ $(( $(now_ms) - T0 )) -lt "$t" ]; do sleep 0.005; done
     at=$(( $(now_ms) - T0 )); atick=-1
   fi
   case $op in
-    move) xdotool mousemove $(( a + OX )) $(( b + OY ));;
-    down) xdotool mousedown "$a";;
-    up)   xdotool mouseup "$a";;
-    keydown) xdotool keydown "$a";;
-    keyup)   xdotool keyup "$a";;
+    move) echo "move $(( a + OX )) $(( b + OY ))" >&"${XIN[1]}"; read -r _ <&"${XIN[0]}";;
+    down|up|keydown|keyup) echo "$op $a" >&"${XIN[1]}"; read -r _ <&"${XIN[0]}";;
     shot) shot "$a";;
     end)  break;;
   esac
@@ -126,6 +130,7 @@ for x in "$OUT"/*.xwd; do
   [ -e "$x" ] || continue
   ffmpeg -loglevel error -y -i "$x" -vf "crop=640:480:$OX:$OY" "${x%.xwd}.png" && rm -f "$x"
 done
+[ -s "$OUT/draws.bin" ] && python3 -I "$HERE/trace.py" "$OUT/draws.bin" "$OUT/rng.log"
 rm -rf "$OUT/Save"; cp -a "$G/Save" "$OUT/Save"
 if kill -0 "$GPID" 2>/dev/null; then echo "game_exited_by_itself=0" >>"$OUT/events.log"; else echo "game_exited_by_itself=1" >>"$OUT/events.log"; fi
 echo "run_original: done -> $OUT"

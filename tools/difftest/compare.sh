@@ -19,7 +19,17 @@ if [ $RUN = 1 ]; then
   if [ "$ONLY" != orig ]; then
     # OpenSF's clock starts where the original's did: its engine tick at t0 (events.log)
     T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' "$RES/orig/events.log" 2>/dev/null | head -1)
-    "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+    # the original takes an event in the frame it fires in or in the next one, run to run (see README): OpenSF runs with
+    # both and the run whose rand() stream agrees with the original's for longer is kept
+    BEST=-1; BESTLAG=0
+    for LAG in 0 1; do
+      OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
+      SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
+      echo "compare: OpenSF event lag $LAG: $SC non-spark draws agree" >&2
+      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; }
+    done
+    OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+    echo "compare: kept event lag $BESTLAG" >&2
   fi
 fi
 python3 -I "$HERE/compare.py" "$NAME" "$RES" "$ROOT/build/sfinfo" "$IN"

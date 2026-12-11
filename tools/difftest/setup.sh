@@ -42,6 +42,8 @@ if d[off:off + 4] == orig:
 elif d[off:off + len(new)] != new:
     sys.exit("setup: RKC_DBFCONTROL.dll is not the expected build (bytes at 0x1ab0: %s)" % d[off:off + 6].hex())
 PY
+# draw trace patch (SANDBOX COPY ONLY): every rand() call logs {caller, frame counter, thread} to a ring (patch_trace.py)
+python3 -I "$(dirname "$0")/patch_trace.py" "$G/ShadowFlare.exe"
 # the save every scenario starts from (copied OUT of the real folder, never back)
 mkdir -p "$WORK/seed"
 cp -n "$SRC/Save/0000.Ssv" "$SRC/Save/0000.Bmp" "$WORK/seed/"

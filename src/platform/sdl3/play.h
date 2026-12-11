@@ -104,7 +104,7 @@ static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
 enum { PLAYER_REACH = 159 };
 
 /* A path for the player's body: the waypoints leave out a corner only where the box still gets by. */
-static inline int player_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+static inline int player_path_astar(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
                               sf_wp *out, int max_out) {
     return sf_nav_find_path_box(nav, sx, sy, gx, gy, out, max_out, PLAYER_RECT);
 }
@@ -163,6 +163,7 @@ typedef struct {
     int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
                           * another action is anchored where the enemy stands (0x45c3c0) */
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */
+    int wcount;          /* the wander's counter (+0x278): see game's wander block */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
     int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0); the
@@ -804,8 +805,19 @@ typedef struct {
     int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
     int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
     int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
+    int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
 } play_opt;
 extern play_opt g_opt;
+
+/* The waypoints of a click's walk. The original has no path search (its walker heads for the click and follows walls),
+ * so with "Path Finding on Clicks" off the one waypoint is the goal itself. */
+static inline int player_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                              sf_wp *out, int max_out) {
+    if (g_opt.path_assist) return player_path_astar(nav, sx, sy, gx, gy, out, max_out);
+    if (max_out < 1) return 0;
+    out[0].x = gx; out[0].y = gy;
+    return 1;
+}
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
 
 /* full: the screen mode now; start_full: "Screen Mode at Start" (the ESC window's first row, SFlare.Cfg field 0) */
@@ -832,7 +844,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
