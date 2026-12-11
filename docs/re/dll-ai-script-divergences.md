@@ -43,7 +43,7 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   (the `00010001` one sits behind `PLAYMODE` and TEMP gates); it is some click-driven
   interaction with those four objects.
 
-## 3. `[ONJUDGE]` uses the player's centre, with an arrival latch; the original uses box overlap every tick (`0x4305d0`, `0x414350`) [2.3]
+## 3. DONE: `[ONJUDGE]` used the player's centre, with an arrival latch; the original uses box overlap every tick (`0x4305d0`, `0x414350`) [2.3]
 
 * Original: for the local player's scenario, every `[ONJUDGE c]` block whose character exists runs
   on **every** tick in which the character's box (position + rect) overlaps the player's box
@@ -55,7 +55,12 @@ OpenSF's behaviour was not traced; "unverified" means the original's behaviour w
   y), and keeps `zone_muted` (play_world.c:935, play_game.c:5272-5273): a zone that contains the
   arrival point is muted until the player leaves it once; zones entered later fire every tick like
   the original. Only Mct objects can be judged (all 118 shipped `[ONJUDGE]` are on objects).
-* Impact: medium. Every warp, event and door zone triggers when the player's box touches the
+* DONE: `sf_scr_run_onjudge` (scr.c) walks the status list in file order and runs each `[ONJUDGE c]` whose character
+  `judge_hit` (play_game.c) finds as an Mct object that `zone_contains` (the player's `PLAYER_RECT` box overlapping the
+  rect, closed intervals) touches, every tick; `zone_muted` and the `warp_pending` break are gone (a CHANGESCENARIO
+  leaves the later blocks of the tick running, as in the original). `--test-script` checks the boundaries (921 / 920) and
+  the no-latch repeat. Not changed: `game_update_scripts` still stops its catch-up loop on `warp_pending` (the clock).
+* Impact (before the fix): medium. Every warp, event and door zone triggers when the player's box touches the
   rect, i.e. up to 80 units earlier (79 on the max side) than in OpenSF, where the centre must be
   inside; gates and one-step triggers feel late and a thin zone (narrower than 160) can be
   skipped over. The arrival latch has no counterpart in the original (it never skips a tick). Also

@@ -1701,8 +1701,18 @@ int game_check_npc(sf_game *g, int npc_idx) {
 }
 
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y) {
-    return x >= o->x + o->rect[0] && x <= o->x + o->rect[2] &&
-           y >= o->y + o->rect[1] && y <= o->y + o->rect[3];
+    return o->x + o->rect[0] <= x + PLAYER_RECT[2] && x + PLAYER_RECT[0] <= o->x + o->rect[2] &&
+           o->y + o->rect[1] <= y + PLAYER_RECT[3] && y + PLAYER_RECT[1] <= o->y + o->rect[3];
+}
+
+/* sf_scr_run_onjudge's test: does character `ch` exist as an Scenario.Mct object whose rect
+ * the player's box overlaps. */
+static int judge_hit(void *user, int32_t ch) {
+    const sf_game *g = user;
+    if (!g->w->has_mct || ch < 10000000 || ch >= 12000000) return 0;
+    for (int i = 0; i < g->w->mct.nobjs; i++)
+        if (g->w->mct.objs[i].id == ch - 10000000) return zone_contains(&g->w->mct.objs[i], g->px, g->py);
+    return 0;
 }
 
 /* The player uses a scenario object (a chest, a lever): runs its [CHECK] block. */
@@ -5818,12 +5828,7 @@ void game_script_tick(sf_game *g) {
     if (g->quest_flash > 0) g->quest_flash--;
     game_npcs_tick(g);
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
-    for (int i = 0; g->zone_muted && i < g->nzones && i < g->w->mct.nobjs; i++) {
-        if (g->warp_pending) break;
-        const sf_mct_obj *o = &g->w->mct.objs[i];
-        if (!zone_contains(o, g->px, g->py)) g->zone_muted[i] = 0;
-        else if (!g->zone_muted[i]) sf_scr_run(&g->vm, SF_SCS_ST_ONJUDGE, 10000000 + o->id);
-    }
+    sf_scr_run_onjudge(&g->vm, judge_hit, g);
 }
 
 /* Advances the script clock: the engine's logic thread runs one tick every
@@ -5843,9 +5848,6 @@ void game_update_scripts(sf_game *g, float dt) {
 void game_script_stop(sf_game *g) {
     if (g->has_vm) sf_scr_free(&g->vm);
     g->has_vm = 0;
-    free(g->zone_muted);
-    g->zone_muted = NULL;
-    g->nzones = 0;
     free(g->enemy_dead);
     g->enemy_dead = NULL;
     g->nenemy_dead = 0;

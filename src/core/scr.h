@@ -118,6 +118,10 @@ int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target);
  * CHECK, TALKEND, RECVNETFLAG, ENEMYDEAD and ROUTIN (as the original), all for the rest. Returns the
  * number of blocks run. */
 int sf_scr_run(sf_scr *vm, int32_t type, int32_t target);
+/* Runs, in file order, every [ONJUDGE c] block whose character `hit(user, c)` reports as
+ * touching the player (the exe's per-tick walk, 0x4305d0: it runs on every tick of the
+ * overlap, with no entry latch, and goes on after a CHANGESCENARIO). Returns the number run. */
+int sf_scr_run_onjudge(sf_scr *vm, int (*hit)(void *user, int32_t ch), void *user);
 /* Reports the end of the talk the host was last handed: stores the chosen
  * menu item (ignored for plain messages) and runs the speaker's TALKEND
  * block, which may start the next talk. */

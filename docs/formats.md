@@ -504,7 +504,7 @@ sentence that runs. `sfinfo -v` prints every block as source.
 | 0 | `[CHECK c]` (`param` 1: `[CHECKNET c]`) | the player interacts with character `c` |
 | 1 | `[TALKEND c]` | a `TALK` opened for `c` is dismissed |
 | 2 | `[RECVNETFLAG f]` | a net flag arrives (multiplayer) |
-| 3 | `[ONJUDGE c]` | every tick while the player stands in `c`'s zone |
+| 3 | `[ONJUDGE c]` | every tick in which the player's 160 x 160 box (-80, -80, 79, 79) overlaps `c`'s rect (confirmed, `0x4305d0`, `0x414350`: closed intervals, no entry latch) |
 | 4 | `[ENEMYDEAD c]` | enemy `c` dies |
 | 5 | `[EXECFUNCTION]` | every tick, all such blocks in file order, before the `[ONJUDGE]` ones |
 | 6 | `[ROUTIN n]` | called by `ROUTIN n` |
@@ -690,8 +690,7 @@ tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
 `GETPARTNERLIFE cur max` deal with the companion, which is character
 `16000000 + player number`.
 
-OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
-inside and NPC and enemy state flags start at 1 instead of the record's
+OpenSF differences: NPC and enemy state flags start at 1 instead of the record's
 values (effects and traps: see "Scenario effects and traps"; rain and
 pictures: "Rain and full-screen pictures").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and

@@ -588,8 +588,6 @@ typedef struct sf_game {
     int talk_serial;          /* counts the boxes the scripts have opened */
     int warp_pending;         /* a script asked for CHANGESCENARIO */
     int32_t warp_scen, warp_spawn;
-    uint8_t *zone_muted;      /* per Scenario.Mct object: the player arrived inside its zone */
-    int nzones;
     uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
     int nenemy_dead;
     float tick_acc;           /* time owed to the script tick */
@@ -910,6 +908,7 @@ void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
 int game_pickup(sf_game *g, drop_t *d, sf_audio *au);
 int game_check_npc(sf_game *g, int npc_idx);
+/* [ONJUDGE] (0x4305d0, 0x414350): the 160 x 160 box of the player at (x, y) overlaps the object's rect (closed intervals). */
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
 int game_check_obj(sf_game *g, int obj_idx);
 void game_sync_objects(sf_game *g);

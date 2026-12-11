@@ -397,6 +397,20 @@ int sf_scr_run(sf_scr *vm, int32_t type, int32_t target) {
     return ran;
 }
 
+int sf_scr_run_onjudge(sf_scr *vm, int (*hit)(void *user, int32_t ch), void *user) {
+    if (!vm->scs) return 0;
+    int ran = 0;
+    for (int i = 0; i < vm->scs->nstatus; i++) {
+        const sf_scs_status *st = &vm->scs->status[i];
+        if (st->type != SF_SCS_ST_ONJUDGE || !hit(user, st->target)) continue;
+        vm->steps = 0;
+        vm->depth = 0;
+        run_sentence(vm, st->sentence, st->target);
+        ran++;
+    }
+    return ran;
+}
+
 void sf_scr_talk_end(sf_scr *vm, int32_t choice) {
     if (!vm->scs || !vm->talk_pending) return;
     vm->talk_pending = 0;

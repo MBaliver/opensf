@@ -8,6 +8,7 @@
 #include "aid.h"
 #include "scr.h"
 #include "scs.h"
+#include "play.h"
 
 
 static int st_fail;
@@ -65,9 +66,56 @@ static void test_first_block(const char *gamedir) {
     sf_scs_free(&scs);
 }
 
+static int hit_all(void *user, int32_t ch) { (void)user; (void)ch; return 1; }
+static int hit_one;
+static int hit_char(void *user, int32_t ch) { (void)user; return ch == hit_one; }
+
+/* Item 3: [ONJUDGE] runs every block whose character reports a hit, on every call, in file
+ * order; the hit is the player's 160 x 160 box overlapping the rect, closed intervals. */
+static void test_onjudge(const char *gamedir) {
+    sf_scs scs;
+    if (st_open(gamedir, "01020001", &scs)) return;
+    int total = 0, first = -1;
+    for (int i = 0; i < scs.nstatus; i++)
+        if (scs.status[i].type == SF_SCS_ST_ONJUDGE) {
+            total++;
+            if (first < 0) first = scs.status[i].target;
+        }
+    sf_scr_globals g;
+    memset(&g, 0, sizeof g);
+    st_host h = { 0, 0 };
+    sf_scr_host host = { &h, NULL, NULL, st_command };
+    sf_scr vm;
+    sf_scr_init(&vm, &scs, &g, &host, 1);
+    st_check("01020001 has ONJUDGE blocks", total > 0, 1);
+    st_check("every ONJUDGE runs when all hit", sf_scr_run_onjudge(&vm, hit_all, NULL), total);
+    st_check("and again on the next tick (no latch)", sf_scr_run_onjudge(&vm, hit_all, NULL), total);
+    hit_one = first;
+    int same = 0;
+    for (int i = 0; i < scs.nstatus; i++)
+        same += scs.status[i].type == SF_SCS_ST_ONJUDGE && scs.status[i].target == first;
+    st_check("only the touched character's blocks", sf_scr_run_onjudge(&vm, hit_char, NULL), same);
+    sf_scr_free(&vm);
+    sf_scs_free(&scs);
+
+    sf_mct_obj o;
+    memset(&o, 0, sizeof o);
+    o.x = 1000; o.y = 2000;
+    o.rect[0] = 0; o.rect[1] = 0; o.rect[2] = 100; o.rect[3] = 100;
+    st_check("box touches the min side (x + 79 >= 1000)", zone_contains(&o, 921, 2050), 1);
+    st_check("box short of the min side", zone_contains(&o, 920, 2050), 0);
+    st_check("box touches the max side (x - 80 <= 1100)", zone_contains(&o, 1180, 2050), 1);
+    st_check("box past the max side", zone_contains(&o, 1181, 2050), 0);
+    st_check("y min side", zone_contains(&o, 1050, 1921), 1);
+    st_check("y past the min side", zone_contains(&o, 1050, 1920), 0);
+    o.rect[2] = 0; o.rect[3] = 0;
+    st_check("a zone of width 0 is not skipped", zone_contains(&o, 1000 + 79, 2000), 1);
+}
+
 int script_selftest(const char *gamedir) {
     st_fail = 0;
     test_first_block(gamedir);
+    test_onjudge(gamedir);
     printf("%s: %d failure(s)\n", st_fail ? "FAIL" : "ALL PASS", st_fail);
     return st_fail ? 1 : 0;
 }
