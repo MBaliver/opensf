@@ -729,6 +729,7 @@ typedef struct sf_game {
     int hurt_push;            /* the stagger playing pushes the player (0x1578 == 0) */
     int hurt_delay;           /* ticks before that push starts (the attack's word 0x4c) */
     int blow_chart;           /* chart of the player's blow being settled, -1 = a bolt */
+    int blow_staff;           /* the blow settled is the unarmed state's with a staff or rod (kind 8, 9): effect 21004 + rand % 3 */
     int strike_landed;        /* the last game_strike hit its body (a miss plays nothing) */
     int enemy_landed;         /* the last game_enemy_hits passed the hit roll (even if a shield took it) */
     tportal_t tportal;
@@ -748,9 +749,8 @@ typedef struct sf_game {
  * taken when the game is saved and left.
  * The rest are OpenSF's own, on the "OpenSF Options" page of the ESC menu:
  * sfx_mix, off by default: each sound at its own volume instead of the
- * original's single effect volume. steady_attack,
- * on by default: the Warrior's blows are drawn without the engine's 10-unit
- * side shake (0x4364e0), which reads as jitter. dbl_click, off by default:
+ * original's single effect volume. (A "Steady Attack" switch lived here: the original has no blow
+ * shake, so it was removed; opensf-video.cfg keeps its slot, read and ignored, written as 0.) dbl_click, off by default:
  * a double left click equips, uses, moves or buys an item (the original only
  * has the right click). end_credits, off by default: the campaign's last
  * epilogue saves, rolls the credits and returns to the title (the original
@@ -770,7 +770,7 @@ typedef struct sf_game {
  * stands on, no clamp, no easing (cam.h). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, smooth_cam;
+    int dbl_click, end_credits, usable_hint, belt_press, smooth_cam;
     int fixed_walk;
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
@@ -805,7 +805,7 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
+enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
        OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
@@ -1043,10 +1043,12 @@ int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int3
 int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf);
 int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d);
 int game_has_bowgun(const sf_game *g);
+int game_wield_bowgun(const sf_game *g);
 int game_attack_chart(const sf_game *g, int step);
 int game_attack_lunges(const sf_game *g);
 int game_volley_roll(sf_game *g);
-int game_fire_volley(sf_game *g, int dir);
+int game_volley_collect(const sf_game *g, int *ids);
+int game_fire_volley(sf_game *g, int dir, const int *ids, int n);
 int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
 void game_fire_bolt(sf_game *g, int aim, int dir);

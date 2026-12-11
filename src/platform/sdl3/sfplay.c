@@ -428,7 +428,6 @@ int main(int argc, char **argv) {
             g_opt.close_btn = 0;
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
-            g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
@@ -2090,7 +2089,8 @@ title_session:
                     game.py = world.enemies[k].y;
                     break;
                 }
-            int fired = game_fire_volley(&game, 0), kills = 0, first = -1, last_live = -1, spawned_at = -1;
+            int vol_ids[100], vol_n = game_volley_collect(&game, vol_ids);
+            int fired = game_fire_volley(&game, 0, vol_ids, vol_n), kills = 0, first = -1, last_live = -1, spawned_at = -1;
             int hp0 = 0, hp1 = 0;
             for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) hp0 += world.enemies[k].hp;
             for (int t = 0; t < n; t++) {
@@ -2316,7 +2316,6 @@ title_session:
     /* the blow being swung: its chart, its place in a Warrior's three, and
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
     int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0;
-    int patk_volley = 0; /* this shot is the Hunter's special */
     /* the Warrior's spin with a subtype-1 weapon (state 0xd, 0x437910): charts 21, 22 (facing 8), 23;
      * the ticks counted since it began (-1 = not entered), and whether it ran to its end */
     int patk_spin = 0, pspin_n = -1, pspin_done = 0, pspin_chart = 21, pspin_frame = 0, pspin_dir = 0;
@@ -2324,18 +2323,24 @@ title_session:
      * 13, then 12 or 14 held for pcast_hold frames) */
     int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
     int pcast_n = -1; /* ticks counted since the state began (the engine's +0x30c; -1 = not entered yet) */
-    int patk_ticks = 0; /* ticks since this blow began (the engine's +0x30c) */
+    /* The blow states (0x435e60 .. 0x439140): which one, the tick counter after this tick's update (the
+     * engine's +0x30c), the last frame checked for the blow flag (+0x310), the first chart (patk_chart is
+     * the one drawn) and the second, the Warrior's lunge flag (+0x584), the volley's gathered targets. */
+    enum { AK_SWING, AK_UNARMED, AK_WARRIOR, AK_BOLT, AK_VOLLEY };
+    int patk_kind = AK_SWING, patk_n = 0, patk_first = 1, patk_last = -1, patk_c1 = P_ANIM_ATK, patk_c2 = -1;
+    int patk_flag = 0, patk_done = 0, patk_chain = 0, patk_vol_n = 0, patk_vol_ids[100];
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
     double phurt_ux = 0.0, phurt_uy = 0.0; /* push direction, unit */
     double patk_lx = 0.0, patk_ly = 0.0;
     uint32_t weapon_layer = 0;
     int test_regen_t = 0;
     int test_regen_n = 0;
-    int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
-    /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
-     * for DEATH_WAIT ticks before a click brings the player back. */
+    int dead = 0, respawn = 0; /* the player fell (state 5, 0x435b60); the world goes on */
+    /* Falling: chart 4 a frame a tick, drawn before the frame counter moves, then its last frame while
+     * a counter runs; once that counter has passed DEATH_WAIT - 1 on the last frame the player is
+     * sent back to the town by itself (no click, no key, no text: the state has none). */
     enum { DEATH_WAIT = 120 };
-    int pdie_t = -1, pdie_wait = 0;
+    int pdie_t = -1, pdie_wait = 0, pdie_draw = 0;
     int menu_was_open = 0, menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
     int return_to_title = 0, test_flow_frames = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
@@ -3059,7 +3064,6 @@ title_session:
                         osf_open = 0;
                     }
                     if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
-                    if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
@@ -3129,11 +3133,6 @@ title_session:
                     g_exit_cfg = 1;
                     goto done;
                 }
-                if (pdie_wait >= DEATH_WAIT &&
-                    (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
-                      (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE))))
-                    respawn = 1;
                 continue;
             }
             if (g_win.dye && !dlg.open) { /* the dye window: ESC is Cancel, clicks above the bar */
@@ -3746,8 +3745,7 @@ title_session:
             }
         }
 
-        /* Stand-in for the game's death sequence, which is not studied yet:
-         * back to this scenario's entrance with full HP. */
+        /* The pictures and cards, and the world waiting behind them. */
         if (game.vis_len >= 0 || game.card_on) { /* pictures and cards: the world waits */
             if (ticked) {
                 if (game.vis_len >= 0) game_visual_tick(&game);
@@ -3767,6 +3765,8 @@ title_session:
             panim = P_ANIM_IDLE;
             panim_t = 0.0f;
             php = pmax_hp;
+            game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* 0x440c20: HP and MP to max, the hit counter to 0 */
+            game.pshake = 0;
             game.warp_pending = 1;
             game.warp_scen = world.has_mct ? world.mct.parent_id : 0;
             game.warp_spawn = world.has_mct ? world.mct.revive_entry : 0;
@@ -3780,17 +3780,29 @@ title_session:
             path_n = path_i = 0;
             talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
             int dlen = caf_len(&pl.caf, P_ANIM_DIE, 8);
-            if (pdie_t < 0) { /* just fell: effect 21010 at the body */
+            if (pdie_t < 0) { /* just fell: the windows close, effect 21010 at the body */
                 pdie_t = 0;
                 pdie_wait = 0;
+                pdie_draw = 0;
+                inv.sheet_open = inv.magic_open = inv.special_open = 0;
+                inv.magic_drag = -1;
+                g_win.missions = 0;
+                g_win.help = 0;
+                if (g_win.dye >= 0) dye_cancel(&game);
+                game.map_open = 0;
                 game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&game.crng) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {
-                if (pdie_t < dlen - 1) pdie_t++;
-                else if (pdie_wait < DEATH_WAIT) pdie_wait++;
+                pdie_draw = pdie_t; /* this tick draws the frame, then the counter moves on (0x435b60) */
+                if (pdie_t != dlen - 1) {
+                    pdie_t++;
+                } else {
+                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1;
+                    pdie_wait++;
+                }
             }
             panim = P_ANIM_DIE;
-            panim_t = (float)pdie_t;
+            panim_t = (float)pdie_draw;
         }
 
         if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
@@ -3891,10 +3903,16 @@ title_session:
                     pdir = sf_world_dir8((int32_t)lround(-hx), (int32_t)lround(-hy));
                 path_n = path_i = 0;
                 patk_hit = 0;
-                patk_volley = 0;
+                patk_done = patk_chain = 0;
                 patk_chart = P_ANIM_ATK;
                 patk_spin = 0;
             }
+        }
+        if (wtick && !dead && panim == P_ANIM_ATK && patk_done) { /* the blow's last frame was drawn; the state is 0 now */
+            patk_done = 0;
+            panim = P_ANIM_IDLE;
+            panim_t = 0.0f;
+            patk_chart = P_ANIM_ATK;
         }
         if (wtick) {
             ipx0 = px_f;
@@ -4031,28 +4049,86 @@ title_session:
             if (patk_begin) {
                 patk_begin = 0;
                 patk_step = 0;
-                patk_chart = game_attack_chart(&game, 0);
-                if (caf_len(&pl.caf, patk_chart, pdir) <= 1) patk_chart = P_ANIM_ATK;
                 patk_lunge = 0;
-                patk_ticks = 0;
+                patk_n = 0;
+                patk_first = 1;
+                patk_last = -1;
+                patk_flag = 0;
+                patk_done = 0;
+                patk_chain = 0;
+                patk_c2 = -1;
+                game.blow_staff = 0;
                 dir8_world(pdir, &patk_lx, &patk_ly);
-                patk_volley = game_volley_roll(&game);
-                if (patk_volley && caf_len(&pl.caf, 10, pdir) > 1) patk_chart = 10;
-            }
-            int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
-            int atk_len = caf_len(&pl.caf, patk_chart, pdir);
-            { /* the weapon's own sound on tick 6 of every blow (0x466110 case 4) */
                 const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
-                if (++patk_ticks == 6) {
-                    audio_why(&au, "weapon swing, tick 6");
-                    audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
-                                        : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
+                int sub = wp ? wp->subtype : -1;
+                if (game_wield_bowgun(&game)) { /* state 0x14: chart 10; the Hunter's special (0x15) is rolled first */
+                    patk_kind = AK_BOLT;
+                    patk_c1 = caf_len(&pl.caf, 10, pdir) > 1 ? 10 : P_ANIM_ATK;
+                    if (game_volley_roll(&game)) {
+                        patk_vol_n = game_volley_collect(&game, patk_vol_ids);
+                        if (patk_vol_n > 0) {
+                            patk_kind = AK_VOLLEY;
+                        }
+                    }
+                } else if (game_attack_lunges(&game)) { /* states 0xb, 0xc: one chart, the three blows chain */
+                    patk_kind = AK_WARRIOR;
+                    patk_c1 = game_attack_chart(&game, 0);
+                    if (caf_len(&pl.caf, patk_c1, pdir) <= 1) patk_c1 = P_ANIM_ATK;
+                } else if (sub == 0 || sub == 4 || sub == 1 || sub == 3) { /* states 8, 9, 10: charts 5+6, 15+16, 19+20 */
+                    patk_kind = AK_SWING;
+                    patk_c1 = sub == 3 ? 15 : sub == 1 ? 19 : 5;
+                    patk_c2 = patk_c1 + 1;
+                    if (caf_len(&pl.caf, patk_c1, pdir) <= 1) { patk_c1 = 5; patk_c2 = 6; }
+                } else { /* state 7: the bare hand, or any other kind (a staff or rod hits with effects of its own) */
+                    patk_kind = AK_UNARMED;
+                    patk_c1 = 5;
+                    patk_c2 = 6;
+                    game.blow_staff = sub == 8 || sub == 9;
                 }
             }
-            float t0 = panim_t;
-            panim_t += game_swing_rate(&game); /* frames a tick */
-            if (lunges) { /* this tick's step forward, 0, 10, 20 .. 60 units until the blow lands */
-                if (!patk_hit && patk_lunge <= 60) {
+            if (patk_chain) { /* the next blow of the Warrior's chain begins (the state's first tick, n = 0) */
+                patk_chain = 0;
+                patk_step++;
+                patk_c1 = game_attack_chart(&game, patk_step);
+                patk_n = 0;
+                patk_first = 1;
+                patk_last = -1;
+                patk_flag = 0;
+                patk_lunge = 0;
+                patk_hit = 0;
+            }
+            const int warrior = patk_kind == AK_WARRIOR;
+            const double rate = (double)sf_pstat_step_permille(1, game.power_ticks ? SF_POWER_STEP : game.atk_step) / 1000.0;
+            /* The frame of this tick: ftol(n * rate). The Warrior's first blow and the swing states
+             * count first and multiply the new n; the other states multiply the old n and count after;
+             * the first tick of a state enters at frame 0 (the Warrior's second and third blows run the
+             * multiply on it too, with n = 0). */
+            int f;
+            if (warrior && patk_step > 0) {
+                f = (int)((double)patk_n * rate);
+                patk_n++;
+            } else if (patk_first) {
+                patk_n = 0;
+                f = 0;
+            } else if (patk_kind == AK_SWING || warrior) {
+                patk_n++;
+                f = (int)((double)patk_n * rate);
+            } else {
+                f = (int)((double)patk_n * rate);
+                patk_n++;
+            }
+            patk_first = 0;
+            const int len1 = caf_len(&pl.caf, patk_c1, pdir);
+            int blow = 0;
+            if (f < len1 && f != patk_last && pl.caf.anims && patk_c1 < pl.caf.nanims) {
+                const sf_caf_chart *ch = &pl.caf.anims[patk_c1].charts[pdir];
+                if (ch->nlayers > 0)
+                    for (int i = patk_last + 1; i <= f && i < ch->layers[0].ncells; i++)
+                        if (i >= 0 && (ch->layers[0].cells[i].status & SF_CELL_EVENT)) blow = 1;
+            }
+            if (warrior) { /* this blow's step forward, 0, 10, 20 .. 60 units, until the flag frame (+0x584) */
+                if (blow) patk_flag = 1;
+                if (!patk_flag && patk_lunge <= 60) {
                     double nx = px_f + patk_lx * patk_lunge, ny = py_f + patk_ly * patk_lunge;
                     if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
                         px_f = nx;
@@ -4061,24 +4137,24 @@ title_session:
                     patk_lunge += 10;
                 }
             }
-            if (caf_blow(&pl.caf, patk_chart, pdir, t0, panim_t, 5.0f)) {
+            if (blow) {
                 patk_hit = 1;
-                int hit_any = 0, killed_any = 0, landed_any = 0;
-                if (game_has_bowgun(&game)) { /* the bowgun looses a bolt instead of sweeping */
+                if (patk_kind == AK_BOLT || patk_kind == AK_VOLLEY) { /* no grunt: the bolt (or the volley) alone */
                     game.blow_chart = -1;
-                    if (!patk_volley || game_fire_volley(&game, pdir) == 0)
+                    if (patk_kind == AK_BOLT || game_fire_volley(&game, pdir, patk_vol_ids, patk_vol_n) == 0)
                         game_fire_bolt(&game, aim_enemy, pdir);
-                }
-                audio_why(&au, "grunt on the blow frame");
-                audio_play_sfx(&au, sf_sfx_blow_grunt(game.sex == 1, game_has_bowgun(&game) ? 0 : patk_step), 1.0f);
-                if (!game_has_bowgun(&game)) {
-                    /* One target (the clicked one when it is still in reach, else the nearest in
-                     * the facing arc); the Warrior's chain strikes everyone in five octants, its
-                     * first blow only when there is one target to begin with (0x435e60,
-                     * 0x4364e0, 0x436c20, 0x4372b0). */
+                } else {
+                    if (patk_kind != AK_UNARMED) { /* the grunt (the bare hand's blow has none) */
+                        audio_why(&au, "grunt on the blow frame");
+                        audio_play_sfx(&au, sf_sfx_blow_grunt(game.sex == 1, patk_step), 1.0f);
+                    }
+                    /* One target (the clicked one when it is still in reach, else the nearest in the
+                     * facing arc); the Warrior's chain strikes everyone in five octants, its first blow
+                     * only when there is one target to begin with (0x435e60, 0x4364e0, 0x436c20,
+                     * 0x4372b0, 0x439140). */
                     int tg[MAX_ENEMIES], nt = 0;
                     int32_t bx = (int32_t)px_f, by = (int32_t)py_f;
-                    if (lunges) {
+                    if (warrior) {
                         if (patk_step > 0 || game_blow_targets(&game, bx, by, pdir, aim_enemy, 0, tg, 1) > 0)
                             nt = game_blow_targets(&game, bx, by, pdir, aim_enemy, 1, tg, MAX_ENEMIES);
                     } else {
@@ -4088,33 +4164,40 @@ title_session:
                         enemy_t *e = &world.enemies[tg[k]];
                         double dx = (double)e->x - px_f, dy = (double)e->y - py_f;
                         double d = sqrt(dx * dx + dy * dy);
-                        hit_any = 1;
-                        game.blow_chart = patk_chart;
+                        game.blow_chart = patk_c1;
                         game.strike_landed = 0;
-                        if (game_strike(&game, e, dx, dy, d)) { kills++; killed_any = 1; }
-                        if (game.strike_landed) landed_any = 1;
+                        if (game_strike(&game, e, dx, dy, d)) kills++;
+                        if (game.strike_landed) { /* clip 6 for every body the blow lands on (0x435e60) */
+                            audio_why(&au, "player's blow lands");
+                            audio_play_sfx(&au, SF_SFX_BLOW_LANDS, 1.0f);
+                        }
                     }
                 }
-                (void)hit_any; (void)killed_any;
-                if (landed_any) { /* the blow that lands: clip 6 once (0x435e60) */
-                    audio_why(&au, "player's blow lands");
-                    audio_play_sfx(&au, SF_SFX_BLOW_LANDS, 1.0f);
-                }
             }
-            if ((int)panim_t >= atk_len) {
-                int next = lunges ? game_attack_chart(&game, patk_step + 1) : -1;
-                if (next >= 0 && caf_len(&pl.caf, next, pdir) > 1) { /* the Warrior's next blow */
-                    patk_step++;
-                    patk_chart = next;
-                    panim_t = 0.0f;
-                    patk_hit = 0;
-                    patk_lunge = 0;
-                } else {
-                    panim = P_ANIM_IDLE;
-                    panim_t = 0.0f;
-                    patk_chart = P_ANIM_ATK;
-                    patk_volley = 0;
-                }
+            /* the weapon's own sound: when the counter reads 6 (5 in the bare hand's state) */
+            if (patk_n == (patk_kind == AK_UNARMED ? 5 : 6)) {
+                const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
+                audio_why(&au, "weapon swing");
+                audio_play_sfx(&au, patk_kind == AK_BOLT || patk_kind == AK_VOLLEY ? SF_SFX_SHOT
+                                    : sf_sfx_weapon_swing(wp != NULL, wp ? wp->weight : 0), 1.0f);
+            }
+            /* the frame drawn: the first chart, then the second after it, held on the last frame */
+            int dchart = patk_c1, dlen = len1, df = f;
+            if (patk_c2 >= 0 && f >= len1) {
+                df = f - len1;
+                dchart = patk_c2;
+                dlen = caf_len(&pl.caf, patk_c2, pdir);
+            }
+            if (df >= dlen) df = dlen - 1;
+            patk_last = f;
+            patk_chart = dchart;
+            panim_t = (float)df;
+            if (df == dlen - 1 && (patk_c2 < 0 || dchart == patk_c2)) { /* drawn this tick; the state ends */
+                int next = warrior ? game_attack_chart(&game, patk_step + 1) : -1;
+                if (next >= 0 && caf_len(&pl.caf, next, pdir) > 1)
+                    patk_chain = 1;
+                else
+                    patk_done = 1;
             }
         } else if (sx_in != 0 || sy_in != 0) {
             path_n = path_i = 0;
@@ -4161,6 +4244,7 @@ title_session:
             player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
+            if (dlg.open && 9 < pl.caf.nanims) panim_t = 0.0f; /* the message box's pose holds the counter (0x434ef0) */
             panim_t += g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
         }
         if (wtick) test_walked += hypot(px_f - ipx0, py_f - ipy0);
@@ -4243,6 +4327,11 @@ title_session:
             int c = k == 0 ? panim : panim == P_ANIM_IDLE ? 23 + k : panim == P_ANIM_WALK ? 26 : 26 + k;
             if (c < pl.caf.nanims) pchart = c;
         }
+        /* While a script message box waits (the pending flag +0x410, set by 0x4530c0 and cleared when
+         * the box is answered), the idle state draws chart 9 frame 0 and holds its counter at 0
+         * (0x434ef0). */
+        int pidle_msg = panim == P_ANIM_IDLE && dlg.open && 9 < pl.caf.nanims;
+        if (pidle_msg) pchart = 9;
         /* the fall has one chart for every facing (the ninth) */
         int pdraw_dir = panim == P_ANIM_DIE ? 8 : panim == P_ANIM_ATK && patk_spin ? pspin_dir : pdir;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
@@ -4251,7 +4340,7 @@ title_session:
          * 10 units left and 10 down of its spot and shakes only after a hit, not in the blows
          * (0x4351f0, 0x435870, 0x435b60, 0x4364e0 .. 0x439140 all read the one counter; nothing
          * else writes it). */
-        int pframe = ((int)panim_t) % plen;
+        int pframe = pidle_msg ? 0 : ((int)panim_t) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
             int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0
                            ? pcast_chart + 1 : pcast_chart;
@@ -4545,14 +4634,6 @@ title_session:
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
-        if (dead) {
-            const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
-            const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
-            fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
-            draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 16, t1, 0xFFE05050u);
-            if (pdie_wait >= DEATH_WAIT)
-                draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 4, t2, 0xFFC0C0C0u);
-        }
         if (saved_t > 0.0f) {
             char msg[1100];
             saved_t -= dt;

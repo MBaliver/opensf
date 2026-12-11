@@ -2073,12 +2073,14 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   ignored when read), steady attack, double click, end credits, highlight
   usable objects, belt blink (18th number; 16-number and 17-number files still load), a retired number
   (the 19th, once "Weapon Set Buttons"; written 0, ignored when read)
+
+  ignored when read), a second retired number (the old "Steady Attack" slot, 14th: read and ignored, written 0), double click, end credits, highlight
+  usable objects, belt blink (18th number; 16-number and 17-number files still load)
   (files with only the first nine still load; a missing switch keeps its
   default). `SFlare.Cfg` gives the starting values and is written back on exit (next section).
 - OpenSF's own switches, which the original does not have, live on the ESC
   menu's "OpenSF Options" page (`osf_walk` in `play_ui.c`, `--crop-osf`):
-  "Per-sound Volume" (off), "Steady Attack" (on: no 10-unit side shake on
-  the Warrior's blows), "Double Click on Items" (off) and "Credits after the
+  "Per-sound Volume" (off), "Double Click on Items" (off) and "Credits after the
   Last Epilogue" (off). The rule: with every OpenSF switch off the game plays
   as the original, only on the new engine (window, resolution, widescreen).
   The second line of `opensf-video.cfg` gains a 15th and 16th number for the
@@ -3447,11 +3449,9 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   a tick along the aim angle through the swept mover, sound 4 every 8th tick, and every 6th tick everyone around is struck (all directions). OpenSF swings
   one chart-21 blow with the single-target rule.
 - OpenSF: the weapon's chart for every class (it used chart 5 for all), and
-  the Warrior's chain and steps. The blows' side shake is left out
-  by default ("Steady Attack" on the ESC menu's "OpenSF Options" page, on by
-  default; OFF restores the original's): drawn at 30 Hz it is a 6 px vibration
-  that a playtest reported as jitter in the 3-hit combo. The stagger's shake stays. The unarmed (7) and subtype 4 (0x13)
-  blows are not studied and keep chart 5. Not yet checked in a real window.
+  the Warrior's chain and steps. The blows have **no** shake (confirmed 2026-12-11: the only shake is the 4-tick hit counter `+0x1588`); the
+  "Steady Attack" switch was removed from the OpenSF Options page and its `opensf-video.cfg` slot is read and ignored (written 0).
+  The unarmed state 7 (`0x439140`) is now modelled (see the blow audit below); the bow (subtype 4, state 0x13) is still not and keeps the swing.
 
 ## The player's stagger (0x443cb0, state 4 = 0x435870) — confirmed unless noted
 
@@ -4172,3 +4172,17 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
   flies towards the house's row (OpenSF showed it going to the player's).
 - **The window title** is one string for every state, `ShadowFlare for Window98/Me/2000` (`0x402520`); OpenSF's per-state titles and
   the FPS line are gone (`SFPLAY_DEBUG_TITLE=1` brings the old line back).
+
+**Player states audit (2026-12-11, 0x434ef0 .. 0x43f2e0).** Confirmed from the decomp and now in OpenSF: (1) the player is drawn at `(x + 10 i, y - 10 i)` in every state with `i = +1` on an odd hit counter `+0x1588`, else `-1`; the counter is set to 4 by the tail of the hurt routine (when 0) and counts down a tick; nothing else writes it, so the Warrior blows do **not** shake on alternate ticks (the earlier note was wrong; "Steady Attack" has nothing left to switch) and the stagger shakes only for its first 4 ticks. At rest the body stands 10 units left and 10 down of its spot. (2) Idle's frame is the state counter, one frame a tick (not 20 a second); idle uses chart 24 (weapon subtype 1) or 25 (subtype 3), walk chart 26 for both, run 27 / 28. (3) Footstep: clip 0 on the walk's every 12th tick and the run's every 8th, counter 0 first. (4) The spell cast states draw `rand()` only in Earth Spears, Mud Javelin and Elemental Strike (the hit effect 21000 + rand % 4); OpenSF drew one for every player cast before. The record's attack is at least 1. Done 2026-12-11 (blow audit, below). Attack record word 5 (`+0x1b8` for blows and bolts, `+0x1c8` for the spells) has **no reader**: not `0x412a40`, not the player's hurt routine `0x443cb0`, not the enemy's `0x459690` (the only two callers of the damage function); it is copied and never read, so nothing is modelled (the companion's `0x45f9f0` was not traced to the end).
+
+
+## Blow audit (2026-12-11; 0x435e60, 0x4364e0, 0x436c20, 0x4372b0, 0x437fe0, 0x438a90, 0x439120..0x439140) — confirmed from the decomp and the disassembly
+
+- **Charts.** Non-Warrior melee (states 8, 9, 10; subtypes 0, 3, 1) plays chart 5 then chart 6 (15 + 16, 19 + 20): frame `f` of the state is in the first chart while `f < length`, else `f - length` in the second, held on its last frame; the state ends on the tick that draws the second chart's last frame, and the idle state starts the tick after. State 7 (no weapon, or a subtype the table 0x450630 does not list) plays 5 then 6 too. The Warrior's blows (0xb, 0xc, 0xe, 0xf, 0x11, 0x12) and the bolt (chart 10) are one chart; each ends on the tick that draws its last frame (frame clamped to length - 1), the next blow of the chain starting on the next tick at its frame 0.
+- **Frame of tick n.** `ftol(n * rate)`, rate = 0.6 + 0.1 * step (the doubles of the table at 0x4752xx; step 9 under Increased-Power). Three counter disciplines: `0x435e60` and the Warrior's first blow count first (tick k multiplies `k - 1`, frame 0 on the first tick); `0x436c20`, `0x4372b0` multiply the old counter (tick k multiplies `k - 1` as well, first tick included); `0x437fe0`, `0x438a90`, `0x439140` enter at frame 0 without multiplying, then multiply the old counter (tick 2 is frame 0 again, tick k is `ftol((k - 2) * rate)`). The weapon's own sound plays when the counter after the update is 6 (5 in `0x439140`): tick 7 for `0x435e60`, `0x4364e0`, `0x437fe0`, `0x438a90`; tick 6 for `0x436c20`, `0x4372b0`, `0x439140`. Bolt and special play clip 3.
+- **Blow flag.** Only the first chart's layer-0 cells are read, frames `(last, f]`, and only when `f < length` and `f != last`; no fallback frame if the chart has no flag cell (the old OpenSF used frame 5). The Warrior's lunge flag is set on the flag tick, before that tick's step, so the blow tick no longer lunges.
+- **Sounds.** The grunt (0x60/99 and the next two for the chain) plays on the flag frame of states 8, 9, 10 and the Warrior's blows only; the bare hand's state 7, the bolt and the special have none. A blow that lands plays clip 6 once per body hit (the Warrior's chain once per target; OpenSF played it once per blow).
+- **RNG order of a blow that lands (`0x435e60`).** hit roll; effect `21000 + rand % 4`; the absorption roll `0x44f990` (`rand % 100`, always drawn; OpenSF drew it before the hit roll, and on misses); damage roll; weapon wear `rand % 100 < 30`. State 7 with a staff or rod (weapon kind 8 or 9) draws one more, `0x520c + rand % 3` (21004..21006), after the absorption roll, and uses it instead of the first. A shot (`0x437fe0`) builds its record once: the absorption roll, then the effect by bolt kind (0: `21000 + rand % 4`, 1..3: `21007 + rand % 3`, others none and no draw), shared by every bolt of the pattern (OpenSF drew both per bolt). A bowgun with no durability still plays its state (chart 10, clip 3) and looses nothing; the Hunter's roll (`rand % 100 < 33`, class 5 under Increased-Power) is drawn whenever those two hold, and the special gathers its targets (up to 100 within the 4000 x 4000 box) on the state's first tick, spends one point of durability when it fires, and with no target is the ordinary shot.
+- **Idle with a message box up.** While the script message box is up (`+0x410` set by `0x4530c0` when a script shows a message, cleared when the box has been answered) the idle state draws chart 9 frame 0 and holds its counter at 0; OpenSF does that while a dialogue is open. (The earlier note "bow idle 9" was this.)
+- **The fall (`0x435b60`).** No text of any kind (the old "YOU HAVE FALLEN" overlay was OpenSF's): the state draws chart 4 frame by frame (the counter moves after the draw), and once it has drawn the last frame a counter counts ticks; when it has passed 119 on the last frame and the player is the local one, the town change is requested by itself. No click or key revives (the old click / Enter wait is gone). The first tick also closes the open windows.
+- **Script tables.** `0x430770`, `0x4307d0`, `0x430830` are bisections (hi = n - 1, lo = 0, mid = (hi + lo) / 2): `find_flag` in `scr.c` is now the same (the shipped tables are all ascending and unique, so nothing changes there). `0x4304b0` / `0x430540` run every status block of type 7 / 8 and ignore each sentence's result; `0x434920` writes ELIV, TEMP, NET (broadcast in network mode 1), WARP, SAVE and EXSTRG (the player's `+0x55c` array) and does nothing for other kinds. No shipped script stores into an ELIV operand (`--` scan of the 36 scenarios), so OpenSF's missing ELIV store is unreachable.
