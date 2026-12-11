@@ -544,6 +544,7 @@ typedef struct {
     int32_t portal_x, portal_y;
     int portal_age;      /* its tportal_t age when this end was last set */
     int player_grey;     /* the player is drawn petrified */
+    int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
 } sf_world;
 
 enum {
@@ -704,6 +705,10 @@ typedef struct sf_game {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body
+     * is drawn at (+10, -10) on an odd value, (-10, +10) on an even one, in every state. pshake_draw
+     * is the value the tick's state draw read. */
+    int pshake, pshake_draw;
     int hurt_push;            /* the stagger playing pushes the player (0x1578 == 0) */
     int hurt_delay;           /* ticks before that push starts (the attack's word 0x4c) */
     int blow_chart;           /* chart of the player's blow being settled, -1 = a bolt */

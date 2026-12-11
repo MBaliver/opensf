@@ -129,8 +129,8 @@ static double player_stride(const sf_game *g, int running, double pw_walk) {
 }
 
 /* The walk or run animation after this tick's step: `*k` counts the ticks since the state began. */
-static void player_walk_anim(const sf_game *g, int *panim, float *panim_t, int *k, int anim, int running,
-                             float pw_walk) {
+static void player_walk_anim(const sf_game *g, sf_audio *au, int *panim, float *panim_t, int *k, int anim,
+                             int running, float pw_walk) {
     if (*panim != anim) {
         *panim = anim;
         *panim_t = 0.0f;
@@ -138,6 +138,8 @@ static void player_walk_anim(const sf_game *g, int *panim, float *panim_t, int *
     } else {
         (*k)++;
     }
+    /* the footstep, clip 0 (0x4456d0): every 12th tick of the walk state, every 8th of the run's */
+    if (*k % (running ? 8 : 12) == 0) audio_play_sfx(au, 0, 0.7f);
     if (g_opt.fixed_walk)
         *panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
     else
@@ -2243,7 +2245,7 @@ title_session:
     int patk_hit = 0;
     /* the blow being swung: its chart, its place in a Warrior's three, and
      * that blow's step forward (0, 10, 20 .. 60 units a tick until it lands) */
-    int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0, patk_shake = 0;
+    int patk_begin = 0, patk_chart = P_ANIM_ATK, patk_step = 0, patk_lunge = 0;
     int patk_volley = 0; /* this shot is the Hunter's special */
     /* the Warrior's spin with a subtype-1 weapon (state 0xd, 0x437910): charts 21, 22 (facing 8), 23;
      * the ticks counted since it began (-1 = not entered), and whether it ran to its end */
@@ -2597,6 +2599,7 @@ title_session:
         if (!crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
+        world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game); /* the bar's CLOSE tab, T ticks after a window opened */
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
@@ -3783,15 +3786,20 @@ title_session:
                 patk_spin = 0;
             }
         }
-        if (wtick) { ipx0 = px_f; ipy0 = py_f; world_ticks++; }
+        if (wtick) {
+            ipx0 = px_f;
+            ipy0 = py_f;
+            world_ticks++;
+            game.pshake_draw = game.pshake; /* this tick's state draws with it, then it runs down (0x443490) */
+            if (game.pshake) game.pshake--;
+        }
         if (!wtick) {
             /* between ticks the player stands as the last one left it */
         } else if (dead) {
             /* the fall plays above */
         } else if (panim == P_ANIM_HURT) {
-            /* the body shakes 10 units either way and is pushed (time - t) * 120 / time units a
+            /* the body is pushed (time - t) * 120 / time units a
              * tick, away from the blow. */
-            patk_shake ^= 1;
             if (phurt_push && phurt_delay == 0 && !game.frozen) {
                 double d = (double)(phurt_time - phurt_t) * 120.0 / phurt_time;
                 if (d > 0.0) { /* 0x435870: the swept mover (0x414990) with the player's box */
@@ -3876,7 +3884,6 @@ title_session:
                     pspin_dir = pdir;
                 }
                 patk_chart = pspin_chart;
-                patk_shake ^= 1;
                 if (f >= A && f <= A + 3 * B) {
                     int every6 = pspin_n % 6 == 0;
                     if (every6) { /* the weapon's own sound, or clip 1 bare-handed */
@@ -3923,7 +3930,6 @@ title_session:
                 if (patk_volley && caf_len(&pl.caf, 10, pdir) > 1) patk_chart = 10;
             }
             int lunges = game_attack_lunges(&game) && !game_has_bowgun(&game);
-            if (patk_volley) patk_shake ^= 1; /* the special shot shakes too, without stepping */
             int atk_len = caf_len(&pl.caf, patk_chart, pdir);
             { /* the weapon's own sound on tick 6 of every blow (0x466110 case 4) */
                 const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
@@ -3936,7 +3942,6 @@ title_session:
             float t0 = panim_t;
             panim_t += game_swing_rate(&game); /* frames a tick */
             if (lunges) { /* this tick's step forward, 0, 10, 20 .. 60 units until the blow lands */
-                patk_shake ^= 1;
                 if (!patk_hit && patk_lunge <= 60) {
                     double nx = px_f + patk_lx * patk_lunge, ny = py_f + patk_ly * patk_lunge;
                     if (sf_nav_world_walkable(&world.nav, (int32_t)nx, (int32_t)ny)) {
@@ -4011,7 +4016,7 @@ title_session:
             game.px = px;
             game.py = py;
             player_step_free(&game, &px_f, &py_f, px_f + wdx, py_f + wdy, step, &pdir);
-            player_walk_anim(&game, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
+            player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else if (path_i < path_n) {
             double step = player_stride(&game, running, pw_walk); /* one 33 ms tick */
             /* click-to-move is the engine's walker (0x454930, mode 0) toward each waypoint of
@@ -4043,10 +4048,10 @@ title_session:
             } else if (rc == 0) {
                 pw_stuck = 0;
             }
-            player_walk_anim(&game, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
+            player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, running ? P_ANIM_RUN : P_ANIM_WALK, running, pw_walk);
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
-            panim_t += PLAYER_IDLE_FRAMES;
+            panim_t += g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
         }
         if (wtick) test_walked += hypot(px_f - ipx0, py_f - ipy0);
         px = (int32_t)llround(px_f);
@@ -4120,17 +4125,22 @@ title_session:
         }
 
         int pchart = panim == P_ANIM_ATK ? patk_chart : panim == P_ANIM_CAST ? pcast_chart : panim;
+        if (panim == P_ANIM_IDLE || panim == P_ANIM_WALK || panim == P_ANIM_RUN) {
+            /* a two-handed (subtype 1) or bow (subtype 3) weapon has its own stance charts: idle 24 / 25,
+             * walk 26, run 27 / 28 (0x434ef0, 0x4351f0, 0x435530; the weapon's kind, 0x4663a0) */
+            const sf_item *sw = inv.eq[SF_EQUIP_WEAPON];
+            int k = sw && sw->subtype == 1 ? 1 : sw && sw->subtype == 3 ? 2 : 0;
+            int c = k == 0 ? panim : panim == P_ANIM_IDLE ? 23 + k : panim == P_ANIM_WALK ? 26 : 26 + k;
+            if (c < pl.caf.nanims) pchart = c;
+        }
         /* the fall has one chart for every facing (the ninth) */
         int pdraw_dir = panim == P_ANIM_DIE ? 8 : panim == P_ANIM_ATK && patk_spin ? pspin_dir : pdir;
         int plen = caf_len(&pl.caf, pchart, pdraw_dir);
-        /* The engine also draws the Warrior's blows (and the Hunter's special shot) 10
-         * units off to either side on alternate ticks (0x4364e0 .. 0x4372b0), a 6 px
-         * vibration at 30 Hz that playtesting reported as jitter in the 3-hit combo.
-         * OpenSF's "Steady Attack" (on by default) leaves it out; the stagger's own
-         * shake stays either way. */
-        int shake = (!g_opt.steady_attack && panim == P_ANIM_ATK && ((game_attack_lunges(&game) && !game_has_bowgun(&game)) ||
-                                                                patk_volley || patk_spin)) || panim == P_ANIM_HURT
-                        ? (patk_shake ? 10 : -10) : 0;
+        /* Every state of the engine draws the body at (x + 10 i, y - 10 i), i = +1 on an odd hit
+         * counter (+0x1588, 4 for four ticks after a hit tail ran), -1 otherwise: so it stands
+         * 10 units left and 10 down of its spot and shakes only after a hit, not in the blows
+         * (0x4351f0, 0x435870, 0x435b60, 0x4364e0 .. 0x439140 all read the one counter; nothing
+         * else writes it). */
         int pframe = ((int)panim_t) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
             int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0
@@ -4407,7 +4417,8 @@ title_session:
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         g_compass.menu = menu_open;
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
-        render_frame(&s, &world, &items, &pl, &inv, dpx + shake, dpy - shake, pdraw_dir, pchart, pframe,
+        world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
+        render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
                      weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                      show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                      hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
