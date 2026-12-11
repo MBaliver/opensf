@@ -6433,9 +6433,10 @@ int game_reach_test(sf_game *g, int32_t sx, int32_t sy) {
                 int arrived = reach_walk(g, sx, sy, tx, ty, engine, &ox, &oy);
                 double dx = tx - ox, dy = ty - oy, d2 = dx * dx + dy * dy;
                 int ok;
+                const int32_t *rr = pass == 1 ? g->w->npcs[i].rect : pass == 2 ? g->w->sobjs[i].rect : DROP_RECT;
                 if (zone) ok = zone_contains(zo, ox, oy);
-                else if (pass == 3) ok = d2 <= 220.0 * 220.0;
-                else ok = d2 <= TALK_RANGE * TALK_RANGE || (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED);
+                else if (pass == 3) ok = click_in_reach(ox, oy, tx, ty, rr);
+                else ok = (pass == 1 ? d2 <= TALK_RANGE * TALK_RANGE : click_in_reach(ox, oy, tx, ty, rr)) || (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED);
                 if (engine) ok_new = ok; else ok_old = ok;
             }
             total++;

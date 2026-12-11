@@ -3325,9 +3325,8 @@ title_session:
                                 partner_order_move(&game, world.sobjs[hover_idx].x, world.sobjs[hover_idx].y);
                             } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
                                 /* on the companion itself: walk up to it, then its status */
-                                double dx = (double)game.partner.x - px_f, dy = (double)game.partner.y - py_f;
                                 talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
-                                if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
+                                if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
                                     talk_partner = 0;
                                     path_n = path_i = 0;
                                     if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
@@ -3369,7 +3368,7 @@ title_session:
                     if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
                         pickup_drop_idx = -1;
                         const sobj_t *ho = &world.sobjs[hover_idx];
-                        if (obj_rect_dist2(px_f, py_f, ho) <= TALK_RANGE * TALK_RANGE) {
+                        if (click_in_reach(px_f, py_f, ho->x, ho->y, ho->rect)) {
                             if (!P_BUSY(panim) && game_check_obj(&game, hover_idx)) {
                                 if (ho->x != px || ho->y != py)
                                     pdir = sf_world_dir8(ho->x - px, ho->y - py);
@@ -3401,8 +3400,7 @@ title_session:
                         }
                     } else if (hover_kind == 4 && hover_idx >= 0) {
                         drop_t *hd = &world.drops[hover_idx];
-                        double dx = (double)hd->x - px_f, dy = (double)hd->y - py_f;
-                        if (dx * dx + dy * dy <= 220.0 * 220.0) {
+                        if (click_in_reach(px_f, py_f, hd->x, hd->y, DROP_RECT)) {
                             game_pickup(&game, hd, &au);
                             pickup_drop_idx = -1;
                         } else if (!P_BUSY(panim)) {
@@ -4042,8 +4040,7 @@ title_session:
             if (!td->active) {
                 pickup_drop_idx = -1;
             } else {
-                double dx = (double)td->x - px_f, dy = (double)td->y - py_f;
-                if (dx * dx + dy * dy <= 220.0 * 220.0) {
+                if (click_in_reach(px_f, py_f, td->x, td->y, DROP_RECT)) {
                     game_pickup(&game, td, &au);
                     pickup_drop_idx = -1;
                     path_n = path_i = 0;
@@ -4077,8 +4074,7 @@ title_session:
         /* Walking up to the companion after TAB + click on it: its status in reach.
          * It moves, so the path is aimed again at where it stands now. */
         if (talk_partner) {
-            double dx = (double)game.partner.x - px_f, dy = (double)game.partner.y - py_f;
-            if (dx * dx + dy * dy <= TALK_RANGE * TALK_RANGE) {
+            if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
                 if (partner_show_status(&game)) audio_play_sfx(&au, 0x37, 0.6f);
                 path_n = path_i = 0;
                 talk_partner = 0;
@@ -4092,7 +4088,7 @@ title_session:
             const sobj_t *to = &world.sobjs[use_obj_idx];
             double d2 = obj_rect_dist2(px_f, py_f, to);
             int arrived = path_i >= path_n;
-            if (d2 <= TALK_RANGE * TALK_RANGE ||
+            if (click_in_reach(px_f, py_f, to->x, to->y, to->rect) ||
                 (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
                 if (game_check_obj(&game, use_obj_idx)) {
                     if (to->x != px || to->y != py)

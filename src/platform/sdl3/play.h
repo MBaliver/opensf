@@ -97,7 +97,6 @@ enum {
     E_ANIM_RUN  = 9,
 };
 
-/* World units within which the player can talk to an NPC. */
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
 /* The player's reach (+0x3f4): the gap to an object a click or CCHECKn still counts. */
@@ -109,6 +108,7 @@ static inline int player_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t
     return sf_nav_find_path_box(nav, sx, sy, gx, gy, out, max_out, PLAYER_RECT);
 }
 
+/* NPC talk reach (not compared against the original yet). */
 static const double TALK_RANGE = 300.0;
 static const double TALK_RANGE_BLOCKED = 520.0;
 
@@ -973,6 +973,11 @@ int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
 int game_check_obj(sf_game *g, int obj_idx);
 void game_sync_objects(sf_game *g);
 double obj_rect_dist2(double px, double py, const sobj_t *so);
+/* The click's reach test (0x441580 against +0x3f4 = 159): the gap between the player's box and the object's box. */
+static const int32_t DROP_RECT[4] = { -20, -20, 19, 19 }; /* the ground item's judgement box */
+static inline int click_in_reach(double px, double py, int32_t x, int32_t y, const int32_t r[4]) {
+    return sf_ai_gap(x, y, r, (int32_t)px, (int32_t)py, PLAYER_RECT) <= PLAYER_REACH;
+}
 void game_player_stats(sf_game *g, int32_t out[4]);
 int game_elem_vs(const sf_game *g, const enemy_t *e, int resist);
 int game_hit_enemy(sf_game *g, enemy_t *e);
