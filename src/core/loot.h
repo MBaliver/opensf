@@ -59,8 +59,8 @@ typedef void (*sf_loot_hook)(void *user, const sf_item *item, sf_loot_rng *rng);
 typedef struct {
     const sf_tbd *tbd;
     const sf_ibn *ibn;
-    /* Optional per-item group mask, parallel to ibn->items (Item.Ibn
-     * common[3]). NULL means "1 for every item". */
+    /* Optional override of the per-item group mask, parallel to ibn->items.
+     * NULL means each item's own common[3] (sf_item.class_mask, +0x88). */
     const uint32_t *item_mask;
     /* Optional, may be NULL. */
     sf_loot_hook hook;

@@ -241,6 +241,18 @@ int sf_combat_enemy_hits_player(const sf_combat_tables *t, sf_rng *r, int attack
     return dmg < 1 ? 1 : dmg;
 }
 
+int sf_combat_trap_hits_player(const sf_combat_tables *t, sf_rng *r, int attack, int defense,
+                               int magic_defense) {
+    /* 0x412a40, enemy attacker on the player: the multiplier is T11[resist[element] + 10] and a trap's
+     * element is -1, which reads the word before the resist array: the player's magic defense. The
+     * table lookup (RKC_RPG_TABLE GetValue) gives -1 outside its 21 rows. */
+    int idx = magic_defense + 10;
+    int mult = idx >= 0 && idx < 21 ? t->elem_defense[idx] : -1; /* tenths */
+    int roll = sf_rng_next(r) % 3 + 9;                          /* tenths */
+    int dmg = roll * attack / 10 - defense * mult / 10;
+    return dmg < 1 ? 1 : dmg;
+}
+
 void sf_stagger_attack_plain(sf_stagger_attack *a) {
     a->chance = -1;
     a->chance_bonus = 0;

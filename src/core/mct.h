@@ -41,7 +41,7 @@ typedef struct {
     int32_t char_id;   /* Character/PEOPLE/<id>, PARTNER/<id-1000000>, or ENEMY/<id> */
     char name[64];
     uint8_t rgba[4];   /* the name's colour: R, G, B (0x40ee70 draws the hover name in it); e0e0e0 when there is no name */
-    int32_t label_y;   /* after the name: unused by the hover tag (the talk balloon's offset is the tail's t11) */
+    int32_t label_y;   /* after the name: the hover tag's height above the feet (0x40ee70); the talk balloon's offset is the tail's t11 */
     int32_t x, y;
     int32_t rect[4];
     int32_t dir;
