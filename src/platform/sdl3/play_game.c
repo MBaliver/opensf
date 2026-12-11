@@ -1,5 +1,8 @@
 #include "play.h"
 
+#include <dirent.h>
+#include <time.h>
+
 /* ---- Item instances (src/core/econ.c does the arithmetic) ---- */
 
 static sf_econ_kind item_kind(const sf_item *it) {
@@ -5657,6 +5660,112 @@ int game_nav_test(void) {
     free(nav.walls);
     fprintf(stderr, "nav: %d wrong\n", bad);
     return bad;
+}
+
+/* --test-nav-diff: the wall index against the plain scan. For every scenario's map: random boxes
+ * (free-area test) and random moves (swept, with and without the slide hint) over the exact walls,
+ * the judge cells, some scenery made solid and some bodies, in both modes. Returns the number of
+ * answers that differ (expect 0). */
+static uint32_t nd_rng(uint32_t *s) {
+    *s ^= *s << 13;
+    *s ^= *s >> 17;
+    *s ^= *s << 5;
+    return *s;
+}
+
+static int nd_range(uint32_t *s, int lo, int hi) { return lo + (int)(nd_rng(s) % (uint32_t)(hi - lo + 1)); }
+
+int game_nav_diff_test(const char *gamedir) {
+    char sdir[1536];
+    snprintf(sdir, sizeof sdir, "%s/Scenario", gamedir);
+    DIR *d = opendir(sdir);
+    if (!d) {
+        fprintf(stderr, "nav-diff: no %s\n", sdir);
+        return 1;
+    }
+    long queries = 0, diffs = 0, maps = 0, walls_tot = 0, cut = 0;
+    char done[64][64];
+    int ndone = 0;
+    struct dirent *de;
+    while ((de = readdir(d))) {
+        if (de->d_name[0] == '.') continue;
+        char dir[1792], path[2048];
+        snprintf(dir, sizeof dir, "%s/%s", sdir, de->d_name);
+        sf_mct mct;
+        memset(&mct, 0, sizeof mct);
+        if (!sf_path_ci(path, sizeof path, dir, "Scenario.Mct") || sf_mct_load(&mct, path) != 0) continue;
+        int seen = 0;
+        for (int i = 0; i < ndone; i++) seen |= !strcmp(done[i], mct.map_name);
+        if (seen || ndone >= 64) continue;
+        snprintf(done[ndone++], 64, "%s", mct.map_name);
+        sf_map map;
+        memset(&map, 0, sizeof map);
+        sf_nav nav;
+        if (sf_map_load(&map, gamedir, mct.map_name) != 0 || !map.has_gnd || sf_nav_build(&nav, &map) != 0) {
+            fprintf(stderr, "nav-diff: %s: map %s does not load\n", de->d_name, mct.map_name);
+            continue;
+        }
+        maps++;
+        walls_tot += nav.nwalls;
+        uint32_t s = 2463534242u + (uint32_t)maps * 977u;
+        long x_lo = (long)nav.x0 * nav.mag_x - 400, x_hi = (long)(nav.x0 + nav.w) * nav.mag_x + 400;
+        long y_lo = (long)nav.y0 * nav.mag_y - 400, y_hi = (long)(nav.y0 + nav.h) * nav.mag_y + 400;
+        for (int k = 0; k < 6; k++) { /* some scenery a script made solid */
+            int32_t x = (int32_t)(x_lo + (long)(nd_rng(&s) % (uint32_t)(x_hi - x_lo)));
+            int32_t y = (int32_t)(y_lo + (long)(nd_rng(&s) % (uint32_t)(y_hi - y_lo)));
+            sf_nav_block_rect(&nav, x, y, x + nd_range(&s, 10, 200), y + nd_range(&s, 10, 200));
+        }
+        long mdiff = 0;
+        for (int q = 0; q < 12000; q++) {
+            int32_t pos[2];
+            if (nav.nwalls && nd_rng(&s) % 10 < 7) {
+                const sf_nav_rect *w = &nav.walls[nd_rng(&s) % (uint32_t)nav.nwalls];
+                pos[0] = (w->l + w->r) / 2 + nd_range(&s, -250, 250);
+                pos[1] = (w->t + w->b) / 2 + nd_range(&s, -250, 250);
+            } else {
+                pos[0] = (int32_t)(x_lo + (long)(nd_rng(&s) % (uint32_t)(x_hi - x_lo)));
+                pos[1] = (int32_t)(y_lo + (long)(nd_rng(&s) % (uint32_t)(y_hi - y_lo)));
+            }
+            int32_t box[4] = { -nd_range(&s, 1, 60), -nd_range(&s, 1, 60), nd_range(&s, 1, 60), nd_range(&s, 1, 60) };
+            sf_nav_rect chars[6];
+            int nch = nd_range(&s, 0, 6);
+            for (int i = 0; i < nch; i++) {
+                int32_t cx = pos[0] + nd_range(&s, -150, 150), cy = pos[1] + nd_range(&s, -150, 150);
+                chars[i] = (sf_nav_rect){ cx - 20, cy - 20, cx + 20, cy + 20, 0 };
+            }
+            int wo = nd_rng(&s) & 1, mode = nd_rng(&s) & 1;
+            int a = sf_nav_area_free(&nav, pos, box, wo, chars, nch, mode);
+            int b = sf_nav_area_free_ref(&nav, pos, box, wo, chars, nch, mode);
+            queries++;
+            if (a != b) {
+                mdiff++;
+                if (mdiff < 4) fprintf(stderr, "nav-diff: %s area_free (%d, %d) %d vs %d\n", mct.map_name, pos[0], pos[1], a, b);
+            }
+            int32_t to[2];
+            int far = nd_rng(&s) % 4 == 0, kind = nd_rng(&s) % 3;
+            int span = far ? (nd_rng(&s) % 4 == 0 ? 4000 : 900) : 40;
+            to[0] = pos[0] + (kind == 1 ? 0 : nd_range(&s, -span, span));
+            to[1] = pos[1] + (kind == 2 ? 0 : nd_range(&s, -span, span));
+            int slide = kind ? nd_range(&s, 0, 4) : 0;
+            int32_t o1[2], o2[2];
+            int r1 = sf_nav_move_slide(&nav, pos, box, to, wo, chars, nch, mode, slide, o1);
+            int r2 = sf_nav_move_slide_ref(&nav, pos, box, to, wo, chars, nch, mode, slide, o2);
+            queries++;
+            cut += r2;
+            if (r1 != r2 || o1[0] != o2[0] || o1[1] != o2[1]) {
+                mdiff++;
+                if (mdiff < 4)
+                    fprintf(stderr, "nav-diff: %s move (%d, %d) -> (%d, %d) slide %d: (%d, %d) %d vs (%d, %d) %d\n",
+                            mct.map_name, pos[0], pos[1], to[0], to[1], slide, o1[0], o1[1], r1, o2[0], o2[1], r2);
+            }
+        }
+        diffs += mdiff;
+        sf_nav_free(&nav);
+    }
+    closedir(d);
+    fprintf(stderr, "nav-diff: %ld maps, %ld walls, %ld queries (%ld moves cut short), %ld differences: %s\n",
+            maps, walls_tot, queries, cut, diffs, diffs ? "WRONG" : "ok");
+    return (int)diffs;
 }
 
 /* --test-reach: can the player still get to every place he could? Each trigger zone, NPC, usable

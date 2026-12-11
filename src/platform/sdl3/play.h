@@ -984,6 +984,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
 void game_tick_effects(sf_game *g);
 extern void (*g_effect_trace)(uint32_t serial);
 void game_order_test(sf_game *g); /* --test-order */
+int game_nav_diff_test(const char *gamedir); /* --test-nav-diff: wall index vs plain scan; returns the differences */
 int game_reach_test(sf_game *g, int32_t sx, int32_t sy); /* --test-reach: places reached the old way and with the walker */
 int game_nav_test(void);          /* --test-nav: 0x4145b0 / 0x414990 on a made-up grid, returns the wrong answers */
 int game_lay_mine(sf_game *g);

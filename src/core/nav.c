@@ -157,10 +157,15 @@ int sf_nav_build(sf_nav *nav, const sf_map *map) {
     }
     memcpy(nav->base_blocked, nav->blocked, n);
     memcpy(nav->proj_base_blocked, nav->proj_blocked, n);
+    if (sf_nav_index_build(nav) < 0) {
+        sf_nav_free(nav);
+        return -1;
+    }
     return 0;
 }
 
 void sf_nav_free(sf_nav *nav) {
+    sf_nav_index_free(nav);
     free(nav->blocked);
     free(nav->base_blocked);
     free(nav->proj_blocked);
@@ -441,6 +446,131 @@ int sf_nav_find_path_box(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, 
     return find_path_impl(nav, sx, sy, gx, gy, out, max_out, box);
 }
 
+/* ---- the wall index: a uniform grid of 320-unit cells over the judge area, built at map load.
+ * A cell lists the walls whose rectangle touches it (a wall outside the area is clamped to the
+ * edge cells, a query likewise, which keeps every real overlap). A query returns the hit
+ * candidates in ascending wall order, so the sweep sees them exactly as the plain scan did. ---- */
+
+enum { GRID_CS = 320, GRID_MAXCELLS = 256, GRID_CAP = 512 };
+
+struct sf_nav_grid {
+    int gw, gh;
+    int64_t ox, oy;
+    int *start;             /* gw*gh+1: CSR offsets into items */
+    int *items;
+    int32_t *wc;            /* nwalls*2: first cell (x, y) of each wall */
+    int *odd;               /* walls with l > r or t > b: always candidates */
+    int nodd;
+};
+
+static int cell_of(int64_t v, int64_t o, int n) {
+    int64_t d = v - o;
+    int64_t c = d >= 0 ? d / GRID_CS : -((-d + GRID_CS - 1) / GRID_CS);
+    return c < 0 ? 0 : c >= n ? n - 1 : (int)c;
+}
+
+void sf_nav_index_free(sf_nav *nav) {
+    if (!nav->grid) return;
+    free(nav->grid->start);
+    free(nav->grid->items);
+    free(nav->grid->wc);
+    free(nav->grid->odd);
+    free(nav->grid);
+    nav->grid = NULL;
+}
+
+int sf_nav_index_build(sf_nav *nav) {
+    sf_nav_index_free(nav);
+    if (!nav || nav->nwalls <= 0 || nav->w <= 0 || nav->h <= 0) return 0;
+    struct sf_nav_grid *g = calloc(1, sizeof *g);
+    if (!g) return -1;
+    g->ox = (int64_t)nav->x0 * nav->mag_x;
+    g->oy = (int64_t)nav->y0 * nav->mag_y;
+    g->gw = (int)(((int64_t)nav->w * nav->mag_x + GRID_CS - 1) / GRID_CS);
+    g->gh = (int)(((int64_t)nav->h * nav->mag_y + GRID_CS - 1) / GRID_CS);
+    size_t nc = (size_t)g->gw * g->gh;
+    g->start = calloc(nc + 1, sizeof *g->start);
+    g->wc = malloc((size_t)nav->nwalls * 2 * sizeof *g->wc);
+    g->odd = malloc((size_t)nav->nwalls * sizeof *g->odd);
+    if (!g->start || !g->wc || !g->odd) goto fail;
+    for (int i = 0; i < nav->nwalls; i++) {
+        const sf_nav_rect *w = &nav->walls[i];
+        if (w->l > w->r || w->t > w->b) {
+            g->odd[g->nodd++] = i;
+            continue;
+        }
+        int x0 = cell_of(w->l, g->ox, g->gw), x1 = cell_of(w->r, g->ox, g->gw);
+        int y0 = cell_of(w->t, g->oy, g->gh), y1 = cell_of(w->b, g->oy, g->gh);
+        g->wc[2 * i] = x0;
+        g->wc[2 * i + 1] = y0;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) g->start[(size_t)y * g->gw + x + 1]++;
+    }
+    for (size_t c = 0; c < nc; c++) g->start[c + 1] += g->start[c];
+    g->items = malloc((size_t)(g->start[nc] ? g->start[nc] : 1) * sizeof *g->items);
+    int *fill = malloc((nc ? nc : 1) * sizeof *fill);
+    if (!g->items || !fill) {
+        free(fill);
+        goto fail;
+    }
+    for (size_t c = 0; c < nc; c++) fill[c] = g->start[c];
+    for (int i = 0; i < nav->nwalls; i++) {
+        const sf_nav_rect *w = &nav->walls[i];
+        if (w->l > w->r || w->t > w->b) continue;
+        int x0 = cell_of(w->l, g->ox, g->gw), x1 = cell_of(w->r, g->ox, g->gw);
+        int y0 = cell_of(w->t, g->oy, g->gh), y1 = cell_of(w->b, g->oy, g->gh);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) g->items[fill[(size_t)y * g->gw + x]++] = i;
+    }
+    free(fill);
+    nav->grid = g;
+    return 0;
+fail:
+    nav->grid = g;
+    sf_nav_index_free(nav);
+    return -1;
+}
+
+static void ins_sort(int *a, int n) {
+    for (int i = 1; i < n; i++) {
+        int v = a[i], j = i - 1;
+        while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; }
+        a[j + 1] = v;
+    }
+}
+
+/* The walls that may touch l..r x t..b, ascending; -1 when the plain scan is to be used (no
+ * index, an odd query, too many cells or candidates). Each wall is taken once: in the first cell
+ * its own cell range shares with the query's. */
+static int grid_query(const sf_nav *nav, int32_t l, int32_t t, int32_t r, int32_t b, int *buf) {
+    const struct sf_nav_grid *g = nav->grid;
+    if (!g || l > r || t > b) return -1;
+    int qx0 = cell_of(l, g->ox, g->gw), qx1 = cell_of(r, g->ox, g->gw);
+    int qy0 = cell_of(t, g->oy, g->gh), qy1 = cell_of(b, g->oy, g->gh);
+    if ((qx1 - qx0 + 1) * (qy1 - qy0 + 1) > GRID_MAXCELLS) return -1;
+    int n = 0;
+    for (int y = qy0; y <= qy1; y++)
+        for (int x = qx0; x <= qx1; x++) {
+            size_t c = (size_t)y * g->gw + x;
+            for (int k = g->start[c]; k < g->start[c + 1]; k++) {
+                int i = g->items[k];
+                int fx = g->wc[2 * i] > qx0 ? g->wc[2 * i] : qx0;
+                int fy = g->wc[2 * i + 1] > qy0 ? g->wc[2 * i + 1] : qy0;
+                if (fx != x || fy != y) continue;
+                const sf_nav_rect *w = &nav->walls[i];
+                if (w->r < l || r < w->l || w->b < t || b < w->t) continue;
+                if (n == GRID_CAP) return -1;
+                buf[n++] = i;
+            }
+        }
+    for (int k = 0; k < g->nodd; k++) {
+        if (n == GRID_CAP) return -1;
+        buf[n++] = g->odd[k];
+    }
+    ins_sort(buf, n);
+    return n;
+}
+
 /* ---- the engine's free-area test and swept move (0x4145b0, 0x414990) ---- */
 
 static int rect_hits(int32_t al, int32_t at, int32_t ar, int32_t ab, const sf_nav_rect *r) {
@@ -461,12 +591,17 @@ static int cell_blocks(const sf_nav *nav, int cx, int cy, int mode, sf_nav_rect 
     return 1;
 }
 
-int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
-                     const sf_nav_rect *chars, int nchars, int mode) {
+static int area_free_impl(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                          const sf_nav_rect *chars, int nchars, int mode, int brute) {
     if (!nav || !nav->attr) return 0;
     int32_t l = pos[0] + box[0], t = pos[1] + box[1], r = pos[0] + box[2], b = pos[1] + box[3];
-    for (int i = 0; i < nav->nwalls; i++)
+    int buf[GRID_CAP];
+    int nc = brute ? -1 : grid_query(nav, l, t, r, b, buf);
+    int cnt = nc < 0 ? nav->nwalls : nc;
+    for (int k = 0; k < cnt; k++) {
+        int i = nc < 0 ? k : buf[k];
         if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i])) return 0;
+    }
     for (int i = 0; i < nav->ndyn; i++)
         if (rect_hits(l, t, r, b, &nav->dyn[i])) return 0;
     if (!walls_only)
@@ -483,12 +618,22 @@ int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[
     return 1;
 }
 
+int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                     const sf_nav_rect *chars, int nchars, int mode) {
+    return area_free_impl(nav, pos, box, walls_only, chars, nchars, mode, 0);
+}
+
+int sf_nav_area_free_ref(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
+                         const sf_nav_rect *chars, int nchars, int mode) {
+    return area_free_impl(nav, pos, box, walls_only, chars, nchars, mode, 1);
+}
+
 /* One blocker against the path: the last free position before the box first meets it. With a
  * slide hint (`hint` 1 up, 2 down, 3 left, 4 right, a move along one axis only) it also notes,
  * for every step the box took clear of the blocker, whether the box shifted one unit toward the
  * hint side would touch it (2) or not (1): the walker's wall-follow reads that (0x414990). */
 static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t to[2], int xdom,
-                      const sf_nav_rect *R, int32_t out[2], int hint, uint8_t *marks) {
+                      const sf_nav_rect *R, int32_t out[2], int hint, uint8_t *marks, int skip) {
     /* a blocker the box already overlaps at the start is ignored */
     if (rect_hits(from[0] + box[0], from[1] + box[1], from[0] + box[2], from[1] + box[3], R)) return;
     int32_t px = from[0], py = from[1];
@@ -496,7 +641,50 @@ static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t
     int32_t b0 = xdom ? from[1] : from[0], b1 = xdom ? to[1] : to[0];
     int step = a1 < a0 ? -1 : 1;
     int sx = hint == 3 ? -1 : hint == 4 ? 1 : 0, sy = hint == 1 ? -1 : hint == 2 ? 1 : 0;
-    for (int64_t a = a0;; a += step) {
+    int64_t astart = a0, aend = a1;
+    if (!marks && skip) {
+        /* Without the hint nothing but the position before the first overlap matters. The box
+         * can only touch the blocker on the steps whose longer-axis coordinate lies in the
+         * blocker's window and whose interpolated one lies in its window across (that one runs
+         * monotonically, so a binary search finds it): the other steps are not walked. The
+         * position one step before the first candidate is worked out as the walk would. */
+        int64_t K = a1 > a0 ? (int64_t)a1 - a0 : (int64_t)a0 - a1;
+        int64_t wlo = xdom ? (int64_t)R->l - box[2] : (int64_t)R->t - box[3];
+        int64_t whi = xdom ? (int64_t)R->r - box[0] : (int64_t)R->b - box[1];
+        int64_t ylo = xdom ? (int64_t)R->t - box[3] : (int64_t)R->l - box[2];
+        int64_t yhi = xdom ? (int64_t)R->b - box[1] : (int64_t)R->r - box[0];
+        int64_t k0 = step > 0 ? wlo - a0 : (int64_t)a0 - whi, k1 = step > 0 ? whi - a0 : (int64_t)a0 - wlo;
+        int up = b1 >= b0;
+        int64_t blo = b0 < b1 ? b0 : b1, bhi = b0 < b1 ? b1 : b0;
+        int64_t lo = 0, hi = K + 1; /* first k whose coordinate is on the far side of ylo (up) / yhi (down) */
+        for (int pass = 0; pass < 2; pass++) {
+            int64_t l2 = 0, h2 = K + 1;
+            while (l2 < h2) {
+                int64_t m = l2 + (h2 - l2) / 2, aa = (int64_t)a0 + step * m;
+                int64_t bb = a1 - a0 == 0 ? b0 : ((aa - a0) * (int64_t)(b1 - b0)) / (a1 - a0) + b0;
+                if (bb < blo) bb = blo;
+                if (bb > bhi) bb = bhi;
+                int ok = pass == 0 ? (up ? bb >= ylo : bb <= yhi) : (up ? bb > yhi : bb < ylo);
+                if (ok) h2 = m; else l2 = m + 1;
+            }
+            if (pass == 0) lo = l2; else hi = l2 - 1;
+        }
+        if (k0 < lo) k0 = lo;
+        if (k1 > hi) k1 = hi;
+        if (k0 < 0) k0 = 0;
+        if (k1 > K) k1 = K;
+        if (k0 > k1) return;
+        astart = (int64_t)a0 + step * k0;
+        aend = (int64_t)a0 + step * k1;
+        if (k0 > 0) {
+            int64_t a = astart - step, bb = a1 - a0 == 0 ? b0 : ((a - a0) * (int64_t)(b1 - b0)) / (a1 - a0) + b0;
+            if (bb < blo) bb = blo;
+            if (bb > bhi) bb = bhi;
+            px = xdom ? (int32_t)a : (int32_t)bb;
+            py = xdom ? (int32_t)bb : (int32_t)a;
+        }
+    }
+    for (int64_t a = astart;; a += step) {
         int64_t bb;
         if (a == a0) bb = b0;
         else if (a == a1) bb = b1;
@@ -524,13 +712,13 @@ static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t
         }
         px = x;
         py = y;
-        if (a == a1) return;
+        if (a == aend) return;
     }
 }
 
-int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
-                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
-                      int mode, int slide, int32_t out[2]) {
+static int move_slide_impl(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                           const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                           int mode, int slide, int32_t out[2], int brute) {
     out[0] = to[0];
     out[1] = to[1];
     if (!nav || !nav->attr) {
@@ -564,14 +752,19 @@ int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t bo
     else if (slide == 3) l--;
     else if (slide == 4) r++;
     int xdom = abs(to[1] - from[1]) < abs(to[0] - from[0]);
-    for (int i = 0; i < nav->nwalls; i++)
+    int wbuf[GRID_CAP];
+    int nc = brute ? -1 : grid_query(nav, l, t, r, b, wbuf);
+    int cnt = nc < 0 ? nav->nwalls : nc;
+    for (int k = 0; k < cnt; k++) {
+        int i = nc < 0 ? k : wbuf[k];
         if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i]))
-            sweep_one(from, box, to, xdom, &nav->walls[i], out, slide, marks);
+            sweep_one(from, box, to, xdom, &nav->walls[i], out, slide, marks, !brute);
+    }
     for (int i = 0; i < nav->ndyn; i++)
-        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out, slide, marks);
+        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out, slide, marks, !brute);
     if (!walls_only)
         for (int i = 0; i < nchars; i++)
-            if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out, slide, marks);
+            if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out, slide, marks, !brute);
     int cx0, cy0, cx1, cy1;
     sf_nav_world_to_cell(nav, l, t, &cx0, &cy0);
     sf_nav_world_to_cell(nav, r, b, &cx1, &cy1);
@@ -579,7 +772,7 @@ int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t bo
         for (int cx = cx0; cx <= cx1; cx++) {
             sf_nav_rect c;
             if (cell_blocks(nav, cx, cy, mode, &c) && rect_hits(l, t, r, b, &c))
-                sweep_one(from, box, to, xdom, &c, out, slide, marks);
+                sweep_one(from, box, to, xdom, &c, out, slide, marks, !brute);
         }
     if (slide) { /* the sideways nudge that lets the walker turn a corner */
         int any = 0;
@@ -606,6 +799,18 @@ int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t bo
         free(marks);
     }
     return out[0] != to[0] || out[1] != to[1];
+}
+
+int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                      int mode, int slide, int32_t out[2]) {
+    return move_slide_impl(nav, from, box, to, walls_only, chars, nchars, mode, slide, out, 0);
+}
+
+int sf_nav_move_slide_ref(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                          const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                          int mode, int slide, int32_t out[2]) {
+    return move_slide_impl(nav, from, box, to, walls_only, chars, nchars, mode, slide, out, 1);
 }
 
 int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],

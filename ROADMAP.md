@@ -243,3 +243,10 @@ o formato não comporta fica num arquivo ao lado do save.
 - ✔ Mina plantada, regra do executável (0x42bd40, objeto filho + relógio da mina): padrão 0 até o tick 40, padrão 1 (as pernas abertas) e bipe a cada 20 ticks; a caixa de gatilho ±150 só passa a valer no tick 45 e acerta o primeiro inimigo; a explosão sai um tick depois; depois dela o objeto segue até o tick 80 jogando destroços (1002/1003 de 2 em 2 ticks do 12 ao 40, cada vez 50 mais longe; 4 pedaços 1005..1008 com o rastro 1004 que sobem e quicam). A tecla da mina não toca som (só o botão da barra, 0x3a) e, segurada, planta uma a cada 10 ticks. `--crop-mine-show N [--mine-boom T]`
 - ☐ Mina: o gatilho também vale para cenário quebrável (alvo 0x10); parede para o pedaço de destroço é palpite (o original desliza); instante exato ±1 tick
 - ☐ Setor de frente do inimigo no golpe; dano fixo (palavra 0x25); sons de célula da animação de morte; sons de mísseis e magias de inimigos
+
+## Andador: velocidade (2026-12-10, interno)
+
+- ✔ Índice de paredes (`sf_nav_index_build`, grade de células de 320 unidades montada ao carregar o mapa): `sf_nav_area_free` e `sf_nav_move_slide` só olham as paredes perto da caixa, na mesma ordem de antes. `sfplay --test-nav-diff GAMEDIR` compara com a varredura completa (`*_ref`) em caixas e movimentos aleatórios nos 36 mapas: 0 diferenças.
+- ✔ O custo de `--test-reach` não era a lista de paredes (no máximo ~300 por mapa) e sim `sweep_one`, que andava de unidade em unidade ao longo de movimentos longos do A* (`sf_nav_find_path_box`) para cada célula bloqueada. Sem a dica de deslize ele agora salta direto à janela em que a caixa pode tocar o obstáculo (busca binária no eixo interpolado, que é monótono); o resultado é o mesmo (o teste acima compara com o passo a passo). 00000001: 9,4 s -> 0,18 s; 00010003: não terminava -> 4,8 s; os 36 cenários: 12 s.
+- ✔ `sfplay --crop OUT --test-tickcost GAMEDIR ID`: 600 ticks do mundo, ms médio e pior. O tick do jogo já custava ~0,01 ms (as paredes são poucas); nada muda ali.
+- Alcance (`--test-reach`, 36 cenários): 978 lugares, 265 alcançados pelo jeito antigo e 265 pelo andador, 0 perdidos, 0 ganhos.
