@@ -395,7 +395,6 @@ int main(int argc, char **argv) {
             g_opt.close_btn = 0;
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
-            g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.set_buttons = 0;
@@ -2265,11 +2264,12 @@ title_session:
     uint32_t weapon_layer = 0;
     int test_regen_t = 0;
     int test_regen_n = 0;
-    int dead = 0, respawn = 0; /* the player fell: the world waits for a click */
-    /* Falling (engine state 5): chart 4 a frame a tick, then the last frame
-     * for DEATH_WAIT ticks before a click brings the player back. */
+    int dead = 0, respawn = 0; /* the player fell (state 5, 0x435b60); the world goes on */
+    /* Falling: chart 4 a frame a tick, drawn before the frame counter moves, then its last frame while
+     * a counter runs; once that counter has passed DEATH_WAIT - 1 on the last frame the player is
+     * sent back to the town by itself (no click, no key, no text: the state has none). */
     enum { DEATH_WAIT = 120 };
-    int pdie_t = -1, pdie_wait = 0;
+    int pdie_t = -1, pdie_wait = 0, pdie_draw = 0;
     int menu_was_open = 0, menu_open = 0, osf_open = 0, confirm_mode = CONFIRM_NONE, video_dirty = 0;
     int return_to_title = 0, test_flow_frames = 0;
     int want_save = 0;         /* 1 = save now, 2 = save and exit, 3 = save and return to title */
@@ -2960,7 +2960,6 @@ title_session:
                         osf_open = 0;
                     }
                     if (row == OR_SFX_MIX) g_opt.sfx_mix = !val;
-                    if (row == OR_STEADY_ATTACK) g_opt.steady_attack = !val;
                     if (row == OR_DBL_CLICK) g_opt.dbl_click = !val;
                     if (row == OR_END_CREDITS) g_opt.end_credits = !val;
                     if (row == OR_USABLE_HINT) g_opt.usable_hint = !val;
@@ -3018,11 +3017,6 @@ title_session:
                     g_exit_cfg = 1;
                     goto done;
                 }
-                if (pdie_wait >= DEATH_WAIT &&
-                    (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-                     (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
-                      (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_SPACE))))
-                    respawn = 1;
                 continue;
             }
             if (g_win.dye && !dlg.open) { /* the dye window: ESC is Cancel, clicks above the bar */
@@ -3641,8 +3635,7 @@ title_session:
             }
         }
 
-        /* Stand-in for the game's death sequence, which is not studied yet:
-         * back to this scenario's entrance with full HP. */
+        /* The pictures and cards, and the world waiting behind them. */
         if (game.vis_len >= 0 || game.card_on) { /* pictures and cards: the world waits */
             if (ticked) {
                 if (game.vis_len >= 0) game_visual_tick(&game);
@@ -3675,17 +3668,29 @@ title_session:
             path_n = path_i = 0;
             talk_npc_idx = use_obj_idx = pickup_drop_idx = -1; talk_partner = 0;
             int dlen = caf_len(&pl.caf, P_ANIM_DIE, 8);
-            if (pdie_t < 0) { /* just fell: effect 21010 at the body */
+            if (pdie_t < 0) { /* just fell: the windows close, effect 21010 at the body */
                 pdie_t = 0;
                 pdie_wait = 0;
+                pdie_draw = 0;
+                inv.sheet_open = inv.magic_open = inv.special_open = 0;
+                inv.magic_drag = -1;
+                g_win.missions = 0;
+                g_win.help = 0;
+                if (g_win.dye >= 0) dye_cancel(&game);
+                game.map_open = 0;
                 game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&game.crng) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {
-                if (pdie_t < dlen - 1) pdie_t++;
-                else if (pdie_wait < DEATH_WAIT) pdie_wait++;
+                pdie_draw = pdie_t; /* this tick draws the frame, then the counter moves on (0x435b60) */
+                if (pdie_t != dlen - 1) {
+                    pdie_t++;
+                } else {
+                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1;
+                    pdie_wait++;
+                }
             }
             panim = P_ANIM_DIE;
-            panim_t = (float)pdie_t;
+            panim_t = (float)pdie_draw;
         }
 
         if (lmb_down && !au.vol_drag && repath_cd <= 0.0f && !P_BUSY(panim)) {
@@ -4511,14 +4516,6 @@ title_session:
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
-        if (dead) {
-            const char *t1 = sf_tr(&i18n, "ui.fallen", "YOU HAVE FALLEN");
-            const char *t2 = sf_tr(&i18n, "ui.fallen_hint", "CLICK OR PRESS ENTER");
-            fill_rect(&s, 0, SCREEN_H / 2 - 24, SCREEN_W, 48, 0xFF180808u);
-            draw_text(&s, (SCREEN_W - text_px_width(t1)) / 2, SCREEN_H / 2 - 16, t1, 0xFFE05050u);
-            if (pdie_wait >= DEATH_WAIT)
-                draw_text(&s, (SCREEN_W - text_px_width(t2)) / 2, SCREEN_H / 2 + 4, t2, 0xFFC0C0C0u);
-        }
         if (saved_t > 0.0f) {
             char msg[1100];
             saved_t -= dt;

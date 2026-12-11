@@ -732,9 +732,8 @@ typedef struct sf_game {
  * taken when the game is saved and left.
  * The rest are OpenSF's own, on the "OpenSF Options" page of the ESC menu:
  * sfx_mix, off by default: each sound at its own volume instead of the
- * original's single effect volume. steady_attack,
- * on by default: the Warrior's blows are drawn without the engine's 10-unit
- * side shake (0x4364e0), which reads as jitter. dbl_click, off by default:
+ * original's single effect volume. (A "Steady Attack" switch lived here: the original has no blow
+ * shake, so it was removed; opensf-video.cfg keeps its slot, read and ignored, written as 0.) dbl_click, off by default:
  * a double left click equips, uses, moves or buys an item (the original only
  * has the right click). end_credits, off by default: the campaign's last
  * epilogue saves, rolls the credits and returns to the title (the original
@@ -755,7 +754,7 @@ typedef struct sf_game {
  * stands on, no clamp, no easing (cam.h). */
 typedef struct {
     int objects, shadow, darkness, range, prio[5], range_box, save_image, sfx_mix;
-    int steady_attack, dbl_click, end_credits, usable_hint, belt_press, set_buttons, smooth_cam;
+    int dbl_click, end_credits, usable_hint, belt_press, set_buttons, smooth_cam;
     int fixed_walk;
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
@@ -790,7 +789,7 @@ enum {
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
-enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
+enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
        OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen

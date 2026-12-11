@@ -20,9 +20,17 @@ enum {
     OT_SAVE = 11, OT_QUEST = 12, OT_EXSTRG = 13,
 };
 
+/* The TEMP and NET tables are searched by bisection (0x4307d0, 0x430830, the enemy-alive table's
+ * 0x430770): hi = n - 1, lo = 0, mid = (hi + lo) / 2. A table that is not in ascending order of id
+ * can miss entries, exactly as in the original (the shipped ones are all ascending and unique). */
 static sf_scs_flag *find_flag(sf_scs_flag *list, int n, int32_t id) {
-    for (int i = 0; i < n; i++)
-        if (list[i].id == id) return &list[i];
+    int hi = n - 1, lo = 0;
+    while (lo <= hi) {
+        int mid = (hi + lo) / 2;
+        if (list[mid].id == id) return &list[mid];
+        if (id < list[mid].id) hi = mid - 1;
+        else lo = mid + 1;
+    }
     return NULL;
 }
 
@@ -376,8 +384,13 @@ int sf_scr_add_net_flag(sf_scr *vm, int32_t id, int32_t value) {
     sf_scs_flag *grown = realloc(vm->net, (size_t)(vm->nnet + 1) * sizeof *grown);
     if (!grown) return -1;
     vm->net = grown;
-    vm->net[vm->nnet].id = id;
-    vm->net[vm->nnet].init_val = value;
+    int at = vm->nnet; /* keep the table ascending so the bisection finds it */
+    while (at > 0 && vm->net[at - 1].id > id) {
+        vm->net[at] = vm->net[at - 1];
+        at--;
+    }
+    vm->net[at].id = id;
+    vm->net[at].init_val = value;
     vm->nnet++;
     return 0;
 }
