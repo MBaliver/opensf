@@ -2896,6 +2896,21 @@ menu's click routine; `Save/0000.Bmp`, the `ScreenShot` folder of the install.
   first, the picture with the next frame.
 - Both files: BITMAPFILEHEADER + BITMAPINFOHEADER (40 bytes), 24 bits,
   bottom-up, no compression, rows padded to 4 bytes (`RKC_DIB::WriteFile`).
+- Stride (deliberate): the engine's 24-bit stride is `((w + 1) * 3 + 3) / 4 * 4`, one pixel more than the standard
+  BMP stride, which differs from `w * 3` only when `w` is a multiple of 4 (the 640-wide screenshot: 1924-byte rows;
+  the 391-wide save picture is the same either way). OpenSF writes and reads the standard stride on purpose
+  (`write_bmp24`, `load_bmp_rgba`), so a screenshot opens straight in ordinary viewers.
+- Reading (`RKC_DIB::ReadFile(path, -1)`, confirmed; used for `Save/NNNN.Bmp` and the `.msk` files): the 54 header bytes
+  are taken as they are (no `BM`, planes, compression or header-size test), the palette size comes from the bit
+  count (1, 4, 8 -> 2, 16, 256 entries, right after the header), and `stride * height` bytes are read from
+  `bfOffBits`; a bit count other than 1, 4, 8, 16, 24, a height that is not positive or a short file fails. OpenSF's
+  `load_bmp_rgba` takes 1, 4, 8 and 24-bit files (32-bit is refused, and the old 1024-pixel size cap and the
+  top-down form are gone; 16-bit loads in the engine but cannot be drawn, so it gives nothing); `sf_msk_parse`
+  no longer insists on `BM` or a header size, and refuses a negative height.
+- The save picture on the load screen is a DIB packet (flags 0x1005: no colour key, no clip, opacity = the screen's
+  fade): drawn at its own size, and when the fade is below 1000 it is `RKC_DIB::TransferToDIBEx` at that level,
+  `d * (1000 - L) / 1000 + s * L / 1000` over what is already in the view (OpenSF used to scale it towards black and
+  cut it to 391 x 114; now `draw_thumb_alpha` blends over the view at the file's size).
 - OpenSF: the screenshot has the size of its view (640 wide or wider); the
   Pause picture keeps the player's spot at (195, 75) in wider views and goes
   beside OpenSF's own save (`opensf.Bmp`), or with the next save when none
