@@ -25,4 +25,7 @@ void sf_crt_srand(uint32_t seed);
 int sf_crt_rand(void);
 int sf_crt_rand_cb(void *unused); /* as a host `int (*)(void *)` callback */
 
+/* Debug: called before every draw of sf_crt when set (tools/difftest: who draws, per tick). */
+extern void (*sf_crt_trace_hook)(void);
+
 #endif

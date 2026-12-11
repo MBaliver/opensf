@@ -59,6 +59,21 @@ def lcg_table():
     return st
 
 
+class MemFile:
+    """/proc/PID/mem with seek/read, but safe for the helper threads (pread at a per-thread position)."""
+    def __init__(self, path):
+        import threading
+        self.fd = os.open(path, os.O_RDONLY)
+        self.pos = threading.local()
+    def seek(self, a):
+        self.pos.a = a
+    def read(self, n):
+        try:
+            return os.pread(self.fd, n, self.pos.a)
+        except OverflowError as e:
+            raise ValueError(e)
+
+
 def find_holdrand(pid, mem, st):
     """The address of the logic thread's holdrand: CRT per-thread data is {tid, thandle, terrno, tdoserrno, fpds,
     holdrand, ...} (holdrand at +0x14), holdrand is `1 + k draws` of the LCG, and the thread is the one that ticks.
@@ -93,6 +108,40 @@ def find_holdrand(pid, mem, st):
             if 0 < tid < 0x10000 and th == 0xFFFFFFFF:   # (thandle is -1 for a thread the CRT adopted: CreateThread)
                 hits.append((a + (int(i) + 5) * 4, int(order[idx[i]])))
     return hits
+
+
+def find_objs(pid, mem, vtable):
+    """Addresses of the objects whose first dword is `vtable` (the enemies: 0x476d98), in address order."""
+    key = struct.pack("<I", vtable)
+    hits = []
+    for ln in open("/proc/%d/maps" % pid):
+        f = ln.split()
+        if not f[1].startswith("rw") or f[1][3] == "s" or (len(f) > 5 and f[5].startswith("/dev")):
+            continue
+        a, b = (int(x, 16) for x in f[0].split("-"))
+        if b - a > 0x4000000 or a >= 0x100000000:
+            continue
+        try:
+            mem.seek(a)
+            buf = mem.read(b - a)
+        except (OSError, ValueError):
+            continue
+        i = buf.find(key)
+        while i >= 0:
+            if i % 4 == 0 and rd_u32(mem, a + i + 0x5c) is not None:
+                hits.append(a + i)
+            i = buf.find(key, i + 1)
+    return hits
+
+
+def rd_u32(mem, a):
+    if a is None:
+        return None
+    try:
+        mem.seek(a)
+        return struct.unpack("<I", mem.read(4))[0]
+    except (OSError, ValueError, struct.error):
+        return None
 
 
 def rng_step(pid, mem, tick, rng_addr, cands, tabs, logpath):
@@ -133,7 +182,10 @@ def rng_step(pid, mem, tick, rng_addr, cands, tabs, logpath):
             del tabs["thread"], tabs["found"]
             return None, cands
         rng_addr = tabs["found"]
-    vals = [rd(a) for a in rng_addr]
+    # The frame counter changes at some point inside the logic tick, with the tick's draws (the bar sparks) still to come;
+    # the value read the instant it changes is a random point in them. So log the LAST value read while the previous tick
+    # was current (the logic thread then sleeps until the next 33 ms): `tick N` = draws at the end of tick N - 1.
+    vals = tabs.get("last_vals") or [rd(a) for a in rng_addr]
     with open(logpath, "a") as f:
         f.write("%d %s\n" % (tick, " ".join(str(draws(v) if v is not None else -1) for v in vals)))
     return rng_addr, cands
@@ -150,11 +202,20 @@ def main():
     os.pwrite(fd, b"-000000001\n", 0)
     mem, gp, last, rng_addr, cands, tabs = None, None, None, None, {}, {}
     t_start = time.time()
+    # draw trace (patch_trace.py): copy the records of every rand() call out of the process as they appear
+    trace = open(os.environ["TICKRUN_TRACE"], "wb") if os.environ.get("TICKRUN_TRACE") else None
+    done = 0
+    # TICKRUN_POS=FILE: `frame x y` of the player (+0x2e0, +0x2e4) at the END of each frame
+    posf = open(os.environ["TICKRUN_POS"], "w") if os.environ.get("TICKRUN_POS") else None
+    prev_pos = None
+    # TICKRUN_ENEMIES=FILE: `frame x,y x,y ...` of every enemy object (vtable 0x476d98, x/y at +0x18/+0x1c), read 12 ms into each frame
+    enef = open(os.environ["TICKRUN_ENEMIES"], "w") if os.environ.get("TICKRUN_ENEMIES") else None
+    enes, chg, eth = None, None, None
     while (gp is None and time.time() - t_start < 120) or (gp is not None and os.path.exists("/proc/%d" % gp)):
         if mem is None:
             gp = find_game()
             try:
-                mem = open("/proc/%d/mem" % gp, "rb", buffering=0) if gp else None
+                mem = MemFile("/proc/%d/mem" % gp) if gp else None
             except OSError as e:
                 print("tickrun: cannot open the memory of pid %d: %s" % (gp, e), file=sys.stderr, flush=True)
                 mem, gp = None, None
@@ -170,11 +231,60 @@ def main():
         except (OSError, ValueError, struct.error):
             time.sleep(0.01)  # not mapped yet
             continue
+        if posf is not None:
+            pl = (lambda m: rd_u32(mem, m + 4) and rd_u32(mem, rd_u32(mem, m + 4)))(rd_u32(mem, 0x48ce0c) or 0)
+            cur = None if not pl else (v, rd_u32(mem, pl + 0x2e0), rd_u32(mem, pl + 0x2e4))
+            if cur is not None and None in cur: cur = None
+            if v != last and prev_pos is not None:
+                posf.write("%d %d %d\n" % tuple(x - (1 << 32) if i and x >= 1 << 31 else x for i, x in enumerate(prev_pos)))
+                posf.flush()
+            prev_pos = cur
+        if enef is not None:
+            if v != last: chg = (v, time.time())
+            if chg is None and enes is None and eth is None: chg = (v, 0)
+            if chg and time.time() - chg[1] > 0.012:
+                if enes is None and eth is None:
+                    def scan_enemies():
+                        while True:
+                            found = sorted(find_objs(gp, mem, 0x476d98))
+                            if len(found) >= 20:
+                                tabs["enes"] = found
+                                print("tickrun: %d enemy objects" % len(found), file=sys.stderr, flush=True)
+                                return
+                            time.sleep(0.3)
+                    import threading
+                    eth = threading.Thread(target=scan_enemies, daemon=True); eth.start()
+                if enes is None: enes = tabs.get("enes")
+                if enes:
+                    row = []
+                    for a in enes:
+                        xs = [rd_u32(mem, a + o) for o in (0x18, 0x1c)]
+                        row.append("%d,%d" % tuple((x - (1 << 32) if x is not None and x >= 1 << 31 else (x or 0)) for x in xs))
+                    if not os.path.exists(os.environ["TICKRUN_ENEMIES"] + ".rect"):   # once: the box +0x20..+0x2c of each
+                        with open(os.environ["TICKRUN_ENEMIES"] + ".rect", "w") as rf:
+                            for a in enes:
+                                rf.write(" ".join(str(((lambda x: x - (1 << 32) if x >= 1 << 31 else x)(rd_u32(mem, a + 0x20 + 4 * k) or 0))) for k in range(4)) + "\n")
+                    enef.write("%d %s\n" % (chg[0], " ".join(row)))
+                    enef.flush()
+                chg = None
         if v != last:
             os.pwrite(fd, b"%010d\n" % v, 0)
             last = v
             if os.environ.get("TICKRUN_RNG") and v >= 1:
                 rng_addr, cands = rng_step(gp, mem, v, rng_addr, cands, tabs, os.environ["TICKRUN_RNG"])
+        if trace is not None:
+            try:
+                mem.seek(0x492000)
+                n = min(struct.unpack("<I", mem.read(4))[0], 0x80000)
+                if n > done:
+                    mem.seek(0x492010 + 16 * done)
+                    trace.write(mem.read(16 * (n - done)))
+                    trace.flush()
+                    done = n
+            except (OSError, ValueError, struct.error):
+                pass
+        if rng_addr:
+            tabs["last_vals"] = [rd_u32(mem, a) for a in rng_addr]
         time.sleep(0.0005)
 
 

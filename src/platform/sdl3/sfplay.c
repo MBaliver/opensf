@@ -96,6 +96,9 @@
 #include "play.h"
 
 #include <time.h>
+#if defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 #include "play_keys.h"
 #include "play_select.h"
 #include "play_title.h"
@@ -375,6 +378,25 @@ static int hv_tab_right_takes(void *u, const in_hover *h) {
     return h->kind == 1 && h->idx >= 0;
 }
 
+/* OPENSF_RNG_TRACE=FILE (tools/difftest, with OPENSF_REPLAY): one line `tick draw-index offset offset ...` per draw of sf_crt,
+ * the numbers are the callers' return addresses minus the address of main (add main's symbol, `nm sfplay`, then addr2line -f -e sfplay). */
+int main(int argc, char **argv);
+static FILE *rng_trace_file;
+static long rng_trace_tick;
+#if defined(__GLIBC__)
+static void rng_trace_hook(void) {
+    void *bt[10];
+    int n = backtrace(bt, 10);
+    fprintf(rng_trace_file, "%ld %llu", rng_trace_tick, (unsigned long long)sf_crt.draws);
+    for (int i = 2; i < n; i++) {
+        fprintf(rng_trace_file, " %ld", (long)((char *)bt[i] - (char *)&main));
+    }
+    fputc('\n', rng_trace_file);
+}
+#else
+static void rng_trace_hook(void) {}
+#endif
+
 int main(int argc, char **argv) {
     int crop_mode = 0, crop_vol = 0, crop_inv = 0, crop_dlg = 0, fps_override = -1;
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
@@ -470,6 +492,7 @@ int main(int argc, char **argv) {
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
             g_opt.help_extra = 0;
+            g_opt.path_assist = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
@@ -2992,14 +3015,34 @@ title_session:
                 static FILE *rng_log; /* OPENSF_RNG_LOG=FILE: `tick draws` of sf_crt every tick (tools/difftest) */
                 if (!rng_log && getenv("OPENSF_RNG_LOG")) rng_log = fopen(getenv("OPENSF_RNG_LOG"), "w");
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
+                static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
+                if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
+                if (pos_log) fprintf(pos_log, "%ld %.4f %.4f\n", replay_ticks, px_f, py_f);
+                static FILE *ene_log; /* OPENSF_ENEMY_LOG=FILE: `tick x,y ...` of every enemy slot at the start of each tick */
+                if (!ene_log && getenv("OPENSF_ENEMY_LOG")) ene_log = fopen(getenv("OPENSF_ENEMY_LOG"), "w");
+                if (ene_log) {
+                    fprintf(ene_log, "%ld", replay_ticks);
+                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(ene_log, " %d,%d", world.enemies[k].x, world.enemies[k].y);
+                    fputc('\n', ene_log);
+                    if (replay_ticks == 1) {
+                        FILE *rf = fopen(getenv("OPENSF_ENEMY_LOG") ? "enemies.rect" : "/dev/null", "w");
+                        if (rf) { for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
+                    }
+                }
+                rng_trace_tick = replay_ticks;
+                if (!sf_crt_trace_hook && getenv("OPENSF_RNG_TRACE")) {
+                    rng_trace_file = fopen(getenv("OPENSF_RNG_TRACE"), "w");
+                    if (rng_trace_file) sf_crt_trace_hook = rng_trace_hook;
+                }
             }
             /* The original's script clock starts when its HUD shows, at engine tick T0 (events.log); an event of
-             * script time t fires there at tick T0 + (t + 16) / 33, and OpenSF's tick k is the original's frame k - 1
-             * (the first tick of a session is frame 0's logic): OPENSF_REPLAY_T0=T0 fires it at the same state.
+             * script time t fires there at tick T0 + (t + 16) / 33, and OpenSF's tick k is the original's frame k (the
+             * same draws, the same enemy and player states; an event fired at tick k acts in tick k): OPENSF_REPLAY_T0=T0 fires it at the same state.
              * Without it t = 0 is OpenSF's first frame. */
-            static long replay_t0 = -2;
+            static long replay_t0 = -2, replay_lag = 0; /* OPENSF_REPLAY_LAG=1: the events act a tick later (the original takes an event in the frame it fires in or the next, run to run) */
+            if (replay_t0 == -2 && getenv("OPENSF_REPLAY_LAG")) replay_lag = atol(getenv("OPENSF_REPLAY_LAG"));
             if (replay_t0 == -2) replay_t0 = getenv("OPENSF_REPLAY_T0") ? atol(getenv("OPENSF_REPLAY_T0")) : -1;
-            int64_t replay_ms = replay_t0 >= 0 ? (int64_t)(replay_ticks - replay_t0) * SF_TICK_MS - 17
+            int64_t replay_ms = replay_t0 >= 0 ? (int64_t)(replay_ticks - replay_lag - replay_t0) * SF_TICK_MS + 16
                                                : (int64_t)replay_ticks * SF_TICK_MS;
             if (replay_step(replay, replay_ms, win, ren, (SCREEN_W - 640) / 2,
                             (SCREEN_H - 480) / 2)) {
@@ -3277,6 +3320,7 @@ title_session:
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
                     if (row == OR_LATIN1) g_opt.latin1_accents = !val;
                     if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
+                    if (row == OR_PATH) g_opt.path_assist = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
