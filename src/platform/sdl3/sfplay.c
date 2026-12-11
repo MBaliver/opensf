@@ -50,6 +50,9 @@
  *                       (default: unfolded; -1 = gone)
  *     --crop-pstatus    with a crop: the companion's status, as TAB + click on it
  *     --crop-shots DIR  with a crop: also PrintScreen's and Pause's pictures into DIR
+ *     --crop-corpse K   with a crop: K = 1 the first enemy lies dead (death animation, last frame) with the
+ *                       player just behind it (to its right); K = 2 the first enemy stands and the player lies fallen
+ *                       (--crop-pose 4 N) just in front of it; both bodies are underlay cells (0x100, 0x20)
  *     --crop-enemy N    with a crop: stand by the scenario's Nth live enemy, cursor on it
  *     --crop-break N    with a crop: stand by the Nth bodiless enemy (an "Enemy Hole"), cursor on the
  *                       scenery that stands in for it; prints what the pick and the click resolve to
@@ -241,7 +244,7 @@ int main(int argc, char **argv) {
     const char *crop_out = NULL, *cfg_path = NULL, *lang_override = NULL, *crop_shots = NULL;
     const char *gamedir = NULL, *target = NULL, *save_path = NULL, *save_out = NULL;
     const char *crop_npc = NULL, *crop_pick = NULL, *crop_ops = NULL, *crop_cmd = NULL;
-    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1;
+    int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
     int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
@@ -397,6 +400,9 @@ int main(int argc, char **argv) {
             crop_lever_ticks = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-obj") && i + 1 < argc) {
             crop_obj = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-corpse") && i + 1 < argc) {
+            crop_corpse = atoi(argv[++i]);
+            if (crop_enemy < 0) crop_enemy = 0;
         } else if (!strcmp(argv[i], "--crop-enemy") && i + 1 < argc) {
             crop_enemy = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-keys") && i + 2 < argc) {
@@ -1997,6 +2003,23 @@ title_session:
         px_f = (double)px;
         py_f = (double)py;
         crop_foe = e;
+        if (crop_corpse == 1) { /* the corpse is drawn under the player behind it */
+            enemy_t *me = &world.enemies[e - world.enemies];
+            me->state = ST_DEAD;
+            me->anim = 3;
+            me->anim_t = 1000.0f;
+            me->fade = 0;
+            px = e->x + 150;
+            py = e->y - 200;
+        } else if (crop_corpse == 2) { /* the fallen player is drawn under the enemy behind him */
+            px = e->x + 25;
+            py = e->y + 25;
+            if (crop_pose < 0) { crop_pose = 4; crop_pose_frame = 43; }
+        }
+        game.px = px;
+        game.py = py;
+        px_f = (double)px;
+        py_f = (double)py;
         break;
     }
     sf_cam_init(&cam, SCREEN_W, SCREEN_H, cfg.camera_smooth);

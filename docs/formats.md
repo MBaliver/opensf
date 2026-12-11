@@ -242,6 +242,12 @@ are drawn at `(px, py)` without the height offset.
 
 1. Four passes: underlay shadows (`flags & 0x01A0`), underlay objects, normal
    shadows, normal objects. Underlay objects are ordered by layer `3 -> 2 -> 1`.
+   **The class is per cell** (confirmed, `CHARANIMBLOCK::SetObject` `0x10001e50` ORs the cell's status into the screen object's
+   status; `SetPacket` `0x10006b30` draws a cell in the standing pass only if `status & 0x1a0 == 0`): a `.Caf` cell with `0x100`
+   (every enemy's animation 3, the death; the player's fall, `Player/Male` animation 4 facing 8, also carries it) or `0x20` (that
+   fall's last frame facing 0..7, the companion, some options) is drawn in the underlay pass, below everything that stands, shadows
+   included; the same actor's other cells stay in the standing pass. OpenSF queues an actor once for its standing cells and once per
+   underlay class it has (`blit.c` `actor_classes`, `sf_cell_class`).
 2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.

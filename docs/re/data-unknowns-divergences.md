@@ -4,7 +4,9 @@ Companion to `data-unknowns.md` (same round, 2026-12-10). Sorted by impact on pl
 reader, the OpenSF file and line (as of master `137c14b`), and what a fix would have to do. Items that are **not** divergences (fields the
 original also ignores) are listed at the end so nobody "fixes" them.
 
-## 1. Enemy and player death/fall layers are drawn at normal depth (cell status `0x100`, `0x20`)
+## 1. DONE. Enemy and player death/fall layers are drawn at normal depth (cell status `0x100`, `0x20`)
+
+Done in `blit.c` (one list entry per underlay class of an actor; `sfplay --crop-corpse K`). Text below is the original finding.
 
 * Original: `CHARANIMBLOCK::SetObject` ORs the cell status into the screen object's status (`dll-rpgscrn-function.md` section 8, item 5).
   In `OBJECT` status, `0x20`, `0x80`, `0x100` are the underlay layers 3, 2, 1 drawn in the pass **below** standing objects
