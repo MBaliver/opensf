@@ -3015,6 +3015,12 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->level = g->ps.stats[SF_PS_LEVEL];
     g->exp = g->ps.stats[SF_PS_EXP];
     g->eff[SF_PS_EXP] = g->exp; /* the STATUS window reads the effective block */
+}
+
+/* The spoils that fall when the death state begins (0x45bec0, its first tick, the tick after the killing
+ * hit: 0x45a000 the drop table, then 0x45a030 the gold, then the death spark): the drop table and the gold. */
+static void game_enemy_spoils(sf_game *g, const enemy_t *e) {
+    if (!e->has_es) return;
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
@@ -3048,7 +3054,10 @@ void game_enemy_dies(sf_game *g, enemy_t *e) {
     game_enemy_killed(g, e);
     e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
     e->fade = 0;
-    if (e->death_t < 0) game_enemy_state(g, e, 1);
+    if (e->death_t < 0) {
+        game_enemy_spoils(g, e);
+        game_enemy_state(g, e, 1);
+    }
 }
 
 /* State 11 (0x45bec0): the death animation plays one frame a tick, the body fades over the
@@ -3058,6 +3067,7 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
     if (e->death_t == 0) {
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
+        game_enemy_spoils(g, e);
         game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u));
     }
     /* A chart 8 of the death animation, when there is one, is what plays. */
@@ -3110,6 +3120,9 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->anim = E_ANIM_DIE;
         e->anim_t = 0.0f;
         e->state_timer = 5.0f;
+        /* 0x459690: the ice on the body (the stagger's effect draw) does not wait for the HP check */
+        if (st.staggered && e->brain && st.time > 0 && mark == SF_MARK_CHILL)
+            game_chill(g, 2 + (int)(e - g->w->enemies), e->x, e->y, st.time);
         if (g->au && e->asset_idx >= 0) { /* the death cry (table at 0x4815d8) */
             int clip = sf_sfx_enemy_death(g->w->enemy_cache[e->asset_idx].char_id);
             audio_why(g->au, "enemy death cry");

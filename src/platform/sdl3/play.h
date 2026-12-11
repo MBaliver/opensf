@@ -588,6 +588,8 @@ typedef struct {
     int portal_age;      /* its tportal_t age when this end was last set */
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
+    /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
+    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; } remote[3];
 } sf_world;
 
 enum {

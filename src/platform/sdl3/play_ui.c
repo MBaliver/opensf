@@ -3853,7 +3853,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3];
     int nactors = 0;
     int16_t portal_tint[4][3];
 
@@ -3873,6 +3873,25 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         .layer_tint = ptint,
         .nlayer_tint = PLAYER_NLAYERS,
     };
+
+    for (int i = 0; i < 3; i++) { /* the other players of a network game: body layers only for now */
+        if (!w->remote[i].active || !w->remote[i].ca) continue;
+        const char_assets *rc = w->remote[i].ca;
+        int16_t rtint[PLAYER_NLAYERS][3];
+        static int16_t rtint_keep[3][PLAYER_NLAYERS][3];
+        uint32_t rmask = player_layers(NULL, w->remote[i].anim, 0, rtint);
+        memcpy(rtint_keep[i], rtint, sizeof rtint);
+        actors[nactors++] = (sf_actor){
+            .x = w->remote[i].x, .y = w->remote[i].y,
+            .dx = -10, .dy = 10,
+            .rect = { -80, -80, 79, 79 },
+            .caf = &rc->caf, .sprites = &rc->sprites,
+            .shadow = rc->has_shadow ? &rc->shadow : NULL,
+            .anim = w->remote[i].anim, .dir = w->remote[i].dir, .frame = w->remote[i].frame,
+            .layer_mask = rmask, .is_player = 1,
+            .layer_tint = rtint_keep[i], .nlayer_tint = PLAYER_NLAYERS,
+        };
+    }
 
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];

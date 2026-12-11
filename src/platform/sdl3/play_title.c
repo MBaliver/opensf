@@ -1,5 +1,7 @@
 #include "play_title.h"
 #include "play_mode.h"
+#include "play_netpage.h"
+#include "play_net.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +93,7 @@ typedef struct {
     int r_back, r_exit, r_ok, r_del;
     int r_yes_no;     /* the delete dialog's lit button: 1 YES, 2 NO */
     mode_dlg mode;
+    netpage np;       /* ONLINE MODE's pages */
     int has_saves;
     int has_free_slot;
 
@@ -423,7 +426,7 @@ static void title_activate_btn(title_state *st, int btn, sf_audio *au) {
 }
 
 enum { ST_K_UP = 1, ST_K_DOWN = 2, ST_K_LEFT = 4, ST_K_RIGHT = 8, ST_K_ESC = 16, ST_K_ENTER = 32, ST_K_DEL = 64 };
-enum { DLG_NONE = 0, DLG_DELETE = 1, DLG_MODE = 10, DLG_START = 0x14 };
+enum { DLG_NONE = 0, DLG_DELETE = 1, DLG_MODE = 10, DLG_NET = 0xb, DLG_START = 0x14 };
 
 static void sfx(sf_audio *au, int id) {
     if (au) audio_play_sfx(au, id, 1.0f);
@@ -662,12 +665,31 @@ static void saves_tick(title_state *st, sf_audio *au) {
         int r = mode_dlg_tick(&st->mode, mx, my, click, (keys & ST_K_UP ? MK_UP : 0) | (keys & ST_K_DOWN ? MK_DOWN : 0) |
                               (keys & ST_K_ESC ? MK_ESC : 0) | (keys & ST_K_ENTER ? MK_ENTER : 0), st->lock, au);
         if (r == MODE_SINGLE) {
+            g_net_req.mode = 0;
             st->dialog = DLG_START;
+            st->lock = 1;
+        } else if (r == MODE_ONLINE) {
+            netpage_open(&st->np);
+            st->dialog = DLG_NET;
             st->lock = 1;
         } else if (r == MODE_BACK) {
             st->dialog = DLG_NONE;
             st->lock = 1;
             st->input_on = 1;
+        }
+    } else if (st->dialog == DLG_NET) {
+        char ip[16] = "";
+        int r = netpage_tick(&st->np, mx, my, click, (keys & ST_K_UP ? NK_UP : 0) | (keys & ST_K_DOWN ? NK_DOWN : 0) |
+                             (keys & ST_K_ESC ? NK_ESC : 0) | (keys & ST_K_ENTER ? NK_ENTER : 0), st->lock, au, ip);
+        if (r == NP_HOST || r == NP_JOIN) {
+            g_net_req.mode = r == NP_HOST ? 1 : 2;
+            snprintf(g_net_req.ip, sizeof g_net_req.ip, "%s", ip);
+            st->dialog = DLG_START;
+            st->lock = 1;
+        } else if (r == NP_BACK) {
+            mode_dlg_open(&st->mode);
+            st->dialog = DLG_MODE;
+            st->lock = 1;
         }
     } else if (st->dialog == DLG_START) {
         if (st->trans == 0) st->trans = 0x1392;
@@ -900,6 +922,8 @@ static void render_title_saves(sf_surface *view, const title_state *st) {
             text_face(pf);
             sf_draw_pattern(view, &st->select_njp, st->r_yes_no == 1 ? 15 : 14, 0, 0, -1);
             sf_draw_pattern(view, &st->select_njp, st->r_yes_no == 2 ? 17 : 16, 0, 0, -1);
+        } else if (st->dialog == DLG_NET) {
+            netpage_draw(view, &st->select_njp, &st->np);
         } else if (st->dialog == DLG_MODE) {
             mode_dlg_draw(view, &st->select_njp, &st->mode);
         }
@@ -967,7 +991,9 @@ static void handle_mouse_click(title_state *st, sf_audio *au) {
 
 static void handle_key_down(title_state *st, SDL_Keycode key, sf_audio *au) {
     if (st->screen == TS_SAVES) { /* 0x4562f0: only the table's keys, as edges the tick reads */
-        if (key == SDLK_UP) st->in_keys |= ST_K_UP;
+        if (st->dialog == DLG_NET && netpage_wants_text(&st->np) && !(key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE))
+            netpage_key(&st->np, key, (SDL_GetModState() & SDL_KMOD_CTRL) != 0); /* the address box: backspace, paste */
+        else if (key == SDLK_UP) st->in_keys |= ST_K_UP;
         else if (key == SDLK_DOWN) st->in_keys |= ST_K_DOWN;
         else if (key == SDLK_LEFT) st->in_keys |= ST_K_LEFT;
         else if (key == SDLK_RIGHT) st->in_keys |= ST_K_RIGHT;
@@ -1023,7 +1049,9 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
                 st->result = TITLE_ACT_EXIT;
                 break;
             }
-            if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
+            if (ev.type == SDL_EVENT_TEXT_INPUT) {
+                if (st->screen == TS_SAVES && st->dialog == DLG_NET) netpage_text(&st->np, ev.text.text);
+            } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
                 handle_key_down(st, ev.key.key, au);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
@@ -1034,6 +1062,13 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
             }
         }
         if (st->result != TITLE_ACT_NONE) break;
+        {   /* the address box (page 0xc) takes typed text */
+            int want = st->screen == TS_SAVES && st->dialog == DLG_NET && netpage_wants_text(&st->np);
+            if (want != (int)SDL_TextInputActive(win)) {
+                if (want) SDL_StartTextInput(win);
+                else SDL_StopTextInput(win);
+            }
+        }
 
         handle_mouse_hover(st);
         st->prev_mx = st->mx;

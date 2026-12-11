@@ -28,10 +28,16 @@ int mode_dlg_tick(mode_dlg *d, int mx, int my, int click, unsigned keys, int loc
     int moved = d->pmx != mx || d->pmy != my;
     int r = MODE_NONE;
 
-    /* ONLINE: 220..420 x 208..219; the network pages are not there */
+    /* ONLINE: 220..420 x 208..219 (page 0xb, clip 0x37) */
     int in = in_box(mx, my, 0xdb, 0x1a5, 0xcf, 0xdc);
     if (in && d->mlock == 1 && moved) d->mlock = 0;
-    if (in && d->mlock == 0) d->sel = 0;
+    if (in && d->mlock == 0) {
+        d->sel = 0;
+        if (click && !lock) {
+            sfx(au, 0x37);
+            r = MODE_ONLINE;
+        }
+    }
 
     /* SINGLE: 222..417 x 242..253 */
     in = in_box(mx, my, 0xdd, 0x1a2, 0xf1, 0xfe);
@@ -56,7 +62,10 @@ int mode_dlg_tick(mode_dlg *d, int mx, int my, int click, unsigned keys, int loc
     }
 
     if ((keys & MK_ENTER) && !lock && r == MODE_NONE) {
-        if (d->sel == 1) {
+        if (d->sel == 0) {
+            sfx(au, 0x38);
+            r = MODE_ONLINE;
+        } else if (d->sel == 1) {
             sfx(au, 0x38);
             r = MODE_SINGLE;
         } else if (d->sel == 2) {
