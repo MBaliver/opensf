@@ -883,7 +883,7 @@ static void game_map_enter(sf_game *g) {
         g->has_map_icon = sf_path_ci(path, sizeof path, dir, "MapIcon.njp") &&
                           sf_upd_load(&g->map_icon, path) == 0;
     }
-    g->map_sx = g->map_sy = 0;
+    /* the scroll (+0xa998 / +0xa99c) is reset only at a session start (0x41d3f0), not on a map change */
     g->map_last_x = g->map_last_y = INT32_MIN;
 }
 
@@ -927,10 +927,10 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
     }
     if (ib->has_status && ib->status.npatterns > 118) {
         sf_draw_pattern_nokey(s, &ib->status, 71, 0, 0, -1, 1000, NULL);
-        int t = g->map_tick % 60, k = t < 30 ? (t * 5 + 350) * 2 : (130 - t) * 10;
+        int t = g->map_flash, k = t < 30 ? (t * 5 + 350) * 2 : (130 - t) * 10;
         int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
         sf_draw_pattern_tinted(s, &ib->status, 118, 0, 0, -1, 1000, tint);
-    }
+    }    draw_map_title(s, localized_area(g->w, g->i18n));
 }
 
 

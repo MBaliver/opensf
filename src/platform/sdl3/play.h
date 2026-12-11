@@ -591,6 +591,7 @@ typedef struct {
     int32_t town;        /* the field's town (Scenario.Mct parent_id) */
     int inside[2];       /* standing on the field / town end since arriving */
     int wait[2];         /* ticks before each end's flare plays again */
+    int frame[2];        /* the frame of each end's flare playing (+0x5c, +0x60) */
     int age;             /* ticks since it opened: the four pieces settle from 0, 7, 14, 21 */
 } tportal_t;
 
@@ -599,7 +600,7 @@ typedef struct {
 /* One streak of SETTINGRAIN, in screen pixels. */
 typedef struct {
     int age, x, speed, len, alpha;
-    float dx, dy;             /* unit step along its fall */
+    double ca, sa;            /* cos and sin of its angle, 3 pi / 2 - pi / (10 + rand % 10) as the engine's constants */
 } rain_t;
 enum { MAX_RAIN = 2048 };
 
@@ -692,6 +693,7 @@ typedef struct sf_game {
                                * the original's Save/M<id>00.msk, as at 0x4181d0; else to Save/opensfM<id>00.msk */
     sf_upd map_pic, map_icon;
     int has_map_pic, has_map_icon, map_open, map_sx, map_sy, map_tick;
+    int map_flash; /* the frame's pulse counter (+0xa994): counts only the ticks the map window is drawn, 0..59 */
     int map_persist;          /* the interactive game: masks are written back */
     /* Where a map change saves (0x426200 -> 0x44b580): the session's own file, which the main
      * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
@@ -832,6 +834,10 @@ typedef struct {
      * -1 none; the preview's facing; the colours to put back on Cancel. */
     int dye, dye_tab, dye_dir, dye_save[3];
     int mx, my;                      /* the cursor, for the windows' highlights */
+    /* The item window's own clocks (0x407170): the carry gauge's shown cell count (+0xa030, -1 =
+     * snap to the target on the next draw), its settled flag (+0xa034) and the drop-zone glow
+     * (+0xa03c, 0..10). They move once per tick while the window is open. */
+    int wg_shown, wg_settled, hl_fade;
     int staff_t;                     /* the credits' clock, -1 = not rolling */
     int staff_loaded, staff_n;
     char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
@@ -1183,6 +1189,8 @@ void belt_press_tick(sf_inv *inv); /* once per 33 ms tick */
 void compass_show(const char *name);
 void compass_tick(const sf_item_bank *ib);
 void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area);
+void draw_map_title(sf_surface *s, const char *area);
+void inv_window_tick(const sf_inv *inv);
 const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_layout *ui,
                                       int mx, int my, const sf_econ_state **out_st, int *out_shop);
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
