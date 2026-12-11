@@ -2665,15 +2665,20 @@ void hud_bar_simulate(const sf_inv *inv, int php, int pmax_hp, int ticks, int po
 }
 
 /* The pattern's columns a..b-1 only, its top-left at (x0, y0). */
-static void bar_range(sf_surface *s, const sf_upd *u, int pat, int x0, int y0, int a, int b, int16_t tint) {
+static void bar_range(sf_surface *s, const sf_upd *u, int pat, int x0, int y0, int a, int b, int16_t tint, int nokey, int ybot) {
     if (b > s->w - x0) b = s->w - x0;
     if (a < 0) a = 0;
     if (b <= a || x0 + a >= s->w || y0 >= s->h || pat >= u->npatterns) return;
     sf_surface c = *s;
     c.px = s->px + x0 + a;
     c.w = b - a;
+    if (ybot > 0 && ybot < c.h) c.h = ybot; /* the packet's clip rect: its bottom row is inclusive */
     int16_t t3[3] = { tint, tint, tint };
-    sf_draw_pattern_tinted(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3);
+    if (nokey) /* packet flags 0x25 (HP and MP bars): palette index 0 is painted, black, not skipped */
+        sf_draw_pattern_ex(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3,
+                           SF_PAT_NOKEY, 1000, 1000);
+    else
+        sf_draw_pattern_tinted(&c, u, pat, -a - u->patterns[pat].rect[0], y0 - u->patterns[pat].rect[1], -1, 1000, t3);
 }
 
 /* A digit of the level (Bar pattern 0x13 + d, 6 x 9) scaled by `scale` permille: drawn at
@@ -2731,10 +2736,10 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
          * from pattern 2 while it falls (the trail) or pattern 1 while it rises; 2 px a tick */
         int w = bar_target(php, pmax_hp), d = g_bar.hp_d;
         int lo = w < d ? w : d, hi = w < d ? d : w;
-        bar_range(s, &ib->hud, 0, ox + 81, oy + 13, 0, lo, 1000);
-        bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 13, lo, hi, 1000);
+        bar_range(s, &ib->hud, 0, ox + 81, oy + 14, 0, lo, 1000, 1, oy + 25);
+        bar_range(s, &ib->hud, d > w ? 2 : 1, ox + 81, oy + 14, lo, hi, 1000, 1, oy + 25);
         /* MP: pattern 3 at the width on show, 4 px a tick, no trail */
-        bar_range(s, &ib->hud, 3, ox + 106, oy + 40, 0, g_bar.mp_d, 1000);
+        bar_range(s, &ib->hud, 3, ox + 106, oy + 41, 0, g_bar.mp_d, 1000, 1, oy + 52);
         /* sparks over the filled parts (Bar pattern 6, a dot; the look is the engine's, the motion is read) */
         for (int bar = 0; bar < 2 && ib->hud.npatterns > 6; bar++)
             for (int k = 0; k < BAR_SLOTS; k++) {
@@ -2757,7 +2762,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
             uint32_t nd = (uint32_t)sf_tbd_get_int(need, lvl - 1, 0, 0), ex = (uint32_t)inv->eff[SF_PS_EXP];
             int w = ex >= nd ? 109 : nd ? (int)((uint64_t)ex * 109 / nd) : 0;
             if (w > 0)
-                bar_range(s, &ib->hud, 14, ox + 530, oy - 17, 0, w, w * 100 / 109 > 89 && (inv->tick & 3) < 2 ? 1500 : 1000);
+                bar_range(s, &ib->hud, 14, ox + 530, oy - 17, 0, w, w * 100 / 109 > 89 && (inv->tick & 3) < 2 ? 1500 : 1000, 0, 0);
         }
     } else if (inv->level != 100) {
         sf_surface cut = *s;
