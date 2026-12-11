@@ -1133,14 +1133,57 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     }
 }
 
+/* The carry gauge of the item window (0x407170): the worn weight against the strength, 33 cells of
+ * 4 px from (0x152, 0xef) in Status.njp 0x12 (left of 0x1b6), 0x13 (to 0x1c9) and 0x14 beyond; while it
+ * moves, the cells between the shown count and the target fade by 1000 / distance each (0x15 for a
+ * cell of a settled gauge whose target changed). */
+static int item_gauge_target(const sf_inv *inv) {
+    int32_t limit = inv->eff ? inv->eff[SF_PS_STRENGTH] : 0;
+    int pct = limit < 1 ? 100 : (int)((int64_t)inv->weight * 100 / limit);
+    int cells = pct * 0x21 / 100;
+    return cells > 0x21 ? 0x21 : cells;
+}
+
+static void item_gauge_draw(sf_surface *s, const sf_inv *inv) {
+    const sf_item_bank *b = inv->bank;
+    if (!inv->eff || b->status.npatterns <= 0x15) return;
+    int target = item_gauge_target(inv);
+    if (g_win.wg_shown == -1) g_win.wg_shown = target;
+    int shown = g_win.wg_shown, tint = 1000, x = 0x152;
+    for (int i = 0; i < shown || i < target; i++, x += 4) {
+        int pat = x < 0x1b6 ? 0x12 : (x > 0x1c9) + 0x13;
+        if (target < shown && target < i) tint += -1000 / (shown - target);
+        else if (shown < target && shown < i) tint += -1000 / (target - shown);
+        if (!(g_win.wg_settled != 1 || target == shown || tint != 1000)) pat = 0x15;
+        sf_draw_pattern_nokey(s, &b->status, pat, WIN_X - 320 + x, 0xef, -1, tint, NULL);
+    }
+}
+
+/* What 0x407170 moves each time it draws, once per tick while the item window is open: the glow
+ * toward 10 while an item is carried over (336..391, 140..211) and back to 0 otherwise, the
+ * gauge one cell toward its target. */
+void inv_window_tick(const sf_inv *inv) {
+    if (!inv->open || !has_window(inv)) return;
+    int over = inv->held && g_win.mx >= WIN_X + 16 && g_win.mx <= WIN_X + 71 && g_win.my >= 140 && g_win.my <= 211;
+    if (over) {
+        if (g_win.hl_fade < 10) g_win.hl_fade++;
+    } else if (g_win.hl_fade > 0) {
+        g_win.hl_fade--;
+    }
+    if (!inv->eff) return;
+    int target = item_gauge_target(inv);
+    if (g_win.wg_shown == -1) g_win.wg_shown = target;
+    g_win.wg_settled = g_win.wg_shown == target;
+    if (target < g_win.wg_shown) g_win.wg_shown--;
+    else if (g_win.wg_shown < target) g_win.wg_shown++;
+}
+
 static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                         int mx, int my) {
     const sf_item_bank *b = inv->bank;
     hud_pattern_nokey(s, &b->status, 2, WIN_X, 0);
     hud_pattern_nokey(s, &b->status, 3, WIN_X, 0);
     hud_pattern_nokey(s, &b->status, inv->ps && !inv->ps->stats[SF_PS_SEX] ? 1 : 0, WIN_X + 195, 42);
-    if (inv->held && pt_in(mx, my, WIN_X + 16, 140, 56, 72))
-        blend_rect_alpha(s, WIN_X + 16, 140, 56, 72, 0xFF4060A0u, 300);
     for (int i = 0; i < inv->bag_count; i++) {
         const sf_cell *c = &inv->bag_at[i];
         if (c->list != 0) continue;
@@ -1157,6 +1200,9 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                      WIN_X + EQ_BOX[i].x, EQ_BOX[i].y, EQ_BOX[i].w, EQ_BOX[i].h,
                      alpha, inv->tick);
     }
+    if (g_win.hl_fade > 0 && b->status.npatterns > 4) /* 0x407170: the drop zone's glow, Status.njp 4 at 100 per step */
+        sf_draw_pattern_nokey(s, &b->status, 4, WIN_X - 320, 0, -1, g_win.hl_fade * 100, NULL);
+    item_gauge_draw(s, inv);
     /* Alternate weapon/shield set I / II buttons (Status.njp 95..100, 21x7). */
     if (b->status.npatterns > 100) {
         int wi = (inv->alt_set == 0 ? 95 : 98) + (inv->alt_lock[0] ? 2 : 0);
@@ -1184,7 +1230,8 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         }
         draw_num8(s, WIN_X + 151, 80, mpow, mpow > mpow_base ? 2 : mpow < mpow_base ? 1 : 0);
         int32_t cur_m = inv->ps->mines, max_m = inv->eff[SF_PS_MINE_MAX];
-        int mpal = cur_m < max_m ? 1 : cur_m > max_m ? 2 : 0;
+        /* 0x408a80: both numbers take the palette of the effective maximum against the saved base stat 78 */
+        int mpal = max_m < inv->ps->stats[SF_PS_MINE_MAX] ? 1 : max_m > inv->ps->stats[SF_PS_MINE_MAX] ? 2 : 0;
         draw_num8(s, WIN_X + 126, 116, cur_m, mpal);
         draw_text(s, WIN_X + 126, 118, "/", 0xFF000000u);
         draw_text(s, WIN_X + 125, 117, "/", 0xFFE0E0E0u);
@@ -2954,8 +3001,8 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
         const char *full = sf_spell_name(tbd, sp), *cut = full ? strstr(full, " - ") : NULL;
         char nm[40];
         snprintf(nm, sizeof nm, "%.*s", cut ? (int)(cut - full) : 39, full ? full : "?");
-        draw_text(s, 59, y + 7, nm, 0xFF000000u);
-        draw_text(s, 58, y + 6, nm, gold);
+        draw_text(s, 59, y + 8, nm, 0xFF000000u); /* 0x407a60: (0x3a, y + 7) over its shadow */
+        draw_text(s, 58, y + 7, nm, gold);
         /* line 1: the level (gold when raised, red when lowered) and its experience */
         magic_text(s, 22, y + 1, sf_tr(i18n, "ui.mg_lv", "Lv."), olive, 0);
         snprintf(t, sizeof t, "%d", lv);
@@ -2970,13 +3017,13 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
             snprintf(t, sizeof t, "%d", (int)sf_spell_exp_needed(tbd, sp, base));
             magic_text(s, 40, y + 1, t, white, 1);
         }
-        /* line 2: the MP it costs and what it does at that level */
-        magic_text(s, 22, y + 15, sf_tr(i18n, "ui.mg_mp", "MP."), olive, 0);
+        /* line 2: the MP it costs and what it does at that level (the strings' second line: pitch 12 + linespace 1) */
+        magic_text(s, 22, y + 14, sf_tr(i18n, "ui.mg_mp", "MP."), olive, 0);
         /* the cost after the worn items' MP reduction (0x44f610), over the table's own value */
         int mp_adj = game_mp_adjust(inv->game, (int)par.mp);
         snprintf(t, sizeof t, "%d", mp_adj);
-        magic_text(s, 28, y + 15, t, white, 1);
-        if (mp_adj != (int)par.mp) magic_text(s, 28, y + 15, t, mp_adj > (int)par.mp ? red : gold, 1);
+        magic_text(s, 28, y + 14, t, white, 1);
+        if (mp_adj != (int)par.mp) magic_text(s, 28, y + 14, t, mp_adj > (int)par.mp ? red : gold, 1);
         sf_spell_show show = sf_spell_show_of(sp);
         const char *lbl = show == SF_SPELL_SHOW_HEAL_PCT ? sf_tr(i18n, "ui.mg_heal", "Heal.")
                         : show == SF_SPELL_SHOW_DEF_PCT ? sf_tr(i18n, "ui.mg_def", "Def.")
@@ -2984,10 +3031,10 @@ static void draw_magic(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, in
                         : show == SF_SPELL_SHOW_REFLECT_PCT ? sf_tr(i18n, "ui.mg_refper", "RefPer.")
                         : sf_tr(i18n, "ui.mg_attack", "Attack.");
         if (show != SF_SPELL_SHOW_NONE) {
-            magic_text(s, 29, y + 15, lbl, olive, 0);
+            magic_text(s, 29, y + 14, lbl, olive, 0);
             snprintf(t, sizeof t, "%d", (int)par.power);
-            magic_text(s, show == SF_SPELL_SHOW_ATTACK ? 40 : 39, y + 15, t, white, 1);
-            if (show != SF_SPELL_SHOW_ATTACK) magic_text(s, 39, y + 15, "%", olive, 0);
+            magic_text(s, show == SF_SPELL_SHOW_ATTACK ? 40 : 39, y + 14, t, white, 1);
+            if (show != SF_SPELL_SHOW_ATTACK) magic_text(s, 39, y + 14, "%", olive, 0);
         }
         if (flag == 3 && mx > 59 && mx < 228 && my >= y + 7 && my < y + 19) tip = sp;
     }
@@ -3339,6 +3386,17 @@ void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area) {
                 o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255), (int)((*p >> sh) & 255), alpha) << sh;
             *p = o;
         }
+}
+
+/* The title box of the map window (0x40d4d0, last packets): the area-name buffer (+0xa804, the
+ * compass's text) in a black box of alpha 500 from (68, 46) to (6 n + 70, 66) and the text over its
+ * shadow at (72, 50) / (73, 51), (224, 224, 224). An empty buffer still draws the empty box. */
+void draw_map_title(sf_surface *s, const char *area) {
+    const char *txt = g_compass.name[0] ? g_compass.name : area;
+    int tw = text_px_width(txt);
+    blend_rect_alpha(s, 0x44, 0x2e, tw + 0x46 - 0x44 + 1, 0x42 - 0x2e + 1, 0xFF000000u, 500);
+    draw_text(s, 0x49, 0x33, txt, 0xFF000000u);
+    draw_text(s, 0x48, 0x32, txt, 0xFFE0E0E0u);
 }
 
 const sf_game *g_hud;
@@ -4054,7 +4112,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
  * own, in its 640 wide screen. */
 
 
-win_state g_win = { .mis_sel = -1, .staff_t = -1, .dye_tab = -1, .dye_dir = 7 };
+win_state g_win = { .mis_sel = -1, .staff_t = -1, .dye_tab = -1, .dye_dir = 7, .wg_shown = -1, .wg_settled = 1 };
 
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
     draw_text(s, x + 1, y + 1, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
@@ -4249,11 +4307,14 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
     win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_mouse", "SHADOW FLARE  \" MOUSE ACTION HELP \""), 0xFFE0E040u);
     sf_draw_pattern_nokey(s, &ib->status, 66, ox + 64, 70, -1, 1000, NULL);
     blend_frame(s, ox + 63, 69, 232, 130, 0xFFFFFFFFu, 500); /* 0x40e710: a box packet (0x404), white, 500 */
-    if (pl && pl->loaded) { /* standing, facing 7, as the engine shows them */
+    if (pl && pl->loaded) { /* standing, facing 7, as the engine shows them; a two-handed weapon (type 1, 3) stands as in the dye window */
+        const sf_item *hw = g->inv->eq[SF_EQUIP_WEAPON];
+        int hanim = hw && hw->subtype == 1 ? 24 : hw && hw->subtype == 3 ? 25 : P_ANIM_IDLE;
+        if (hanim >= pl->caf.nanims) hanim = P_ANIM_IDLE;
         int16_t ptint[PLAYER_NLAYERS][3];
-        uint32_t pmask = player_layers(g->inv, P_ANIM_IDLE, weapon_layer, ptint);
+        uint32_t pmask = player_layers(g->inv, hanim, weapon_layer, ptint);
         sf_draw_caf_frame_layers(s, &pl->caf, &pl->sprites, pl->has_shadow ? &pl->shadow : NULL,
-                                 P_ANIM_IDLE, 7, g_win.tick % caf_len(&pl->caf, P_ANIM_IDLE, 7),
+                                 hanim, 7, g_win.tick % caf_len(&pl->caf, hanim, 7),
                                  ox + 152, 148, pmask, -1, NULL, ptint, PLAYER_NLAYERS);
     }
     const partner_t *pt = &g->partner;

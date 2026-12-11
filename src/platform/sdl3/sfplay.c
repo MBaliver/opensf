@@ -835,6 +835,8 @@ title_session:
         g_win.staff_t = -1;
         g_win.dye_tab = -1;
         g_win.dye_dir = 7;
+        g_win.wg_shown = -1; /* 0x41d3f0: +0xa030 = -1, +0xa034 = 1 */
+        g_win.wg_settled = 1;
         g_compass.t = -1;
         g_compass.menu = 0;
         g_compass.name[0] = '\0';
@@ -2225,7 +2227,7 @@ title_session:
     game_player_stats(&game, NULL);
     if (game.eff[SF_PS_HP_MAX] > 0) php = pmax_hp = game.eff[SF_PS_HP_MAX];
     game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* a load resumes at full MP */
-    int sel_spell = game_first_spell(&game); /* what a right click casts */
+    int sel_spell = -1; /* a session starts with the plain attack selected (0x41d970 sets player +0x1288 = 1): a right click attacks until a spell is picked */
     if (test_regen) {
         php = pmax_hp / 2;
         game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX] / 2;
@@ -3720,6 +3722,7 @@ title_session:
         if (ticked) { /* the map window's clock: blink and scroll per tick */
             game.map_tick++;
             if (game.map_open) {
+                if (++game.map_flash == 60) game.map_flash = 0; /* 0x40d4d0 counts as it draws */
                 game.map_sx += 16 * (keys_held(KA_MOVE_RIGHT) - keys_held(KA_MOVE_LEFT));
                 game.map_sy += 10 * (keys_held(KA_MOVE_DOWN) - keys_held(KA_MOVE_UP));
             }
@@ -4229,6 +4232,7 @@ title_session:
             game_portal_tick(&game, &au);
             inv.tick++;
             belt_press_tick(&inv);
+            inv_window_tick(&inv);
             if (keys_held(KA_MINE) && !menu_open && !dlg.open && !dead) { /* the engine reads the key's state every tick */
                 game.px = px;
                 game.py = py;

@@ -2492,7 +2492,7 @@ MAGIC; x 0..159, y 0..36 of MAGIC goes back (clip 0x3a).
     lowered it). OpenSF has no such modifier.
   - the value at col 36: table 17 [spell][cast level - 1] (`%4d`, or `%3d`
     before a `%`).
-  - The line pitch is a guess (OpenSF: lines at y + 1 and y + 15).
+  - The line pitch is 13 (0x407a60 passes linespace 1) (the strings are two lines of the 12 px font with linespace 1: pitch 13; OpenSF: lines at y + 1 and y + 14).
 - Cursor over x 60..227, y + 7..y + 18 of a usable spell: a white-framed box
   with all rows of table 600 + spell, centred under the cursor.
 - Page arrows: Status.njp 69 (previous; shown when page > 0; click x 16..48,
@@ -2520,7 +2520,7 @@ before slots 0 and 4:
 After the eight, 4 px further: the attack icon, MagicIcon.njp pattern 0 at
 y 382 when the plain attack is selected (`player+0x1288`), else
 MagicBarIcon.njp pattern 2 at y 392. Clicking it toggles attack mode and
-unselects the spell. F1..F8 select a slot, F9 the attack (`ui+0xa738`
+unselects the spell. A session starts with the plain attack selected (confirmed: `0x41d970` stores `player+0x1288 = 1` after the save record is read, on every start path), so a right click attacks until a spell slot is picked. F1..F8 select a slot, F9 the attack (`ui+0xa738`
 carries the request to the player's tick).
 
 ## SPECIAL ITEM window (confirmed)
@@ -3980,6 +3980,12 @@ Sources: ShadowFlare.exe 0x413e40, 0x413ec0, 0x413fd0, 0x4140a0..0x414310 (disas
 ### Audit 0x407a60..0x41fff0 (confirmed)
 * Talk balloon (0x417300): placed at the speaker feet plus the tail t11 offset, no screen clamp. The OpenSF option "Keep Balloons On Screen" (off) restores the clamp.
 * MAGIC window (0x407a60): numbers end at column 28; the MP shown is the table cost less the worn items MP reduction (0x44f610); the description is the engine text box (0x456550).
+* Item window (0x407170, confirmed): the carry gauge is drawn: worn weight (shield skipped under a two-handed weapon) * 100 / effective strength (100 when the strength is below 1), times 33 / 100, at most 33 cells of 4 px from x 0x152 (right half), y 0xef; Status.njp 0x12 left of x 0x1b6, 0x13 up to 0x1c9, 0x14 beyond. The shown count (`+0xa030`, -1 at a session start = the target at once) moves one cell a tick while the window is open; the cells between shown and target fade by 1000 / distance each; a settled gauge (`+0xa034`) whose target then changed draws pattern 0x15 for a full-strength cell. The drop-zone glow is Status.njp 4 at `100 * +0xa03c` (0..10, up one a tick while a carried item is over x 336..391, y 140..211, else down). OpenSF: `item_gauge_draw`, `inv_window_tick`.
+* Item window texts (0x408a80, confirmed): the mine count and the mine maximum both take the palette of the effective mine maximum against the base stat 78 (red below, green above), not of the count against the maximum.
+* MAGIC window (0x407a60, confirmed): the name is at (58, y + 7) over its shadow (59, y + 8); the second line of each row is 13 below the first (linespace 1 over the 12 px line).
+* Map window (0x40d4d0, confirmed): the title box (area-name buffer, `0x44, 0x2e` to `6 n + 0x46, 0x42`, black at 500, the text over its shadow at (0x48, 0x32)) is drawn after the frame; the frame's pulse counter (`+0xa994`) counts only the ticks the window is drawn.
+* Help window (0x40e710): the player stands in the two-handed pose (anims 0x18 / 0x19) for weapon types 1 / 3, as in the dye window.
+* Session start (0x41d970, confirmed): the plain attack is selected (`player+0x1288 = 1`).
 
 ## Player cast pace and the Warrior spin (confirmed, 0x439730.. and 0x437910)
 
