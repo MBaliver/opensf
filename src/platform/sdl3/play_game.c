@@ -7452,8 +7452,7 @@ void game_levelup_msg(sf_game *g, const sf_pstat *old) {
 void draw_levelup_msg(sf_surface *s, const sf_game *g) {
     if (!g || g->lvmsg_ticks <= 0 || g->lvmsg[0] == 0) return;
     int ox = (SCREEN_W - 640) / 2, x = ox + g->lvmsg_x, y = g->lvmsg_y, w = g->lvmsg_w, h = g->lvmsg_h;
-    for (int yy = y; yy < y + h; yy++)
-        for (int xx = x; xx < x + w; xx++) blend_px(s, xx, yy, 0x000000u, 250);
+    /* the four lines first, the box's fill over them (their right and bottom ones lie on its last column and row) */
     for (int i = 0; i <= w; i++) {
         blend_px(s, x - 1 + i, y - 1, 0xFFFFFFu, 500);
         blend_px(s, x - 1 + i, y - 1 + h, 0xFFFFFFu, 500);
@@ -7462,6 +7461,8 @@ void draw_levelup_msg(sf_surface *s, const sf_game *g) {
         blend_px(s, x - 1, y - 1 + i, 0xFFFFFFu, 500);
         blend_px(s, x - 1 + w, y - 1 + i, 0xFFFFFFu, 500);
     }
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) blend_px(s, xx, yy, 0x000000u, 250);
     int row = 0, col = 0;
     for (const char *c = g->lvmsg; *c; c++) {
         if (*c == '\n') {

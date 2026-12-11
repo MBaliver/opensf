@@ -1011,10 +1011,6 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     snprintf(buf, sizeof buf, "[%s]\n", item_label(it, st));
     tt_cat(t.a, buf);
     tt_cat(t.b, "\n");
-    /* a blank line follows the title (confirmed against the original's tooltip, 2026-12-11: the base lines start
-     * two rows below it; 0x409160 appends its "\n" to both texts and 0x409a60 goes on from there) */
-    tt_cat(t.a, "\n");
-    tt_cat(t.b, "\n");
 #define TR(key, def) sf_tr(i18n, key, def)
     /* 0x409160: an accessory wider than one cell (a special item) shows its name only */
     if (!(it->cat == SF_ITEM_ACCESSORY && it->inv_w != 1)) {
@@ -1231,8 +1227,10 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     bx += ox;
     by += oy;
 
+    /* the white lines run from (x - 1, y - 1) to (x - 1 + w, y - 1 + h), so the right and bottom ones lie on the box's last
+     * column and row, and the box's fill is drawn over them (checked against the original: 0.75 / 0.4 of the line) */
+    blend_frame(s, bx - 1, by - 1, bw + 1, bh + 1, 0xFFFFFFFFu, 500);
     blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
-    blend_frame(s, bx - 1, by - 1, bw + 2, bh + 2, 0xFFFFFFFFu, 500);
     uint32_t main_col = item_rarity_color(it->rarity);
     for (int pass = 0; pass < 2; pass++) {
         const char *txt = pass ? t.b : t.a;
@@ -2890,8 +2888,8 @@ static void sheet_text_box_p(sf_surface *s, int mx, int my, const char *const *l
     if (by < 1) by = 1;
     if (bx + bw > s->w) bx = s->w - bw;
     if (by + bh > s->h) by = s->h - bh;
+    blend_frame(s, bx - 1, by - 1, bw + 1, bh + 1, 0xFFFFFFFFu, 500); /* as the item tooltip's: fill over the last column and row */
     blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
-    blend_frame(s, bx - 1, by - 1, bw + 2, bh + 2, 0xFFFFFFFFu, 500);
     for (int i = 0; i < n; i++) {
         int ty = by + 4 + i * LINE_H;
         draw_shadow_text(s, bx + 4, ty - 2, lbl[i], col);
