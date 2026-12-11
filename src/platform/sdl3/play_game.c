@@ -2801,13 +2801,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             e->hit_time = 1;
         }
         if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
-            double pd = (double)(e->hit_time - e->hit_t) * 120.0 / e->hit_time;
-            if (pd > 0.0) {
-                /* 0x45bb20: the point the push reaches (0x4140a0), then the swept mover with the
-                 * body's box; the other bodies it would meet are not modelled */
+            /* 0x45bb20: r = (total - t) * 120 / total in integers, the point 0x4140a0 (cos and sin cut toward zero) on the angle
+             * taken when the stagger began, then the swept mover with the body's box; the other bodies it would meet are not modelled */
+            int32_t pd = (e->hit_time - e->hit_t) * 120 / e->hit_time;
+            if (pd != 0) {
                 const int32_t from[2] = { e->x, e->y };
-                const int32_t to[2] = { e->x + (int32_t)(pd * e->hit_ux), e->y + (int32_t)(pd * e->hit_uy) };
-                int32_t out[2];
+                int32_t to[2], out[2];
+                sf_geom_point_from_angle(e->x, e->y, e->hit_ang, pd, &to[0], &to[1]);
                 sf_nav_move_swept(&g->w->nav, from, e->rect, to, 1, NULL, 0, 0, out);
                 e->x = out[0];
                 e->y = out[1];
@@ -3174,8 +3174,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->hit_time = st.time > 0 ? st.time : 1;
         e->hit_push = st.push;
         e->hit_delay = st.push_delay;
-        e->hit_ux = d > 1.0 ? dx / d : 0.0;
-        e->hit_uy = d > 1.0 ? dy / d : 0.0;
+        e->hit_ang = sf_geom_angle_of_delta((int32_t)llround(dx), (int32_t)llround(dy)); /* 0x459690 -> +0x330 */
         if (st.push && d > 1.0)
             e->dir = sf_world_dir8((int32_t)llround(-dx), (int32_t)llround(-dy));
         if (e->brain) {

@@ -159,7 +159,7 @@ typedef struct {
     /* The stagger playing (0x45bb20): its tick, its length, the push away
      * from the attacker (unit vector) and the ticks the push still waits. */
     int hit_t, hit_time, hit_push, hit_delay;
-    double hit_ux, hit_uy;
+    double hit_ang;      /* the stagger's push angle, 0x414080 of (body - attacker) taken when it began (+0x330) */
     int cur_action;      /* the Control.aid action it last started (+0x1fc): a wander that follows
                           * another action is anchored where the enemy stands (0x45c3c0) */
     int32_t wander_x, wander_y; /* that anchor: the wander rect is the stat block's plus this */

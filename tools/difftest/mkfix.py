@@ -71,7 +71,7 @@ def main():
         k=i32(b,o); o+=4+4*k
     k=i32(nb,o); ids=sorted(set(i32(r['raw'],4) for r in chosen)); 
     old=set(struct.unpack_from('<%di'%k,nb,o+4)); 
-    ids=sorted(old|set(i32(r['raw'],4) for r in chosen))
+    ids=sorted(old|set(i32(r['raw'],4) for r in chosen if i32(r['raw'],4)>=0))   # a hole (char -1) has no model: -1 in the list crashes the loader
     nb[o:o+4+4*k]=struct.pack('<i%di'%len(ids),len(ids),*ids)
     open(out,'wb').write(nb)
     print('fixture',len(chosen),'enemies',[ainame(r)+'@%d'%i32(r['raw'],4) for r in chosen])

@@ -3143,11 +3143,11 @@ title_session:
                 if (!ene_log && getenv("OPENSF_ENEMY_LOG")) ene_log = fopen(getenv("OPENSF_ENEMY_LOG"), "w");
                 if (ene_log) {
                     fprintf(ene_log, "%ld", replay_ticks);
-                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(ene_log, " %d,%d", world.enemies[k].x, world.enemies[k].y);
+                    for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) fprintf(ene_log, " %d,%d", world.enemies[k].x, world.enemies[k].y);
                     fputc('\n', ene_log);
                     if (replay_ticks == 1) {
                         FILE *rf = fopen(getenv("OPENSF_ENEMY_LOG") ? "enemies.rect" : "/dev/null", "w");
-                        if (rf) { for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
+                        if (rf) { for (int k = 0; k < MAX_ENEMIES; k++) if (world.enemies[k].active) fprintf(rf, "%d %d %d %d %d,%d\n", world.enemies[k].rect[0], world.enemies[k].rect[1], world.enemies[k].rect[2], world.enemies[k].rect[3], world.enemies[k].x, world.enemies[k].y); fclose(rf); }
                     }
                 }
                 static FILE *npc_log; /* OPENSF_NPC_LOG=FILE: `tick name:x,y,dir,state,req,busy,timer,frame,movable ...` of every NPC (tools/difftest) */
@@ -3164,8 +3164,9 @@ title_session:
                 if (!ai_log && getenv("OPENSF_AI_LOG")) ai_log = fopen(getenv("OPENSF_AI_LOG"), "w");
                 if (ai_log) {
                     fprintf(ai_log, "%ld", replay_ticks);
-                    for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) {
+                    for (int k = 0; k < MAX_ENEMIES; k++) { /* the holes stand in the last slots */
                         const enemy_t *en = &world.enemies[k];
+                        if (!en->active) continue;
                         fprintf(ai_log, " %d,%d,%d,%d,%d,%d", en->cur_action, en->ai.act ? en->ai.act->action : -1, en->ai.event, en->ai.ticks, en->wcount, en->has_goal);
                     }
                     fputc('\n', ai_log);
@@ -5119,14 +5120,30 @@ title_session:
              * own upkeep, the enemies, the companion, then the options and missiles), then the
              * effect list newest first, then the script (below, once the frame's ticks are done). */
             game_tick_begin(&game);
-            for (int i = 0; i < MAX_ENEMIES; i++) {
-                enemy_t *e = &world.enemies[i];
-                if (!e->active || e->hole) continue;
-                const char_assets *ca = &world.enemy_cache[e->asset_idx];
+            /* the objects pass visits the enemies in the order of their numbers = the scenario's file order (14000000 + n); the holes
+             * (bodiless, placed in the last slots) stand among them where the file put them */
+            int eorder[MAX_ENEMIES];
+            for (int i = 0; i < MAX_ENEMIES; i++) eorder[i] = i;
+            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by mct_idx; random bats (-1) keep their slot order after the file's */
+                int v = eorder[i];
+                int kv = world.enemies[v].mct_idx >= 0 ? world.enemies[v].mct_idx : 1 << 20;
+                int j = i - 1;
+                while (j >= 0 && (world.enemies[eorder[j]].mct_idx >= 0 ? world.enemies[eorder[j]].mct_idx : 1 << 20) > kv) {
+                    eorder[j + 1] = eorder[j];
+                    j--;
+                }
+                eorder[j + 1] = v;
+            }
+            for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+                enemy_t *e = &world.enemies[eorder[oi]];
+                if (!e->active) continue;
+                const char_assets *ca = e->hole ? NULL : &world.enemy_cache[e->asset_idx];
                 if (e->brain && e->state != ST_DEAD) {
-                    int eh = enemy_tick(&game, e, &ca->caf, px, py, &au); /* a fallen player is no target: enemy_pick */
+                    int eh = enemy_tick(&game, e, ca ? &ca->caf : NULL, px, py, &au); /* a fallen player is no target: enemy_pick */
                     test_enemy_ticks++;
                     if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
+                } else if (e->hole) {
+                    /* a bodiless enemy without a list: nothing to run */
                 } else if (e->state == ST_DEAD && e->has_es) {
                     /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
                     if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;
