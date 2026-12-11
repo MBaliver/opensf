@@ -2153,7 +2153,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2267,46 +2267,47 @@ void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     blend_frame(s, mx - h, my - h, 2 * h + 1, 2 * h + 1, col, a); /* four line packets: the corners twice */
 }
 
-void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
-                       int *out_kind, int *out_idx) {
+/* The Click Range's half-size (0, 12, 16, 24, 48; the engine's table at 0x4165d0): the pick box is
+ * [mx - h, mx + h] x [my - h, my + h], both edges in (SetDisplayObject takes a rect and counts +1). */
+int pick_half(void) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
+    return PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
+}
+
+/* The mouse pick (0x4165d0 over RKC_RPGSCRN 0x10006350): an object is in the list when one of its
+ * sprite's non-transparent pixels is inside the Click Range box around the cursor (no hand-made
+ * boxes). The list is ordered by the kinds' priority, and within a kind by the distance from the
+ * object's world position to the world point under the cursor (nearest last = picked, as the
+ * consumers 0x40ee70 and 0x4165d0 take the end of the list). */
+void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+                int *out_kind, int *out_idx) {
     *out_kind = 0;
     *out_idx = -1;
     int best_d2 = 999999, best_rank = -1;
-    int gr = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range] - 16;
+    int h = pick_half();
+    int x0 = mx - h, y0 = my - h, x1 = mx + h, y1 = my + h;
+    int32_t gx, gy; /* CalcWorldPos of the cursor's map pixel */
+    sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
+    sf_actor a;
+#define PICK_D2(ox, oy) ((int)hypot((double)((ox) - gx), (double)((oy) - gy)))
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
-        if (!d->active || !d->item) continue;
-        int px, py;
-        sf_obl_world_to_pixel(d->x, d->y, &px, &py);
-        int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 18 - gr || mx > sx + 18 + gr || my < sy - 24 - gr || my > sy + 14 + gr)
+        if (!d->active || !pick_actor_drop(ib, d, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
             continue;
-        int d2 = (mx - sx) * (mx - sx) + (my - (sy - 4)) * (my - (sy - 4));
-        hover_try(g_opt.prio[PK_ITEM], d2, 4, i, &best_rank, &best_d2, out_kind, out_idx);
+        hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &best_rank, &best_d2, out_kind, out_idx);
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hole) continue; /* a hole is picked through its scenery */
-        int px, py;
-        sf_obl_world_to_pixel(e->x, e->y, &px, &py);
-        int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 26 - gr || mx > sx + 26 + gr || my < sy - 58 - gr || my > sy + 10 + gr)
-            continue;
-        int d2 = (mx - sx) * (mx - sx) + (my - (sy - 24)) * (my - (sy - 24));
-        hover_try(g_opt.prio[PK_ENEMY], d2, 1, i, &best_rank, &best_d2, out_kind, out_idx);
+        if (!pick_actor_enemy(w, e, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
+        hover_try(g_opt.prio[PK_ENEMY], PICK_D2(e->x, e->y), 1, i, &best_rank, &best_d2, out_kind, out_idx);
     }
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
         if (!n->active || !n->shown || !n->mean || !n->name[0]) continue;
-        int px, py;
-        sf_obl_world_to_pixel(n->x, n->y, &px, &py);
-        int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 24 - gr || mx > sx + 24 + gr || my < sy - 58 - gr || my > sy + 10 + gr)
-            continue;
-        int d2 = (mx - sx) * (mx - sx) + (my - (sy - 24)) * (my - (sy - 24));
-        hover_try(g_opt.prio[PK_PEOPLE], d2, 2, i, &best_rank, &best_d2, out_kind, out_idx);
+        if (!pick_actor_npc(w, n, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
+        hover_try(g_opt.prio[PK_PEOPLE], PICK_D2(n->x, n->y), 2, i, &best_rank, &best_d2, out_kind, out_idx);
     }
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
@@ -2315,18 +2316,15 @@ void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
         int linked = so->link >= 0 && so->mean;
         int stand_in = linked ? world_enemy_slot(w, so->link) : -1;
         if (!so->active || !so->shown || (!so->name[0] && !so->usable && !linked)) continue;
-        int px, py;
-        sf_obl_world_to_pixel(so->x, so->y, &px, &py);
-        int sx = px - cam_x, sy = py - cam_y;
-        if (mx < sx - 32 - gr || mx > sx + 32 + gr || my < sy - 56 - gr || my > sy + 14 + gr)
-            continue;
-        int d2 = (mx - sx) * (mx - sx) + (my - (sy - 20)) * (my - (sy - 20));
+        if (!pick_actor_sobj(w, so, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
+        int d2 = PICK_D2(so->x, so->y);
         if (linked) /* kind 5: its enemy is gone, nothing to act on, still drawn red */
             hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &best_rank, &best_d2, out_kind,
                       out_idx);
         else
             hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
     }
+#undef PICK_D2
 }
 
 /* ---- bottom bar ---- */
@@ -3379,6 +3377,120 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
     return NULL;
 }
 
+/* The sf_actor each kind of thing the cursor can pick is drawn with: render_frame draws these and
+ * find_hover tests the very same sprites (the engine's pick tests the pattern pixels the object is
+ * drawn from, RKC_RPGSCRN 0x10006350). Each returns 0 when the thing has nothing to draw. */
+int pick_actor_npc(const sf_world *w, const npc_t *n, sf_actor *out) {
+    const char_assets *ca = &w->npc_cache[n->asset_idx];
+    const sf_mct_char *mc = (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs &&
+                             w->mct.npcs[n->mct_idx].has_layers)
+                            ? &w->mct.npcs[n->mct_idx] : NULL;
+    int nanim, nframe;
+    npc_pose(n, &ca->caf, &nanim, &nframe);
+    *out = (sf_actor){
+        .x = n->x, .y = n->y,
+        .rect = { -80, -80, 79, 79 },
+        .caf = &ca->caf, .sprites = &ca->sprites,
+        .shadow = ca->has_shadow ? &ca->shadow : NULL,
+        .anim = nanim, .dir = n->dir, .frame = nframe,
+        .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
+        .layer_tint = mc ? mc->layer_tint : NULL,
+        .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
+    };
+    return 1;
+}
+
+int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
+    const char_assets *ca = &w->enemy_cache[e->asset_idx];
+    int len = caf_len(&ca->caf, e->anim, e->dir);
+    int fr = (int)e->anim_t;
+    if (e->state == ST_DEAD) {
+        if (fr >= len) fr = len - 1;
+    } else {
+        fr %= len;
+    }
+    const sf_mct_char *mc = (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies &&
+                             w->mct.enemies[e->mct_idx].has_layers)
+                            ? &w->mct.enemies[e->mct_idx] : NULL;
+    *out = (sf_actor){
+        .x = e->x, .y = e->y,
+        .rect = { -80, -80, 79, 79 },
+        .caf = &ca->caf, .sprites = &ca->sprites,
+        .shadow = ca->has_shadow ? &ca->shadow : NULL,
+        .anim = e->anim, .dir = e->dir, .frame = fr,
+        .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
+        .layer_tint = mc ? mc->layer_tint : NULL,
+        .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
+        .grey = e->state == ST_HIT && e->mark == SF_MARK_FREEZE,
+        .alpha = e->state == ST_DEAD ? e->fade : 0,
+    };
+    return 1;
+}
+
+int pick_actor_partner(const partner_t *pt, sf_actor *out) {
+    if (!pt->active || pt->ca.caf.nanims <= 0) return 0;
+    int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
+    *out = (sf_actor){
+        .x = pt->x, .y = pt->y, .dx = pt->draw_dx, .dy = pt->draw_dy, /* (-10, +10), 0x45fff0.. */
+        .rect = { -60, -60, 59, 59 },
+        .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
+        .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,
+        .anim = pt->anim, .dir = pt->dir, .frame = len > 0 ? ((int)pt->anim_t) % len : 0,
+        .layer_mask = 0, .is_player = 0, .tint = pt->look.tint,
+    };
+    return 1;
+}
+
+int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
+    const char_assets *ca = &w->obj_cache[so->asset_idx];
+    int fr = so->anim_or_pat;
+    int anim = 0;
+    if (so->is_anim) {
+        anim = so->anim_or_pat;
+        int len = caf_len(&ca->caf, anim, 0);
+        fr = ((int)so->anim_t) % len;
+    }
+    *out = (sf_actor){
+        .x = so->x, .y = so->y,
+        .rect = { so->rect[0], so->rect[1], so->rect[2], so->rect[3] },
+        .caf = so->is_anim ? &ca->caf : NULL,
+        .sprites = &ca->sprites,
+        .shadow = ca->has_shadow ? &ca->shadow : NULL,
+        .anim = anim, .dir = 0, .frame = fr,
+        .layer_mask = 0, .is_player = 0, .floor = so->floor,
+        .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
+    };
+    return 1;
+}
+
+int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out) {
+    if (!d->item || d->model_idx < 0 || !ib) return 0;
+    const char_assets *ca = &ib->models[d->model_idx];
+    if (!ca->loaded) return 0;
+    int anim = d->item->ground_pat;
+    int dir = 0, fr = 0;
+    if (d->is_anim) {
+        if (anim < 0 || anim >= ca->caf.nanims) return 0;
+        dir = ca->caf.anims[anim].charts[0].frames > 0 ? 0 : 8;
+        int len = caf_len(&ca->caf, anim, dir);
+        fr = ((int)d->anim_t) % len;
+    } else {
+        if (anim < 0 || anim >= ca->sprites.npatterns) return 0;
+        fr = anim;
+        anim = 0;
+    }
+    *out = (sf_actor){
+        .x = d->x, .y = d->y,
+        .rect = { -20, -20, 19, 19 },
+        .caf = d->is_anim ? &ca->caf : NULL,
+        .sprites = &ca->sprites,
+        .shadow = ca->has_shadow ? &ca->shadow : NULL,
+        .anim = anim, .dir = dir, .frame = fr,
+        .layer_mask = 0, .is_player = 0,
+    };
+    return 1;
+}
+
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -3413,63 +3525,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
         if (!n->active || !n->shown) continue;
-        const char_assets *ca = &w->npc_cache[n->asset_idx];
-        const sf_mct_char *mc = (n->mct_idx >= 0 && n->mct_idx < w->mct.nnpcs &&
-                                 w->mct.npcs[n->mct_idx].has_layers)
-                                ? &w->mct.npcs[n->mct_idx] : NULL;
-        int nanim, nframe;
-        npc_pose(n, &ca->caf, &nanim, &nframe);
-        actors[nactors++] = (sf_actor){
-            .x = n->x, .y = n->y,
-            .rect = { -80, -80, 79, 79 },
-            .caf = &ca->caf, .sprites = &ca->sprites,
-            .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = nanim, .dir = n->dir, .frame = nframe,
-            .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
-            .layer_tint = mc ? mc->layer_tint : NULL,
-            .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
-        };
+        pick_actor_npc(w, n, &actors[nactors++]);
     }
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->hole) continue; /* a bodiless enemy has nothing to draw */
-        const char_assets *ca = &w->enemy_cache[e->asset_idx];
-        int len = caf_len(&ca->caf, e->anim, e->dir);
-        int fr = (int)e->anim_t;
-        if (e->state == ST_DEAD) {
-            if (fr >= len) fr = len - 1;
-        } else {
-            fr %= len;
-        }
-        const sf_mct_char *mc = (e->mct_idx >= 0 && e->mct_idx < w->mct.nenemies &&
-                                 w->mct.enemies[e->mct_idx].has_layers)
-                                ? &w->mct.enemies[e->mct_idx] : NULL;
-        actors[nactors++] = (sf_actor){
-            .x = e->x, .y = e->y,
-            .rect = { -80, -80, 79, 79 },
-            .caf = &ca->caf, .sprites = &ca->sprites,
-            .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = e->anim, .dir = e->dir, .frame = fr,
-            .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
-            .layer_tint = mc ? mc->layer_tint : NULL,
-            .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
-            .grey = e->state == ST_HIT && e->mark == SF_MARK_FREEZE,
-            .alpha = e->state == ST_DEAD ? e->fade : 0,
-        };
+        pick_actor_enemy(w, e, &actors[nactors++]);
     }
 
-    if (pt && pt->active && pt->ca.caf.nanims > 0) {
-        int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
-        actors[nactors++] = (sf_actor){
-            .x = pt->x, .y = pt->y, .dx = pt->draw_dx, .dy = pt->draw_dy, /* (-10, +10), 0x45fff0.. */
-            .rect = { -60, -60, 59, 59 },
-            .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
-            .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,
-            .anim = pt->anim, .dir = pt->dir, .frame = len > 0 ? ((int)pt->anim_t) % len : 0,
-            .layer_mask = 0, .is_player = 0, .tint = pt->look.tint,
-        };
-    }
+    if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
@@ -3499,26 +3564,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
         if (!so->active || !so->shown || so->trans < 500) continue;
-        const char_assets *ca = &w->obj_cache[so->asset_idx];
-        int fr = so->anim_or_pat;
-        int anim = 0;
-        if (so->is_anim) {
-            anim = so->anim_or_pat;
-            int len = caf_len(&ca->caf, anim, 0);
-            fr = ((int)so->anim_t) % len;
-        }
-        actors[nactors++] = (sf_actor){
-            .x = so->x, .y = so->y,
-            .rect = { so->rect[0], so->rect[1], so->rect[2], so->rect[3] },
-            .caf = so->is_anim ? &ca->caf : NULL,
-            .sprites = &ca->sprites,
-            .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = anim, .dir = 0, .frame = fr,
-            .layer_mask = 0, .is_player = 0, .floor = so->floor,
-            .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
-            /* OpenSF: the usable object under the cursor is brightened */
-            .tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL,
-        };
+        pick_actor_sobj(w, so, &actors[nactors]);
+        /* OpenSF: the usable object under the cursor is brightened */
+        actors[nactors++].tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL;
     }
 
     /* Transport's portal (0x4201b0): piece i starts at tick 7i, 300 high and
@@ -3567,30 +3615,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
-        if (!d->active || !d->item || d->model_idx < 0 || !ib) continue;
-        const char_assets *ca = &ib->models[d->model_idx];
-        if (!ca->loaded) continue;
-        int anim = d->item->ground_pat;
-        int dir = 0, fr = 0;
-        if (d->is_anim) {
-            if (anim < 0 || anim >= ca->caf.nanims) continue;
-            dir = ca->caf.anims[anim].charts[0].frames > 0 ? 0 : 8;
-            int len = caf_len(&ca->caf, anim, dir);
-            fr = ((int)d->anim_t) % len;
-        } else {
-            if (anim < 0 || anim >= ca->sprites.npatterns) continue;
-            fr = anim;
-            anim = 0;
-        }
-        actors[nactors++] = (sf_actor){
-            .x = d->x, .y = d->y,
-            .rect = { -20, -20, 19, 19 },
-            .caf = d->is_anim ? &ca->caf : NULL,
-            .sprites = &ca->sprites,
-            .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = anim, .dir = dir, .frame = fr,
-            .layer_mask = 0, .is_player = 0,
-        };
+        if (!d->active || !pick_actor_drop(ib, d, &actors[nactors])) continue;
+        nactors++;
     }
 
     if (show_objs) {
@@ -4405,11 +4431,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &o.set_buttons);
+                       &o.set_buttons, &o.smooth_cam);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4423,6 +4449,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.usable_hint = n >= 17 ? o.usable_hint != 0 : g_opt.usable_hint;
             o.belt_press = n >= 18 ? o.belt_press != 0 : g_opt.belt_press;
             o.set_buttons = n >= 19 ? o.set_buttons != 0 : g_opt.set_buttons;
+            o.smooth_cam = n >= 20 ? o.smooth_cam != 0 : g_opt.smooth_cam;
             g_opt = o;
         }
     }
@@ -4434,11 +4461,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
-            g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons);
+            g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons,
+            g_opt.smooth_cam);
     fclose(f);
 }
 
@@ -4634,6 +4662,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2 },
         [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2 },
         [OR_SET_BUTTONS] = { "ui.o_set_buttons", "Weapon Set Buttons (click)", 2 },
+        [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -4643,10 +4672,10 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_SET_BUTTONS; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_SMOOTH_CAM; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix, !g_opt.steady_attack,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
-                                  !g_opt.belt_press, !g_opt.set_buttons };
+                                  !g_opt.belt_press, !g_opt.set_buttons, !g_opt.smooth_cam };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;

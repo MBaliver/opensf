@@ -6,36 +6,53 @@ impact. "Not checked" means OpenSF's behaviour was not traced. The darkness, the
 packets are rendered by `RKC_UPDIB`) and the camera are not in these two DLLs: the camera and the darkness are the
 exe's (`r4-effects-tick.md` 17, `formats.md` "The darkness"). Items already shown to agree are at the end.
 
-## 1. The camera clamps to the map, lags and rounds (the exe's scroll; `RPGSCRN` only subtracts it)
+## 1. The camera clamps to the map, lags and rounds (the exe's scroll; `RPGSCRN` only subtracts it) -- DONE
+
+**DONE (2026-12-10).** The default is now the engine's scroll (`sf_cam_orig_aim`, `src/core/cam.c`): the player's
+pixel (`CalcRealPos`, truncating integers, `sf_obl_world_to_pixel`) minus the screen point he stands on; no clamp, no
+smoothing; a negative scroll shows the cleared background past the map edge. OpenSF's eased and clamped camera is the
+new "Smooth Camera" switch on the OpenSF Options page (OFF by default; `g_opt.smooth_cam`, `opensf-video.cfg` number 20),
+and `camera_smooth` in the cfg keeps its meaning when it is on. **Wide views:** the player stands at half the view
+width and 240 (320, 240 on 640). **Half windows (checked in the exe, the tail of `0x41e4f0`):** the view mode
+of `0x416fb0` picks the screen point: mode 1 (an ITEM / SPECIAL window, on the right half) view rect (0,0)-(319,411),
+origin = player - (160, 240); mode 0x10 (status, magic, storage, shop, map, ..., on the left half) view rect
+(320,0)-(639,411), origin = player - (160, 240) and the picture offset +320 (the player at 480); mode 0 (0,0)-(639,411),
+origin - (320, 240); 0x11 (both halves, or Mission List, Help, trade, blackjack) leaves the scroll as it was. All four
+values are confirmed. OpenSF follows them with `cam_view_mode` (sfplay.c): the centre of the free half, i.e.
+`(view_w - 320) / 2` or `320 + (view_w - 320) / 2` on a wide view (an extension; the same on 640). The windows still
+overlay the world instead of the world being clipped to the free half (opaque windows hide the same pixels).
+Test: `sfplay --test-camera` (hand-worked pixels, truncation, wide and half-window centres); renders
+`--crop OUT --crop-at X,Y` with and without `--crop-smooth`. The player is drawn at the interpolated position between
+ticks (a display-rate extension), and the scroll follows that same rounded position, so on a tick boundary it is the
+engine's integer scroll exactly. The shake is added after the scroll (`0x412720`), kept as is.
 
 * Original: the scroll handed to every `SetPacket` is the player's pixel minus (320, 240) (minus (160, 240) with a
   half-screen window open, plus the shake), integers from `CalcRealPos`; **no clamp to the map, no smoothing**
   (`r4-effects-tick.md` 17; `formats.md` says "the engine's scroll always keeps the player at 320,240").
   `GroundBlock::SetPacket` and `SetDisplayObject` accept any scroll (negative columns count as 0).
-* OpenSF: `sf_cam_follow` (`src/core/cam.c:23-46`, called at `src/platform/sdl3/sfplay.c:3543-3546`) clamps the
-  camera into `[0, map - view]` (`cam.c:3-10`) and, with the default `camera_smooth = 12.0` (`src/core/cfg.c:26`),
-  eases toward the target (`cam.c:41-45`). The scroll is a double built from the float player position
-  (`px_f - py_f) * 0.15`) and rounded to nearest (`cam.h:16-21`), not the original's truncated integers.
-* Impact: visible on every frame. Near a map edge the original keeps the player centred and shows the cleared
-  background beyond the map; OpenSF stops scrolling and moves the player off centre. While walking, the original
-  has no lag; OpenSF's world trails the player. Setting `camera_smooth <= 0` removes the lag but not the clamp (no
-  switch restores the original). `sf_draw_ground` (`blit.c:~190`) divides a negative `cam_x` with C truncation, so an
-  unclamped camera also needs that loop changed.
+* OpenSF before: `sf_cam_follow` clamped the camera into `[0, map - view]` and eased toward the target (12.0), from a
+  float position rounded to nearest.
 
-## 2. Mouse picking uses hand-made boxes, the original tests sprite pixels
+## 2. Mouse picking uses hand-made boxes, the original tests sprite pixels -- DONE
+
+**DONE (2026-12-10).** `find_hover` (`play_ui.c`) now tests the sprites it draws: `sf_actor_pick` (`blit.c`) is the
+pick form of `SetDisplayObject` (`0x10006350`): any non-transparent bitmap pixel (index 0 is transparent; the
+palette, opacity and scale are not looked at; shadows are not tested; a pattern with an empty build rect is
+skipped) of any body layer inside the Click Range box (`h` = 0, 12, 16, 24, 48, edges included, from the exe's table
+at `0x4165d0`). The ranking is the exe's: priority slot of the kind first, then the world-space distance between
+the object and the point under the cursor, nearest wins (`0x4165d0` sorts each priority round farthest first and
+the consumers walk from the end). The companion (`partner_under`) and the CCHECK pointer (`game_set_pointer`) use
+the same test; hover tags and Check Targets read the same answer. Test and renders: `--test-pick`, `--crop-at
+enemy`, `--crop-range` (formats.md "The mouse pick"). **Open:** equal truncated distances (OpenSF: first found wins);
+CCHECK's own rule among scenery (lowest on screen) is kept; the status-bit-31 mask for enemies (see formats.md).
 
 * Original: `OBJECTBLOCK::SetDisplayObject` pick form (`0x10006350`, called by the click handler `0x4165d0`) puts
   into a list every object (map objects and the frame's dynamic objects, one entry per id unless asked otherwise)
   that has a **non-transparent pattern pixel** inside the Click Range box around the cursor (1, 4 and 8 bpp part
-  bitmaps, `CheckDisplayObject` `0x100050f0` for one point); the list is then sorted like the draw list (2.6).
-* OpenSF: `find_hover` (`src/platform/sdl3/play_ui.c:2216-2290`) tests the cursor against a fixed rectangle around
-  each actor's feet (items +-18 x -24..+14, enemies +-26 x -58..+10, NPCs +-24, scenery +-32 ...) widened by
-  `PICK[range] - 16`, then ranks by distance and a priority option (`hover_try`).
-* Impact: gameplay. Which enemy, NPC, item or scenery the cursor hovers, and which one a click acts on, differs:
-  OpenSF accepts the empty corners of the boxes and cannot pick through transparent pixels the way the original
-  does (e.g. a click beside a thin tree trunk or a ghost). Overlap order follows the draw order in the original.
-  (`r3b-world-effects.md` section on the click pick describes the exe half; this entry is the pixel test that
-  half relies on.)
+  bitmaps, `CheckDisplayObject` `0x100050f0` for one point); the list is then ordered by the kind priorities and
+  the distance (`0x4165d0`).
+* OpenSF before: fixed rectangles around each actor's feet (items +-18 x -24..+14, enemies +-26 x -58..+10, NPCs
+  +-24, scenery +-32 ...) widened by `PICK[range] - 16`, ranked by a screen distance to a guessed body centre.
 
 ## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` -- DONE
 
