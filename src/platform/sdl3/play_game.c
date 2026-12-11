@@ -6036,12 +6036,15 @@ void draw_visual(sf_surface *s, const sf_game *g) {
     if (g->vis_len < 0 || !g->vis_loaded) return;
     int idx = g->vis_id == 0 ? 4 : g->vis_page;
     if (idx >= g->vis_upd.npatterns) return;
-    int k = g->vis_tick < 120 ? g->vis_tick * 1000 / 120 : 1000;
+    /* The engine fades with the counter as it was before the tick's increment (0 on the first frame). */
+    int c0 = g->vis_tick > 0 ? g->vis_tick - 1 : 0;
+    int k = c0 < 120 ? c0 * 1000 / 120 : 1000;
     int16_t tint[3] = { (int16_t)k, (int16_t)k, (int16_t)k };
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
     fill_rect(s, 0, 0, s->w, s->h, 0xFF000000u);
-    sf_draw_pattern_tinted(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
-                           oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
+    /* The picture's packet has flags 5 (no colour key, 0x417bd0): palette index 0 is painted. */
+    sf_draw_pattern_nokey(s, &g->vis_upd, idx, ox - g->vis_upd.patterns[idx].rect[0],
+                          oy - g->vis_upd.patterns[idx].rect[1], -1, 1000, tint);
     if (g->vis_tick >= g->vis_len && g->has_wait_icon) { /* WaitIcon bobs: input is taken */
         int b = g->vis_tick % 15;
         sf_draw_pattern_tinted(s, &g->wait_icon, 0, ox + 590 + (b < 5 ? 0 : b < 10 ? 8 : 16),

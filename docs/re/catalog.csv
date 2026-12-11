@@ -2459,7 +2459,7 @@ ShadowFlare.exe,004174b0,FUN_004174b0,30,160,15,0,5,spells,spell_stagger_row,doc
 ShadowFlare.exe,00417550,FUN_00417550,227,1296,2,12,5,items,roll_drop_table,documented,src/core/loot.c (drop roll),"Rolls item table 30 row for a corpse/chest: count, chance, candidate pick through the item bank and spawn."
 ShadowFlare.exe,00417a60,FUN_00417a60,86,176,9,2,5,combat,show_miss_effects,verified,game_miss_fx (play_game.c); --crop-miss,"Spawns effect 0x4e2c (20012, the miss text) on a player (class 1) and an enemy (class 6)."
 ShadowFlare.exe,00417b10,FUN_00417b10,36,192,7,2,2,ui,world_to_screen_offset,documented,,"Screen position of a world point relative to the player, centred at (0x140, 0xf0) and shifted by the view mode."
-ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,documented,src/platform/sdl3/play_endgame.c,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
+ShadowFlare.exe,00417bd0,FUN_00417bd0,89,672,1,2,2,ui,draw_epilogue,implemented,play_game.c:draw_visual,"Fullscreen visual: fade in over 120 ticks, hold to 300, waiting icon with a 3-step bob, advance on input."
 ShadowFlare.exe,00417e70,FUN_00417e70,12,48,30,0,5,combat,attack_record_defaults,documented,,"Sets +0x8c/+0x12c = 8, +0x130 = 0, +0x124 = -1 in an attack record."
 ShadowFlare.exe,00417ea0,FUN_00417ea0,11,32,1,0,-1,util,list_init,documented,,"Initialises a list header (count 0, current -1, data 0)."
 ShadowFlare.exe,00417ec0,thunk_FUN_00417ed0,28,16,0,3,-1,util,mask_list_free_thunk,documented,,Same as 0x417ed0 (thunk).
