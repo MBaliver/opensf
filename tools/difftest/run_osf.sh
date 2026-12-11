@@ -25,7 +25,7 @@ cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
 [ "$SLOT" = 0 ] || cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
 cd "$WORK/osf/cwd"
 set +e
-env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
+env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" OPENSF_NPC_LOG="$OUT/npcs.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
   timeout "$SECS" "$SFPLAY" --skip-draws "${OSF_TITLE_DRAWS:-11}" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
   --save-out "$OUT/Save/0000.Ssv" "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"

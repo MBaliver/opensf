@@ -4495,3 +4495,15 @@ Still apart:
 - **A kill's spoils fall one tick after the killing hit** (`0x45bec0`, the death state's first tick): the hit (`0x459690`) gives the experience (`0x4134a0`), the death tick draws the drop table (`0x45a000` -> `0x417550`), then the gold (`0x45a030`), then the death spark (`rand() % 8`, effect 0x5212). OpenSF rolled the table and the gold inside the hit (`game_enemy_spoils` now runs on the corpse's first tick).
 - **The ice effect draw happens on a killing blow too** (`0x459690`, attack word 3 = 1): a chilling spell that kills a staggerable enemy still draws `rand() & 3` for the ice piece.
 - Result: `mage_cast1` (Magician level 20, spells 1..8 at the goblins): 168 -> all 445 non-spark draws agree. The Magician's other spells belong to another agent; Warrior, Hunter, class change, level-up and the female character are not yet compared.
+
+## Differential run, round 5 (towns, shops, items; confirmed against the original's draw trace and memory)
+
+Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop a gold pile on the shop, CLOSE tab, Save and Exit; all 87 non-spark draws agree at event lag 1) and `shop_services.in` (adds Identify and Repair; 130 draws agree, then an NPC wander step differs by one tick at frame 544, not yet traced). Both need the seed save in the Remote Town: `build/sfsetscen IN.Ssv OUT.Ssv 0 0` and copy it to `$DIFFTEST_WORK/seed/0000.Ssv`. Shop stock generation (INITTRADE rows 0, 8, 22) matches draw for draw.
+
+- Chasing an NPC, object or drop (walker mode 1, `0x454310`): every tick the box gap to the target is read. A gap of 150 or less ends the walk and only then the talk/use/pickup check runs (reach 159). Otherwise exactly one `rand()%100` is drawn (chance 0, `0x454412`) before the step. The first tick of a click chase walks even with RUN on; from the second tick the held-button rule gives run speed. Without `path_assist` OpenSF follows this.
+- Item icons: the anchor is the slot origin plus half the difference of the cell counts (cells of 32 px), plus the pattern's own offsets; it is not centred on the image size.
+- Tooltips: the rest counter counts ticks the cursor did not move and is reset when the previous tick had no hovered item. A held item still gets a tooltip in the item window and shop (shop needs 2 ticks, others 3), none in storage lists. A blank row follows the title.
+- The CLOSE tab above the bar is clickable (x 301..339, y 399..408, or the knob x 314..326, y 393..398): state 3, then it closes every window, except while an unpaid shop item is in the hand; then it falls (state 5).
+- The trade window's Total Gold excludes a gold pile held in the hand; the purchase check still counts it.
+- Harness: `TICKRUN_PDUMP` and `TICKRUN_NPC` (tickrun.py) dump player dwords and NPC fields per frame; `OPENSF_NPC_LOG` is the OpenSF side.
+- Still differs or untested: Malse's talk-pose direction (original 1, OpenSF 0 at frame 136); the belt icon and held-icon anchors; right-click quick-buy of a helmet; the NPC wander step in `shop_services`; storage, selling, drugs, dye, drops, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
