@@ -256,7 +256,7 @@ int main(int argc, char **argv) {
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
     int test_shield = 0, test_click = 0;
-    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0;
+    int test_reach = 0, test_chase = 0, test_corpse = 0, test_sector = 0, test_walker = 0, test_loot = 0, test_foes = 0;
     int use_title = 0, crop_title = 0, crop_saves = 0, crop_select = 0, crop_saves_del = -1;
     int crop_mx = -1, crop_my = -1, crop_hold = 0, crop_dbl = 0, crop_sure = 0, crop_mark = -1, crop_stone = 0;
     int crop_spell = -1, crop_spell_lv = 30, crop_spell_ticks = 8, crop_row = 0, crop_by_foe = 0;
@@ -470,6 +470,8 @@ int main(int argc, char **argv) {
             test_reach = 1; /* with --crop: every zone, NPC, object and item reached the old way and with the walker */
         } else if (!strcmp(argv[i], "--test-walker")) {
             test_walker = 1; /* with --crop: the approach/retreat jitter of 0x454310, as numbers */
+        } else if (!strcmp(argv[i], "--test-foes")) {
+            test_foes = 1; /* with --crop: the enemy missile kinds, the target search, the body sparks on the player */
         } else if (!strcmp(argv[i], "--test-sector")) {
             test_sector = 1; /* with --crop: which octants around an enemy its blow reaches, per facing */
         } else if (!strcmp(argv[i], "--test-dash")) {
@@ -1489,6 +1491,13 @@ title_session:
         fprintf(stderr, "walker: jittered goals %d of %d, angle %.1f..%.1f degrees (limit +-60)\n", jittered, rolls, amin, amax);
         if (amin < -60.5 || amax > 60.5 || amax < 55.0 || amin > -55.0) bad++;
         fprintf(stderr, "walker: %s\n", bad ? "WRONG" : "ok");
+    }
+    for (int i = 0; crop_mode && test_foes && i < MAX_ENEMIES; i++) {
+        enemy_t *e = &world.enemies[i];
+        if (!e->active || !e->has_es) continue;
+        int bad = game_foes_test(&game, e, px, py);
+        fprintf(stderr, "foes: %s\n", bad ? "WRONG" : "ok");
+        break;
     }
     for (int i = 0; crop_mode && test_sector && i < MAX_ENEMIES; i++) {
         enemy_t *e = &world.enemies[i];

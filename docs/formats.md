@@ -1207,12 +1207,21 @@ flags `0x13`, speed `missile_arg[0]` (w46), draw height `missile_arg[2]` (w48), 
 first tick found toward its target (not the angle at the strike), flies `start + speed x n` (n from 0) with no
 life limit until a wall or a body, box -30..30 (kind 6: -160..159, hit effect 21023, light 0; kind 3 light 0;
 kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body effect (attack word `0x22`)
-`21007 + rand % 3` (kind 0), else `21000 + rand % 4`; kind 4 adds 20000, kind 5 is element 1 with 21013, kind
-7 is stone-marked. Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1. OpenSF
-(`game_enemy_throw`, `enemy_t.aim`): all of the above for the folder, start, angle, speed, height, endless
-flight, box, sound and light; **not done**: kind 2's strip, kind 4's, 5's and 7's extra effects, and the body
-spark on the player (OpenSF shows none on the player for any enemy blow). The companion is not picked as the
-aim (the original aims at the nearest living target within range, players first).
+`21007 + rand % 3` (kinds 0, 4, 5, 7), else `21000 + rand % 4`; the record's second body effect (word `0x4a`) is
+20000 for kind 4 and 21013 for kind 5, and its word 3 (the mark) is 1 (ice) for kind 5 and 2 (stone) for kind 7.
+`0x42a300` sets the object's light (`+0xc0`) to 0 for kinds 3, 4, 5 and 6 (kinds 0, 1, 2, 7 get none). It also
+writes two words of the object's `+0x3c` record, `(+8, +0xc)` = `(1, 0)` for kind 4 and `(0, 1)` for kind 5
+(0, 0 for kinds 0 and 7): **their use is unknown (not modelled)**. Kind 2: the strip's box is set only for the
+directions 1, 3, 5, 7 and the enemy's record passes direction 8 (`0x45a2f0` -> `0x42fdc0`, the `+0x40` word), so the
+strip **stands and draws its chart but strikes nothing** (confirmed branch; that the box then stays empty is
+a guess). Every shipped enemy that throws (Goblins and their kin, 168 of them) has kind 1.
+OpenSF (`game_enemy_throw`, `enemy_t.aim`): all of the above (folder, start, angle, speed, height, endless
+flight, box, sound, light, sparks and both body effects, the marks, kind 2's standing strip, kind 6's landing
+effect 21023 as its impact effect (guess)). **The aim** (confirmed, `0x45a2f0` first tick, `0x459500`): at the start
+of the attack the nearest living target inside `[0, range[slot]]`, players first and the companion (not
+INACTIVE) only when no player is in range, gives the facing and, for the missile slot, the angle `+0x260`; with
+nobody in range the facing stays and the angle is that facing's own octant (`0x413fd0`: 0, 45, .. degrees, facing
+1 = east). `enemy_pick` (play_game.c); `--crop X --test-foes` checks it and every kind's record. **Not done:** the body spark on the player.
 
 **Confirmed/Guesses.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
 act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`

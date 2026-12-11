@@ -235,6 +235,7 @@ typedef struct {
     int miss, miss_age, miss_speed, miss_phase, miss_alpha, miss_shown;
     uint32_t eff_serial; /* the miss text is an effect: where it stands in the effect list (newest ticks first) */
     int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
+    int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
 } missile_t;
 
@@ -950,6 +951,12 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot);
 int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au);
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au);
+/* 0x459500: the nearest living player in the gap window [lo, hi] (-1 = open), else the companion
+ * that can be targeted; 0 nobody, 1 player, 2 companion, spot in *tx, *ty. */
+int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32_t lo, int32_t hi,
+               int32_t *tx, int32_t *ty);
+/* --test-foes: the enemy missile kinds, the target search ...; returns the number of wrong results. */
+int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 void game_enemy_killed(sf_game *g, const enemy_t *e);
 int game_exp_pm(const sf_game *g);
 /* Test hook for the bottom bar's animation: runs `ticks` ticks towards the given HP (the bars start

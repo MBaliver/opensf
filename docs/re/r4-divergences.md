@@ -138,3 +138,18 @@ and strike windows (details at the end).
   angle of the attack's first tick, range-limited instead of endless, no height, hit sound 0x15 instead
   of 7, no light on kinds 3 and 6). Fixed for what the shipped enemies use (all kind 1) and for the
   folder, box, sound and light of every kind; the rest is listed in `formats.md` ("An enemy's missile").
+
+## Combat leftovers (2026-12-10)
+
+### 8. DONE Enemy missile kinds 2, 4, 5, 7 and the aim at the nearest target (`0x45a2f0`, `0x42a300`, `0x459500`)
+
+* Original: kind 2 is a strip that stands and draws (its box is set only for directions 1, 3, 5, 7 and
+  an enemy passes 8); kinds 4 and 5 carry a second body effect (20000, 21013), kind 5 leaves the ice mark and kind 7
+  the stone mark; the record's body spark is `21007 + rand % 3` for kinds 0, 4, 5, 7, else `21000 + rand % 4`;
+  kinds 3 to 6 glow (`+0xc0` = 0). At the first tick of the attack the facing and the missile's angle come from
+  the nearest living target in `[0, range]`, players first, the companion when none qualifies; with nobody
+  in range they stay (the angle is the facing's own).
+* OpenSF before: kind 2 flew as a shot, kinds 4/5/7 had no extra effect or mark, the facing and aim always
+  pointed at the player.
+* Now: `game_enemy_throw`, `enemy_pick`, `enemy_tick` (melee start); `missile_t.mark`. Hook:
+  `--crop OUT --test-foes "$SF" 00000001`. Not modelled: the `+0x3c` record words of kinds 4 and 5 (unknown use).
