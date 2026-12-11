@@ -603,7 +603,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
             } else if ((actors[-id - 1].floor != 0) == underlay) {
                 const sf_actor *a = &actors[-id - 1];
                 int px, py;
-                sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+                sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
                 if (a->caf) {
                     sf_draw_caf_frame_masked(dst, a->caf, a->sprites, a->shadow,
                                              a->anim, a->dir, a->frame,
@@ -638,7 +638,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
             } else if ((actors[-id - 1].floor != 0) == underlay) {
                 const sf_actor *a = &actors[-id - 1];
                 int px, py;
-                sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+                sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
                 int aalpha = a->alpha > 0 ? a->alpha : 1000;
                 if (g_fade_occluders && !underlay && i > player_pos && a->fadeable) {
                     /* 0x4032c0 again, for a scenario object of class 0 (+0xe0 != 1, status bit

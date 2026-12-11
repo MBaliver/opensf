@@ -617,6 +617,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
                 .active = 1, .x = src->x, .y = src->y, .dir = src->dir & 7,
                 .anim_t = (float)(i * 3), .asset_idx = ai, .mct_idx = i, .mct_id = src->id,
                 .shown = src->show != 0, .mean = src->mean != 0,
+                .rect = { src->rect[0], src->rect[1], src->rect[2], src->rect[3] },
             };
             trim_name(nw.npcs[nc].name, sizeof nw.npcs[nc].name, src->name);
             nc++;

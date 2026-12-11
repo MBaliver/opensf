@@ -283,8 +283,17 @@ static int octile_h(int x0, int y0, int x1, int y1) {
     return 10 * (dx + dy) - 6 * mn;
 }
 
-int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
-                     sf_wp *out, int max_out) {
+/* Can a body with `box` go from the centre of one cell to the other in a straight line? (the
+ * engine's swept move over the exact walls, not the cells a point would cross) */
+static int box_line_free(const sf_nav *nav, int ax, int ay, int bx, int by, const int32_t box[4]) {
+    int32_t a[2], b[2], o[2];
+    sf_nav_cell_center(nav, ax, ay, &a[0], &a[1]);
+    sf_nav_cell_center(nav, bx, by, &b[0], &b[1]);
+    return !sf_nav_move_swept(nav, a, box, b, 1, NULL, 0, 0, o);
+}
+
+static int find_path_impl(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                          sf_wp *out, int max_out, const int32_t *box) {
     if (!nav->blocked || max_out <= 0) return 0;
 
     int sjx, sjy, gjx, gjy;
@@ -396,7 +405,7 @@ int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int3
                 for (int probe = plen - 1; probe > anchor + 1; probe--) {
                     int px = nav->x0 + (cells[probe] % W);
                     int py = nav->y0 + (cells[probe] / W);
-                    if (sf_nav_los(nav, ax, ay, px, py)) {
+                    if (box ? box_line_free(nav, ax, ay, px, py, box) : sf_nav_los(nav, ax, ay, px, py)) {
                         next = probe;
                         break;
                     }
@@ -420,6 +429,16 @@ int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int3
     free(closed);
     free(heap);
     return count;
+}
+
+int sf_nav_find_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                     sf_wp *out, int max_out) {
+    return find_path_impl(nav, sx, sy, gx, gy, out, max_out, NULL);
+}
+
+int sf_nav_find_path_box(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
+                         sf_wp *out, int max_out, const int32_t box[4]) {
+    return find_path_impl(nav, sx, sy, gx, gy, out, max_out, box);
 }
 
 /* ---- the engine's free-area test and swept move (0x4145b0, 0x414990) ---- */
@@ -464,15 +483,19 @@ int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[
     return 1;
 }
 
-/* One blocker against the path: the last free position before the box first meets it. */
+/* One blocker against the path: the last free position before the box first meets it. With a
+ * slide hint (`hint` 1 up, 2 down, 3 left, 4 right, a move along one axis only) it also notes,
+ * for every step the box took clear of the blocker, whether the box shifted one unit toward the
+ * hint side would touch it (2) or not (1): the walker's wall-follow reads that (0x414990). */
 static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t to[2], int xdom,
-                      const sf_nav_rect *R, int32_t out[2]) {
+                      const sf_nav_rect *R, int32_t out[2], int hint, uint8_t *marks) {
     /* a blocker the box already overlaps at the start is ignored */
     if (rect_hits(from[0] + box[0], from[1] + box[1], from[0] + box[2], from[1] + box[3], R)) return;
     int32_t px = from[0], py = from[1];
     int32_t a0 = xdom ? from[0] : from[1], a1 = xdom ? to[0] : to[1];
     int32_t b0 = xdom ? from[1] : from[0], b1 = xdom ? to[1] : to[0];
     int step = a1 < a0 ? -1 : 1;
+    int sx = hint == 3 ? -1 : hint == 4 ? 1 : 0, sy = hint == 1 ? -1 : hint == 2 ? 1 : 0;
     for (int64_t a = a0;; a += step) {
         int64_t bb;
         if (a == a0) bb = b0;
@@ -491,15 +514,23 @@ static void sweep_one(const int32_t from[2], const int32_t box[4], const int32_t
             }
             return;
         }
+        if (marks) {
+            size_t k = (size_t)(a < a0 ? a0 - a : a - a0);
+            if (rect_hits(x + sx + box[0], y + sy + box[1], x + sx + box[2], y + sy + box[3], R)) {
+                if (marks[k] < 2) marks[k] = 2;
+            } else if (marks[k] == 0) {
+                marks[k] = 1;
+            }
+        }
         px = x;
         py = y;
         if (a == a1) return;
     }
 }
 
-int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+int sf_nav_move_slide(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
                       const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
-                      int mode, int32_t out[2]) {
+                      int mode, int slide, int32_t out[2]) {
     out[0] = to[0];
     out[1] = to[1];
     if (!nav || !nav->attr) {
@@ -507,19 +538,40 @@ int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t bo
         out[1] = from[1];
         return from[0] != to[0] || from[1] != to[1];
     }
+    /* the hint only holds for a move along one axis (a hint on the side the move runs along, or
+     * a move that is not along one axis, is dropped) */
+    uint8_t *marks = NULL;
+    size_t nmarks = 0;
+    if (slide == 1 || slide == 2) {
+        if (from[0] == to[0] || from[1] != to[1]) slide = 0;
+        else nmarks = (size_t)abs(from[0] - to[0]) + 1;
+    } else if (slide == 3 || slide == 4) {
+        if (from[1] == to[1] || from[0] != to[0]) slide = 0;
+        else nmarks = (size_t)abs(from[1] - to[1]) + 1;
+    } else {
+        slide = 0;
+    }
+    if (slide) {
+        marks = calloc(nmarks, 1);
+        if (!marks) slide = 0;
+    }
     int32_t l = (from[0] < to[0] ? from[0] : to[0]) + box[0];
     int32_t r = (from[0] < to[0] ? to[0] : from[0]) + box[2];
     int32_t t = (from[1] < to[1] ? from[1] : to[1]) + box[1];
     int32_t b = (from[1] < to[1] ? to[1] : from[1]) + box[3];
+    if (slide == 1) t--;
+    else if (slide == 2) b++;
+    else if (slide == 3) l--;
+    else if (slide == 4) r++;
     int xdom = abs(to[1] - from[1]) < abs(to[0] - from[0]);
     for (int i = 0; i < nav->nwalls; i++)
         if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i]))
-            sweep_one(from, box, to, xdom, &nav->walls[i], out);
+            sweep_one(from, box, to, xdom, &nav->walls[i], out, slide, marks);
     for (int i = 0; i < nav->ndyn; i++)
-        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out);
+        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out, slide, marks);
     if (!walls_only)
         for (int i = 0; i < nchars; i++)
-            if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out);
+            if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out, slide, marks);
     int cx0, cy0, cx1, cy1;
     sf_nav_world_to_cell(nav, l, t, &cx0, &cy0);
     sf_nav_world_to_cell(nav, r, b, &cx1, &cy1);
@@ -527,7 +579,37 @@ int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t bo
         for (int cx = cx0; cx <= cx1; cx++) {
             sf_nav_rect c;
             if (cell_blocks(nav, cx, cy, mode, &c) && rect_hits(l, t, r, b, &c))
-                sweep_one(from, box, to, xdom, &c, out);
+                sweep_one(from, box, to, xdom, &c, out, slide, marks);
         }
+    if (slide) { /* the sideways nudge that lets the walker turn a corner */
+        int any = 0;
+        for (size_t k = 0; k < nmarks && !any; k++) any = marks[k] != 0;
+        int sx = slide == 3 ? -1 : slide == 4 ? 1 : 0, sy = slide == 1 ? -1 : slide == 2 ? 1 : 0;
+        if (!any) {
+            out[0] += sx;
+            out[1] += sy;
+        } else {
+            int dec = xdom ? to[0] < from[0] : to[1] < from[1];
+            int32_t base = xdom ? from[0] : from[1];
+            for (size_t k = 0; k < nmarks; k++) {
+                if (marks[k] != 1) continue;
+                int32_t pos = dec ? base - (int32_t)k : base + (int32_t)k;
+                int32_t cur = xdom ? out[0] : out[1];
+                if (dec ? cur <= pos : pos <= cur) {
+                    if (xdom) out[0] = pos; else out[1] = pos;
+                    out[0] += sx;
+                    out[1] += sy;
+                }
+                break;
+            }
+        }
+        free(marks);
+    }
     return out[0] != to[0] || out[1] != to[1];
+}
+
+int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
+                      const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,
+                      int mode, int32_t out[2]) {
+    return sf_nav_move_slide(nav, from, box, to, walls_only, chars, nchars, mode, 0, out);
 }

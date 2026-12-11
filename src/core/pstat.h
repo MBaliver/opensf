@@ -240,7 +240,11 @@ int sf_pstat_rebuild_base(int32_t stats[SF_PSTAT_NSTATS], const sf_tbd *tbd);
 
 /* --- spells and companions ---------------------------------------------- */
 
-/* One successful use of a learned spell. Returns 1 if the spell levelled. */
+/* One use of a learned spell (0x44f6f0): +1 on its counter, and a level when the counter reaches
+ * the table's number. `kind` 0 is a spell's own use (a landed hit, the heal, the portal, a shield
+ * that took a big hit): spells 7..9 (Moon, Berserker, Energy Shield) do not count then; kind 1 is
+ * a kill made while one of those is on and counts them only. Returns 1 if the spell levelled. */
+int sf_pstat_spell_use_kind(sf_pstat *p, const sf_tbd *tbd, int spell, int kind);
 int sf_pstat_spell_use(sf_pstat *p, const sf_tbd *tbd, int spell);
 /* Highest level a companion may reach at a character level. */
 int sf_pstat_companion_cap(int level);

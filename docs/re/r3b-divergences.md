@@ -57,7 +57,7 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 ## 4. DONE 2026-12-10: The Explosion spell is an instant area hit, not the companion's state 10 (0x461c40)
 
-**Done** (docs/formats.md, "The companion's Explosion"). Corrections to the entry: the level slot 0x15 is real (a quirk, kept: the table row 0x14 is read at the Elemental Strike's level); the order goes to the click's ground point, not the enemy nearest the player; the record's power is the literal 1, so every enemy in the box takes 1 damage (and the stagger of the spell tables), not a "magical attack built from T17 columns": `0x417410` returns table 19 for every column >= 5.
+**Done** (docs/formats.md, "The companion's Explosion"; the spell exp per landed hit, word `0x49`, done 2026-12-10, see "Spell experience"). Corrections to the entry: the level slot 0x15 is real (a quirk, kept: the table row 0x14 is read at the Elemental Strike's level); the order goes to the click's ground point, not the enemy nearest the player; the record's power is the literal 1, so every enemy in the box takes 1 damage (and the stagger of the spell tables), not a "magical attack built from T17 columns": `0x417410` returns table 19 for every column >= 5.
 
 * Original [13]: the companion enters state 10: windup anim 6, jumps to the order target at the blast
   frame (clip 0x2d), blasts at the anim-7 cell whose status has bit 0x40 (clip 0x2e, effect 21031 with the shake):
@@ -95,13 +95,13 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 
 ## 7. DONE 2026-12-10: Companion dash: fixed 152 box, no [CHECK] of partner-usable scenery (0x460a00)
 
-**Done** (docs/formats.md, "The companion's dash"). Corrections to the entry: the box is (-152, -152, 150, 150) (79 * 19 / 10 = 150, not 152); the dash record has stagger chance 100, time 10, push delay 3 and word `0x48` = 0, so **no extra spark** (formats.md said it had one: wrong); a miss shows no miss text; the attacker point is 100 behind the enemy along the dash.
+**Done** (docs/formats.md, "The companion's dash"; the object selection mask for scenery done 2026-12-10; the leap's own strike record done 2026-12-10 (see "The companion's leap"); the `(-10, +10)` draw offset of the companion's states done 2026-12-10, see "The companion's draw offset"). Corrections to the entry: the box is (-152, -152, 150, 150) (79 * 19 / 10 = 150, not 152); the dash record has stagger chance 100, time 10, push delay 3 and word `0x48` = 0, so **no extra spark** (formats.md said it had one: wrong); a miss shows no miss text; the attacker point is 100 behind the enemy along the dash.
 
 * Original [12]: the hit box is the companion's own attack box (`+0x138..+0x144`, each x1.9); on every
   4th tick from counter 10 it also runs the `[CHECK]` block (`0x4308c0`) of every in-box scenery object with `+0xe8 == 1`
   and no link (only when the owner is the local player); a linked object redirects the hit to its enemy.
 * OpenSF: `partner_box_hits(.., out.dash_half)` with `SF_PT_DASH_HALF = 152` (src/core/partner_ai.h:36),
-  play_game.c:3955-3966 handles enemies only; the Leap branch (3944-3953) has the scenery check, the dash does not.
+  play_game.c:3955-3966 handles enemies only; the Leap branch (3944-3953) has the scenery check, the dash does not (both now share the resolver and the mask).
   The direction is a unit vector in thousandths (src/core/partner_ai.c:580) instead of the exact angle.
 * Impact: low to medium (doors or levers a dash should trigger stay shut; box shape differs by companion).
   The tick numbers (29 ticks, 10 windup, 30 + 8n, hit-stop 5, `& 3`) match.

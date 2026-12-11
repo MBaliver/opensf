@@ -2138,13 +2138,103 @@ static void enemy_anim(enemy_t *e, actor_state state, int anim) {
     }
 }
 
-/* One step of a walk. Returns 0 when it cannot go on. */
-static int enemy_step(sf_game *g, enemy_t *e, double tx, double ty, int speed) {
-    double x = e->x, y = e->y;
-    int rc = step_toward(&g->w->nav, &x, &y, tx, ty, speed, &e->dir);
-    e->x = (int32_t)llround(x);
-    e->y = (int32_t)llround(y);
-    return rc == 0;
+/* The bodies that block a mover (0x4145b0's character block): every other object whose class the
+ * kind mask lets through blocks with its box at its spot. The corpse and the bodiless "hole" do
+ * not (guess: the engine's per-object test reads only the class and the box; a dead enemy's
+ * object is gone from the list once its corpse is). */
+int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max) {
+    int n = 0;
+#define PUT(X, Y, R) do { if (n < max) { out[n].l = (X) + (R)[0]; out[n].t = (Y) + (R)[1]; \
+                                            out[n].r = (X) + (R)[2]; out[n].b = (Y) + (R)[3]; \
+                                            out[n].passable = 0; n++; } } while (0)
+    if ((mask & 1) && self_kind != 0) PUT(g->px, g->py, PLAYER_RECT);
+    if (mask & 8)
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->hole || e->state == ST_DEAD || e->hp <= 0 || (self_kind == 1 && self == i)) continue;
+            PUT(e->x, e->y, e->rect);
+        }
+    if (mask & 4)
+        for (int i = 0; i < MAX_NPCS; i++) {
+            const npc_t *c = &g->w->npcs[i];
+            if (!c->active || !c->shown) continue;
+            PUT(c->x, c->y, c->rect);
+        }
+    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0)
+        PUT(g->partner.x, g->partner.y, SF_PT_RECT);
+#undef PUT
+    return n;
+}
+
+int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
+                     double speed, int *dir) {
+    sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
+    int nb = game_bodies(g, 0, 0, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
+    const int32_t cur[2] = { (int32_t)llround(*x), (int32_t)llround(*y) }, goal[2] = { gx, gy };
+    int32_t out[2];
+    sf_walk_move(w, &env, cur, goal, goal, PLAYER_RECT, speed, 0, out);
+    static const int slide_dir[5] = { -1, 3, 7, 5, 1 };
+    int moved = out[0] != cur[0] || out[1] != cur[1];
+    if (dir) {
+        if (w->slide >= 1 && w->slide <= 4) *dir = slide_dir[w->slide];
+        else if (gx != out[0] || gy != out[1]) *dir = sf_world_dir8(gx - out[0], gy - out[1]);
+    }
+    *x = out[0];
+    *y = out[1];
+    if (out[0] == gx && out[1] == gy) return 1;
+    return moved ? 0 : -1;
+}
+
+/* The keyboard walk (an OpenSF extra, the engine has none): the swept move with the player's box
+ * toward (tx, ty), sliding along an axis when the straight line is cut short. */
+void player_step_free(const sf_game *g, double *x, double *y, double tx, double ty, double dist, int *dir) {
+    double dx = tx - *x, dy = ty - *y, d = sqrt(dx * dx + dy * dy);
+    if (d < 1.0) return;
+    if (dir) *dir = sf_world_dir8((int32_t)llround(dx), (int32_t)llround(dy));
+    double step = dist < d ? dist : d;
+    const int32_t from[2] = { (int32_t)llround(*x), (int32_t)llround(*y) };
+    const int32_t to[3][2] = { { (int32_t)llround(*x + dx / d * step), (int32_t)llround(*y + dy / d * step) },
+                               { (int32_t)llround(*x + dx / d * step), from[1] },
+                               { from[0], (int32_t)llround(*y + dy / d * step) } };
+    sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
+    int nb = game_bodies(g, 0, 0, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int32_t best[2] = { from[0], from[1] };
+    int64_t best_d = 0;
+    for (int k = 0; k < 3; k++) {
+        int32_t out[2];
+        sf_nav_move_swept(&g->w->nav, from, PLAYER_RECT, to[k], 0, bodies, nb, 0, out);
+        int64_t mx = out[0] - from[0], my = out[1] - from[1], md = mx * mx + my * my;
+        if (md > best_d) {
+            best_d = md;
+            best[0] = out[0];
+            best[1] = out[1];
+        }
+        if (k == 0 && out[0] == to[0][0] && out[1] == to[0][1]) break;
+    }
+    *x = best[0];
+    *y = best[1];
+}
+
+/* One tick of an enemy's walk (the walker 0x454930): `gx, gy` is its goal (+0x10), `ax, ay` the
+ * point it heads for now (+0x18, the goal or its jittered turn). Returns 0 when it cannot go on
+ * or has arrived (the walk state then ends). */
+static int enemy_step(sf_game *g, enemy_t *e, int32_t gx, int32_t gy, int32_t ax, int32_t ay,
+                      int speed, int stop_at_pass) {
+    sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
+    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
+    const int32_t cur[2] = { e->x, e->y }, goal[2] = { gx, gy }, aim[2] = { ax, ay };
+    int32_t out[2];
+    int rc = sf_walk_move(&e->walk, &env, cur, goal, aim, e->rect, (double)speed, stop_at_pass, out);
+    /* the facing: the wall-follow's direction (slide 1 -> 3, 2 -> 7, 3 -> 5, 4 -> 1), else the
+     * octant toward the goal (0x45b7c0) */
+    static const int slide_dir[5] = { -1, 3, 7, 5, 1 };
+    if (e->walk.slide >= 1 && e->walk.slide <= 4) e->dir = slide_dir[e->walk.slide];
+    else if (rc) e->dir = sf_world_dir8(ax - out[0], ay - out[1]);
+    e->x = out[0];
+    e->y = out[1];
+    return rc;
 }
 
 /* One 33 ms engine tick of an enemy that follows a Control.aid list.
@@ -2176,7 +2266,10 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
 /* The goal of an approach or retreat: sf_walker_goal (src/core/aid.c), restarted by a new action. */
 static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int fresh, double tx,
                             double ty, int32_t *gx, int32_t *gy) {
-    if (fresh) sf_walker_start(&e->walker, e->x, e->y);
+    if (fresh) {
+        sf_walker_start(&e->walker, e->x, e->y);
+        sf_walk_start(&e->walk, e->x, e->y);
+    }
     sf_walker_goal(&e->walker, &g->crng, a->param[SF_AIP_JITTER_EVERY], a->param[SF_AIP_JITTER_CHANCE],
                    e->x, e->y, tx, ty);
     *gx = e->walker.gx;
@@ -2285,12 +2378,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
         double home = sqrt(hx * hx + hy * hy);
         memset(&e->ai, 0, sizeof e->ai);
+        if (e->cur_action != 11) sf_walk_start(&e->walk, e->x, e->y); /* a new walk (0x45c900) */
         e->cur_action = 11; /* the walk-home action */
         if (home >= 1800.0) {
             e->x = e->home_x; e->y = e->home_y;
         } else if (home >= 300.0 &&
-                   enemy_step(g, e, e->home_x, e->home_y,
-                              (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000))) {
+                   enemy_step(g, e, e->home_x, e->home_y, e->home_x, e->home_y,
+                              (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000), 0)) {
             enemy_anim(e, ST_MOVE, E_ANIM_WALK);
             e->anim_t += walk / 1000.0f;
             return 0;
@@ -2345,7 +2439,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->moving && gap > 0) {
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, px, py, &gx, &gy);
-            walking = enemy_step(g, e, gx, gy, speed);
+            walking = enemy_step(g, e, (int32_t)px, (int32_t)py, gx, gy, speed, 0);
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
@@ -2353,7 +2447,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, px - dx / far * 10001.0, py - dy / far * 10001.0, &gx, &gy);
-            walking = enemy_step(g, e, gx, gy, speed);
+            walking = enemy_step(g, e, (int32_t)(px - dx / far * 10001.0), (int32_t)(py - dy / far * 10001.0),
+                                 gx, gy, speed, 0);
         }
         e->moving = walking;
     } else if (a && a->action == SF_AI_WANDER) {
@@ -2370,9 +2465,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
             e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
             e->has_goal = 1;
+            sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
         }
         if (e->has_goal && (pace <= 0 || phase < a->param[SF_AIP_WALK])) {
-            walking = enemy_step(g, e, e->goal_x, e->goal_y, speed);
+            walking = enemy_step(g, e, e->goal_x, e->goal_y, e->goal_x, e->goal_y, speed, 1);
             if (!walking) e->has_goal = 0;
         }
     }
@@ -2407,6 +2503,11 @@ static int game_gold_bonus(const sf_game *g) {
 void game_enemy_killed(sf_game *g, const enemy_t *e) {
     g->kills++;
     if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
+    if (!g->kill_by_partner && g->items->has_tbd) { /* 0x44f6f0(7 / 8 / 9, 1): a kill while a buff is on */
+        if (g->buff_moon) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_MOON, 1);
+        if (g->buff_berserk) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_BERSERKER, 1);
+        if (g->buff_eshield) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_ENERGY_SHIELD, 1);
+    }
     if (!e->has_es) {
         world_spawn_drop(g->w, g->items, pick_random_loot(g->items, g->rng), e->x, e->y);
         return;
@@ -2934,12 +3035,18 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
     sf_stagger_attack a;
     int spell_elem = sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
-    int dmg = 0;
+    int dmg = 0, landed = 1;
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
     else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
         dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
-    else
+    else {
         game_miss_fx(g, e->x, e->y);
+        landed = 0;
+    }
+    /* The hurt routine (0x459690) runs for every hit that lands: the record's word 0x49 is the
+     * spell's id and a player's record counts a use of it (0x44f6f0(spell, 0)). A miss never gets
+     * there. */
+    if (landed && tbd) sf_pstat_spell_use(&g->ps, tbd, b->spell);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
@@ -3688,6 +3795,8 @@ static void partner_sync_fields(partner_t *pt) {
     pt->x = pt->ai.x;
     pt->y = pt->ai.y;
     pt->dir = pt->ai.draw_dir;
+    pt->draw_dx = pt->ai.draw_dx;
+    pt->draw_dy = pt->ai.draw_dy;
     pt->anim = pt->ai.anim;
     pt->anim_t = pt->ai.anim_t;
     pt->target = pt->ai.target;
@@ -3704,6 +3813,10 @@ static void partner_sync_fields(partner_t *pt) {
     } else {
         pt->order = PT_ORD_NONE;
     }
+}
+
+static int pt_host_get_bodies(void *user, sf_nav_rect *out, int max) {
+    return game_bodies((const sf_game *)user, 2, 0, 0xff & ~0x40, out, max);
 }
 
 static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
@@ -3837,6 +3950,33 @@ static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t di
     return 1;
 }
 
+/* The leap's blow on one enemy (0x460420, at the anim-7 cell with status 0x40): the companion's hit
+ * roll (a miss shows no text: the leap never calls 0x417a60), then a record of its own: kind 1,
+ * physical, power **0** (so the blow does 1), the companion's element and level, hit effect 21000 +
+ * rand % 4, melee flag 1, **word 0x48 = 1** (the 20 % extra spark), the stagger words of the leap
+ * (table 800 + k rows 14, 15, 16: chance, time, hold = no push when non-zero), no hit-stop and no
+ * clip (the 0x2e of the cell is the only sound). The attacker point is the companion. */
+static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
+    partner_t *pt = &g->partner;
+    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* made with the record, before the hurt routine */
+    int dmg = !e->has_es ? 1
+            : sf_partner_calc_damage(&g->crng, 0, pt->st.element, e->es.defense, e->es.element);
+    sf_stagger_attack a;
+    sf_stagger_attack_plain(&a);
+    a.chance = pt->st.leap_stagger_chance;
+    a.time = pt->st.leap_stagger_time;
+    a.hold = pt->st.leap_knockback;
+    double dx = (double)e->x - pt->ai.x, dy = (double)e->y - pt->ai.y;
+    game_body_fx(g, fx, -1, 0, e->x, e->y);
+    g->kill_by_partner = 1;
+    int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, 0);
+    g->kill_by_partner = 0;
+    if (!died) game_extra_spark(g, e);
+    if (died && kills) (*kills)++;
+    return 1;
+}
+
 static int partner_rect_hits(const enemy_t *e, int32_t cx, int32_t cy, const int32_t r[4]) {
     int32_t bx0 = cx + r[0], by0 = cy + r[1], bx1 = cx + r[2], by1 = cy + r[3];
     int32_t ex0 = e->x + e->rect[0], ey0 = e->y + e->rect[1];
@@ -3875,6 +4015,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
     partner_t *pt = &g->partner;
     pt->hp -= dmg;
     g->partner_struck = 1;
+    sf_partner_ai_flinch(&pt->ai); /* +0x228 = 4 (0x45f9f0's last line, reached by every landed blow) */
     if (pt->hp <= 0) {
         pt->hp = 0;
         pt->hp_rem = 0;
@@ -4130,6 +4271,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         .nav = &g->w->nav,
         .caf = &pt->ca.caf,
         .get_enemy = pt_host_get_enemy,
+        .get_bodies = pt_host_get_bodies,
         .find_nearest_enemy = pt_host_find_nearest_enemy,
         .get_drop = pt_host_get_drop,
     };
@@ -4184,22 +4326,29 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             partner_strike_enemy(g, &g->w->enemies[hit_idx], pt->ai.x, pt->ai.y, kills, au, 1, 1);
     }
     if (out.leap_aoe) {
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            enemy_t *e = &g->w->enemies[i];
-            if (!e->active || e->state == ST_DEAD) continue;
-            if (partner_box_hits(g, e, pt->ai.x, pt->ai.y, out.leap_half))
-                partner_strike_enemy(g, e, pt->ai.x, pt->ai.y, kills, au, 0, 0);
-        }
-        /* Landing in reach of a scenery object with +0xe8 = 1 operates it, as a click from
-         * the player would (0x4604xx: the check of its [CHECK] block). */
+        /* Everything the strike box meets (0x460420, the same resolver as the dash's): a scenery
+         * object with +0xe8 = 1 and no link runs its [CHECK]; one with a link stands in for its
+         * enemy; an enemy with HP and a passing hit roll takes the leap's own record. */
+        unsigned char struck[MAX_ENEMIES] = { 0 };
+        const int32_t h = out.leap_half;
         for (int i = 0; i < MAX_SOBJS; i++) {
             const sobj_t *so = &g->w->sobjs[i];
-            if (!so->active || !so->partner_use || !so->usable || so->link >= 0) continue;
-            int32_t h = out.leap_half;
+            if (!so->active || !so->mean) continue; /* the selection mask, as in the dash */
             if (pt->ai.x + h < so->x + so->rect[0] || pt->ai.x - h > so->x + so->rect[2] ||
                 pt->ai.y + h < so->y + so->rect[1] || pt->ai.y - h > so->y + so->rect[3])
                 continue;
-            if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+            if (so->link >= 0) {
+                int slot = world_enemy_slot(g->w, so->link);
+                if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
+            } else if (so->partner_use && so->usable) {
+                if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+            }
+        }
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            enemy_t *e = &g->w->enemies[i];
+            if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
+            if (!struck[i] && !partner_box_hits(g, e, pt->ai.x, pt->ai.y, h)) continue;
+            partner_leap_strike(g, e, kills);
         }
     }
     if (out.explosion) game_explosion_blast(g, out.explosion_half, kills, au);
@@ -4213,7 +4362,9 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         unsigned char struck[MAX_ENEMIES] = { 0 };
         for (int i = 0; i < MAX_SOBJS; i++) {
             const sobj_t *so = &g->w->sobjs[i];
-            if (!so->active) continue;
+            /* the selection mask 0x417070(id, 0x80000000): a scenery object's status bit 31 (its MEAN
+             * flag, as for the people and the enemies: 0x45d420, 0x459f60) must be set */
+            if (!so->active || !so->mean) continue;
             if (pt->ai.x + bx[2] < so->x + so->rect[0] || pt->ai.x + bx[0] > so->x + so->rect[2] ||
                 pt->ai.y + bx[3] < so->y + so->rect[1] || pt->ai.y + bx[1] > so->y + so->rect[3])
                 continue;
@@ -4737,8 +4888,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         }
     }
     for (int i = 0; i < MAX_ORBS; i++) r->orb_slot[i] = -1;
-    run_step(g, r);
-    return 0;
+    return 0; /* the object's first tick is the world's (0x45e1e0), not the cast's */
 }
 
 /* ---- casting ---- */
@@ -4852,6 +5002,7 @@ static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio 
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!partner_box_hits(g, e, cx, cy, half)) continue;
         if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) continue;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_EXPLOSION); /* the record's word 0x49 = 20 */
         sf_stagger_attack a;
         int spell_elem = sf_combat_spell_stagger(tbd, SF_SPELL_EXPLOSION, lv,
                                                  e->has_es ? e->es.element : 0, &a);
@@ -5014,7 +5165,6 @@ int game_cast_spend_mp(sf_game *g, int spell) {
     int cost = game_spell_cost(g, spell, NULL);
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
     g->eff[SF_PS_MP] -= cost;
-    if (g->items->has_tbd) sf_pstat_spell_use(&g->ps, &g->items->tbd, spell);
     return 1;
 }
 
@@ -5042,6 +5192,7 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         if (!game_explosion(g, tx, ty)) return 0;
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
     } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
         sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
         sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
@@ -5050,9 +5201,11 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
         sf_econ_item wh[MAX_BAG];
         int nwh = game_econ_list(g, WH_LIST, wk, wh);
         sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* the engine counts it when the item is picked */
     } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;
+        if (*hp != max_hp && tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x44f6f0(6, 0) when HP was short */
         if (add > 0) *hp += add;
         missile_t *f = opt_fx(g, 11000060, g->px, g->py, 8, 0);
         if (f) {
@@ -5204,8 +5357,8 @@ void game_partner_ability_test(sf_game *g, const char *what) {
     if (!pt->present) { fprintf(stderr, "partner-test: no companion\n"); return; }
     if (!pt->active) partner_setup(g);
     if (!pt->active) { fprintf(stderr, "partner-test: companion not active\n"); return; }
-    int dash = !strcmp(what, "dash");
-    if (strcmp(what, "explosion") && !dash) { fprintf(stderr, "--test-partner: explosion or dash\n"); return; }
+    int dash = !strcmp(what, "dash"), leap = !strcmp(what, "leap");
+    if (strcmp(what, "explosion") && !dash && !leap) { fprintf(stderr, "--test-partner: explosion, dash or leap\n"); return; }
     int32_t px = g->px, py = g->py, tx = px + 700, ty = py;
     int cx, cy;
     sf_nav_world_to_cell(&g->w->nav, tx, ty, &cx, &cy);
@@ -5248,10 +5401,15 @@ void game_partner_ability_test(sf_game *g, const char *what) {
                 g->py = py;
                 tx = so->x + 400;
                 ty = so->y;
+                if (getenv("PTMASK")) g->w->sobjs[i].mean = 0; /* PTMASK=1: its selection bit (31 of +8) clear: the dash must pass it by */
                 break;
             }
         }
         cast = sf_partner_ai_order_dash(&pt->ai, px, py, tx, ty);
+        partner_sync_fields(pt);
+    } else if (leap) { /* the enemies stand 100, 380 and 1000 east of the landing point (+-450 box) */
+        for (int j = 0; j < n; j++) g->w->enemies[idx[j]].hp = g->w->enemies[idx[j]].max_hp = 5000;
+        cast = sf_partner_ai_order_leap(&pt->ai, idx[0], tx, ty, &g->w->nav);
         partner_sync_fields(pt);
     } else {
         g->ps.spell_flags[SF_SPELL_EXPLOSION] = 3;
@@ -5269,6 +5427,15 @@ void game_partner_ability_test(sf_game *g, const char *what) {
         for (int j = 0; j < n; j++) before[j] = g->w->enemies[idx[j]].hp;
         partner_tick(g, px, py, &k, NULL);
         game_missiles_tick(g, px, py, &k, NULL);
+        if (getenv("PTFLINCH")) { /* a blow at tick N: the draw offset is (-10, +10), mirrored on an odd shake counter */
+            int at = atoi(getenv("PTFLINCH"));
+            if (t == at) sf_partner_ai_flinch(&pt->ai);
+            if (t >= at - 1 && t <= at + 6)
+                fprintf(stderr, "  tick %3d: shake %d, drawn at (%+d, %+d) from its spot\n", t, pt->ai.shake,
+                        (int)pt->draw_dx, (int)pt->draw_dy);
+        } else if (t == 0 || t == 20) {
+            fprintf(stderr, "  tick %3d: drawn at (%+d, %+d) from its spot, state %d\n", t, (int)pt->draw_dx, (int)pt->draw_dy, pt->ai.state);
+        }
         if (pt->ai.state != last) {
             last = pt->ai.state;
             fprintf(stderr, "  tick %3d: state %d at %d,%d\n", t, last, (int)pt->ai.x, (int)pt->ai.y);
@@ -5412,11 +5579,206 @@ int game_nav_test(void) {
         }
         CHECK("a chunk meeting a wall stops before it (x 798) and never crosses it", x == 798 && minx == 798);
     }
+    /* the slide hint (0x414990, slide 1..4): moving along the wall's foot, the box shifted toward the
+     * wall touches it (2) all the way; past its end the contact is lost and the box is put one unit
+     * toward the hint side where it was lost (so it can turn the corner) */
+    {
+        const int32_t a[2] = { 720, 1500 }, b[2] = { 720, 1800 };
+        int cut = sf_nav_move_slide(&nav, a, big, b, 1, NULL, 0, 0, 4, out);
+        CHECK("hint right along the wall: contact lost at its end, x + 1", cut == 1 && out[0] == 721 && out[1] >= 1670 && out[1] <= 1680);
+        cut = sf_nav_move_slide(&nav, a, big, b, 1, NULL, 0, 0, 0, out);
+        CHECK("... the same move without the hint is free", cut == 0 && out[0] == 720 && out[1] == 1800);
+    }
+    {
+        const int32_t a[2] = { 300, 300 }, b[2] = { 330, 300 };
+        int cut = sf_nav_move_slide(&nav, a, big, b, 1, NULL, 0, 0, 1, out);
+        CHECK("hint up with nothing near: one unit up", cut == 1 && out[0] == 330 && out[1] == 299);
+    }
+    /* the walker (0x454930): east at a wall it stops at 720, then follows the wall down, turns its
+     * end and reaches the goal */
+    {
+        sf_walk w;
+        sf_walk_start(&w, 500, 500);
+        const sf_walk_env env = { &nav, NULL, 0, NULL, 0, 0, 0 };
+        int32_t cur[2] = { 500, 500 };
+        const int32_t goal[2] = { 1500, 900 };
+        int stuck_slide = 0, ticks = 0;
+        for (; ticks < 200; ticks++) {
+            int32_t o[2];
+            sf_walk_move(&w, &env, cur, goal, goal, big, 100.0, 0, o);
+            if (ticks < 12 && w.slide == 2 && w.back == 4) stuck_slide = 1;
+            cur[0] = o[0];
+            cur[1] = o[1];
+            if (cur[0] == goal[0] && cur[1] == goal[1]) break;
+        }
+        fprintf(stderr, "nav: walker east at a long wall: arrived after %d ticks at (%d, %d)\n", ticks, cur[0], cur[1]);
+        CHECK("the walker stops at the wall and follows it down (slide 2, back 4)", stuck_slide);
+        CHECK("... turns its end and reaches the goal", cur[0] == goal[0] && cur[1] == goal[1]);
+    }
+    {
+        /* a body in the way: the free walk is cut at it, and a mask-2 first try (the companion) goes through the body
+         * while it does not follow a wall */
+        sf_walk w;
+        sf_walk_start(&w, 100, 100);
+        const sf_nav_rect body = { 400, 20, 600, 180, 0 };
+        const sf_walk_env blocked = { &nav, &body, 1, &body, 1, 0, 0 };
+        const sf_walk_env scenery = { &nav, NULL, 0, &body, 1, 0, 0 };
+        const int32_t cur[2] = { 100, 100 }, goal[2] = { 700, 100 }, small[4] = { -10, -10, 10, 10 };
+        int32_t o[2];
+        sf_walk_move(&w, &blocked, cur, goal, goal, small, 500.0, 0, o);
+        CHECK("a body blocks the straight try: it stops 11 units before it", o[0] == 389 && o[1] == 100);
+        sf_walk_start(&w, 100, 100);
+        sf_walk_move(&w, &scenery, cur, goal, goal, small, 500.0, 0, o);
+        CHECK("mask 2 (the companion): the body does not block the straight try", o[0] == 600 && o[1] == 100);
+    }
+    {   /* the player's steps are not whole units (the speed times the frame): the engine's truncation
+         * would make him walk slower the faster the frame rate; the carry keeps the remainder */
+        const sf_walk_env env = { &nav, NULL, 0, NULL, 0, 0, 0 };
+        const int32_t goal[2] = { 1000, 100 };
+        int32_t end[2][2];
+        for (int smooth = 0; smooth < 2; smooth++) {
+            sf_walk w = { .smooth = smooth };
+            sf_walk_start(&w, 100, 100);
+            int32_t cur[2] = { 100, 100 };
+            for (int i = 0; i < 40; i++) {
+                int32_t o[2];
+                sf_walk_move(&w, &env, cur, goal, goal, tiny, 2.5, 0, o);
+                cur[0] = o[0];
+                cur[1] = o[1];
+            }
+            end[smooth][0] = cur[0];
+            end[smooth][1] = cur[1];
+        }
+        CHECK("40 steps of 2.5 units: 80 as the engine's truncation, 100 with the carry",
+              end[0][0] == 180 && end[1][0] == 200 && end[1][1] == 100);
+    }
 #undef CHECK
     free(nav.attr);
     free(nav.walls);
     fprintf(stderr, "nav: %d wrong\n", bad);
     return bad;
+}
+
+/* --test-reach: can the player still get to every place he could? Each trigger zone, NPC, usable
+ * object and item on the map is walked to from the spawn twice, as the click does it: the old way
+ * (a point over the grid of 160-unit cells, step_toward) and the engine's (the box over the exact
+ * walls and the other bodies: the walker). A place reached the old way and not the new one is
+ * listed. Returns how many. */
+static int reach_walk(sf_game *g, int32_t sx, int32_t sy, int32_t tx, int32_t ty, int engine,
+                      int32_t *ox, int32_t *oy) {
+    sf_wp path[MAX_PATH];
+    const sf_nav *nav = &g->w->nav;
+    int n = engine ? player_path(nav, sx, sy, tx, ty, path, MAX_PATH)
+                   : sf_nav_find_path(nav, sx, sy, tx, ty, path, MAX_PATH);
+    double x = sx, y = sy;
+    sf_walk w;
+    int idx = 0, stuck = 0, repath = 0, dir = 0, steps = 0;
+    sf_walk_start(&w, sx, sy);
+    int32_t gx = n > 0 ? path[0].x : 0, gy = n > 0 ? path[0].y : 0;
+    while (idx < n && steps++ < 6000) {
+        if (engine) {
+            g->px = (int32_t)llround(x);
+            g->py = (int32_t)llround(y);
+            int rc = player_walk_step(g, &w, &x, &y, gx, gy, 14.0, &dir);
+            if (rc > 0) {
+                idx++;
+                repath = 0;
+                stuck = 0;
+                if (idx < n) { gx = path[idx].x; gy = path[idx].y; sf_walk_start(&w, (int32_t)x, (int32_t)y); }
+            } else if (rc < 0 && ++stuck > 20) {
+                int32_t fx = path[n - 1].x, fy = path[n - 1].y;
+                n = idx = 0;
+                if (!repath) {
+                    repath = 1;
+                    stuck = 0;
+                    n = player_path(nav, (int32_t)llround(x), (int32_t)llround(y), fx, fy, path, MAX_PATH);
+                    if (n > 0) { gx = path[0].x; gy = path[0].y; sf_walk_start(&w, (int32_t)x, (int32_t)y); }
+                }
+            } else if (rc == 0) {
+                stuck = 0;
+            }
+        } else {
+            int rc = step_toward(nav, &x, &y, path[idx].x, path[idx].y, 14.0, &dir);
+            if (rc > 0) idx++;
+            else if (rc < 0) break;
+        }
+    }
+    *ox = (int32_t)llround(x);
+    *oy = (int32_t)llround(y);
+    return idx >= n;
+}
+
+int game_reach_test(sf_game *g, int32_t sx, int32_t sy) {
+    int total = 0, old_ok = 0, new_ok = 0, lost = 0, gained = 0;
+    /* The enemies and the companion stand still here and would wall off a corridor for good; in
+     * the game they move (and die), so they are left out. The people (who stay where the scenario
+     * put them) are not. */
+    int partner_was = g->partner.active;
+    if (!getenv("REACH_ENEMIES")) g->partner.active = 0;
+    uint8_t was_active[MAX_ENEMIES];
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        was_active[i] = (uint8_t)g->w->enemies[i].active;
+        if (!getenv("REACH_ENEMIES")) g->w->enemies[i].active = 0;
+    }
+    for (int pass = 0; pass < 4; pass++) {
+        int count = pass == 0 ? g->w->mct.nobjs : pass == 1 ? MAX_NPCS : pass == 2 ? MAX_SOBJS : MAX_DROPS;
+        for (int i = 0; i < count; i++) {
+            int32_t tx, ty, ok_old, ok_new, ox, oy;
+            const char *kind, *name = "";
+            if (getenv("REACH_ONLY") && atoi(getenv("REACH_ONLY")) != pass * 1000 + i) continue; /* pass * 1000 + index */
+            int zone = pass == 0;
+            const sf_mct_obj *zo = NULL;
+            if (pass == 0) {
+                zo = &g->w->mct.objs[i];
+                if (zo->model_id > 0 || zo->rect[2] <= zo->rect[0]) continue;
+                tx = zo->x + (zo->rect[0] + zo->rect[2]) / 2;
+                ty = zo->y + (zo->rect[1] + zo->rect[3]) / 2;
+                kind = "zone";
+            } else if (pass == 1) {
+                const npc_t *c = &g->w->npcs[i];
+                if (!c->active || !c->shown) continue;
+                tx = c->x; ty = c->y; kind = "npc"; name = c->name;
+            } else if (pass == 2) {
+                const sobj_t *so = &g->w->sobjs[i];
+                if (!so->active || !so->usable) continue;
+                tx = so->x; ty = so->y; kind = "object"; name = so->name;
+            } else {
+                const drop_t *d = &g->w->drops[i];
+                if (!d->active) continue;
+                tx = d->x; ty = d->y; kind = "item";
+            }
+            for (int engine = 0; engine < 2; engine++) {
+                int arrived = reach_walk(g, sx, sy, tx, ty, engine, &ox, &oy);
+                double dx = tx - ox, dy = ty - oy, d2 = dx * dx + dy * dy;
+                int ok;
+                if (zone) ok = zone_contains(zo, ox, oy);
+                else if (pass == 3) ok = d2 <= 220.0 * 220.0;
+                else ok = d2 <= TALK_RANGE * TALK_RANGE || (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED);
+                if (engine) ok_new = ok; else ok_old = ok;
+            }
+            total++;
+            old_ok += ok_old;
+            new_ok += ok_new;
+            if (ok_old && !ok_new) {
+                int32_t o1, o2, n1, n2;
+                if (getenv("REACH_TRACE")) {
+                    reach_walk(g, sx, sy, tx, ty, 0, &o1, &o2);
+                    reach_walk(g, sx, sy, tx, ty, 1, &n1, &n2);
+                    fprintf(stderr, "reach: %s %d: from (%d, %d) to (%d, %d); old ends (%d, %d), walker ends (%d, %d)\n",
+                            kind, i, sx, sy, tx, ty, o1, o2, n1, n2);
+                }
+                lost++;
+                fprintf(stderr, "reach: LOST %s %d %s at (%d, %d)\n", kind, i, name, tx, ty);
+            } else if (!ok_old && ok_new) {
+                gained++;
+            }
+        }
+    }
+    for (int i = 0; i < MAX_ENEMIES; i++) g->w->enemies[i].active = was_active[i];
+    g->partner.active = partner_was;
+    fprintf(stderr, "reach: %d places, %d reached the old way, %d with the walker, %d lost, %d gained: %s\n",
+            total, old_ok, new_ok, lost, gained, lost ? "WRONG" : "ok");
+    return lost;
 }
 
 /* One engine tick of the script: every [EXECFUNCTION] block, then [ONJUDGE]
