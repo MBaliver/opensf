@@ -767,7 +767,9 @@ static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it
         it->icon_pat >= b->icons[f].npatterns)
         return;
     const int32_t *r = b->icons[f].patterns[it->icon_pat].rect;
-    int dx = x + (w - r[2]) / 2, dy = y + (h - r[3]) / 2;
+    /* 0x465cb0 gives the pattern the item's CELL box (item w * 32 by h * 32, centred in the slot) as its origin, and
+     * the pattern keeps its own trim offset inside it (rect[0], rect[1]); it is not centred by its own size */
+    int dx = x + (w - item_w(it) * CELL) / 2 + r[0], dy = y + (h - item_h(it) * CELL) / 2 + r[1];
     /* common[14] is the palette the icon is drawn with (item_icon_draw 0x465cb0); -1 = the pattern's own */
     sf_draw_pattern_alpha(s, &b->icons[f], it->icon_pat, dx - r[0], dy - r[1], it->icon_palette, alpha);
     if (!st || !b->has_status) return;
@@ -2790,7 +2792,9 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
             const sf_econ_state *st = n >= 0 ? &inv->bag_st[n] : &inv->belt_press_st[i];
             draw_icon_pressed(s, ib, it, st, ox + x, oy + y, 24, 24);
         } else if (n >= 0) {
-            draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y, 24, 24, 1000, inv->tick);
+            /* 0x407400: the icon's 32 x 32 box starts at (357 + 32 i, 413) / (405 + 32 i, 445); the 24 px slot
+             * centres it at -4, so the slot's y is one lower than the box's (-5) */
+            draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y - 1, 24, 24, 1000, inv->tick);
         }
     }
 }
