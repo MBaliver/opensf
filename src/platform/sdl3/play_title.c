@@ -123,31 +123,33 @@ static uint16_t u16_le(const uint8_t *p) {
     return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
 }
 
+/* RKC_DIB::ReadFile(path, -1) as the engine's thumbnail loader uses it: 14 + 40 header bytes are
+ * read as they are (no "BM", planes, compression or header-size test), the palette size comes
+ * from the bit count (1, 4, 8: 2, 16, 256 entries read right after the header; the colours-used
+ * field is ignored), then `stride * height` bytes from bfOffBits. Any other bit count, a height
+ * that is not positive or a short file fails. 16-bit files load in the engine but cannot be drawn
+ * (its transfers take 1, 4, 8 or 24-bit sources), so they give nothing here. Rows use the standard
+ * 4-byte stride (the engine's 24-bit stride carries one extra pixel; deliberate, see formats.md). */
 static uint32_t *load_bmp_rgba(const char *path, int *out_w, int *out_h) {
     long len = 0;
     uint8_t *data = sf_read_file(path, &len);
     if (!data) return NULL;
-    if (len < 54 || data[0] != 'B' || data[1] != 'M') {
+    if (len < 54) {
         free(data);
         return NULL;
     }
     uint32_t off = u32_le(data + 10);
-    uint32_t dib_sz = u32_le(data + 14);
     int32_t w = i32_le(data + 18);
-    int32_t h_raw = i32_le(data + 22);
-    uint16_t planes = u16_le(data + 26);
+    int32_t h = i32_le(data + 22);
     uint16_t bpp = u16_le(data + 28);
-    uint32_t comp = u32_le(data + 30);
-
-    int top_down = h_raw < 0;
-    int32_t h = top_down ? -h_raw : h_raw;
-    if (dib_sz < 40 || planes != 1 || comp != 0 || (bpp != 24 && bpp != 32) ||
-        w <= 0 || h <= 0 || w > 1024 || h > 1024 || off < 54 || (long)off >= len) {
+    int npal = bpp == 1 ? 2 : bpp == 4 ? 16 : bpp == 8 ? 256 : 0;
+    if (!(npal || bpp == 24) || w <= 0 || h <= 0 || (long)(54 + npal * 4) > len) {
         free(data);
         return NULL;
     }
     uint64_t row_bytes = (((uint64_t)w * (uint64_t)bpp + 31u) / 32u) * 4u;
-    if ((uint64_t)off + row_bytes * (uint64_t)h > (uint64_t)len) {
+    if ((uint64_t)off + row_bytes * (uint64_t)h > (uint64_t)len ||
+        (uint64_t)w * (uint64_t)h > (1u << 26)) {
         free(data);
         return NULL;
     }
@@ -156,13 +158,20 @@ static uint32_t *load_bmp_rgba(const char *path, int *out_w, int *out_h) {
         free(data);
         return NULL;
     }
-    int step = bpp / 8;
+    const uint8_t *pal = data + 54;
     for (int y = 0; y < h; y++) {
-        int src_y = top_down ? y : (h - 1 - y);
-        const uint8_t *row = data + off + (size_t)src_y * (size_t)row_bytes;
+        const uint8_t *row = data + off + (size_t)(h - 1 - y) * (size_t)row_bytes;
         uint32_t *dst = px + (size_t)y * (size_t)w;
         for (int x = 0; x < w; x++) {
-            const uint8_t *c = row + (size_t)x * (size_t)step;
+            const uint8_t *c;
+            if (bpp == 24) {
+                c = row + (size_t)x * 3;
+            } else {
+                int i = bpp == 8 ? row[x]
+                      : bpp == 4 ? (row[x >> 1] >> ((x & 1) ? 0 : 4)) & 15
+                                 : (row[x >> 3] >> (7 - (x & 7))) & 1;
+                c = pal + 4 * i;
+            }
             dst[x] = 0xFF000000u | ((uint32_t)c[2] << 16) | ((uint32_t)c[1] << 8) | (uint32_t)c[0];
         }
     }
@@ -448,26 +457,28 @@ static void title_tick_step(title_state *st, sf_audio *au) {
     }
 }
 
+/* The save picture: a DIB packet (flags 0x1005: no colour key, no clip, opacity `alpha`), so
+ * RKC_DIB::TransferToDIBEx at its own size, level `alpha`: d' = d * (1000 - L) / 1000 + s * L / 1000
+ * against what is already in the view (documented in formats.md). */
 static void draw_thumb_alpha(sf_surface *dst, const title_save_slot *sl, int ax, int ay, int alpha) {
-    if (!sl->has_thumb || !sl->thumb_px || alpha <= 0) return;
-    int mw = sl->thumb_w < THUMB_W ? sl->thumb_w : THUMB_W;
-    int mh = sl->thumb_h < THUMB_H ? sl->thumb_h : THUMB_H;
-    for (int y = 0; y < mh; y++) {
+    if (!sl->has_thumb || !sl->thumb_px || alpha <= 0 || alpha > 1000) return;
+    for (int y = 0; y < sl->thumb_h; y++) {
         int dy = ay + y;
         if (dy < 0 || dy >= dst->h) continue;
         const uint32_t *src = sl->thumb_px + (size_t)y * (size_t)sl->thumb_w;
-        uint32_t *out = dst->px + (long)dy * dst->pitch + ax;
-        for (int x = 0; x < mw; x++) {
+        uint32_t *out = dst->px + (long)dy * dst->pitch;
+        for (int x = 0; x < sl->thumb_w; x++) {
             int dx = ax + x;
             if (dx < 0 || dx >= dst->w) continue;
             uint32_t c = src[x];
             if (alpha >= 1000) {
-                out[x] = c;
+                out[dx] = c;
             } else {
-                uint32_t r = ((c >> 16) & 255u) * (uint32_t)alpha / 1000u;
-                uint32_t g = ((c >> 8) & 255u) * (uint32_t)alpha / 1000u;
-                uint32_t b = (c & 255u) * (uint32_t)alpha / 1000u;
-                out[x] = 0xFF000000u | (r << 16) | (g << 8) | b;
+                uint32_t d = out[dx];
+                uint32_t r = (uint32_t)sf_blend_ch((int)((d >> 16) & 255u), (int)((c >> 16) & 255u), alpha);
+                uint32_t g = (uint32_t)sf_blend_ch((int)((d >> 8) & 255u), (int)((c >> 8) & 255u), alpha);
+                uint32_t b = (uint32_t)sf_blend_ch((int)(d & 255u), (int)(c & 255u), alpha);
+                out[dx] = 0xFF000000u | (r << 16) | (g << 8) | b;
             }
         }
     }

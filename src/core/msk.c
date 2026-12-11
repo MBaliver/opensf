@@ -30,13 +30,14 @@ int sf_msk_init(sf_msk *m, int map_w, int map_h) {
 }
 
 int sf_msk_parse(sf_msk *m, const uint8_t *data, long len) {
-    if (!m->seen || len < 62 || data[0] != 'B' || data[1] != 'M') return -1;
-    uint32_t off = u32(data + 10), hdr = u32(data + 14);
-    if (hdr < 40 || off > (uint32_t)len) return -1;
+    /* RKC_DIB::ReadFile reads 14 + 40 header bytes and 2 palette entries without testing "BM", the
+     * header size or the compression; a negative height (a failed allocation there) is refused. */
+    if (!m->seen || len < 62) return -1;
+    uint32_t off = u32(data + 10);
+    if (off > (uint32_t)len) return -1;
     int32_t w = (int32_t)u32(data + 18), h = (int32_t)u32(data + 22);
     int bpp = data[28] | data[29] << 8;
-    int top_down = h < 0;
-    if (top_down) h = -h;
+    const int top_down = 0;
     if (bpp != 1 || w != m->w || h != m->h) return -1;
     long st = stride(w), n = st * h;
     if ((long)off + n > len) return -1;
