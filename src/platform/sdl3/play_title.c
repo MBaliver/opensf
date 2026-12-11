@@ -825,6 +825,8 @@ static void render_title_main(sf_surface *view, const title_state *st) {
                                            "Please check your Network Settings" };
         static const char *const l3[4] = { "", "version of the game are correct.", "connected.", "configuration." };
         int e = g_net_error > 3 ? 3 : g_net_error;
+        /* the page's background: Title.njp pattern 5, the stone frame over the (41,4,0) fill, opaque (alpha 1000) */
+        if (st->has_title) sf_draw_pattern_nokey(view, &st->title_njp, 5, 0, 0, -1, 1000, NULL);
         const char *rows[5] = { l1[e], l2[e], l3[e], "",
                                 "Please contact our Support Center if you continue to have problems." };
         for (int i = 0; i < 5; i++) {
@@ -1150,6 +1152,10 @@ int play_title_crop(const char *gamedir, int saves, int del_slot,
         return -1;
     }
     sf_surface s = { fb, sw, sh, sw };
+    if (getenv("OPENSF_TITLE_ERROR")) { /* a reference shot of the network error page */
+        g_net_error = atoi(getenv("OPENSF_TITLE_ERROR"));
+        g_net_error_ticks = 150;
+    }
     render_title_frame(&s, st, NULL, 0, -1, -1);
 
     SDL_Surface *surf = SDL_CreateSurfaceFrom(sw, sh, SDL_PIXELFORMAT_ARGB8888, fb, sw * 4);

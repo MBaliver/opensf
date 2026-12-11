@@ -338,6 +338,9 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
             /* A quest can only be completed once, and only if it was taken. */
             vm->g->quest_done[q] = 1;
             if (vm->g->quest[q] == 1) vm->g->quest[q] = 2;
+            /* the host tells everyone (0x41be40 with map -1, who -1): the clients play the quest jingle */
+            if (n >= 3 && eval(vm, &o[2]) != 0 && vm->host.net_store && query(vm, SF_SCR_Q_PLAY_MODE, 0, 0) == 1)
+                vm->host.net_store(vm->host.user, -1, q);
         }
         host_command(vm, cmd);
         return 1;

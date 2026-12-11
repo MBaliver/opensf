@@ -5220,7 +5220,8 @@ title_session:
             if (nmove != 2 && path_n > 0) { ntx = path[path_n - 1].x; nty = path[path_n - 1].y; }
             else if (nmove != 2) nmove = 2;
             pnet_in nin = { .g = &game, .map = (int)strtol(world.scenario_id, NULL, 10), .px = px, .py = py, .pdir = pdir,
-                            .move = nmove, .tx = ntx, .ty = nty, .panim = panim, .spell = sel_spell, .inv = &inv };
+                            .move = nmove, .tx = ntx, .ty = nty, .panim = panim, .spell = panim == P_ANIM_CAST ? pcast_spell : -1, .inv = &inv,
+                            .cast_x = cast_tx, .cast_y = cast_ty };
             int nerr = pnet_tick(&pnet, &nin);
             if (pnet.tp_set) { /* the client's own spawn, once the host named the slot */
                 pnet.tp_set = 0;

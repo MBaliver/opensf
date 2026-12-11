@@ -882,3 +882,12 @@ collected (up to 17 bytes buffered).
   `?` matches any one character; an ASCII letter is compared case-insensitively (A-Z only); `*` before the dot
   makes the base names match whatever they are (the rest of the base in the pattern is skipped) and continues after
   both dots, `*` after the dot (or with no dot) matches the rest. The strings must end together. Unused.
+
+## Interop confirmations (milestone 3)
+
+Seen on the wire in both directions: enemy ids are 14000000 + the Scenario.Mct id; drop ids count from 40000000 per
+scenario and the 0xb length is 0x20 + the export (4 bytes of slack after it); the host sends NPC 0xa
+(12000000 + n) every 150 ticks and the client one 0xa for its companion (16000000 + slot, toggle 1) at join; the
+snapshot enemy/NPC/ELIV lists are ordered by object id ascending; the NET flag table (0x1f) can hold 529 entries.
+The error page (0x420e60) draws Title.njp pattern 5 at alpha 1000 (ebp = 0x3e8 throughout) and the text at
+(0x40, 0x60 + 14 i) in E0E0E0 over a black +1,+1 shadow.

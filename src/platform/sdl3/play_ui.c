@@ -3868,7 +3868,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16];
     int nactors = 0;
     int16_t portal_tint[4][3];
 
@@ -3905,6 +3905,19 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .anim = w->remote[i].anim, .dir = w->remote[i].dir, .frame = w->remote[i].frame,
             .layer_mask = rmask, .is_player = 1,
             .layer_tint = rtint_keep[i], .nlayer_tint = PLAYER_NLAYERS,
+        };
+    }
+
+    for (int i = 0; i < 3; i++) { /* the other players' companions */
+        if (!w->rpartner[i].active || !w->rpartner[i].ca) continue;
+        const char_assets *rc = w->rpartner[i].ca;
+        actors[nactors++] = (sf_actor){
+            .x = w->rpartner[i].x, .y = w->rpartner[i].y, .dx = -10, .dy = 10,
+            .rect = { -60, -60, 59, 59 },
+            .caf = &rc->caf, .sprites = &rc->sprites,
+            .shadow = rc->has_shadow ? &rc->shadow : NULL,
+            .anim = w->rpartner[i].anim, .dir = w->rpartner[i].dir, .frame = w->rpartner[i].frame,
+            .layer_mask = 0, .is_player = 0, .tint = w->rpartner[i].tint,
         };
     }
 
@@ -4019,6 +4032,33 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 .tint = portal_tint[i],
             };
         }
+    }
+
+    /* The other players' portals (the same pieces) and mines (network play). */
+    static int16_t rportal_tint[4][4][3];
+    for (int k = 0; k < 4 && ib && ib->has_portal_pat; k++) {
+        if (!w->rportal[k].active) continue;
+        for (int i = 0; i < 4; i++) {
+            int n = w->rportal[k].age - 7 * i;
+            if (n <= 0) continue;
+            int h = 300 - 50 * n, c = 200 * n;
+            rportal_tint[k][i][0] = rportal_tint[k][i][1] = rportal_tint[k][i][2] = (int16_t)(c > 1000 ? 1000 : c);
+            actors[nactors++] = (sf_actor){
+                .x = w->rportal[k].x, .y = w->rportal[k].y,
+                .rect = { -50, -50, 50, 50 },
+                .sprites = &ib->portal_pat, .frame = i,
+                .floor = 1, .add = 1, .height = h < 0 ? 0 : h,
+                .tint = rportal_tint[k][i],
+            };
+        }
+    }
+    for (int k = 0; k < 16 && ib && ib->has_mine_pat; k++) {
+        if (!w->rmine[k].active) continue;
+        actors[nactors++] = (sf_actor){
+            .x = w->rmine[k].x, .y = w->rmine[k].y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
+            .sprites = &ib->mine_pat, .frame = sf_mine_pattern(w->rmine[k].age),
+            .floor = 1,
+        };
     }
 
     /* Laid mines (0x42bd40): the child object is a static pattern (status
@@ -4228,6 +4268,19 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int half = text_px_width(inv->hero) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
             draw_shadow_text(s, sx - half, sy - 34, inv->hero, 0xFF9090FFu);
+        }
+    }
+
+    for (int k = 0; k < 4; k++) { /* the owner's name over another player's portal */
+        if (!w->rportal[k].active || !w->rportal[k].name[0]) continue;
+        int sx, sy;
+        sf_obl_world_to_pixel(w->rportal[k].x, w->rportal[k].y, &sx, &sy);
+        sx -= cam_x;
+        sy -= cam_y;
+        if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
+            int half = text_px_width(w->rportal[k].name) / 2;
+            blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
+            draw_shadow_text(s, sx - half, sy - 34, w->rportal[k].name, 0xFF9090FFu);
         }
     }
 

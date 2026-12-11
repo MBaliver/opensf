@@ -236,6 +236,7 @@ int sf_np_enc_drop(uint8_t *buf, size_t cap, const sf_np_drop *m) {
     w32(&w, (uint32_t)m->map); w32(&w, (uint32_t)m->drop); w32(&w, (uint32_t)m->x); w32(&w, (uint32_t)m->y);
     w32(&w, (uint32_t)m->category); w32(&w, (uint32_t)m->item); w32(&w, (uint32_t)m->identified);
     w_raw(&w, m->exp, (size_t)el);
+    w32(&w, 0); /* the original allocates 0x20 + export bytes and fills 0x1c + export: four bytes of slack at the end (interop) */
     return w_done(&w);
 }
 int sf_np_dec_drop(const uint8_t *buf, size_t n, sf_np_drop *m) {
@@ -244,7 +245,7 @@ int sf_np_dec_drop(const uint8_t *buf, size_t n, sf_np_drop *m) {
     m->category = ri32(&r); m->item = ri32(&r); m->identified = ri32(&r);
     if (r.err) return -1;
     int el = sf_np_export_len_cat(m->category);
-    if (el < 0 || n != (size_t)SF_NP_DROP_HDR + (size_t)el) return -1;
+    if (el < 0 || (n != (size_t)SF_NP_DROP_HDR + (size_t)el && n != (size_t)SF_NP_DROP_HDR + 4 + (size_t)el)) return -1;
     m->export_len = el;
     memset(m->exp, 0, sizeof m->exp);
     memcpy(m->exp, buf + r.pos, (size_t)el);

@@ -150,6 +150,9 @@ void pnet_stop(play_net *n) {
         if (n->ca_loaded[i]) free_char(&n->ca[i]);
     memset(n->ca_loaded, 0, sizeof n->ca_loaded);
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) { free(n->rp[i].inv); n->rp[i].inv = NULL; }
+    for (int i = 0; i < n->nfw; i++) { world_free(n->fw[i].w); free(n->fw[i].w); }
+    n->nfw = 0;
+    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) if (n->rca[i].loaded) free_char(&n->rca[i]);
     if (n->g) n->g->net_mode = 0;
     g_net_active = 0;
     g_spawn_slot = 0;
@@ -259,8 +262,7 @@ static void send_map(play_net *n, int except, int map, int line, int info, const
     netio_unlock(n->io);
 }
 
-enemy_t *pnet_find_enemy(sf_game *g, int32_t id) {
-    sf_world *w = g->w;
+static enemy_t *find_enemy_w(sf_world *w, int32_t id) {
     if (!w->has_mct) return NULL;
     for (int i = 0; i < MAX_ENEMIES; i++) {
         enemy_t *e = &w->enemies[i];
@@ -269,9 +271,40 @@ enemy_t *pnet_find_enemy(sf_game *g, int32_t id) {
     }
     return NULL;
 }
-int pnet_enemy_id(const sf_game *g, const enemy_t *e) {
-    if (!e->has_es || e->mct_idx < 0 || !g->w->has_mct || e->mct_idx >= g->w->mct.nenemies) return 0;
-    return 14000000 + g->w->mct.enemies[e->mct_idx].id;
+static int enemy_wire_id(const sf_world *w, const enemy_t *e) {
+    if (!e->has_es || e->mct_idx < 0 || !w->has_mct || e->mct_idx >= w->mct.nenemies) return 0;
+    return 14000000 + w->mct.enemies[e->mct_idx].id;
+}
+enemy_t *pnet_find_enemy(sf_game *g, int32_t id) { return find_enemy_w(g->w, id); }
+int pnet_enemy_id(const sf_game *g, const enemy_t *e) { return enemy_wire_id(g->w, e); }
+
+/* ---------------------------------------------------------------------------------------------------
+ * Maps the host does not simulate. The original keeps every map a player stands on loaded and ticking; OpenSF's
+ * game runs one world, so for the map of a client the host is not on it loads a world of its own (the same loader,
+ * so the same enemies, hit points, objects and people), keeps it, and uses it for what the host decides on that
+ * map: the snapshot, the damage table of a hit, the ground items. Nothing in it moves (no AI, no scripts); loot
+ * for a kill on such a map is not rolled (the host has no tick for it).
+ * ------------------------------------------------------------------------------------------------- */
+static sf_world *foreign_world(play_net *n, int map) {
+    for (int i = 0; i < n->nfw; i++)
+        if (n->fw[i].map == map) return n->fw[i].w;
+    if (n->nfw == (int)(sizeof n->fw / sizeof n->fw[0])) return NULL;
+    sf_world *w = calloc(1, sizeof *w);
+    if (!w) return NULL;
+    char target[16];
+    snprintf(target, sizeof target, "%08d", map);
+    sf_rng keep = sf_crt; /* loading draws from the game's stream (item rolls): the host's own game must not notice */
+    int rc = world_load_scratch(w, (sf_item_bank *)n->items, n->gamedir, target);
+    sf_crt = keep;
+    if (rc != 0 || !w->has_mct) { world_free(w); free(w); return NULL; }
+    n->fw[n->nfw].map = map;
+    n->fw[n->nfw].w = w;
+    n->nfw++;
+    return w;
+}
+static sf_world *world_of_map(play_net *n, int map) {
+    if (map == n->lmap) return n->g->w;
+    return foreign_world(n, map);
 }
 
 static drop_t *find_drop(sf_world *w, int32_t id) {
@@ -296,16 +329,16 @@ static int drop_to_msg(const drop_t *d, int map, sf_np_drop *m) {
     return 0;
 }
 /* The ground object of a message: the item, its instance and the spot. -1 when the bank does not know it. */
-static int drop_from_parts(play_net *n, int cat, int id, int identified, const uint8_t *exp, int explen, int32_t x, int32_t y,
+static int drop_from_parts(play_net *n, sf_world *w, int cat, int id, int identified, const uint8_t *exp, int explen, int32_t x, int32_t y,
                            int32_t net_id) {
     if (!n->items || !n->items->has_ibn || cat < 0 || cat > 4) return -1;
     const sf_item *it = sf_ibn_find(&n->items->ibn, (sf_item_cat)cat, id);
     if (!it) return -1;
     n->creating = 1;
-    int slot = world_spawn_drop(n->g->w, (sf_item_bank *)n->items, it, x, y);
+    int slot = world_spawn_drop(w, (sf_item_bank *)n->items, it, x, y);
     n->creating = 0;
     if (slot < 0) return -1;
-    drop_t *d = &n->g->w->drops[slot];
+    drop_t *d = &w->drops[slot];
     sf_econ_kind kd = kind_of(it);
     sf_econ_state st;
     sf_econ_state_init(&st, &kd);
@@ -318,12 +351,23 @@ static int drop_from_parts(play_net *n, int cat, int id, int identified, const u
     return slot;
 }
 
+/* The ground-object numbers: each scenario counts from 40000000 (0x427970 uses the scenario's own counter, +0x14,
+ * set by its constructor; a captured echo of the original host reads 40000101), so a map keeps its own run. */
+static int32_t next_drop_id(play_net *n, int map) {
+    for (int i = 0; i < n->ndrop_ctr; i++)
+        if (n->drop_ctr[i].map == map) return (int32_t)(n->drop_ctr[i].next++);
+    if (n->ndrop_ctr == (int)(sizeof n->drop_ctr / sizeof n->drop_ctr[0])) n->ndrop_ctr = 0; /* far more maps than players: reuse */
+    n->drop_ctr[n->ndrop_ctr].map = map;
+    n->drop_ctr[n->ndrop_ctr].next = 40000000u;
+    return (int32_t)(n->drop_ctr[n->ndrop_ctr++].next++);
+}
+
 /* 0xb sent for a drop the local game made: the host numbers it and tells everyone, a client asks the host and
  * does not keep it (it appears with the echo). */
 static void drop_send(play_net *n, drop_t *d) {
     sf_np_drop m;
-    uint8_t buf[SF_NP_DROP_HDR + SF_NP_EXPORT_MAX];
-    if (n->mode == 1) d->net_id = (int32_t)++n->drop_seq;
+    uint8_t buf[SF_NP_DROP_HDR + 4 + SF_NP_EXPORT_MAX];
+    if (n->mode == 1) d->net_id = next_drop_id(n, n->lmap);
     if (drop_to_msg(d, n->lmap, &m) < 0) { if (n->mode == 2) d->active = 0; return; }
     if (n->mode == 2) m.drop = -1;
     int len = sf_np_enc_drop(buf, sizeof buf, &m);
@@ -375,10 +419,11 @@ void pnet_script_request(int kind, int id) {
 void pnet_net_flag(sf_game *g, int32_t id, int32_t value) { /* host: the script stored a NET flag (0x434920) */
     play_net *n = g_pnet;
     if (!n || n->mode != 1 || !n->io) return;
-    sf_np_netflag m = { n->lmap, id, value };
+    int quest = id < 0; /* SETQUESTFLAG: { map -1, who -1, quest } to every human */
+    sf_np_netflag m = quest ? (sf_np_netflag){ -1, -1, value } : (sf_np_netflag){ n->lmap, id, value };
     uint8_t b[SF_NP_NETFLAG_SZ];
     sf_np_enc_netflag(b, sizeof b, &m);
-    send_map(n, -1, n->lmap, 0, SF_NI_NETFLAG, b, sizeof b);
+    send_map(n, -1, quest ? -1 : n->lmap, 0, SF_NI_NETFLAG, b, sizeof b);
     (void)g;
 }
 
@@ -442,12 +487,60 @@ static void enemy_net_kill(play_net *n, enemy_t *e, int32_t x, int32_t y) {
 /* ---------------------------------------------------------------------------------------------------
  * The host's snapshot (0x41afc0) of the map the host is on, and the client's reading of it (0x4190b0)
  * ------------------------------------------------------------------------------------------------- */
+static int cmp_rec_id(const void *a, const void *b) {
+    int32_t x = ((const sf_np_snaprec *)a)->a, y = ((const sf_np_snaprec *)b)->a;
+    return x < y ? -1 : x > y;
+}
+
+/* The NET flag table of a map's script runner (the declared flags, then SHOW/MEAN/EXST of every object, NPC and
+ * enemy: game_load_world builds the same table). `vm` is the live one, or a scratch one for a map of a client. */
+static int net_table_of(play_net *n, sf_world *w, sf_np_snaprec **out) {
+    sf_game *g = n->g;
+    sf_scr tmp;
+    const sf_scr *vm = NULL;
+    int own = w == g->w, made = 0;
+    if (own) {
+        if (!g->has_vm) return 0;
+        vm = &g->vm;
+    } else if (w->has_scs) {
+        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand, game_net_store };
+        if (sf_scr_init(&tmp, &w->scs, &g->globals, &host, 1u) != 0) return 0;
+        made = 1;
+        const sf_mct *m = &w->mct;
+        for (int i = 0; i < m->nobjs; i++) {
+            const sf_mct_obj *o = &m->objs[i];
+            int32_t ch = 10000000 + o->id;
+            sf_scr_add_net_flag(&tmp, sf_scr_show_flag(ch), o->visible);
+            sf_scr_add_net_flag(&tmp, sf_scr_mean_flag(ch), o->meaning);
+            sf_scr_add_net_flag(&tmp, sf_scr_exst_flag(ch), o->solid);
+        }
+        for (int i = 0; i < m->nnpcs + m->nenemies; i++) {
+            const sf_mct_char *c = i < m->nnpcs ? &m->npcs[i] : &m->enemies[i - m->nnpcs];
+            int32_t ch = (i < m->nnpcs ? 12000000 : 14000000) + c->id;
+            sf_scr_add_net_flag(&tmp, sf_scr_show_flag(ch), c->show);
+            sf_scr_add_net_flag(&tmp, sf_scr_mean_flag(ch), c->mean);
+            sf_scr_add_net_flag(&tmp, sf_scr_exst_flag(ch), c->exst);
+        }
+        vm = &tmp;
+    } else {
+        return 0;
+    }
+    int cnt = vm->nnet < SF_NP_SNAP_MAX ? vm->nnet : SF_NP_SNAP_MAX;
+    sf_np_snaprec *r = calloc((size_t)(cnt ? cnt : 1), sizeof *r);
+    if (r) for (int i = 0; i < cnt; i++) r[i] = (sf_np_snaprec){ vm->net[i].id, vm->net[i].init_val, 0, 0, 0 };
+    if (made) sf_scr_free(&tmp);
+    *out = r;
+    return r ? cnt : 0;
+}
+
 static int snap_cb(void *user, int slot, int map, int info, uint8_t *buf, size_t cap) {
     play_net *n = user;
     (void)slot;
     sf_game *g = n->g;
-    if (!g || map != n->lmap) return 0; /* the host simulates only the map its own player is on */
-    sf_world *w = g->w;
+    if (!g) return 0;
+    sf_world *w = world_of_map(n, map); /* the host's own map, or a world kept for the map of a client */
+    if (!w || !w->has_mct) return 0;
+    const sf_mct *mc = &w->mct;
     if (info >= SF_NI_SNAP_ITEM0 && info <= SF_NI_SNAP_ITEM4) {
         int cat = info - SF_NI_SNAP_ITEM0;
         sf_np_snapitem *it = calloc(MAX_DROPS, sizeof *it);
@@ -467,34 +560,72 @@ static int snap_cb(void *user, int slot, int map, int info, uint8_t *buf, size_t
         free(it);
         return r > 0 ? r : 0;
     }
+    if (info == SF_NI_SNAP_OBJ0 || info == SF_NI_SNAP_OBJ1) { /* {id, x, y} of the class 0 objects / the people, by id */
+        int people = info == SF_NI_SNAP_OBJ1;
+        int total = people ? mc->nnpcs : mc->nobjs;
+        sf_np_snaprec *r = calloc((size_t)(total ? total : 1), sizeof *r);
+        if (!r) return 0;
+        int cnt = 0;
+        for (int i = 0; i < total && cnt < SF_NP_SNAP_MAX; i++) {
+            int32_t id, x, y;
+            if (people) {
+                id = mc->npcs[i].id; x = mc->npcs[i].x; y = mc->npcs[i].y;
+                for (int k = 0; k < MAX_NPCS; k++) /* where the person is now (only the host's own map moves) */
+                    if (w->npcs[k].active && w->npcs[k].mct_id == id) { x = w->npcs[k].x; y = w->npcs[k].y; }
+                id += 12000000;
+            } else {
+                id = 10000000 + mc->objs[i].id; x = mc->objs[i].x; y = mc->objs[i].y;
+            }
+            r[cnt++] = (sf_np_snaprec){ id, x, y, 0, 0 };
+        }
+        qsort(r, (size_t)cnt, sizeof *r, cmp_rec_id);
+        int len = cnt ? sf_np_enc_snaplist(buf, cap, info, r, cnt) : 0;
+        free(r);
+        return len > 0 ? len : 0;
+    }
     if (info == SF_NI_SNAP_ENEMIES) {
         sf_np_snaprec r[MAX_ENEMIES];
         int cnt = 0;
         for (int i = 0; i < MAX_ENEMIES && cnt < SF_NP_SNAP_MAX; i++) {
             const enemy_t *e = &w->enemies[i];
-            int id = e->active ? pnet_enemy_id(g, e) : 0;
+            int id = e->active ? enemy_wire_id(w, e) : 0;
             if (!id) continue;
             r[cnt++] = (sf_np_snaprec){ id, e->net_revive, e->x, e->y, e->hp };
         }
+        qsort(r, (size_t)cnt, sizeof *r, cmp_rec_id); /* the original's list is ordered by object id */
         int len = cnt ? sf_np_enc_snaplist(buf, cap, info, r, cnt) : 0;
         return len > 0 ? len : 0;
     }
-    if (info == SF_NI_SNAP_NETFLAGS && g->has_vm) {
-        int cnt = g->vm.nnet < SF_NP_SNAP_MAX ? g->vm.nnet : SF_NP_SNAP_MAX;
-        sf_np_snaprec *r = calloc((size_t)(cnt ? cnt : 1), sizeof *r);
-        if (!r) return 0;
-        for (int i = 0; i < cnt; i++) r[i] = (sf_np_snaprec){ g->vm.net[i].id, g->vm.net[i].init_val, 0, 0, 0 };
+    if (info == SF_NI_SNAP_COMPANIONS) { /* the host's own companion (id 16000000 + slot) of its own map */
+        if (w != g->w || !g->partner.active) return 0;
+        sf_np_snaprec r = { 16000000 + 0, g->partner.x, g->partner.y, 0, 0 };
+        int len = sf_np_enc_snaplist(buf, cap, info, &r, 1);
+        return len > 0 ? len : 0;
+    }
+    if (info == SF_NI_SNAP_NETFLAGS) {
+        sf_np_snaprec *r = NULL;
+        int cnt = net_table_of(n, w, &r);
         int len = cnt ? sf_np_enc_snaplist(buf, cap, info, r, cnt) : 0;
         free(r);
         return len > 0 ? len : 0;
     }
-    if (info == SF_NI_SNAP_ELIV && g->enemy_dead && w->has_mct) {
-        int cnt = g->nenemy_dead < SF_NP_SNAP_MAX ? g->nenemy_dead : SF_NP_SNAP_MAX;
-        sf_np_snaprec *r = calloc((size_t)(cnt ? cnt : 1), sizeof *r);
+    if (info == SF_NI_SNAP_ELIV && mc->nenemies > 0) {
+        int own = w == g->w;
+        int cnt = mc->nenemies < SF_NP_SNAP_MAX ? mc->nenemies : SF_NP_SNAP_MAX;
+        sf_np_snaprec *r = calloc((size_t)cnt, sizeof *r);
         if (!r) return 0;
-        for (int i = 0; i < cnt && i < w->mct.nenemies; i++)
-            r[i] = (sf_np_snaprec){ 14000000 + w->mct.enemies[i].id, !g->enemy_dead[i], 0, 0, 0 };
-        int len = cnt ? sf_np_enc_snaplist(buf, cap, info, r, cnt) : 0;
+        for (int i = 0; i < cnt; i++) {
+            int alive;
+            if (own && g->enemy_dead) alive = !g->enemy_dead[i];
+            else { /* a world of the host's own: alive while its enemy has hit points */
+                alive = 1;
+                for (int k = 0; k < MAX_ENEMIES; k++)
+                    if (w->enemies[k].active && w->enemies[k].mct_idx == i && w->enemies[k].hp <= 0) alive = 0;
+            }
+            r[i] = (sf_np_snaprec){ 14000000 + mc->enemies[i].id, alive, 0, 0, 0 };
+        }
+        qsort(r, (size_t)cnt, sizeof *r, cmp_rec_id);
+        int len = sf_np_enc_snaplist(buf, cap, info, r, cnt);
         free(r);
         return len > 0 ? len : 0;
     }
@@ -519,9 +650,28 @@ static void apply_snapshot(play_net *n, int info, const uint8_t *d, uint32_t len
                 memcpy(amt, &ident, 4);
                 exp = amt; explen = 4; ident = 1;
             } else if (cat == 3) { explen = 0; ident = 1; }
-            drop_from_parts(n, cat, id, ident, exp, explen, it[i].x, it[i].y, it[i].id);
+            drop_from_parts(n, g->w, cat, id, ident, exp, explen, it[i].x, it[i].y, it[i].id);
         }
         free(it);
+    } else if (info == SF_NI_SNAP_OBJ1) { /* 0x45d5d0: a person stands where the host has it */
+        sf_np_snaprec *r = calloc(SF_NP_SNAP_MAX, sizeof *r);
+        if (!r) return;
+        int cnt = sf_np_dec_snaplist(d, len, info, r, SF_NP_SNAP_MAX);
+        for (int i = 0; i < cnt; i++)
+            for (int k = 0; k < MAX_NPCS; k++)
+                if (g->w->npcs[k].active && 12000000 + g->w->npcs[k].mct_id == r[i].a) { g->w->npcs[k].x = r[i].b; g->w->npcs[k].y = r[i].c; }
+        free(r);
+    } else if (info == SF_NI_SNAP_COMPANIONS) { /* 0x1d: the other players' companions: where they stand */
+        sf_np_snaprec *r = calloc(SF_NP_SNAP_MAX, sizeof *r);
+        if (!r) return;
+        int cnt = sf_np_dec_snaplist(d, len, info, r, SF_NP_SNAP_MAX);
+        for (int i = 0; i < cnt; i++) {
+            int owner = r[i].a % 10;
+            if (r[i].a >= 16000000 && owner >= 0 && owner < SF_NET_MAX_PLAYERS && owner != n->local_slot) {
+                n->rc[owner].known = 1; n->rc[owner].x = r[i].b; n->rc[owner].y = r[i].c;
+            }
+        }
+        free(r);
     } else if (info == SF_NI_SNAP_ENEMIES) {
         sf_np_snaprec *r = calloc(SF_NP_SNAP_MAX, sizeof *r);
         if (!r) return;
@@ -559,9 +709,36 @@ static void apply_snapshot(play_net *n, int info, const uint8_t *d, uint32_t len
 /* ---------------------------------------------------------------------------------------------------
  * Messages for the game (SF_NSE_MSG events)
  * ------------------------------------------------------------------------------------------------- */
+/* Info 0xa on the receiver's map (0x462810 copies the eight dwords into the object): a person (12000000 + id) stands
+ * where the sender's machine has it; a companion (16000000 + slot) is another player's, drawn there. */
+static void apply_companion_pos(play_net *n, const sf_np_companion *m) {
+    sf_game *g = n->g;
+    if (m->id >= 12000000 && m->id < 14000000) {
+        for (int k = 0; k < MAX_NPCS; k++) {
+            npc_t *p = &g->w->npcs[k];
+            if (p->active && 12000000 + p->mct_id == m->id) { p->x = m->x; p->y = m->y; p->dir = m->facing & 7; }
+        }
+    } else if (m->id >= 16000000 && m->id < 17000000) {
+        int owner = m->id % 10;
+        if (owner >= 0 && owner < SF_NET_MAX_PLAYERS && owner != n->local_slot) {
+            n->rc[owner].known = 1;
+            n->rc[owner].x = m->x; n->rc[owner].y = m->y;
+            n->rc[owner].dir = m->facing & 7;
+        }
+    }
+}
+
+static int nlog_on(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("OPENSF_NET_LOG") != NULL;
+    return on;
+}
+#define NETLOG(...) do { if (nlog_on()) { fprintf(stderr, "netlog: " __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
 static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
     sf_game *g = n->g;
     int host = n->mode == 1, from = ev->slot;
+    if (ev->info != SF_NI_POS && ev->info != SF_NI_WALK) NETLOG("tick %u msg info 0x%x slot %d len %u", n->tick, ev->info, ev->slot, ev->len);
     switch (ev->info) {
     case SF_NI_MAPCHG: { /* another player moved: the spawn is looked up on every machine that has the map */
         sf_np_mapchg m;
@@ -583,17 +760,19 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         sf_np_drop m;
         if (sf_np_dec_drop(ev->data, ev->len, &m) != 0) break;
         if (host) { /* 0x41aa80: the host numbers it and tells everyone, the dropper included */
-            m.drop = (int32_t)++n->drop_seq;
-            if (m.map == n->lmap) {
+            m.drop = next_drop_id(n, m.map);
+            NETLOG("drop from slot %d map %d (local %d) cat %d item %d at %d,%d", from, m.map, n->lmap, m.category, m.item, m.x, m.y);
+            sf_world *dw = world_of_map(n, m.map); /* a map of a client: its own world holds the item */
+            if (dw) {
                 int explen = m.export_len;
-                int slot = drop_from_parts(n, m.category, m.item, m.identified, m.exp, explen, m.x, m.y, m.drop);
-                if (slot < 0) break;
+                int slot = drop_from_parts(n, dw, m.category, m.item, m.identified, m.exp, explen, m.x, m.y, m.drop);
+                if (slot < 0) { NETLOG("drop: item %d/%d unknown to the bank", m.category, m.item); break; }
             }
-            uint8_t buf[SF_NP_DROP_HDR + SF_NP_EXPORT_MAX];
+            uint8_t buf[SF_NP_DROP_HDR + 4 + SF_NP_EXPORT_MAX];
             int len = sf_np_enc_drop(buf, sizeof buf, &m);
             if (len > 0) send_to(n, -1, 0, SF_NI_ITEM_DROP, buf, (uint32_t)len, -1, 0);
         } else if (m.map == n->lmap && m.drop > 0 && !find_drop(g->w, m.drop)) { /* 0x418a80 */
-            drop_from_parts(n, m.category, m.item, m.identified, m.exp, m.export_len, m.x, m.y, m.drop);
+            drop_from_parts(n, g->w, m.category, m.item, m.identified, m.exp, m.export_len, m.x, m.y, m.drop);
         }
         break;
     }
@@ -602,7 +781,8 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         if (sf_np_dec_pickup(ev->data, ev->len, &m) != 0) break;
         if (host) { /* 0x41ab20: the host arbitrates by deleting the object */
             if (m.picker != from) break; /* OpenSF: a client picks for itself */
-            drop_t *d = m.map == n->lmap ? find_drop(g->w, m.drop) : NULL;
+            sf_world *pw = world_of_map(n, m.map);
+            drop_t *d = pw ? find_drop(pw, m.drop) : NULL;
             uint8_t b[SF_NP_PICKUP_SZ];
             if (d) {
                 d->active = 0;
@@ -635,19 +815,34 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
     }
     case SF_NI_HURT: {
         sf_np_hurt m;
-        if (sf_np_dec_hurt(ev->data, ev->len, &m) != 0 || m.map != n->lmap) break;
-        enemy_t *e = pnet_find_enemy(g, m.enemy);
-        if (!e || e->hp <= 0) break;
+        if (sf_np_dec_hurt(ev->data, ev->len, &m) != 0) break;
+        sf_world *hw = host ? world_of_map(n, m.map) : (m.map == n->lmap ? g->w : NULL);
+        if (!hw) break;
+        int foreign = hw != g->w;
+        enemy_t *e = find_enemy_w(hw, m.enemy);
+        if (!e || e->hp <= 0) { NETLOG("hurt: enemy %d not found or dead (map %d, local %d)", m.enemy, m.map, n->lmap); break; }
         if (host) { /* 0x41bfa0 */
             if (m.attacker % 10 != from || m.damage <= 0) break; /* OpenSF: a client hits as itself */
             int ix = m.attacker & 3;
+            NETLOG("hurt: enemy %d hp %d damage %d attacker %d", m.enemy, e->hp, m.damage, m.attacker);
             e->net_dmg[ix] += m.damage < e->hp ? m.damage : e->hp;
             e->hp -= m.damage;
             if (e->hp <= 0) {
                 e->net_killer = m.attacker % 10;
                 e->net_spell = m.spell;
-                e->dealt = e->net_dmg[0]; /* the host's own share of the experience */
-                enemy_net_kill(n, e, m.x, m.y);
+                if (foreign) { /* a map the host does not tick: the body stays, everyone is told, no loot is rolled */
+                    e->hp = 0; e->x = m.x; e->y = m.y; e->state = ST_DEAD;
+                    sf_np_death dd;
+                    memset(&dd, 0, sizeof dd);
+                    dd.d[0] = m.map; dd.d[1] = 1; dd.d[2] = m.enemy; dd.d[4] = e->net_killer & 3;
+                    for (int k = 0; k < 4; k++) dd.d[5 + k] = e->net_dmg[k];
+                    dd.d[9] = e->net_spell; dd.d[10] = e->x; dd.d[11] = e->y;
+                    uint8_t db[SF_NP_DEATH_SZ];
+                    if (sf_np_enc_death(db, sizeof db, &dd) >= 0) send_to(n, -1, 0, SF_NI_DEATH, db, sizeof db, -1, 0);
+                } else {
+                    e->dealt = e->net_dmg[0]; /* the host's own share of the experience */
+                    enemy_net_kill(n, e, m.x, m.y);
+                }
             } else if (!m.companion) {
                 double dx = (double)m.x - e->x, dy = (double)m.y - e->y;
                 if (dx * dx + dy * dy >= 300.0 * 300.0) { e->x = m.x; e->y = m.y; } /* the leash */
@@ -680,6 +875,7 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
             netio_unlock(n->io);
         } else if (m.d[0] == n->lmap && m.d[1] == 1) { /* 0x419bb0 */
             enemy_t *e = pnet_find_enemy(g, m.d[2]);
+            if (!e || e->hp <= 0) NETLOG("death: enemy %d not found or dead", m.d[2]);
             if (e && e->hp > 0) {
                 for (int k = 0; k < 4; k++) e->net_dmg[k] = m.d[5 + k];
                 e->net_killer = m.d[4] & 3;
@@ -700,7 +896,15 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
     }
     case SF_NI_NETFLAG: { /* 0x418fb0 */
         sf_np_netflag m;
-        if (sf_np_dec_netflag(ev->data, ev->len, &m) != 0 || host || !g->has_vm) break;
+        if (sf_np_dec_netflag(ev->data, ev->len, &m) != 0 || host) break;
+        if (m.who < 0) { /* the quest-completed jingle: marker 1 becomes 2 and message clip 0x42 plays */
+            if (m.value >= 0 && m.value < SF_SCR_NQUEST && g->globals.quest[m.value] == 1) {
+                g->globals.quest[m.value] = 2;
+                if (g->au) audio_play_sfx_at(g->au, 0x42, 0.7f, g->px, g->py, -1, -1, 1); /* 0x417260(0, 0x42): the global clip */
+            }
+            break;
+        }
+        if (!g->has_vm) break;
         if (m.who >= 0 && m.map == n->lmap) {
             sf_scr_recv_netflag(&g->vm, m.who, m.value);
             game_sync_objects(g);
@@ -715,9 +919,30 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         else if (m.kind == 6) sf_scr_run(&g->vm, SF_SCS_ST_ROUTIN, m.id);
         break;
     }
-    case SF_NI_COMPANION: { /* 0x41c6b0: the host relays a client's companion to the other clients (line 2) */
+    case SF_NI_ACTION: { /* 0x41cbe0's explicit blocks: another player's mine (0x2c lay, 0x2d detonate); the portal is read from the session */
+        sf_np_action a;
+        if (sf_np_dec_action(ev->data, ev->len, &a) != 0) break;
+        int owner = a.d[2], code = a.d[3];
+        if (owner < 0 || owner >= SF_NET_MAX_PLAYERS || owner == n->local_slot) break;
+        if (code == 0x2c) {
+            for (int k = 0; k < 16; k++) /* "unless a mine with that owner and serial exists" */
+                if (n->rm[k].on && n->rm[k].owner == owner && n->rm[k].serial == a.d[8]) goto have;
+            for (int k = 0; k < 16; k++)
+                if (!n->rm[k].on) { n->rm[k].on = 1; n->rm[k].owner = owner; n->rm[k].serial = a.d[8]; n->rm[k].map = a.d[0];
+                                    n->rm[k].x = a.d[9]; n->rm[k].y = a.d[10]; n->rm[k].age = 0; break; }
+        have:;
+        } else if (code == 0x2d) {
+            for (int k = 0; k < 16; k++)
+                if (n->rm[k].on && n->rm[k].owner == owner && n->rm[k].serial == a.d[8]) n->rm[k].on = 0;
+        }
+        break;
+    }
+    case SF_NI_COMPANION: { /* 0x41c6b0 (host: relays) / 0x418940 (client): a companion or a person moved */
         sf_np_companion m;
-        if (!host || sf_np_dec_companion(ev->data, ev->len, &m) != 0 || m.id % 10 != from) break;
+        if (sf_np_dec_companion(ev->data, ev->len, &m) != 0) break;
+        if (host && m.id % 10 != from) break; /* OpenSF: a client streams its own companion only */
+        if (m.map == n->lmap) apply_companion_pos(n, &m);
+        if (!host) break;
         sf_nsess *s = netio_lock(n->io);
         for (int i = 1; i < SF_NET_MAX_PLAYERS; i++)
             if (i != m.id % 10) sf_nsess_send(s, i, 2, SF_NI_COMPANION, ev->data, ev->len, m.id, 1);
@@ -753,6 +978,123 @@ static void players_text(play_net *n, const sf_ns_player *pl, sf_game *g, int ma
     }
 }
 
+/* ---------------------------------------------------------------------------------------------------
+ * Companions and people on the wire (info 0xa, line 2)
+ * ------------------------------------------------------------------------------------------------- */
+static int32_t stat_i32(const sf_np_player *rec, int idx) {
+    const uint8_t *p = rec->stat + 24 + 4 * idx;
+    return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
+}
+
+/* The town a map belongs to (its Mct's parent), cached: the other end of a Transport portal stands in it. */
+static int map_parent(play_net *n, int map) {
+    for (int i = 0; i < n->nparent; i++)
+        if (n->parent[i][0] == map) return n->parent[i][1];
+    char sdir[1600], path[2048];
+    snprintf(sdir, sizeof sdir, "%.1536s/Scenario/%08d", n->gamedir, map);
+    sf_mct m;
+    int town = -1;
+    if (sf_path_ci(path, sizeof path, sdir, "Scenario.Mct") && sf_mct_load(&m, path) == 0) { town = m.parent_id; sf_mct_free(&m); }
+    if (n->nparent < 8) { n->parent[n->nparent][0] = map; n->parent[n->nparent][1] = town; n->nparent++; }
+    return town;
+}
+
+/* The other players' portals and mines for this tick: ends on this map, and their ages. */
+static void portals_update(play_net *n, const sf_ns_player *pl) {
+    sf_np_portal po[4];
+    sf_nsess *s = netio_lock(n->io);
+    memcpy(po, s->portals, sizeof po);
+    netio_unlock(n->io);
+    for (int k = 0; k < 4; k++) {
+        if (!po[k].active || k == n->local_slot) { n->rpo[k].on = 0; continue; }
+        if (!n->rpo[k].on || n->rpo[k].map != po[k].map || n->rpo[k].x != po[k].x || n->rpo[k].y != po[k].y) {
+            n->rpo[k].on = 1; n->rpo[k].map = po[k].map; n->rpo[k].x = po[k].x; n->rpo[k].y = po[k].y; n->rpo[k].age = 0;
+            n->rpo[k].town = map_parent(n, po[k].map);
+        }
+        n->rpo[k].age++;
+    }
+    for (int k = 0; k < 16; k++) { /* a mine goes with its owner leaving the map (0x42fef0) */
+        if (!n->rm[k].on) continue;
+        if (!pl[n->rm[k].owner].in_use || pl[n->rm[k].owner].map != n->rm[k].map || n->rm[k].map != n->lmap) n->rm[k].on = 0;
+        else n->rm[k].age++;
+    }
+}
+
+/* What the local machine sends: a client its own companion whenever it moved (0x462980, `disc` = the companion id, replace),
+ * the host the people that wander, every 150 ticks (what the original host sends, captured). */
+static void companion_send(play_net *n, int running) {
+    sf_game *g = n->g;
+    if (!running || n->waiting || n->local_slot < 0) return;
+    if (n->mode == 2) {
+        const partner_t *pt = &g->partner;
+        if (!pt->active) { n->cs_have = 0; return; }
+        if (n->cs_have && n->cs_x == pt->x && n->cs_y == pt->y && n->cs_dir == pt->dir && n->cs_map == n->lmap) return;
+        n->cs_have = 1; n->cs_x = pt->x; n->cs_y = pt->y; n->cs_dir = pt->dir; n->cs_map = n->lmap;
+        sf_np_companion m = { n->lmap, 16000000 + n->local_slot, 0, pt->x, pt->y, pt->dir & 7, 0, 1 };
+        uint8_t b[SF_NP_COMPANION_SZ];
+        if (sf_np_enc_companion(b, sizeof b, &m) < 0) return;
+        send_to(n, -1, 2, SF_NI_COMPANION, b, sizeof b, m.id, 1);
+    } else if (n->mode == 1 && n->tick % 150 == 5) {
+        for (int k = 0; k < MAX_NPCS; k++) {
+            const npc_t *p = &g->w->npcs[k];
+            if (!p->active || !p->wander) continue;
+            sf_np_companion m = { n->lmap, 12000000 + p->mct_id, 100000000, p->x, p->y, p->dir & 7, 0, 0 };
+            uint8_t b[SF_NP_COMPANION_SZ];
+            if (sf_np_enc_companion(b, sizeof b, &m) < 0) continue;
+            send_map(n, -1, n->lmap, 2, SF_NI_COMPANION, b, sizeof b);
+        }
+    }
+}
+
+/* The other players' companions on this machine: from the record (kind, knocked out), a position from info 0xa or the
+ * snapshot, else it follows its owner like the original's own does (the host does not stream its companion). */
+static void rcomp_tick(play_net *n, int i, const sf_ns_player *v) {
+    sf_game *g = n->g;
+    typeof(n->rc[0]) *r = &n->rc[i];
+    int kind = stat_i32(&v->rec, 74), down = stat_i32(&v->rec, 77);
+    if (n->tick % 90 == 0) NETLOG("companion of %d: kind %d down %d tbd %d known %d at %d,%d", i, kind, down, g->items->has_tbd, n->rc[i].known, (int)n->rc[i].x, (int)n->rc[i].y);
+    sf_partner_look look;
+    if (!g->items->has_tbd || kind < 0 || kind >= SF_PARTNER_COUNT || down > 0 || sf_partner_look_get(&g->items->tbd, kind, &look) != 0) {
+        r->present = 0;
+        return;
+    }
+    if (!n->rca[i].loaded || n->rca_kind[i] != look.folder) {
+        char dir[1600];
+        if (n->rca[i].loaded) free_char(&n->rca[i]);
+        snprintf(dir, sizeof dir, "%.1536s/Character/PARTNER/%08d", n->gamedir, (int)look.folder);
+        if (load_char(dir, "Animation", &n->rca[i]) != 0) { r->present = 0; return; }
+        n->rca_kind[i] = look.folder;
+    }
+    r->look = look;
+    if (!r->present) NETLOG("companion of %d appears (folder %d)", i, look.folder);
+    if (!r->present) { /* first seen: beside the owner (0x10's byte 0x15: the companion goes to x + 200, y + 200) */
+        r->present = 1;
+        r->cx = r->known ? r->x : v->x + 200;
+        r->cy = r->known ? r->y : v->y + 200;
+    }
+    int32_t tx = r->x, ty = r->y;
+    if (!r->known) { /* nothing was said: it stays within reach of the owner */
+        double dx = v->x - r->cx, dy = v->y - r->cy;
+        double d = sqrt(dx * dx + dy * dy);
+        if (d > 350.0) { tx = v->x - (int32_t)(dx / d * 150.0); ty = v->y - (int32_t)(dy / d * 150.0); }
+        else { tx = r->cx; ty = r->cy; }
+    }
+    double dx = tx - r->cx, dy = ty - r->cy, d = sqrt(dx * dx + dy * dy);
+    double step = 600.0 * SF_TICK_S;
+    if (d > 4000.0) { r->cx = tx; r->cy = ty; d = 0; }
+    if (d > step) {
+        r->cx += (int32_t)(dx / d * step);
+        r->cy += (int32_t)(dy / d * step);
+        r->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
+        r->anim = SF_PT_ANIM_RUN;
+        r->t += 1.0f;
+    } else {
+        r->cx = tx; r->cy = ty;
+        r->anim = SF_PT_ANIM_IDLE;
+        r->t += 0.5f;
+    }
+}
+
 int pnet_tick(play_net *n, const pnet_in *in) {
     if (!n->io) return 0;
     sf_game *g = in->g;
@@ -772,12 +1114,13 @@ int pnet_tick(play_net *n, const pnet_in *in) {
         uint8_t eb[SF_NP_EQUIP_SZ];
         local_equip(in, &eq, n->local_slot);
         sf_np_enc_equip(eb, sizeof eb, &eq);
-        if (!n->have_eq ? 0 : memcmp(eb + 4, n->eq_sent + 4, SF_NP_EQUIP_SZ - 4)) {
+        /* what changes the worn set is another item, not a durability that wears down: compare the ids only */
+        if (n->have_eq && memcmp(eq.id, n->eq_sent_id, sizeof eq.id)) {
             sf_nsess *s = netio_lock(n->io);
             sf_nsess_send_equip(s, &eq);
             netio_unlock(n->io);
         }
-        memcpy(n->eq_sent, eb, sizeof eb);
+        memcpy(n->eq_sent_id, eq.id, sizeof eq.id);
         n->have_eq = 1;
     }
     if (n->local_slot >= 0 && running && in->panim != n->last_panim && !n->waiting) {
@@ -785,12 +1128,16 @@ int pnet_tick(play_net *n, const pnet_in *in) {
         if (in->panim == P_ANIM_ATK) code = in->inv && in->inv->eq[SF_EQUIP_WEAPON] ? 8 : 7;
         else if (in->panim == P_ANIM_HURT) code = 4;
         else if (in->panim == P_ANIM_DIE) code = 5;
-        else if (in->panim == P_ANIM_CAST && in->spell > 0) code = 0x16 + in->spell;
+        else if (in->panim == P_ANIM_CAST && in->spell >= 0) { /* the state code is 0x16 + the spell's index, Transport is 0x16 */
+            code = 0x16 + in->spell;
+            if (in->spell == 0) { n->xport_wait = 4; code = 0; } /* its portal opens on the state's first tick: sent with the spot */
+        }
         if (code) { /* 0x452bc0, the automatic shape: map, serial, slot, state, facing, the spot */
             sf_np_action a;
             memset(&a, 0, sizeof a);
             a.d[0] = in->map; a.d[1] = pl[n->local_slot].serial; a.d[2] = n->local_slot; a.d[3] = code;
             a.d[5] = in->pdir; a.d[8] = -1; a.d[11] = in->px; a.d[12] = in->py;
+            if (in->panim == P_ANIM_CAST) { a.d[9] = in->cast_x; a.d[10] = in->cast_y; } /* the cast states' target point */
             sf_nsess *s = netio_lock(n->io);
             sf_nsess_send_action(s, &a, 1);
             netio_unlock(n->io);
@@ -804,8 +1151,22 @@ int pnet_tick(play_net *n, const pnet_in *in) {
             send_to(n, -1, 0, SF_NI_DEATH, db, sizeof db, -1, 0);
         }
     }
+    if (n->xport_wait > 0 && n->local_slot >= 0 && running) { /* Transport: the portal's spot is in the cast's dwords 9 and 10 */
+        n->xport_wait--;
+        if (g->tportal.active && g->tportal.scen == in->map) {
+            sf_np_action a;
+            memset(&a, 0, sizeof a);
+            a.d[0] = in->map; a.d[1] = pl[n->local_slot].serial; a.d[2] = n->local_slot; a.d[3] = 0x16;
+            a.d[5] = in->pdir; a.d[8] = -1; a.d[9] = g->tportal.x; a.d[10] = g->tportal.y; a.d[11] = in->px; a.d[12] = in->py;
+            sf_nsess *s = netio_lock(n->io);
+            sf_nsess_send_action(s, &a, 1);
+            netio_unlock(n->io);
+            n->xport_wait = 0;
+        }
+    }
     n->last_panim = in->panim;
     flush_drops(n);
+    companion_send(n, running);
 
     /* events */
     sf_nsev ev;
@@ -875,6 +1236,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++)
         if (pl[i].in_use) snprintf(n->names[i], sizeof n->names[0], "%s", pl[i].name);
     players_text(n, pl, g, in->map);
+    if (n->local_slot >= 0 && running) portals_update(n, pl);
     nlog_tick(&n->top);
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) nlog_tick(&n->say[i]);
     if (n->banner > 0) n->banner--;
@@ -882,7 +1244,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     static int net_log = -1;
     if (net_log < 0) net_log = getenv("OPENSF_NET_LOG") != NULL;
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) {
-        if (i == n->local_slot || !pl[i].in_use || !running || pl[i].map != in->map) { n->rp[i].active = 0; continue; }
+        if (i == n->local_slot || !pl[i].in_use || !running || pl[i].map != in->map) { n->rp[i].active = 0; n->rc[i].present = 0; n->rc[i].known = 0; continue; }
         typeof(n->rp[0]) *r = &n->rp[i];
         if (!r->active || pl[i].updates != r->seen) {
             if (!r->active) { r->x = pl[i].x; r->y = pl[i].y; r->dir = pl[i].facing & 7; r->anim = 0; r->t = 0; r->act = 0; }
@@ -894,6 +1256,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
             }
         }
         r->sex = pl[i].rec.stat[24] != 0; /* stats[0] is the sex */
+        rcomp_tick(n, i, &pl[i]);
         if (r->eq_seen != pl[i].eq_updates || !r->inv) {
             r->eq_seen = pl[i].eq_updates;
             rebuild_inv(n, i, &pl[i].eq);
@@ -961,7 +1324,37 @@ void pnet_map_changed(play_net *n, int from_map, int to_map, int entry, int rese
 void pnet_apply(play_net *n, sf_world *w, int map) {
     (void)map;
     memset(w->remote, 0, sizeof w->remote);
+    memset(w->rpartner, 0, sizeof w->rpartner);
+    memset(w->rportal, 0, sizeof w->rportal);
+    memset(w->rmine, 0, sizeof w->rmine);
     if (!n->io) return;
+    for (int k = 0; k < 4; k++) { /* an end of another player's portal on this map: the field spot, or the town's entry 100 */
+        if (!n->rpo[k].on) continue;
+        int32_t x, y;
+        int here = 0;
+        if (n->rpo[k].map == n->lmap) { x = n->rpo[k].x; y = n->rpo[k].y; here = 1; }
+        else if (n->rpo[k].town == n->lmap && w->has_mct) {
+            for (int i = 0; i < w->mct.nspawns; i++)
+                if (w->mct.spawns[i].id == 400 + k) { x = w->mct.spawns[i].x; y = w->mct.spawns[i].y; here = 1; break; }
+        }
+        if (!here) continue;
+        w->rportal[k].active = 1; w->rportal[k].x = x; w->rportal[k].y = y; w->rportal[k].age = n->rpo[k].age;
+        snprintf(w->rportal[k].name, sizeof w->rportal[k].name, "%s", n->names[k]);
+    }
+    for (int k = 0; k < 16; k++)
+        if (n->rm[k].on) { w->rmine[k].active = 1; w->rmine[k].x = n->rm[k].x; w->rmine[k].y = n->rm[k].y; w->rmine[k].age = n->rm[k].age; }
+    for (int i = 0, q = 0; i < SF_NET_MAX_PLAYERS && q < 3; i++) { /* the companions of the other players */
+        if (!n->rp[i].active || !n->rc[i].present || !n->rca[i].loaded || n->rca[i].caf.nanims <= 0) continue;
+        int anim = n->rc[i].anim < n->rca[i].caf.nanims ? n->rc[i].anim : 0;
+        int len = caf_len(&n->rca[i].caf, anim, n->rc[i].dir);
+        w->rpartner[q].active = 1;
+        w->rpartner[q].x = n->rc[i].cx; w->rpartner[q].y = n->rc[i].cy;
+        w->rpartner[q].dir = n->rc[i].dir; w->rpartner[q].anim = anim;
+        w->rpartner[q].frame = len > 0 ? (int)n->rc[i].t % len : 0;
+        w->rpartner[q].ca = &n->rca[i];
+        memcpy(w->rpartner[q].tint, n->rc[i].look.tint, sizeof w->rpartner[q].tint);
+        q++;
+    }
     int k = 0;
     for (int i = 0; i < SF_NET_MAX_PLAYERS && k < 3; i++) {
         if (!n->rp[i].active) continue;

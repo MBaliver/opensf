@@ -1,4 +1,4 @@
-# Network play (phase 5): design and status after milestone 1
+# Network play (phase 5): design and status after milestone 3
 
 Goal: wire compatibility with the original (an OpenSF client can join an original host and the other way
 round) while every OpenSF option off = the original's single player. Protocol facts live in
@@ -134,11 +134,60 @@ proxy that logs every byte. Scripts used are in the session scratch only (not co
 Not covered: item/combat traffic, map changes during a session, three players, the original's behaviour on a
 malformed packet.
 
-## 10. Plan for milestone 3
+## 9b. Milestone 3 interop results (both directions, same method as section 9)
 
-1. Re-run the interop scripts (both directions) for map change, chat, equipment layers, hurt/death, drops,
-   net flags; fix whatever the original disagrees with (especially the enemy wire id).
-2. Per-player maps on the host (simulate or at least snapshot every occupied map), companions (0xa) applied,
-   remote portals/mines drawn, exact spell index and Transport action.
-3. Exact error-page background, text alpha blend, quest jingle.
+Environment: a sandbox copy of the game with its own Wine prefix, a private Xvfb, `unshare -Urn`, a logging TCP
+proxy, xdotool for the original's menus and `--replay` scripts for OpenSF (new replay op `text STR` types chat).
+Verified byte for byte on the wire against the original:
+
+* Chat, both channels (say / log), both directions.
+* Hurt (0x12) and death (0x13): layouts match; the enemy wire id is confirmed as 14000000 + the enemy's Scenario.Mct
+  id (a hit on 14000101 is accepted by the original host and by the OpenSF host). An OpenSF host arbitrates the
+  original client's hits, kills, sends 0x13 and the loot.
+* Drops and pickups (0xb / 0xc): the original's 0xb is 0x20 + the item export (the export is written at 0x1c with
+  4 bytes of slack at the end), ids count per scenario from 40000000 (a drop sent with id -1 is echoed with its
+  number). OpenSF's encoder was 4 bytes short and its decoder too strict; both fixed, both directions work.
+* Equipment (0xd): unequip gives 0xd with item -1 plus a 0xb drop; the remote picture updates. OpenSF re-sent 0xd
+  whenever durability changed; it now re-sends on item id changes only.
+* Map change (0xe + snapshot 0x14..0x23 + barrier 0xf): OpenSF client through a door into the original host's
+  map works. An original client joining on another map than the OpenSF host receives a snapshot byte-identical
+  to the original's for the same map (0x15, 0x16, 0x1f, others empty); for the host's own map everything but the
+  live enemy positions is identical. The original orders enemy lists by object id (boss last): the snapshot parts
+  0x15/0x16/0x1c/0x23 are now sorted so. The NET flag table has 529 entries on the original, so
+  `SF_NP_SNAP_MAX` is 2048.
+* Companions (0xa): the original client sends one for its companion at join (id 16000000 + slot); the original
+  host sends its wandering NPCs (12000000 + n) every 150 ticks. OpenSF applies both (NPC position and direction,
+  remote companions drawn with their own partner assets) and sends the same.
+* Error page: the original draws Title.njp pattern 5 (stone frame over the (41,4,0) fill, opaque, alpha 1000 all
+  along) and the text in E0E0E0 over a black +1,+1 shadow; OpenSF now draws the same frame. Remaining
+  difference: the original's string font is the small-caps system face, OpenSF's title text face differs.
+* Quest jingle: a 0x21 with who < 0 (host script SETQUESTFLAG 2 with net != 0, first time) makes the client
+  turn its quest state 1 into 2 and play clip 0x42 (global); OpenSF sends and receives it.
+
+Not exercised against the original: NET flag packets with the real scripts of a town with CHECKNET characters
+(OpenSF-to-OpenSF and unit tests only), 0x24 revive, real Transport portals and mines (the available save is a
+warrior without spells; checked OpenSF-to-OpenSF and by layout), a door taken by the original client into the
+OpenSF host's map.
+
+### What milestone 3 added
+
+* Per-player maps on the host: scratch worlds (`world_load_scratch`, up to four cached) for every occupied map
+  other than the host's own, used for the snapshot, for hurt arbitration, kills (no loot, no AI) and drops.
+* Remote portals (4 pieces, owner name on hover) and mines (0x2c lay, 0x2d remove) are drawn; the portal of a
+  remote player is read from the session; a mine goes with its owner leaving the map.
+* The cast action code is 0x16 + spell index with the cast position; Transport (spell 0) is sent when the local
+  portal becomes active.
+
+### Limits after milestone 3
+
+No loot, AI or scripts for kills/enemies on maps the host is not on; remote mines never detonate; remote
+companion following is approximate; the small-caps error-page font; Windows sockets untested; no WAN options.
+
+## 10. Plan for milestone 4
+
+1. Interop for what the save did not allow: a mage save for Transport, mines (0x2c/0x2d) and the spell index; the
+   original client taking a door into the OpenSF host's map; 0x24 revive; town scripts with 0x21/0x22.
+2. Simulate foreign maps properly (enemy AI, loot for kills there) or hand them to a second world tick; remote
+   mines that detonate.
+3. The small-caps font of the original's system strings on the error page.
 4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).
