@@ -19,7 +19,9 @@ Done in `blit.c` (one list entry per underlay class of an actor; `sfplay --crop-
 * Fix: treat a cell with `0x20/0x80/0x100` as an underlay cell of its actor in `sf_draw_caf_frame*` (draw it in the pass of the lowest set bit's layer).
   Confidence: the flow is read from the code; the on-screen effect was not compared in a window.
 
-## 2. Scenery objects with the additive status (`Scenario.Mct` `status_bits = 16`) are drawn opaque
+## 2. DONE. Scenery objects with the additive status (`Scenario.Mct` `status_bits = 16`) are drawn opaque
+
+Done: `play_ui.c` sets `.add`; `blit.c` has `SF_DRAW_ADD` for animated ones. Crop: `--crop-obj 204 --crop-cmd "SETCHARTRANS,10000204,1000"` on 00000000.
 
 * Original: the Mct object's `+0xf0` (tail word 3) is the screen-object status, ORed with 8 at the draw tick (`0x45ddd0`). `OBJECT::SetPacket`
   turns `0x10` into the **additive blend** (`dll-rpgscrn-function.md` section 7). 12 shipped objects carry 16 (the glow sprites), so the original
@@ -37,7 +39,9 @@ Done in `blit.c` (one list entry per underlay class of an actor; `sfplay --crop-
   (`fg`, line 11 of the hover-tag block), except ground drops (rarity colour). So tinted enemy names (green, red) show grey.
 * Fix: keep `rgba[0..2]` in `sf_mct_char` / `sf_mct_obj`, pass them as `fg` for enemies, NPCs and named objects.
 
-## 4. Scenery with opacity below 500 is not drawn at all
+## 4. DONE. Scenery with opacity below 500 is not drawn at all
+
+Done: the object's opacity is its alpha, only 0 skips it. Crop: as item 2 with `SETCHARTRANS,10000204,300`.
 
 * Original: the object's opacity (Mct `opacity`, then `SETCHARTRANS`, ramped by scripts) multiplies into the packet; 0..999 draws translucent, 0 draws nothing.
 * OpenSF: `src/platform/sdl3/play_ui.c:3465` skips `so->trans < 500`, so 1..499 vanish instead of fading in the 1..499 band. The 18 shipped objects

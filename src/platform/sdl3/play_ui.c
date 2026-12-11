@@ -3498,7 +3498,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     static const int16_t hint_tint[3] = { 1180, 1180, 1180 };
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
-        if (!so->active || !so->shown || so->trans < 500) continue;
+        if (!so->active || !so->shown || so->trans <= 0) continue;
         const char_assets *ca = &w->obj_cache[so->asset_idx];
         int fr = so->anim_or_pat;
         int anim = 0;
@@ -3515,6 +3515,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = anim, .dir = 0, .frame = fr,
             .layer_mask = 0, .is_player = 0, .floor = so->floor,
+            .alpha = so->trans,                /* the object's opacity, 1..999 translucent (0 draws nothing) */
+            .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
             .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
             /* OpenSF: the usable object under the cursor is brightened */
             .tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL,

@@ -276,7 +276,7 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
             if (pal < 0 || pal >= sprites->npalettes) continue;
         }
         draw_pattern_mode(dst, sprites, c->object, ax, ay, pal, c->trans * alpha / 1000, t,
-                          (c->status & SF_CELL_ADD ? MODE_ADD : 0) | grey, 1000, 1000);
+                          ((c->status & SF_CELL_ADD) || (flags & SF_DRAW_ADD) ? MODE_ADD : 0) | grey, 1000, 1000);
     }
 }
 
@@ -709,12 +709,13 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
                                          a->layer_mask, 0, a->tint,
                                          a->layer_tint, a->nlayer_tint,
                                          (a->grey ? SF_DRAW_GREY : 0) |
+                                             (a->add ? SF_DRAW_ADD : 0) |
                                              (a->floor ? 0 : cls ? cls << SF_DRAW_CLASS_SHIFT : SF_DRAW_NORMAL_ONLY),
                                          aalpha);
                 } else if (a->add) {
                     sf_draw_pattern_add(dst, a->sprites, a->frame, px - cam_x,
                                         py - sf_obl_height_offset((int16_t)a->height) - cam_y,
-                                        -1, 1000, a->tint);
+                                        -1, aalpha, a->tint);
                 } else {
                     sf_draw_pattern_tinted(dst, a->sprites, a->frame, px - cam_x,
                                            py - sf_obl_height_offset((int16_t)a->height) - cam_y,

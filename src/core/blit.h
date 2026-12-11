@@ -109,6 +109,7 @@ void sf_draw_caf_frame_layers(sf_surface *dst, const sf_caf *caf, const sf_upd *
 enum {
     SF_DRAW_GREY = 1, /* every colour turned to its brightest channel: the engine's
                          status 0x4000 (transfer 0x2000), a petrified body */
+    SF_DRAW_ADD = 8,  /* every layer added to the screen: the object's status bit 0x10 */
     SF_DRAW_NORMAL_ONLY = 2, /* only cells without an underlay bit (status & 0x1a0 == 0) */
     SF_DRAW_CLASS_SHIFT = 4, /* (class << 4) | flags: only the cells of underlay class 1..3 */
 };

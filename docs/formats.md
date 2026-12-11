@@ -381,8 +381,11 @@ obj[nobjs]:
                                sends it there, see "Destructible scenery and levers"
     i32 linked_enemy           the engine's +0xec: clicking or striking it means enemy 14000000 + this,
                                -1 = none (the scenery stands in for an invisible "Enemy Hole")
-    i32 status_bits            extra screen-object bits (16 = another blend mode, guess)
-    i32 opacity                initial SETCHARTRANS value, 0..1000
+    i32 status_bits            screen-object status, ORed with 8 at the draw tick (confirmed, `0x45ddd0`); 16 = added to the
+                               screen (12 shipped objects, the glow sprites; OpenSF draws them additive, any animated layer too),
+                               0x2000 = does not fade when it occludes the player
+    i32 opacity                initial SETCHARTRANS value, 0..1000: 0 draws nothing, 1..999 is drawn at that opacity
+                               (OpenSF: the sprite's alpha, or the level of an additive one), 1000 opaque
     i32 unused                 0
     i32 strength[3]            R, G, B, 1000 everywhere
 
