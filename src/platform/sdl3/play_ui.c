@@ -1994,11 +1994,13 @@ static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
     hud_pattern_nokey(s, &b->status, 14, 0, 0);
     hud_pattern_nokey(s, &b->status, 15, 0, 200);
     if (!inv->store_wh) {
+        /* 0x404760 (the tab window): the strip 0x49, then per tab 0x4a when it is locked, 0x55 + t when
+         * selected, 0x4b + t otherwise, at x 0x18 * (t + 1), y 0x29. */
+        hud_pattern_nokey(s, &b->status, 0x49, 0, 0);
         for (int t = 0; t < NSTORES; t++)
-            hud_pattern(s, &b->status, !store_tab_ok(inv, t) ? 25 : t == inv->store_tab ? 23 : 22,
-                        STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
+            hud_pattern_nokey(s, &b->status, !store_tab_ok(inv, t) ? 0x4a : t == inv->store_tab ? 0x55 + t : 0x4b + t,
+                              STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
     }
-    hud_pattern(s, &b->status, pt_in(mx, my, 272, 40, 24, 16) ? 28 : 27, 272, 40);
     int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
     for (int i = 0; i < inv->bag_count; i++) {
         const sf_cell *c = &inv->bag_at[i];
