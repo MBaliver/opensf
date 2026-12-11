@@ -745,23 +745,23 @@ RKC_NETWORK.dll,10003dc0,GetFromName,48,96,0,0,-1,net,userinfoblock_get_from_nam
 RKC_NETWORK.dll,10003e20,Delete,34,96,0,1,-1,net,userinfoblock_delete,documented,,"Delete(i): unlinks and frees the i-th entry, 0 when out of range"
 RKC_NETWORK.dll,10003e80,GetCount,18,32,0,0,-1,net,userinfoblock_count,documented,,number of entries
 RKC_NETWORK.dll,10003ea0,Release,17,32,0,0,-1,net,userinfoblock_release,documented,,deletes every entry
-RKC_NETWORK.dll,10003ec0,Ordinal_3,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ec6,Ordinal_22,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ecc,Ordinal_116,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ed2,Ordinal_115,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ed8,Ordinal_52,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ede,Ordinal_57,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ee4,Ordinal_4,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003eea,Ordinal_23,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ef0,Ordinal_9,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003ef6,Ordinal_10,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003efc,Ordinal_2,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f02,Ordinal_8,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f08,Ordinal_13,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f0e,Ordinal_1,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f14,Ordinal_5,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f1a,Ordinal_16,11,6,0,0,-1,,,unread,,
-RKC_NETWORK.dll,10003f20,Ordinal_19,11,6,0,0,-1,,,unread,,
+RKC_NETWORK.dll,10003ec0,Ordinal_3,11,6,0,0,-1,crt,wsock_closesocket,library,,"import thunk, WSOCK32 ordinal 3: closesocket"
+RKC_NETWORK.dll,10003ec6,Ordinal_22,11,6,0,0,-1,crt,wsock_shutdown,library,,"import thunk, WSOCK32 ordinal 22: shutdown"
+RKC_NETWORK.dll,10003ecc,Ordinal_116,11,6,0,0,-1,crt,wsock_wsacleanup,library,,"import thunk, WSOCK32 ordinal 116: WSACleanup"
+RKC_NETWORK.dll,10003ed2,Ordinal_115,11,6,0,0,-1,crt,wsock_wsastartup,library,,"import thunk, WSOCK32 ordinal 115: WSAStartup"
+RKC_NETWORK.dll,10003ed8,Ordinal_52,11,6,0,0,-1,crt,wsock_gethostbyname,library,,"import thunk, WSOCK32 ordinal 52: gethostbyname"
+RKC_NETWORK.dll,10003ede,Ordinal_57,11,6,0,0,-1,crt,wsock_gethostname,library,,"import thunk, WSOCK32 ordinal 57: gethostname"
+RKC_NETWORK.dll,10003ee4,Ordinal_4,11,6,0,0,-1,crt,wsock_connect,library,,"import thunk, WSOCK32 ordinal 4: connect"
+RKC_NETWORK.dll,10003eea,Ordinal_23,11,6,0,0,-1,crt,wsock_socket,library,,"import thunk, WSOCK32 ordinal 23: socket"
+RKC_NETWORK.dll,10003ef0,Ordinal_9,11,6,0,0,-1,crt,wsock_htons,library,,"import thunk, WSOCK32 ordinal 9: htons"
+RKC_NETWORK.dll,10003ef6,Ordinal_10,11,6,0,0,-1,crt,wsock_inet_addr,library,,"import thunk, WSOCK32 ordinal 10: inet_addr"
+RKC_NETWORK.dll,10003efc,Ordinal_2,11,6,0,0,-1,crt,wsock_bind,library,,"import thunk, WSOCK32 ordinal 2: bind"
+RKC_NETWORK.dll,10003f02,Ordinal_8,11,6,0,0,-1,crt,wsock_htonl,library,,"import thunk, WSOCK32 ordinal 8: htonl"
+RKC_NETWORK.dll,10003f08,Ordinal_13,11,6,0,0,-1,crt,wsock_listen,library,,"import thunk, WSOCK32 ordinal 13: listen"
+RKC_NETWORK.dll,10003f0e,Ordinal_1,11,6,0,0,-1,crt,wsock_accept,library,,"import thunk, WSOCK32 ordinal 1: accept"
+RKC_NETWORK.dll,10003f14,Ordinal_5,11,6,0,0,-1,crt,wsock_getpeername,library,,"import thunk, WSOCK32 ordinal 5: getpeername"
+RKC_NETWORK.dll,10003f1a,Ordinal_16,11,6,0,0,-1,crt,wsock_recv,library,,"import thunk, WSOCK32 ordinal 16: recv"
+RKC_NETWORK.dll,10003f20,Ordinal_19,11,6,0,0,-1,crt,wsock_send,library,,"import thunk, WSOCK32 ordinal 19: send"
 RKC_NETWORK.dll,10003f26,FUN_10003f26,9,11,26,1,-1,,,unread,,
 RKC_NETWORK.dll,10003f31,operator_new,16,14,0,0,-1,crt,,library,,
 RKC_NETWORK.dll,10003f3f,FUN_10003f3f,12,52,1,0,-1,,,unread,,
