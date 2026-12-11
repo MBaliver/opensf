@@ -1148,11 +1148,12 @@ static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y) {
     int n = sf_loot_drop_table(&ctx, table, 1, &g->loot_rng, drops, 16);
     for (int i = 0; i < n && i < 16; i++) {
         if (!drops[i].item) continue;
-        double a = drops[i].ring_count > 0
-                       ? 6.283185307179586 * drops[i].ring_index / drops[i].ring_count : 0.0;
-        world_spawn_drop(g->w, g->items, drops[i].item,
-                         x + (int32_t)(SF_LOOT_DROP_RING_RADIUS * cos(a)),
-                         y - (int32_t)(SF_LOOT_DROP_RING_RADIUS * sin(a)));
+        /* 0x417550: the ring's step is the engine's own "2 pi" at 0x4751c8 (6.29184, not 6.2831853),
+         * the point 0x4140a0 (both offsets cut toward zero) */
+        double a = drops[i].ring_count > 0 ? (double)drops[i].ring_index * 6.29184 / (double)drops[i].ring_count : 0.0;
+        int32_t dx, dy;
+        sf_geom_point_from_angle(x, y, a, SF_LOOT_DROP_RING_RADIUS, &dx, &dy);
+        world_spawn_drop(g->w, g->items, drops[i].item, dx, dy);
     }
 }
 
@@ -1524,8 +1525,8 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             int32_t amount = lo + (span > 0 ? (int32_t)(sf_loot_rand(&g->loot_rng) % span) : 0);
             double angle = 0.0;
             for (int piles = (amount + 9999) / 10000; piles > 0; piles--) {
-                int32_t x = args[2] + (int32_t)(cos(angle) * SF_LOOT_DROP_RING_RADIUS);
-                int32_t y = args[3] - (int32_t)(sin(angle) * SF_LOOT_DROP_RING_RADIUS);
+                int32_t x, y;
+                sf_geom_point_from_angle(args[2], args[3], angle, SF_LOOT_DROP_RING_RADIUS, &x, &y);
                 int slot = world_spawn_drop(g->w, g->items, it, x, y);
                 if (slot < 0) continue;
                 g->w->drops[slot].amount = amount < 10001 ? amount : 10000;
@@ -2449,7 +2450,7 @@ int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32
 
 /* The angle of a facing octant (0x413fd0), radians in the (cos, -sin) convention. */
 static double octant_angle(int dir) {
-    return (double)((dir + 7) % 8) * 0.78539816339744831;
+    return sf_geom_facing_angle(dir);
 }
 
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
@@ -2594,7 +2595,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             int missile_slot = e->has_es && e->es.missile_id >= 0 && e->es.missile_slot == e->slot;
             if (who) {
                 e->dir = sf_world_dir8(tx - e->x, ty - e->y);
-                if (missile_slot) e->aim = atan2(-(double)(ty - e->y), (double)(tx - e->x));
+                if (missile_slot) e->aim = sf_geom_angle_of_delta(tx - e->x, ty - e->y);
             } else if (missile_slot) {
                 e->aim = octant_angle(e->dir);
             }
@@ -2949,8 +2950,8 @@ static missile_t *world_new_missile(sf_world *w) {
 }
 
 static void game_shake(sf_game *g, int axis, int dur, int amp, int32_t x, int32_t y) {
-    int64_t dx = (int64_t)x - g->px, dy = (int64_t)y - g->py;
-    if (dx * dx + dy * dy > 3000LL * 3000LL) return;
+    /* 0x412690: nothing starts when the source is farther than 4000 (the truncated hypot, 0x414310) */
+    if (sf_geom_distance(g->px, g->py, x, y) > 4000) return;
     g->shake_t = 0;
     g->shake_dur = dur;
     g->shake_amp = amp;
@@ -4784,13 +4785,12 @@ static void opt_burst(sf_game *g, const spellrun_t *r, int32_t x, int32_t y) {
 }
 
 static int dir_of_angle(double ang) {
-    return sf_world_dir8((int32_t)lround(cos(ang) * 1000.0), (int32_t)lround(-sin(ang) * 1000.0));
+    return sf_geom_octant_of_angle(ang); /* 0x4140f0 */
 }
 
-/* The spot `d` units from (x, y) along `ang` (0x4140a0). */
+/* The spot `d` units from (x, y) along `ang` (0x4140a0: both offsets cut toward zero). */
 static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32_t *oy) {
-    *ox = x + (int32_t)lround(cos(ang) * d);
-    *oy = y - (int32_t)lround(sin(ang) * d);
+    sf_geom_point_from_angle(x, y, ang, (int32_t)d, ox, oy);
 }
 
 /* An enemy's missile slot lets fly (0x45a2f0 -> the effect kinds 0..7, 0x429ec0 -> 0x42a300). The
@@ -6680,8 +6680,7 @@ void draw_visual(sf_surface *s, const sf_game *g) {
 
 
 static void card_deal(sf_game *g, sf_card_hand *h, int down) {
-    *g->rng = *g->rng * 1664525u + 1013904223u;
-    sf_card_deal(&g->card, h, *g->rng >> 8, down);
+    sf_card_deal(&g->card, h, &g->crng, down, 0); /* 0x4035a0: the game's rand(), redrawn on a taken card */
 }
 
 /* One 33 ms tick of the table: the deal (house, player, house face down,

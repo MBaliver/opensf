@@ -2472,6 +2472,8 @@ static void bar_digit(sf_surface *s, const sf_upd *u, int ox, int base_y, int x,
 
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
  * positions were measured on the art, not read from the engine. */
+static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib);
+
 static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                      int php, int pmax_hp, const partner_t *pt) {
     int ox = (s->w - 640) / 2, oy = s->h - HUD_H;
@@ -3999,6 +4001,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
+    draw_bar_tab(s, ib);
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
@@ -4495,6 +4498,57 @@ static void staff_load(const char *gamedir) {
 void staff_start(const char *gamedir) {
     if (!g_win.staff_loaded) staff_load(gamedir);
     if (g_win.staff_n > 0 && g_win.staff_t < 0) g_win.staff_t = 0;
+}
+
+/* ---- the CLOSE tab above the bar (0x4088b0, driven by 0x404760) ----
+ * Status.njp 27..31, 39 x 16, at x 301: while any window is open it slides up from the bar's top
+ * (20 ticks, y 413 -> 394), holds at y 393 blinking through patterns 27, 28, 29, 30, 30, 29, 28, 27
+ * (4 ticks each), and slides back down (20 ticks) once every window is closed. In the engine
+ * nothing ever sets its "pressed" state (3): the tab is drawn but not clickable. One step a tick,
+ * on layer 12 (over the bar and the windows). */
+static struct { int state, t, pat, y; } g_tab;
+
+void bar_tab_tick(const sf_game *g) {
+    const sf_inv *inv = g->inv;
+    int any = inv && (inv->open || inv->special_open || inv->sheet_open || inv->magic_open || inv->store_open ||
+                      inv->shop);
+    any = any || g->map_open || g_win.missions || g_win.help || g_win.dye || (g->au && g->au->vol_open);
+    if (!any) {
+        if (g_tab.state == 2) g_tab.state = 4;
+    } else if (g_tab.state == 0) {
+        g_tab.state = 1;
+    }
+    g_tab.pat = -1;
+    switch (g_tab.state) {
+    case 1:
+        g_tab.y = 0x19d - g_tab.t;
+        g_tab.pat = 0x1b;
+        if (++g_tab.t > 0x13) { g_tab.state = 2; g_tab.t = 0; }
+        break;
+    case 2: {
+        static const int PAT[8] = { 0x1b, 0x1c, 0x1d, 0x1e, 0x1e, 0x1d, 0x1c, 0x1b };
+        g_tab.y = 0x189;
+        g_tab.pat = PAT[(g_tab.t >> 2) & 7];
+        g_tab.t++;
+        break;
+    }
+    case 4:
+        g_tab.state = 5;
+        g_tab.t = 0;
+        /* fall through */
+    case 5:
+        g_tab.y = 0x189 + g_tab.t;
+        g_tab.pat = 0x1b;
+        if (++g_tab.t > 0x13) { g_tab.state = 0; g_tab.t = 0; }
+        break;
+    default:
+        break;
+    }
+}
+
+static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib) {
+    if (g_tab.pat < 0 || !ib->has_status) return;
+    hud_pattern(s, &ib->status, g_tab.pat, (s->w - 640) / 2 + 0x12d, s->h - 480 + g_tab.y);
 }
 
 /* One 33 ms tick of the windows' clocks. */

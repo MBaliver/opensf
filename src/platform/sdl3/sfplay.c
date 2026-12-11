@@ -41,6 +41,7 @@
  *                       which does not)
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
+ *     --crop-tab T      with a crop: the bar's CLOSE tab T ticks after a window opened (0x4088b0)
  *     --test-script     headless checks of the script and AI rules on the shipped files (no window)
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
@@ -311,7 +312,7 @@ int main(int argc, char **argv) {
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0;
-    int crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
+    int crop_tab = 0, crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0, crop_text = 0;
     int crop_compass = 8;
@@ -373,6 +374,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
             crop_pose = atoi(argv[++i]);
             crop_pose_frame = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-tab") && i + 1 < argc) {
+            crop_tab = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-fight") && i + 1 < argc) {
             crop_fight = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
@@ -1794,6 +1797,16 @@ title_session:
                 if (sf_world_dir8(chk[k][0], chk[k][1]) != chk[k][2]) bad3++;
             fprintf(stderr, "facing octants (0x413ec0): %s\n", bad3 ? "WRONG" : "ok");
         }
+        { /* 0x413fd0 + 0x4140a0: the engine's short constants make 200 * sin(90 deg) cut to 199 */
+            static const int want[8][2] = { {141,141}, {200,0}, {141,-141}, {0,-199}, {-141,-141}, {-199,0}, {-141,141}, {0,199} };
+            int bad4 = 0;
+            for (int f = 0; f < 8; f++) {
+                int32_t gx, gy;
+                sf_geom_point_from_angle(0, 0, sf_geom_facing_angle(f), 200, &gx, &gy);
+                if (gx != want[f][0] || gy != want[f][1] || sf_geom_octant_of_angle(sf_geom_facing_angle(f)) != f) bad4++;
+            }
+            fprintf(stderr, "facing angles and points (0x413fd0, 0x4140a0, 0x4140f0): %s\n", bad4 ? "WRONG" : "ok");
+        }
         if (game.partner.active) { /* the companion's blow: exactly its facing octant */
             int bad2 = 0;
             game.partner.ai.x = e->x - 60;
@@ -2570,6 +2583,7 @@ title_session:
         if (!crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
             find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
+        for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game); /* the bar's CLOSE tab, T ticks after a window opened */
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
                      crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
@@ -3166,7 +3180,7 @@ title_session:
                     game_lay_mine(&game); /* the key lays it in silence; only the bar's button clicks (0x3a) */
                 }
                 if (hit[KA_WEAPON_SET] && !rep) { /* swap weapon/shield set I <-> II */
-                    if (inv_swap_weapon_set(&inv, &au, -1)) game_player_stats(&game, NULL);
+                    if (inv_swap_weapon_set(&inv, NULL, -1)) game_player_stats(&game, NULL); /* 0x4026e0 -> 0x451930: the key swaps in silence; only the button's click plays 0x3a */
                 }
                 if (hit[KA_WEAPON_LAYER] && !rep) { /* debug: cycle the weapon layer */
                     weapon_layer = weapon_layer >= 18 ? 0 : (weapon_layer < 12 ? 12 : weapon_layer + 1);
@@ -3670,6 +3684,7 @@ title_session:
         win_yield(&game, dead);
         if (ticked) { /* the windows' own tick, which a menu does not stop */
             win_tick();
+            bar_tab_tick(&game);
             compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
             const sf_item *hit = !inv.held && !au.vol_open && !dlg.open

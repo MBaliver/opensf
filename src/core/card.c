@@ -6,18 +6,19 @@ static int holds(const sf_card_hand *h, int32_t card) {
     return 0;
 }
 
-int sf_card_deal(sf_card_table *t, sf_card_hand *h, uint32_t roll, int face_down) {
+int sf_card_deal(sf_card_table *t, sf_card_hand *h, sf_rng *rng, int face_down, int joker) {
     if (h->n >= SF_CARD_HAND_MAX) return 0;
-    /* The engine rerolls until it finds a free card; walking on from the roll
-     * gives the same set of outcomes without looping. */
-    for (int k = 0; k < 52; k++) {
-        int idx = (int)((roll + (uint32_t)k) % 52u);
-        int32_t card = (int32_t)(idx / 13) << 16 | (idx % 13 + 1);
+    /* A full deck holds only 52 cards, so a table with all of them out cannot be asked again. */
+    if (t->house.n + t->player.n >= (joker ? 53 : 52)) return 0;
+    for (;;) {
+        int r = sf_rng_next(rng) % (joker ? 53 : 52);
+        int32_t suit = r / 13, rank = r % 13 + 1;
+        if (suit == 4) rank = 0;
+        int32_t card = suit << 16 | rank;
         if (holds(&t->house, card) || holds(&t->player, card)) continue;
         h->c[h->n++] = card | (face_down ? SF_CARD_DOWN : 0);
         return 1;
     }
-    return 0;
 }
 
 void sf_card_reveal(sf_card_hand *h) {
@@ -27,8 +28,9 @@ void sf_card_reveal(sf_card_hand *h) {
 int sf_card_value(const sf_card_hand *h) {
     int sum = 0, aces = 0;
     for (int i = 0; i < h->n; i++) {
-        int rank = h->c[i] & 0xffff;
-        if (rank == 1) aces++;
+        int32_t c = h->c[i];
+        int rank = c & 0xffff;
+        if (rank == 1 || (c & 0x7fff0000) == 0x40000) aces++; /* the joker flexes like an ace */
         else sum += rank > 10 ? 10 : rank;
     }
     /* An ace counts 11 while the aces after it still fit as 1s. */
