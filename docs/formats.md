@@ -696,7 +696,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 33 | `GETNEARPLAYERPOS` | |
 | 34 | `CALCMYPLAYERDIST c dst` | ✔ 0 while the player is inside `c`'s rect, else the distance to it; -1 if `c` does not exist |
 | 35–38 | `CALCANGLE`, `CREATEEFFECT`, `WARPGATE`, `DELETEWARPGATE` | |
-| 39 | `GETRANDAM lo hi dst` | ✔ `lo + rand() % (hi - lo + 1)` on the C runtime's `rand` stream (confirmed, `0x430f80` case 0x27; OpenSF draws from `sf_loot_rand`, the same generator the loot rolls use); a span of 0 would divide by zero, OpenSF gives `lo`; a negative span takes the modulus of its magnitude |
+| 39 | `GETRANDAM lo hi dst` | ✔ `lo + rand() % (hi - lo + 1)` on the C runtime's `rand` stream (confirmed, `0x430f80` case 0x27; OpenSF draws from `sf_crt`, the one stream below); a span of 0 would divide by zero, OpenSF gives `lo`; a negative span takes the modulus of its magnitude |
 | 40–45 | `CREATEEFFECTCHAR`, `STORAGE`\*, `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `GETPARTNERKIND`, `CHANGEPARTNER` | |
 | 46 | `SETCHARTRANS c opacity` | opacity 0..1000, ramped by the scripts 50 per tick (guess from use) |
 | 47–49 | `GETCHARTRANS`\*, `DRAWQUESTNAME`, `SETCOMPASSES` | |
@@ -1010,7 +1010,7 @@ chance%}` attribute triples stored in its `Item.Ibn` tail at byte offset 140
 not mapped, and OpenSF does not roll them yet (items carry no instance
 attributes).
 
-Guesses: the generator is the MSVC `rand()` (not disassembled); `common[3]`
+The generator is the MSVC `rand()` (confirmed, `0x467c6e`; see "The random stream"). Guesses: `common[3]`
 being a "group mask" (1 for nearly every item, 2 for six special ones) is
 inferred from its use. `sf_item` does not expose `common[3]` yet, so OpenSF
 treats every mask as 1.
@@ -4172,3 +4172,26 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
   flies towards the house's row (OpenSF showed it going to the player's).
 - **The window title** is one string for every state, `ShadowFlare for Window98/Me/2000` (`0x402520`); OpenSF's per-state titles and
   the FPS line are gone (`SFPLAY_DEBUG_TITLE=1` brings the old line back).
+
+## The random stream (`rand()`, confirmed 2026-12-11)
+
+* **One stream.** Every roll of the game is the MSVC C runtime `rand()` at `0x467c6e`
+  (`holdrand = holdrand * 214013 + 2531011; return (holdrand >> 16) & 0x7fff`, `holdrand` per thread in
+  the runtime's thread data). 129 call sites in `ShadowFlare.exe` (combat, loot and shop stock, item
+  instances, GETRANDAM, CREATEITEM gold, map-load enemy phases, title smoke, the bottom bar's sparks,
+  effects, card deals, rain, the save key, ...), none in any of the 14 DLLs (no DLL contains the LCG
+  constants or imports `rand`), so there is no second stream. The game starts no other thread that
+  draws.
+* **Seed.** There is no `srand` call in the exe: the thread data is initialised by `0x469110`
+  (`holdrand = 1`), so the original starts every run at **seed 1** and a run is a pure function of its
+  inputs (no time seed; nothing to set under Wine). `0x467c56` is an exception-unwind helper, not
+  `srand`.
+* **OpenSF.** `src/core/crt_rand.{h,c}`: `sf_crt` (an `sf_rng`, initially 1), `sf_rng_next(&sf_crt)`,
+  `sf_crt_rand()`, `sf_crt_srand(n)`. `sf_loot_rng` is the same type; combat, loot, the script VM
+  (`host.rand`), item rolls, new-character items, the SSV key, title smoke, the HUD sparks and the
+  OpenSF-only fallbacks (random bats, wandering of Mct-less enemies, unscripted drops) all draw from it.
+  `sfplay --seed N` (decimal or `0x`) starts the stream at N; the default 1 is the original's, so a
+  differential run needs no option unless the original is patched to call `srand(N)`.
+* **Order.** The draw order of each site follows its function in the exe (earlier audits). The sparks
+  of the bottom bar (`0x4039f0`) draw once per painted frame (2 x fps slots per bar); OpenSF runs them per
+  30 Hz tick, 60 slots, so the stream stays in step with the original only while the frame rate matches.

@@ -456,6 +456,8 @@ int main(int argc, char **argv) {
             crop_mine_boom = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mine-show") && i + 1 < argc) { /* lay a mine, tick N, render */
             crop_mine_show = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { /* the C rand() stream's start; the original's is 1 */
+            sf_crt_srand((uint32_t)strtoul(argv[++i], NULL, 0));
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-cmd") && i + 1 < argc) {
@@ -971,7 +973,6 @@ title_session:
     memset(&world, 0, sizeof world);
     sf_dlg dlg;
     memset(&dlg, 0, sizeof dlg);
-    unsigned rng = 0x13572468u;
 
     static sf_game game;
     memset(&game, 0, sizeof game);
@@ -981,7 +982,6 @@ title_session:
     inv.game = &game;
     game.dlg = &dlg;
     game.i18n = &i18n;
-    game.rng = &rng;
     game.gamedir = gamedir;
     game.vis_len = -1;
     game.mask_scen = -1;
@@ -1004,7 +1004,6 @@ title_session:
     }
     if (!items.has_tbd || !sf_combat_tables_from_tbd(&game.ct, &items.tbd))
         sf_combat_tables_neutral(&game.ct);
-    sf_rng_seed(&game.crng, rng);
     game.sex = new_sex;
 
     int save_hp_max = 0;
@@ -3783,7 +3782,7 @@ title_session:
             if (pdie_t < 0) { /* just fell: effect 21010 at the body */
                 pdie_t = 0;
                 pdie_wait = 0;
-                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&game.crng) % 8u)); /* 0x435b60: facing by a draw */
+                game_fx_dir(&game, 21010, px, py, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x435b60: facing by a draw */
             }
             if (wtick) {
                 if (pdie_t < dlen - 1) pdie_t++;
@@ -4415,7 +4414,7 @@ title_session:
                         e->anim = E_ANIM_IDLE;
                         e->anim_t = 0.0f;
                     } else {
-                        spawn_random_bat(&world.nav, e, px, py, &rng);
+                        spawn_random_bat(&world.nav, e, px, py);
                     }
                 }
             } else if (e->state == ST_HIT) {
@@ -4461,11 +4460,9 @@ title_session:
                 e->anim_t += 16.0f * wdt;
                 e->state_timer -= wdt;
                 if (e->state_timer <= 0.0f) {
-                    rng = rng * 1664525u + 1013904223u;
-                    e->state_timer = 1.5f + (float)(rng & 255) / 128.0f;
-                    int32_t wx = e->home_x + (int32_t)((rng >> 16) % 400) - 200;
-                    rng = rng * 1664525u + 1013904223u;
-                    int32_t wy = e->home_y + (int32_t)((rng >> 16) % 400) - 200;
+                    e->state_timer = 1.5f + (float)(sf_rng_next(&sf_crt) & 255) / 128.0f;
+                    int32_t wx = e->home_x + (int32_t)(sf_rng_next(&sf_crt) % 400) - 200;
+                    int32_t wy = e->home_y + (int32_t)(sf_rng_next(&sf_crt) % 400) - 200;
                     if (sf_nav_world_walkable(&world.nav, wx, wy)) {
                         e->goal_x = wx; e->goal_y = wy; e->has_goal = 1;
                     }

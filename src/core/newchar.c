@@ -4,16 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crt_rand.h"
 #include "econ.h"
 #include "fs.h"
 #include "pstat.h"
 #include "ssv_write.h"
-
-static int lcg_rand(void *user) {
-    uint32_t *s = user;
-    *s = *s * 1664525u + 1013904223u;
-    return (int)((*s >> 16) & 0x7FFFu);
-}
 
 static int add_list_item(sf_ssv_list *list, int cap, const sf_pstat_start_item *si) {
     if (list->count >= cap) return -1;
@@ -46,8 +41,7 @@ static int init_starter_equip(sf_ssv *out, int slot, int32_t cat, int32_t id,
 
     sf_econ_state st;
     if (rec) {
-        uint32_t seed = 0x13572468u;
-        sf_econ_state_roll(&st, &kind, rec->attr, rec->elem, lcg_rand, &seed);
+        sf_econ_state_roll(&st, &kind, rec->attr, rec->elem, sf_crt_rand_cb, NULL);
         st.attr[SF_ECON_ATTR_FLAG] = rec->attr[SF_ECON_ATTR_FLAG][0];
     } else {
         sf_econ_state_init(&st, &kind);

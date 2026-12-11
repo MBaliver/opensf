@@ -219,7 +219,6 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
         for (int i = 0; i < SF_ECON_NWEIGHT; i++) b->price_w[i] = sf_tbd_get_int(pw, i, 0, 0);
         b->has_price_w = 1;
     }
-    sf_loot_seed(&b->roll_rng, 0x5F0A17u);
 }
 
 void item_bank_free(sf_item_bank *b) {
@@ -292,7 +291,7 @@ static const sf_item *find_item_named(const sf_ibn *ibn, sf_item_cat cat, const 
     return NULL;
 }
 
-const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng) {
+const sf_item *pick_random_loot(const sf_item_bank *b) {
     if (!b->has_ibn || b->ibn.count <= 0) return NULL;
     int matches = 0;
     for (int i = 0; i < b->ibn.count; i++) {
@@ -308,8 +307,7 @@ const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng) {
             matches++;
     }
     if (matches == 0) return NULL;
-    *rng = *rng * 1664525u + 1013904223u;
-    int pick = (int)((*rng >> 16) % (unsigned)matches);
+    int pick = sf_rng_next(&sf_crt) % matches;
     for (int i = 0; i < b->ibn.count; i++) {
         const sf_item *it = &b->ibn.items[i];
         if (it->level < 1 || it->level > 15) continue;
@@ -389,24 +387,22 @@ int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1) {
     return bits;
 }
 
-void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng) {
+void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py) {
     memset(e, 0, sizeof *e);
     e->mct_idx = -1;
     int pjx, pjy;
     sf_nav_world_to_cell(nav, px, py, &pjx, &pjy);
 
     for (int tries = 0; tries < 200; tries++) {
-        *rng = *rng * 1664525u + 1013904223u;
-        int ox = (int)((*rng >> 16) % 15) - 7;
-        *rng = *rng * 1664525u + 1013904223u;
-        int oy = (int)((*rng >> 16) % 15) - 7;
+        int ox = sf_rng_next(&sf_crt) % 15 - 7;
+        int oy = sf_rng_next(&sf_crt) % 15 - 7;
         if (ox * ox + oy * oy < 9) continue;
         int jx = pjx + ox, jy = pjy + oy;
         if (!sf_nav_cell_walkable(nav, jx, jy)) continue;
         sf_nav_cell_center(nav, jx, jy, &e->x, &e->y);
         e->home_x = e->x;
         e->home_y = e->y;
-        e->dir = (int)((*rng >> 20) & 7);
+        e->dir = sf_rng_next(&sf_crt) & 7;
         e->hp = e->max_hp = 35;
         e->state = ST_IDLE;
         e->anim = E_ANIM_IDLE;
@@ -485,7 +481,7 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
 
 static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target,
                       int32_t spawn_id, int32_t *out_px, int32_t *out_py, int *out_pdir,
-                      int *out_bgm, unsigned *rng) {
+                      int *out_bgm) {
     sf_world nw;
     memset(&nw, 0, sizeof nw);
 
@@ -686,7 +682,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
     } else {
         if (get_enemy_asset(&nw, gamedir, 0) >= 0) {
             for (int i = 0; i < 8; i++) {
-                spawn_random_bat(&nw.nav, &nw.enemies[i], *out_px, *out_py, rng);
+                spawn_random_bat(&nw.nav, &nw.enemies[i], *out_px, *out_py);
                 nw.enemies[i].asset_idx = 0;
             }
         }
@@ -945,7 +941,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (rc == 0) fprintf(stderr, "map change: saved\n");
         else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
     }
-    int rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm, g->rng);
+    int rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm);
     g->dlg->open = 0;
     g->warp_pending = 0;
     if (rc == 0) {
@@ -954,7 +950,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         free(g->enemy_phase);
         g->nenemy_phase = g->w->mct.nenemies;
         g->enemy_phase = calloc((size_t)(g->nenemy_phase ? g->nenemy_phase : 1), sizeof *g->enemy_phase);
-        for (int i = 0; g->w->has_mct && i < g->nenemy_phase; i++) g->enemy_phase[i] = game_script_rand(g) % 120;
+        for (int i = 0; g->w->has_mct && i < g->nenemy_phase; i++) g->enemy_phase[i] = sf_crt_rand() % 120;
         for (int i = 0; i < MAX_ENEMIES; i++) {
             enemy_t *e = &g->w->enemies[i];
             if (e->active && e->mct_idx >= 0 && e->mct_idx < g->nenemy_phase) e->phase = g->enemy_phase[e->mct_idx];
@@ -970,8 +966,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
         sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };
-        *g->rng = *g->rng * 1664525u + 1013904223u;
-        if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, *g->rng) == 0) {
+        if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, 1u) == 0) { /* host.rand is the one stream */
             const sf_mct *m = &g->w->mct;
             g->has_vm = 1;
             g->nenemy_dead = m->nenemies;

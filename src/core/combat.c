@@ -158,13 +158,6 @@ int sf_enemy_scan_mct(const uint8_t *data, long len, sf_enemy_rec *out, int max)
 
 /* ---- random numbers ---------------------------------------------------- */
 
-void sf_rng_seed(sf_rng *r, uint32_t seed) { r->state = seed; }
-
-int sf_rng_next(sf_rng *r) {
-    r->state = r->state * 214013u + 2531011u;
-    return (int)((r->state >> 16) & 0x7fffu);
-}
-
 /* ---- parameter tables -------------------------------------------------- */
 
 void sf_combat_tables_neutral(sf_combat_tables *t) {

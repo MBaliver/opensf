@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 
+#include "crt_rand.h"
 #include "tbd.h"
 
 enum {
@@ -107,15 +108,8 @@ int sf_enemy_scan_mct(const uint8_t *data, long len, sf_enemy_rec *out, int max)
 
 /* ---- random numbers ---------------------------------------------------- */
 
-/* The linear congruential generator of the game's C runtime: results are
- * 0..32767 and every roll below is "next() % n" exactly as the engine does
- * it, so a fight can be replayed from a seed. */
-typedef struct {
-    uint32_t state;
-} sf_rng;
-
-void sf_rng_seed(sf_rng *r, uint32_t seed);
-int sf_rng_next(sf_rng *r);
+/* The game's rand() is sf_rng / sf_crt (crt_rand.h): every roll below is "next() % n" exactly
+ * as the engine does it. */
 
 /* ---- parameter tables -------------------------------------------------- */
 

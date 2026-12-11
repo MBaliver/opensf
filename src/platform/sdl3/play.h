@@ -384,7 +384,6 @@ typedef struct {
     sf_tbd tbd;
     int32_t price_w[SF_ECON_NWEIGHT]; /* Table.Tbd 0x22: what each rolled value adds to the price */
     int has_price_w;
-    sf_loot_rng roll_rng;             /* rolls new item instances */
     int has_ibn;
     int has_tbd;
     sf_aid aid;                       /* enemy behaviour (Control.aid) */
@@ -619,7 +618,6 @@ typedef struct sf_game {
     sf_inv *inv;
     sf_dlg *dlg;
     const sf_i18n *i18n;
-    unsigned *rng;
     sf_scr vm;
     int has_vm;
     sf_scr_globals globals;   /* quest/save/warp variables, kept across scenarios */
@@ -639,7 +637,6 @@ typedef struct sf_game {
     int gate_row[DLG_MAX_LINES]; /* Table.Tbd 40 row of each entry listed */
     sf_shop shops[MAX_SHOPS];
     sf_combat_tables ct;      /* damage and experience curves (Table.Tbd) */
-    sf_rng crng;              /* combat rolls */
     sf_pstat ps;              /* the character sheet: base values, as a save stores them */
     sf_pstat_item eq[SF_PSTAT_NEQUIP]; /* worn gear snapshot, rebuilt by game_player_stats */
     int32_t eff[SF_PSTAT_NSTATS]; /* base + worn gear; rebuilt by game_player_stats */
@@ -650,8 +647,6 @@ typedef struct sf_game {
     char lvmsg[1800];         /* the level-up message (0x450fb0): its text, newline-ended lines */
     int lvmsg_ticks;          /* its counter, 900 down to 0 (+0x1560) */
     int lvmsg_x0, lvmsg_y0, lvmsg_w, lvmsg_h, lvmsg_x, lvmsg_y; /* its rect on 640 x 480, and where it is now */
-    sf_loot_rng loot_rng;     /* the engine's generator, for stock and drops */
-    int loot_seeded;
     int kill_by_spell;        /* the kill being counted was a spell's */
     int hit_mark;             /* SF_MARK_* of the spell hit being dealt, read once */
     int hurt_mark;            /* SF_MARK_* of the player's stagger playing */
@@ -936,13 +931,13 @@ double game_cast_rate(const sf_game *g, int spell);
 void game_portal_tick(sf_game *g, sf_audio *au);
 void item_bank_init(sf_item_bank *b, const char *gamedir);
 void item_bank_free(sf_item_bank *b);
-const sf_item *pick_random_loot(const sf_item_bank *b, unsigned *rng);
+const sf_item *pick_random_loot(const sf_item_bank *b);
 int step_toward(const sf_nav *nav, double *x, double *y,
                        double tx, double ty, double dist, int *out_dir);
 int caf_len(const sf_caf *caf, int anim, int dir);
 int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback);
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
-void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py, unsigned *rng);
+void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);

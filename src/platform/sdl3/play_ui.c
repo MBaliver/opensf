@@ -2485,13 +2485,11 @@ typedef struct {
     int hp_d, mp_d;        /* the widths on show */
     int lvl_ctr;           /* the level counter: -1, the level, or 10000..10008 while the digits pop */
     struct { int n, s, off, x, y; } sp[2][BAR_SLOTS];
-    uint32_t rng;          /* only the sparks' look: the game's random numbers are never touched */
 } bar_anim;
 static bar_anim g_bar = { .hp_d = BAR_FULL, .mp_d = BAR_FULL, .lvl_ctr = -1 };
 
 static int bar_rand(void) {
-    g_bar.rng = g_bar.rng * 1103515245u + 12345u;
-    return (int)((g_bar.rng >> 16) & 0x7fff);
+    return sf_rng_next(&sf_crt); /* 0x4039f0 draws the sparks from the game's rand() */
 }
 
 static int bar_target(int cur, int max) {
@@ -2548,7 +2546,7 @@ static void bar_step(const sf_inv *inv, int php, int pmax_hp) {
 
 /* Runs the ticks since the last draw (a test hook may run them ahead of the first). */
 static void bar_advance(const sf_inv *inv, int php, int pmax_hp) {
-    if (!g_bar.init) { g_bar.init = 1; g_bar.tick = inv->tick; g_bar.rng = 12345u; }
+    if (!g_bar.init) { g_bar.init = 1; g_bar.tick = inv->tick; }
     int dt = inv->tick - g_bar.tick;
     g_bar.tick = inv->tick;
     if (dt < 0) dt = 0;

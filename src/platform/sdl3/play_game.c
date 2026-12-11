@@ -15,7 +15,7 @@ static int roll_rand(void *user) { return sf_loot_rand(user); }
 /* A new instance of `it`, rolled the way the engine creates one. */
 void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st) {
     sf_econ_kind k = item_kind(it);
-    if (it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_roll(st, &k, it->attr, it->elem, roll_rand, &b->roll_rng);
+    if (it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_roll(st, &k, it->attr, it->elem, roll_rand, &sf_crt);
     else sf_econ_state_init(st, &k);
 }
 
@@ -1128,23 +1128,10 @@ void game_talk(void *user, const sf_scr_talk *t) {
     g->talk_serial++;
 }
 
-/* The engine's C runtime generator, seeded on first use. */
-static void game_loot_seed(sf_game *g) {
-    if (g->loot_seeded) return;
-    *g->rng = *g->rng * 1664525u + 1013904223u;
-    sf_loot_seed(&g->loot_rng, *g->rng);
-    g->loot_seeded = 1;
-}
-
-int game_script_rand(void *user) {
-    sf_game *g = user;
-    game_loot_seed(g);
-    return sf_loot_rand(&g->loot_rng);
-}
+int game_script_rand(void *user) { return sf_crt_rand_cb(user); }
 
 static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
     if (!g->items->has_ibn || !g->items->has_tbd) return 0;
-    game_loot_seed(g);
     memset(ctx, 0, sizeof *ctx);
     ctx->tbd = &g->items->tbd;
     ctx->ibn = &g->items->ibn;
@@ -1158,7 +1145,7 @@ static void shop_fill(sf_game *g, int32_t shop, int32_t row) {
     static sf_shop_slot slots[SF_SHOP_MAX_ITEMS];
     sh->n = 0;
     if (!game_loot_ctx(g, &ctx)) return;
-    int n = sf_loot_shop(&ctx, row, &g->loot_rng, slots, SF_SHOP_MAX_ITEMS);
+    int n = sf_loot_shop(&ctx, row, &sf_crt, slots, SF_SHOP_MAX_ITEMS);
     for (int i = 0; i < n && sh->n < MAX_STOCK; i++)
         if (slots[i].item) {
             item_roll(g->items, slots[i].item, &sh->st[sh->n]);
@@ -1173,7 +1160,7 @@ static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y) {
     sf_loot_ctx ctx;
     sf_loot_drop drops[16];
     if (!game_loot_ctx(g, &ctx)) return;
-    int n = sf_loot_drop_table(&ctx, table, 1, &g->loot_rng, drops, 16);
+    int n = sf_loot_drop_table(&ctx, table, 1, &sf_crt, drops, 16);
     for (int i = 0; i < n && i < 16; i++) {
         if (!drops[i].item) continue;
         /* 0x417550: the ring's step is the engine's own "2 pi" at 0x4751c8 (6.29184, not 6.2831853),
@@ -1556,10 +1543,9 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
             /* gold: lo + rand() % (hi - lo + 1), in piles of at most 10000; pile k
              * lies at angle k * 0.3141592 and radius 200 from the point (the first
              * one too), y upward on screen */
-            game_loot_seed(g);
-            int32_t lo = args[4], hi = args[5];
+                    int32_t lo = args[4], hi = args[5];
             int32_t span = hi - lo + 1;
-            int32_t amount = lo + (span > 0 ? (int32_t)(sf_loot_rand(&g->loot_rng) % span) : 0);
+            int32_t amount = lo + (span > 0 ? (int32_t)(sf_crt_rand() % span) : 0);
             double angle = 0.0;
             for (int piles = (amount + 9999) / 10000; piles > 0; piles--) {
                 int32_t x, y;
@@ -1966,7 +1952,7 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
  * only then a point is taken (0x467720, 0x467550). `ps` are the player's stats. */
 static int game_hit_roll(sf_game *g, enemy_t *e, const int32_t ps[4]) {
     if (!e->has_es) return 1;
-    if (sf_combat_roll_hit(&g->crng, ps[2], e->es.evasion)) return 1;
+    if (sf_combat_roll_hit(&sf_crt, ps[2], e->es.evasion)) return 1;
     game_miss_fx(g, e->x, e->y);
     return 0;
 }
@@ -1974,12 +1960,12 @@ static int game_hit_roll(sf_game *g, enemy_t *e, const int32_t ps[4]) {
 static int game_hit_damage(sf_game *g, enemy_t *e, const int32_t ps[4]) {
     if (!e->has_es) return ps[0] > 0 ? ps[0] : 1;
     int strong = g->blow_chart == 8 || g->blow_chart == 18;
-    return sf_combat_player_hits_enemy(&g->ct, &g->crng, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
+    return sf_combat_player_hits_enemy(&g->ct, &sf_crt, ps[0], game_elem_vs(g, e, 0), e->es.defense, strong);
 }
 
 static void game_weapon_wear(sf_game *g) {
     if (!g->inv->eq[SF_EQUIP_WEAPON]) return;
-    if (sf_rng_next(&g->crng) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability != 0)
+    if (sf_rng_next(&sf_crt) % 100 < 30 && g->inv->eq_st[SF_EQUIP_WEAPON].durability != 0)
         sf_econ_lose_durability(&g->inv->eq_st[SF_EQUIP_WEAPON], 1);
 }
 
@@ -2110,7 +2096,7 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
         .time = sf_pstat_stagger(g->eq, 0, 1),
         .push_immune = sf_pstat_stagger(g->eq, 0, 2) != 0,
     };
-    sf_stagger st = sf_combat_stagger_player(&g->ct, &g->crng, hp_max, dmg, a, elem_level,
+    sf_stagger st = sf_combat_stagger_player(&g->ct, &sf_crt, hp_max, dmg, a, elem_level,
                                              &res, g->hurt_mode, g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
@@ -2158,7 +2144,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
     }
     for (size_t i = 0; i < sizeof WEAR / sizeof WEAR[0]; i++) {
         int s = WEAR[i].slot;
-        if (!inv->eq[s] || sf_rng_next(&g->crng) % 100 >= WEAR[i].chance) continue;
+        if (!inv->eq[s] || sf_rng_next(&sf_crt) % 100 >= WEAR[i].chance) continue;
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         sf_econ_lose_durability(&inv->eq_st[s], 1); /* no test for 0 first: 0x467550 takes it to 0 again */
     }
@@ -2169,7 +2155,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
     if (alive && melee) {
         int32_t r_chance = 0, r_pct = 0;
         sf_pstat_reflect(g->eq, &r_chance, &r_pct);
-        int32_t ref_roll = (int32_t)(sf_rng_next(&g->crng) % 100); /* 0x44f7a0 draws once whatever the chance */
+        int32_t ref_roll = (int32_t)(sf_rng_next(&sf_crt) % 100); /* 0x44f7a0 draws once whatever the chance */
         int32_t ref_pct = ref_roll < r_chance ? r_pct : 0;
         if (ref_pct != 0 || g->buff_counter) {
             if (g->buff_counter) ref_pct += spell_tbl(g, 17, 19, g->buff_counter);
@@ -2183,7 +2169,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
                     sf_stagger_attack_plain(&ref);
                     ref.chance = 0;
                     ref.time = 0;
-                    game_weapon_fx_id(g, e, 20015 + (int32_t)(sf_rng_next(&g->crng) % 3u)); /* word 0x22 */
+                    game_weapon_fx_id(g, e, 20015 + (int32_t)(sf_rng_next(&sf_crt) % 3u)); /* word 0x22 */
                     game_strike_dmg_ex(g, e, back, dx, dy, sqrt(dx * dx + dy * dy), &ref, 0);
                 }
                 game_player_sfx(g, 0x3c);
@@ -2209,8 +2195,8 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     game_player_stats(g, ps);
     if (!e->has_es) return ps[1] < 36 ? 10 - ps[1] / 4 : 1;
     g->enemy_landed = 0;
-    int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u); /* the blow object's word 0x22, rolled as it is made */
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], ps[3])) {
+    int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u); /* the blow object's word 0x22, rolled as it is made */
+    if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], ps[3])) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
@@ -2226,7 +2212,7 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
         a.time = e->es.stagger_time[slot];
         a.hold = e->es.hold[slot] != 0;
     }
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[slot],
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[slot],
                                                              game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
                               1, e, &a, game_elem_vs(g, e, 1));
 }
@@ -2242,7 +2228,7 @@ static void game_death_drop(sf_game *g) {
     int worn = 0;
     for (int i = 0; i < 9; i++) worn += inv->eq[ORDER[i]] != NULL;
     if (!worn) return;
-    int pick = sf_rng_next(&g->crng) % worn;
+    int pick = sf_rng_next(&sf_crt) % worn;
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
@@ -2454,7 +2440,7 @@ static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int f
         sf_walker_start(&e->walker, e->x, e->y);
         sf_walk_start(&e->walk, e->x, e->y);
     }
-    sf_walker_goal(&e->walker, &g->crng, a->param[SF_AIP_JITTER_EVERY], a->param[SF_AIP_JITTER_CHANCE],
+    sf_walker_goal(&e->walker, &sf_crt, a->param[SF_AIP_JITTER_EVERY], a->param[SF_AIP_JITTER_CHANCE],
                    e->x, e->y, tx, ty);
     *gx = e->walker.gx;
     *gy = e->walker.gy;
@@ -2623,7 +2609,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
     const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, e->moving,
-                                        &g->crng, &fresh);
+                                        &sf_crt, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
     int prev_action = e->cur_action;
@@ -2704,8 +2690,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (phase == 0) {
             const int32_t *r = e->es.roam;
             int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
-            e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&g->crng) % w : 0);
-            e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&g->crng) % h : 0);
+            e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&sf_crt) % w : 0);
+            e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&sf_crt) % h : 0);
             e->has_goal = 1;
             sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
         }
@@ -2747,7 +2733,7 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
         if (g->buff_eshield) sf_pstat_spell_use_kind(&g->ps, &g->items->tbd, SF_SPELL_ENERGY_SHIELD, 1);
     }
     if (!e->has_es) {
-        world_spawn_drop(g->w, g->items, pick_random_loot(g->items, g->rng), e->x, e->y);
+        world_spawn_drop(g->w, g->items, pick_random_loot(g->items), e->x, e->y);
         return;
     }
     /* Experience, the kill counters that pick the class, and the level-up:
@@ -2774,7 +2760,7 @@ void game_enemy_killed(sf_game *g, const enemy_t *e) {
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
-    int gold = sf_combat_gold_drop(&g->crng, &e->es, game_gold_bonus(g));
+    int gold = sf_combat_gold_drop(&sf_crt, &e->es, game_gold_bonus(g));
     if (gold > 0 && g->items->has_ibn) {
         int slot = world_spawn_drop(g->w, g->items, sf_ibn_find(&g->items->ibn, SF_ITEM_MISC, 0),
                                     e->x + e->rect[2], e->y + e->rect[3] + 100);
@@ -2814,7 +2800,7 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
     if (e->death_t == 0) {
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
-        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&g->crng) % 8u));
+        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u));
     }
     /* A chart 8 of the death animation, when there is one, is what plays. */
     if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)
@@ -2850,7 +2836,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     sf_stagger st = { 0, 0, 0, 0 };
     if (!frozen && !e->hole) { /* a bodiless enemy has no stagger to play */
         if (e->brain)
-            st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &g->crng, &e->es, dmg, a, elem_level)
+            st = dmg > 0 ? sf_combat_stagger_enemy(&g->ct, &sf_crt, &e->es, dmg, a, elem_level)
                          : (sf_stagger){ 0, 0, 0, 0 };
         else
             st = (sf_stagger){ 1, 1, 1, 0 };
@@ -2914,8 +2900,8 @@ static void game_weapon_fx_id(sf_game *g, enemy_t *e, int32_t id) {
  * and dash, enemy melee blows on the player): 20 % of the time an extra spark, 21011 or 21012
  * (0x5213 + rand % 2), on the body (0x459690). */
 void game_extra_spark(sf_game *g, enemy_t *e) {
-    if (!e->has_es || (int)(sf_rng_next(&g->crng) % 100u) >= 20) return;
-    int32_t id = 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u);
+    if (!e->has_es || (int)(sf_rng_next(&sf_crt) % 100u) >= 20) return;
+    int32_t id = 21011 + (int32_t)(sf_rng_next(&sf_crt) % 2u);
     game_body_fx(g, id, -1, 2 + (int)(e - g->w->enemies), e->x, e->y);
 }
 
@@ -2951,7 +2937,7 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
     if (!e->has_es) {
         dmg = ps[0] > 0 ? ps[0] : 1;
     } else if (game_hit_roll(g, e, ps)) {
-        int32_t spark = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* drawn before the damage */
+        int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4); /* drawn before the damage */
         dmg = game_hit_damage(g, e, ps);
         game_weapon_wear(g);
         const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
@@ -3108,7 +3094,7 @@ static void game_miss_tick(missile_t *b) {
 int32_t game_blow_absorb(sf_game *g) {
     int32_t chance = 0, value = 0;
     sf_pstat_absorb(g->eq, &chance, &value);
-    return chance > (int32_t)(sf_rng_next(&g->crng) % 100u) ? value : 0;
+    return chance > (int32_t)(sf_rng_next(&sf_crt) % 100u) ? value : 0;
 }
 
 /* The blood of a blow that hit an enemy (0x459690, attack word 0x27 set and the attacker the
@@ -3120,7 +3106,7 @@ void game_enemy_blood(sf_game *g, enemy_t *e) {
     int asset = get_opt_asset(g->w, g->gamedir, 11000012);
     double base = atan2(-(double)(g->py - e->y), (double)(g->px - e->x)) + 3.14159265;
     for (int k = 0; k < 5; k++) {
-        double a = (double)((int)(sf_rng_next(&g->crng) % 3000u) - 1500) * 0.001 + base;
+        double a = (double)((int)(sf_rng_next(&sf_crt) % 3000u) - 1500) * 0.001 + base;
         missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, e->x, e->y) : NULL;
         if (!f) continue;
         f->life = 60;
@@ -3141,7 +3127,7 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
     int a = get_opt_asset(g->w, g->gamedir, 11000028);
     missile_t *f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
     if (f) f->follow = follow;
-    a = get_opt_asset(g->w, g->gamedir, 11000029 + (int32_t)(sf_rng_next(&g->crng) % 4));
+    a = get_opt_asset(g->w, g->gamedir, 11000029 + (int32_t)(sf_rng_next(&sf_crt) % 4));
     int end = get_opt_asset(g->w, g->gamedir, 11000033);
     if (time <= 0) { /* the ice piece has life 0: the effect ends on its first tick, the end piece at once */
         f = end >= 0 ? world_new_fx(g->w, end, x, y) : NULL;
@@ -3189,7 +3175,7 @@ static missile_t *spawn_player_bolt(sf_game *g, int32_t sx, int32_t sy, double a
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
     /* Sparks: kind 0 the melee ones (21000..21003), 1..3 21007..21009 (0x437fe0). */
-    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     b->hit_fx = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
     b->hit_fx2 = w && w->hit_fx > 0 ? w->hit_fx : 0;
     b->pierce = w && w->bolt_pierce == 1;
@@ -3257,8 +3243,7 @@ void game_fire_bolt(sf_game *g, int aim, int dir) {
  * enemy within 2000 units (at most 100) instead. */
 int game_volley_roll(sf_game *g) {
     if (!game_has_bowgun(g) || !g->power_ticks || g->ps.stats[SF_PS_CLASS] != 5) return 0;
-    *g->rng = *g->rng * 1664525u + 1013904223u;
-    return (int)((*g->rng >> 8) % 100u) < 33;
+    return (int)(sf_rng_next(&sf_crt) % 100u) < 33;
 }
 
 /* Returns the bolts loosed; none when no enemy is near (then the shot is the
@@ -3281,7 +3266,7 @@ int game_fire_volley(sf_game *g, int dir) {
     const sf_item *w = g->inv->eq[SF_EQUIP_WEAPON];
     int blood = game_blow_absorb(g) != 0;
     int kind = w ? w->bolt_kind : 1;
-    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 ? 21000 + (int32_t)(r % 4) : kind >= 1 && kind <= 3 ? 21007 + (int32_t)(r % 3) : 0;
     for (int k = 0; k < n; k++) {
         missile_t *b = world_new_missile(g->w);
@@ -3323,8 +3308,8 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     int spell_elem = sf_combat_spell_stagger(tbd, b->spell, b->level, e->has_es ? e->es.element : 0, &a);
     int dmg = 0, landed = 1;
     if (!e->has_es) dmg = b->attack > 0 ? b->attack : 1;
-    else if (sf_combat_roll_hit(&g->crng, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
-        dmg = sf_combat_spell_hits_enemy(&g->crng, b->attack, spell_elem, e->es.element, e->es.m_defense);
+    else if (sf_combat_roll_hit(&sf_crt, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
+        dmg = sf_combat_spell_hits_enemy(&sf_crt, b->attack, spell_elem, e->es.element, e->es.m_defense);
     else {
         game_miss_fx(g, e->x, e->y);
         landed = 0;
@@ -3364,9 +3349,9 @@ static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, i
     if (g->pshake == 0) g->pshake = 4; /* the tail of 0x443cb0 starts the 4 tick flinch shake (+0x1588) */
     if (fx > 0) game_body_fx(g, fx, chart, 1, g->px, g->py);
     if (fx2 > 0) game_body_fx(g, fx2, chart, 1, g->px, g->py);
-    if (extra && (int)(sf_rng_next(&g->crng) % 100u) < 20) {
-        int ch = (int)(sf_rng_next(&g->crng) % 8u);
-        game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&g->crng) % 2u), ch, 1, g->px, g->py);
+    if (extra && (int)(sf_rng_next(&sf_crt) % 100u) < 20) {
+        int ch = (int)(sf_rng_next(&sf_crt) % 8u);
+        game_body_fx(g, 21011 + (int32_t)(sf_rng_next(&sf_crt) % 2u), ch, 1, g->px, g->py);
     }
 }
 
@@ -3381,7 +3366,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     if (b->trap) { /* physical defense; the engine's hit rate of 9999 is 98 % after the evasion */
         int32_t ps[4];
         game_player_stats(g, ps);
-        if (!sf_combat_roll_hit(&g->crng, 9999, ps[3])) {
+        if (!sf_combat_roll_hit(&sf_crt, 9999, ps[3])) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
@@ -3392,7 +3377,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.time = b->trap_time;
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
-                                : sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack, game_blow_def(g, ps[1]), 0);
+                                : sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), 0);
         return game_player_struck(g, dmg, 0, NULL, &a, 0);
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
@@ -3401,7 +3386,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     int32_t ps[4];
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
-        if (!sf_combat_roll_hit(&g->crng, b->hit, g->eff[SF_PS_M_EVASION])) {
+        if (!sf_combat_roll_hit(&sf_crt, b->hit, g->eff[SF_PS_M_EVASION])) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
@@ -3412,13 +3397,13 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         int elv = (elem >= 0 && elem < SF_ELEM_COUNT) ? g->aff[elem] : 0;
         int slot = sf_combat_spell_slot_player(elem, elv);
         if (slot != 0) sf_combat_spell_stagger(tbd, b->spell, b->level, slot, &a);
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, b->attack,
+        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack,
                                                                  g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
                                   0, NULL, &a, elv);
     }
     /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
      * magic): it is dodged with the physical evasion. */
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[b->slot], ps[3])) {
+    if (!sf_combat_roll_hit(&sf_crt, e->es.hit[b->slot], ps[3])) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
@@ -3431,7 +3416,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.hold = e->es.hold[b->slot] != 0;
     }
     int elv = game_elem_vs(g, e, 1);
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &g->crng, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
+    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
                               0, NULL, &a, elv);
 }
 
@@ -3505,7 +3490,7 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
                 e->y + e->rect[3] < f->y + f->box[1] || e->y + e->rect[1] > f->y + f->box[3])
                 continue;
             int dmg = !e->has_es ? f->attack
-                    : sf_combat_player_hits_enemy(&g->ct, &g->crng, f->attack, 0, e->es.defense, 0);
+                    : sf_combat_player_hits_enemy(&g->ct, &sf_crt, f->attack, 0, e->es.defense, 0);
             double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
             if (game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy)) && kills) (*kills)++;
             game_weapon_fx(g, e, f->hit_fx, 0); /* the blow landed: its sparks on the body */
@@ -3831,7 +3816,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
  * onto the target's spot + 1, strikes on its tick 10 (the object's window) and is gone at tick 11. A
  * target that has gone at the start ends the effect; one that goes later leaves the arrow sliding on. */
 static void game_volley_tick(sf_game *g, missile_t *b) {
-    if (b->vol_wait == -2) b->vol_wait = (int)(sf_rng_next(&g->crng) % 15u);
+    if (b->vol_wait == -2) b->vol_wait = (int)(sf_rng_next(&sf_crt) % 15u);
     if (b->vol_wait >= 0 && b->vol_wait == b->vol_t) {
         b->vol_wait = -1;
         b->vol_go = 1;
@@ -3938,7 +3923,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         f->box[0] = f->box[1] = -SF_MINE_BLAST;
         f->box[2] = f->box[3] = SF_MINE_BLAST;
         f->strike_in = 0;
-        f->hit_fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4);
+        f->hit_fx = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4);
     }
     for (int i = 0; i < MAX_MINE_RUNS; i++) {
         minerun_t *r = &g->w->mruns[i];
@@ -3962,7 +3947,7 @@ static void game_mine_tail_one(sf_game *g, minerun_t *r) {
     if (!r->active) return;
     sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
     int n = 0;
-    if (!sf_mine_tail_tick(&r->tail, mine_rnd, &g->crng, sp, &n)) r->active = 0;
+    if (!sf_mine_tail_tick(&r->tail, mine_rnd, &sf_crt, sp, &n)) r->active = 0;
     for (int k = 0; k < n; k++) {
         int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
         missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
@@ -4091,7 +4076,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
     int asset = get_opt_asset(g->w, g->gamedir, kind);
     if (asset < 0) return;
-    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 ? 21007 + (int32_t)(r % 3) : 21000 + (int32_t)(r % 4);
     int fixed = n >= 10 && a[9] != 0;
     int32_t chance = n >= 11 ? a[10] : -1, time = n >= 12 ? a[11] : -1;
@@ -4366,15 +4351,15 @@ int game_blow_targets(const sf_game *g, int32_t px, int32_t py, int facing, int 
 static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
                                  int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
-    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) {
+    if (e->has_es && !sf_combat_roll_hit(&sf_crt, pt->st.hit, e->es.evasion)) {
         game_miss_fx(g, e->x, e->y);
         return;
     }
     int dmg = !e->has_es ? pt->st.attack
-            : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
+            : sf_partner_calc_damage(&sf_crt, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
     double dx = (double)e->x - ox, dy = (double)e->y - oy;
-    game_body_fx(g, 21000 + (int)(sf_rng_next(&g->crng) % 4), -1, 0, e->x, e->y);
+    game_body_fx(g, 21000 + (int)(sf_rng_next(&sf_crt) % 4), -1, 0, e->x, e->y);
     g->kill_by_partner = 1;
     int died = game_strike_dmg(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy));
     g->kill_by_partner = 0;
@@ -4389,9 +4374,9 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
  * enemy along the dash, so the push goes the way the companion runs. Returns 1 if it landed. */
 static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t dir_y, int *kills) {
     partner_t *pt = &g->partner;
-    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
+    if (e->has_es && !sf_combat_roll_hit(&sf_crt, pt->st.hit, e->es.evasion)) return 0;
     int dmg = !e->has_es ? pt->st.attack
-            : sf_partner_calc_damage(&g->crng, pt->st.attack, pt->st.element,
+            : sf_partner_calc_damage(&sf_crt, pt->st.attack, pt->st.element,
                                      e->es.defense, e->es.element);
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
@@ -4399,7 +4384,7 @@ static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t di
     a.time = 10;
     a.push_delay = 3;
     double dx = dir_x * 0.1, dy = dir_y * 0.1; /* 100 units along the dash, from thousandths */
-    game_body_fx(g, 21000 + (int)(sf_rng_next(&g->crng) % 4), -1, 0, e->x, e->y);
+    game_body_fx(g, 21000 + (int)(sf_rng_next(&sf_crt) % 4), -1, 0, e->x, e->y);
     g->kill_by_partner = 1;
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, 100.0, &a, 0);
     g->kill_by_partner = 0;
@@ -4415,10 +4400,10 @@ static int partner_dash_strike(sf_game *g, enemy_t *e, int32_t dir_x, int32_t di
  * clip (the 0x2e of the cell is the only sound). The attacker point is the companion. */
 static int partner_leap_strike(sf_game *g, enemy_t *e, int *kills) {
     partner_t *pt = &g->partner;
-    if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) return 0;
-    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4); /* made with the record, before the hurt routine */
+    if (e->has_es && !sf_combat_roll_hit(&sf_crt, pt->st.hit, e->es.evasion)) return 0;
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4); /* made with the record, before the hurt routine */
     int dmg = !e->has_es ? 1
-            : sf_partner_calc_damage(&g->crng, 0, pt->st.element, e->es.defense, e->es.element);
+            : sf_partner_calc_damage(&sf_crt, 0, pt->st.element, e->es.defense, e->es.element);
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     a.chance = pt->st.leap_stagger_chance;
@@ -4495,7 +4480,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
                 game_has_item(g, SF_ITEM_MISC, 98000002) ? SF_PT_DOWN_FAST_TICKS : SF_PT_DOWN_TICKS;
         return;
     }
-    sf_stagger st = sf_combat_stagger_partner(&g->ct, &g->crng, pt->st.hp_max, dmg, a, opposing);
+    sf_stagger st = sf_combat_stagger_partner(&g->ct, &sf_crt, pt->st.hp_max, dmg, a, opposing);
     if (st.staggered && st.time > 0) {
         sf_partner_ai_hurt(&pt->ai, st.time, st.push, ax, ay);
         if (mark == SF_MARK_CHILL) game_chill(g, FOLLOW_PARTNER, pt->x, pt->y, st.time);
@@ -4514,13 +4499,13 @@ static int partner_opposed(const sf_game *g, int attack_elem) {
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
     partner_t *pt = &g->partner;
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
-    int spark = 21000 + (int)(sf_rng_next(&g->crng) % 4);
+    int spark = 21000 + (int)(sf_rng_next(&sf_crt) % 4);
     if (partner_untouchable(g)) return 0;
-    if (!sf_combat_roll_hit(&g->crng, e->es.hit[slot], pt->st.evasion)) {
+    if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], pt->st.evasion)) {
         game_miss_fx(g, pt->x, pt->y);
         return 0;
     }
-    int dmg = sf_partner_calc_damage(&g->crng, e->es.attack[slot], e->es.element, pt->st.defense,
+    int dmg = sf_partner_calc_damage(&sf_crt, e->es.attack[slot], e->es.element, pt->st.defense,
                                      pt->st.element);
     game_body_fx(g, spark, -1, FOLLOW_PARTNER, pt->x, pt->y);
     if (au) {
@@ -4575,11 +4560,11 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         a.hold = e->es.hold[b->slot] != 0;
         mark = b->mark; /* the record's word 3 (kinds 5 and 7) */
     }
-    if (!sf_combat_roll_hit(&g->crng, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
+    if (!sf_combat_roll_hit(&sf_crt, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
         game_miss_fx(g, pt->x, pt->y);
         return 0;
     }
-    int dmg = sf_partner_calc_damage(&g->crng, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
+    int dmg = sf_partner_calc_damage(&sf_crt, attack, elem, magic ? pt->st.m_defense : pt->st.defense,
                                      pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     if (au)
@@ -5042,7 +5027,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
-    uint32_t r = (uint32_t)sf_rng_next(&g->crng);
+    uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
     int32_t spark = kind == 0 || kind == 4 || kind == 5 || kind == 7 ? 21007 + (int32_t)(r % 3u)
                                                                        : 21000 + (int32_t)(r % 4u);
     if (kind == 2) {
@@ -5173,7 +5158,7 @@ int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     {
         int32_t hit0 = e->es.hit[0];
         int trials = 400, landed = 0, sparks = 0, extra = 0, miss_sparks = 0, mfx = 0, mlanded = 0;
-        sf_rng_seed(&g->crng, 777);
+        sf_rng_seed(&sf_crt, 777);
         for (int t = 0; t < trials; t++) {
             for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].m.active = 0, g->w->missiles[i].kind = MS_FX, g->w->missiles[i].life = 0;
             e->es.hit[0] = 9999;
@@ -5293,7 +5278,7 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
  * 10000030 on one of its four animations, striking every body in
  * -100..100 on its first tick, and 10000031, 10000032 that do not. */
 static void run_bolt(sf_game *g, const spellrun_t *r, int32_t x, int32_t y) {
-    missile_t *f = opt_fx_anim(g, PL_BOLT, x, y, (int)(sf_rng_next(&g->crng) % 4u), 8, 0);
+    missile_t *f = opt_fx_anim(g, PL_BOLT, x, y, (int)(sf_rng_next(&sf_crt) % 4u), 8, 0);
     opt_arm(r, f, -100, -100, 100, 100, 0, 0);
     opt_fx(g, PL_BOLT + 1, x, y, 8, 0);
     missile_t *l = opt_fx(g, PL_BOLT + 2, x, y, 8, 0);
@@ -5623,7 +5608,7 @@ static int game_cast(sf_game *g, int from_player, int shooter, int slot, int spe
      * 0x45ac90, for Earth Spears only). Every other cast draws nothing. */
     int draws = spell == SF_SPELL_EARTH_SPEARS ||
                 (from_player && (spell == SF_SPELL_MUD_JAVELIN || spell == SF_SPELL_ELEMENTAL_STRIKE));
-    c.hit_fx = sf_spell_hit_effect(spell, from_player, draws ? (uint32_t)sf_rng_next(&g->crng) : 0u);
+    c.hit_fx = sf_spell_hit_effect(spell, from_player, draws ? (uint32_t)sf_rng_next(&sf_crt) : 0u);
     c.x = x;
     c.y = y;
     if (from_player) {
@@ -5708,17 +5693,17 @@ static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio 
     int lv = sf_pstat_spell_cast_level(g->eff, g->ps.spell_level[SF_SPELL_ELEMENTAL_STRIKE],
                                        g->power_ticks > 0);
     game_blast_fx(g, cx, cy);
-    int32_t fx = 21000 + (int32_t)(sf_rng_next(&g->crng) % 4u);
+    int32_t fx = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
     for (int i = 0; i < MAX_ENEMIES; i++) {
         enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!partner_box_hits(g, e, cx, cy, half)) continue;
-        if (e->has_es && !sf_combat_roll_hit(&g->crng, pt->st.hit, e->es.evasion)) continue;
+        if (e->has_es && !sf_combat_roll_hit(&sf_crt, pt->st.hit, e->es.evasion)) continue;
         if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_EXPLOSION); /* the record's word 0x49 = 20 */
         sf_stagger_attack a;
         int spell_elem = sf_combat_spell_stagger(tbd, SF_SPELL_EXPLOSION, lv,
                                                  e->has_es ? e->es.element : 0, &a);
-        int dmg = e->has_es ? sf_combat_spell_hits_enemy(&g->crng, 1, spell_elem, e->es.element,
+        int dmg = e->has_es ? sf_combat_spell_hits_enemy(&sf_crt, 1, spell_elem, e->es.element,
                                                          e->es.m_defense)
                             : 1;
         double dx = (double)e->x - cx, dy = (double)e->y - cy;
@@ -5786,8 +5771,8 @@ static int game_portal_open(sf_game *g, int32_t tx, int32_t ty, sf_audio *au) {
         p->x = x;
         p->y = y;
         p->town = town;
-        p->wait[0] = (int)(sf_rng_next(&g->crng) % 90) + 1;
-        p->wait[1] = (int)(sf_rng_next(&g->crng) % 90) + 1;
+        p->wait[0] = (int)(sf_rng_next(&sf_crt) % 90) + 1;
+        p->wait[1] = (int)(sf_rng_next(&sf_crt) % 90) + 1;
         if (au) audio_play_sfx_at(au, 0x4f, 0.8f, g->px, g->py, x, y, 0);
         return 1;
     }
@@ -5824,7 +5809,7 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
         if (p->frame[side] >= len) p->frame[side] = len - 1;
         if (p->frame[side] == len - 1) { /* the last frame draws the rest to come: rand() % 0x3c + 0x1e */
             p->frame[side] = 0;
-            p->wait[side] = (int)(sf_rng_next(&g->crng) % 60) + 30;
+            p->wait[side] = (int)(sf_rng_next(&sf_crt) % 60) + 30;
         } else {
             p->frame[side]++;
         }
@@ -6665,11 +6650,11 @@ static void game_rain_tick(sf_game *g) {
     for (int n = 0; n < g->rain_batch && g->nrain < MAX_RAIN; n++) {
         rain_t *r = &g->rain[g->nrain++];
         r->age = 0;
-        r->x = sf_rng_next(&g->crng) % (SCREEN_W + 360) - 180;
-        r->speed = 2000 + sf_rng_next(&g->crng) % 1000;
-        r->len = 5 + sf_rng_next(&g->crng) % 10;
-        r->alpha = 300 + sf_rng_next(&g->crng) % 701;
-        double a = 4.712388 - 3.141592 / (double)(sf_rng_next(&g->crng) % 10 + 10);
+        r->x = sf_rng_next(&sf_crt) % (SCREEN_W + 360) - 180;
+        r->speed = 2000 + sf_rng_next(&sf_crt) % 1000;
+        r->len = 5 + sf_rng_next(&sf_crt) % 10;
+        r->alpha = 300 + sf_rng_next(&sf_crt) % 701;
+        double a = 4.712388 - 3.141592 / (double)(sf_rng_next(&sf_crt) % 10 + 10);
         r->ca = cos(a);
         r->sa = sin(a);
     }
@@ -6936,7 +6921,7 @@ void draw_visual(sf_surface *s, const sf_game *g) {
 
 
 static void card_deal(sf_game *g, sf_card_hand *h, int down) {
-    sf_card_deal(&g->card, h, &g->crng, down, 0); /* 0x4035a0: the game's rand(), redrawn on a taken card */
+    sf_card_deal(&g->card, h, &sf_crt, down, 0); /* 0x4035a0: the game's rand(), redrawn on a taken card */
 }
 
 /* One 33 ms tick of the table: the deal (house, player, house face down,
