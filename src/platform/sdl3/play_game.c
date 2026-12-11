@@ -2412,6 +2412,7 @@ static void enemy_cell_sounds(sf_game *g, const enemy_t *e, const sf_caf *caf, f
 
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au);
 static int partner_targetable(const sf_game *g);
+static int partner_findable(const sf_game *g);
 /* A fallen player is no target: a body counts only with HP above 0 (the target mask of 0x45a2f0). */
 static int player_targetable(const sf_game *g) { return !g->player_down; }
 static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au);
@@ -2438,7 +2439,7 @@ int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int3
     if (player_targetable(g) && gap <= range) {
         if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
     }
-    if (partner_targetable(g) && !g->partner.passive) {
+    if (partner_findable(g) && !g->partner.passive) {
         int32_t pg = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
         if (pg <= range &&
             sf_blow_sector(e->dir, sf_world_dir8(g->partner.x - e->x, g->partner.y - e->y), 0))
@@ -2461,7 +2462,7 @@ int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32
             return 1;
         }
     }
-    if (partner_targetable(g)) {
+    if (partner_findable(g)) {
         int32_t gap = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
         if ((lo == -1 || lo <= gap) && (hi == -1 || gap <= hi)) {
             *tx = g->partner.x;
@@ -2586,7 +2587,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     }
 
     /* the companion is a target for the distance conditions when no player is in range */
-    int32_t cgap = partner_targetable(g)
+    int32_t cgap = partner_findable(g)
                        ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT)
                        : -1;
     int fresh;
@@ -4306,6 +4307,14 @@ static int partner_box_hits(const sf_game *g, const enemy_t *e, int32_t cx, int3
 static int partner_targetable(const sf_game *g) {
     const partner_t *pt = &g->partner;
     return pt->active && pt->hp > 0 && !pt->passive;
+}
+
+/* The companion's targetable bit (0x45ff50), which the enemies' target and blow searches test: set
+ * unless it is down, leaping, dashing or exploding. Shots and area blows do not read it. */
+static int partner_findable(const sf_game *g) {
+    int st = g->partner.ai.state;
+    return partner_targetable(g) && st != SF_PT_ST_DIE && st != SF_PT_ST_LEAP && st != SF_PT_ST_DASH &&
+           st != SF_PT_ST_EXPLOSION;
 }
 
 /* The companion takes no hit while it leaps, lands or explodes (states 7, 8

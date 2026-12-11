@@ -209,7 +209,7 @@ int sf_ibn_parse(sf_ibn *out, const uint8_t *data, long len) {
         }
     }
 
-    int exact = (r.pos == r.len && !r.err);
+    int exact = !r.err; /* the engine ignores bytes left after the last record */
     free(dec);
     if (!exact) { sf_ibn_free(out); return -1; }
     return (int)file_used;
