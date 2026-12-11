@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
     int crop_keys = -1;
     const char *crop_keys_cap = NULL, *crop_bind_a = NULL, *crop_bind_in = NULL, *crop_input = NULL;
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
-    int audio_test = 0, test_nav = 0, test_script = 0;
+    int audio_test = 0, test_nav = 0, test_script = 0, test_title = 0;
     int32_t crop_at[2] = { INT32_MIN, 0 };
     int test_pick = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
@@ -536,6 +536,8 @@ int main(int argc, char **argv) {
             save_path = argv[++i];
         } else if (!strcmp(argv[i], "--test-script")) { /* headless script and AI checks on the shipped files */
             test_script = 1;
+        } else if (!strcmp(argv[i], "--test-title")) { /* the Save List page's ticks, no window */
+            test_title = 1;
         } else if (!strcmp(argv[i], "--audio-test")) { /* needs SDL_AUDIO_DRIVER=dummy */
             audio_test = 1;
         } else if (!strcmp(argv[i], "--test-partner-hit") && i + 1 < argc) {
@@ -646,6 +648,7 @@ int main(int argc, char **argv) {
     if (test_navdiff) return game_nav_diff_test(argc > 1 ? argv[argc - 1] : ".") ? 1 : 0;
     if (audio_test) return audio_selftest(gamedir);
     if (test_script) return script_selftest(gamedir);
+    if (test_title) return play_title_selftest(gamedir) | play_select_selftest(gamedir);
 
     /* An original save picks the scenario, spawn point, max HP and gear. */
     sf_ssv save;

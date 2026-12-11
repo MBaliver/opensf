@@ -3005,6 +3005,12 @@ static void game_shake(sf_game *g, int axis, int dur, int amp, int32_t x, int32_
     g->shake_map = g->w->has_mct ? (int32_t)strtol(g->w->scenario_id, NULL, 10) : 0;
 }
 
+/* The spell handlers ask for the shake only when the source is within 3000 of the local player
+ * (every handler tests `< 0xbb9` before 0x412690, which itself allows 4000). */
+static void game_spell_shake(sf_game *g, int32_t x, int32_t y) {
+    if (sf_geom_distance(g->px, g->py, x, y) < 3001) game_shake(g, 0, 8, 6, x, y);
+}
+
 /* Both hit effects of a spell's missile on a body (follow as in missile_t). */
 static void game_hit_fx(sf_game *g, const missile_t *b, int follow, int32_t x, int32_t y) {
     if (b->hit_fx) game_body_fx(g, b->hit_fx, b->hit_chart - 1, follow, x, y);
@@ -5121,7 +5127,7 @@ static void es_blast(sf_game *g, const spellrun_t *r, int stage, int32_t x, int3
     }
     if (stage == 4) {
         run_sfx(g, 0x16, x, y);
-        game_shake(g, 0, 8, 6, x, y);
+        game_spell_shake(g, x, y);
     }
     run_sfx(g, 0x13, x, y);
 }
@@ -5181,7 +5187,7 @@ static void run_missile(sf_game *g, spellrun_t *r, int32_t speed) {
     missile_t *f = opt_fx(g, look->impact, r->orb_x[0], r->orb_y[0], 8, 0);
     opt_arm(r, f, -240, -240, 239, 239, 5, 20);
     run_sfx(g, 0x16, r->orb_x[0], r->orb_y[0]);
-    game_shake(g, 0, 8, 6, r->orb_x[0], r->orb_y[0]);
+    game_spell_shake(g, r->orb_x[0], r->orb_y[0]);
     r->active = 0;
 }
 
@@ -5241,7 +5247,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
             } else if (!r->stop[0]) {
                 opt_arm(r, opt_fx(g, sf_spell_look_of(r->spell)->missile, x, y, 8, 0), -150, -150, 150, 150, 0, 0);
                 run_sfx(g, 0x16, x, y);
-                game_shake(g, 0, 8, 6, x, y);
+                game_spell_shake(g, x, y);
             }
             r->k++;
         }
@@ -5276,7 +5282,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
         }
         opt_burst(g, r, r->x, r->y);
         /* 0x42a860 asks for the shake only within 3000 of the player (0x412690 itself allows 4000) */
-        if (sf_geom_distance(g->px, g->py, r->x, r->y) < 3001) game_shake(g, 0, 8, 6, r->x, r->y);
+        game_spell_shake(g, r->x, r->y);
         run_sfx(g, 0x1d, r->x, r->y);
         run_sfx(g, 0x17, r->x, r->y);
         r->active = 0;
@@ -5295,7 +5301,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
         }
         if (r->age == len + 4) {
             opt_burst(g, r, r->ox, r->oy);
-            game_shake(g, 0, 8, 6, r->ox, r->oy);
+            game_spell_shake(g, r->ox, r->oy);
         }
         if (r->age == len + 15) {
             missile_t *f = opt_fx(g, look->impact, r->ox, r->oy, 8, 0);
@@ -5512,7 +5518,7 @@ static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
     missile_t *f0 = opt_fx_anim(g, fire, x, y, 0, 8, len);
     if (f1) f1->height = SF_MISSILE_SPELL_HEIGHT;
     if (f0) f0->height = SF_MISSILE_SPELL_HEIGHT;
-    game_shake(g, 0, 8, 6, x, y);
+    game_spell_shake(g, x, y);
     run_sfx(g, 0x1d, x, y);
     run_sfx(g, 0x17, x, y);
 }
