@@ -996,6 +996,7 @@ title_session:
         game.write_vanilla_masks = game.vanilla_masks && save_path == title_save_buf; /* a slot written back to */
     }
     game.level = 1;
+    game.partner.passive = 1; /* 0x4...: the player object starts with +0x15a0 = 1 (INACTIVE until SPACE); a save does not hold it */
     game.globals.warp[0] = 1; /* the engine forces WARP0 on */
     /* Without a save: a new character (male unless --female), as the engine creates one. */
     if (!items.has_tbd || sf_pstat_new(&game.ps, &items.tbd, new_sex) != 0) {

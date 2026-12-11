@@ -122,8 +122,10 @@ def parse_events(path):
         return ev
     for ln in open(path):
         p = ln.split()
-        if len(p) >= 3 and p[0].isdigit() and p[2] == "shot":
-            ev[p[3]] = (int(p[0]), int(p[1]))
+        if len(p) >= 4 and p[0].isdigit() and p[2].startswith("tick+") and p[3] == "shot":   # t at tick+N shot NAME
+            ev[p[4]] = (int(p[0]), int(p[1]), int(p[2][5:]))
+        elif len(p) >= 3 and p[0].isdigit() and p[2] == "shot":                              # the old wall-clock format
+            ev[p[3]] = (int(p[0]), int(p[1]), -1)
     return ev
 
 
@@ -163,7 +165,8 @@ def main():
     tko, rc = parse_osf_log(os.path.join(res, "osf", "osf.log"))
     for s in shots:
         r = shot_diff(res, s)
-        o = evo.get(s, ("?", "?"))[1]
+        o = evo.get(s, ("?", "?", -1))
+        o = "%s (tick %d)" % (o[1], o[2]) if o[2] >= 0 else o[1]
         t = tko.get(s)
         tt = "%d (%d)" % (t[0], t[0] * 33) if t else "?"
         if r is None:
