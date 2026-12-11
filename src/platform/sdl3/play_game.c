@@ -2425,7 +2425,6 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
         return 0;
     }
     g->enemy_landed = 1;
-    game_player_sparks(g, spark, -1, -1, 1); /* the hurt routine's tail, word 0x48 set */
     g->hit_fx = e->x;
     g->hit_fy = e->y;
     g->hit_magic = 0;
@@ -2436,9 +2435,13 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
         a.time = e->es.stagger_time[slot];
         a.hold = e->es.hold[slot] != 0;
     }
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[slot],
-                                                             game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
-                              1, e, &a, game_elem_vs(g, e, 1));
+    int hp = game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[slot],
+                                                               game_blow_def(g, ps[1]), game_elem_vs(g, e, 1)),
+                                1, e, &a, game_elem_vs(g, e, 1));
+    /* 0x443cb0 ends with the tail (the attack's words 0x22 and 0x4a, the word-0x48 extra spark, the shake):
+     * its draws come after the wear, the reflect and the stagger rolls (confirmed against the original's trace) */
+    game_player_sparks(g, spark, -1, -1, 1);
+    return hp;
 }
 
 /* 0x451d60: when the player falls, one of the nine worn items, picked by a draw among them in the
@@ -2723,6 +2726,8 @@ static double octant_angle(int dir) {
     return sf_geom_facing_angle(dir);
 }
 
+static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e);
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
     /* Every "who is my target" search takes the nearest living player at any distance and looks
@@ -2802,6 +2807,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) == 2) {
                 game_enemy_hits_partner(g, e, e->slot, au);
                 sf_ai_attack_landed(&e->ai);
+            } else {
+                /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
+                 * for a target, so a swing at the air draws it too (confirmed against the original's trace) */
+                (void)sf_rng_next(&sf_crt);
             }
         }
         if ((int)e->anim_t >= len - 1) { /* the frame reached the last one (clamped) */
@@ -2813,22 +2822,18 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 
     /* 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
      * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
-     * 4932 away still thinks (and draws its rand()s) */
-    if (gap > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
-        double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
-        double home = sqrt(hx * hx + hy * hy);
-        memset(&e->ai, 0, sizeof e->ai);
-        if (e->cur_action != 11) sf_walk_start(&e->walk, e->x, e->y); /* a new walk (0x45c900) */
-        e->cur_action = 11; /* the walk-home action */
-        if (home >= 1800.0) {
-            e->x = e->home_x; e->y = e->home_y;
-        } else if (home >= 300.0 &&
-                   enemy_step(g, e, e->home_x, e->home_y, e->home_x, e->home_y,
-                              (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000), 0)) {
-            enemy_anim(e, ST_MOVE, E_ANIM_WALK);
-            enemy_cycle(g, e, caf, au, 1, e->es.walk_anim_speed);
-            return 0;
-        }
+     * 4932 away still thinks (and draws its rand()s). It thinks only when its SHOW or MEAN entry is not 0
+     * too. Otherwise (single player; the walk-home branch before 459031 is for DAT_00482db0 == 2, a network
+     * client) the state is the idle default: mode 7 idle, current action 0, event 0, and nothing is chosen
+     * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
+     * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
+    if (gap > SF_ENEMY_WAKE_DISTANCE || !enemy_shown_or_mean(g, e)) {
+        e->ai.event = 0;
+        e->ai.ticks++;
+        e->cur_action = 0;
+        e->wcount++;
+        e->has_goal = 0;
+        e->moving = 0;
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
         enemy_cycle(g, e, caf, au, 0, 0);
         return 0;
@@ -3689,7 +3694,6 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
-        game_shot_sparks(g, b);
         sf_stagger_attack a;
         sf_stagger_attack_plain(&a);
         a.chance = b->trap_chance;
@@ -3697,7 +3701,9 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.hold = b->trap_hold;
         int dmg = b->trap_fixed ? b->attack /* word 0x25: the attack power as it is */
                                 : sf_combat_trap_hits_player(&g->ct, &sf_crt, b->attack, game_blow_def(g, ps[1]), g->eff[SF_PS_M_DEFENSE]);
-        return game_player_struck(g, dmg, 0, NULL, &a, 0);
+        int hp = game_player_struck(g, dmg, 0, NULL, &a, 0);
+        game_shot_sparks(g, b); /* the tail of 0x443cb0: after the wear and stagger rolls */
+        return hp;
     }
     if (b->shooter < 0 || b->shooter >= MAX_ENEMIES) return 0;
     const enemy_t *e = &g->w->enemies[b->shooter];
@@ -3709,16 +3715,17 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
             game_miss_fx(g, g->px, g->py);
             return 0;
         }
-        game_shot_sparks(g, b);
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
         sf_stagger_attack a;
         int elem = sf_combat_spell_stagger(tbd, b->spell, b->level, 0, &a);
         int elv = (elem >= 0 && elem < SF_ELEM_COUNT) ? g->aff[elem] : 0;
         int slot = sf_combat_spell_slot_player(elem, elv);
         if (slot != 0) sf_combat_spell_stagger(tbd, b->spell, b->level, slot, &a);
-        return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack,
-                                                                 g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
-                                  0, NULL, &a, elv);
+        int hp = game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, b->attack,
+                                                                   g->eff[SF_PS_M_DEFENSE], game_elem_vs(g, e, 1)),
+                                    0, NULL, &a, elv);
+        game_shot_sparks(g, b);
+        return hp;
     }
     /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
      * magic): it is dodged with the physical evasion. */
@@ -3726,7 +3733,6 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         game_miss_fx(g, g->px, g->py);
         return 0;
     }
-    game_shot_sparks(g, b);
     sf_stagger_attack a;
     sf_stagger_attack_plain(&a);
     if (b->slot >= 0 && b->slot < SF_ENEMY_NATTACKS) {
@@ -3735,8 +3741,10 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         a.hold = e->es.hold[b->slot] != 0;
     }
     int elv = game_elem_vs(g, e, 1);
-    return game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
-                              0, NULL, &a, elv);
+    int hp = game_player_struck(g, sf_combat_enemy_hits_player(&g->ct, &sf_crt, e->es.attack[b->slot], game_blow_def(g, ps[1]), elv),
+                                0, NULL, &a, elv);
+    game_shot_sparks(g, b);
+    return hp;
 }
 
 /* A player's bolt or volley arrow landing on one body: the weapon's blow, its sparks, the stagger. */
@@ -4976,8 +4984,8 @@ static int partner_opposed(const sf_game *g, int attack_elem) {
  * of the pair (0x10002, see sf_partner_calc_damage). Returns the damage. */
 static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *au) {
     partner_t *pt = &g->partner;
+    int spark = 21000 + (int)(sf_rng_next(&sf_crt) % 4); /* rolled before the target is looked at (0x45a9a1) */
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
-    int spark = 21000 + (int)(sf_rng_next(&sf_crt) % 4);
     if (partner_untouchable(g)) return 0;
     if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], pt->st.evasion)) {
         game_miss_fx(g, pt->x, pt->y);
@@ -6313,7 +6321,11 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
     g->w->portal_x = x;
     g->w->portal_y = y;
     g->w->portal_age = age;
-    if (p->wait[side] > 0) {
+    if (age < 27) {
+        /* the flare waits for the fourth piece: its timer starts at 300, drops 50 a tick once age 21 is
+         * reached and the flare's gate (+0x30 == 0) opens when it is 0, at age 27 (0x4201b0, confirmed:
+         * the first end-of-flare draw of the original is 27 ticks after the one this had) */
+    } else if (p->wait[side] > 0) {
         p->wait[side]--;
     } else { /* the flare (0x4201b0): OPTION 10000020's shared chart, a frame a tick */
         int asset = get_opt_asset(g->w, g->gamedir, PORTAL_OPT);
