@@ -57,10 +57,10 @@ pattern[npatterns]:
     i32 rect[4]    x, y, w, h relative to the anchor
     [UnitePatData] 0xA8 bytes: read only when the file's signature is `UnitePatData` (the map editor's own kind), kept
                    and never used by the engine (confirmed, `upd_read`); no shipped file has that signature
-    [v>0] i32 default palette
+    [v>0] i32 default palette (version 0: -1, no default, so a draw without a palette draws nothing; confirmed, PATTERN constructor 0x10001fb0)
     entry[nentries]:
         i32 a          entry flags (confirmed, `vspacket_render`): bit 30 mirrors the entry in x, bit 31 in y, XORed with the packet's
-                       own flags; 0 in all 339,189 shipped entries
+                       own flags (the game sets none); honoured by `draw_pattern_mode` on 8-bit parts (1-/4-bit parts with a mirror bit draw nothing); 0 in all 339,189 shipped entries
         i32 part       index, or out of range for "nothing"
         i32 x, y       offset of the part's top-left from the anchor
         i32 b, c, d    palette offset (added to the index, mod 256; 0 everywhere seen), x and y

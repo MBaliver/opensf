@@ -183,6 +183,8 @@ with `trans` below 1000. The tint quirk is unreachable from the game (the shadow
 
 ## 10. Entry flags, palette offsets and part validity  (NONE with shipped data)
 
+**DONE (2026-12-11).** Entry mirror bits 30 / 31 are honoured (`blit.c`, `draw_pattern_mode`): the part is sampled flipped (8-bit only; 1-/4-bit parts with a mirror bit draw nothing); the packet-level mirror bits are never set by the game, so there is no argument for them. Palette offsets and scales were done earlier (items 2, 14).
+
 * **Original** (4.3): entry flag bits 30/31 mirror a part, entry `+0xc` / packet `+8` shift the palette
   index (mod 256), entry `+0x10/+0x14` scale; an out-of-range part index aborts the pattern at that
   entry, a pattern whose build rect has `w == 0` or `h == 0` draws nothing.
