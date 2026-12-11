@@ -1,0 +1,17 @@
+# Scenario: the NPC west of the start (Harley): walk to him, talk, page through the dialogue. SEED: the real save stands in the Remote Town (scenario 00000000). Looking for the warehouse / storage window.
+0     move 320 246
+500   click 50 125
+5000  shot h00
+5500  click 50 125
+8000  shot h01
+9000  key Return
+10000 shot h02
+11000 key Return
+12000 shot h03
+13000 key Return
+14000 shot h04
+15000 key Return
+16000 shot h05
+17000 key Return
+18000 shot h06
+18500 end

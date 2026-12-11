@@ -44,7 +44,7 @@ static SDL_Keycode key_of(const char *s) {
         { "Escape", SDLK_ESCAPE }, { "Return", SDLK_RETURN }, { "space", SDLK_SPACE }, { "Tab", SDLK_TAB },
         { "Shift_L", SDLK_LSHIFT }, { "Control_L", SDLK_LCTRL }, { "Caps_Lock", SDLK_CAPSLOCK },
         { "Left", SDLK_LEFT }, { "Right", SDLK_RIGHT }, { "Up", SDLK_UP }, { "Down", SDLK_DOWN },
-        { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
+        { "Scroll_Lock", SDLK_SCROLLLOCK }, { "Delete", SDLK_DELETE }, { "BackSpace", SDLK_BACKSPACE }, { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++)
         if (!strcmp(s, T[i].n)) return T[i].k;

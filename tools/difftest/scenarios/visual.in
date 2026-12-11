@@ -1,0 +1,13 @@
+# Scenario: a full-screen visual scene. The save resumes in scenario 01000000 (Episode 2), whose entry script shows Visual01 (0x417bd0): fade in over 120 ticks, input locked until tick 300, then a click ends it.
+# mksave: 6 5 scen=1000000:0
+0     move 320 246
+500   shot v00
+2000  shot v01
+4000  shot v02
+7000  shot v03
+10500 shot v04
+12000 shot v05
+12500 click 320 240
+14500 shot v06
+17000 shot v07
+17500 end

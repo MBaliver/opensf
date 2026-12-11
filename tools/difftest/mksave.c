@@ -8,6 +8,7 @@
  *   spell=S:L,...  spell S learned (flag 3) at level L; all others forgotten
  *   quick=a,b,..   the eight quick slots (-1 empty)
  *   scen=ID:SPAWN  resume in scenario ID (decimal, 1 = 00000001) at that spawn
+ *   hp=N           the current HP the save resumes with
  *   expleft=N      N experience points short of the next level (the first kill levels up)
  *   then=CLASS:N   N more levels as another class (a class change)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
@@ -34,10 +35,11 @@ int main(int argc, char **argv) {
     sf_tbd tbd;
     if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
     int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0;
-    long expleft = -1; int scen = -1, spawn = 0; long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
+    long expleft = -1; long hpset = -1; int scen = -1, spawn = 0; long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
     for (int i = 6; i < argc; i++) {
         if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
         else if (!strncmp(argv[i], "scen=", 5)) sscanf(argv[i] + 5, "%d:%d", &scen, &spawn);
+        else if (!strncmp(argv[i], "hp=", 3)) hpset = atol(argv[i] + 3);
         else if (!strncmp(argv[i], "expleft=", 8)) expleft = atol(argv[i] + 8);
         else if (!strncmp(argv[i], "weapon=", 7)) weapon = atol(argv[i] + 7);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);
@@ -56,6 +58,7 @@ int main(int argc, char **argv) {
     level_to(&p, &tbd, cls, level);
     if (thenn) level_to(&p, &tbd, thencls, level + thenn);
     if (expleft >= 0) p.stats[SF_PS_EXP] = sf_pstat_exp_needed(&tbd, (int)p.stats[SF_PS_LEVEL]) - (int32_t)expleft; /* the next kill levels up */
+    if (hpset >= 0) p.stats[SF_PS_HP] = (int32_t)hpset; /* the current HP the save resumes with */
     memcpy(s.stats, p.stats, sizeof s.stats);
     s.stats[SF_PS_SEX] = sex;
     if (scen >= 0) { s.scenario_id = scen; s.spawn_id = spawn; }
