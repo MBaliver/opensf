@@ -2712,7 +2712,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                 int cx0 = ox + (0x6e - w);
                 int cy0 = base_y + 0x18c;
                 int cx1 = ox + 0x6e;
-                int cy1 = base_y + 0x196;
+                int cy1 = base_y + 0x197; /* SetRect bottom 0x196 is inclusive (0x4039f0) */
                 if (cx0 < 0) cx0 = 0;
                 if (cy0 < 0) cy0 = 0;
                 if (cx1 > s->w) cx1 = s->w;

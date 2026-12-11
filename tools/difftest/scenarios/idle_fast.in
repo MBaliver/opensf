@@ -1,0 +1,19 @@
+# Scenario 7b: picture only, a shot every tick (33 ms) at the start (compass opening).
+0 move 560 120
+0 shot q00
+33 shot q01
+66 shot q02
+99 shot q03
+132 shot q04
+165 shot q05
+198 shot q06
+231 shot q07
+264 shot q08
+297 shot q09
+330 shot q10
+363 shot q11
+396 shot q12
+429 shot q13
+462 shot q14
+495 shot q15
+1000 end
