@@ -166,6 +166,13 @@ int sf_combat_spell_hits_enemy(sf_rng *r, int attack, int spell_elem, int enemy_
 int sf_combat_enemy_hits_player(const sf_combat_tables *t, sf_rng *r, int attack,
                                 int defense, int resist_level);
 
+/* The same for an attack whose element is -1 (a trap's jet or shooter): the original indexes the
+ * elemental-defense table with the player's MAGIC defense instead of a level (0x412a40), so the
+ * multiplier is table[magic_defense + 10] when that is a row (magic defense -10..10) and -1
+ * otherwise, which ADDS defense / 10 to the damage. Always at least 1. */
+int sf_combat_trap_hits_player(const sf_combat_tables *t, sf_rng *r, int attack, int defense,
+                               int magic_defense);
+
 static inline int sf_combat_opposing(int element) { return element ^ 1; }
 
 /* What a hit does besides damage. */

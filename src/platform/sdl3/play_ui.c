@@ -3709,7 +3709,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
         .anim = anim, .dir = so->is_anim ? 8 : 0, .frame = fr,
         .layer_mask = 0, .is_player = 0, .floor = so->floor,
-        .alpha = so->trans,                /* the object's opacity, 1..999 translucent (0 draws nothing) */
+        .alpha = so->trans > 1000 ? 1000 : so->trans, /* the object's opacity, 1..999 translucent (0 draws nothing) */
         .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
         .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
     };

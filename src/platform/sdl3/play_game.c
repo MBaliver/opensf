@@ -770,8 +770,9 @@ static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
 /* How high over its feet a character's balloon points: TALK's y operand when
  * given (it is added to the screen y), else the engine's per-character value
  * (+0xe8). For a scenario NPC that is the tail's last word t11 (-65 in all 25, the
- * same as TALKPARTNERSTATUS's operand), added to the screen y: 65 up. For an
- * enemy it is the Mct entry's label_y taken upwards (guess). */
+ * same as TALKPARTNERSTATUS's operand), added to the screen y: 65 up. For anything else the engine
+ * reads that object's own +0xe8 (an enemy's stat word, the player's experience); no shipped script talks
+ * as anything but an NPC (all 211 TALKs), so the values below for enemies and objects never occur. */
 static int game_talk_lift(const sf_game *g, const sf_scr_talk *t) {
     if (t->y_offset != -1) return -t->y_offset;
     const sf_world *w = g->w;
@@ -787,7 +788,7 @@ static int game_talk_lift(const sf_game *g, const sf_scr_talk *t) {
                 return w->mct.npcs[i].label_y;
             }
     }
-    return 80; /* the player and objects: a person's height (guess) */
+    return 80; /* the player and objects: never reached by the shipped scripts */
 }
 
 static npc_t *game_npc(sf_game *g, int32_t ch) {
@@ -1450,7 +1451,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     }
     case SF_SCS_OP_SETCHARTRANS: { /* character, opacity */
         sobj_t *so = nargs >= 2 ? game_sobj(g, args[0]) : NULL;
-        if (so) so->trans = args[1] < 0 ? 0 : args[1] > 1000 ? 1000 : args[1];
+        if (so) so->trans = args[1]; /* stored raw, unclamped (0x430f80 case 0x2e: +0xf4); the draw clamps */
         break;
     }
     case SF_SCS_OP_CREATEITEMTABLE: /* table, x, y */

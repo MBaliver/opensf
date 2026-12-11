@@ -28,7 +28,7 @@ static int cat_first(const sf_ibn *ibn, int cat) {
 static int is_candidate(const sf_loot_ctx *ctx, const sf_loot_filter *f, int idx) {
     const sf_item *it = &ctx->ibn->items[idx];
     if (it->rarity < 0 || it->rarity > 3 || !f->allow[it->rarity]) return 0;
-    uint32_t m = ctx->item_mask ? ctx->item_mask[idx] : 1u;
+    uint32_t m = ctx->item_mask ? ctx->item_mask[idx] : (uint32_t)it->class_mask; /* item +0x88, 0x4664a0 */
     if ((m & f->mask) == 0) return 0;
     if (f->max_level != -1 && it->level > f->max_level) return 0;
     if (f->min_level != -1 && it->level < f->min_level) return 0;

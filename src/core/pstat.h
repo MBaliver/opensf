@@ -66,7 +66,7 @@ enum {
     SF_PS_COMPANION = 74,       /* active companion, a row of table 60 */
     SF_PS_COMPANION_LEVEL = 75,
     SF_PS_COMPANION_EXP = 76,
-    SF_PS_COMPANION_DOWN = 77,  /* guess: the companion is knocked out */
+    SF_PS_COMPANION_DOWN = 77,  /* respawn countdown in ticks, 0 = up (0x461a2a, 0x45f6de) */
     SF_PS_MINE_MAX = 78,        /* mines that can be carried */
     SF_PS_MINE_POWER = 79,      /* added to a mine's per-level power */
     SF_PS_SPELL_LEVEL_BONUS = 80,
