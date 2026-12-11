@@ -231,8 +231,10 @@ static void order_idle_follow(sf_partner_ai *ai, const sf_pt_host *host,
     }
 
     if (player_gap >= SF_PT_TELEPORT_DIST) {
-        find_walkable_near(host->nav, in->px, in->py, 200, 200, &ai->x, &ai->y);
-        ai->pending_state = SF_PT_ST_IDLE;
+        /* 0x4622b0: the spot goes to the player's spot + (200, 200) as it is, with no check for a
+         * wall and no change of state */
+        ai->x = in->px + 200;
+        ai->y = in->py + 200;
         return;
     }
 

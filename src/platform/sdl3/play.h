@@ -130,6 +130,7 @@ typedef struct {
     int dir;
     int anim;
     float anim_t;
+    int ctr;            /* the idle / walk frame counter (+0x1e8): one a tick, from 0 on a new state */
     int hp, max_hp;
     float cooldown;
     float state_timer;
@@ -567,6 +568,7 @@ typedef struct {
     int32_t order_x, order_y; /* target world point for PT_ORD_MOVE / PT_ORD_DASH */
     int dash_ticks;       /* remaining ticks for PT_ORD_DASH */
     int32_t draw_dx, draw_dy; /* the drawing offset of the AI (-10, +10), mirrored while it flinches */
+    int bar_show, bar_asset, bar_t; /* the HP bar object while Moon is on (0x45f550): shown, option asset, frame counter */
     sf_partner_ai ai;     /* core companion AI state machine */
 } partner_t;
 

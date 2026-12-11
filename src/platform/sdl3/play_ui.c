@@ -3553,6 +3553,22 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
+    if (pt && pt->active && pt->bar_show && pt->bar_asset >= 0 && pt->bar_asset < w->n_opt_cache) {
+        /* the companion's bar (0x45f550): option 11000040, animation 0, chart 8, on its spot, sorted by
+         * the point just past its box's lower right corner */
+        const char_assets *ca = &w->opt_cache[pt->bar_asset];
+        if (ca->caf.nanims > 0) {
+            int len = caf_len(&ca->caf, 0, 8);
+            int frame = (ca->caf.anims[0].status & 1) ? (pt->bar_t - 1) % len
+                                                      : (pt->bar_t - 1 < len ? pt->bar_t - 1 : len - 1);
+            actors[nactors++] = (sf_actor){
+                .x = pt->x, .y = pt->y, .rect = { 80, 80, 80, 80 },
+                .caf = &ca->caf, .sprites = &ca->sprites,
+                .shadow = ca->has_shadow ? &ca->shadow : NULL,
+                .anim = 0, .dir = 8, .frame = frame, .is_player = 0,
+            };
+        }
+    }
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
