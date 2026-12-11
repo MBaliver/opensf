@@ -423,17 +423,8 @@ uint32_t player_layers(const sf_inv *inv, int panim, uint32_t fallback_wep,
     const sf_item *shd = inv ? inv->eq[SF_EQUIP_SHIELD] : NULL;
     const sf_item *wep = inv ? inv->eq[SF_EQUIP_WEAPON] : NULL;
 
-    if (arm && arm->equip_layer >= 0 && arm->equip_layer < PLAYER_NLAYERS) {
-        m |= 1u << arm->equip_layer;
-        if (layer_tint)
-            set_equip_layer_tint(layer_tint[arm->equip_layer], arm, &inv->eq_st[SF_EQUIP_BODY]);
-    }
-    int two_handed = wep && (wep->subtype == 1 || wep->subtype == 3 || wep->two_handed != 0);
-    if (!two_handed && shd && shd->equip_layer >= 0 && shd->equip_layer < PLAYER_NLAYERS) {
-        m |= 1u << shd->equip_layer;
-        if (layer_tint)
-            set_equip_layer_tint(layer_tint[shd->equip_layer], shd, &inv->eq_st[SF_EQUIP_SHIELD]);
-    }
+    /* 0x444ca0 sets them in this order, a later item winning a layer it shares: the weapon, its second
+     * layer, the trail's tint (layer 2), the body armor, then the shield unless the weapon is two-handed. */
     if (wep) {
         if (wep->equip_layer >= 0 && wep->equip_layer < PLAYER_NLAYERS) {
             m |= 1u << wep->equip_layer;
@@ -450,12 +441,21 @@ uint32_t player_layers(const sf_inv *inv, int panim, uint32_t fallback_wep,
     } else if (fallback_wep > 0 && fallback_wep < PLAYER_NLAYERS) {
         m |= 1u << fallback_wep;
     }
-    if (is_attack_chart(panim)) {
-        m |= 1u << 2;
-        if (layer_tint && wep) {
-            for (int k = 0; k < 3; k++) layer_tint[2][k] = (int16_t)wep->trail_tint[k];
-        }
+    if (layer_tint && wep) {
+        for (int k = 0; k < 3; k++) layer_tint[2][k] = (int16_t)wep->trail_tint[k];
     }
+    if (arm && arm->equip_layer >= 0 && arm->equip_layer < PLAYER_NLAYERS) {
+        m |= 1u << arm->equip_layer;
+        if (layer_tint)
+            set_equip_layer_tint(layer_tint[arm->equip_layer], arm, &inv->eq_st[SF_EQUIP_BODY]);
+    }
+    int two_handed = wep && (wep->subtype == 1 || wep->subtype == 3 || wep->two_handed != 0);
+    if (!two_handed && shd && shd->equip_layer >= 0 && shd->equip_layer < PLAYER_NLAYERS) {
+        m |= 1u << shd->equip_layer;
+        if (layer_tint)
+            set_equip_layer_tint(layer_tint[shd->equip_layer], shd, &inv->eq_st[SF_EQUIP_SHIELD]);
+    }
+    if (is_attack_chart(panim)) m |= 1u << 2; /* states 8..0x12: the weapon trail's layer */
     return m;
 }
 
@@ -6490,7 +6490,7 @@ int game_reach_test(sf_game *g, int32_t sx, int32_t sy) {
                 const int32_t *rr = pass == 1 ? g->w->npcs[i].rect : pass == 2 ? g->w->sobjs[i].rect : DROP_RECT;
                 if (zone) ok = zone_contains(zo, ox, oy);
                 else if (pass == 3) ok = click_in_reach(ox, oy, tx, ty, rr);
-                else ok = (pass == 1 ? d2 <= TALK_RANGE * TALK_RANGE : click_in_reach(ox, oy, tx, ty, rr)) || (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED);
+                else ok = click_in_reach(ox, oy, tx, ty, rr) || (arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED);
                 if (engine) ok_new = ok; else ok_old = ok;
             }
             total++;

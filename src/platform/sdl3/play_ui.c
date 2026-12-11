@@ -1748,12 +1748,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                 continue;
             int slot = EQ_BOX[i].slot;
             if (slot_locked(inv, slot)) return 1;
-            if (button == SDL_BUTTON_RIGHT && !inv->held && !inv->shop) {
-                const sf_item *old = inv->eq[slot];
-                if (inv_unequip(inv, slot)) audio_play_sfx(au, item_move_sfx(old, 0), 0.7f);
-                return 1;
-            }
-            if (button != SDL_BUTTON_LEFT) return 1;
+            if (button != SDL_BUTTON_LEFT) return 1; /* 0x44a6f0: a right click on a worn item does nothing */
             if (!inv->held) {
                 if (!inv->eq[slot]) return 1;
                 inv->held = inv->eq[slot];
@@ -1799,7 +1794,10 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             int gx = (mx - WIN_X - GRID_X) / CELL, gy = (my - GRID_Y) / CELL;
             if (button == SDL_BUTTON_RIGHT && !inv->held) {
                 int n = pack_item_at(inv, gx, gy);
-                if (n >= 0 && gold_prompt_open(inv, n, mx, my)) return 1;
+                if (n >= 0 && gold_prompt_open(inv, n, mx, my)) {
+                    audio_play_sfx(au, 0x3a, 0.7f); /* 0x441ab0 ends with clip 0x3a */
+                    return 1;
+                }
                 /* 0x44a6f0: only a consumable reacts (its row, spent when a gauge moved); wearing an
                  * item is a drag and selling one a click with it in the hand. */
                 if (n >= 0 && inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
@@ -1853,8 +1851,10 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             }
             return 1;
         }
-        /* Right-clicking empty background of item window closes it (outside trade). */
-        if (button == SDL_BUTTON_RIGHT && !inv->shop && !inv->held) {
+        /* 0x44a6f0: a right click on the transfer box does nothing; anywhere else that is no slot or
+         * cell (the mines box included) it closes the window, outside a trade, the hand full or not. */
+        if (button == SDL_BUTTON_RIGHT && pt_in(mx, my, WIN_X + 16, 140, 56, 72)) return 1;
+        if (button == SDL_BUTTON_RIGHT && !inv->shop) {
             inv->open = 0;
             return 1;
         }
@@ -1951,7 +1951,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
              * is a consumable that takes effect (and is then spent); nothing else reacts. */
             if (n >= 0) {
                 if (inv->bag[n]->cat == SF_ITEM_MISC && inv->bag[n]->id == 0) {
-                    gold_prompt_open(inv, n, mx, my);
+                    if (gold_prompt_open(inv, n, mx, my)) audio_play_sfx(au, 0x3a, 0.7f); /* 0x441ab0 */
                 } else if (inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
                            use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n])) {
                     inv_remove(inv, n);
@@ -1981,7 +1981,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         }
         return 1;
     }
-    if (button == SDL_BUTTON_RIGHT && !inv->held) {
+    if (button == SDL_BUTTON_RIGHT) { /* 0x44a9f0, 0x44ab60: off the cells it shuts the window, hand full or not */
         inv->store_open = 0;
         return 1;
     }
@@ -3076,13 +3076,13 @@ static int handle_magic_click(sf_inv *inv, sf_audio *au, int mx, int my) {
     const sf_pstat *ps = inv->ps;
     if (!inv->magic_open || inv->store_open || !has_window(inv) || !ps || mx >= 320 || my >= 412)
         return 0;
-    if (my < 37 && mx < 160) { /* the other tab */
+    if (!inv->held && my < 37 && mx < 160) { /* the other tab (0x447790: only with an empty hand) */
         inv->magic_open = 0;
         inv->sheet_open = 1;
         audio_play_sfx(au, 0x3a, 0.7f);
         return 1;
     }
-    for (int r = 0; r < MAGIC_PER; r++) {
+    for (int r = 0; r < MAGIC_PER && !inv->held; r++) { /* the rows too need the empty hand */
         int sp = inv->magic_page * MAGIC_PER + r;
         if (sp >= SF_PSTAT_NSPELLS) break;
         if (ps->spell_flags[sp] == 3 && pt_in(mx, my, 24, MAGIC_Y0 - 3 + MAGIC_ROW * r, 32, 32)) {
@@ -3100,6 +3100,29 @@ static int handle_magic_click(sf_inv *inv, sf_audio *au, int mx, int my) {
             inv->magic_drag = ps->quick[q];
             audio_play_sfx(au, 0x39, 0.7f);
         }
+    return 1;
+}
+
+/* A right press in the left half while the STATUS or MAGIC window is up (0x44a8c0, 0x44a8f0): STATUS
+ * closes, silently. MAGIC empties the quick-slot cell under the cursor (clip 0x39 when it held a
+ * spell) and stays; anywhere else it closes. Either swallows the press. */
+static int handle_left_window_rclick(sf_inv *inv, sf_audio *au, int mx, int my) {
+    if (!has_window(inv) || mx >= 320 || my >= 412) return 0;
+    if (inv->sheet_open) {
+        inv->sheet_open = 0;
+        return 1;
+    }
+    if (!inv->magic_open || !inv->ps) return 0;
+    int on_cell = 0;
+    for (int q = 0; q < SF_PSTAT_NQUICK; q++)
+        if (pt_in(mx, my, MAGIC_SLOT_X + 32 * q, MAGIC_SLOT_Y, 32, 32)) {
+            if (inv->ps->quick[q] != -1) {
+                inv->ps->quick[q] = -1;
+                audio_play_sfx(au, 0x39, 0.7f);
+            }
+            on_cell = 1;
+        }
+    if (!on_cell) inv->magic_open = 0;
     return 1;
 }
 
@@ -4152,6 +4175,78 @@ static int win_blocked(const sf_game *g) {
     return g->dlg->open || g->inv->shop || g->vis_len >= 0 || g->card_on;
 }
 
+/* The ESC tab above the bar's right end (0x445bd0: x 589..639, y 402..413 of the 640 x 480 frame).
+ * With the trade window, the card game and the ESC window itself shut it opens the ESC window after
+ * 0x4170f0 shut every other window, clip 0x3a; the click is the bar's either way. (bx, by) is the
+ * mouse in the 640 x 480 frame. Returns 1 when the click was on the tab; *menu is set when it opens. */
+int ui_esc_tab_click(sf_game *g, sf_audio *au, int bx, int by, int *menu) {
+    if (!(bx > 588 && bx < 640 && by > 401 && by < 414)) return 0;
+    if (!g->inv->shop && !g->card_on && !*menu) {
+        win_close_others(g);
+        g->inv->magic_open = g->inv->special_open = 0;
+        g->inv->magic_drag = -1;
+        *menu = 1;
+        audio_play_sfx(au, 0x3a, 0.7f);
+    }
+    return 1;
+}
+
+/* The bar's own buttons (0x445bd0) in the 640 x 480 frame, bar rows only (y > 411; the belt pockets
+ * are handle_belt_click's). STATUS (537..577, 420..437) and ITEM (583..636, 429..448) toggle their
+ * window, clip 0x3a opening and 0x39 closing, and do nothing under the ESC window, the trade window or
+ * the card game; opening STATUS shuts the MAGIC tab, the stores, the map and the mission list, opening
+ * ITEM the map, the mission list and the SPECIAL ITEM window. The MINE button (496..511, 424..439)
+ * lays a mine (silent when there is none or the 10-tick pause runs). The two mode buttons (360..390 x
+ * 448..457, 368..398 x 464..473) set the run flag, clip 0x3a. Returns 1 for any click on the bar. */
+int ui_bar_click(sf_game *g, sf_audio *au, int bx, int by, int menu_open, int *run) {
+    sf_inv *inv = g->inv;
+    if (by <= 411) return 0;
+    if (bx > 359 && bx < 391 && by > 447 && by < 458) {
+        *run = 1;
+        audio_play_sfx(au, 0x3a, 0.7f);
+        return 1;
+    }
+    if (bx > 367 && bx < 399 && by > 463 && by < 474) {
+        *run = 0;
+        audio_play_sfx(au, 0x3a, 0.7f);
+        return 1;
+    }
+    if (bx > 495 && bx < 512 && by > 423 && by < 440) {
+        if (game_lay_mine(g)) audio_play_sfx(au, 0x3a, 0.7f);
+        return 1;
+    }
+    int blocked = menu_open || inv->shop || g->card_on;
+    if (bx > 536 && bx < 578 && by > 419 && by < 438) {
+        if (blocked) return 1;
+        if (!inv->sheet_open) {
+            inv->sheet_open = 1;
+            inv->magic_open = inv->store_open = 0;
+            g->map_open = 0;
+            g_win.missions = 0;
+            audio_play_sfx(au, 0x3a, 0.7f);
+        } else {
+            inv->sheet_open = 0;
+            audio_play_sfx(au, 0x39, 0.7f);
+        }
+        return 1;
+    }
+    if (bx > 582 && bx < 637 && by > 428 && by < 449) {
+        if (blocked) return 1;
+        if (!inv->open) {
+            inv->open = 1;
+            inv->special_open = 0;
+            g->map_open = 0;
+            g_win.missions = 0;
+            audio_play_sfx(au, 0x3a, 0.7f);
+        } else {
+            inv->open = 0;
+            audio_play_sfx(au, 0x39, 0.7f);
+        }
+        return 1;
+    }
+    return 1;
+}
+
 /* Q and the menu's "Mission List": opens the list, or closes it. */
 void missions_open(sf_game *g) {
     int was = g_win.missions;
@@ -5127,6 +5222,7 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
             game_player_stats(g, NULL);
         return 1;
     }
+    if (button == SDL_BUTTON_RIGHT && handle_left_window_rclick(inv, au, mx, my)) return 1;
     if (button == SDL_BUTTON_LEFT &&
         (handle_magic_click(inv, au, mx, my) || handle_sheet_click(inv, au, mx, my) ||
          handle_special_click(inv, au, mx, my))) {

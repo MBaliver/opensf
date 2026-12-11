@@ -2886,7 +2886,7 @@ same as the text boxes' **guess**: R, G, B).
 The left click on a scenery object (type 0/1), a ground item (type 3) and the TAB + click on the companion (type 5) walk
 to the target unless `0x441580` (the edge-to-edge gap between the player's box and the target's box) is at most
 the reach `+0x3f4` = 159. OpenSF used a 300 centre distance (220 for items): now `click_in_reach` (`sf_ai_gap` against
-`PLAYER_RECT`, item box -20..19, companion box = the player's). NPC talk reach is not compared and stays 300.
+`PLAYER_RECT`, item box -20..19, companion box = the player's). NPC talk reach: the same test with the NPC's own box (`0x449240` takes types 0 and 1 through one path, confirmed 2026-12-11; it used a 300 centre distance). OpenSF keeps its extra "blocked cell" fallback (a path that ended within 520 of an NPC behind a counter still talks): the engine's walker has no such need.
 
 ## The Identify spell's pick (player `+0x1624`) — confirmed from the disassembly (2026-12-10)
 
@@ -4087,3 +4087,39 @@ the same with the screen size: a left or right press, and a held left button, ar
 cursor is outside the screen (sfplay.c).
 
 **Player states audit (2026-12-11, 0x434ef0 .. 0x43f2e0).** Confirmed from the decomp and now in OpenSF: (1) the player is drawn at `(x + 10 i, y - 10 i)` in every state with `i = +1` on an odd hit counter `+0x1588`, else `-1`; the counter is set to 4 by the tail of the hurt routine (when 0) and counts down a tick; nothing else writes it, so the Warrior blows do **not** shake on alternate ticks (the earlier note was wrong; "Steady Attack" has nothing left to switch) and the stagger shakes only for its first 4 ticks. At rest the body stands 10 units left and 10 down of its spot. (2) Idle's frame is the state counter, one frame a tick (not 20 a second); idle uses chart 24 (weapon subtype 1) or 25 (subtype 3), walk chart 26 for both, run 27 / 28. (3) Footstep: clip 0 on the walk's every 12th tick and the run's every 8th, counter 0 first. (4) The spell cast states draw `rand()` only in Earth Spears, Mud Javelin and Elemental Strike (the hit effect 21000 + rand % 4); OpenSF drew one for every player cast before. The record's attack is at least 1. Not done: non-Warrior blows (states 7..10) play chart 5 then chart 6 (15 + 16, 19 + 20) and the frame of tick n is `ftol(n * rate)` with frame 0 on the first tick; OpenSF plays chart 5 alone; attack record word 5 (`+0x1b8` for Plasma, Lightning Storm, Earth Spears, Elemental Strike, else `+0x1c8`) is not modelled.
+
+## Bar buttons, left windows and their right clicks (0x445bd0, 0x4474b0, 0x447790, 0x44a6f0..0x44ab60) - confirmed (2026-12-11)
+
+Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, `ui_esc_tab_click`, play_ui.c).
+
+- **ESC tab** (x 589..639, y 402..413, `0x445bd0`): with the trade window, the card game and the ESC window all shut it shuts
+  every other window (`0x4170f0`), opens the ESC window and plays clip `0x3a`; it is the bar's click either way. With the ESC
+  window open the same spot closes it first of all (`0x4458c0`), clip `0x39`. A right click there is swallowed (`0x44a9b0`).
+  The cursor over it, over the bar (y > 411), the mission list, the help or the card game is "over the UI" (`0x445750`: no
+  hover, no walking by holding the button).
+- **Bar buttons** (y > 411 swallows every left click): STATUS x 537..577, y 420..437; ITEM x 583..636, y 429..448; MINE
+  x 496..511, y 424..439; run x 360..390, y 448..457; walk x 368..398, y 464..473. OpenSF's boxes were 530..585 x 414..431,
+  590..635 x 428..449, 496..511 x 424..439, 360..391 x 448..463 and 368..399 x 464..479. STATUS and ITEM do nothing under
+  the ESC window, the trade window or the card game; they open with clip `0x3a` and close with `0x39` (OpenSF played
+  neither). Opening STATUS shuts the MAGIC tab, the stores, the map and the mission list; opening ITEM the map, the mission
+  list and the SPECIAL ITEM window (not STATUS). MINE lays a mine with clip `0x3a`, silent with none carried or in the
+  10-tick pause. The run and walk buttons play `0x3a`. The companion toggle (x 0..111, y 393..408) is silent (OpenSF played `0x3a`).
+- **MAGIC window** (`0x447790`): the STATUS tab (x 0..159, y 0..36) and the six spell rows (x 24..55, y 56 + 48 r) react only
+  with an empty hand; the page arrows and the quick-slot cells do not care. The window swallows every left click in x < 320,
+  y < 412 (OpenSF's swallow ended at y 416).
+- **Right click in the left half** (`0x44a8c0`, `0x44a8f0`): with STATUS open it closes it, silently; with MAGIC open a
+  quick-slot cell is emptied (clip `0x39` when it held a spell) and the window stays, anywhere else it closes. Both swallow.
+- **Right click in the item window** (`0x44a6f0`): a worn item (boxes 0..8) and the transfer box do nothing (OpenSF took the
+  item off); a backpack cell uses the item or opens the amount box; anywhere else, the mines box included, it closes the
+  window outside a trade, the hand full or not (OpenSF needed an empty hand). **Warehouse and storage** (`0x44a9f0`,
+  `0x44ab60`): a right click off the cells (x < 16, x > 303, y < 72, y > 391) closes the window, the hand full or not.
+- The gold amount box (`0x441ab0`) ends with clip `0x3a`.
+- Player layers (`0x444ca0`): weapon, its second layer, the trail's tint on layer 2, the body armor, the shield (not with a
+  two-handed weapon) in that order, a later item winning a layer it shares; layer 2 shows during the blow states.
+- Not done, seen on the way: a held left button with a bow fires an arrow every tick once the player has shot one (`0x4488c0`,
+  `+0x1620` set at the first bow state, never cleared) and so does a held right button in plain attack mode; the Warrior's
+  left-held + right-pressed blow chain (`0x448740`); clicking the plain-attack icon of the bar's strip while it is chosen
+  drops to "magic mode with no spell" (`0x447570` tests a 16 x 16 box when the big icon is shown, a 26 x 26 box when the small one is);
+  the warp gate list leaves the item window usable (OpenSF's gate dialog takes every click); the bar's belts, mine and run
+  buttons work under the ESC window and the card game.
+
