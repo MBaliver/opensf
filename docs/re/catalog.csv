@@ -2124,38 +2124,38 @@ RKC_WINDOW.dll,10003f9d,FUN_10003f9d,9,35,0,0,-1,crt,crt_ctype_10003f9d,library,
 RKC_WINDOW.dll,10003fc0,FUN_10003fc0,19,48,2,0,-1,crt,crt_fatal_10003fc0,library,,"MSVC CRT (fatal exit and locale helper); inferred from its calls, not game code"
 RKC_WINDOW.dll,10003ff0,RtlUnwind,11,0,0,0,-1,crt,,library,,
 RK_FUNCTION.dll,10001000,RK_SystemTimeCompare,48,208,0,0,-1,util,rk_system_time_compare,documented,,"Compares two SYSTEMTIMEs field by field (year .. millisecond); -1, 0, 1"
-RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,read,,"FindFirstFileA after cutting a trailing backslash; true when found, optionally copies the WIN32_FIND_DATA out"
-RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,read,,Tests a drive letter against the GetLogicalDrives bit mask
-RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,read,,"Reads a file's last-write time (FindFirstFile, converted to local time, as a SYSTEMTIME)"
-RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,read,,"Sets a file's last-write time (opens the existing file for writing, SetFileTime)"
-RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,read,,Open/Save common dialog wrapper
-RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,read,,Folder-picker dialog wrapper
-RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,read,,Builds a list of files matching a pattern (FindFirst/Next loop)
-RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,util,rk_release_files_exist,read,,Frees that list
+RK_FUNCTION.dll,100010d0,RK_CheckFileExist,68,208,0,0,-1,util,rk_check_file_exist,documented,,"FindFirstFile after cutting a trailing backslash; 0 none, 1 file, 2 directory; optionally returns the WIN32_FIND_DATA."
+RK_FUNCTION.dll,100011a0,RK_CheckDriveEffective,12,32,0,0,-1,util,rk_check_drive_effective,documented,,True when the drive letter (any case) is set in GetLogicalDrives.
+RK_FUNCTION.dll,100011c0,RK_GetFileLastWrite,20,96,0,0,-1,util,rk_get_file_last_write,documented,,"Reads a file's last-write time (FindFirstFile, wildcards allowed) as a local SYSTEMTIME."
+RK_FUNCTION.dll,10001220,RK_SetFileLastWrite,26,144,0,0,-1,util,rk_set_file_last_write,documented,,"Sets a file's last-write time from a local SYSTEMTIME (opens it read+write, no sharing)."
+RK_FUNCTION.dll,100012b0,RK_SelectFilename,134,480,0,0,-1,util,rk_select_filename,documented,,"Open/Save common dialog; varargs filter list (description\npattern\n), mode 0 open, 1 save, 2 no dialog; flags 0x180c. Unused."
+RK_FUNCTION.dll,10001490,RK_SelectDirectory,42,192,0,0,-1,util,rk_select_directory,documented,,SHBrowseForFolder wrapper; mode 1 also lists files; preselect string via BFFM_SETSELECTION. Unused.
+RK_FUNCTION.dll,10001550,RK_CheckFilesExist,69,240,0,0,-1,util,rk_check_files_exist,documented,,"FindFirst/Next twice: counts, then returns a GlobalAlloc array of WIN32_FIND_DATA (0x140 each); returns the count."
+RK_FUNCTION.dll,10001640,RK_ReleaseFilesExist,13,32,0,0,-1,util,rk_release_files_exist,documented,,GlobalFree of the list from rk_check_files_exist and nulls the pointer.
 RK_FUNCTION.dll,10001660,FUN_10001660,51,224,2,4,-1,util,rk_huffman_count_file,documented,,"Huffman: counts byte frequencies of a file (1 KiB reads) into 256 nodes of 16 bytes, then builds the tree"
 RK_FUNCTION.dll,10001740,FUN_10001740,31,112,2,1,-1,util,rk_huffman_count_memory,documented,,Same from a memory block
 RK_FUNCTION.dll,100017b0,FUN_100017b0,104,352,6,0,-1,util,rk_huffman_build_tree,documented,,"Bubble-sorts the 256 nodes by descending count, then repeatedly merges the two smallest into a new node, keeping the list ordered (a single used symbol gets a dummy sibling)"
 RK_FUNCTION.dll,10001910,FUN_10001910,196,576,4,0,-1,util,rk_huffman_assign_codes,documented,,"Walks the tree writing each leaf's code length and bits (left 0, right 1)"
 RK_FUNCTION.dll,10001b50,FUN_10001b50,86,256,4,0,-1,util,rk_huffman_header_fields,documented,,"Totals symbol count, byte size and bit size of the coded stream for the .Huf header (the signature is copied from a constant)"
-RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,read,,"Huffman encoder, file to file"
-RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,read,,"Huffman encoder, memory to file"
-RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,read,,"Huffman encoder, memory to memory"
-RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,read,,"Huffman encoder, file to memory"
-RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,read,,"Huffman decoder, file to file"
-RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,read,,"Huffman decoder, file to memory"
-RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,read,,"Huffman decoder, memory to memory"
-RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,read,,"Huffman decoder, memory to file"
-RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,read,,Bit-level writer used by the Huffman encoder
+RK_FUNCTION.dll,10001c50,RK_HuffmanEncodeFileToFile,106,656,0,8,-1,util,rk_huffman_encode_file_to_file,documented,,"RCLIB-H Huffman encoder, file to file; refuses (0) unless payload + 5*(n+4) < input size; header 0x14 + 5 bytes per symbol + MSB-first bits."
+RK_FUNCTION.dll,10001ee0,RK_HuffmanEncodeMemoryToFile,81,496,0,7,-1,util,rk_huffman_encode_memory_to_file,documented,,"RCLIB-H Huffman encoder, memory to file (same format and refusal rule)."
+RK_FUNCTION.dll,100020d0,RK_HuffmanEncodeMemoryToMemory,134,592,0,4,-1,util,rk_huffman_encode_memory_to_memory,documented,,"RCLIB-H Huffman encoder, memory to memory: one zero-filled GlobalAlloc block of exactly header + table + payload."
+RK_FUNCTION.dll,10002320,RK_HuffmanEncodeFileToMemory,191,912,0,7,-1,util,rk_huffman_encode_file_to_memory,documented,,"RCLIB-H Huffman encoder, file to memory (reads the file twice)."
+RK_FUNCTION.dll,100026b0,RK_HuffmanDecodeFileToFile,201,960,0,6,-1,util,rk_huffman_decode_file_to_file,documented,,"RCLIB-H Huffman decoder, file to file; reads payload in 1 KiB blocks, last byte uses header bit count; no output size check."
+RK_FUNCTION.dll,10002a70,RK_HuffmanDecodeFileToMemory,177,768,0,5,-1,util,rk_huffman_decode_file_to_memory,documented,,"RCLIB-H Huffman decoder, file to GlobalAlloc(original size); unchecked against the header size."
+RK_FUNCTION.dll,10002d70,RK_HuffmanDecodeMemoryToMemory,145,496,0,2,-1,util,rk_huffman_decode_memory_to_memory,documented,,"RCLIB-H Huffman decoder, memory to memory; -1 if len < 0x14, 0 on a wrong magic; no bounds checks."
+RK_FUNCTION.dll,10002f60,RK_HuffmanDecodeMemoryToFile,163,624,0,5,-1,util,rk_huffman_decode_memory_to_file,documented,,"RCLIB-H Huffman decoder, memory to file."
+RK_FUNCTION.dll,100031d0,RK_WriteBitFile,65,320,0,1,-1,util,rk_write_bit_file,documented,,"Bit writer with global state: mode 0 reset, 1 append nbits MSB first (flush each 0x400 bytes), 2 flush the pending bytes."
 RK_FUNCTION.dll,10003310,FUN_10003310,65,288,4,0,-1,util,rk_lz_insert_node,documented,,"LZSS encoder: links the string at ring position p into the binary search trees (root slots 0x1001 + first byte, NIL = 0x1000), remembers the longest match (max 18) and its position"
 RK_FUNCTION.dll,10003430,FUN_10003430,53,208,4,0,-1,util,rk_lz_delete_node,documented,,LZSS encoder: unlinks ring position p from its tree
-RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,read,,"RCLIB-L encoder, file to file"
-RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,read,,"RCLIB-L encoder, file to memory"
+RK_FUNCTION.dll,10003500,RK_LzEncodeFileToFile,198,1120,0,9,-1,util,rk_lz_encode_file_to_file,documented,,"RCLIB-L LZSS encoder, file to file (4 KiB ring from 0xFEE, matches 3..18); rewrites the 16-byte header at the end; 0 on an empty input."
+RK_FUNCTION.dll,10003960,RK_LzEncodeFileToMemory,203,1056,0,6,-1,util,rk_lz_encode_file_to_memory,documented,,"RCLIB-L LZSS encoder, file to a caller buffer (needs out_cap >= 0x10; 0 if it does not fit)."
 RK_FUNCTION.dll,10003d80,RK_LzEncodeMemoryToMemory,193,992,0,3,-1,util,rk_lz_encode_memory_to_memory,documented,,"RCLIB-L encoder: 16-byte header, 8-token groups behind a flag byte; the caller keeps the result only when it is smaller than the input"
-RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,read,,"RCLIB-L encoder, memory to file"
-RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,read,,"RCLIB-L decoder, file to file"
-RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,read,,"RCLIB-L decoder, file to memory"
+RK_FUNCTION.dll,10004160,RK_LzEncodeMemoryToFile,199,1088,0,8,-1,util,rk_lz_encode_memory_to_file,documented,,"RCLIB-L LZSS encoder, memory to file."
+RK_FUNCTION.dll,100045a0,RK_LzDecodeFileToFile,111,528,0,6,-1,util,rk_lz_decode_file_to_file,documented,,"RCLIB-L LZSS decoder, file to file; header copied to a required out buffer; decodes until input end."
+RK_FUNCTION.dll,100047b0,RK_LzDecodeFileToMemory,105,432,0,5,-1,util,rk_lz_decode_file_to_memory,documented,,"RCLIB-L LZSS decoder, file to GlobalAlloc(original size); no bound check against it."
 RK_FUNCTION.dll,10004960,RK_LzDecodeMemoryToMemory,112,416,0,1,-1,util,rk_lz_decode_memory_to_memory,documented,sf_lz_decode (lz.c),"RCLIB-L decoder: needs > 16 input bytes, compares the 7-char signature, allocates the header's decoded size (not zeroed), 4 KiB ring zeroed with write position 0xFEE, runs until the input length is used up"
-RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,read,,"RCLIB-L decoder, memory to file"
+RK_FUNCTION.dll,10004b00,RK_LzDecodeMemoryToFile,114,480,0,4,-1,util,rk_lz_decode_memory_to_file,documented,,"RCLIB-L LZSS decoder, memory to file; -1 if len <= 0x10; header copied to a required buffer."
 RK_FUNCTION.dll,10004ce0,RK_CheckSJIS,12,32,0,0,-1,util,rk_check_sjis,documented,,True for a Shift-JIS lead byte: 0x80..0x9f or >= 0xe0 (0xa0..0xdf half-width katakana and ASCII are single bytes)
 RK_FUNCTION.dll,10004d00,RK_StringsCompare,67,160,0,0,-1,util,rk_strings_compare,documented,,"Compares two strings with Shift-JIS pairs as units; optional ASCII case folding; -1, 0, 1; returns 1 when the second string ends first"
 RK_FUNCTION.dll,10004da0,RK_MesDefineCheck,27,64,0,0,-1,util,rk_mes_define_check,documented,,True when a string starts and ends with a double quote
@@ -2164,8 +2164,8 @@ RK_FUNCTION.dll,10004e20,RK_MesDefineSet,41,96,0,0,-1,util,rk_mes_define_set,doc
 RK_FUNCTION.dll,10004e80,RK_CheckStringSJIS,29,64,0,0,-1,util,rk_check_string_sjis,documented,,True when character position n of a string is the lead byte of a pair
 RK_FUNCTION.dll,10004ec0,RK_StringsCopyAuto,41,96,0,0,-1,util,rk_strings_copy_auto,documented,,"Frees the old buffer, GlobalAllocs a new one and copies a string into it"
 RK_FUNCTION.dll,10004f20,RK_AnalyzeFilename,127,320,0,0,-1,util,rk_analyze_filename,documented,,"Splits a name at its last dot (Shift-JIS aware) into base and extension; ""."" and "".."" are all base"
-RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,read,,Normalises a directory path (resolves . and .. layers) in place
-RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,read,,Matches a file name against a * ? pattern
+RK_FUNCTION.dll,10005060,RK_SetAbsoluteDirNameLayer,293,864,0,0,-1,util,rk_set_absolute_dir_name_layer,documented,,"Normalises a directory path ending in backslash in place (drops ""."", resolves ""..""); false when "".."" has no parent; unsafe without a trailing backslash."
+RK_FUNCTION.dll,100053c0,RK_FilenameCompareWildCard,128,464,0,0,-1,util,rk_filename_compare_wild_card,documented,,"DOS-style 8.3 wildcard match (? and *, split at the last dot, ASCII case-insensitive, Shift-JIS pairs exact); *.* does not match names without a dot."
 RK_FUNCTION.dll,10005590,RK_StringCopyNumber,61,160,0,0,-1,util,rk_string_copy_number,documented,,"Copies at most n bytes without splitting a Shift-JIS pair, pads with spaces when the source ends early, always terminates"
 RK_FUNCTION.dll,10005630,RK_SetLastRoot,72,128,0,0,-1,util,rk_set_last_root,documented,,Ensures a path ends with a backslash (empty path becomes the constant dir string)
 RK_FUNCTION.dll,100056b0,RK_CutLastRoot,42,96,0,0,-1,util,rk_cut_last_root,documented,,Removes a trailing backslash
@@ -2474,52 +2474,52 @@ ShadowFlare.exe,00418370,FUN_00418370,43,192,1,0,1,ui,dib_clear_rect_8bpp,docume
 ShadowFlare.exe,00418430,FUN_00418430,65,288,1,11,2,net,net_client_dispatch,documented,,"Client packet dispatch, line 1: switch on the info id (4, 5, 0xb, 0xc, 0xe, 0xf, 0x12, 0x13, 0x14..0x1f, 0x21, 0x23, 0x24)."
 ShadowFlare.exe,00418550,FUN_00418550,36,176,1,7,2,net,net_client_dispatch_b,documented,,"Client packet dispatch, line 2: info ids 7, 8, 9, 0xd, 0xf, 0x10, 0x11."
 ShadowFlare.exe,00418600,FUN_00418600,20,64,1,2,2,net,net_client_recv_line2,documented,,"Client line 2 packets: info 10 -> object method, info 0xf -> sync-ready bit."
-ShadowFlare.exe,00418640,FUN_00418640,53,272,1,9,3,net,net_client_on_new_player,documented,,"Client: a player joins; copies the 0x8b8-byte player record, sets slot, login message."
-ShadowFlare.exe,00418750,FUN_00418750,41,224,1,9,3,net,net_client_on_player_leave,documented,,"Client: a player leaves; frees its map, clears its slot sync state, logout message."
-ShadowFlare.exe,00418830,FUN_00418830,20,80,1,3,3,net,net_client_recv_player_input,documented,,Client: applies a remote player's input record (0x451f00); on a flagged record bumps the counter at +0x15d8.
-ShadowFlare.exe,00418880,FUN_00418880,30,128,1,7,3,net,net_client_recv_enemy_msg,documented,,Client: forwards a packet to the enemy object (type 2) it names.
-ShadowFlare.exe,00418900,FUN_00418900,16,64,1,2,3,net,net_client_recv_player_msg_a,documented,,Client: applies a remote player's record via 0x452da0.
-ShadowFlare.exe,00418940,FUN_00418940,26,112,1,5,3,net,net_client_recv_object_msg,documented,,Client: runs vtable +0x1c of the named map object.
-ShadowFlare.exe,004189b0,FUN_004189b0,39,208,1,4,3,net,net_client_recv_chat,documented,,"Client: chat line (channel 0 = player text, else system text) into the player's text box."
-ShadowFlare.exe,00418a80,FUN_00418a80,22,128,1,6,3,net,net_client_recv_item_drop,documented,,Client: creates the dropped item (0x462d30) and puts it into the sender's map.
-ShadowFlare.exe,00418b00,FUN_00418b00,98,576,1,12,3,net,net_client_recv_pickup,documented,,Client: resolves a pickup request: gives or removes the world item and the carried item.
-ShadowFlare.exe,00418d40,FUN_00418d40,16,64,1,2,3,net,net_client_recv_player_stats,documented,,Client: applies a remote player's stat record via 0x445430.
-ShadowFlare.exe,00418d80,FUN_00418d80,35,160,1,2,3,net,net_client_recv_player_record,documented,,"Client: replaces a remote player's 0x160-byte block with the packet, keeps +0x150..+0x15c."
-ShadowFlare.exe,00418e20,FUN_00418e20,20,128,1,3,3,net,net_client_recv_map_change,documented,,Client: a remote player changes map (0x426200); clears its slot sync when entering from -1.
-ShadowFlare.exe,00418ea0,FUN_00418ea0,42,208,3,3,3,net,net_client_recv_sync_ready,documented,,"Client: marks sync bit 0/1/2 and, with all bits and the 0x1fff scenario mask, ends the join wait."
-ShadowFlare.exe,00418f70,FUN_00418f70,16,64,1,2,3,net,net_client_recv_action,documented,,Client: runs a remote player's action record (0x41cbe0).
-ShadowFlare.exe,00418fb0,FUN_00418fb0,35,160,1,5,3,net,net_client_recv_net_flag,documented,,Client: stores a received NET flag or (negative) answers a flag-slot request.
-ShadowFlare.exe,00419050,FUN_00419050,22,96,2,0,5,net,net_client_send_info22,documented,,"Client (mode 2): sends info 0x22 (4 ints, 0x10 bytes) to the server."
-ShadowFlare.exe,004190b0,FUN_004190b0,468,2592,2,22,2,net,net_client_recv_world_snapshot,documented,,"Client join: receives the world in 13 parts (player list, objects of types 0..5, items, effects, script flags) and starts the scenario when the 0x1fff mask is full."
-ShadowFlare.exe,00419ad0,FUN_00419ad0,39,160,1,6,3,net,net_client_recv_enemy_hurt,documented,,Client: subtracts a damage from the named enemy (min 1) and moves it to the sent position.
-ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,net,net_client_send_info12,documented,,Client: sends info 0x12 (0x20 bytes) to the server when the local player exists.
-ShadowFlare.exe,00419bb0,FUN_00419bb0,75,432,1,9,3,net,net_client_recv_death,documented,,Client: an enemy (type 1 packet) or a player dies; runs the kill bookkeeping 0x4134a0.
-ShadowFlare.exe,00419d60,FUN_00419d60,16,64,2,1,5,net,net_client_send_death,documented,,Client: sends a death record (info 0x13) to the server.
-ShadowFlare.exe,00419da0,FUN_00419da0,33,208,1,6,2,net,net_host_dispatch,documented,,"Host packet dispatch, line 1: info ids 0xb, 0xc, 0xe, 0x12, 0x13, 0x22."
-ShadowFlare.exe,00419e70,FUN_00419e70,33,192,1,6,2,net,net_host_dispatch_b,documented,,"Host packet dispatch, line 2: info ids 7, 8, 9, 0xd, 0x10, 0x11."
-ShadowFlare.exe,00419f30,FUN_00419f30,16,48,1,1,2,net,net_server_recv_line2,documented,,Server line 2 packets: info 10 -> 0x41c6b0.
-ShadowFlare.exe,00419f60,FUN_00419f60,178,1264,1,13,2,net,net_server_accept_players,documented,,"Server: gives a free slot to each new connection, receives the join record, replies with the player list."
-ShadowFlare.exe,0041a450,FUN_0041a450,121,720,1,21,2,net,net_server_drop_lost_players,documented,,"Server: for players whose connection is gone, frees their map, announces the logout."
-ShadowFlare.exe,0041a720,FUN_0041a720,44,240,1,4,3,net,net_server_relay_player_input,documented,,Server: applies a player input record and relays it to the other players (info 7).
-ShadowFlare.exe,0041a810,FUN_0041a810,38,224,1,3,3,net,net_server_relay_player_msg,documented,,Server: applies a player record and relays it (info 8).
-ShadowFlare.exe,0041a8f0,FUN_0041a8f0,82,400,1,4,3,net,net_server_relay_chat,documented,,Server: relays a chat line (info 9) and prints it locally.
-ShadowFlare.exe,0041aa80,FUN_0041aa80,22,160,1,6,3,net,net_server_recv_item_drop,documented,,Server: creates a dropped item for a player and puts it on the sender's map.
-ShadowFlare.exe,0041ab20,FUN_0041ab20,60,368,1,9,3,net,net_server_recv_pickup,documented,,"Server: validates a pickup (type 3 object), tells all players (info 0xc), takes the item from the map."
-ShadowFlare.exe,0041ac90,FUN_0041ac90,40,224,1,3,3,net,net_server_relay_player_stats,documented,,Server: applies a player stats record and relays it (info 0xd).
-ShadowFlare.exe,0041ad70,FUN_0041ad70,54,352,1,5,3,net,net_server_recv_map_change,documented,,Server: a player changes map; clears/relays it (info 0xe) and sends the snapshot.
-ShadowFlare.exe,0041aed0,FUN_0041aed0,47,240,1,3,3,net,net_server_relay_action,documented,,Server: runs a player action record and relays it (info 0x10).
-ShadowFlare.exe,0041afc0,FUN_0041afc0,590,3712,2,16,3,net,net_server_send_world_snapshot,documented,,Server: sends the 13-part world snapshot (info 0x14..0x23) to one joining player.
-ShadowFlare.exe,0041be40,FUN_0041be40,36,192,2,2,5,net,net_server_send_info21,documented,,Host: sends info 0x21 (0xc bytes) to the human players 1..3 on a map (all when who < 0).
-ShadowFlare.exe,0041bf00,FUN_0041bf00,34,160,1,5,3,net,net_host_recv_info22,documented,,Host handler of info 0x22: a client sets (kind 0) or clears (kind 6) a script flag of its map.
-ShadowFlare.exe,0041bfa0,FUN_0041bfa0,101,688,1,13,3,net,net_server_recv_enemy_hurt,documented,,"Server: applies a client's hit to an enemy, credits damage per attacker slot, relays (info 0x12)."
-ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,net,net_server_send_info12,documented,,Host: sends info 0x12 (0x20 bytes) to every human player 1.. on the packet's map.
-ShadowFlare.exe,0041c300,FUN_0041c300,75,480,1,7,3,net,net_server_recv_death,documented,,Server: applies a death record and relays it (info 0x13).
-ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,net,net_server_send_info13,documented,,Host: sends info 0x13 (0x30 bytes) to every human player 1.. on the packet's map.
-ShadowFlare.exe,0041c590,FUN_0041c590,54,288,1,3,3,net,net_server_relay_player_record,documented,,Server: replaces a player's 0x160-byte block and relays it (info 0x11).
-ShadowFlare.exe,0041c6b0,FUN_0041c6b0,53,256,1,7,3,net,net_server_recv_companion_msg,documented,,Server: runs vtable +0x1c of a companion (type 5) and relays it (info 10).
-ShadowFlare.exe,0041c7b0,FUN_0041c7b0,108,496,1,9,1,net,net_pump,documented,,"Per-tick network pump: server accepts, drops, dispatches the 3 packet lines; client dispatches; on a dead link returns to the title."
-ShadowFlare.exe,0041c9a0,FUN_0041c9a0,90,576,1,7,1,net,net_send_local_map_change,documented,,Announces the local player's map entry (client: info 0xe; host: to all); then clears the pending-change flag.
-ShadowFlare.exe,0041cbe0,FUN_0041cbe0,146,688,2,12,4,net,net_apply_action_record,documented,,"Applies a remote player's action record: movement/click mirror and action codes 0x2c..0x30 (mine, mine removal, companion order, ...)."
+ShadowFlare.exe,00418640,FUN_00418640,53,272,1,9,3,net,net_client_on_new_player,documented,,"Client info 4: a player joined; builds it from the 0x8b8 record (0x440f70, 0x445180), enters its map (0x426200), logs ""Player [%s] login to this world."""
+ShadowFlare.exe,00418750,FUN_00418750,41,224,1,9,3,net,net_client_on_player_leave,documented,,"Client info 5: a player left; logs the logout, stores its companion HP, removes its mines, clears its portal slot, frees the player."
+ShadowFlare.exe,00418830,FUN_00418830,20,80,1,3,3,net,net_client_recv_player_input,documented,,Client info 7 (0x20 bytes): remote position/spell flags via 0x451f00; a reset byte rebuilds stats and bumps the serial.
+ShadowFlare.exe,00418880,FUN_00418880,30,128,1,7,3,net,net_client_recv_enemy_msg,documented,,Client info 0x24: enemy revive record; runs the enemy revive (0x45cfe0 -> 0x45a140) on the named class-2 object of the local map.
+ShadowFlare.exe,00418900,FUN_00418900,16,64,1,2,3,net,net_client_recv_player_msg_a,documented,,Client info 8 (0x1c bytes): remote walk target via 0x452da0.
+ShadowFlare.exe,00418940,FUN_00418940,26,112,1,5,3,net,net_client_recv_object_msg,documented,,"Client info 0xa (companion position, line 2): runs vtable +0x1c (0x462810) of the named object on the local map."
+ShadowFlare.exe,004189b0,FUN_004189b0,39,208,1,4,3,net,net_client_recv_chat,documented,,"Client info 9 chat: channel 0 goes to the speaker log (+0x4e0), channel 1 to the local top-left log (+0x4e4); size must be len + 0x18."
+ShadowFlare.exe,00418a80,FUN_00418a80,22,128,1,6,3,net,net_client_recv_item_drop,documented,,"Client info 0xb: host-assigned ground item (map, id, x, y, category, item id, identified, export); creates and spawns it on the local map."
+ShadowFlare.exe,00418b00,FUN_00418b00,98,576,1,12,3,net,net_client_recv_pickup,documented,,Client info 0xc: pick-up grant/refusal/other picker; moves the ground item into the pack or deletes the ground object.
+ShadowFlare.exe,00418d40,FUN_00418d40,16,64,1,2,3,net,net_client_recv_equipment,documented,,Client info 0xd: a remote player's 0x710-byte equipment record; rebuilds its worn items (0x445430).
+ShadowFlare.exe,00418d80,FUN_00418d80,35,160,1,2,3,net,net_client_recv_player_record,documented,,Client info 0x11: a remote player's whole 0x8b8 record via 0x445180; keeps the receiver's +0x150..+0x15c.
+ShadowFlare.exe,00418e20,FUN_00418e20,20,128,1,3,3,net,net_client_recv_map_change,documented,,Client info 0xe: a remote player changed map (0x426200); clears its portal slot when entry is -1 and own-portal is 1.
+ShadowFlare.exe,00418ea0,FUN_00418ea0,42,208,3,3,3,net,net_client_recv_sync_ready,documented,,"Client info 0xf sync barrier: sets bit n of Game+0xa0b0; with 7, snapshot mask 0x1fff and +0x43c == 2, ends the map-change wait and runs entry scripts."
+ShadowFlare.exe,00418f70,FUN_00418f70,16,64,1,2,3,net,net_client_recv_action,documented,,Client info 0x10: a remote player action record via 0x41cbe0.
+ShadowFlare.exe,00418fb0,FUN_00418fb0,35,160,1,5,3,net,net_client_recv_net_flag,documented,,"Client info 0x21: who < 0 = quest finished (slot 1 -> 2, clip 0x42); else NET flag value via 0x430a40 on the local map."
+ShadowFlare.exe,00419050,FUN_00419050,22,96,2,0,5,net,net_client_send_info22,documented,,"Client (mode 2 only): sends info 0x22 {map, slot, kind 0 CHECKNET / 6 ROUTINNET, id} to the host."
+ShadowFlare.exe,004190b0,FUN_004190b0,468,2592,2,22,2,net,net_client_recv_world_snapshot,documented,,"Client: handles the world snapshot parts 0x14..0x1f and 0x23 (players, objects, 5 item kinds, enemies, companions, mines, NET table, ELIV table); sets bit n of Game+0xa0b4; at 0x1fff builds the script runner."
+ShadowFlare.exe,00419ad0,FUN_00419ad0,39,160,1,6,3,net,net_client_recv_enemy_hurt,documented,,"Client info 0x12: an enemy was hurt; HP -= damage (floor 1), position = reported."
+ShadowFlare.exe,00419b70,FUN_00419b70,16,64,1,1,-1,net,net_client_send_info12,documented,,"Client: sends info 0x12 {map, attacker, enemy, spell flag, damage, companion flag, x, y} to the host."
+ShadowFlare.exe,00419bb0,FUN_00419bb0,75,432,1,9,3,net,net_client_recv_death,documented,,"Client info 0x13: enemy/companion/player death; fills the damage array, runs on_enemy_killed for the local player, or zeroes a player's HP."
+ShadowFlare.exe,00419d60,FUN_00419d60,16,64,2,1,5,net,net_client_send_death,documented,,Client: sends a 0x30-byte death record (info 0x13) to the host.
+ShadowFlare.exe,00419da0,FUN_00419da0,33,208,1,6,2,net,net_host_dispatch,documented,,"Host line 0 dispatch: 0xb, 0xc, 0xe, 0x12, 0x13, 0x22."
+ShadowFlare.exe,00419e70,FUN_00419e70,33,192,1,6,2,net,net_host_dispatch_b,documented,,"Host line 1 dispatch: 7, 8, 9, 0xd, 0x10, 0x11."
+ShadowFlare.exe,00419f30,FUN_00419f30,16,48,1,1,2,net,net_server_recv_line2,documented,,Host line 2 dispatch: info 10 -> 0x41c6b0.
+ShadowFlare.exe,00419f60,FUN_00419f60,178,1264,1,13,2,net,net_server_accept_players,documented,,"Host: gives a free slot to each ready connection (info 0), checks the join request (build ids 2,1,0), builds the player, sends info 2, 6, the snapshot and info 4 to the others."
+ShadowFlare.exe,0041a450,FUN_0041a450,121,720,1,21,2,net,net_server_drop_lost_players,documented,,"Host: for human players whose connection is gone: removes their mines, objects and map, logs the logout, frees the slot, sends info 5."
+ShadowFlare.exe,0041a720,FUN_0041a720,44,240,1,4,3,net,net_server_relay_player_input,documented,,Host info 7: applies a client position (slot 0 refused) and relays it on line 1.
+ShadowFlare.exe,0041a810,FUN_0041a810,38,224,1,3,3,net,net_server_relay_player_msg,documented,,Host info 8: applies a client walk target (slot 0 refused) and relays it on line 1.
+ShadowFlare.exe,0041a8f0,FUN_0041a8f0,82,400,1,4,3,net,net_server_relay_chat,documented,,"Host info 9: relays a chat packet to every other human on line 1, then shows it locally."
+ShadowFlare.exe,0041aa80,FUN_0041aa80,22,160,1,6,3,net,net_server_recv_item_drop,documented,,"Host info 0xb: builds the dropped item, assigns the id via 0x452420 and broadcasts it to every human."
+ShadowFlare.exe,0041ab20,FUN_0041ab20,60,368,1,9,3,net,net_server_recv_pickup,documented,,"Host info 0xc: if the ground object exists, broadcasts the grant to every human and deletes it; else refuses (id -1) to the picker."
+ShadowFlare.exe,0041ac90,FUN_0041ac90,40,224,1,3,3,net,net_server_relay_equipment,documented,,Host info 0xd: applies a client equipment record and relays it on line 1.
+ShadowFlare.exe,0041ad70,FUN_0041ad70,54,352,1,5,3,net,net_server_recv_map_change,documented,,"Host info 0xe: moves the client's player to the new map, queues the snapshot (0x41afc0), sends info 0xf on lines 0,1,2, relays 0xe to the others."
+ShadowFlare.exe,0041aed0,FUN_0041aed0,47,240,1,3,3,net,net_server_relay_action,documented,,Host info 0x10: applies a client action record (0x41cbe0) and relays it on line 1 (replaceable for state codes below 0x2c except 0x16).
+ShadowFlare.exe,0041afc0,FUN_0041afc0,590,3712,2,16,3,net,net_server_send_world_snapshot,documented,,"Host: sends the 13-part world snapshot (info 0x14..0x1f, 0x23) of the client's map to that client on line 0."
+ShadowFlare.exe,0041be40,FUN_0041be40,36,192,2,2,5,net,net_server_send_info21,documented,,"Host: sends info 0x21 {map, flag or -1, value} to every human on that map (all when who < 0)."
+ShadowFlare.exe,0041bf00,FUN_0041bf00,34,160,1,5,3,net,net_host_recv_info22,documented,,"Host info 0x22: a client's CHECKNET request (kind 0) runs [CHECK c] on the host, ROUTINNET (kind 6) runs [ROUTIN n]."
+ShadowFlare.exe,0041bfa0,FUN_0041bfa0,101,688,1,13,3,net,net_server_recv_enemy_hurt,documented,,"Host info 0x12: applies a client hit to an enemy, credits the damage to the hitter, leash when far, kill bookkeeping, relays to the other humans."
+ShadowFlare.exe,0041c250,FUN_0041c250,32,176,1,3,-1,net,net_server_send_info12,documented,,Host: sends info 0x12 (0x20 bytes) to every human on the packet's map.
+ShadowFlare.exe,0041c300,FUN_0041c300,75,480,1,7,3,net,net_server_recv_death,documented,,Host info 0x13: companion or player death from a client; applies it and relays to every human.
+ShadowFlare.exe,0041c4e0,FUN_0041c4e0,32,176,3,3,5,net,net_server_send_info13,documented,,Host: sends info 0x13 (0x30 bytes) to every human.
+ShadowFlare.exe,0041c590,FUN_0041c590,54,288,1,3,3,net,net_server_relay_player_record,documented,,Host info 0x11: replaces a client's record (keeps +0x150..+0x15c) and relays it on line 1.
+ShadowFlare.exe,0041c6b0,FUN_0041c6b0,53,256,1,7,3,net,net_server_recv_companion_msg,documented,,"Host info 10 (companion position, line 2): runs the companion's vtable +0x1c and relays it on line 2 to the other humans."
+ShadowFlare.exe,0041c7b0,FUN_0041c7b0,108,496,1,9,1,net,net_pump,documented,,"Per-tick network pump: host accepts, drops, dispatches the 3 lines; client dispatches; a dead link returns to the title with error 2 or 3."
+ShadowFlare.exe,0041c9a0,FUN_0041c9a0,90,576,1,7,1,net,net_send_local_map_change,documented,,"Local map change: moves the local player (0x426200); same map -> info 7 hard position; else info 0xe and wait (+0x43c = 2; host: sends to all, no wait)."
+ShadowFlare.exe,0041cbe0,FUN_0041cbe0,146,688,2,12,4,net,net_apply_action_record,documented,,"Applies an info 0x10 action record (serial and map checks): state codes < 0x2c, portal open 0x16, mine 0x2c/0x2d, companion order 0x2e, Increased-Power 0x30."
 ShadowFlare.exe,0041ce90,FUN_0041ce90,149,800,0,10,-1,boot,game_ctor,documented,,"Constructor of the Game object: member objects, tables, flags at their initial values."
 ShadowFlare.exe,0041d1b0,FUN_0041d1b0,44,256,2,5,-1,boot,game_dtor,documented,,Destructor of the Game object.
 ShadowFlare.exe,0041d2b0,FUN_0041d2b0,66,320,2,8,-1,boot,game_free_members,documented,,"Frees the Game members (script tables, scenario list, player manager, item factory, ...)."
@@ -2663,11 +2663,11 @@ ShadowFlare.exe,00430830,FUN_00430830,32,96,4,0,2,script,script_find_net_flag,do
 ShadowFlare.exe,00430890,FUN_00430890,8,16,6,0,2,script,get_dword_0x18,documented,,Returns the dword at +0x18 (the NET flag count on the runner).
 ShadowFlare.exe,004308a0,FUN_004308a0,8,16,14,0,2,script,get_dword_0x20,documented,,"Returns the dword at +0x20; on an item it is the width in cells, on the runner the talk speaker."
 ShadowFlare.exe,004308b0,FUN_004308b0,8,16,9,0,2,script,get_dword_0x24,documented,,"Returns the dword at +0x24; on an item it is the height in cells, on the runner the talk window kind."
-ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
+ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block; in a client with [CHECKNET] it sends info 0x22 kind 0 to the host instead.
 ShadowFlare.exe,00430940,FUN_00430940,25,96,1,2,4,script,script_run_talkend,documented,src/core/scr.c sf_scr_talk_end,"Stores the talk result into the TALK result operand, then runs [TALKEND c]."
 ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,verified,game_corpse_tick,Runs the [ENEMYDEAD c] block (status type 4).
 ShadowFlare.exe,004309f0,FUN_004309f0,25,80,2,1,4,script,script_run_routin,documented,,Runs the [ROUTIN n] block (status type 6).
-ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,documented,,Network only (mode 2): stores a received net flag and runs [RECVNETFLAG f].
+ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,documented,,Client (mode 2) info 0x21 apply: stores the NET flag value and runs [RECVNETFLAG f].
 ShadowFlare.exe,00430ab0,FUN_00430ab0,31,128,9,1,3,script,script_run_sentence,documented,src/core/scr.c sf_scr_run,Runs the commands of one sentence in order; stops at the first command that returns 0.
 ShadowFlare.exe,00430b30,FUN_00430b30,44,224,1,2,5,script,script_find_nearest_player,documented,,Nearest active player of this scenario within min/max distance (optionally only with HP > 0); used by GETNEARPLAYERPOS.
 ShadowFlare.exe,00430c10,FUN_00430c10,174,880,1,11,5,items,shop_stock_generate,documented,src/platform/sdl3/play_game.c shop_fill,INITTRADE: builds one shop list from Table 32 row and the item groups of Table 33.
@@ -2844,19 +2844,19 @@ ShadowFlare.exe,00451a40,FUN_00451a40,65,624,2,4,3,ui,pickup_frame_tick,implemen
 ShadowFlare.exe,00451cb0,FUN_00451cb0,31,176,2,3,5,ui,pickup_frame_hit,implemented,src/platform/sdl3/play_game.c:game_lvmsg_click; sfplay.c mouse-down,Click on the level-up message window: after the first 30 ticks a left or right click inside it closes it and the click is eaten (first in the 0x4458c0 / 0x445a40 chains).
 ShadowFlare.exe,00451d60,FUN_00451d60,59,256,1,3,5,items,death_drop_random_item,documented,,On death throws one random worn/held item 200 units away.
 ShadowFlare.exe,00451e60,FUN_00451e60,27,80,26,0,3,combat,skill_level_effective,documented,,"Skill level = base + 2 (flag) clamped 1..20, plus bonus, clamped 1..30."
-ShadowFlare.exe,00451eb0,FUN_00451eb0,17,80,1,4,3,net,player_sync_dispatch,documented,,Sends the player state as server or client.
-ShadowFlare.exe,00451f00,FUN_00451f00,53,352,2,7,4,net,player_state_recv,documented,,"Applies a remote player packet: levels, position, facing."
-ShadowFlare.exe,00452060,FUN_00452060,44,256,2,1,2,net,player_state_send_client,documented,,Client: sends the player state packet (every 90 ticks when idle).
-ShadowFlare.exe,00452160,FUN_00452160,62,336,2,2,2,net,player_state_send_server,documented,,Server: sends the player state packet to the other players.
-ShadowFlare.exe,004522b0,FUN_004522b0,85,368,1,2,4,net,chat_send,documented,,Sends a chat text packet to the other machines.
-ShadowFlare.exe,00452420,FUN_00452420,125,640,8,13,4,net,item_add_send,documented,,Adds an item to the map and sends it to the other machines.
-ShadowFlare.exe,004526a0,FUN_004526a0,100,624,2,10,3,net,item_pickup_request,documented,,Picks an item up locally or asks the server to.
-ShadowFlare.exe,00452910,FUN_00452910,61,384,22,4,3,net,player_stats_send,documented,,Sends the 0x710-byte stat block of the player.
-ShadowFlare.exe,00452a90,FUN_00452a90,53,304,5,3,5,net,player_spells_send,documented,,Sends the 0x8b8-byte spell block of the player.
-ShadowFlare.exe,00452bc0,FUN_00452bc0,94,480,34,3,4,net,player_move_send,documented,,"Sends position, facing and effects of the player (0x38-byte packet)."
-ShadowFlare.exe,00452da0,FUN_00452da0,25,96,2,1,4,net,player_hp_recv,documented,,Receives a remote player's HP/MP packet.
-ShadowFlare.exe,00452e00,FUN_00452e00,54,304,1,1,4,net,player_pos_send_client,documented,,Client: sends position/anim when it changed or every 30 ticks.
-ShadowFlare.exe,00452f30,FUN_00452f30,71,400,1,2,4,net,player_pos_send_server,documented,,"Server: same, to every other player."
+ShadowFlare.exe,00451eb0,FUN_00451eb0,17,80,1,4,3,net,player_sync_dispatch,documented,,Player net tick: host sends info 7 (every 90 ticks) and 8; client the same toward the host.
+ShadowFlare.exe,00451f00,FUN_00451f00,53,352,2,7,4,net,player_state_recv,documented,,"Applies an info 7 packet: spell-state flags, then a soft position (stored at +0x464) or a hard set; moves the companion when byte 0x15 is 1."
+ShadowFlare.exe,00452060,FUN_00452060,44,256,2,1,2,net,player_state_send_client,documented,,"Client: sends info 7 (0x20 bytes: slot, map, serial, x, y, kind, companion flag, reset byte, spell flags, facing) on line 1."
+ShadowFlare.exe,00452160,FUN_00452160,62,336,2,2,2,net,player_state_send_server,documented,,Host: sends info 7 to every human; only for the local player.
+ShadowFlare.exe,004522b0,FUN_004522b0,85,368,1,2,4,net,chat_send,documented,,"Sends a chat line (info 9, len + 0x18 bytes: slot, channel, map, length, colour, text) on line 1; host to every human, client to the host."
+ShadowFlare.exe,00452420,FUN_00452420,125,640,8,13,4,net,item_add_send,documented,,Drops an item: host adds it to the map and broadcasts info 0xb with the new id; client only sends info 0xb with id -1; single player adds it locally.
+ShadowFlare.exe,004526a0,FUN_004526a0,100,624,2,10,3,net,item_pickup_request,documented,,Item pick-up: host takes it and broadcasts info 0xc; client sends info 0xc and remembers a copy until the host answers.
+ShadowFlare.exe,00452910,FUN_00452910,61,384,22,4,3,net,player_equipment_send,documented,,"Sends the 0x710-byte equipment record (info 0xd) on line 1 (host to every human, client to the host)."
+ShadowFlare.exe,00452a90,FUN_00452a90,53,304,5,3,5,net,player_record_send,documented,,Sends the whole 0x8b8 player record (info 0x11) on line 1 after a stat or level change.
+ShadowFlare.exe,00452bc0,FUN_00452bc0,94,480,34,3,4,net,player_action_send,documented,,"Sends a 0x38-byte action record (info 0x10): the current state automatically, or an explicit block (mine, mine removal, companion order, Increased-Power, casts)."
+ShadowFlare.exe,00452da0,FUN_00452da0,25,96,2,1,4,net,player_walk_recv,documented,,"Applies an info 8 packet: walk target, kind and facing into +0x484..+0x4a0 and the SETUNLOCKSW flag."
+ShadowFlare.exe,00452e00,FUN_00452e00,54,304,1,1,4,net,player_pos_send_client,documented,,"Client: sends info 8 (0x1c bytes: slot, map, serial, kind, target x, y, facing, flag) when changed or every 30 ticks."
+ShadowFlare.exe,00452f30,FUN_00452f30,71,400,1,2,4,net,player_pos_send_server,documented,,Host: sends info 8 to every human; only for the local player.
 ShadowFlare.exe,004530c0,FUN_004530c0,63,352,1,6,5,ui,talk_balloon_start,documented,,Starts a talk balloon for a player (closes an open one first).
 ShadowFlare.exe,00453220,FUN_00453220,25,96,1,4,3,ui,talk_balloon_report,documented,,Reports the open talk balloon's tick to the scenario.
 ShadowFlare.exe,00453280,FUN_00453280,15,32,1,0,5,ui,msglog_line_init,documented,,Initialises one message-log line.
@@ -2997,7 +2997,7 @@ ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,documen
 ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,documented,,Action 10: walker mode 4/1 with jitter; events 15/10.
 ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,documented,,Action 11: walks to the home point; event 0 after 90 ticks.
 ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,documented,,"Chooses a Control.aid entry for an event by conditions, priority and weight."
-ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
+ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,"Host: sends info 0x24 (0x18 bytes: map, enemy id, revive counter, facing, x, y) to every human after an enemy revive."
 ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
 ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,world_item_ctor,documented,,World (dropped) item object constructor.
 ShadowFlare.exe,0045d0a0,FUN_0045d0a0,12,32,0,2,-1,world,world_item_deleting_dtor,documented,,World item deleting destructor.
@@ -3041,7 +3041,7 @@ ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_com
 ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,partner,companion_order_leap,documented,,"Leap order: next state 7, cooldown 45."
 ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,partner,companion_order_dash,documented,,"Dash order: next state 9, cooldown 45."
 ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,partner,companion_order_explosion,documented,,"Explosion order: next state 10, cooldown 45."
-ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,net,companion_pos_send,documented,,Client sends the companion's position and facing.
+ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,net,companion_pos_send,documented,,"Client: sends info 0xa (companion position, line 2) for the local player's companion."
 ShadowFlare.exe,00462a30,FUN_00462a30,13,32,1,0,-1,items,item_factory_init,documented,,Zeroes the five item list heads.
 ShadowFlare.exe,00462a50,thunk_FUN_00462a60,56,16,0,2,-1,items,item_factory_free_thunk,documented,,Frees the item factory lists.
 ShadowFlare.exe,00462a60,FUN_00462a60,56,256,3,1,2,items,item_factory_free,documented,,Frees the five item lists.
