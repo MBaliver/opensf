@@ -3869,6 +3869,9 @@ title_session:
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
                 if (lp || rp || ins.hold_flag || (in_s.b[IN_LEFT].down && wstate >= 0x13) || ins.walk_hold)
                     nh = find_hover_list(&world, &items, cam_x, cam_y, mx, my, hl, 96);
+                /* 0x441c00 runs the hold-fire only while the state is free (+0x2dc) and the button is held: a request
+                 * kept from an earlier tick does not outlive the button (confirmed: a bowgun click fires once) */
+                if (!in_hold_fire(&ins, &in_s, tab, wstate)) hold_req = 0;
                 if (inv.held) { /* the carried item (DAT_0048ce34): a left press drops it, 200 units out in the click's octant */
                     if (lp && !inv.held_shop) {
                         static const int8_t DIR_STEP[8][2] = {
