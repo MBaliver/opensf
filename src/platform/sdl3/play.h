@@ -413,6 +413,7 @@ typedef struct {
 typedef struct {
     const sf_item *stock[MAX_STOCK];
     sf_econ_state st[MAX_STOCK];
+    int cx[MAX_STOCK], cy[MAX_STOCK]; /* top-left cell on the 9 x 10 shelf */
     int n;
 } sf_shop;
 

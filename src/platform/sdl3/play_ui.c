@@ -504,46 +504,59 @@ static uint32_t item_cat_color(const sf_item *it) {
 /* ---- Shop window ---- */
 
 /* ---- the game's trade window ----
- * Left half: Status.njp 7 and 8 are a 9x9 grid, 9 is the ITEM TRADE sign.
- * Stock is packed into it in order, over as many pages as it takes. */
+ * Left half: Status.njp 7 and 8 are a 9x10 shelf of 32 px cells at (16,72), 9 is the
+ * ITEM TRADE sign. Every item keeps the cell INITTRADE fitted it in (one page). */
 static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it,
                          const sf_econ_state *st, int x, int y, int w, int h,
                          int alpha, int tick);
 
-enum { TRADE_X = 16, TRADE_Y = 72, TRADE_N = 9, TRADE_CELL = 32 };
-typedef struct { int page, x, y, w, h; } trade_slot;
+enum { TRADE_X = 16, TRADE_Y = 72, TRADE_N = 9, TRADE_ROWS = 10, TRADE_CELL = 32 };
 
 static int trade_window(const sf_inv *inv) { return inv->bank && inv->bank->has_status; }
 
-/* Fills at[] for the whole stock; returns the number of pages. */
-static int trade_layout(const sf_shop *sh, trade_slot *at) {
-    uint8_t used[TRADE_N][TRADE_N] = {{0}};
-    int page = 0;
+static int shop_iw(const sf_item *it) { return it->inv_w > 0 ? it->inv_w : 1; }
+static int shop_ih(const sf_item *it) { return it->inv_h > 0 ? it->inv_h : 1; }
+
+/* Shelf items overlapping the cell rectangle; *first = the one found first (-1 = none). */
+static int shop_overlap(const sf_shop *sh, int x0, int y0, int x1, int y1, int *first) {
+    int n = 0;
+    *first = -1;
     for (int i = 0; i < sh->n; i++) {
-        const sf_item *it = sh->stock[i];
-        int w = it->inv_w > 0 && it->inv_w <= TRADE_N ? it->inv_w : 1;
-        int h = it->inv_h > 0 && it->inv_h <= TRADE_N ? it->inv_h : 1;
-        int placed = 0;
-        while (!placed) {
-            for (int x = 0; x + w <= TRADE_N && !placed; x++)
-                for (int y = 0; y + h <= TRADE_N && !placed; y++) {
-                    int free_here = 1;
-                    for (int b = 0; b < h; b++)
-                        for (int a = 0; a < w; a++) free_here &= !used[y + b][x + a];
-                    if (!free_here) continue;
-                    for (int b = 0; b < h; b++)
-                        for (int a = 0; a < w; a++) used[y + b][x + a] = 1;
-                    at[i] = (trade_slot){ page, TRADE_X + x * TRADE_CELL, TRADE_Y + y * TRADE_CELL,
-                                          w * TRADE_CELL, h * TRADE_CELL };
-                    placed = 1;
-                }
-            if (!placed) { /* page full */
-                memset(used, 0, sizeof used);
-                page++;
-            }
+        if (x0 <= sh->cx[i] + shop_iw(sh->stock[i]) - 1 && sh->cx[i] <= x1 &&
+            y0 <= sh->cy[i] + shop_ih(sh->stock[i]) - 1 && sh->cy[i] <= y1) {
+            if (*first < 0) *first = i;
+            n++;
         }
     }
-    return page + 1;
+    return n;
+}
+
+static void shop_remove(sf_shop *sh, int row) {
+    for (int k = row; k + 1 < sh->n; k++) {
+        sh->stock[k] = sh->stock[k + 1];
+        sh->st[k] = sh->st[k + 1];
+        sh->cx[k] = sh->cx[k + 1];
+        sh->cy[k] = sh->cy[k + 1];
+    }
+    sh->n--;
+}
+
+static void shop_put(sf_shop *sh, const sf_item *it, const sf_econ_state *st, int x, int y) {
+    if (sh->n >= MAX_STOCK) return;
+    sh->stock[sh->n] = it;
+    sh->st[sh->n] = *st;
+    sh->cx[sh->n] = x;
+    sh->cy[sh->n] = y;
+    sh->n++;
+}
+
+/* First free spot, rows then columns, as 0x466f80 scans the shelf. */
+static int shop_fit(const sf_shop *sh, int w, int h, int *ox, int *oy) {
+    int f;
+    for (int y = 0; y + h <= TRADE_ROWS; y++)
+        for (int x = 0; x + w <= TRADE_N; x++)
+            if (!shop_overlap(sh, x, y, x + w - 1, y + h - 1, &f)) { *ox = x; *oy = y; return 1; }
+    return 0;
 }
 
 static sf_ui_rect shop_panel(const sf_ui_layout *ui, int *rows) {
@@ -558,11 +571,7 @@ void shop_scroll_by(sf_inv *inv, const sf_ui_layout *ui, int delta) {
     if (!inv->shop) return;
     shop_panel(ui, &rows);
     int max = inv->shop->n - rows;
-    if (trade_window(inv)) { /* shop_scroll counts pages */
-        trade_slot at[MAX_STOCK];
-        max = trade_layout(inv->shop, at) - 1;
-        delta = delta > 0 ? 1 : delta < 0 ? -1 : 0;
-    }
+    if (trade_window(inv)) max = 0; /* the shelf has one page */
     inv->shop_scroll += delta;
     if (inv->shop_scroll > max) inv->shop_scroll = max;
     if (inv->shop_scroll < 0) inv->shop_scroll = 0;
@@ -575,11 +584,7 @@ int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row) {
     int32_t price = item_buy_price(sh->stock[row], &sh->st[row], inv->price_w);
     if (price > inv_gold_total(inv) || !inv_add(inv, sh->stock[row], &sh->st[row])) return 0;
     inv_spend_gold(inv, gold, price);
-    for (int k = row; k + 1 < sh->n; k++) { /* sold: off the shelf */
-        sh->stock[k] = sh->stock[k + 1];
-        sh->st[k] = sh->st[k + 1];
-    }
-    sh->n--;
+    shop_remove(sh, row); /* sold: off the shelf */
     shop_scroll_by(inv, ui, 0);
     return 1;
 }
@@ -589,11 +594,10 @@ static int shop_row_at(const sf_inv *inv, const sf_ui_layout *ui, int mx, int my
     int rows;
     if (!inv->shop) return -1;
     if (trade_window(inv)) {
-        trade_slot at[MAX_STOCK];
-        trade_layout(inv->shop, at);
-        for (int i = 0; i < inv->shop->n; i++)
-            if (at[i].page == inv->shop_scroll &&
-                pt_in(mx, my, at[i].x, at[i].y, at[i].w, at[i].h))
+        const sf_shop *sh = inv->shop;
+        for (int i = 0; i < sh->n; i++)
+            if (pt_in(mx, my, TRADE_X + sh->cx[i] * TRADE_CELL, TRADE_Y + sh->cy[i] * TRADE_CELL,
+                      shop_iw(sh->stock[i]) * TRADE_CELL, shop_ih(sh->stock[i]) * TRADE_CELL))
                 return i;
         return -1;
     }
@@ -611,18 +615,14 @@ static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *u
     if (!inv->shop) return;
     if (trade_window(inv)) {
         const sf_item_bank *b = inv->bank;
-        trade_slot at[MAX_STOCK];
-        int pages = trade_layout(inv->shop, at);
         hud_pattern_nokey(s, &b->status, 7, 0, 0);
         hud_pattern_nokey(s, &b->status, 8, 0, 200);
         hud_pattern_nokey(s, &b->status, 9, 88, 0);
         for (int i = 0; i < inv->shop->n; i++)
-            if (at[i].page == inv->shop_scroll)
-                draw_icon_ex(s, b, inv->shop->stock[i], &inv->shop->st[i],
-                             at[i].x, at[i].y, at[i].w, at[i].h, 1000, inv->tick);
-        char t[96];
-        snprintf(t, sizeof t, "%d/%d", inv->shop_scroll + 1, pages);
-        draw_text(s, 300 - text_px_width(t), 378, t, 0xFFF0D880u);
+            draw_icon_ex(s, b, inv->shop->stock[i], &inv->shop->st[i],
+                         TRADE_X + inv->shop->cx[i] * TRADE_CELL, TRADE_Y + inv->shop->cy[i] * TRADE_CELL,
+                         shop_iw(inv->shop->stock[i]) * TRADE_CELL, shop_ih(inv->shop->stock[i]) * TRADE_CELL,
+                         1000, inv->tick);
         return;
     }
     int rows;
@@ -1290,11 +1290,9 @@ static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui
 void shop_return_held(sf_inv *inv) {
     if (!inv || !inv->held || !inv->held_shop) return;
     sf_shop *sh = inv->held_shop;
-    if (sh->n < MAX_STOCK) {
-        sh->stock[sh->n] = inv->held;
-        sh->st[sh->n] = inv->held_st;
-        sh->n++;
-    }
+    int x, y;
+    if (shop_fit(sh, shop_iw(inv->held), shop_ih(inv->held), &x, &y))
+        shop_put(sh, inv->held, &inv->held_st, x, y);
     inv->held = NULL;
     inv->held_shop = NULL;
 }
@@ -2060,11 +2058,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
             int32_t pr = item_buy_price(it, &inv->shop->st[row], inv->price_w);
             if (inv_spend_gold(inv, gold, pr)) {
                 inv->ps->mines++;
-                for (int k = row; k + 1 < inv->shop->n; k++) {
-                    inv->shop->stock[k] = inv->shop->stock[k + 1];
-                    inv->shop->st[k] = inv->shop->st[k + 1];
-                }
-                inv->shop->n--;
+                shop_remove(inv->shop, row);
                 shop_scroll_by(inv, ui, 0);
                 audio_play_sfx(au, 0x37, 0.7f);
             }
@@ -2081,15 +2075,11 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
             return 1;
         }
         int32_t price = item_buy_price(inv->shop->stock[row], &inv->shop->st[row], inv->price_w);
-        if (price > *gold) return 1;
+        if (price > inv_gold_total(inv)) return 1; /* 0x4480c0: the gold carried in the backpack */
         inv->held = inv->shop->stock[row];
         inv->held_st = inv->shop->st[row];
         inv->held_shop = inv->shop;
-        for (int k = row; k + 1 < inv->shop->n; k++) {
-            inv->shop->stock[k] = inv->shop->stock[k + 1];
-            inv->shop->st[k] = inv->shop->st[k + 1];
-        }
-        inv->shop->n--;
+        shop_remove(inv->shop, row);
         shop_scroll_by(inv, ui, 0);
         record_dbl(inv, now_ms, mx, my, DBL_SHOP, row, 0);
         audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f);
@@ -2129,24 +2119,39 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
             }
             return 1;
         }
-        /* Single click back on shop shelf returns the unpaid item (or swaps if affordable). */
-        const sf_item *pick = row >= 0 ? inv->shop->stock[row] : NULL;
-        sf_econ_state pick_st = {0};
-        if (pick) pick_st = inv->shop->st[row];
-        int32_t pick_p = pick ? item_buy_price(pick, &pick_st, inv->price_w) : 0;
-        if (pick && pick_p <= *gold) {
-            audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f); /* 0x4480c0: the clip of the item put back */
-            inv->shop->stock[row] = inv->held;
-            inv->shop->st[row] = inv->held_st;
-            inv->held = pick;
-            inv->held_st = pick_st;
-        } else if (!pick) {
-            audio_play_sfx(au, item_move_sfx(inv->held, 1), 0.7f); /* put back on an empty cell */
-            shop_return_held(inv);
-        } /* over a shelf item it cannot pay for: nothing happens */
+        /* 0x4480c0: the held item's centre picks the cell (y 56 px up); one shelf item under
+         * it is swapped if it can be paid for, none puts it down, more does nothing. */
+        int w = shop_iw(inv->held), h = shop_ih(inv->held);
+        int x0 = (mx - w * TRADE_CELL / 2) / TRADE_CELL;
+        int y0 = (my - h * TRADE_CELL / 2 - 56) / TRADE_CELL;
+        int x1 = x0 + w - 1, y1 = y0 + h - 1, first;
+        if (x0 < 0 || y0 < 0 || x1 >= TRADE_N || y1 >= TRADE_ROWS) return 1;
+        int cnt = shop_overlap(inv->shop, x0, y0, x1, y1, &first);
+        if (cnt == 0) {
+            audio_play_sfx(au, item_move_sfx(inv->held, 1), 0.7f);
+            shop_put(inv->shop, inv->held, &inv->held_st, x0, y0);
+            inv->held = NULL;
+            inv->held_shop = NULL;
+        } else if (cnt == 1) {
+            const sf_item *pick = inv->shop->stock[first];
+            sf_econ_state pick_st = inv->shop->st[first];
+            if (item_buy_price(pick, &pick_st, inv->price_w) <= inv_gold_total(inv)) {
+                audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f);
+                shop_remove(inv->shop, first);
+                shop_put(inv->shop, inv->held, &inv->held_st, x0, y0);
+                inv->held = pick;
+                inv->held_st = pick_st;
+            }
+        }
         return 1;
     }
-    /* Player is holding their own item -> sell it. */
+    /* Player is holding their own item -> sell it, with the item's box inside the shelf. */
+    {
+        int w = shop_iw(inv->held), h = shop_ih(inv->held);
+        int x0 = (mx - w * TRADE_CELL / 2) / TRADE_CELL;
+        int y0 = (my - h * TRADE_CELL / 2 - 56) / TRADE_CELL;
+        if (x0 < 0 || y0 < 0 || x0 + w - 1 >= TRADE_N || y0 + h - 1 >= TRADE_ROWS) return 1;
+    }
     int32_t sp = item_sell_price(inv->held, &inv->held_st, inv->price_w);
     if (sp > 0 && inv_add_gold(inv, gold, sp)) {
         audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f); /* 0x4480c0: the item's own clip, not the gold's */

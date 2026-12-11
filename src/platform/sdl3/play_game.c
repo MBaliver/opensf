@@ -1136,6 +1136,8 @@ static void shop_fill(sf_game *g, int32_t shop, int32_t row) {
     for (int i = 0; i < n && sh->n < MAX_STOCK; i++)
         if (slots[i].item) {
             item_roll(g->items, slots[i].item, &sh->st[sh->n]);
+            sh->cx[sh->n] = slots[i].x;
+            sh->cy[sh->n] = slots[i].y;
             sh->stock[sh->n++] = slots[i].item;
         }
 }
