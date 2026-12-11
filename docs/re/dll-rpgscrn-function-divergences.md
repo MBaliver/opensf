@@ -33,20 +33,26 @@ engine's integer scroll exactly. The shake is added after the scroll (`0x412720`
 * OpenSF before: `sf_cam_follow` clamped the camera into `[0, map - view]` and eased toward the target (12.0), from a
   float position rounded to nearest.
 
-## 2. Mouse picking uses hand-made boxes, the original tests sprite pixels
+## 2. Mouse picking uses hand-made boxes, the original tests sprite pixels -- DONE
+
+**DONE (2026-12-10).** `find_hover` (`play_ui.c`) now tests the sprites it draws: `sf_actor_pick` (`blit.c`) is the
+pick form of `SetDisplayObject` (`0x10006350`): any non-transparent bitmap pixel (index 0 is transparent; the
+palette, opacity and scale are not looked at; shadows are not tested; a pattern with an empty build rect is
+skipped) of any body layer inside the Click Range box (`h` = 0, 12, 16, 24, 48, edges included, from the exe's table
+at `0x4165d0`). The ranking is the exe's: priority slot of the kind first, then the world-space distance between
+the object and the point under the cursor, nearest wins (`0x4165d0` sorts each priority round farthest first and
+the consumers walk from the end). The companion (`partner_under`) and the CCHECK pointer (`game_set_pointer`) use
+the same test; hover tags and Check Targets read the same answer. Test and renders: `--test-pick`, `--crop-at
+enemy`, `--crop-range` (formats.md "The mouse pick"). **Open:** equal truncated distances (OpenSF: first found wins);
+CCHECK's own rule among scenery (lowest on screen) is kept; the status-bit-31 mask for enemies (see formats.md).
 
 * Original: `OBJECTBLOCK::SetDisplayObject` pick form (`0x10006350`, called by the click handler `0x4165d0`) puts
   into a list every object (map objects and the frame's dynamic objects, one entry per id unless asked otherwise)
   that has a **non-transparent pattern pixel** inside the Click Range box around the cursor (1, 4 and 8 bpp part
-  bitmaps, `CheckDisplayObject` `0x100050f0` for one point); the list is then sorted like the draw list (2.6).
-* OpenSF: `find_hover` (`src/platform/sdl3/play_ui.c:2216-2290`) tests the cursor against a fixed rectangle around
-  each actor's feet (items +-18 x -24..+14, enemies +-26 x -58..+10, NPCs +-24, scenery +-32 ...) widened by
-  `PICK[range] - 16`, then ranks by distance and a priority option (`hover_try`).
-* Impact: gameplay. Which enemy, NPC, item or scenery the cursor hovers, and which one a click acts on, differs:
-  OpenSF accepts the empty corners of the boxes and cannot pick through transparent pixels the way the original
-  does (e.g. a click beside a thin tree trunk or a ghost). Overlap order follows the draw order in the original.
-  (`r3b-world-effects.md` section on the click pick describes the exe half; this entry is the pixel test that
-  half relies on.)
+  bitmaps, `CheckDisplayObject` `0x100050f0` for one point); the list is then ordered by the kind priorities and
+  the distance (`0x4165d0`).
+* OpenSF before: fixed rectangles around each actor's feet (items +-18 x -24..+14, enemies +-26 x -58..+10, NPCs
+  +-24, scenery +-32 ...) widened by `PICK[range] - 16`, ranked by a screen distance to a guessed body centre.
 
 ## 3. Ground-item palettes of `Character/ITEM/*/Animation.Caf` -- DONE
 

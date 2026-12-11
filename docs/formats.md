@@ -3659,3 +3659,34 @@ OpenSF (`src/core/cam.c`, `sf_cam_orig_aim`, default): exactly that; a negative 
 OpenSF's own extensions: on a wide view the player stands at `view_w / 2` (and the centre of the free half with a
 window); the "Smooth Camera" switch (OpenSF Options, OFF) restores the earlier eased, map-clamped camera.
 Guess: the shake offset's order against the half-window shift (the engine adds it after).
+
+
+## The mouse pick: sprite pixels inside the Click Range box
+
+Confirmed (exe `0x4165d0`, called every tick by `0x40ede0` with the cursor's map pixel = cursor - the view
+offset + the scroll; DLL `RKC_RPGSCRN` `SetDisplayObject` pick form `0x10006350`, `CheckDisplayObject` `0x100050f0`):
+
+- The box is the cursor +- h on both axes, **edges included** (so `2h + 1` pixels square), h = 0, 12, 16, 24, 48
+  for the Click Range option (the table at `0x4165d0`; range 0 is a one-pixel box, not "no pick").
+- The first pass queues every object whose pattern has a **non-transparent bitmap pixel** inside the box: for each
+  part of its pattern, the part's rect is `(part x + px, part y - lift + py)` of the part bitmap's size
+  (`lift = height * 10 / 100`, `px, py` = `CalcRealPos` of the object), and a pixel counts when its bit (1 bpp),
+  nibble (4 bpp) or byte (8 bpp) is non-zero: the raw bitmap index, no palette, no opacity, no scale. A pattern
+  whose build rect has zero width or height is skipped. Shadows are not tested. One entry per object id
+  (the id is the character number; a character's layers share it).
+- Then the exe keeps, per kind, the objects the kind's priority slot selects (round `r = 0..4`, the objects whose
+  slot value is `r` in turn), only entities with status bit 31 and a record in the entity list (map decor is
+  not picked), and the players (ids 0..3) last. In each round the list is ordered by the distance between the
+  object's world position and `CalcWorldPos` of the cursor, **farthest first, nearest last**; the consumers
+  (`0x40ee70`, the click handlers) walk the list from its end, so the last entry is the pick.
+- OpenSF (`find_hover`, `play_ui.c`; `sf_actor_pick`, `blit.c`): the same pixel test over the very sprites it draws
+  (`pick_actor_*` build the `sf_actor` for both), the Click Range box above, the priority slot per kind
+  (`g_opt.prio`) and the world-space distance (truncated, nearest wins; the first found wins a tie).
+  The companion (`partner_under`) and the CCHECK pointer (`game_set_pointer`) use the same test; Check Targets and
+  the hover tags read `find_hover`'s answer as before. Test: `sfplay --crop OUT --test-pick "$SF" 00000001`
+  (the cursor swept over the screen at range 0 and 16; each found thing's pixel count against its area),
+  `--crop-at enemy`, `--crop-range N`.
+- **Guess:** the order of two objects at equal truncated distance (the exe's bubble sort over the garbled
+  decompile: OpenSF keeps the first found); that CCHECK reads this very list (OpenSF applies the pixel test and
+  the box to it but keeps its "lowest on screen" rule among scenery); OpenSF's own tests of an NPC's name and a
+  scenery's name/usable/link stand in for the status-bit-31 mask (see the selection mask note above).

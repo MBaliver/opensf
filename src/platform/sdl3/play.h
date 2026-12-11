@@ -1094,8 +1094,15 @@ extern uint32_t g_world_shot[SAVE_SHOT_W * SAVE_SHOT_H];
 int write_bmp24(const char *path, const uint32_t *px, int w, int h, int pitch);
 int screenshot_write(const char *dir, const sf_surface *s, char *out, size_t outsz);
 int save_shot_write(const char *save_name);
-void find_hover(const sf_world *w, int cam_x, int cam_y, int mx, int my,
-                       int *out_kind, int *out_idx);
+void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
+                int *out_kind, int *out_idx);
+int pick_half(void); /* the Click Range's half-size: the pick box is (2h+1)^2 around the cursor */
+/* The sprites a pick tests (the same as drawn); 0 = nothing to draw */
+int pick_actor_npc(const sf_world *w, const npc_t *n, sf_actor *out);
+int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out);
+int pick_actor_partner(const partner_t *pt, sf_actor *out);
+int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out);
+int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out);
 int belt_item(const sf_inv *inv, int slot);
 void magic_icon(sf_surface *s, const sf_item_bank *b, int pat, int x, int y, int alpha);
 void magic_assign(sf_pstat *ps, int q, int sp);

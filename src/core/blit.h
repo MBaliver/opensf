@@ -137,6 +137,13 @@ typedef struct {
     int alpha;             /* opacity per mille, 0 = 1000 (a fading corpse; the miss text's fade) */
 } sf_actor;
 
+/* The engine's mouse pick on one object (RKC_RPGSCRN `SetDisplayObject` pick form 0x10006350,
+ * `CheckDisplayObject` 0x100050f0): does any body part of `a` (not its shadow) have a non-transparent
+ * pixel (bitmap index 0 is transparent; the palette is not looked at) inside the screen box
+ * [x0..x1] x [y0..y1], both edges included? The map pixel (cam_x, cam_y) is at the screen's
+ * top-left. An object whose pattern has no build rect is never picked. */
+int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1);
+
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
  * surface's top-left. */
 void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);

@@ -516,6 +516,45 @@ static void actor_in_view(const sf_actor *a, int px, int py, int cam_x, int cam_
     }
 }
 
+/* Any non-transparent pixel of pattern `index`, drawn with its anchor at (ax, ay), in the box. */
+static int pattern_pick(const sf_upd *u, int index, int ax, int ay, int x0, int y0, int x1, int y1) {
+    if (!u || index < 0 || index >= u->npatterns) return 0;
+    const sf_pattern *pt = &u->patterns[index];
+    if (pt->rect[2] == 0 || pt->rect[3] == 0) return 0;
+    for (int e = 0; e < pt->nentries; e++) {
+        const sf_entry *en = &pt->entries[e];
+        if (en->part < 0 || en->part >= u->nparts) continue;
+        const sf_part *p = &u->parts[en->part];
+        if (!p->pixels) continue;
+        int left = ax + en->x, top = ay + en->y;
+        int xa = x0 > left ? x0 : left, xb = x1 < left + p->w - 1 ? x1 : left + p->w - 1;
+        int ya = y0 > top ? y0 : top, yb = y1 < top + p->h - 1 ? y1 : top + p->h - 1;
+        for (int y = ya; y <= yb; y++)
+            for (int x = xa; x <= xb; x++)
+                if (sf_part_pixel(p, x - left, y - top)) return 1;
+    }
+    return 0;
+}
+
+int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1) {
+    if (!a->sprites) return 0;
+    int px, py;
+    sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
+    int ax = px - cam_x, ay = py - sf_obl_height_offset((int16_t)a->height) - cam_y;
+    if (!a->caf) return pattern_pick(a->sprites, a->frame, ax, ay, x0, y0, x1, y1);
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
+    for (int l = 0; l < ch->nlayers; l++) {
+        if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
+        if (frame < 0 || frame >= ch->layers[l].ncells) continue;
+        const sf_caf_cell *c = &ch->layers[l].cells[frame];
+        if (c->status & SF_CELL_SHADOW) continue;
+        if (pattern_pick(a->sprites, c->object, ax, ay, x0, y0, x1, y1)) return 1;
+    }
+    return 0;
+}
+
 static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
                                int nactors, int cam_x, int cam_y) {
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;

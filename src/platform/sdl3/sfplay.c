@@ -27,6 +27,11 @@
  *     --crop-endgame OUT.png  headless render of the final photo and credits
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
  *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
+ *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
+ *     --crop-at X,Y|enemy  with a crop: the player stands at world X,Y (or on the first live enemy)
+ *     --crop-smooth     with a crop: "Smooth Camera" ON (the default is the engine's scroll)
+ *     --test-pick       with a crop: the mouse pick swept over the screen (sprite pixels in the Click Range box)
+ *     --crop-range N    with a crop: the Click Range 0 (none) .. 4 (max)
  *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
  *     --test-flow F     test hook, no input needed: one second into the game
  *                       runs F = title (Save and Return to Title, YES),
@@ -283,6 +288,7 @@ int main(int argc, char **argv) {
     const char *crop_keys_file = NULL, *crop_keys_save = NULL;
     int audio_test = 0, test_nav = 0, test_script = 0;
     int32_t crop_at[2] = { INT32_MIN, 0 };
+    int test_pick = 0;
     int crop_bar_ticks = -1, crop_bar_pct = 100, crop_bar_pop = -1, test_levelup = 0, test_regen = 0, test_flow = 0, test_slot = -1, test_pt_trials = 0, test_dash = 0, test_dash_off = 0, test_clock_fps = 0, test_fall = 0;
     const char *test_pt_hit = NULL, *test_pt_abil = NULL;
     int crop_lvup = -1, crop_lvup_levels = 1, test_order = 0, crop_occ = -2, crop_occ_dy = 100, crop_fade = -1;
@@ -324,7 +330,12 @@ int main(int argc, char **argv) {
             /* Transport: 1 = open it and draw the field end, 2 = walk in and come back */
             crop_portal = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-at") && i + 1 < argc) { /* X,Y world position of the player */
-            if (sscanf(argv[++i], "%d,%d", &crop_at[0], &crop_at[1]) != 2) crop_at[0] = INT32_MIN;
+            if (argv[i + 1][0] == 'e') { crop_at[0] = INT32_MAX; i++; } /* "enemy": on the first live one */
+            else if (sscanf(argv[++i], "%d,%d", &crop_at[0], &crop_at[1]) != 2) crop_at[0] = INT32_MIN;
+        } else if (!strcmp(argv[i], "--crop-range") && i + 1 < argc) { /* the Click Range: 0 none .. 4 MAX */
+            g_opt.range = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-pick")) {
+            test_pick = 1; /* with --crop: the pixel pick against the cursor swept over the screen */
         } else if (!strcmp(argv[i], "--test-camera")) {
             return sf_cam_selftest() ? 1 : 0; /* the engine's scroll on made-up positions; no game folder */
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
@@ -2037,7 +2048,15 @@ title_session:
         crop_foe = e;
         break;
     }
-    if (crop_mode && crop_at[0] != INT32_MIN) { /* --crop-at X,Y: the player stands there (world units) */
+    if (crop_mode && crop_at[0] == INT32_MAX) {
+        for (int i = 0; i < MAX_ENEMIES; i++) {
+            const enemy_t *e = &world.enemies[i];
+            if (!e->active || e->hole || e->state == ST_DEAD) continue;
+            crop_at[0] = e->x; crop_at[1] = e->y;
+            break;
+        }
+    }
+    if (crop_mode && crop_at[0] != INT32_MIN && crop_at[0] != INT32_MAX) { /* --crop-at X,Y: the player stands there (world units) */
         px = crop_at[0]; py = crop_at[1];
         px_f = px; py_f = py;
         game.px = px; game.py = py;
@@ -2110,7 +2129,7 @@ title_session:
                 sf_obl_world_to_pixel(piece->x, piece->y, &ox, &oy);
                 crop_mx = ox - sf_cam_ix(&cam);
                 crop_my = oy - sf_cam_iy(&cam) - 20;
-                find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &kind, &idx);
+                find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &kind, &idx);
             }
             fprintf(stderr, "break: hole %d (%s, hp %d/%d, defense %d) at %d,%d; scenery %d; the pick on it "
                     "is kind %d slot %d (enemy slot of the hole: %d)\n", (int)hid, hole->name, hole->hp,
@@ -2198,10 +2217,58 @@ title_session:
             crop_mx = ex - sf_cam_ix(&cam);
             crop_my = ey - sf_cam_iy(&cam) - 20;
             int hk, hi;
-            find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &hk, &hi);
+            find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &hk, &hi);
             fprintf(stderr, "obj %d: usable %d mean %d shown %d name '%s'; cursor %d,%d picks kind %d idx %d\n", crop_obj,
                     ob->usable, ob->mean, ob->shown, ob->name, crop_mx, crop_my, hk, hi);
         }
+    }
+    if (crop_mode && test_pick) {
+        /* --test-pick: sweep the cursor over every pixel at Click Range 0 (a one-pixel box) and at the
+         * default 16; each thing a pick finds must stand on its sprite, and a wider range reaches more
+         * (a rival may win a pixel there, so the counts are only shown). The old hand-made boxes would have given every empty corner. */
+        int bad = 0, seen = 0;
+        int cnt[2][MAX_SOBJS + MAX_ENEMIES + MAX_NPCS + MAX_DROPS + 4];
+        memset(cnt, 0, sizeof cnt);
+        const int saved = g_opt.range;
+        for (int i = 0; i < MAX_ENEMIES; i++) { /* look at the first live enemy */
+            const enemy_t *e = &world.enemies[i];
+            if (!e->active || e->hole || e->state == ST_DEAD) continue;
+            cam_snap_px(&cam, (double)e->x, (double)e->y, map_pw0, map_ph0);
+            break;
+        }
+        int cx = sf_cam_ix(&cam), cy = sf_cam_iy(&cam);
+        int bb[MAX_SOBJS + MAX_ENEMIES + MAX_NPCS + MAX_DROPS + 4][4];
+        for (unsigned i = 0; i < sizeof bb / sizeof bb[0]; i++) { bb[i][0] = bb[i][1] = 99999; bb[i][2] = bb[i][3] = -1; }
+        for (int pass = 0; pass < 2; pass++) {
+            g_opt.range = pass == 0 ? 0 : 2;
+            for (int my = 0; my < SCREEN_H; my++)
+                for (int mx = 0; mx < SCREEN_W; mx++) {
+                    int k, ix;
+                    find_hover(&world, &items, cx, cy, mx, my, &k, &ix);
+                    if (k && ix >= 0) {
+                        int at = (k == 1 ? 0 : k == 2 ? MAX_ENEMIES : k == 3 ? MAX_ENEMIES + MAX_NPCS
+                                  : MAX_ENEMIES + MAX_NPCS + MAX_SOBJS) + ix;
+                        cnt[pass][at]++;
+                        if (pass == 0) {
+                            if (mx < bb[at][0]) bb[at][0] = mx;
+                            if (my < bb[at][1]) bb[at][1] = my;
+                            if (mx > bb[at][2]) bb[at][2] = mx;
+                            if (my > bb[at][3]) bb[at][3] = my;
+                        }
+                    }
+                }
+        }
+        g_opt.range = saved;
+        const char *KN[5] = { "", "enemy", "npc", "object", "item" };
+        for (int i = 0; i < MAX_ENEMIES + MAX_NPCS + MAX_SOBJS + MAX_DROPS; i++) {
+            if (!cnt[0][i] && !cnt[1][i]) continue;
+            int k = i < MAX_ENEMIES ? 1 : i < MAX_ENEMIES + MAX_NPCS ? 2 : i < MAX_ENEMIES + MAX_NPCS + MAX_SOBJS ? 3 : 4;
+            seen++;
+            fprintf(stderr, "test-pick: %s #%d: %d pixels at range 0 (in a %d x %d area), %d at range 16\n", KN[k], i,
+                    cnt[0][i], bb[i][2] - bb[i][0] + 1, bb[i][3] - bb[i][1] + 1, cnt[1][i]);
+        }
+        fprintf(stderr, "test-pick: %d things found, %d wrong\n", seen, bad);
+        return bad ? 5 : 0;
     }
     if (crop_foe) {
         int ex, ey;
@@ -2254,7 +2321,7 @@ title_session:
         g_compass.menu = crop_menu || crop_confirm;
         int chk = 0, chi = -1;
         if (!crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && crop_mx >= 0 && crop_my >= 0)
-            find_hover(&world, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
+            find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
@@ -2933,7 +3000,7 @@ title_session:
                 if (keys_held(KA_ORDERS)) {
                     /* TAB modifier: direct companion orders (attack, fetch, move, dash). */
                     if (game.partner.active && game.partner.hp > 0) {
-                        find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
+                        find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                         if (ev.button.button == SDL_BUTTON_LEFT) {
                             if (hover_kind == 1 && hover_idx >= 0) {
                                 partner_order_attack(&game, hover_idx);
@@ -2983,7 +3050,7 @@ title_session:
                     continue;
                 }
                 if (ev.button.button == SDL_BUTTON_LEFT) {
-                    find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
+                    find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                     talk_npc_idx = -1; talk_partner = 0;
                     use_obj_idx = -1;
                     if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
@@ -3064,7 +3131,7 @@ title_session:
                     if (game_can_cast_ex(&game, sel_spell, php, pmax_hp, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
                         /* The selected spell, at the enemy under the cursor or the ground. */
                         int cost = game_spell_cost(&game, sel_spell, NULL);
-                        find_hover(&world, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
+                        find_hover(&world, &items, cam_x, cam_y, mx, my, &hover_kind, &hover_idx);
                         cast_tx = gx;
                         cast_ty = gy;
                         if (hover_kind == 1 && hover_idx >= 0 && game_spell_aims_at_enemy(sel_spell)) {
@@ -3901,7 +3968,7 @@ title_session:
                          (int)cur_mx < 320 && (int)cur_my < 416) ||
                         (items.has_hud && (int)cur_my >= SCREEN_H - HUD_H);
         if (!cur_on_ui) {
-            find_hover(&world, cam_x, cam_y, (int)cur_mx, (int)cur_my, &hover_kind, &hover_idx);
+            find_hover(&world, &items, cam_x, cam_y, (int)cur_mx, (int)cur_my, &hover_kind, &hover_idx);
         } else {
             hover_kind = 0;
             hover_idx = -1;
