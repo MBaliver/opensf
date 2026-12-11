@@ -3074,7 +3074,7 @@ title_session:
                     fprintf(ai_log, "%ld", replay_ticks);
                     for (int k = 0; k < MAX_ENEMIES && world.enemies[k].active; k++) {
                         const enemy_t *en = &world.enemies[k];
-                        fprintf(ai_log, " %d,%d,%d,%d", en->cur_action, en->ai.act ? en->ai.act->action : -1, en->ai.event, en->ai.ticks);
+                        fprintf(ai_log, " %d,%d,%d,%d,%d,%d", en->cur_action, en->ai.act ? en->ai.act->action : -1, en->ai.event, en->ai.ticks, en->wcount, en->has_goal);
                     }
                     fputc('\n', ai_log);
                 }

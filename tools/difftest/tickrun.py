@@ -239,6 +239,13 @@ def main():
                 posf.write("%d %d %d\n" % tuple(x - (1 << 32) if i and x >= 1 << 31 else x for i, x in enumerate(prev_pos)))
                 posf.flush()
             prev_pos = cur
+            if os.environ.get("TICKRUN_PSTAT") and pl and v != last:
+                # TICKRUN_PSTAT=FILE: `frame` then the player's derived stat block (+0x170, 0x58 dwords) and the durability (+0xbc) of the items at +0x4e8..+0x508
+                sgn = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                blk = [sgn(rd_u32(mem, pl + 0x170 + 4 * k)) for k in range(0x58)]
+                dur = [(sgn(rd_u32(mem, it + 0xbc)) if it else -1) for it in (rd_u32(mem, pl + 0x4e8 + 4 * k) for k in range(9))]
+                with open(os.environ["TICKRUN_PSTAT"], "a") as pf:
+                    pf.write("%d %s | %s\n" % (v, " ".join(map(str, blk)), " ".join(map(str, dur))))
         if enef is not None:
             if v != last: chg = (v, time.time())
             if chg is None and enes is None and eth is None: chg = (v, 0)
