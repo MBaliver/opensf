@@ -157,11 +157,13 @@ Reads the list of the enemy's behaviour (`+0x1a4` = index into `Control.aid`)
 and its event. For every entry: with "use distance" it must find a target in
 `[min, max]` (`0x459500`, alive); with "use HP" the integer
 `hp * 100 / max_hp` must be `>= min` and `<= max` (each bound ignored at -1).
-Passing entries join a candidate list; when an entry's priority (`param[0]`) is
+Passing entries join a candidate list (each is `Insert`ed at index 0, so the list is the **reverse** of the file order); when an entry's priority (`param[0]`) is
 **greater** than the best so far the list is emptied first, but a lower
 priority entry listed later is still added (as formats.md says). Then
-`rand() % sum_of_weights` (`param[2]`) picks one cumulatively; a weight sum of 0
-chooses nothing. A chosen entry stores its action in `+0x200`, a copy in
+`rand() % sum_of_weights` (`param[2]`, raw, a zero or negative weight included) picks one
+cumulatively over that reversed list; a weight sum of 0 takes no random number and rolls -1, which the
+first candidate walked (the last in the file) beats, so it is chosen (an earlier note here said "chooses
+nothing": wrong). A chosen entry stores its action in `+0x200`, a copy in
 `+0x20c`, and sets `+0x1fc = -1` and `+0x204 = -1`, so the action starter
 re-initialises. If nothing was chosen and the event is 1..10, 16 or 17, the
 chooser re-runs for event 0. `confirmed`.

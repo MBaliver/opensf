@@ -98,6 +98,8 @@ enum {
 /* World units within which the player can talk to an NPC. */
 /* The player's body box, as the engine sets it. */
 static const int32_t PLAYER_RECT[4] = { -80, -80, 79, 79 };
+/* The player's reach (+0x3f4): the gap to an object a click or CCHECKn still counts. */
+enum { PLAYER_REACH = 159 };
 
 static const double TALK_RANGE = 300.0;
 static const double TALK_RANGE_BLOCKED = 520.0;
@@ -590,8 +592,6 @@ typedef struct sf_game {
     int talk_serial;          /* counts the boxes the scripts have opened */
     int warp_pending;         /* a script asked for CHANGESCENARIO */
     int32_t warp_scen, warp_spawn;
-    uint8_t *zone_muted;      /* per Scenario.Mct object: the player arrived inside its zone */
-    int nzones;
     uint8_t *enemy_dead;      /* per Scenario.Mct enemy */
     int nenemy_dead;
     int heal_pending;         /* a script asked for HEALLIFE */
@@ -622,6 +622,8 @@ typedef struct sf_game {
     int power_charge, power_ticks, power_flash;
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
+    int ptr_held;             /* the left button is down (the mouse object's +8, read by CCHECKn) */
+    int32_t ptr_obj;          /* Mct id of the topmost mean scenery object under the cursor, -1 none */
     /* Spells that stay on (their cast level; 0 = off), all paid for with MP
      * and all dropped when MP reaches 0. */
     int buff_moon, buff_berserk, buff_eshield, buff_mshield, buff_counter;
@@ -822,6 +824,8 @@ void audio_next_bgm(sf_audio *au, const char *gamedir);
 /* sfplay --audio-test: scripted checks of the SFX rules on the dummy
  * audio driver only, logged to stdout. Returns 0 when all pass. */
 int audio_selftest(const char *gamedir);
+/* sfplay --test-script: headless checks of the script and AI rules on the shipped files; 0 when all pass. */
+int script_selftest(const char *gamedir);
 void audio_toggle_mute(sf_audio *au);
 void audio_free(sf_audio *au);
 int load_char(const char *dir, const char *base, char_assets *out);
@@ -906,11 +910,14 @@ void game_talk(void *user, const sf_scr_talk *t);
 void game_open_gate(sf_game *g);
 void npc_pose(const npc_t *n, const sf_caf *caf, int *anim, int *frame);
 void game_command(void *user, int32_t opcode, const int32_t *args, int nargs);
+/* GETRANDAM's draw: the engine's C runtime generator (sf_loot_rand), shared with the loot rolls. */
+int game_script_rand(void *user);
 void dlg_finish(sf_game *g, int32_t choice);
 void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
 int game_pickup(sf_game *g, drop_t *d, sf_audio *au);
 int game_check_npc(sf_game *g, int npc_idx);
+/* [ONJUDGE] (0x4305d0, 0x414350): the 160 x 160 box of the player at (x, y) overlaps the object's rect (closed intervals). */
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);
 int game_check_obj(sf_game *g, int obj_idx);
 void game_sync_objects(sf_game *g);
@@ -1005,6 +1012,9 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
+/* Tells CCHECKn where the pointer is: `held` = left button down, (mx, my) the cursor on
+ * the 640 x 480 view at camera (cam_x, cam_y), `on_ui` = it is over a window or the bar. */
+void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui);
 void game_update_scripts(sf_game *g, int ticks);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);

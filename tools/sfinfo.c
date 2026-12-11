@@ -28,8 +28,8 @@ static int info_aid(const char *path, const uint8_t *data, long len, int verbose
     int total = 0;
     for (int i = 0; i < a.nlists; i++)
         for (int e = 0; e < SF_AID_NEVENTS; e++) total += a.lists[i].count[e];
-    printf("ok   %s aid v%d lists=%d events=%d entries=%d\n", path, a.version, a.nlists,
-           SF_AID_NEVENTS, total);
+    printf("ok   %s aid v%d lists=%d events=%d entries=%d%s\n", path, a.version, a.nlists,
+           SF_AID_NEVENTS, total, a.truncated ? "  TRUNCATED" : "");
     for (int i = 0; verbose && i < a.nlists; i++) {
         const sf_aid_list *l = &a.lists[i];
         printf("  list %d \"%s\" walk=%d\n", i, l->name, (int)l->walk_speed);
@@ -252,7 +252,7 @@ static int info_scs(const char *path, const uint8_t *data, long len, int verbose
     int trailing = used != len;
     printf("ok   %s scs temp=%d net=%d strings=%d status=%d sentences=%d%s\n",
            path, scs.ntemp_flags, scs.nnet_flags, scs.nstrings, scs.nstatus,
-           scs.nsentences, trailing ? "  TRAILING BYTES" : "");
+           scs.nsentences, scs.truncated ? "  TRUNCATED" : trailing ? "  TRAILING BYTES" : "");
     if (verbose) {
         static const char *const stname[9] = {
             "CHECK", "TALKEND", "RECVNETFLAG", "ONJUDGE", "ENEMYDEAD", "EXECFUNCTION",

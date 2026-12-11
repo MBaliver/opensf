@@ -1250,7 +1250,7 @@ RKC_RPG_AICONTROL.dll,10001580,operator=,21,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015a0,operator=,15,32,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015c0,operator=,16,48,0,0,-1,crt,,library,,
 RKC_RPG_AICONTROL.dll,100015f0,operator=,14,16,0,0,-1,crt,,library,,
-RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,ai,aicontrol_read_file,documented,,"Reads Control.aid: matches the first 12 bytes ""RKC_AIDATA v"", atoi of the next 3 digits is the version (walk speed only when > 0), builds lists by appending; any short read returns 0 with a partial chain. The exe ignores the result."
+RKC_RPG_AICONTROL.dll,10001600,ReadFile,140,736,0,1,-1,ai,aicontrol_read_file,verified,src/core/aid.c sf_aid_parse; --test-script,"Reads Control.aid: matches the first 12 bytes ""RKC_AIDATA v"", atoi of the next 3 digits is the version (walk speed only when > 0), builds lists by appending; any short read returns 0 with a partial chain. The exe ignores the result."
 RKC_RPG_AICONTROL.dll,100018e0,GetFromName,46,96,0,0,-1,ai,aicontrol_get_from_name,documented,,"First list whose name equals the argument (byte compare), NULL if none. Never imported by the exe."
 RKC_RPG_AICONTROL.dll,10001940,RKC_RPG_AIDATA,28,64,0,0,-1,ai,aidata_ctor,documented,,"AI entry (0x48 bytes) constructor: next 0, action 0, event 0, conditions 0, params priority 100, ticks -1, weight 100, speed 0, walk 60, pause 15, rest 0."
 RKC_RPG_AICONTROL.dll,10001980,~RKC_RPG_AIDATA,27,16,0,0,-1,ai,aidata_dtor,documented,,AI entry destructor: resets the same defaults as the constructor.
@@ -1423,7 +1423,7 @@ RKC_RPG_SCRIPT.dll,100045a0,AnalyzeOPERAND_NETFLAG,35,176,0,1,-1,script,script_a
 RKC_RPG_SCRIPT.dll,10004650,ReadSentence,156,608,0,3,-1,script,script_read_sentence,documented,,"Compiler: reads source lines until [END]/end of file/a new header; skips empty and "";"" lines; an IF line becomes command 0 with 4 operands whose 4th is a new sentence read recursively."
 RKC_RPG_SCRIPT.dll,100048b0,FUN_100048b0,44,96,1,0,-1,script,script_split_at_char,documented,,Copies the text before the first unquoted (not a Shift-JIS trail byte) separator into a buffer; returns its length or -1.
 RKC_RPG_SCRIPT.dll,10004910,ReadText,753,3200,0,7,-1,script,script_read_text,documented,,"Compiler: reads the text script: [MSGn]/[MSG name] blocks, [INITTEMP] and [INITNET] flag lists (sorted ascending by id afterwards), and every block header ([CHECK], [CHECKNET], [TALKEND], [ONJUDGE], [EXECFUNCTION], [ENTRYSCENARIO], [ENDCARDGAME], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]) with its sentence."
-RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,script,script_read_binary,documented,,"Loads Scenario.Scs: checks ""ScenaScriptV"" (12 bytes, version digits parsed and ignored), then TEMP flags, NET flags, strings (bytes inverted), statuses, sentences. No range checks; a short read returns 0 and leaves a partial script."
+RKC_RPG_SCRIPT.dll,10005590,ReadBinary,188,992,0,1,-1,script,script_read_binary,verified,src/core/scs.c sf_scs_parse; --test-script,"Loads Scenario.Scs: checks ""ScenaScriptV"" (12 bytes, version digits parsed and ignored), then TEMP flags, NET flags, strings (bytes inverted), statuses, sentences. No range checks; a short read returns 0 and leaves a partial script."
 RKC_RPG_SCRIPT.dll,10005970,WriteBinary,210,1104,0,0,-1,script,script_write_binary,documented,,"Writes the same layout back (compiler output); strings are written with strlen bytes, inverted, without the NUL."
 RKC_RPG_SCRIPT.dll,10005dc0,GetSentenceBlock,12,16,0,0,-1,script,script_get_sentence_block,documented,,Returns the sentence block (+0x10).
 RKC_RPG_SCRIPT.dll,10005dd0,GetStatusBlock,12,16,0,0,-1,script,script_get_status_block,documented,,Returns the status (trigger) block (+0x14).
@@ -1472,7 +1472,7 @@ RKC_RPG_SCRIPT.dll,10006770,GetNo,30,48,0,0,-1,script,script_statusblock_get_no,
 RKC_RPG_SCRIPT.dll,100067a0,GetCount,18,32,0,0,-1,script,script_statusblock_get_count,documented,,Number of status nodes.
 RKC_RPG_SCRIPT.dll,100067c0,Insert,64,272,0,0,-1,script,script_statusblock_insert,documented,,Inserts a status node at a position; ReadBinary appends so file order is kept.
 RKC_RPG_SCRIPT.dll,100068d0,Delete,44,112,0,1,-1,script,script_statusblock_delete,documented,,Unlinks a status node by position.
-RKC_RPG_SCRIPT.dll,10006940,Get,23,48,0,0,-1,script,script_statusblock_find,documented,,"First status node with a given type and character number (file order). This is how the exe selects [CHECK], [TALKEND], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]: only the first match runs."
+RKC_RPG_SCRIPT.dll,10006940,Get,23,48,0,0,-1,script,script_statusblock_find,verified,src/core/scr.c sf_scr_run; --test-script,"First status node with a given type and character number (file order). This is how the exe selects [CHECK], [TALKEND], [ENEMYDEAD], [ROUTIN], [RECVNETFLAG]: only the first match runs."
 RKC_RPG_SCRIPT.dll,10006970,RK_CheckSJIS,11,6,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,10006976,RK_DeleteTabSpaceString,11,6,0,0,-1,crt,,library,,
 RKC_RPG_SCRIPT.dll,1000697c,FUN_1000697c,9,11,24,1,-1,crt,crt_free,unread,,"MSVC runtime, not game code: operator delete wrapper around free."
@@ -2442,7 +2442,7 @@ ShadowFlare.exe,004140f0,FUN_004140f0,63,256,13,1,4,combat,octant_of_angle,imple
 ShadowFlare.exe,004141f0,FUN_004141f0,21,160,1,1,7,combat,point_toward,documented,,Point at a given distance from p2 along p2 -> p1 (through hypot normalisation 0x468007).
 ShadowFlare.exe,00414290,FUN_00414290,20,128,1,1,7,combat,point_rotated_toward,documented,,Point at distance |p2-p1| from p1 along the direction p1->p2 rotated by an extra angle.
 ShadowFlare.exe,00414310,FUN_00414310,12,64,13,1,3,combat,distance,documented,src/core/aid.c:isqrt64 (partial),"int(hypot(dx, dy)), truncated."
-ShadowFlare.exe,00414350,FUN_00414350,15,112,1,0,3,combat,box_overlap,documented,,"Two boxes (position + relative rect) overlap, edges inclusive."
+ShadowFlare.exe,00414350,FUN_00414350,15,112,1,0,3,combat,box_overlap,implemented,src/platform/sdl3/play_game.c zone_contains,"Two boxes (position + relative rect) overlap, edges inclusive."
 ShadowFlare.exe,004143c0,FUN_004143c0,97,496,14,1,2,combat,box_gap,documented,src/core/aid.c:sf_ai_gap,"Edge-to-edge gap of two boxes: axis distance - 1, or int(hypot) - 1 at a corner, 0 if they overlap."
 ShadowFlare.exe,004145b0,FUN_004145b0,134,992,12,7,4,world,area_free,implemented,"src/core/nav.c:sf_nav_box_walkable (partial); src/core/nav.c:sf_nav_box_walkable (partial); src/core/nav.c:sf_nav_area_free (walls, judge cells, characters given); used by the companion Explosion order","Tests a box: blocked by any wall object, by characters selected with a kind mask, or by a ground cell with attribute bit 0 (bit 1 ignored in mode 1)."
 ShadowFlare.exe,00414990,FUN_00414990,1332,7232,10,7,5,world,move_swept,implemented,"src/core/nav.c (partial); src/core/nav.c (partial); src/core/nav.c:sf_nav_move_swept (no slide hints); used by the companion dash, option-object flight, the player's and enemies' stagger push","Swept move from p to q with a box: steps along the dominant axis, stops before the first blocked position; slide hints 1..4; returns 1 if cut short."
@@ -2655,7 +2655,7 @@ ShadowFlare.exe,00430090,FUN_00430090,23,80,2,0,4,script,script_runner_free_flag
 ShadowFlare.exe,004300e0,FUN_004300e0,208,976,1,5,3,script,script_runner_init,documented,src/core/scr.c sf_scr_init,"Builds the TEMP, NET and enemy-alive tables (sorted by id) and adds SHOW/EXST/MEAN net flags (+1e8/+2e8/+3e8) for every character of kind 0..3."
 ShadowFlare.exe,004304b0,FUN_004304b0,35,144,4,2,2,script,script_run_entry_blocks,documented,src/platform/sdl3/play_game.c (scenario load runs [ENTRYSCENARIO]),Runs every status block of type 7 [ENTRYSCENARIO] in file order.
 ShadowFlare.exe,00430540,FUN_00430540,35,144,1,2,3,script,script_run_end_card_blocks,documented,,Runs every status block of type 8 [ENDCARDGAME] in file order.
-ShadowFlare.exe,004305d0,FUN_004305d0,82,384,1,7,2,script,script_tick,documented,src/core/scr.c sf_scr_run,"Per tick for the local runner: all [EXECFUNCTION] blocks, then [ONJUDGE c] for each zone the local player overlaps."
+ShadowFlare.exe,004305d0,FUN_004305d0,82,384,1,7,2,script,script_tick,verified,"src/core/scr.c sf_scr_run_onjudge; src/platform/sdl3/play_game.c judge_hit, zone_contains; --test-script","Per tick for the local runner: all [EXECFUNCTION] blocks, then [ONJUDGE c] for each zone the local player overlaps."
 ShadowFlare.exe,00430750,FUN_00430750,14,32,2,1,6,script,script_set_alive_flag,documented,,Sets the value of an enemy-alive entry (ELIV) by character id.
 ShadowFlare.exe,00430770,FUN_00430770,32,96,6,0,5,script,script_find_alive_flag,documented,,"Binary search of the enemy-alive table (12-byte entries: id, value, spare)."
 ShadowFlare.exe,004307d0,FUN_004307d0,32,96,2,0,6,script,script_find_temp_flag,documented,,Binary search of the TEMP table.
@@ -2663,16 +2663,16 @@ ShadowFlare.exe,00430830,FUN_00430830,32,96,4,0,2,script,script_find_net_flag,do
 ShadowFlare.exe,00430890,FUN_00430890,8,16,6,0,2,script,get_dword_0x18,documented,,Returns the dword at +0x18 (the NET flag count on the runner).
 ShadowFlare.exe,004308a0,FUN_004308a0,8,16,14,0,2,script,get_dword_0x20,documented,,"Returns the dword at +0x20; on an item it is the width in cells, on the runner the talk speaker."
 ShadowFlare.exe,004308b0,FUN_004308b0,8,16,9,0,2,script,get_dword_0x24,documented,,"Returns the dword at +0x24; on an item it is the height in cells, on the runner the talk window kind."
-ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,documented,src/platform/sdl3/play_game.c game_check_npc/game_check_obj,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
-ShadowFlare.exe,00430940,FUN_00430940,25,96,1,2,4,script,script_run_talkend,documented,src/core/scr.c sf_scr_talk_end,"Stores the talk result into the TALK result operand, then runs [TALKEND c]."
-ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,verified,game_corpse_tick,Runs the [ENEMYDEAD c] block (status type 4).
-ShadowFlare.exe,004309f0,FUN_004309f0,25,80,2,1,4,script,script_run_routin,documented,,Runs the [ROUTIN n] block (status type 6).
+ShadowFlare.exe,004308c0,FUN_004308c0,31,128,4,3,4,script,script_run_check,verified,src/platform/sdl3/play_game.c game_check_npc/game_check_obj; src/core/scr.c sf_scr_run (first block only); --test-script,Runs the [CHECK c] block of a character (in a network client the request is sent instead).
+ShadowFlare.exe,00430940,FUN_00430940,25,96,1,2,4,script,script_run_talkend,implemented,src/core/scr.c sf_scr_talk_end,"Stores the talk result into the TALK result operand, then runs [TALKEND c]."
+ShadowFlare.exe,004309a0,FUN_004309a0,24,80,1,1,-1,script,script_run_enemy_dead,verified,game_corpse_tick; src/core/scr.c sf_scr_run (first block only),Runs the [ENEMYDEAD c] block (status type 4).
+ShadowFlare.exe,004309f0,FUN_004309f0,25,80,2,1,4,script,script_run_routin,implemented,src/core/scr.c run_routin,Runs the [ROUTIN n] block (status type 6).
 ShadowFlare.exe,00430a40,FUN_00430a40,29,112,1,2,4,script,script_recv_net_flag,documented,,Network only (mode 2): stores a received net flag and runs [RECVNETFLAG f].
 ShadowFlare.exe,00430ab0,FUN_00430ab0,31,128,9,1,3,script,script_run_sentence,documented,src/core/scr.c sf_scr_run,Runs the commands of one sentence in order; stops at the first command that returns 0.
 ShadowFlare.exe,00430b30,FUN_00430b30,44,224,1,2,5,script,script_find_nearest_player,documented,,Nearest active player of this scenario within min/max distance (optionally only with HP > 0); used by GETNEARPLAYERPOS.
 ShadowFlare.exe,00430c10,FUN_00430c10,174,880,1,11,5,items,shop_stock_generate,documented,src/platform/sdl3/play_game.c shop_fill,INITTRADE: builds one shop list from Table 32 row and the item groups of Table 33.
-ShadowFlare.exe,00430f80,FUN_00430f80,2279,14128,1,65,4,script,script_exec_command,implemented,src/core/scr.c + play_game.c game_command; src/core/scr.c + play_game.c game_command (ops 7 10 26 27 30 58 59 63 verified headless: sfplay --crop-ops / --crop-cmd),The command executor: a switch over the 76 opcodes; returns 0 only to stop the sentence.
-ShadowFlare.exe,004346b0,FUN_004346b0,112,624,1,9,5,script,script_eval_operand,documented,src/core/scr.c eval,"Reads an operand: literal, ELIV, TEMP, NET, CPOSX/Y, PLAYMODE, CCHECK, WARP, SAVE, QUEST, EXSTRG."
+ShadowFlare.exe,00430f80,FUN_00430f80,2279,14128,1,65,4,script,script_exec_command,implemented,"src/core/scr.c + play_game.c game_command; src/core/scr.c + play_game.c game_command (ops 7 10 26 27 30 58 59 63 verified headless: sfplay --crop-ops / --crop-cmd); GETRANDAM: game_script_rand, --test-script",The command executor: a switch over the 76 opcodes; returns 0 only to stop the sentence.
+ShadowFlare.exe,004346b0,FUN_004346b0,112,624,1,9,5,script,script_eval_operand,verified,"src/core/scr.c eval (-1 for nothing, --test-script); src/platform/sdl3/play_game.c game_query CHAR_CHECK, game_set_pointer","Reads an operand: literal, ELIV, TEMP, NET, CPOSX/Y, PLAYMODE, CCHECK, WARP, SAVE, QUEST, EXSTRG."
 ShadowFlare.exe,00434920,FUN_00434920,53,320,2,6,5,script,script_store_operand,documented,src/core/scr.c store,"Writes an operand: ELIV, TEMP, NET (also broadcast in network mode 1), WARP, SAVE, EXSTRG."
 ShadowFlare.exe,00434a60,FUN_00434a60,11,32,1,0,-1,player,player_manager_reset_fields,documented,,"Zeroes count and array, current index -1 (never called)."
 ShadowFlare.exe,00434a80,thunk_FUN_00434a90,31,16,0,3,-1,player,thunk_player_manager_free,documented,,Thunk to player_manager_free.
@@ -2971,9 +2971,9 @@ ShadowFlare.exe,00458de0,FUN_00458de0,40,208,1,2,5,world,enemy_ctor,documented,,
 ShadowFlare.exe,00458eb0,FUN_00458eb0,12,32,0,2,-1,world,enemy_deleting_dtor,documented,,Enemy deleting destructor.
 ShadowFlare.exe,00458ed0,FUN_00458ed0,23,960,1,2,-1,world,enemy_dtor,documented,,Enemy destructor.
 ShadowFlare.exe,00459290,FUN_00459290,46,176,0,7,-1,ai,enemy_state_dispatch,documented,,Runs the enemy state function by state number (1..11).
-ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,documented,,Starts the Control.aid action by number (0..11).
+ShadowFlare.exe,00459340,FUN_00459340,45,176,0,8,-1,ai,enemy_action_dispatch,implemented,src/core/aid.c sf_ai_think (no filter); src/platform/sdl3/play_game.c enemy_ai,Starts the Control.aid action by number (0..11).
 ShadowFlare.exe,004593f0,FUN_004593f0,53,272,3,7,-1,ai,enemy_pick_target,implemented,enemy_tick (player first; companion only via the blow search),"Nearest living player at any distance, else the nearest companion."
-ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,implemented,enemy_tick (player only: single player),"Nearest player in a gap window, else the nearest companion."
+ShadowFlare.exe,00459500,FUN_00459500,69,400,4,5,-1,ai,enemy_pick_target_window,verified,"src/core/aid.c applies/in_range, src/platform/sdl3/play_game.c enemy_ai cgap; --test-script (player slot 0 only)","Nearest player in a gap window, else the nearest companion."
 ShadowFlare.exe,00459690,FUN_00459690,424,2256,0,16,-1,combat,enemy_take_hit,implemented,game_strike_dmg_ex + game_extra_spark + game_enemy_blood (play_game.c); --crop-blood,"Applies an attack record to an enemy: damage, stagger roll, push, death, blood and ice effects."
 ShadowFlare.exe,00459f60,FUN_00459f60,43,160,0,3,-1,world,enemy_flags_update,documented,,Sets bit 31 (targetable) and screen status from the SHOW/MEAN entries.
 ShadowFlare.exe,0045a000,FUN_0045a000,10,48,1,1,-1,combat,enemy_roll_drop_table,documented,,Rolls the drop table at the corpse position.
@@ -2996,7 +2996,7 @@ ShadowFlare.exe,0045c5e0,FUN_0045c5e0,12,32,1,0,-1,ai,ai_action_8,documented,,Ac
 ShadowFlare.exe,0045c600,FUN_0045c600,80,384,1,3,-1,ai,ai_action_retreat,documented,,Action 9: walker mode 5/2 with jitter; events 14/9.
 ShadowFlare.exe,0045c780,FUN_0045c780,80,384,1,3,-1,ai,ai_action_approach,documented,,Action 10: walker mode 4/1 with jitter; events 15/10.
 ShadowFlare.exe,0045c900,FUN_0045c900,53,240,1,1,-1,ai,ai_action_walk_home,documented,,Action 11: walks to the home point; event 0 after 90 ticks.
-ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,documented,,"Chooses a Control.aid entry for an event by conditions, priority and weight."
+ShadowFlare.exe,0045c9f0,FUN_0045c9f0,162,1184,0,1,-1,ai,ai_choose_action,verified,src/core/aid.c choose; --test-script,"Chooses a Control.aid entry for an event by conditions, priority and weight."
 ShadowFlare.exe,0045ce90,FUN_0045ce90,61,336,1,3,6,net,enemy_net_send_state,documented,,Server sends the enemy's position and state to the clients.
 ShadowFlare.exe,0045cfe0,FUN_0045cfe0,13,64,1,1,4,net,enemy_net_recv_revive,documented,,Applies a revive packet to an enemy.
 ShadowFlare.exe,0045d020,FUN_0045d020,27,128,1,2,5,world,world_item_ctor,documented,,World (dropped) item object constructor.

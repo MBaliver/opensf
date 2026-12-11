@@ -878,8 +878,8 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         int bag, slot;
         return game_script_find_item(g, a, b, &bag, &slot);
     }
-    case SF_SCR_Q_CHAR_X: game_char_pos(g, a, &x, &y); return x;
-    case SF_SCR_Q_CHAR_Y: game_char_pos(g, a, &x, &y); return y;
+    case SF_SCR_Q_CHAR_X: return game_char_pos(g, a, &x, &y) ? x : SF_SCR_NO_VALUE;
+    case SF_SCR_Q_CHAR_Y: return game_char_pos(g, a, &x, &y) ? y : SF_SCR_NO_VALUE;
     case SF_SCR_Q_ENEMY_ALIVE:
         for (int i = 0; g->w->has_mct && i < g->w->mct.nenemies; i++)
             if (g->w->mct.enemies[i].id == a)
@@ -938,6 +938,15 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
             return d > 2000000000.0 ? 2000000000 : (int32_t)d;
         }
         return -1;
+    }
+    case SF_SCR_Q_CHAR_CHECK: { /* CCHECKn (0x4346b0 case 9): button held on object n, within reach */
+        if (!g->ptr_held || g->ptr_obj < 0 || a != 10000000 + g->ptr_obj) return 0;
+        for (int i = 0; i < MAX_SOBJS; i++) {
+            const sobj_t *so = &g->w->sobjs[i];
+            if (!so->active || so->mct_id != g->ptr_obj) continue;
+            return sf_ai_gap(so->x, so->y, so->rect, g->px, g->py, PLAYER_RECT) <= PLAYER_REACH;
+        }
+        return 0;
     }
     default: return 0; /* single player, player number 0 */
     }
@@ -1042,6 +1051,12 @@ static void game_loot_seed(sf_game *g) {
     *g->rng = *g->rng * 1664525u + 1013904223u;
     sf_loot_seed(&g->loot_rng, *g->rng);
     g->loot_seeded = 1;
+}
+
+int game_script_rand(void *user) {
+    sf_game *g = user;
+    game_loot_seed(g);
+    return sf_loot_rand(&g->loot_rng);
 }
 
 static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
@@ -1690,8 +1705,18 @@ int game_check_npc(sf_game *g, int npc_idx) {
 }
 
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y) {
-    return x >= o->x + o->rect[0] && x <= o->x + o->rect[2] &&
-           y >= o->y + o->rect[1] && y <= o->y + o->rect[3];
+    return o->x + o->rect[0] <= x + PLAYER_RECT[2] && x + PLAYER_RECT[0] <= o->x + o->rect[2] &&
+           o->y + o->rect[1] <= y + PLAYER_RECT[3] && y + PLAYER_RECT[1] <= o->y + o->rect[3];
+}
+
+/* sf_scr_run_onjudge's test: does character `ch` exist as an Scenario.Mct object whose rect
+ * the player's box overlaps. */
+static int judge_hit(void *user, int32_t ch) {
+    const sf_game *g = user;
+    if (!g->w->has_mct || ch < 10000000 || ch >= 12000000) return 0;
+    for (int i = 0; i < g->w->mct.nobjs; i++)
+        if (g->w->mct.objs[i].id == ch - 10000000) return zone_contains(&g->w->mct.objs[i], g->px, g->py);
+    return 0;
 }
 
 /* The player uses a scenario object (a chest, a lever): runs its [CHECK] block. */
@@ -2275,18 +2300,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         return 0;
     }
 
-    unsigned allowed = 1u << SF_AI_WAIT | 1u << SF_AI_WANDER |
-                       1u << SF_AI_RETREAT | 1u << SF_AI_APPROACH;
-    for (int i = 0; i < SF_ENEMY_NATTACKS; i++) {
-        if (e->es.attack[i] > 0) allowed |= 1u << (SF_AI_MELEE0 + i);
-        if (e->es.spell_id[i] >= 0 && sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_NONE &&
-            sf_spell_look_of(e->es.spell_id[i])->shape != SF_SPELL_SELF)
-            allowed |= 1u << (SF_AI_SPELL0 + i);
-    }
-
+    /* the companion is a target for the distance conditions when no player is in range */
+    int32_t cgap = partner_targetable(g)
+                       ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT)
+                       : -1;
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, e->moving, allowed,
+    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, gap, cgap, e->moving,
                                         &g->crng, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0;
@@ -5821,6 +5841,29 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     card_pat(s, u, pp, ox + 486, oy + 200, 1000);
 }
 
+/* The topmost object the cursor is on among the scenery with MEAN set: the screen box the
+ * picking uses (find_hover), the lowest on screen wins as the one drawn last. The engine
+ * keeps this list for the mouse every tick (0x40ede0) and CCHECKn reads its top (guess:
+ * the picture hit test and the click range are not applied). */
+void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui) {
+    g->ptr_held = held && !on_ui;
+    g->ptr_obj = -1;
+    if (on_ui || !g->has_vm) return;
+    int best_sy = -1000000;
+    for (int i = 0; i < MAX_SOBJS; i++) {
+        const sobj_t *so = &g->w->sobjs[i];
+        if (!so->active || !so->shown || !so->mean) continue;
+        int px, py;
+        sf_obl_world_to_pixel(so->x, so->y, &px, &py);
+        int sx = px - cam_x, sy = py - cam_y;
+        if (mx < sx - 32 || mx > sx + 32 || my < sy - 56 || my > sy + 14) continue;
+        if (sy > best_sy) {
+            best_sy = sy;
+            g->ptr_obj = so->mct_id;
+        }
+    }
+}
+
 void game_script_tick(sf_game *g) {
     game_rain_tick(g);
     if (!g->has_vm) return;
@@ -5829,12 +5872,7 @@ void game_script_tick(sf_game *g) {
     if (g->quest_flash > 0) g->quest_flash--;
     game_npcs_tick(g);
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
-    for (int i = 0; g->zone_muted && i < g->nzones && i < g->w->mct.nobjs; i++) {
-        if (g->warp_pending) break;
-        const sf_mct_obj *o = &g->w->mct.objs[i];
-        if (!zone_contains(o, g->px, g->py)) g->zone_muted[i] = 0;
-        else if (!g->zone_muted[i]) sf_scr_run(&g->vm, SF_SCS_ST_ONJUDGE, 10000000 + o->id);
-    }
+    sf_scr_run_onjudge(&g->vm, judge_hit, g);
 }
 
 /* Advances the script clock: the engine's logic thread runs one tick every
@@ -5851,9 +5889,6 @@ void game_update_scripts(sf_game *g, int ticks) {
 void game_script_stop(sf_game *g) {
     if (g->has_vm) sf_scr_free(&g->vm);
     g->has_vm = 0;
-    free(g->zone_muted);
-    g->zone_muted = NULL;
-    g->nzones = 0;
     free(g->enemy_dead);
     g->enemy_dead = NULL;
     g->nenemy_dead = 0;

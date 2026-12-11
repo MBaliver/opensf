@@ -247,8 +247,8 @@ Plain NET variables with the id offsets above; the engine (not the DLL) appends 
 
 The DLL only stores it (type 9, value = character number). The exe (`0x4346b0` case 9)
 evaluates it to 1 when **all** hold: the operand reader's runner is the one of the local player's
-scenario; the character exists in that scenario; the local player's `+0x3f8` sub-state has its
-`+8` field equal to 1 (`r1-player-items.md` section 2 reads that as the item window being up);
+scenario; the character exists in that scenario; the local player's `+0x3f8` mouse object has its
+`+8` field equal to 1 (the left button is held; `r1-player-items.md` section 2 once read it as the item window being up, which is wrong);
 the screen's display list has an entry, searched from the last (topmost) entry down, that passes
 the hover test `0x417070(…, 0x80000000)`; that entry's character number equals `c`; and the
 distance between the entry's box and the player's box (`0x4143c0`) is at most the player's reach
@@ -257,7 +257,7 @@ field `+0x3f4`. Otherwise 0. It is read-only.
 Use in the shipped data: 27 operands in 11 scenarios (`00000004`, `00010000`, `00010001`,
 `00010003`, `01020000`, `01020001`, `01030000`, `01030001`, `01040000`, `01040001`, `01050000`),
 all on the objects `10041000..10041003`, each inside an `[EXECFUNCTION]` that copies the value
-into a TEMP variable every tick (for instance `00010001` sentence 100: `TEMP1000002 = CCHECK
+into a TEMP variable every tick; the whole mechanism is the hold-to-use lever of `formats.md` (for instance `00010001` sentence 100: `TEMP1000002 = CCHECK
 10041000`, then branches on `PLAYMODE`, `TEMP1000047`, `TEMP1000046`).
 
 ---------------------------------------------------------------------------

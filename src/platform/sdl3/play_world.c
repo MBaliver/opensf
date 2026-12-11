@@ -120,7 +120,7 @@ void item_bank_init(sf_item_bank *b, const char *gamedir) {
         b->has_ibn = 1;
     if (sf_path_ci(path, sizeof path, pdir, "Table.Tbd") && sf_tbd_load(&b->tbd, path) == 0)
         b->has_tbd = 1;
-    if (sf_path_ci(path, sizeof path, pdir, "Control.aid") && sf_aid_load(&b->aid, path) != 0)
+    if (sf_path_ci(path, sizeof path, pdir, "Control.aid") && sf_aid_load(&b->aid, path) < 0)
         fprintf(stderr, "cannot read %s: enemies use the fallback behaviour\n", path);
     char gdir[1600];
     snprintf(gdir, sizeof gdir, "%s/System/Game/Pattern", gamedir);
@@ -952,19 +952,16 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (g->partner.active) partner_place(g, g->px, g->py);
     }
     if (g->w->has_scs) { /* on failure this is still the old world */
-        sf_scr_host host = { g, game_query, game_talk, game_command };
+        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand };
         *g->rng = *g->rng * 1664525u + 1013904223u;
         if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, *g->rng) == 0) {
             const sf_mct *m = &g->w->mct;
             g->has_vm = 1;
-            g->nzones = m->nobjs;
-            g->zone_muted = calloc((size_t)(g->nzones ? g->nzones : 1), 1);
             g->nenemy_dead = m->nenemies;
             g->enemy_dead = calloc((size_t)(m->nenemies ? m->nenemies : 1), 1);
             for (int i = 0; i < m->nobjs; i++) {
                 const sf_mct_obj *o = &m->objs[i];
                 int32_t ch = 10000000 + o->id;
-                if (g->zone_muted) g->zone_muted[i] = (uint8_t)zone_contains(o, g->px, g->py);
                 sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), o->visible);
                 sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), o->meaning);
                 sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), o->solid);

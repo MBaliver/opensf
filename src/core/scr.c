@@ -4,9 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Safety nets only: the original has no limit (a self-calling routine overflows its stack, a
+ * loop never ends). No shipped script gets near them: the worst case over all 36 files is 243
+ * commands in one run and 7 nested sentences, with no recursion (`sfplay --test-script` bounds
+ * it). They only keep a damaged or modded script from hanging or crashing OpenSF. */
 enum {
     MAX_DEPTH = 64,
-    MAX_STEPS = 200000, /* a script that runs longer than this is looping */
+    MAX_STEPS = 200000,
 };
 
 /* Operand types (sf_scs_op.type). */
@@ -26,29 +30,32 @@ static int32_t query(const sf_scr *vm, sf_scr_query q, int32_t a, int32_t b) {
     return vm->host.query ? vm->host.query(vm->host.user, q, a, b) : 0;
 }
 
+/* Reading an operand (0x4346b0): anything that finds nothing gives -1, not 0 (the common exit
+ * is `or eax, -1`): a TEMP or NET id the script never declared, an ELIV of an enemy the map
+ * lacks, a CPOSX/CPOSY of a character that does not exist, an unknown operand type. */
 static int32_t eval(const sf_scr *vm, const sf_scs_op *op) {
-    int32_t v = op->value;
+    int32_t v = op->value, q;
     switch (op->type) {
     case OT_CONST: case OT_INT: case OT_MSG:
         return v;
     case OT_TEMP: {
         const sf_scs_flag *f = find_flag(vm->temp, vm->ntemp, v);
-        return f ? f->init_val : 0;
+        return f ? f->init_val : -1;
     }
     case OT_NET: {
         const sf_scs_flag *f = find_flag(vm->net, vm->nnet, v);
-        return f ? f->init_val : 0;
+        return f ? f->init_val : -1;
     }
-    case OT_ELIV:     return query(vm, SF_SCR_Q_ENEMY_ALIVE, v, 0) == 1;
-    case OT_CPOSX:    return query(vm, SF_SCR_Q_CHAR_X, v, 0);
-    case OT_CPOSY:    return query(vm, SF_SCR_Q_CHAR_Y, v, 0);
+    case OT_ELIV:     q = query(vm, SF_SCR_Q_ENEMY_ALIVE, v, 0); return q == 1 ? 1 : q == 0 ? 0 : -1;
+    case OT_CPOSX:    q = query(vm, SF_SCR_Q_CHAR_X, v, 0); return q == SF_SCR_NO_VALUE ? -1 : q;
+    case OT_CPOSY:    q = query(vm, SF_SCR_Q_CHAR_Y, v, 0); return q == SF_SCR_NO_VALUE ? -1 : q;
     case OT_PLAYMODE: return query(vm, SF_SCR_Q_PLAY_MODE, 0, 0);
     case OT_CCHECK:   return query(vm, SF_SCR_Q_CHAR_CHECK, v, 0);
     case OT_WARP:     return v >= 0 && v < SF_SCR_NWARP ? vm->g->warp[v] : 0;
     case OT_SAVE:     return v >= 0 && v < SF_SCR_NSAVE ? vm->g->save[v] : 0;
     case OT_QUEST:    return v >= 0 && v < SF_SCR_NQUEST ? vm->g->quest[v] : 0;
     case OT_EXSTRG:   return v >= 0 && v < SF_SCR_NEXSTRG ? vm->g->exstrg[v] : 0;
-    default:          return 0;
+    default:          return -1;
     }
 }
 
@@ -71,11 +78,21 @@ static void store(sf_scr *vm, const sf_scs_op *op, int32_t val) {
     }
 }
 
+/* GETRANDAM (0x430f80 case 0x27): lo + rand() % (hi - lo + 1) in 32-bit ints, one draw
+ * from the C runtime's stream after both operands are read. A span of 0 divides by zero in
+ * the original; here it gives `lo` (the draw is still taken); a negative span takes the
+ * modulus of its magnitude, as C does for a positive dividend. */
 static int32_t rand_between(sf_scr *vm, int32_t lo, int32_t hi) {
-    vm->rng = vm->rng * 1664525u + 1013904223u;
-    int64_t span = (int64_t)hi - lo + 1;
-    if (span <= 0) return lo;
-    return (int32_t)(lo + (int64_t)((vm->rng >> 8) % (uint64_t)span));
+    int r;
+    if (vm->host.rand) {
+        r = vm->host.rand(vm->host.user);
+    } else {
+        vm->rng = vm->rng * 214013u + 2531011u;
+        r = (int)((vm->rng >> 16) & 0x7fffu);
+    }
+    int32_t span = (int32_t)((uint32_t)hi - (uint32_t)lo + 1u);
+    if (span == 0) return lo;
+    return (int32_t)((uint32_t)lo + (uint32_t)(r % span));
 }
 
 static int run_sentence(sf_scr *vm, int32_t sent, int32_t target);
@@ -372,6 +389,12 @@ int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target) {
     return 0;
 }
 
+static int first_only(int32_t type) {
+    return type == SF_SCS_ST_CHECK || type == SF_SCS_ST_TALKEND ||
+           type == SF_SCS_ST_RECVNETFLAG || type == SF_SCS_ST_ENEMYDEAD ||
+           type == SF_SCS_ST_ROUTIN;
+}
+
 int sf_scr_run(sf_scr *vm, int32_t type, int32_t target) {
     if (!vm->scs) return 0;
     int ran = 0;
@@ -381,6 +404,25 @@ int sf_scr_run(sf_scr *vm, int32_t type, int32_t target) {
         vm->steps = 0;
         vm->depth = 0;
         run_sentence(vm, st->sentence, target);
+        ran++;
+        /* STATUSBLOCK::Get(type, character) returns the first block in file
+         * order for these types (0x10006940); a later block with the same
+         * header is dead code. ONJUDGE, EXECFUNCTION, ENTRYSCENARIO and
+         * ENDCARDGAME walk every block. */
+        if (first_only(type)) break;
+    }
+    return ran;
+}
+
+int sf_scr_run_onjudge(sf_scr *vm, int (*hit)(void *user, int32_t ch), void *user) {
+    if (!vm->scs) return 0;
+    int ran = 0;
+    for (int i = 0; i < vm->scs->nstatus; i++) {
+        const sf_scs_status *st = &vm->scs->status[i];
+        if (st->type != SF_SCS_ST_ONJUDGE || !hit(user, st->target)) continue;
+        vm->steps = 0;
+        vm->depth = 0;
+        run_sentence(vm, st->sentence, st->target);
         ran++;
     }
     return ran;

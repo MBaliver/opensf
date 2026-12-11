@@ -514,6 +514,13 @@ table[ntables]:
 ## Scenario scripts, `Scenario.Scs` (container and core commands confirmed)
 
 Signature `ScenaScriptV000\0` (16 bytes) at `Scenario/<id>/Scenario.Scs`.
+The game's reader (confirmed, `ReadBinary` `0x10005590`) compares only the first 12
+bytes (`ScenaScriptV`, so any version number passes), checks no count or index, and a
+short read keeps what it had read. OpenSF's reader does the same (`sf_scs.truncated`); it
+only refuses what would read past the end of the file. The runner's caps (64 nested
+sentences, 200000 commands a run) are safety nets the original lacks: the worst case over
+the 36 shipped scripts is 243 commands and 7 nested sentences, with no recursion
+(`--test-script` proves it).
 Uncompressed little-endian. All 36 shipped files parse to the exact last byte.
 It is the compiled form of a text script; `RKC_RPG_SCRIPT.dll` still contains
 the compiler, which is where every name below comes from.
@@ -546,17 +553,29 @@ sentence that runs. `sfinfo -v` prints every block as source.
 | 0 | `[CHECK c]` (`param` 1: `[CHECKNET c]`) | the player interacts with character `c` |
 | 1 | `[TALKEND c]` | a `TALK` opened for `c` is dismissed |
 | 2 | `[RECVNETFLAG f]` | a net flag arrives (multiplayer) |
-| 3 | `[ONJUDGE c]` | every tick while the player stands in `c`'s zone |
+| 3 | `[ONJUDGE c]` | every tick in which the player's 160 x 160 box (-80, -80, 79, 79) overlaps `c`'s rect (confirmed, `0x4305d0`, `0x414350`: closed intervals, no entry latch) |
 | 4 | `[ENEMYDEAD c]` | enemy `c` dies |
 | 5 | `[EXECFUNCTION]` | every tick, all such blocks in file order, before the `[ONJUDGE]` ones |
 | 6 | `[ROUTIN n]` | called by `ROUTIN n` |
 | 7 | `[ENTRYSCENARIO]` | the scenario loads |
 | 8 | `[ENDCARDGAME]` | the card game ends |
 
+Block selection (confirmed, `STATUSBLOCK::Get(type, character)` `0x10006940`;
+exe `0x4308c0`, `0x430940`, `0x4309a0`, `0x4309f0`): for types 0, 1, 2, 4 and
+6 only the **first** block in file order with that type and character runs;
+a later block with the same header is dead code (`Scenario/01020001` has
+`[CHECKNET 10040001]` twice; only the first, which opens chest `10040000`,
+runs). Types 3, 5, 7 and 8 run every block in file order. `--test-script`
+checks the `01020001` case.
+
 Character numbers: `0` the player, `10000000 + id` objects, `12000000 + id`
 NPCs, `14000000 + id` enemies, `16000000 + player number` that player's companion (ids from `Scenario.Mct`).
 
-Operand types:
+Operand types (reading one that finds nothing gives **-1**, not 0: a TEMP or NET id never
+declared, `ELIVn` of an enemy the map lacks, `CPOSXc`/`CPOSYc` of a missing character, an unknown
+type; confirmed, `0x4346b0` ends in `or eax, -1`. `--test-script` finds 10 NET and 124 CPOS reads
+in the 36 shipped scripts that hit it, e.g. `CPOSX10058000` in `01050000`, where the map has
+objects `5800..5807`):
 
 | `type` | Source | Value |
 |---|---|---|
@@ -568,7 +587,7 @@ Operand types:
 | 5 | `NETn` | networked variable; `SHOWc`, `EXSTc`, `MEANc` are `NET(c + 1, 2, 3 x 100000000)` |
 | 6, 7 | `CPOSXc`, `CPOSYc` | world position of character `c` |
 | 8 | `PLAYMODE` | 0 single player |
-| 9 | `CCHECKc` | (not studied) |
+| 9 | `CCHECKc` | 1 while the left mouse button is held on object `c` within the player's reach (159), else 0 (confirmed, `0x4346b0` case 9; see "Hold-to-use levers") |
 | 10 | `WARPn` | persistent, the save's second variable array |
 | 11 | `SAVEn` | persistent, the save's third variable array |
 | 12 | `QUESTn` | persistent, the save's first variable array; 0 new, 1 taken, 2 done |
@@ -597,7 +616,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 33 | `GETNEARPLAYERPOS` | |
 | 34 | `CALCMYPLAYERDIST c dst` | ✔ 0 while the player is inside `c`'s rect, else the distance to it; -1 if `c` does not exist |
 | 35–38 | `CALCANGLE`, `CREATEEFFECT`, `WARPGATE`, `DELETEWARPGATE` | |
-| 39 | `GETRANDAM lo hi dst` | ✔ |
+| 39 | `GETRANDAM lo hi dst` | ✔ `lo + rand() % (hi - lo + 1)` on the C runtime's `rand` stream (confirmed, `0x430f80` case 0x27; OpenSF draws from `sf_loot_rand`, the same generator the loot rolls use); a span of 0 would divide by zero, OpenSF gives `lo`; a negative span takes the modulus of its magnitude |
 | 40–45 | `CREATEEFFECTCHAR`, `STORAGE`\*, `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `GETPARTNERKIND`, `CHANGEPARTNER` | |
 | 46 | `SETCHARTRANS c opacity` | opacity 0..1000, ramped by the scripts 50 per tick (guess from use) |
 | 47–49 | `GETCHARTRANS`\*, `DRAWQUESTNAME`, `SETCOMPASSES` | |
@@ -670,6 +689,24 @@ is drawn behind at `opacity / 2`, then the text in black at `(+1, +1)` and in
 with `%d`, centred on `6 * digits` pixels (`>> 1`), at `y - 12` in colour with a
 black copy at `(+1, +1)` from that, opacity 1000, no box.
 
+Hold-to-use levers (confirmed in the executor, `0x4346b0` case 9; the picking
+details are a guess): `CCHECKc` is 1 when the local player's mouse object has
+its `+8` (button held) at 1, the topmost object of the pick list under the
+cursor is `c` (it needs MEAN set) and the gap between its box and the player's
+160 x 160 box (`0x4143c0`) is at most the reach `+0x3f4` = 159. The 27 uses in
+11 scenarios (`00000004`, `00010000`, `00010001`, `00010003`, `01020000`,
+`01020001`, `01030000`, `01030001`, `01040000`, `01040001`, `01050000`) are all
+the same mechanism on the lever objects `10041000..10041003`: an
+`[EXECFUNCTION]` copies the value into a TEMP, and while it is 1 counts a TEMP
+down from 90 (`MESSAGEBOXVALUE` shows the seconds-like counter above the
+lever, `SETUNLOCKSW 1` draws the lock-picking pose, a clip plays every 30
+ticks); at 0 it plays a clip and `ROUTIN 41000..41003` toggles the lever's
+state flag, which swaps the two scenery objects `42000 + n` / `43000 + n`
+(a gate or bars). Letting go resets the counter. OpenSF reads the pointer
+each frame (`game_set_pointer`): the pick is the screen box of `find_hover`
+(without the click-range option or the picture hit test), the lowest on screen
+wins. `sfplay --crop-ops H<id>` runs the 90-tick hold headless.
+
 Timing (confirmed in `RKC_DBFCONTROL.dll`): the logic thread runs one tick
 every 33 ms (about 30.3 a second) with no catch-up. Each tick runs the
 character updates, then every `[EXECFUNCTION]` block, then `[ONJUDGE]` for
@@ -706,8 +743,7 @@ tick; opcode 41 is `STORAGE a` (toggles the storage window) and opcode 47
 `GETPARTNERLIFE cur max` deal with the companion, which is character
 `16000000 + player number`.
 
-OpenSF differences: `[ONJUDGE]` stays quiet for zones the player arrived
-inside and NPC and enemy state flags start at 1 instead of the record's
+OpenSF differences: NPC and enemy state flags start at 1 instead of the record's
 values (effects and traps: see "Scenario effects and traps"; rain and
 pictures: "Rain and full-screen pictures").
 `CHANGEPARTNER` swaps the companion (each keeps its own level and
@@ -1081,6 +1117,12 @@ list * nlists
         i32 n
         entry * n         i32 action, i32 param[9], i32 cond[6]
 ```
+The game's reader (confirmed, `ReadFile` `0x10001600`) compares the first 12 bytes only and
+reads the version as an `atoi`; checks no count (an event number past 17 reads nothing, so the
+rest desynchronises); ignores trailing bytes; and keeps the lists read before a short read.
+OpenSF's does the same (`sf_aid.truncated`) and caps nothing; a name of 1024 bytes or more
+(which overruns the original's buffer) ends the read.
+
 
 `cond` = use hit points?, minimum %, maximum %, use distance?, minimum,
 maximum (-1 = open). `param` = priority, ticks, weight, speed, walk ticks,
@@ -1095,8 +1137,21 @@ not the spawn point). `--crop X --test-walker` checks the jitter numbers.
 
 Each tick (33 ms) the enemy picks, from the list of its current event, an
 entry whose conditions hold: only the highest priority competes (entries of
-lower priority listed *after* it still join, as in the game), by weight. If
-nothing applies it goes on with what it was doing.
+lower priority listed *after* it still join, as in the game), by weight
+(confirmed, `0x45c9f0`: every passing entry is inserted at the head of a scratch
+list, so `rand() % sum` is walked cumulatively over the candidates in
+**reverse file order**; the weights are summed as they are, and a sum of 0 rolls
+-1 and takes no random number, which the first one walked, the last listed,
+beats; `--test-script` checks it). A "use distance" condition (`0x459500`, confirmed) passes when the nearest living player of the four slots is
+inside `[min, max]` (edge to edge, `0x4143c0`) **or**, when none is, a companion is: out, HP above 0, its
+owner not INACTIVE (`+0x15a0` 0). OpenSF passes both gaps (`sf_ai_think`'s `gap` and `cgap`).
+Nothing filters the entries by what the enemy has (confirmed, `0x459340`): a melee or spell
+entry starts state `slot + 1` / `slot + 4` even when the stat block has no attack power or no
+spell in that slot (the shipped lists never do: `--test-script` surveys all 1794 enemies of the
+36 scenarios; their actions are 0..7, 9 and 10 only). With no spell the cast makes no object,
+with no attack the blow rolls as usual. An action number the starter does not know (8, 12...)
+starts nothing and raises no event, so the enemy waits for its next flinch.
+If nothing applies it goes on with what it was doing.
 
 | action | meaning | | event | raised |
 |---|---|---|---|---|

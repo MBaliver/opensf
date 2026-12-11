@@ -40,7 +40,7 @@ typedef enum {
     SF_SCR_Q_PLAY_MODE,     /* 0 = single player */
     SF_SCR_Q_MY_PLAYER_NO,
     SF_SCR_Q_ITEM_EXISTS,   /* a = Item.Ibn category, b = id */
-    SF_SCR_Q_CHAR_X,        /* a = character number */
+    SF_SCR_Q_CHAR_X,        /* a = character number; SF_SCR_NO_VALUE when it does not exist */
     SF_SCR_Q_CHAR_Y,
     SF_SCR_Q_CHAR_CHECK,    /* CCHECKn */
     SF_SCR_Q_ENEMY_ALIVE,   /* a = enemy n (character 14000000 + n): 1 alive, 0 dead, -1 no such enemy */
@@ -77,6 +77,10 @@ typedef struct {
     /* Every command the interpreter does not resolve by itself, with its
      * operands already evaluated (opcode numbers: SF_SCS_OP_*). */
     void (*command)(void *user, int32_t opcode, const int32_t *args, int nargs);
+    /* The C runtime's rand() (0..32767) the game shares with its other rolls; GETRANDAM
+     * draws from it. NULL: the interpreter keeps a stream of its own, the same generator
+     * (a linear congruential one, seeded from sf_scr_init's `seed`). */
+    int (*rand)(void *user);
 } sf_scr_host;
 
 typedef struct {
@@ -114,9 +118,14 @@ static inline int32_t sf_scr_mean_flag(int32_t ch) { return ch + 300000000; }
 /* Whether the script has a block of `type` for `target`. */
 int sf_scr_has_block(const sf_scr *vm, int32_t type, int32_t target);
 
-/* Runs every block of `type` (SF_SCS_ST_*) bound to `target`. Returns the
+/* Runs the blocks of `type` (SF_SCS_ST_*) bound to `target`: only the first one for
+ * CHECK, TALKEND, RECVNETFLAG, ENEMYDEAD and ROUTIN (as the original), all for the rest. Returns the
  * number of blocks run. */
 int sf_scr_run(sf_scr *vm, int32_t type, int32_t target);
+/* Runs, in file order, every [ONJUDGE c] block whose character `hit(user, c)` reports as
+ * touching the player (the exe's per-tick walk, 0x4305d0: it runs on every tick of the
+ * overlap, with no entry latch, and goes on after a CHANGESCENARIO). Returns the number run. */
+int sf_scr_run_onjudge(sf_scr *vm, int (*hit)(void *user, int32_t ch), void *user);
 /* Reports the end of the talk the host was last handed: stores the chosen
  * menu item (ignored for plain messages) and runs the speaker's TALKEND
  * block, which may start the next talk. */
