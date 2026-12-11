@@ -1014,6 +1014,10 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
 #define TR(key, def) sf_tr(i18n, key, def)
     /* 0x409160: an accessory wider than one cell (a special item) shows its name only */
     if (!(it->cat == SF_ITEM_ACCESSORY && it->inv_w != 1)) {
+        /* 0x409160 appends "\n" (0x47d884) to both columns once more before the base lines: the blank row under
+         * the title (dropped again below when no base line follows) */
+        tt_cat(t.a, "\n");
+        tt_cat(t.b, "\n");
         size_t la = strlen(t.a), lb = strlen(t.b);
         /* ---- 0x409a60: the base lines ---- */
         if (it->cat == SF_ITEM_WEAPON || it->cat == SF_ITEM_ARMOR) {
@@ -2961,11 +2965,10 @@ static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *
 static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     const sf_item_bank *b = inv->bank;
     const int32_t *v = inv->eff;
-    char t[48];
     hud_pattern_nokey(s, &b->status, 5, 0, 0);
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
-    draw_text(s, 94, 42, inv->hero, 0xFFFFFFFFu);
+    draw_shadow_text(s, 94, 42, inv->hero, 0xFFE0E0E0u); /* 0x405750: black at +1,+1, then (E0,E0,E0) */
     /* Every number is the engine's 0x405590 (8 px a digit, a black shadow, the palette by effective
      * against base: equal white, above gold, below red; 0x405750). */
     const int32_t *bs = inv->ps ? inv->ps->stats : v;
@@ -3015,7 +3018,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         int cls = inv->ps->stats[SF_PS_CLASS], female = inv->ps->stats[SF_PS_SEX] == 0;
         const char *name = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
                          : cls == SF_CLASS_WIZARD ? (female ? "Witch" : "Wizard") : "Mercenary";
-        draw_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFFFFFFFu);
+        draw_shadow_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFE0E0E0u);
         if (inv_has_class_offer(inv) && b->status.npatterns > 64) {
             int offer = inv->ps->stats[SF_PS_CLASS_OFFER];
             int pat = offer == SF_CLASS_HUNTER ? 61
@@ -3025,21 +3028,19 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
         }
     }
     if (!inv->aff) return;
-    /* The eight elements: a bar for the level (-10..10, red below zero) and
-     * the number; rows in the art's order, which is the affinities' order. */
+    /* The eight elements (0x405750): Status.njp pattern 0x24 + clamp(level + 10, 0, 20), a full-width bar in
+     * the art's own colours, at (0, 16 i), no colour key; there is no number. */
     for (int i = 0; i < 8; i++) {
-        int a = inv->aff[i], y = 266 + 16 * i;
-        int w = (a < 0 ? -a : a) * 58 / 10;
-        if (w > 0) fill_rect(s, 172, y + 3, w, 9, a < 0 ? 0xFFB03020u : 0xFF40A0E0u);
-        snprintf(t, sizeof t, "%+d", a);
-        if (a == 0) snprintf(t, sizeof t, "0");
-        draw_text(s, 298 - text_px_width(t), y + 2, t, 0xFFFFFFFFu);
+        int k = inv->aff[i] + 10;
+        k = k < 0 ? 0 : k > 20 ? 20 : k;
+        if (b->status.npatterns > 0x24 + k) sf_draw_pattern_nokey(s, &b->status, 0x24 + k, 0, 16 * i, -1, 1000, NULL);
     }
-    if (inv->ps) { /* the alignment point on the compass (poles 20000 out = 57 px) */
-        int cx = 78, cy = 328;
-        int dx = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_X] * 57 / 20000);
-        int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 57 / 20000);
-        fill_rect(s, cx + dx - 2, cy - dy - 2, 5, 5, 0xFFFFE060u);
+    if (inv->ps && b->status.npatterns > 0x39) { /* the alignment point on the compass: pattern 0x39 at
+         * (x * 0x30 / 20000 + 0x50, 0x14a - y * 0x30 / 20000), its opacity pulsing over 50 ticks */
+        int dx = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_X] * 0x30 / 20000);
+        int dy = (int)((int64_t)inv->ps->stats[SF_PS_ALIGN_Y] * 0x30 / 20000);
+        int ph = inv->tick % 50, op = ph < 25 ? ph * 1000 / 25 : (25 - ph) * 1000 / 25 + 1000;
+        sf_draw_pattern_alpha(s, &b->status, 0x39, 0x50 + dx, 0x14a - dy, -1, op);
     }
 }
 
@@ -4354,11 +4355,11 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
+    draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
     if (ib->has_hud) {
         draw_hud(s, ib, inv, php, pmax_hp, pt);
         magic_bar_walk(s, inv, -1, -1);
     }
-    draw_bar_tab(s, ib);
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
@@ -5096,7 +5097,7 @@ void staff_start(const char *gamedir) {
  * (20 ticks, y 413 -> 394), holds at y 393 blinking through patterns 27, 28, 29, 30, 30, 29, 28, 27
  * (4 ticks each), and slides back down (20 ticks) once every window is closed. In the engine
  * nothing ever sets its "pressed" state (3): the tab is drawn but not clickable. One step a tick,
- * on layer 12 (over the bar and the windows). */
+ * on packet layer 4, with the windows and under the bar (layer 5). */
 static struct { int state, t, pat, y; } g_tab;
 
 void bar_tab_tick(const sf_game *g) {
