@@ -60,7 +60,7 @@ typedef struct {
     int32_t m_hit[SF_ENEMY_NATTACKS];       /* w42..w44: added to the spell's own hit rate */
 
     int32_t missile_id;      /* w45: projectile launched by a melee slot, -1 = none */
-    int32_t missile_arg[3];  /* w46, w47, w48: projectile parameters (250, 50, 200 for arrows) */
+    int32_t missile_arg[3];  /* w46, w47, w48: draw height, speed a tick, start distance (250, 50, 200 for arrows) */
     int32_t missile_slot;    /* w49: the melee slot that fires it */
 
     int32_t gold_chance;     /* w50: percent */

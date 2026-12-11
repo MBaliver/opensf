@@ -40,6 +40,10 @@ def main():
     res, sfplay = sys.argv[1], sys.argv[2]
     recs = tr.load(os.path.join(res, "orig", "draws.bin"))
     tid = tr.logic(recs)
+    if sys.argv[3] == "--title":
+        # the title loop's draws (0x4218c2) before the world: 10 or 11 from run to run (a plume ends on a timer); OpenSF's --skip-draws must match
+        print(sum(1 for c, f, t, _ in recs if t == tid and c == 0x4218c2))
+        return
     orig = collections.defaultdict(list)
     for c, f, t, _ in recs:
         if t == tid: orig[f].append(c)

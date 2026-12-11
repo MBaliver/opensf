@@ -32,6 +32,10 @@ if [ $RUN = 1 ]; then
     T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' "$RES/orig/events.log" 2>/dev/null | head -1)
     # the original takes an event in the frame it fires in or in the next one, run to run (see README): OpenSF runs with
     # both and the run whose rand() stream agrees with the original's for longer is kept
+    # the title loop's draws before the world (10 or 11, it depends on a timer): OpenSF skips as many as the original made
+    TD=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --title 2>/dev/null || true)
+    [ -n "$TD" ] && [ "$TD" -gt 0 ] && export OSF_TITLE_DRAWS=$TD
+    echo "compare: title loop draws ${OSF_TITLE_DRAWS:-11}" >&2
     BEST=-1; BESTLAG=0
     for LAG in 0 1; do
       OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null

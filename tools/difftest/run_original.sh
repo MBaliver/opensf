@@ -19,7 +19,7 @@ mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); rm -f "$OUT"/*.xwd "$OUT"/*.png "$OUT/
 G=$WORK/game
 
 # ---- a free display of our own ----
-N=90; while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N+1)); done
+N=${DIFFTEST_DISPLAY0:-90}; while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N+1)); done
 export DISPLAY=:$N WINEPREFIX=$WORK/pfx WINEDEBUG=-all
 unset WAYLAND_DISPLAY
 # audio drivers off: Wine falls back to its null driver
@@ -45,6 +45,7 @@ TICKF=$OUT/tick
 # child of the wineserver, not ours; without unshare the run still works but by the wall clock)
 # every rand() call of the exe is recorded by the trace patch of setup.sh (patch_trace.py) and copied out by tickrun.py
 rm -f "$OUT/npcs.log" "$OUT/pdump.log" "$OUT/partner.log" "$OUT/panim.log" "$OUT/pstat.log" "$OUT/rng.log" "$OUT/draws.bin" "$OUT/ai.log" "$OUT/enemies.log.rect"; export TICKRUN_TRACE="$OUT/draws.bin" TICKRUN_POS="$OUT/pos.log" TICKRUN_ENEMIES="$OUT/enemies.log" TICKRUN_AI="$OUT/ai.log" TICKRUN_PSTAT="$OUT/pstat.log" TICKRUN_PDUMP="$OUT/pdump.log" TICKRUN_NPC="$OUT/npcs.log" TICKRUN_PANIM="$OUT/panim.log" TICKRUN_PARTNER="$OUT/partner.log"
+[ -n "${MISSILE_PROBE:-}" ] && { rm -f "$OUT/missiles.log" "$OUT/missiles.log.t"; export TICKRUN_MISSILES="$OUT/missiles.log"; }
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!
