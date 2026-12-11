@@ -499,6 +499,12 @@ int main(int argc, char **argv) {
             crop_mine_show = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) { /* the C rand() stream's start; the original's is 1 */
             sf_crt_srand((uint32_t)strtoul(argv[++i], NULL, 0));
+        } else if (!strcmp(argv[i], "--skip-draws") && i + 1 < argc) {
+            /* harness only: the original's Title loop draws rand() before the load on the same thread as the
+             * game (0x420df0 re-rolls a smoke start phase each time a plume ends: 11 times by the time a
+             * difftest script has clicked through to the world); a run that starts in the world with --save
+             * skips them, so the difftest advances sf_crt by that many */
+            for (long n = atol(argv[++i]); n > 0; n--) (void)sf_crt_rand();
         } else if (!strcmp(argv[i], "--female")) { /* a new game without --save */
             new_sex = 0;
         } else if (!strcmp(argv[i], "--crop-cmd") && i + 1 < argc) {
@@ -2891,7 +2897,9 @@ title_session:
      * players, the world, the script, the windows and the map window all advance on it; `dt` is
      * only the display's own time (camera glide, notices, the click repeat). */
     enum { TICK_NS = SF_TICK_MS * 1000000 };
-    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = 0, fake_ns = 0;
+    /* The first frame already ticked: the engine steps its logic (0x41e4f0, entry scripts included) before it draws, so a
+     * session never shows the world as the loader left it (an object an entry script hides was drawn raw on frame 0). */
+    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = TICK_NS, fake_ns = 0;
     long world_ticks = 0;     /* ticks the world has run: the one counter */
     sf_replay *replay = replay_path ? replay_load(replay_path) : NULL; /* --replay */
     long replay_ticks = 0;    /* ticks the frames have run, menus too: the replay's clock */
@@ -2985,7 +2993,15 @@ title_session:
                 if (!rng_log && getenv("OPENSF_RNG_LOG")) rng_log = fopen(getenv("OPENSF_RNG_LOG"), "w");
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
             }
-            if (replay_step(replay, (int64_t)replay_ticks * SF_TICK_MS, win, ren, (SCREEN_W - 640) / 2,
+            /* The original's script clock starts when its HUD shows, at engine tick T0 (events.log); an event of
+             * script time t fires there at tick T0 + (t + 16) / 33, and OpenSF's tick k is the original's frame k - 1
+             * (the first tick of a session is frame 0's logic): OPENSF_REPLAY_T0=T0 fires it at the same state.
+             * Without it t = 0 is OpenSF's first frame. */
+            static long replay_t0 = -2;
+            if (replay_t0 == -2) replay_t0 = getenv("OPENSF_REPLAY_T0") ? atol(getenv("OPENSF_REPLAY_T0")) : -1;
+            int64_t replay_ms = replay_t0 >= 0 ? (int64_t)(replay_ticks - replay_t0) * SF_TICK_MS - 17
+                                               : (int64_t)replay_ticks * SF_TICK_MS;
+            if (replay_step(replay, replay_ms, win, ren, (SCREEN_W - 640) / 2,
                             (SCREEN_H - 480) / 2)) {
                 fprintf(stderr, "replay: end at tick %ld (world ticks %ld)\n", replay_ticks, world_ticks);
                 goto done;

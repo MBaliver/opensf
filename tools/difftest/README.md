@@ -117,16 +117,17 @@ idempotent.
 
 What is still not identical (measured with the RNG probe, `fight` scenario):
 
-* **Load: the original makes about 3858 `rand()` calls before its first tick, OpenSF 127** (the enemy phases,
-  `rand() % 120` each, 0x458de0). About 3730 draws of the original's load are not identified (rain objects at 0x41fe20
-  draw 5 per drop, but only while raining; a script at the map entry is the other suspect).
-* **The sparks start late in the original**: its draws begin at about tick 27 (they stay at 0 ticks 1..27 whatever
-  `GetFramePerSecond` returns, so the gate is something else in 0x4039f0), OpenSF's at tick 2. The two gaps nearly cancel,
-  which is why the streams are a nearly constant 560..740 draws apart for the whole fight (~5 ticks of sparks), and then
-  advance in step (about 122 draws a tick in both).
-* Enemy positions at the first goblin sighting still differ (shot f03), so a fight diverges from there.
+* **Load and the first ticks now match** (see "The rand() stream at the start of a session" in docs/formats.md): the
+  original's 376 draws before its first logic tick are 11 of the title loop, 127 enemy phases and 238 of the save loader
+  (it builds every item of the save as a new, rolled item first). The earlier note of "3730 unidentified draws" and of
+  a "spark gate at tick 27" was an artefact: the probe only starts at tick ~28 and the sparks draw from tick 1.
+  `run_osf.sh` passes `--skip-draws 11` (the title loop's draws, because `--save` starts in the world).
+  The title constructor's 10 draws are on another thread's stream and never reach `sf_crt`.
+* **The streams then agree tick by tick for the first 27 ticks** and stay within 5..12 draws up to tick ~170
+  (`fight`); after that an enemy's AI decides a few ticks earlier or later (a gap that crosses the 5000 wake limit at a
+  slightly different tick), the first fight diverges by ~100..160 draws.
 * The companion (INACTIVE) is drawn as a lighter, sideways wolf in the original and as a darker one facing the
-  camera in OpenSF; its spot is now the original's (0x426200: 200 units from the player at facing - 120 degrees).
-* t = 0 is aligned only to the tick: the original's is the tick at which `waitscene.py` sees the HUD, OpenSF's its
-  first frame, which draws a stale picture (that is why every scenario's first shot is at 100 ms).
+  camera in OpenSF; its spot is now the original's: on the player with the player's facing, after the first load and after a warp (read from process memory).
+* t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
+  `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * Not compared: sound; the original's world state beyond what the picture and the save show.

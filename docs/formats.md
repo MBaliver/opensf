@@ -4324,8 +4324,10 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
   the runtime's thread data). 129 call sites in `ShadowFlare.exe` (combat, loot and shop stock, item
   instances, GETRANDAM, CREATEITEM gold, map-load enemy phases, title smoke, the bottom bar's sparks,
   effects, card deals, rain, the save key, ...), none in any of the 14 DLLs (no DLL contains the LCG
-  constants or imports `rand`), so there is no second stream. The game starts no other thread that
-  draws.
+  constants or imports `rand`). **Two streams in one run, measured 2026-12-11:** the title's constructor
+  (`0x420c40`) runs on another thread and draws its 10 smoke start phases (`rand() % 90`) from that thread's own
+  runtime block (seed 1); everything else, the title loop (`0x420df0`), the load and the game, shares the
+  logic thread's stream. OpenSF's title keeps those 10 on a private stream (`play_title.c`).
 * **Seed.** There is no `srand` call in the exe: the thread data is initialised by `0x469110`
   (`holdrand = 1`), so the original starts every run at **seed 1** and a run is a pure function of its
   inputs (no time seed; nothing to set under Wine). `0x467c56` is an exception-unwind helper, not
@@ -4340,6 +4342,39 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
   of the bottom bar (`0x4039f0`) draw once per painted frame (2 x fps slots per bar); OpenSF runs them per
   30 Hz tick, 60 slots, so the stream stays in step with the original only while the frame rate matches.
 
+
+### The rand() stream at the start of a session (differential run, 2026-12-11)
+
+The first report said the original made about 3730 `rand()` calls during load that OpenSF did not. That was a
+measurement artefact (the probe only finds the thread's counter at tick ~28, and the sparks of the bottom bar
+draw from tick 1); the numbers, read by patching the sandbox copy's `rand` to log its caller and the frame counter:
+
+| draws | where | OpenSF |
+|---|---|---|
+| 10 | title constructor `0x420c40`, **other thread's stream** | private stream, not `sf_crt` |
+| 11 | title loop `0x420df0` (a plume ended: new start phase `rand() % 100`), logic thread | real title: its own draws; `--skip-draws 11` for a run that starts in the world |
+| 127 | `0x458de0`, one `rand() % 120` per enemy object of the map (all 127 of Scenario 00000001) | already there |
+| 238 | **the save loader `0x44cac0` builds every item of the save as a new item** (`0x462d30` with no data: weapon `0x467310`, armor `0x466570`, accessory `0x465730` roll all 47 attribute slots, `rand() % 100` against the chance and, if it passes, a second `rand()` for the value; a weapon skips the second when min = max), then lays the saved record over it (`0x465f80`). The values are thrown away, the draws stay. Order: the worn slots, the three lists, the ten storage tabs, the four special-item lists. The test save (2 weapons, 3 armors) = 238 draws | `burn_load_rolls` in `inv_from_save` (`play_game.c`) |
+| 0 | the rain objects (`0x41fe20`) draw only while it rains | |
+
+With these the stream position at the first tick is the original's (logic thread: 376 = 11 + 127 + 238; OpenSF with
+`--skip-draws 11`: 376). **There is no "tick 27 spark gate"**: the bar sparks draw from the first tick in the original (144, 132, 126,
+130, 134, ... per tick) and OpenSF's per-tick counts are identical for the first 27 ticks (checked frame by frame
+with a per-frame counter in the patched copy); the first tick also holds 27 draws of the nine awake enemies (AI pick,
+then the wander rectangle's x and y) and 12 of the entry script (`CREATEOPTIONANGLE` kind 0).
+
+Also found: the enemy's "somebody is near" test (`0x458f70` asking `0x459500`) is the **rectangle gap**
+(`0x4143c0`, edge to edge, minus 1) to the nearest living player being at most 5000, not the centre distance. An
+enemy 5137 away by centres and 4932 by gap thinks (and draws). OpenSF used the centre distance and skipped it, so
+one enemy of Scenario 00000001 started a tick late; fixed (`enemy_tick`).
+
+Still apart (fight/walk scenarios): about 120 ticks in, the streams are 5..12 draws apart (an enemy decides one to three
+ticks earlier or later than in the original: the first at OpenSF tick 29, an enemy whose gap is 4995 while the original's
+has not yet crossed 5000, so the player's walk differs by a few units), and by the first goblin sighting about 100..160.
+
+
+
+**Companion start spot and first frame (differential run, 2026-12-11).** Read from the original's memory (companion object `16000000 + player`, position at +0x18/+0x1c, facing at +0x10, state at +0x164): after the first load and after a warp alike the companion stands exactly on the player's spawn spot with the player's facing, state 2, INACTIVE; it walks to the player only later. OpenSF does the same (`partner_place_on_player`), and the companion sprite is pixel-identical in the fight and warp scenarios. The first rendered frame has already run one tick (the entry script has hidden its objects); drawing before the first tick shows them raw. A shop-buy scenario was not added: no shop is reachable by clicks within the scripted warp scenario.
 
 ## Effect records 0x429ec0 .. 0x42d380, read in full (audit 2026-12-11)
 

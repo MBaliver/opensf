@@ -246,7 +246,7 @@ def main():
         out.append("")
         out.append("## 4. The rand() stream")
         out.append("")
-        out.append("Number of `rand()` calls so far (the original's logic-thread holdrand read from process memory, as the number of LCG steps from seed 1; OpenSF's `sf_crt.draws`). The original's tick is its frame counter, which is 0 at its session start; OpenSF counts from its first frame, so the original's t0 tick is subtracted (`events.log`).")
+        out.append("Number of `rand()` calls so far (the original's logic-thread holdrand read from process memory, as the number of LCG steps from seed 1; OpenSF's `sf_crt.draws`). The original's tick is its frame counter (0 at its session start, the load); OpenSF's tick k is the original's frame k - 1, and the two are read at the same state (the log line of tick N). The original's probe only finds the thread's counter at about tick 28, so earlier shots show `?`. OpenSF's `OPENSF_REPLAY_T0` makes its script clock start at the original's t0 tick, so an event meets the same state.")
         out.append("")
         out.append("| shot | orig tick | orig draws | OpenSF tick | OpenSF draws | difference |")
         out.append("|---|---|---|---|---|---|")
@@ -258,8 +258,11 @@ def main():
         for s in shots:
             if s in evo and evo[s][2] >= 0 and s in tko:
                 ot, st_ = evo[s][2] + t0, tko[s][0]
-                od, sd = nearest(ro, ot), nearest(rs, st_)
-                out.append("| %s | %d | %s | %d | %s | %s |" % (s, ot, od, st_, sd, od - sd if isinstance(od, int) and isinstance(sd, int) else "?"))
+                # both logs are written when the tick counter moves to N, with the draws of the ticks before it:
+                # the original's log at its tick N is the state after its frame N-1, OpenSF's line N the state after
+                # its tick N (which is the original's frame N-1), so equal numbers are the same moment
+                od, sd = nearest(ro, ot), nearest(rs, ot)
+                out.append("| %s | %d | %s | %d (shot at %d) | %s | %s |" % (s, ot, od, ot, st_, sd, od - sd if isinstance(od, int) and isinstance(sd, int) else "?"))
         out.append("")
         out.append("A constant difference is draws made before the script's t0 (load); a growing one is a per-tick difference. The sparks of the HUD bars (`0x4039f0`) are about 120 draws a tick in both.")
     open(os.path.join(res, "report.md"), "w").write("\n".join(out) + "\n")

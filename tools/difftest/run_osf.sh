@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Run OpenSF (build/sfplay) on the same save and input script, offscreen, no sound.
-#   run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]
+#   run_osf.sh INPUT OUTDIR [--slot N] [--seconds S] [--t0 TICK]
+# --t0: the original's engine tick at its script t0 (events.log of run_original.sh): the events fire at the same
+#       world state (OPENSF_REPLAY_T0, see sfplay.c); without it t = 0 is OpenSF's first frame.
 # Writes OUTDIR/<shot>.png, OUTDIR/Save/0000.Ssv (what Save and Exit wrote), OUTDIR/osf.log.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK=${DIFFTEST_WORK:-/tmp/opensf-difftest}
 SFPLAY=${SFPLAY:-$ROOT/build/sfplay}
-SLOT=0; SECS=60
+SLOT=0; SECS=60; T0=""
 IN=${1:?usage: run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]}
 OUT=${2:?outdir}; shift 2
 while [ $# -gt 0 ]; do
-  case $1 in --slot) SLOT=$2; shift 2;; --seconds) SECS=$2; shift 2;; *) echo "unknown $1" >&2; exit 2;; esac
+  case $1 in --slot) SLOT=$2; shift 2;; --seconds) SECS=$2; shift 2;; --t0) T0=$2; shift 2;; *) echo "unknown $1" >&2; exit 2;; esac
 done
 "$HERE/setup.sh" >&2
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); IN=$(cd "$(dirname "$IN")" && pwd)/$(basename "$IN")
@@ -23,8 +25,8 @@ cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
 [ "$SLOT" = 0 ] || cp "$WORK/seed/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
 cd "$WORK/osf/cwd"
 set +e
-env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" \
-  timeout "$SECS" "$SFPLAY" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
+env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" ${T0:+OPENSF_REPLAY_T0=$T0} \
+  timeout "$SECS" "$SFPLAY" --skip-draws "${OSF_TITLE_DRAWS:-11}" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
   --save-out "$OUT/Save/0000.Ssv" "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"
 set -e

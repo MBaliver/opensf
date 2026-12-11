@@ -16,6 +16,10 @@ RES=$WORK/results/$NAME
 mkdir -p "$RES"
 if [ $RUN = 1 ]; then
   [ "$ONLY" = osf ]  || "$HERE/run_original.sh" "$IN" "$RES/orig"
-  [ "$ONLY" = orig ] || "$HERE/run_osf.sh" "$IN" "$RES/osf"
+  if [ "$ONLY" != orig ]; then
+    # OpenSF's clock starts where the original's did: its engine tick at t0 (events.log)
+    T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' "$RES/orig/events.log" 2>/dev/null | head -1)
+    "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+  fi
 fi
 python3 -I "$HERE/compare.py" "$NAME" "$RES" "$ROOT/build/sfinfo" "$IN"

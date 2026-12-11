@@ -342,6 +342,29 @@ static void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind 
     if (rc == 0 && it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_clamp(st, k, it->attr, it->elem);
 }
 
+/* The engine builds every item of a save as a NEW item first (0x462d30 with no data: weapons, armor and
+ * accessories roll all 47 attribute slots, `rand() % 100` against the chance, and a second `rand()` for
+ * the value) and only then lays the saved record over it (0x465f80). The values are thrown away, the draws
+ * stay: a 3-weapon-2-armor kit is 238 draws before the first tick. The order is the file's: the worn
+ * slots, the three lists, the ten storage tabs, the special-item lists (0x44cac0). */
+static void burn_load_roll(const sf_item_bank *b, const sf_ssv_item *e) {
+    const sf_item *it = save_item(b, e);
+    if (!it || it->cat > SF_ITEM_ACCESSORY) return;
+    sf_econ_state scratch;
+    item_roll((sf_item_bank *)b, it, &scratch);
+}
+
+static void burn_load_rolls(const sf_item_bank *b, const sf_ssv *sv) {
+    for (int i = 0; i < SF_SSV_NEQUIP; i++)
+        if (sv->has_equip[i]) burn_load_roll(b, &sv->equip[i]);
+    for (int l = 0; l < 3; l++)
+        for (int i = 0; i < sv->lists[l].count; i++) burn_load_roll(b, &sv->lists[l].items[i]);
+    for (int t = 0; t < sv->nstores && sv->stores; t++)
+        for (int i = 0; i < sv->stores[t].count; i++) burn_load_roll(b, &sv->stores[t].items[i]);
+    for (int l = 0; l < SF_SSV_NSTORE_EXTRA; l++)
+        for (int i = 0; i < sv->extra[l].count; i++) burn_load_roll(b, &sv->extra[l].items[i]);
+}
+
 /* Replaces the starter kit with everything an original save carries. */
 void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     int open = inv->open;
@@ -356,6 +379,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
     inv->alt_set = sv->weapon_set == 1;
     for (int i = 0; i < 4 && i < SF_SSV_NSET_LOCK; i++) inv->alt_lock[i] = sv->set_lock[i];
     if (!b->has_ibn) return;
+    burn_load_rolls(b, sv);
     for (int i = 0; i < SF_SSV_NEQUIP && i < SF_PSTAT_NEQUIP; i++) {
         const sf_ssv_item *e = &sv->equip[i];
         const sf_item *it = sv->has_equip[i] ? save_item(b, e) : NULL;
@@ -2521,7 +2545,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         return dmg;
     }
 
-    if (far > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
+    /* 0x458f70 asks 0x459500 for the nearest live player (the companion when none) within 5000 of the
+     * RECTANGLE gap (0x4143c0), not of the centres: an enemy whose centre is 5137 away but whose box is
+     * 4932 away still thinks (and draws its rand()s) */
+    if (gap > SF_ENEMY_WAKE_DISTANCE) { /* nobody around: go home */
         double hx = (double)e->home_x - e->x, hy = (double)e->home_y - e->y;
         double home = sqrt(hx * hx + hy * hy);
         memset(&e->ai, 0, sizeof e->ai);
@@ -4796,7 +4823,7 @@ void partner_place(sf_game *g, int32_t px, int32_t py) {
 /* 0x426200 (the companion's object `16000000 + player`): after a move the companion stands 200 units from the
  * player at angle(facing) - 2.094394666 rad, angle = {315, 0, 45, 90, 135, 180, 225, 270}[facing] degrees
  * (0x413fd0: facing 1 and anything out of range give 0), x + cos * 200, y - sin * 200 truncated (0x4140a0), with
- * no walkable test. Confirmed on the original's warp-in (the wolf stands up-left of the player, facing 7). */
+ * no walkable test. Not used by game_load_world: the original's memory shows the wolf on the player after a warp, see partner_place_on_player. */
 void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
     static const int DEG[8] = { 315, 0, 45, 90, 135, 180, 225, 270 };
     partner_t *pt = &g->partner;
@@ -4804,6 +4831,20 @@ void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
     int32_t hp_rem = pt->ai.hp_rem;
     sf_partner_ai_reset(&pt->ai, px + (int32_t)(cos(a) * 200), py - (int32_t)(sin(a) * 200));
     pt->ai.hp_rem = hp_rem;
+    /* and it faces as the player does (0x426200 stores the player's +0x31c in the companion's +0x10) */
+    if (dir >= 0 && dir < 8) pt->ai.facing = pt->ai.draw_dir = dir;
+    partner_sync_fields(pt);
+}
+
+/* The first load of a session (read from the original's memory on a loaded save, 2026-12-11): the companion's
+ * object is made on the player's own spot (x, y of the spawn, no offset, no walkable search) with the player's
+ * facing in `+0x10`; every world load (first or warp) uses this, as read from the original's memory. */
+void partner_place_on_player(sf_game *g, int32_t px, int32_t py, int dir) {
+    partner_t *pt = &g->partner;
+    int32_t hp_rem = pt->ai.hp_rem;
+    sf_partner_ai_reset(&pt->ai, px, py);
+    pt->ai.hp_rem = hp_rem;
+    if (dir >= 0 && dir < 8) pt->ai.facing = pt->ai.draw_dir = dir;
     partner_sync_fields(pt);
 }
 

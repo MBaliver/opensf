@@ -336,8 +336,13 @@ static void enter_main_screen(title_state *st) {
     st->tick = 0;
     st->title_sel = st->has_free_slot ? 0 : (st->has_saves ? 1 : 2);
     st->mouse_locked = 1;
+    /* 0x420c40 builds the title on ANOTHER thread than the one that runs the title loop and the game
+     * (measured: the C runtime's per-thread holdrand of the logic thread is 10 steps behind the count of
+     * rand() calls, and a thread block with exactly these 10 draws exists), so these ten start phases come
+     * from a stream of their own, seed 1, and the game's stream (sf_crt) is untouched. */
+    static sf_rng title_init_rng = { 1u, 0 };
     for (int i = 0; i < NUM_SMOKE; i++)
-        st->smoke_start[i] = (int)((uint32_t)sf_rng_next(&sf_crt) % 90u);
+        st->smoke_start[i] = (int)((uint32_t)sf_rng_next(&title_init_rng) % 90u);
 }
 
 static void enter_saves_screen(title_state *st) {
