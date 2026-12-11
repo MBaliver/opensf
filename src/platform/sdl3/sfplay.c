@@ -5110,7 +5110,7 @@ title_session:
         double dpx_f = px_f, dpy_f = py_f;
         if (!(menu_open || game.vis_len >= 0 || game.card_on) && fabs(px_f - ipx0) < 300.0 &&
             fabs(py_f - ipy0) < 300.0) {
-            double al = (double)tick_ns / (double)TICK_NS;
+            double al = replay ? 1.0 : (double)tick_ns / (double)TICK_NS; /* --replay: the picture at the tick's end, as the original paints it */
             dpx_f = ipx0 + (px_f - ipx0) * al;
             dpy_f = ipy0 + (py_f - ipy0) * al;
         }
