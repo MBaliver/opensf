@@ -1,0 +1,15 @@
+# Magician level 20, road, two melee goblins far off: Counter Burst (F1) is up before they arrive and reflects their blows, then Explosion (F2), spell level 5 (open ground, no wall-slide)
+# mksave: 9 20 spell=19:5,20:5,21:5,16:5 quick=19,20,21,16 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:1000:-400:25 ゴブリン通常攻撃:1:5:-1100:200:25
+0 move 320 246
+100 shot s00
+500 key F1
+800 click 365 235 r
+3600 shot s01
+4000 key F2
+4300 click 365 235 r
+6500 shot s02
+17600 key Escape
+18600 click 320 324
+19600 click 345 208
+22100 end

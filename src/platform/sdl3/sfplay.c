@@ -5124,7 +5124,9 @@ title_session:
         game.player_down = dead;
         if (dead) php = 0;
 
-        game.hurt_mode = panim == P_ANIM_CAST ? SF_FLINCH_ALWAYS
+        /* only the cast states 0x16..0x24 (spells 0..14) always stagger (0x4444xx); Sonic Blade and the
+         * spells from Mud Javelin up (0x25..0x2b) roll the ordinary chance */
+        game.hurt_mode = panim == P_ANIM_CAST && pcast_spell >= 0 && pcast_spell <= 14 ? SF_FLINCH_ALWAYS
                          : panim == P_ANIM_ATK && patk_step <= 1 && patk_kind == AK_WARRIOR &&
                                    !game_has_bowgun(&game) ? SF_FLINCH_ARMOR
                          : SF_FLINCH_NORMAL;

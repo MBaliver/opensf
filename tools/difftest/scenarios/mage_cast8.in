@@ -1,0 +1,15 @@
+# Magician level 25, road: Elemental Strike at spell level 10 (F1) and Flame Strike at level 20 (F2) against two goblins
+# mksave: 9 25 spell=21:10,11:20 quick=21,11 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0 move 320 246
+100 shot s00
+500 key F1
+800 click 420 215 r
+3000 shot s01
+3300 key F2
+3600 click 420 215 r
+6000 shot s02
+17600 key Escape
+18600 click 320 324
+19600 click 345 208
+22100 end

@@ -1,0 +1,15 @@
+# Magician level 20, road, two melee goblins: Elemental Strike (F1) and Mud Javelin (F2) at them, spell level 5
+# mksave: 9 20 spell=21:5,16:5 quick=21,16 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0 move 320 246
+100 shot s00
+500 key F1
+800 click 420 215 r
+3000 shot s01
+3300 key F2
+3600 click 420 215 r
+6000 shot s02
+17600 key Escape
+18600 click 320 324
+19600 click 345 208
+22100 end
