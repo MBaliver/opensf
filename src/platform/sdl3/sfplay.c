@@ -392,6 +392,7 @@ int main(int argc, char **argv) {
             g_opt.bg_sound = 0;
             g_opt.close_btn = 0;
             g_opt.balloon_on_screen = 0;
+            g_opt.latin1_accents = 0;
             g_opt.steady_attack = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
@@ -2959,6 +2960,7 @@ title_session:
                     if (row == OR_BG_SOUND) g_opt.bg_sound = !val;
                     if (row == OR_CLOSE_BTN) g_opt.close_btn = !val;
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
+                    if (row == OR_LATIN1) g_opt.latin1_accents = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

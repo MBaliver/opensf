@@ -186,10 +186,8 @@ int text_face(int face) {
  * does it (RKC_DIB 7.1): a cell that starts left of the surface (or above it) moves the source start
  * instead of shortening the copy, so the columns (rows) after the cell's own are drawn at its far
  * side: the neighbouring glyph smears in, as in the original. Right and bottom edges clip exactly. */
-static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
-    const sf_upd *face = g_face == 0 && g_font0 ? g_font0 : g_font;
-    const sf_part *pt = &face->parts[face->patterns[0].entries[0].part];
-    int sx = (c % 16) * 6, sy = (c / 16) * 12, dx = x, dy = y, w = 6, h = 12;
+static void font_blit(sf_surface *s, int x, int y, const sf_part *pt, int sx, int sy, int cw, uint32_t col) {
+    int dx = x, dy = y, w = cw, h = 12;
     if (dx < 0) { sx -= dx; dx = 0; }
     if (dy < 0) { sy -= dy; dy = 0; }
     if (dx >= s->w || sx >= pt->w) return;
@@ -205,10 +203,37 @@ static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col
     }
 }
 
+static void font_cell(sf_surface *s, int x, int y, unsigned char c, uint32_t col) {
+    const sf_upd *face = g_face == 0 && g_font0 ? g_font0 : g_font;
+    const sf_part *pt = &face->parts[face->patterns[0].entries[0].part];
+    font_blit(s, x, y, pt, (c % 16) * 6, (c / 16) * 12, 6, col);
+}
+
+/* RK_CheckSJIS (0x10004ce0): a Shift-JIS lead byte is 0x80..0x9f or >= 0xe0 (the engine's
+ * test, looser than the valid lead range: 0x80 and 0xfd..0xff count). */
+int sjis_lead(unsigned char c) { return (c >= 0x80 && c <= 0x9f) || c >= 0xe0; }
+
+/* A Shift-JIS pair (RKC_UPDIB::SetStringsPacket 0x10001c00): pattern lead - 0x7f (lead < 0xa0) or
+ * lead - 0xbf, a 192 x 192 page of 12 x 12 cells, cell (trail & 15, trail >> 4) on the pen. */
+static void font_cell2(sf_surface *s, int x, int y, unsigned char lead, unsigned char trail, uint32_t col) {
+    const sf_upd *face = g_face == 0 && g_font0 ? g_font0 : g_font;
+    int pat = lead < 0xa0 ? lead - 0x7f : lead - 0xbf;
+    if (pat < 1 || pat >= face->npatterns || face->patterns[pat].nentries < 1) return;
+    int pi = face->patterns[pat].entries[0].part;
+    if (pi < 0 || pi >= face->nparts) return;
+    const sf_part *pt = &face->parts[pi];
+    if (pt->bpp != 8 || !pt->pixels) return;
+    font_blit(s, x, y, pt, (trail & 15) * 12, (trail >> 4) * 12, 12, col);
+}
+
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
     char accent;
     const int ytop = y; /* the cell's top, as the engine's text packet; the geometry below is relative to the capitals' top */
     y += 2;
+    if (g_font && !g_opt.latin1_accents) { /* the engine's own: the byte's cell of the sheet */
+        if (code >= 0x20) font_cell(s, x, ytop, code, col);
+        return;
+    }
     if (g_font) { /* the engine's letter, with OpenSF's marks for Latin-1 */
         unsigned char b = code < 0x80 ? code : (unsigned char)latin1_base(code, &accent);
         if (code < 0x80) accent = 0;
@@ -275,7 +300,19 @@ void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col) {
     }
 }
 
+/* Without "Latin-1 Accents" the text is the engine's: raw bytes, a Shift-JIS lead byte takes the next
+ * byte as its trail and is one 12 x 12 glyph (12 px), every other byte a 6 px cell. */
+static int raw_text(void) { return g_font && !g_opt.latin1_accents; }
+
 int text_px_width(const char *txt) {
+    int w = 0;
+    if (raw_text()) {
+        for (const unsigned char *p = (const unsigned char *)txt; *p; p++) {
+            if (sjis_lead(*p)) { w += 12; if (p[1]) p++; }
+            else w += 6;
+        }
+        return w;
+    }
     int count = 0;
     const char *p = txt;
     while (*p) {
@@ -287,6 +324,19 @@ int text_px_width(const char *txt) {
 
 /* Draws UTF-8 text. */
 void draw_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
+    if (raw_text()) {
+        for (const unsigned char *p = (const unsigned char *)txt; *p; p++) {
+            if (sjis_lead(*p)) {
+                font_cell2(s, x, y, p[0], p[1], col);
+                x += 12;
+                if (p[1]) p++;
+            } else {
+                if (*p >= 0x20) font_cell(s, x, y, *p, col);
+                x += 6;
+            }
+        }
+        return;
+    }
     const char *p = txt;
     while (*p) {
         draw_glyph(s, x, y, next_latin1(&p), col);
@@ -837,6 +887,13 @@ int play_text_demo(const char *out_png) {
     char w[40];
     snprintf(w, sizeof w, "6n = %d", text_px_width("abcdef"));
     draw_text(&s, 8, 92, w, 0xFFE0E0E0u);
+    /* "Latin-1 Accents" off: the engine's reading, Shift-JIS pairs from the font's pages 1..64 (12 px each) */
+    int la = g_opt.latin1_accents;
+    g_opt.latin1_accents = 0;
+    draw_text(&s, 8, 108, "A\x82\xa0\x82\xa2\x83\x41 \xb1\xb2\xb3 w=", 0xFFE0E0E0u);
+    snprintf(w, sizeof w, "%d", text_px_width("A\x82\xa0\x82\xa2\x83\x41 \xb1\xb2\xb3"));
+    draw_text(&s, 150, 108, w, 0xFFE0E0E0u);
+    g_opt.latin1_accents = la;
     blend_frame(&s, 200, 70, 40, 24, 0xFFFFFFFFu, 500);
     blend_frame(&s, 250, 70, 40, 24, 0xFF000000u, 500);
     SDL_Surface *surf = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_ARGB8888, fb, W * 4);
@@ -2166,7 +2223,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -4628,11 +4685,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused; /* the 13th number was a "Fixed Spell Bar" switch, gone */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &o.steady_attack, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &o.set_buttons, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen);
+                       &o.set_buttons, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4651,6 +4708,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.bg_sound = n >= 22 ? o.bg_sound != 0 : g_opt.bg_sound;
             o.close_btn = n >= 23 ? o.close_btn != 0 : g_opt.close_btn;
             o.balloon_on_screen = n >= 24 ? o.balloon_on_screen != 0 : g_opt.balloon_on_screen;
+            o.latin1_accents = n >= 25 ? o.latin1_accents != 0 : 1;
             g_opt = o;
         }
     }
@@ -4662,12 +4720,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, g_opt.steady_attack, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, g_opt.set_buttons,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents);
     fclose(f);
 }
 
@@ -4934,6 +4992,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2 },
         [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2 },
         [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2 },
+        [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -4943,11 +5002,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_BALLOON; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_LATIN1; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix, !g_opt.steady_attack,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.set_buttons, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;

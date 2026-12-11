@@ -753,6 +753,7 @@ typedef struct {
     int fixed_walk;
     int bg_sound, close_btn;
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
+    int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
 } play_opt;
 extern play_opt g_opt;
 enum { PK_ENEMY, PK_OBJ, PK_ITEM, PK_PEOPLE, PK_COMPANION };
@@ -784,7 +785,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_STEADY_ATTACK, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SET_BUTTONS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* the spell bar at its widest: two 4 px gaps, seven 16 px slots, the chosen
  * one at 26, then the attack icon 4 + 26 */
@@ -1091,6 +1092,7 @@ void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held
 void game_update_scripts(sf_game *g, int ticks);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);
+int sjis_lead(unsigned char c); /* RK_CheckSJIS */
 void draw_glyph(sf_surface *s, int x, int y, unsigned char code, uint32_t col);
 /* The engine's font (Font01.njp pattern 0), once loaded; NULL = OpenSF's own. */
 extern const sf_upd *g_font;
