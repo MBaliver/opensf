@@ -52,6 +52,12 @@ int in_weapon_state(int subtype) {
 
 int in_is_bow_state(int st) { return st >= 0x13 && st <= 0x14; }
 
+void in_aim(sf_in_state *s, int wx, int wy) {
+    s->aim_set = 1;
+    s->aim_x = wx;
+    s->aim_y = wy;
+}
+
 void in_head(sf_in_state *s, const sf_input *in, int tab) {
     int l_held = in->b[IN_LEFT].down && !in->b[IN_LEFT].pressed;
     int r_held = in->b[IN_RIGHT].down && !in->b[IN_RIGHT].pressed && s->attack_mode;
@@ -131,6 +137,12 @@ int in_selftest(void) {
     tick_in(&in, 1, 0, 639, 479);
     CHECK(in.b[0].pressed, "cursor at 639,479: the press shows (%d)", in.b[0].pressed);
     tick_in(&in, 0, 0, 100, 100);
+
+    /* the stored aim (+0x1268): the point of the click that began the attack */
+    memset(&st, 0, sizeof st);
+    CHECK(!st.aim_set, "no aim before a click");
+    in_aim(&st, 1234, -567);
+    CHECK(st.aim_set && st.aim_x == 1234 && st.aim_y == -567, "the aim keeps the click's world point");
 
     /* hold-fire (0x4488c0): the flag is set by the first bow state, the left button held on fires every tick */
     in_init(&in, 100, 100);

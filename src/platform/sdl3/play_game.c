@@ -4895,7 +4895,7 @@ void partner_setup(sf_game *g) {
 /* Next to the player, after a load or a warp. */
 void partner_place(sf_game *g, int32_t px, int32_t py) {
     partner_t *pt = &g->partner;
-    sf_partner_ai_place(&pt->ai, &g->w->nav, px, py);
+    sf_partner_ai_place(&pt->ai, &g->w->nav, px, py, g->pdir);
     partner_sync_fields(pt);
 }
 
@@ -4910,6 +4910,7 @@ void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir) {
     int32_t hp_rem = pt->ai.hp_rem;
     sf_partner_ai_reset(&pt->ai, px + (int32_t)(cos(a) * 200), py - (int32_t)(sin(a) * 200));
     pt->ai.hp_rem = hp_rem;
+    if (dir >= 0 && dir < 8) pt->ai.facing = pt->ai.draw_dir = dir; /* 0x4501c0: the owner's +0x31c is the object's +0x10 */
     partner_sync_fields(pt);
 }
 
@@ -5954,7 +5955,7 @@ static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
  * when its box does not fit on the point. */
 static int game_explosion(sf_game *g, int32_t tx, int32_t ty) {
     partner_t *pt = &g->partner;
-    if (!pt->active || pt->hp <= 0) return 0;
+    if (!pt->active || pt->hp < 0) return 0; /* 0x43ff48: the original refuses only HP < 0 */
     if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) partner_sync_fields(pt);
     return 1;
 }

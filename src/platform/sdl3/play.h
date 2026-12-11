@@ -638,6 +638,7 @@ typedef struct sf_game {
     int32_t gold, level, sex;
     int32_t entry_spawn;      /* spawn id the current scenario was entered at */
     int32_t px, py;           /* player position */
+    int pdir;                 /* the player's facing (+0x31c), 0..7: the companion is made facing the same way (0x4501c0) */
     int talk_serial;          /* counts the boxes the scripts have opened */
     int warp_pending;         /* a script asked for CHANGESCENARIO */
     int32_t warp_scen, warp_spawn;

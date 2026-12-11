@@ -1094,6 +1094,7 @@ title_session:
 
     int32_t px = 0, py = 0;
     int pdir = 0, bgm_idx = 1;
+    int32_t cur_wx = 0, cur_wy = 0; /* the cursor's world point, read with the tick's input */
     if (use_title && sdl_ready && !crop_mode) loading_present(ren, tex, fb, gamedir);
     if (game_load_world(&game, gamedir, target, start_spawn, &px, &py, &pdir, &bgm_idx) != 0) {
         fprintf(stderr, "cannot load scenario or map %s\n", target);
@@ -1774,6 +1775,7 @@ title_session:
                 game.py = py;
             }
             clock_gettime(CLOCK_MONOTONIC, &t0);
+            game.pdir = pdir;
             game_tick_begin(&game);
             for (int i = 0; i < MAX_ENEMIES; i++) {
                 enemy_t *e = &world.enemies[i];
@@ -3542,6 +3544,8 @@ title_session:
         g_atk_starts++; \
         panim = P_ANIM_ATK; patk_begin = 1; panim_t = 0.0f; patk_hit = 0; path_n = path_i = 0; \
         walk_chase = 0; hold_req = 0; \
+        in_aim(&ins, cur_wx, cur_wy); /* +0x1268: the angle toward the click, read by the bowgun's bolt */ \
+        game.bolt_aim_set = ins.aim_set; game.bolt_aim_x = ins.aim_x; game.bolt_aim_y = ins.aim_y; \
         patk_chainmode = chain_next && game.ps.stats[SF_PS_CLASS] == 6; chain_next = 0; \
         if (in_is_bow_state(in_weapon_state(inv.eq[SF_EQUIP_WEAPON] ? inv.eq[SF_EQUIP_WEAPON]->subtype : -1))) \
             ins.hold_flag = 1; /* 0x439120 / 0x439130: entering a bow state sets +0x1620 */ \
@@ -3557,6 +3561,10 @@ title_session:
             for (int bi = 0; bi < 2 && !modal; bi++) {
                 if (!in_s.b[bi].pressed) continue;
                 const int button = bi == IN_LEFT ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                if (game_lvmsg_click(&game, mx, my)) { /* the level-up message takes the click first (0x4458c0, 0x445a40) */
+                    chain_took = 1;
+                    continue;
+                }
                 /* the dye window, the mission list and the help take the clicks above the bar */
                 if (((g_win.dye && !dlg.open) || g_win.warp || g_win.missions || g_win.help) &&
                     win_click(&game, mx, my, button == SDL_BUTTON_LEFT)) {
@@ -3564,10 +3572,6 @@ title_session:
                     continue;
                 }
                 if (menu_open && bar_y < WIN_BOTTOM) continue; /* 0x448550: the ESC window's own (its events took it) */
-                if (game_lvmsg_click(&game, mx, my)) { /* the level-up message takes the click first (0x4458c0, 0x445a40) */
-                    chain_took = 1;
-                    continue;
-                }
                 if (game.identify_pick && button == SDL_BUTTON_RIGHT) {
                     game.identify_pick = 0; /* 0x445a40: a right click ends the pick and is eaten */
                     chain_took = 1;
@@ -3685,6 +3689,7 @@ title_session:
             const int tab = keys_held(KA_ORDERS), shift = keys_held(KA_ATTACK_HERE);
             ins.attack_mode = sel_spell < 0 && !mag_none;
             in_head(&ins, &in_s, tab);
+            sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &cur_wx, &cur_wy);
             int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
                           ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
                           (inv.open && mx >= WIN_X && my < 412) ||

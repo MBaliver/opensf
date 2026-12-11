@@ -4200,7 +4200,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     (void)path;
     (void)path_n;
     (void)path_i;
-    if (hover_kind != 0) {
+    /* 0x40ee70 returns first while the global text box is in mode 1, the gold amount box: no tag at all */
+    if (hover_kind != 0 && !(inv && inv->gprompt.open)) {
         int32_t hx = 0, hy = 0;
         const char *raw_name = "";
         const char *prefix = "obj";
