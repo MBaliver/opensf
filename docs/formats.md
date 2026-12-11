@@ -176,6 +176,16 @@ block judge         judge_w*judge_h u16, walkability
 A *block* is one flag byte, then the raw bytes (flag 0) or an RCLIB-L
 block decoding to them (flag 1).
 
+**The loader's strictness (confirmed, `GROUNDBLOCK::ReadFile` `0x10004270`; OpenSF `sf_gnd_parse`).** The signature is compared as
+a C string with byte 15 ignored. The six `i32` each fail the load when **negative** and are otherwise taken as they are: `w` or
+`h` of **0** is a valid file (the grid stays empty, the judge grid is 0 x 0, and both blocks are read with size 0), and there is
+**no upper limit** (OpenSF only refuses a block whose size would not fit the engine's `int`; a map whose `mag` makes the judge
+base 0 divides by zero in the engine and fails here). The judge block is **required**: a missing, truncated or broken judge
+block fails the whole load (`sf_nav_build`'s "no judge grid" case therefore only arises for a 0-sized grid). Bytes after the
+judge block are ignored. The LZ decoder allocates the *header's* decoded size and never compares it with the size the reader
+expects: the first `size` decoded bytes are used (a shorter stream leaves the rest unset, zeros in OpenSF; a stream longer than
+its own header overruns the engine's buffer, a failure in OpenSF). The 165 shipped `.Gnd` all load.
+
 Chips form a plain rectangular grid: chip (x, y) is drawn with its pattern's
 top-left at (x*chip_w, y*chip_h). Only walkability is isometric.
 
@@ -295,8 +305,7 @@ are drawn at `(px, py)` without the height offset.
    `sfplay.c:3433`) still wrap or clamp by the chart length themselves (their rules are the AI's / the walker's, left as they are); the draw-side wrap is idempotent with them.
 **Which actors are queued** (confirmed, `RKC_RPGSCRN` `CheckClip` `0x100055e0` / `SetObject` `0x10001e50`): by the sprite's
    **build rect**, not the anchor: each layer of the current frame is queued only if its cell's pattern rect, placed at the
-   pixel position and lifted by the height (the shadow's rect is not lifted), overlaps the view (right and bottom edges
-   exclusive); the actor is queued if any layer is, and its shadow if the shadow rect is. OpenSF: `actor_in_view`
+   pixel position and lifted by the height (the shadow's rect is not lifted), overlaps the view (the view rect is scroll .. scroll + size - 1; `CheckClip` lets its edge pixel in, but `SetDisplayObject` / `SetShadowObject` (`0x10005a00`, `0x10005b60`) test `left + px < rect.right` and `top - lift + py < rect.bottom` strictly, and every queued object, the map's and the actors', goes through them: a pattern whose left (top) edge is the last column (row) of the view is dropped; fixed 2026-12-11); the actor is queued if any layer is, and its shadow if the shadow rect is. OpenSF: `actor_in_view`
    (it was "anchor within 200 px of the view", which dropped big sprites early and kept small ones that were far off).
 3. Per-channel RGB tinting (`s = tint[c]`, `d = s - 1000`):
    `c + c * d / 1000` for `d <= 0`, `c + (255 - c) * d / 1000` for `d > 0`.
@@ -3959,9 +3968,9 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 ### The occluder fade (`0x4032c0`; ✔ confirmed, implemented 2026-12-10 for the scenario objects too)
 
-- Only with the option **Semi-transparent Objects** on (`DAT_0048d534`, `SFlare.Cfg`). The local player's display object gives its screen position `(x, y)`; the box is `(x - 25, y - 60) .. (x + 25, y)`. Every display object that **comes after the player in the draw order**, whose displayed rectangle meets the box, and whose status bit `0x2000` is clear, has its translucency **set to 500** when: it has no character number (a map object), or its number is 10000000 or more and the object is not found, or **is of class 0 and its `+0xe0` is not 1**, or its class is outside 1..5. Enemies, people, the companion, ground items and option objects (classes 1..5) and the players (numbers 0..3) never fade.
+- Only with the option **Semi-transparent Objects** on (`DAT_0048d534`, `SFlare.Cfg`). The local player's display object gives its screen position `(x, y)`; the box is `(x - 25, y - 60) .. (x + 25, y)`. Every display object that **comes after the player in the draw order**, whose displayed rectangle meets the box, and whose status bit `0x2000` is clear, has its **display cell's opacity** set to **500** (`OBJECTDISPCELL::SetTrans`; the object itself keeps its own; `OBJECT::SetPacket` draws `trunc(trans * 500 / 1000)`) when: it has no character number (a map object), or its number is 10000000 or more and the object is not found, or **is of class 0 and its `+0xe0` is not 1**, or its class is outside 1..5. Enemies, people, the companion, ground items and option objects (classes 1..5) and the players (numbers 0..3) never fade.
 - **What `+0xe0` is** (read from the class-0 object's draw tick `0x45ddd0`, which turns `+0xe0 == 1` into status `0x80`, the underlay layer): the scenario object's **floor-layer flag** (Mct `raw[10]`, OpenSF `sobj_t.floor`), so the decals and plates drawn under everything are the ones that never fade (they come before the player anyway). The status word is the Mct object's `blend` (tail[3], `+0xf0`) with `|8`, so a `blend` with bit `0x2000` stops its fade (OpenSF `sobj_t.blend`).
-- **OpenSF** (`src/core/blit.c`): map objects as before; actors flagged `fadeable` (the scenario objects that are not floor-layer and have no `0x2000`) fade the same way when they are drawn after the player and the rectangle of their current frame (the pattern's, or the union of its animation cells' patterns) meets the box; the translucency is set to 500, replacing their own. `sfplay --crop OUT --crop-occlude ID[:DY]` stands the player DY (100) behind scenery object ID (`-1` lists the candidates), `--crop-fade 0|1` forces the option; compare the two renders.
+- **OpenSF** (`src/core/blit.c`): map objects as before; actors flagged `fadeable` (the scenario objects that are not floor-layer and have no `0x2000`) fade the same way when they are drawn after the player and the rectangle of their current frame (the pattern's, or the union of its animation cells' patterns) meets the box; the cell opacity is 500, so a layer is drawn at `trunc(own opacity * 500 / 1000)` (2026-12-11; it used to replace the own opacity by 500, the same for the shipped maps, whose objects are all at 1000). `sfplay --crop OUT --crop-occlude ID[:DY]` stands the player DY (100) behind scenery object ID (`-1` lists the candidates), `--crop-fade 0|1` forces the option; compare the two renders.
 
 ### Right click: spell refusals and aim (`0x441c00`, `0x449a40`; ✔ confirmed, implemented)
 
