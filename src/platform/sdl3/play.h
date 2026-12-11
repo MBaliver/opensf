@@ -986,6 +986,9 @@ void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
+int world_spawn_drop_ex(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y, int roll);
+int world_spawn_drop_kept(sf_world *w, sf_item_bank *ib, const sf_item *it, int32_t x, int32_t y,
+                          const sf_econ_state *st);
 int game_save(const sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
 int game_autosave(const sf_game *g);

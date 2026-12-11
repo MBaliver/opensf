@@ -3838,9 +3838,8 @@ title_session:
                         int d = (gx != px || gy != py) ? sf_world_dir8(gx - px, gy - py) : (pdir & 7);
                         int32_t dx = px + DIR_STEP[d][0] * 200;
                         int32_t dy = py + DIR_STEP[d][1] * 200;
-                        int slot = world_spawn_drop(&world, &items, inv.held, dx, dy);
+                        int slot = world_spawn_drop_kept(&world, &items, inv.held, dx, dy, &inv.held_st);
                         if (slot >= 0) {
-                            world.drops[slot].st = inv.held_st;
                             if (inv.held->cat == SF_ITEM_MISC && inv.held->id == 0)
                                 world.drops[slot].amount = inv.held_st.amount;
                             audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);

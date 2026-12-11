@@ -2462,9 +2462,9 @@ void game_death_drop(sf_game *g) {
     for (int i = 0, seen = 0; i < 9; i++) {
         int s = ORDER[i];
         if (!inv->eq[s] || seen++ != pick) continue;
-        int slot = world_spawn_drop(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
-                                    (int32_t)llround(g->py));
-        if (slot >= 0) g->w->drops[slot].st = inv->eq_st[s];
+        int slot = world_spawn_drop_kept(g->w, g->items, inv->eq[s], (int32_t)llround(g->px) + 200,
+                                         (int32_t)llround(g->py), &inv->eq_st[s]);
+        (void)slot;
         inv->eq[s] = NULL;
         game_player_stats(g, NULL);
         return;
