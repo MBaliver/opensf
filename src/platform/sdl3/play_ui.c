@@ -2452,12 +2452,13 @@ int save_shot_write(const char *save_name) {
  * that enemy is gone), yellow (224, 224, 0) over an item on the ground, white
  * otherwise. The caller leaves it out over the windows, the bar, a dialogue,
  * the menu and while an item is held, as the engine does. */
+int g_box_any; /* set by render_frame: some object's pixel is inside the pick box */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
     int h = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
     if (h < 1) return;
     uint32_t col = hover_kind == 1 || hover_kind == 5 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
-    int a = hover_kind ? 300 : 100;
+    int a = hover_kind || g_box_any ? 300 : 100;
     blend_frame(s, mx - h, my - h, 2 * h + 1, 2 * h + 1, col, a); /* four line packets: the corners twice */
 }
 
@@ -4057,6 +4058,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .height = d->fall.height,
         };
         ndt++;
+    }
+
+    {   /* 0x416bb0: the pick box is bright (300, else 100) when ANY object of the screen's pick list is in it, the
+         * player and the companion included, not only what a click would act on */
+        int h = pick_half();
+        g_box_any = 0;
+        for (int i = 0; h > 0 && i < nactors && !g_box_any; i++)
+            if (!actors[i].floor && sf_actor_pick(&actors[i], cam_x, cam_y, mx - h, my - h, mx + h, my + h)) g_box_any = 1;
     }
 
     if (show_objs) {
