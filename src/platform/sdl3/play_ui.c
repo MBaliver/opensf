@@ -936,256 +936,297 @@ static uint32_t item_rarity_color(int rarity) {
     }
 }
 
-/* Item hover tooltip (60%-alpha black fill, 50%-alpha 1px white border,
- * #E0E0E0 text with +1,+1 shadow, #E00000 for negative/warn values). */
+/* ---- The item tooltip (0x409160 builds it, 0x409a60 the base lines, 0x40aed0 the option lines) ----
+ * The engine's text box (0x456550, flags 0x21: filled at opacity 600, no shadow, font 1, 6 x 12 cells) holding
+ * a fixed-pitch text: "[name]", then lines "label : value" with the label padded to column 26 (base lines,
+ * values %9d) or 30 (option lines, %+9d, %+8d%% or %8d%%), a blank line between the sections, and the two
+ * element rows ("Fire   :%3d Water  :%3d ..."). The whole text is one colour, the item's rarity (1 blue-grey, 2 gold,
+ * 3 orange, else 0xE0 grey). A second text box of the same size and place with the same lines but
+ * only the red values (flags 0x20: text only, 0xE00000) lies over it: a negative stat, a durability at 10 % or
+ * below, a required level above the player's, a negative element. Box: 6 * the longest line + 8 wide, 12 *
+ * lines + 8 high, its top left at (mouse x - width / 2, mouse y + 8) kept inside 640 x 480 (x, y >= 1), framed
+ * by white lines at opacity 500 one pixel outside. */
+enum { TT_BUF = 3072 };
+
+typedef struct { char a[TT_BUF], b[TT_BUF]; } tt_text;
+
+static void tt_cat(char *dst, const char *src) {
+    size_t n = strlen(dst);
+    snprintf(dst + n, TT_BUF - n, "%s", src);
+}
+
+/* `label` cut or padded to `w` cells (the engine's columns), then the colon. */
+static void tt_label(char *out, size_t sz, const char *label, int w) {
+    char cut[96];
+    snprintf(cut, sizeof cut, "%s", label);
+    size_t len = strlen(cut);
+    while (len > 0 && text_px_width(cut) > w * 6) {
+        len--;
+        while (len > 0 && (cut[len] & 0xC0) == 0x80) len--; /* not inside a UTF-8 sequence */
+        cut[len] = 0;
+    }
+    int pad = w - text_px_width(cut) / 6;
+    snprintf(out, sz, "%s%*s:", cut, pad < 0 ? 0 : pad, "");
+}
+
+/* One "label : value" line; `red` is the text the red box shows from column w + 1, NULL for none. */
+static void tt_kv(tt_text *t, const char *label, int w, const char *val, const char *red) {
+    char lbl[128], line[320];
+    tt_label(lbl, sizeof lbl, label, w);
+    snprintf(line, sizeof line, "%s%s\n", lbl, val);
+    tt_cat(t->a, line);
+    if (red) {
+        snprintf(line, sizeof line, "%*s%s\n", w + 1, "", red);
+        tt_cat(t->b, line);
+    } else {
+        tt_cat(t->b, "\n");
+    }
+}
+
+/* A value line of the numbers `fmt` makes (0x409a60 base lines use %9d, 0x40aed0 %+9d / %+8d%% / %8d%%). */
+static void tt_num(tt_text *t, const char *label, int w, const char *fmt, int32_t v, int red) {
+    char val[48];
+    snprintf(val, sizeof val, fmt, (int)v);
+    tt_kv(t, label, w, val, red ? val : NULL);
+}
+
 static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                               const sf_item *it, const sf_econ_state *st, int is_shop,
                               int mx, int my) {
     if (!it || !st) return;
-    typedef struct {
-        int is_elem;
-        char lbl[48];
-        char val[24];
-        int red;
-        char elbl[4][16];
-        char eval[4][12];
-        int ered[4];
-    } tip_line;
-    tip_line lines[52];
-    int n = 0;
-    const int MAX_L = (int)(sizeof lines / sizeof lines[0]);
-
-    memset(&lines[0], 0, sizeof lines[0]);
-    snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s", item_label(it, st));
-    n++;
-
-    #define TIP_KV(label_str, fmt_str, v, is_r) do { \
-        if (n < MAX_L) { \
-            memset(&lines[n], 0, sizeof lines[n]); \
-            snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", (label_str)); \
-            snprintf(lines[n].val, sizeof lines[n].val, fmt_str, (v)); \
-            lines[n].red = (is_r); \
-            n++; \
-        } \
-    } while (0)
-
-    if (it->cat == SF_ITEM_WEAPON || it->cat == SF_ITEM_ARMOR) {
-        static const struct { const char *key, *def; } BASE_LBL[10] = {
-            { "ui.tt_atk",  "Attack" },
-            { "ui.tt_hit",  "Hit Rate" },
-            { "ui.tt_def",  "Defense" },
-            { "ui.tt_eva",  "Evasion Rate" },
-            { "ui.tt_matk", "Magical Attack" },
-            { "ui.tt_mhit", "Magical Hit Rate" },
-            { "ui.tt_mdef", "Magical Defense" },
-            { "ui.tt_meva", "Magical Evasion Rate" },
-            { "ui.tt_aspd", "Speed of Attack" },
-            { "ui.tt_wspd", "Walking Speed" },
-        };
-        for (int k = 0; k < 10; k++) {
-            if (it->base[k] != 0)
-                TIP_KV(sf_tr(i18n, BASE_LBL[k].key, BASE_LBL[k].def), "%d",
-                       (int)it->base[k], it->base[k] < 0);
-        }
-        int dur_warn = it->durability > 0 && st->durability <= it->durability / 10;
-        TIP_KV(sf_tr(i18n, "ui.tt_dur", "Durability"), "%d", (int)st->durability, dur_warn);
-        /* A bowgun's bolts: the pattern's name, then "Pierce" (0x409a60 joins
-         * them without a space; OpenSF puts one in); shown when there is
-         * either. The original's names for the even patterns are Japanese
-         * ("homing"). */
-        if (it->cat == SF_ITEM_WEAPON && it->bolt_kind >= 0 &&
-            ((it->bolt_pattern > 0 && it->bolt_pattern <= 8) || it->bolt_pierce == 1)) {
-            static const struct { const char *key, *def; } PAT[8] = {
-                { "ui.tt_way2", "2WAY" }, { "ui.tt_way2h", "2WAY Homing" },
-                { "ui.tt_way3", "3WAY" }, { "ui.tt_way3h", "3WAY Homing" },
-                { "ui.tt_way5", "5WAY" }, { "ui.tt_way5h", "5WAY Homing" },
-                { "ui.tt_way7", "7WAY" }, { "ui.tt_way7h", "7WAY Homing" },
+    static tt_text t;
+    t.a[0] = t.b[0] = 0;
+    int mode = is_shop ? 0 : 1; /* 0x409160's third argument: 0 in the store, 1 for what the player carries */
+    char buf[TT_BUF];
+    snprintf(buf, sizeof buf, "[%s]\n", item_label(it, st));
+    tt_cat(t.a, buf);
+    tt_cat(t.b, "\n");
+#define TR(key, def) sf_tr(i18n, key, def)
+    /* 0x409160: an accessory wider than one cell (a special item) shows its name only */
+    if (!(it->cat == SF_ITEM_ACCESSORY && it->inv_w != 1)) {
+        size_t la = strlen(t.a), lb = strlen(t.b);
+        /* ---- 0x409a60: the base lines ---- */
+        if (it->cat == SF_ITEM_WEAPON || it->cat == SF_ITEM_ARMOR) {
+            static const struct { const char *key, *def; } BASE_LBL[10] = {
+                { "ui.tt_atk",  "Attack" },
+                { "ui.tt_hit",  "Hit Rate" },
+                { "ui.tt_def",  "Defense" },
+                { "ui.tt_eva",  "Evasion Rate" },
+                { "ui.tt_matk", "Magical Attack" },
+                { "ui.tt_mhit", "Magical Hit Rate" },
+                { "ui.tt_mdef", "Magical Defense" },
+                { "ui.tt_meva", "Magical Evasion Rate" },
+                { "ui.tt_aspd", "Speed of Attack" },
+                { "ui.tt_wspd", "Walking Speed" },
             };
-            char orbit[24]; /* the size of a tooltip value */
-            int p = it->bolt_pattern;
-            const char *name = p > 0 && p <= 8 ? sf_tr(i18n, PAT[p - 1].key, PAT[p - 1].def) : "";
-            snprintf(orbit, sizeof orbit, "%s%s%s", name, name[0] && it->bolt_pierce == 1 ? " " : "",
-                     it->bolt_pierce == 1 ? sf_tr(i18n, "ui.tt_pierce", "Pierce") : "");
-            TIP_KV(sf_tr(i18n, "ui.tt_orbit", "Orbit Efficiency"), "%s", orbit, 0);
-        }
-        TIP_KV(sf_tr(i18n, "ui.tt_weight", "Weight"), "%d", (int)it->weight, 0);
-        TIP_KV(sf_tr(i18n, "ui.tt_req_lv", "Required Level"), "%d",
-               (int)it->req_level, it->req_level > inv->level);
-    } else if (it->cat == SF_ITEM_ACCESSORY) {
-        TIP_KV(sf_tr(i18n, "ui.tt_weight", "Weight"), "%d", (int)it->weight, 0);
-        TIP_KV(sf_tr(i18n, "ui.tt_req_lv", "Required Level"), "%d",
-               (int)it->req_level, it->req_level > inv->level);
-    }
-
-    if (st->identified && it->cat <= SF_ITEM_ACCESSORY) {
-        static const struct { int idx; const char *key, *def; int mode; } OPT_LBL[] = {
-            { SF_OPT_ATTACK,       "ui.tt_atk",       "Attack",                     0 },
-            { SF_OPT_DEFENSE,      "ui.tt_def",       "Defense",                    0 },
-            { SF_OPT_HIT,          "ui.tt_hit",       "Hit Rate",                   0 },
-            { SF_OPT_EVASION,      "ui.tt_eva",       "Evasion Rate",               0 },
-            { SF_OPT_M_ATTACK,     "ui.tt_matk",      "Magical Attack",             0 },
-            { SF_OPT_M_DEFENSE,    "ui.tt_mdef",      "Magical Defense",            0 },
-            { SF_OPT_M_HIT,        "ui.tt_mhit",      "Magical Hit Rate",           0 },
-            { SF_OPT_M_EVASION,    "ui.tt_meva",      "Magical Evasion Rate",       0 },
-            { SF_OPT_ATTACK_SPEED, "ui.tt_aspd",      "Speed of Attack",            0 },
-            { SF_OPT_WALK_SPEED,   "ui.tt_wspd",      "Walking Speed",              0 },
-            { SF_OPT_HP_MAX,       "ui.tt_hp",        "Maximum HP",                 0 },
-            { SF_OPT_MP_MAX,       "ui.tt_mp",        "Maximum MP",                 0 },
-            { SF_OPT_STRENGTH,     "ui.tt_str",       "Strength",                   0 },
-            { SF_OPT_SPELL_LEVEL,  "ui.tt_mlv",       "Magic Level",                0 },
-            { 14,                  "ui.tt_stiff_p",   "Probability of Stiffness",   1 },
-            { 15,                  "ui.tt_stiff_d",   "Duration of Stiffness",      0 },
-            { SF_OPT_HP_REGEN,     "ui.tt_hp_rec",    "Life Recovery",              2 },
-            { SF_OPT_MP_REGEN,     "ui.tt_mp_rec",    "Mental Recovery",            3 },
-            { SF_OPT_MP_COST,      "ui.tt_mp_use",    "Mental Consumption",         4 },
-            { 20,                  "ui.tt_ref_gen",   "Generation of Reflection",   1 },
-            { 21,                  "ui.tt_ref_rate",  "Reflection Rate",            1 },
-            { 22,                  "ui.tt_hp_med",    "Effect of Stamina Medicine", 1 },
-            { 23,                  "ui.tt_mp_med",    "Effect of Mental Medicine",  1 },
-            { 24,                  "ui.tt_abs_cnt",   "Incidents of Absorption",    1 },
-            { 25,                  "ui.tt_abs_rate",  "Absorption Rate",            1 },
-            { 26,                  "ui.tt_gold_pct",  "Amount of Gold",             1 },
-            { SF_OPT_MINE_POWER,   "ui.tt_mine_eff",  "Effect of Mine",             0 },
-            { SF_OPT_MINE_MAX,     "ui.tt_mine_num",  "Number of Mines",            0 },
-            { SF_OPT_CAST_SPEED,   "ui.tt_chant_spd", "Speed of Chant",             0 },
-            { 30,                  "ui.tt_comp_hp",   "Companion HP",               0 },
-            { 31,                  "ui.tt_comp_atk",  "Companion Attack",           0 },
-            { 32,                  "ui.tt_comp_hit",  "Companion Hit Rate",         0 },
-            { 33,                  "ui.tt_comp_def",  "Companion Defense",          0 },
-            { 34,                  "ui.tt_comp_eva",  "Companion Evasion Rate",     0 },
-            { 35,                  "ui.tt_comp_matk", "Companion Magical Attack",   0 },
-            { 36,                  "ui.tt_comp_mhit", "Companion Magical Hit Rate", 0 },
-            { 37,                  "ui.tt_comp_mdef", "Companion Magical Defense",  0 },
-            { 38,                  "ui.tt_comp_meva", "Companion Magical Evasion Rate", 0 },
-        };
-        for (size_t k = 0; k < sizeof OPT_LBL / sizeof OPT_LBL[0] && n < MAX_L; k++) {
-            int32_t v = st->attr[OPT_LBL[k].idx];
-            if (v == 0) continue;
-            /* 0x40aed0: the rate lines only follow a non-zero chance line */
-            if (OPT_LBL[k].idx == 21 && st->attr[20] == 0) continue;
-            if (OPT_LBL[k].idx == 25 && st->attr[24] == 0) continue;
-            memset(&lines[n], 0, sizeof lines[n]);
-            if (OPT_LBL[k].mode == 0) {
-                snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", sf_tr(i18n, OPT_LBL[k].key, OPT_LBL[k].def));
-                snprintf(lines[n].val, sizeof lines[n].val, "%+d", (int)v);
-                lines[n].red = v < 0;
-            } else if (OPT_LBL[k].mode == 1) {
-                snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", sf_tr(i18n, OPT_LBL[k].key, OPT_LBL[k].def));
-                snprintf(lines[n].val, sizeof lines[n].val, "%+d%%", (int)v);
-                lines[n].red = v < 0;
-            } else if (OPT_LBL[k].mode == 2 || OPT_LBL[k].mode == 3) {
-                const char *lbl = (OPT_LBL[k].mode == 3 && v < 0)
-                    ? sf_tr(i18n, "ui.tt_mp_use", "Mental Consumption")
-                    : sf_tr(i18n, OPT_LBL[k].key, OPT_LBL[k].def);
-                int32_t av = v < 0 ? -v : v;
-                snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", lbl);
-                snprintf(lines[n].val, sizeof lines[n].val, "%c%d.%d%%",
-                         v < 0 ? '-' : '+', (int)(av / 10), (int)(av % 10));
-                lines[n].red = v < 0;
-            } else { /* MP cost: stored positive = reduction */
-                snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s:", sf_tr(i18n, OPT_LBL[k].key, OPT_LBL[k].def));
-                snprintf(lines[n].val, sizeof lines[n].val, "%+d", (int)(-v));
-                lines[n].red = v < 0;
+            for (int k = 0; k < 10; k++)
+                if (it->base[k] != 0)
+                    tt_num(&t, TR(BASE_LBL[k].key, BASE_LBL[k].def), 26, "%9d", it->base[k], it->base[k] < 0);
+            /* the current durability, red at a tenth of the maximum or less (0x467720 against 0x467710 / 10) */
+            tt_num(&t, TR("ui.tt_dur", "Durability"), 26, "%9d", st->durability, st->durability <= it->durability / 10);
+            /* A bowgun's bolts: the pattern's name (the even ones are followed by two Shift-JIS characters, "homing"
+             * in the engine; the switch "Latin-1 Accents" off keeps them) and "Pierce" joined with no space. */
+            if (it->cat == SF_ITEM_WEAPON && it->bolt_kind >= 0 &&
+                ((it->bolt_pattern > 0 && it->bolt_pattern <= 8) || it->bolt_pierce == 1)) {
+                static const struct { const char *key, *def, *raw; } PAT[8] = {
+                    { "ui.tt_way2", "2WAY", "2WAY" }, { "ui.tt_way2h", "2WAY Homing", "2WAY\x92\xc7\x94\xf6" },
+                    { "ui.tt_way3", "3WAY", "3WAY" }, { "ui.tt_way3h", "3WAY Homing", "3WAY\x92\xc7\x94\xf6" },
+                    { "ui.tt_way5", "5WAY", "5WAY" }, { "ui.tt_way5h", "5WAY Homing", "5WAY\x92\xc7\x94\xf6" },
+                    { "ui.tt_way7", "7WAY", "7WAY" }, { "ui.tt_way7h", "7WAY Homing", "7WAY\x92\xc7\x94\xf6" },
+                };
+                char orbit[64] = "", val[96];
+                int p = it->bolt_pattern;
+                if (p > 0 && p <= 8)
+                    snprintf(orbit, sizeof orbit, "%s", g_opt.latin1_accents ? TR(PAT[p - 1].key, PAT[p - 1].def) : PAT[p - 1].raw);
+                if (it->bolt_pierce == 1) {
+                    size_t n = strlen(orbit);
+                    snprintf(orbit + n, sizeof orbit - n, "%s", TR("ui.tt_pierce", "Pierce"));
+                }
+                snprintf(val, sizeof val, "%9s", orbit);
+                tt_kv(&t, TR("ui.tt_orbit", "Orbit Efficiency"), 26, val, NULL);
             }
-            n++;
         }
-
-        /* After option 38 (0x40aed0): option 16's word is 0 on a weapon -> "High damage attack";
-         * non-zero on armour or an accessory -> "Avoidance of counter attacks". */
-        if (n < MAX_L && (it->cat == SF_ITEM_WEAPON ? st->attr[16] == 0 : st->attr[16] != 0)) {
-            memset(&lines[n], 0, sizeof lines[n]);
-            snprintf(lines[n].lbl, sizeof lines[n].lbl, "%s",
-                     it->cat == SF_ITEM_WEAPON ? sf_tr(i18n, "ui.tt_high_damage", "High damage attack")
-                                               : sf_tr(i18n, "ui.tt_no_counter", "Avoidance of counter attacks"));
-            n++;
+        if (it->cat <= SF_ITEM_ACCESSORY) {
+            tt_num(&t, TR("ui.tt_weight", "Weight"), 26, "%9d", it->weight, 0);
+            tt_num(&t, TR("ui.tt_req_lv", "Required Level"), 26, "%9d", it->req_level, it->req_level > inv->level);
         }
+        /* the price: gold is a "Price"; the rest "Sale Price" (in the store the price to pay, in the pack what
+         * it fetches, and no line for a special item there); nothing in red */
+        if (it->cat == SF_ITEM_MISC && it->id == 0) {
+            tt_num(&t, TR("ui.tt_price", "Price"), 26, "%9d", item_buy_price(it, st, inv->price_w), 0);
+        } else if (mode == 0 || it->key_slot == -1) {
+            tt_num(&t, TR("ui.tt_sale_price", "Sale Price"), 26, "%9d",
+                   mode == 0 ? item_buy_price(it, st, inv->price_w) : item_tip_sell_price(it, st, inv->price_w), 0);
+        }
+        if (strlen(t.a) == la) t.a[la - 1] = 0;
+        if (strlen(t.b) == lb) t.b[lb - 1] = 0;
+        tt_cat(t.a, "\n");
+        tt_cat(t.b, "\n");
+        la = strlen(t.a);
+        lb = strlen(t.b);
 
-        static const struct { const char *key, *def; } EL_LBL[8] = {
-            { "ui.tt_elem_fire",    "Fire" },
-            { "ui.tt_elem_water",   "Water" },
-            { "ui.tt_elem_earth",   "Earth" },
-            { "ui.tt_elem_thunder", "Thunder" },
-            { "ui.tt_elem_holy",    "Holy" },
-            { "ui.tt_elem_dark",    "Dark" },
-            { "ui.tt_elem_gel",     "Gel" },
-            { "ui.tt_elem_metal",   "Metal" },
-        };
-        for (int row = 0; row < 2 && n < MAX_L; row++) {
-            memset(&lines[n], 0, sizeof lines[n]);
-            lines[n].is_elem = 1;
-            for (int c = 0; c < 4; c++) {
-                int idx = row * 4 + c;
-                int32_t ev = (it->cat < SF_ITEM_ACCESSORY ? it->elem_base[idx] : 0) + st->elem[idx];
-                snprintf(lines[n].elbl[c], sizeof lines[n].elbl[c], "%s:",
-                         sf_tr(i18n, EL_LBL[idx].key, EL_LBL[idx].def));
-                snprintf(lines[n].eval[c], sizeof lines[n].eval[c], "%d", (int)ev);
-                lines[n].ered[c] = ev < 0;
+        /* ---- 0x40aed0: the option lines of an identified item ---- */
+        if (st->identified && it->cat <= SF_ITEM_ACCESSORY) {
+            static const struct { int idx; const char *key, *def; int mode; } OPT_LBL[] = {
+                { SF_OPT_ATTACK,       "ui.tt_atk",       "Attack",                     0 },
+                { SF_OPT_DEFENSE,      "ui.tt_def",       "Defense",                    0 },
+                { SF_OPT_HIT,          "ui.tt_hit",       "Hit Rate",                   0 },
+                { SF_OPT_EVASION,      "ui.tt_eva",       "Evasion Rate",               0 },
+                { SF_OPT_M_ATTACK,     "ui.tt_matk",      "Magical Attack",             0 },
+                { SF_OPT_M_DEFENSE,    "ui.tt_mdef",      "Magical Defense",            0 },
+                { SF_OPT_M_HIT,        "ui.tt_mhit",      "Magical Hit Rate",           0 },
+                { SF_OPT_M_EVASION,    "ui.tt_meva",      "Magical Evasion Rate",       0 },
+                { SF_OPT_ATTACK_SPEED, "ui.tt_aspd",      "Speed of Attack",            0 },
+                { SF_OPT_WALK_SPEED,   "ui.tt_wspd",      "Walking Speed",              0 },
+                { SF_OPT_HP_MAX,       "ui.tt_hp",        "Maximum HP",                 0 },
+                { SF_OPT_MP_MAX,       "ui.tt_mp",        "Maximum MP",                 0 },
+                { SF_OPT_STRENGTH,     "ui.tt_str",       "Strength",                   0 },
+                { SF_OPT_SPELL_LEVEL,  "ui.tt_mlv",       "Magic Level",                0 },
+                { 14,                  "ui.tt_stiff_p",   "Probability of Stiffness",   5 },
+                { 15,                  "ui.tt_stiff_d",   "Duration of Stiffness",      6 },
+                { SF_OPT_HP_REGEN,     "ui.tt_hp_rec",    "Life Recovery",              2 },
+                { SF_OPT_MP_REGEN,     "ui.tt_mp_rec",    "Mental Recovery",            3 },
+                { SF_OPT_MP_COST,      "ui.tt_mp_use",    "Mental Consumption",         4 },
+                { 20,                  "ui.tt_ref_gen",   "Generation of Reflection",   7 },
+                { 21,                  "ui.tt_ref_rate",  "Reflection Rate",            7 },
+                { 22,                  "ui.tt_hp_med",    "Effect of Stamina Medicine", 1 },
+                { 23,                  "ui.tt_mp_med",    "Effect of Mental Medicine",  1 },
+                { 24,                  "ui.tt_abs_cnt",   "Incidents of Absorption",    7 },
+                { 25,                  "ui.tt_abs_rate",  "Absorption Rate",            7 },
+                { 26,                  "ui.tt_gold_pct",  "Amount of Gold",             1 },
+                { SF_OPT_MINE_POWER,   "ui.tt_mine_eff",  "Effect of Mine",             0 },
+                { SF_OPT_MINE_MAX,     "ui.tt_mine_num",  "Number of Mines",            0 },
+                { SF_OPT_CAST_SPEED,   "ui.tt_chant_spd", "Speed of Chant",             0 },
+                { 30,                  "ui.tt_comp_hp",   "Companion HP",               0 },
+                { 31,                  "ui.tt_comp_atk",  "Companion Attack",           0 },
+                { 32,                  "ui.tt_comp_hit",  "Companion Hit Rate",         0 },
+                { 33,                  "ui.tt_comp_def",  "Companion Defense",          0 },
+                { 34,                  "ui.tt_comp_eva",  "Companion Evasion Rate",     0 },
+                { 35,                  "ui.tt_comp_matk", "Companion Magical Attack",   0 },
+                { 36,                  "ui.tt_comp_mhit", "Companion Magical Hit Rate", 0 },
+                { 37,                  "ui.tt_comp_mdef", "Companion Magical Defense",  0 },
+                { 38,                  "ui.tt_comp_meva", "Companion Magical Evasion Rate", 0 },
+            };
+            for (size_t k = 0; k < sizeof OPT_LBL / sizeof OPT_LBL[0]; k++) {
+                int idx = OPT_LBL[k].idx, m = OPT_LBL[k].mode;
+                int32_t v = st->attr[idx];
+                const char *lbl = TR(OPT_LBL[k].key, OPT_LBL[k].def);
+                if (v == 0) continue;
+                if (idx == 21 && st->attr[20] == 0) continue; /* the rates follow a non-zero chance line */
+                if (idx == 25 && st->attr[24] == 0) continue;
+                if (idx == 15 && st->attr[14] == 0) continue; /* the duration of stiffness needs its probability */
+                if (m == 0) {
+                    tt_num(&t, lbl, 30, "%+9d", v, v < 0);
+                } else if (m == 1) {
+                    char val[48];
+                    snprintf(val, sizeof val, "%+8d%%", (int)v);
+                    tt_kv(&t, lbl, 30, val, v < 0 ? val : NULL);
+                } else if (m == 7) {
+                    char val[48];
+                    snprintf(val, sizeof val, "%8d%%", (int)v);
+                    tt_kv(&t, lbl, 30, val, v < 0 ? val : NULL);
+                } else if (m == 5 || m == 6) { /* stiffness: a weapon shows it as it is, armour and accessories negated */
+                    int32_t sv = it->cat == SF_ITEM_WEAPON ? v : -v;
+                    char val[48];
+                    snprintf(val, sizeof val, m == 5 ? "%+8d%%" : "%+9d", (int)sv);
+                    tt_kv(&t, lbl, 30, val, v < 0 ? val : NULL); /* red: the stored value is negative */
+                } else if (m == 2 || m == 3) { /* life / mental recovery in tenths of a percent a second */
+                    char a[48], bv[48];
+                    int32_t q = v / 10 < 0 ? -(v / 10) : v / 10, r = v % 10 < 0 ? -(v % 10) : v % 10;
+                    if (v < 0) {
+                        snprintf(a, sizeof a, "-%3d.%1d%%/s", (int)q, (int)r);
+                        snprintf(bv, sizeof bv, "-%3d.%1d%%", (int)q, (int)r);
+                        tt_kv(&t, m == 2 ? lbl : TR("ui.tt_mp_use", "Mental Consumption"), 30, a, bv);
+                    } else {
+                        snprintf(a, sizeof a, "%4d.%1d%%/s", (int)q, (int)r);
+                        tt_kv(&t, lbl, 30, a, NULL);
+                    }
+                } else { /* 4: Mental Consumption, stored as a reduction: printed negated, red when it is an increase */
+                    tt_num(&t, lbl, 30, "%+9d", -v, v < 0);
+                }
             }
-            n++;
-        }
-    }
-
-    if (it->cat == SF_ITEM_MISC && it->id == 0) {
-        TIP_KV(sf_tr(i18n, "ui.tt_price", "Price"), "%d", (int)st->amount, 0);
-    } else if (is_shop) {
-        int32_t bp = item_buy_price(it, st, inv->price_w);
-        TIP_KV(sf_tr(i18n, "ui.tt_price", "Price"), "%d", (int)bp, bp > inv->gold);
-    } else if (it->key_slot == -1) {
-        int32_t sp = item_sell_price(it, st, inv->price_w);
-        if (sp > 0) TIP_KV(sf_tr(i18n, "ui.tt_sale_price", "Sale Price"), "%d", (int)sp, 0);
-    }
-    #undef TIP_KV
-
-    enum { PAD = 4, LINE_H = 12, COL_GAP = 10 };
-    int max_lbl = 0, max_val = 0, max_line = text_px_width(lines[0].lbl);
-    for (int i = 1; i < n; i++) {
-        if (lines[i].is_elem) {
-            int w = 0;
-            for (int c = 0; c < 4; c++) {
-                w += text_px_width(lines[i].elbl[c]) + 4 + text_px_width(lines[i].eval[c]);
-                if (c < 3) w += 8;
+            /* after option 38: option 16's word is 0 on a weapon -> "High damage attack"; non-zero on
+             * armour or an accessory -> "Avoidance of counter attacks" */
+            if (it->cat == SF_ITEM_WEAPON ? st->attr[16] == 0 : st->attr[16] != 0) {
+                tt_cat(t.a, it->cat == SF_ITEM_WEAPON ? TR("ui.tt_high_damage", "High damage attack")
+                                                      : TR("ui.tt_no_counter", "Avoidance of counter attacks"));
+                tt_cat(t.a, "\n");
+                tt_cat(t.b, "\n");
             }
-            if (w > max_line) max_line = w;
-        } else {
-            int lw = text_px_width(lines[i].lbl), vw = text_px_width(lines[i].val);
-            if (lw > max_lbl) max_lbl = lw;
-            if (vw > max_val) max_val = vw;
+        }
+        if (strlen(t.a) == la) t.a[la - 1] = 0;
+        if (strlen(t.b) == lb) t.b[lb - 1] = 0;
+
+        /* ---- the element rows of an identified weapon, armour or accessory ---- */
+        if (st->identified && it->cat <= SF_ITEM_ACCESSORY) {
+            static const struct { const char *key, *def; } EL_LBL[8] = {
+                { "ui.tt_elem_fire",    "Fire" },
+                { "ui.tt_elem_water",   "Water" },
+                { "ui.tt_elem_earth",   "Earth" },
+                { "ui.tt_elem_thunder", "Thunder" },
+                { "ui.tt_elem_holy",    "Holy" },
+                { "ui.tt_elem_dark",    "Dark" },
+                { "ui.tt_elem_gel",     "Gel" },
+                { "ui.tt_elem_metal",   "Metal" },
+            };
+            tt_cat(t.a, "\n");
+            tt_cat(t.b, "\n");
+            for (int row = 0; row < 2; row++) {
+                for (int c = 0; c < 4; c++) {
+                    int idx = row * 4 + c;
+                    int32_t ev = (it->cat < SF_ITEM_ACCESSORY ? it->elem_base[idx] : 0) + st->elem[idx];
+                    char lbl[48], cell[96];
+                    tt_label(lbl, sizeof lbl, TR(EL_LBL[idx].key, EL_LBL[idx].def), 7);
+                    snprintf(cell, sizeof cell, "%s%3d%s", lbl, (int)ev, c < 3 ? " " : "");
+                    tt_cat(t.a, cell);
+                    if (ev < 0) snprintf(cell, sizeof cell, "        %3d ", (int)ev);
+                    else snprintf(cell, sizeof cell, "            ");
+                    tt_cat(t.b, cell);
+                }
+                tt_cat(t.a, "\n");
+                tt_cat(t.b, "\n");
+            }
         }
     }
-    int kv_w = max_lbl + (max_val > 0 ? COL_GAP + max_val : 0);
-    if (kv_w > max_line) max_line = kv_w;
+#undef TR
 
-    int bw = max_line + PAD * 2, bh = n * LINE_H + PAD * 2;
-    int bx = mx - bw / 2, by = my + 8;
+    /* ---- the box: 6 * the longest line + 8 by 12 * the lines + 8 ---- */
+    int nlines = 0, maxw = 0;
+    for (const char *p = t.a; *p;) {
+        const char *e = strchr(p, '\n');
+        char line[TT_BUF];
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        snprintf(line, sizeof line, "%.*s", (int)len, p);
+        int w = text_px_width(line) / 6;
+        if (w > maxw) maxw = w;
+        nlines++;
+        if (!e) break;
+        p = e + 1;
+    }
+    int bw = 6 * maxw + 8, bh = 12 * nlines + 8;
+    int ox = (s->w - 640) / 2, oy = s->h - 480;
+    int bx = mx - ox - bw / 2, by = my - oy + 8;
     if (bx < 1) bx = 1;
     if (by < 1) by = 1;
-    if (bx + bw > s->w) bx = s->w - bw;
-    if (by + bh > s->h) by = s->h - bh;
+    if (bx + bw >= 640) bx = 640 - bw;
+    if (by + bh >= 480) by = 480 - bh;
+    bx += ox;
+    by += oy;
 
     blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
     blend_frame(s, bx - 1, by - 1, bw + 2, bh + 2, 0xFFFFFFFFu, 500);
-
-    for (int i = 0; i < n; i++) {
-        int ty = by + PAD + i * LINE_H + 2;
-        if (i == 0) {
-            draw_shadow_text(s, bx + PAD, ty - 2, lines[0].lbl,
-                             item_rarity_color(it ? it->rarity : 0));
-        } else if (lines[i].is_elem) {
-            int ex = bx + PAD;
-            for (int c = 0; c < 4; c++) {
-                draw_shadow_text(s, ex, ty - 2, lines[i].elbl[c], 0xFFE0E0E0u);
-                ex += text_px_width(lines[i].elbl[c]) + 4;
-                draw_shadow_text(s, ex, ty - 2, lines[i].eval[c],
-                                 lines[i].ered[c] ? 0xFFE00000u : 0xFFE0E0E0u);
-                ex += text_px_width(lines[i].eval[c]) + 8;
-            }
-        } else {
-            draw_shadow_text(s, bx + PAD, ty - 2, lines[i].lbl, 0xFFE0E0E0u);
-            if (lines[i].val[0]) {
-                int vx = bx + bw - PAD - text_px_width(lines[i].val);
-                draw_shadow_text(s, vx, ty - 2, lines[i].val,
-                                 lines[i].red ? 0xFFE00000u : 0xFFE0E0E0u);
-            }
+    uint32_t main_col = item_rarity_color(it->rarity);
+    for (int pass = 0; pass < 2; pass++) {
+        const char *txt = pass ? t.b : t.a;
+        int i = 0;
+        for (const char *p = txt; *p; i++) {
+            const char *e = strchr(p, '\n');
+            char line[TT_BUF];
+            size_t len = e ? (size_t)(e - p) : strlen(p);
+            snprintf(line, sizeof line, "%.*s", (int)len, p);
+            if (line[0]) draw_text(s, bx + 4, by + 4 + 12 * i, line, pass ? 0xFFE00000u : main_col);
+            if (!e) break;
+            p = e + 1;
         }
     }
 }
@@ -2269,7 +2310,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -4253,8 +4294,11 @@ static void win_close_others(sf_game *g) {
     g->inv->magic_open = g->inv->special_open = 0; /* 0x4170f0 closes every window */
     g->map_open = 0;
     if (g->au) g->au->vol_open = g->au->vol_drag = 0;
-    g_win.missions = g_win.help = 0;
+    g_win.missions = g_win.help = g_win.warp = 0;
 }
+
+/* 0x4170f0 for the rest of the game: a TALK, a trade, the card game, a fall close every window. */
+void ui_close_all(sf_game *g) { win_close_others(g); }
 
 static int win_blocked(const sf_game *g) {
     return g->dlg->open || g->inv->shop || g->vis_len >= 0 || g->card_on;
@@ -4351,11 +4395,12 @@ void help_open(sf_game *g) {
 }
 
 /* Anything else that opened since takes their place. */
-void win_yield(const sf_game *g, int dead) {
-    if (!g_win.missions && !g_win.help) return;
-    if (win_blocked(g) || dead || g->inv->open || g->inv->sheet_open || g->inv->store_open ||
+void win_yield(sf_game *g, int dead) {
+    if (dead) win_close_others(g); /* 0x435b60: the fall closes every window */
+    if (!g_win.missions && !g_win.help && !g_win.warp) return;
+    if ((win_blocked(g) && !g_win.warp) || dead || g->inv->open || g->inv->sheet_open || g->inv->store_open ||
         g->map_open || (g->au && g->au->vol_open))
-        g_win.missions = g_win.help = 0;
+        g_win.missions = g_win.help = g_win.warp = 0;
 }
 
 static const sf_tbd_table *mission_table(const sf_game *g, int no) {
@@ -4410,10 +4455,106 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
     text_face(pf);
 }
 
-/* The help. Page 0 is laid out as the engine's only page (the mouse over
- * the keyboard, the player and the companion on Status.njp 66); the words
- * are OpenSF's, for the keys it has. Page 1 is OpenSF's own keys. */
+/* ---- The warp list (0x40c950; WARPGATE opens it, 0x44acd0 / 0x448490 its clicks) ----
+ * A left-half window like the map: Status.njp 13 over x < 320, the places whose WARPn is set (table 40,
+ * column 0 the name, 1 the scenario, 2 the spawn) ten to a page as rows of pattern 22 (frame), 24
+ * (under the mouse) or 23 (under the mouse with the button held) at (52, 59 + 30 k), the name at (79, 65
+ * + 30 k) in grey 0x80, 0xe0 when hovered (one pixel down and right while held). The rows' hit boxes
+ * are x 32..288, y 63 + 30 k .. 85 + 30 k. A click plays clip 0x3a, sets the destination and closes every
+ * window. Page arrows 11 / 12 (28..92 and 224..288 by 368..386; clip 0x3a) and the counter "%2d / %2d"
+ * (the slash a full-width one) centred in 153 px from x 85 at y 370 (shadow 371). The game goes on
+ * under it (the script is not stopped); a right click in the left half above the bar closes it, and
+ * the page is kept between openings (+0xa934). */
+enum { WARP_PER = 10 };
+
+static int warp_flagged(const sf_game *g, const sf_tbd_table *t, int i) {
+    return i < SF_SCR_NWARP && g->globals.warp[i] != 0 && t && i < t->rows;
+}
+
+static int warp_total(const sf_game *g, const sf_tbd_table *t) {
+    int n = 0;
+    for (int i = 0; t && i < t->rows; i++) n += warp_flagged(g, t, i);
+    return n;
+}
+
+void warp_open(sf_game *g) {
+    if (g->inv->shop || g->card_on || g_win.warp) return; /* 0x48ce44, 0x48ce6c, 0x48ce50 */
+    win_close_others(g);
+    g_win.warp = 1;
+}
+
+static void draw_warp(sf_surface *s, const sf_game *g) {
+    const sf_item_bank *ib = g->items;
+    const sf_tbd_table *t = mission_table(g, 40);
+    int ox = (s->w - 640) / 2, mx = g_win.mx - ox, my = g_win.my;
+    if (!ib->has_status || ib->status.npatterns <= 24) return;
+    sf_draw_pattern_nokey(s, &ib->status, 13, ox, 0, -1, 1000, NULL);
+    int pages = (warp_total(g, t) + 9) / 10, n = 0;
+    for (int i = 0; t && i < t->rows; i++) {
+        if (!warp_flagged(g, t, i)) continue;
+        if (n >= g_win.warp_page * WARP_PER && n < (g_win.warp_page * 5 + 5) * 2) {
+            int k = n % WARP_PER, pat = 22, shift = 0;
+            uint32_t col = 0xFF808080u;
+            if (mx >= 0x20 && mx <= 0x120 && my >= 0x3f + k * 0x1e && my <= 0x55 + k * 0x1e) {
+                col = 0xFFE0E0E0u;
+                shift = g_win.mdown;
+                pat = g_win.mdown ? 23 : 24;
+            }
+            int y = k * 0x1e;
+            sf_draw_pattern(s, &ib->status, pat, ox + 0x34, 0x3b + y, -1);
+            const char *name = sf_tbd_get_str(t, i, 0);
+            char key[32];
+            snprintf(key, sizeof key, "warp.%d", i);
+            if (name) win_game_text(s, g->i18n, key, ox + 0x4f + shift, 0x41 + y + shift, name, "%s", col);
+        }
+        n++;
+    }
+    if (g_win.warp_page > 0) sf_draw_pattern(s, &ib->status, 11, ox, 0, -1);
+    if (g_win.warp_page < pages - 1 && pages > 1) sf_draw_pattern(s, &ib->status, 12, ox, 0, -1);
+    if (pages != 0) {
+        char txt[32];
+        snprintf(txt, sizeof txt, g_opt.latin1_accents ? "%2d  / %2d" : "%2d \x81^ %2d", g_win.warp_page + 1, pages);
+        int x = ((0x99 - 6 * 8) >> 1) + 0x55; /* the string is 8 bytes long either way */
+        draw_text(s, ox + x + 1, 0x173, txt, 0xFF000000u);
+        draw_text(s, ox + x, 0x172, txt, 0xFFE0E0E0u);
+    }
+}
+
+/* A left click on the list (0x40c950 reads the mouse in the same pass that draws it). */
+static void warp_click(sf_game *g, int x, int y) {
+    const sf_tbd_table *t = mission_table(g, 40);
+    int total = warp_total(g, t), pages = (total + 9) / 10, n = 0;
+    for (int i = 0; t && i < t->rows; i++) {
+        if (!warp_flagged(g, t, i)) continue;
+        if (n >= g_win.warp_page * WARP_PER && n < (g_win.warp_page * 5 + 5) * 2) {
+            int k = n % WARP_PER;
+            if (x >= 0x20 && x <= 0x120 && y >= 0x3f + k * 0x1e && y <= 0x55 + k * 0x1e) {
+                if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+                g->warp_pending = 1;
+                g->warp_scen = sf_tbd_get_int(t, i, 1, 0);
+                g->warp_spawn = sf_tbd_get_int(t, i, 2, 0);
+                win_close_others(g); /* 0x4170f0 */
+                return;
+            }
+        }
+        n++;
+    }
+    if (g_win.warp_page > 0 && x >= 0x1c && x <= 0x5c && y >= 0x170 && y <= 0x182) {
+        g_win.warp_page--;
+        if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+    }
+    if (g_win.warp_page < pages - 1 && pages > 1 && x >= 0xe0 && x <= 0x120 && y >= 0x170 && y <= 0x182) {
+        g_win.warp_page++;
+        if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
+    }
+}
+
+/* The help (0x40e710): the engine's one page, in its own words. The mouse over the keyboard, the player and the
+ * companion on Status.njp 66. With the OpenSF Options switch "Extra Help Page" ON a second page lists OpenSF's own
+ * keys and a hint line says how to turn it (off, a click or a key does nothing here). */
 typedef struct { const char *lbl, *key, *def; } help_row;
+
+static int help_pages(void) { return g_opt.help_extra ? HELP_PAGES : 1; }
 
 static void help_rows(sf_surface *s, const sf_i18n *i18n, const help_row *r, int n,
                       int x, int y, int desc_x, int pitch, int tr_lbl) {
@@ -4425,34 +4566,24 @@ static void help_rows(sf_surface *s, const sf_i18n *i18n, const help_row *r, int
     }
 }
 
+/* The engine's strings, one line of its multi-line blocks each: the pad spaces are part of the text, so the
+ * columns are 6 px cells counted from the block's x (the descriptions start 11 and 58 cells in on the
+ * keyboard, the gestures 25 cells in on the mouse block). */
 static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
-    static const help_row MOUSE[] = { /* what is done, then how */
-        { "Walk, talk, pick up", "help.m_walk", "L-click" },
-        { "Keep walking", "help.m_hold", "Hold L-button" },
-        { "Attack", "help.m_attack", "L-click on Enemy" },
-        { "Attack in place", "help.m_stand", "SHIFT+L-click" },
-        { "Magic, or attack", "help.m_magic", "R-click" },
-        { "Use a belt item", "help.m_belt", "L-click on Belt" },
-        { "Close this window", "help.m_close", "R-click" },
-    };
-    static const help_row KEYS_L[] = {
-        { "[F1]-[F8]", "help.k_spell", "Magic for R-clicking" },
-        { "[F9]", "help.k_attack", "Attack with R-clicking" },
-        { "[N]", "help.k_map", "Open the Map Window" },
-        { "[B]", "help.k_mine", "Lay a Land Mine" },
-        { "[CTRL]", "help.k_run", "Run" },
-        { "[SHIFT]", "help.k_stand", "Attack without Moving" },
-        { "[SPACE]", "help.k_partner", "Companion Active/Inactive" },
-        { "[H]", "help.k_help", "Open Help Window" },
-    };
-    static const help_row KEYS_R[] = {
-        { "[S]", "help.k_status", "Open Status Window" },
-        { "[I]", "help.k_item", "Open Item Window" },
-        { "[Q]", "help.k_mission", "Open Mission List Window" },
-        { "[R]", "help.k_walk", "Switch Walk/Run" },
-        { "[ScrollLock]", "help.k_staff", "Producers" },
-        { "[ESC]", "help.k_menu", "Open the Settings Menu" },
-    };
+    static const char *MOUSE_N[7] = { "Attack While Moving", "Attack When Not Moving", "Use Magic", "Check Targets",
+                                      "Companions's Attack", "Companion's Dash", "Let Companion Get Items" };
+    static const char *KEY_L[10] = { "[F1]~[F9]", "[1]~[8]", "[N]", "[B]", "[P]", "[CTRL]", "[SHIFT]", "[SPACE]",
+                                     "[H]", "[ENTER]" };
+    static const char *KEY_R[10] = { "[S]", "[I]", "[M]", "[X]", "[Q]", "[R]", "[PrintScreen]", "[ScrollLock]",
+                                     "[Pause]", "[ESC]" };
+    static const char *DESC_L[10] = { "Actions with R-clicking", "Use Medicine in Belt Pocket",
+                                      "Open the Navigation Window", "Land Mines", "Increased-Power Mode On", "Run",
+                                      "Action w/o Movement", "Companion Active/Inactive", "Open Help Window",
+                                      "Chat(w/ Shift, Chat w/ All)" };
+    static const char *DESC_R[10] = { "Open Status Window", "Open Item Window", "Open Magic Window",
+                                      "Open Special Item Window", "Open Mission List Window", "Switch Walk/Run",
+                                      "Get Screen Shots", "Producers", "Save Image for Load Screen",
+                                      "Open the Settings Menu" };
     static const help_row EXTRA_L[] = {
         { "[Arrows]", "help.x_arrows", "Walk, or scroll the Map" },
         { "[ENTER]", "help.x_enter", "Centre the Map on you" },
@@ -4475,9 +4606,11 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
     int ox = (s->w - 640) / 2;
     if (!ib->has_status || ib->status.npatterns <= 66) return;
     sf_draw_pattern_nokey(s, &ib->status, 10, ox, 0, -1, 1000, NULL);
-    const char *hint = sf_tr(i18n, "help.hint", "Click or any key: other page - ESC: close"); /* OpenSF's */
-    win_text(s, ox + 320 - text_px_width(hint) / 2, 362, hint, 0xFF808080u);
-    if (g_win.help_page == 1) {
+    if (g_opt.help_extra) {
+        const char *hint = sf_tr(i18n, "help.hint", "Click or any key: other page - ESC: close"); /* OpenSF's */
+        win_text(s, ox + 320 - text_px_width(hint) / 2, 362, hint, 0xFF808080u);
+    }
+    if (g_win.help_page == 1 && g_opt.help_extra) {
         win_text(s, ox + 42, 48, sf_tr(i18n, "help.t_extra", "OPENSF  \" EXTRA KEYS \""), 0xFFE0E040u);
         help_rows(s, i18n, EXTRA_L, (int)(sizeof EXTRA_L / sizeof *EXTRA_L), ox + 58, 72, ox + 142, 14, 0);
         help_rows(s, i18n, EXTRA_R, (int)(sizeof EXTRA_R / sizeof *EXTRA_R), ox + 322, 72, ox + 406, 14, 0);
@@ -4501,10 +4634,47 @@ static void draw_help(sf_surface *s, const sf_game *g, const char_assets *pl, ui
         sf_draw_caf_frame_tinted(s, &pt->ca.caf, &pt->ca.sprites, pt->ca.has_shadow ? &pt->ca.shadow : NULL,
                                  0, 7, g_win.tick % caf_len(&pt->ca.caf, 0, 7), ox + 212, 158, 0, -1,
                                  pt->look.tint);
-    help_rows(s, i18n, MOUSE, (int)(sizeof MOUSE / sizeof *MOUSE), ox + 310, 68, ox + 460, 20, 1);
+    /* Mouse actions: the names at (310, 68), line pitch 20, the gestures 25 cells (150 px) to the right.
+     * Rows 0..2 follow the click scheme (0x48d540, always 1 here) and whether a spell is chosen (+0x1288 = 1
+     * is the plain attack). */
+    const char *gest[7] = {
+        "L-click on Enemy",
+        "SHIFT+L-click",
+        g->inv->sel_spell < 0 ? "Magic Not Selected" : "R-click ",
+        "L-click   Near  Object  ",
+        "TAB+L-click on Enemy",
+        "TAB+R-click on Enemy",
+        "TAB+L-click on Items  ",
+    };
+    static const char *GKEY[7] = { "help.o_g0", "help.o_g1", "help.o_g2", "help.o_g3", "help.o_g4", "help.o_g5",
+                                   "help.o_g6" };
+    for (int i = 0; i < 7; i++) {
+        char key[24];
+        snprintf(key, sizeof key, "help.o_m%d", i);
+        win_text(s, ox + 310, 68 + 20 * i, sf_tr(i18n, key, MOUSE_N[i]), 0xFF8BA9C9u);
+        win_text(s, ox + 460, 68 + 20 * i,
+                 sf_tr(i18n, i == 2 && g->inv->sel_spell >= 0 ? "help.o_g2b" : GKEY[i], gest[i]), 0xFFC0C0C0u);
+    }
+    /* Keyboard: two blocks of ten lines at (58, 232), pitch 14, the keys in the engine's blue and what they
+     * do in grey; the right block 44 and 58 cells in. */
     win_text(s, ox + 42, 211, sf_tr(i18n, "help.t_keys", "SHADOW FLARE  \" KEYBOARD HELP \""), 0xFFE0E040u);
-    help_rows(s, i18n, KEYS_L, (int)(sizeof KEYS_L / sizeof *KEYS_L), ox + 58, 232, ox + 124, 14, 0);
-    help_rows(s, i18n, KEYS_R, (int)(sizeof KEYS_R / sizeof *KEYS_R), ox + 322, 232, ox + 406, 14, 0);
+    for (int i = 0; i < 10; i++) {
+        char key[24], lbl[24];
+        const char *tilde = g_opt.latin1_accents ? "~ " : "\x81`"; /* the full-width wave dash: 12 px */
+        for (int side = 0; side < 2; side++) {
+            const char *src = side ? KEY_R[i] : KEY_L[i];
+            char *o = lbl;
+            for (; *src; src++) {
+                if (*src == '~') { memcpy(o, tilde, 2); o += 2; }
+                else *o++ = *src;
+            }
+            *o = 0;
+            snprintf(key, sizeof key, "help.o_%c%d", side ? 'r' : 'l', i);
+            win_text(s, ox + (side ? 322 : 58), 232 + 14 * i, lbl, 0xFF8BA9C9u);
+            win_text(s, ox + (side ? 406 : 124), 232 + 14 * i,
+                     sf_tr(i18n, key, side ? DESC_R[i] : DESC_L[i]), 0xFFC0C0C0u);
+        }
+    }
 }
 
 /* ---- The dye window (CHANGECOLOR; 0x40f9e0, Status.njp 102..109) ----
@@ -4619,6 +4789,7 @@ static int dye_click(sf_game *g, int x, int y) {
 
 void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
     if (g_win.dye) draw_dye(s, g, pl, weapon_layer);
+    if (g_win.warp) draw_warp(s, g);
     if (g_win.missions) draw_missions(s, g);
     if (g_win.help) draw_help(s, g, pl, weapon_layer);
 }
@@ -4628,6 +4799,12 @@ void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32
  * close on a click above the bar; which button is a guess). */
 int win_click(sf_game *g, int mx, int my, int left) {
     int x = mx - (SCREEN_W - 640) / 2;
+    if (g_win.warp) {
+        if (x >= 320 || my >= WIN_BOTTOM) return 0; /* 0x44acd0, 0x448490: the left half above the bar */
+        if (!left) g_win.warp = 0;                  /* a right click closes it, silently */
+        else warp_click(g, x, my);
+        return 1;
+    }
     if (g_win.dye) {
         if (my >= WIN_BOTTOM) return 0;
         if (!left) { /* 0x44ade0: a right click above the bar puts the colours back (0x410360) and closes it */
@@ -4642,7 +4819,7 @@ int win_click(sf_game *g, int mx, int my, int left) {
         return 1;
     }
     if (g_win.help) {
-        g_win.help_page = (g_win.help_page + 1) % HELP_PAGES;
+        g_win.help_page = (g_win.help_page + 1) % help_pages();
         return 1;
     }
     if (g_win.mis_sel >= 0) { /* any click puts the text away */
@@ -4675,7 +4852,7 @@ void win_key(sf_game *g, SDL_Keycode key, int help, int missions) {
     if (g_win.help) {
         if (key == SDLK_ESCAPE || help) g_win.help = 0;
         else if (missions) missions_open(g);
-        else g_win.help_page = (g_win.help_page + 1) % HELP_PAGES;
+        else g_win.help_page = (g_win.help_page + 1) % help_pages();
         return;
     }
     if (help) help_open(g);
@@ -4778,7 +4955,7 @@ void bar_tab_tick(const sf_game *g) {
     const sf_inv *inv = g->inv;
     int any = inv && (inv->open || inv->special_open || inv->sheet_open || inv->magic_open || inv->store_open ||
                       inv->shop);
-    any = any || g->map_open || g_win.missions || g_win.help || g_win.dye || (g->au && g->au->vol_open);
+    any = any || g->map_open || g_win.missions || g_win.help || g_win.dye || g_win.warp || (g->au && g->au->vol_open);
     if (!any) {
         if (g_tab.state == 2) g_tab.state = 4;
     } else if (g_tab.state == 0) {
@@ -4872,11 +5049,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused, steady_unused, unused19; /* retired: 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &steady_unused, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents);
+                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -4894,6 +5071,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.close_btn = n >= 23 ? o.close_btn != 0 : g_opt.close_btn;
             o.balloon_on_screen = n >= 24 ? o.balloon_on_screen != 0 : g_opt.balloon_on_screen;
             o.latin1_accents = n >= 25 ? o.latin1_accents != 0 : 1;
+            o.help_extra = n >= 26 ? o.help_extra != 0 : 0;
             g_opt = o;
         }
     }
@@ -4905,12 +5083,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, 0, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, 0,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra);
     fclose(f);
 }
 
@@ -5176,6 +5354,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2 },
         [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2 },
         [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2 },
+        [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -5185,11 +5364,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_LATIN1; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_HELP_EXTRA; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;

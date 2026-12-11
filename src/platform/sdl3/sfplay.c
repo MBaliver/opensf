@@ -433,6 +433,7 @@ int main(int argc, char **argv) {
             g_opt.close_btn = 0;
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
+            g_opt.help_extra = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
@@ -2669,7 +2670,7 @@ title_session:
         game_show(&game, sel_spell, 1);
         if (crop_gate) {
             for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
-            game_open_gate(&game);
+            warp_open(&game);
         }
         g_compass.t = crop_compass;
         g_world_shot_want = crop_shots != NULL;
@@ -2709,11 +2710,17 @@ title_session:
         }
         if (crop_help >= 0) {
             help_open(&game);
-            g_win.help_page = crop_help % HELP_PAGES;
+            g_win.help_page = g_opt.help_extra ? crop_help % HELP_PAGES : 0;
         }
         g_win.mx = crop_mx;
         g_win.my = crop_my;
         draw_windows(&s, &game, &pl, weapon_layer);
+        if (crop_gate && crop_mx >= 0) { /* --crop-mx / --crop-my: left-press there afterwards and report */
+            int page0 = g_win.warp_page;
+            int took = win_click(&game, crop_mx, crop_my, 1);
+            fprintf(stderr, "gate click at %d,%d: took %d, page %d -> %d, open %d, warp %d to %d spawn %d\n", crop_mx, crop_my,
+                    took, page0, g_win.warp_page, g_win.warp, game.warp_pending, (int)game.warp_scen, (int)game.warp_spawn);
+        }
         if (crop_icon) {
             const sf_item *ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 80000098);
             if (!ic) ic = sf_ibn_find(&items.ibn, SF_ITEM_WEAPON, 98);
@@ -3089,6 +3096,7 @@ title_session:
                     if (row == OR_CLOSE_BTN) g_opt.close_btn = !val;
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
                     if (row == OR_LATIN1) g_opt.latin1_accents = !val;
+                    if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }
@@ -3161,6 +3169,12 @@ title_session:
                     if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
                         continue;
                 }
+            }
+            if (g_win.warp && ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) { /* the warp list: clicks in the left half above the bar */
+                float lx, ly;
+                SDL_RenderCoordinatesFromWindow(ren, ev.button.x, ev.button.y, &lx, &ly);
+                if (win_click(&game, (int)lx, (int)ly, ev.button.button == SDL_BUTTON_LEFT))
+                    continue;
             }
             if (g_win.missions || g_win.help) { /* the two windows: every key, clicks above the bar */
                 if (ev.type == SDL_EVENT_KEY_DOWN) {
@@ -3354,18 +3368,12 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
-                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0) &&
-                        (!dlg.gate || (mx < 320 && my < WIN_BOTTOM))) /* the warp gate: only its half (0x44acd0) */
+                    if (ev.button.button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0))
                         dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
                     if (ev.button.button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
-                        if (hit == GATE_PREV || hit == GATE_NEXT) { /* turn the page */
-                            int to = (dlg.sel / GATE_PER + (hit == GATE_NEXT ? 1 : -1)) * GATE_PER;
-                            dlg.sel = to < 0 ? 0 : to >= dlg.nitems - 1 ? dlg.nitems - 2 : to;
-                        } else {
-                            if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
-                            dlg_advance(&game, &cfg.ui, hit);
-                        }
+                        if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
+                        dlg_advance(&game, &cfg.ui, hit);
                     }
                     continue;
                 }
@@ -4646,6 +4654,7 @@ title_session:
         draw_staff(&s, items.has_hud ? HUD_H : 0);
         g_win.mx = (int)cur_mx;
         g_win.my = (int)cur_my;
+        g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
         draw_windows(&s, &game, &pl, weapon_layer);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
