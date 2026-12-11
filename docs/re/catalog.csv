@@ -3022,10 +3022,10 @@ ShadowFlare.exe,0045e1e0,FUN_0045e1e0,655,4656,0,21,-1,combat,option_object_tick
 ShadowFlare.exe,0045f410,FUN_0045f410,23,96,1,3,5,partner,companion_ctor,documented,,Companion constructor.
 ShadowFlare.exe,0045f470,FUN_0045f470,12,32,0,2,-1,partner,companion_deleting_dtor,documented,,Companion deleting destructor.
 ShadowFlare.exe,0045f490,FUN_0045f490,21,96,1,2,-1,partner,companion_dtor,documented,,Companion destructor.
-ShadowFlare.exe,0045f4f0,FUN_0045f4f0,20,96,2,0,3,partner,companion_init,documented,,"Companion field reset (state 2, order 0)."
+ShadowFlare.exe,0045f4f0,FUN_0045f4f0,20,96,2,0,3,partner,companion_init,implemented,"partner_ai.c sf_partner_ai_init (state 2, order 0)","Companion field reset (state 2, order 0)."
 ShadowFlare.exe,0045f550,FUN_0045f550,71,288,1,4,-1,partner,companion_hp_bar,implemented,play_game.c partner_tick bar_show + play_ui.c draw (OPTION 11000040 while Moon is on),Draws the companion's HP bar above it.
 ShadowFlare.exe,0045f670,FUN_0045f670,118,752,0,12,-1,partner,companion_tick,implemented,"src/core/partner_ai.c:sf_partner_ai_tick (draw offset set before the state, shake counted down after)","Companion per-tick driver: regen, KO/respawn, orders, state function."
-ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_dispatch,documented,,Runs the companion state function (1..10).
+ShadowFlare.exe,0045f960,FUN_0045f960,43,1520,1,10,-1,partner,companion_state_dispatch,implemented,partner_ai.h SF_PT_ST_* (1..10 as the dispatch),Runs the companion state function (1..10).
 ShadowFlare.exe,0045ff50,FUN_0045ff50,25,160,0,0,-1,partner,companion_flags_update,documented,,Sets the companion's targetable bit and copies the cell tints.
 ShadowFlare.exe,0045fff0,FUN_0045fff0,187,1072,1,11,-1,partner,companion_state_attack,implemented,"partner_blow_target + partner_strike_enemy (blow=1); miss effect not drawn; partner_blow_target + partner_strike_enemy (blow=1); drawn at the (-10, +10) offset; miss effect not drawn","Companion blow: anim 5, clip 0x5f, strike on cell 0x40 in the facing octant, clip 0x2c."
 ShadowFlare.exe,00460420,FUN_00460420,280,1504,1,15,-1,partner,companion_state_leap,verified,"play_game.c:partner_leap_strike, partner_tick (leap_aoe: scenery loop with selection mask and link, then the enemies with their own MEAN bit; the doubled clip 0x2d via sfx_pre_id/sfx_post_id); src/core/partner_ai.c:exec_leap; --test-partner leap (PTEMASK=1); play_game.c:partner_leap_strike, partner_tick (leap_aoe: scenery loop with selection mask and link, then the enemies); src/core/partner_ai.c:exec_leap; --test-partner leap","Leap: windup anim 6, clip 0x2d, landing, anim 7 cell 0x40 (clip 0x2e): +-(+0x154/2) box; scenery [CHECK] or its linked enemy; enemies take a record of power 0 (1 damage), the leap stagger words (table 800+k rows 14..16), word 0x48 = 1, no miss text, no hit-stop."
@@ -3041,8 +3041,8 @@ ShadowFlare.exe,004622b0,FUN_004622b0,73,560,1,4,-1,partner,companion_order_foll
 ShadowFlare.exe,004624e0,FUN_004624e0,43,304,1,8,-1,partner,companion_order_fetch,implemented,src/core/partner_ai.c order_fetch,"Fetch order: run to a world item, then request pick-up for the owner."
 ShadowFlare.exe,00462610,FUN_00462610,59,384,1,10,-1,partner,companion_order_combat,implemented,src/core/partner_ai.c order_combat,"Combat order: break off past 1499, attack within 150, else run at the enemy."
 ShadowFlare.exe,00462790,FUN_00462790,11,32,1,0,-1,partner,companion_order_leap,implemented,"src/core/partner_ai.c sf_partner_ai_tick ORD_LEAP (state 7, cooldown 45)","Leap order: next state 7, cooldown 45."
-ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,partner,companion_order_dash,documented,,"Dash order: next state 9, cooldown 45."
-ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,partner,companion_order_explosion,documented,,"Explosion order: next state 10, cooldown 45."
+ShadowFlare.exe,004627b0,FUN_004627b0,11,32,1,0,-1,partner,companion_order_dash,implemented,"partner_ai.c sf_partner_ai_tick order case DASH (next state 9, order 0, cooldown 45)","Dash order: next state 9, cooldown 45."
+ShadowFlare.exe,004627d0,FUN_004627d0,11,432,1,0,-1,partner,companion_order_explosion,implemented,"partner_ai.c sf_partner_ai_tick order case EXPLOSION (next state 10, order 0, cooldown 45)","Explosion order: next state 10, cooldown 45."
 ShadowFlare.exe,00462980,FUN_00462980,34,176,0,2,-1,net,companion_pos_send,documented,,Client sends the companion's position and facing.
 ShadowFlare.exe,00462a30,FUN_00462a30,13,32,1,0,-1,items,item_factory_init,documented,,Zeroes the five item list heads.
 ShadowFlare.exe,00462a50,thunk_FUN_00462a60,56,16,0,2,-1,items,item_factory_free_thunk,documented,,Frees the item factory lists.
@@ -3051,13 +3051,13 @@ ShadowFlare.exe,00462b60,FUN_00462b60,66,208,5,0,4,items,item_factory_find,docum
 ShadowFlare.exe,00462c30,FUN_00462c30,90,256,1,1,6,items,item_factory_index,documented,,Index of an item in its kind's list.
 ShadowFlare.exe,00462d30,FUN_00462d30,113,592,14,16,3,items,item_create,documented,,Creates an item instance of kind 0..4 by cloning its template.
 ShadowFlare.exe,00462f80,FUN_00462f80,1659,9248,1,7,3,items,item_db_load,documented,,"Loads SFItemDataV0000, the Item.Ibn records (documented in formats.md; body not re-read this round)."
-ShadowFlare.exe,004653a0,FUN_004653a0,79,352,2,2,6,items,item_template_search_first,documented,,"Template search by kind, class flags, level window and value floor."
-ShadowFlare.exe,00465500,FUN_00465500,75,320,2,2,6,items,item_template_search,documented,,"Template search by kind, class flags and level window."
+ShadowFlare.exe,004653a0,FUN_004653a0,79,352,2,2,6,items,item_template_search_first,implemented,"loot.c pick_random/sf_loot_pick (level window, rarity switches, mask, weight, running sum)","Template search by kind, class flags, level window and value floor."
+ShadowFlare.exe,00465500,FUN_00465500,75,320,2,2,6,items,item_template_search,implemented,"loot.c sf_loot_weight (same filter, sum of weights)","Template search by kind, class flags and level window."
 ShadowFlare.exe,00465640,FUN_00465640,34,112,17,1,3,items,item_delete,documented,,Deletes an item through its kind's virtual destructor.
 ShadowFlare.exe,004656b0,FUN_004656b0,25,80,2,1,4,items,item_kind2_ctor,documented,,Item kind 2 record constructor.
 ShadowFlare.exe,00465700,FUN_00465700,12,32,0,2,-1,items,item_kind2_deleting_dtor,documented,,Item kind 2 deleting destructor.
 ShadowFlare.exe,00465720,FUN_00465720,10,16,1,1,-1,items,item_kind2_dtor,documented,,Item kind 2 destructor.
-ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,items,item_kind2_roll_or_import,documented,,"Kind 2 item: rolls its 39 + 8 {min,max,chance} triples (src 0) or imports a saved item clamped to the template."
+ShadowFlare.exe,00465730,FUN_00465730,98,368,2,1,4,items,item_kind2_roll_or_import,implemented,"loot.c sf_loot_roll_attrs, econ.c sf_econ_state_roll/clamp (39 + 8 triples, weapons skip the second draw when min==max)","Kind 2 item: rolls its 39 + 8 {min,max,chance} triples (src 0) or imports a saved item clamped to the template."
 ShadowFlare.exe,004658a0,FUN_004658a0,37,96,3,0,4,items,item_kind2_export,documented,,Exports kind 2 bonus triples and extras.
 ShadowFlare.exe,00465900,FUN_00465900,35,144,1,1,4,items,item_kind2_copy,documented,,Copies a kind 2 item record.
 ShadowFlare.exe,00465990,FUN_00465990,8,16,2,0,5,util,get_field_2c8,documented,,Returns the field at +0x2c8 (identical code folded across classes).
@@ -3071,7 +3071,7 @@ ShadowFlare.exe,00465ad0,FUN_00465ad0,96,352,5,1,5,items,item_base_copy,document
 ShadowFlare.exe,00465c30,FUN_00465c30,33,128,1,4,4,items,item_get_eight_values,documented,,Fills 8 ints with an item's per-slot base plus bonus by kind.
 ShadowFlare.exe,00465cb0,FUN_00465cb0,61,432,2,2,2,ui,item_icon_draw,implemented,play_ui.c draw_icon_ex / draw_icon_pressed (sf_item.icon_palette),Draws an inventory icon; blinks a warning under 10 % durability.
 ShadowFlare.exe,00465e60,FUN_00465e60,17,64,4,0,4,items,item_matches,documented,,"Tests kind, subtype and number against filters (-1 = any)."
-ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,documented,,Size in bytes of an item's saved record by kind.
+ShadowFlare.exe,00465ea0,FUN_00465ea0,26,128,3,0,4,items,item_stored_size,implemented,econ.c SIZE_GEAR 200 / SIZE_GEAR_OLD 196 / SIZE_ACCESSORY 192 / misc 4,Size in bytes of an item's saved record by kind.
 ShadowFlare.exe,00465f20,FUN_00465f20,21,96,3,4,4,items,item_export,documented,,Exports an item record by kind.
 ShadowFlare.exe,00465f80,FUN_00465f80,74,400,1,4,3,items,item_write_record,documented,,Serialises an item by kind into the save record.
 ShadowFlare.exe,00466110,FUN_00466110,48,176,14,0,5,items,item_clip_for,implemented,"play_ui.c item_move_sfx, play_game.c item_pickup_clip","Returns the sound clip for an item action (pick up, put down, use, blow 1 or 2)."

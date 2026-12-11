@@ -3402,6 +3402,12 @@ static void game_shot_home(sf_game *g, missile_t *b) {
     b->m.dir = sf_world_dir8((int32_t)lround(c * 1000.0), (int32_t)lround(sn * 1000.0));
 }
 
+/* The option tick's "nearest" (0x45e1e0 with 0x414310): the distance truncated to a whole number,
+ * kept only when strictly smaller, so two bodies less than a unit apart in range tie. */
+static int64_t opt_near_dist(int64_t dx, int64_t dy) {
+    return (int64_t)sqrt((double)(dx * dx + dy * dy));
+}
+
 /* What an option shot (spells 12, 15, 21) does on the tick it stands at
  * (x, y), as the engine's tick 0x45e1e0: the bodies its box overlaps are
  * struck, all of them (hit_all) or only the nearest; with `pierce` each
@@ -3421,8 +3427,8 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
                  !(x + b->half < pt->x + SF_PT_RECT[0] || x - b->half > pt->x + SF_PT_RECT[2] ||
                    y + b->half < pt->y + SF_PT_RECT[1] || y - b->half > pt->y + SF_PT_RECT[3]);
         if (pl && pa && !b->hit_all) {
-            int64_t dp = (int64_t)(px - x) * (px - x) + (int64_t)(py - y) * (py - y);
-            int64_t da = (int64_t)(pt->x - x) * (pt->x - x) + (int64_t)(pt->y - y) * (pt->y - y);
+            int64_t dp = opt_near_dist(px - x, py - y);
+            int64_t da = opt_near_dist(pt->x - x, pt->y - y);
             if (da < dp) pl = 0;
             else pa = 0;
         }
@@ -3454,10 +3460,10 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
             game_spell_on_enemy(g, e, b, kills, au);
             continue;
         }
-        int64_t dx = (int64_t)e->x - x, dy = (int64_t)e->y - y;
-        if (near < 0 || dx * dx + dy * dy < nd) {
+        int64_t dd = opt_near_dist((int64_t)e->x - x, (int64_t)e->y - y);
+        if (near < 0 || dd < nd) {
             near = k;
-            nd = dx * dx + dy * dy;
+            nd = dd;
         }
     }
     if (near >= 0) {
@@ -3651,8 +3657,8 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                      !(x + b->half < pt->x + SF_PT_RECT[0] || x - b->half > pt->x + SF_PT_RECT[2] ||
                        y + b->half < pt->y + SF_PT_RECT[1] || y - b->half > pt->y + SF_PT_RECT[3]);
             if (pl && pa) {
-                int64_t dp = (int64_t)(px - x) * (px - x) + (int64_t)(py - y) * (py - y);
-                int64_t da = (int64_t)(pt->x - x) * (pt->x - x) + (int64_t)(pt->y - y) * (pt->y - y);
+                int64_t dp = opt_near_dist(px - x, py - y);
+                int64_t da = opt_near_dist(pt->x - x, pt->y - y);
                 if (da < dp) pl = 0;
                 else pa = 0;
             }
