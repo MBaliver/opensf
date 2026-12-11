@@ -2805,6 +2805,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int n = belt_item(inv, i), x, y;
         hud_belt_slot(i, &x, &y);
+        if (i < 4) y--; /* the top row's icons sit one pixel higher than its click box (compared with the original, equip scenario) */
         int b = g_opt.belt_press ? inv->belt_press[i] : 0;
         if (b > 0) {
             /* OpenSF: a button pushed in. What was used is drawn even when the pocket just ran out. */

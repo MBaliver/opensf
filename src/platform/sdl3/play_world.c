@@ -628,6 +628,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
                 nw.npcs[nc].wander = tl.t10 == 0;
                 nw.npcs[nc].wspeed = tl.t1;
                 nw.npcs[nc].wlimit = tl.t2;
+                nw.npcs[nc].turn_to = tl.t9 == 1;
                 nw.npcs[nc].widle = tl.t3;
                 for (int k = 0; k < 4; k++) nw.npcs[nc].warea[k] = tl.box[k] + (k & 1 ? src->y : src->x);
             }

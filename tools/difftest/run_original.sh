@@ -19,7 +19,7 @@ mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); rm -f "$OUT"/*.xwd "$OUT"/*.png "$OUT/
 G=$WORK/game
 
 # ---- a free display of our own ----
-N=90; while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N+1)); done
+N=${DIFFTEST_DISPLAY_BASE:-90}; while [ -e "/tmp/.X11-unix/X$N" ] || [ -e "/tmp/.X$N-lock" ]; do N=$((N+1)); done
 export DISPLAY=:$N WINEPREFIX=$WORK/pfx WINEDEBUG=-all
 unset WAYLAND_DISPLAY
 # audio drivers off: Wine falls back to its null driver

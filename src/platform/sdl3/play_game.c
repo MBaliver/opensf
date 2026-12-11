@@ -1731,8 +1731,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
                 g->inv->store_open = 0;
             } else {
                 g->inv->store_wh = wh;
-                g->inv->store_open = 1;
-                g->inv->open = 1;
+                g->inv->store_open = 1; /* 0x430f80 op 0x29 sets 0x48ce48 / 0x48ce4c only: the ITEM window (0x48ce3c) is the player's to open */
                 g->inv->sheet_open = 0;
                 g->inv->magic_open = 0;
                 g->inv->special_open = 0;
@@ -1870,7 +1869,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     case SF_SCS_OP_C_SETANGLETO: { /* character, character to face */
         int32_t x, y;
         npc_t *n = nargs >= 2 ? game_npc(g, args[0]) : NULL;
-        if (n && game_char_pos(g, args[1], &x, &y) && (x != n->x || y != n->y))
+        if (n && n->turn_to && game_char_pos(g, args[1], &x, &y) && (x != n->x || y != n->y))
             n->dir = sf_world_dir8(x - n->x, y - n->y);
         break;
     }
@@ -7785,6 +7784,12 @@ void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held
     }
 }
 
+void game_npcs_early(sf_game *g) {
+    if (!g->has_vm) return;
+    game_npcs_tick(g);
+    g->npcs_ticked = 1;
+}
+
 void game_script_tick(sf_game *g) {
     game_rain_tick(g);
     if (!g->has_vm) return;
@@ -7793,7 +7798,8 @@ void game_script_tick(sf_game *g) {
     /* 0x4050f0 counts the name down only on a draw of the icons: not in view mode 1 or 0x11 (item window, trade, full-width windows) */
     if (g->quest_flash > 0 && !(g->inv && (g->inv->open || g->inv->special_open || g->inv->shop || g->inv->full_window)))
         g->quest_flash--;
-    game_npcs_tick(g);
+    if (g->npcs_ticked) g->npcs_ticked = 0;
+    else game_npcs_tick(g);
     sf_scr_run(&g->vm, SF_SCS_ST_EXECFUNCTION, -1);
     sf_scr_run_onjudge(&g->vm, judge_hit, g);
 }

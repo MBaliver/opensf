@@ -7,6 +7,7 @@ the timing. Every `compare.sh` run writes its own `report.md`.
 ```sh
 cmake -S . -B build && cmake --build build          # sfplay and sfinfo
 export DIFFTEST_WORK=/tmp/opensf-difftest             # scratch dir, default as shown
+# DIFFTEST_DISPLAY_BASE=140 picks the private Xvfb display range (default 90); OSF_TITLE_DRAWS=10 if the original shows 10 title draws (0 matching draws means retry with it)
 tools/difftest/compare.sh tools/difftest/scenarios/walk.in
 # -> $DIFFTEST_WORK/results/walk/{orig,osf}/..., report.md, diff_<shot>.png
 ```
@@ -22,7 +23,7 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, see below) |
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, `equip`, `warehouse`, see below) |
 | `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Town scenarios need `$DIFFTEST_WORK/seed/0000.Ssv` made this way (the header of each `.in` says so) |
 
 | `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |

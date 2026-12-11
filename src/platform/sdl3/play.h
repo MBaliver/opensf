@@ -343,6 +343,7 @@ typedef struct {
     sf_walk walk;
     int32_t wgoal[2];
     int wtick;
+    int turn_to; /* +0xd4 (the tail's t9): C_SETANGLETO turns the NPC only when this is 1 (0x45d521) */
 } npc_t;
 
 /* A walk-in warp zone, resolved once per scenario load from Scenario.Scs. */
@@ -703,6 +704,7 @@ typedef struct sf_game {
     int identify_pick;        /* player +0x1624: the Identify spell is waiting for an item to be picked */
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
+    int npcs_ticked;          /* the people already ran this tick (game_npcs_early), so the script tick skips them */
     int ptr_held;             /* the left button is down (the mouse object's +8, read by CCHECKn) */
     int32_t ptr_obj;          /* Mct id of the topmost mean scenery object under the cursor, -1 none */
     /* Spells that stay on (their cast level; 0 = off), all paid for with MP
@@ -1187,6 +1189,8 @@ void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
 void draw_card_game(sf_surface *s, sf_game *g);
 void game_script_tick(sf_game *g);
+/* The people's tick (0x45d150) in the engine's object order, before the companion's: their walker draws come first in a tick. */
+void game_npcs_early(sf_game *g);
 int game_npc_selftest(sf_game *g);
 /* Tells CCHECKn where the pointer is: `held` = left button down, (mx, my) the cursor on
  * the 640 x 480 view at camera (cam_x, cam_y), `on_ui` = it is over a window or the bar. */

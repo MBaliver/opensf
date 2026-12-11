@@ -3106,6 +3106,7 @@ title_session:
         }
         if (game.identify_pick && !inv.open) game.identify_pick = 0; /* the window shut: the pick ends (0x41e4f0) */
         int wtick = ticked; /* the world's tick: not while a menu, a picture or a card holds it */
+        int dlg_late = -1, dlg_late_set = 0; /* the talk box click taken after the world tick */
         if (test_clock_fps > 0 && test_fall && world_ticks == 30 && wtick) dead = 1; /* --test-fall */
         if (test_clock_fps > 0 && wtick && world_ticks % 60 == 0)
             fprintf(stderr, "clock: tick %ld, walked %.0f units\n", world_ticks, test_walked);
@@ -3801,13 +3802,19 @@ title_session:
                     continue;
                 }
                 if (dlg.open) {
+                    /* the talk box's click handler 0x457fa0 is a window's own update (0x457f60, step 22 of the frame tick
+                     * 0x41e4f0), which runs after the world tick: what the script does on the answer (C_MOVABLE, a new
+                     * talk) takes effect in the people's tick of the NEXT frame. Confirmed on Malse's pose (difftest,
+                     * shop_services: it leaves the talk pose one tick after the click's frame). Run after the world tick. */
                     if (button == SDL_BUTTON_RIGHT && (dlg.nitems <= 0 || dlg.cancel_item >= 0))
-                        dlg_back_out(&game); /* 0x457fa0: a right click cancels like ESC */
+                        dlg_late = -2; /* 0x457fa0: a right click cancels like ESC */
                     if (button == SDL_BUTTON_LEFT) {
                         int hit = dlg_walk(NULL, &dlg, &cfg.ui, &i18n, mx, my, -1);
                         if (hit >= 0 && dlg.nitems > 0) audio_play_sfx(&au, 0x39, 0.7f); /* 0x457fa0 */
-                        dlg_advance(&game, &cfg.ui, hit);
+                        dlg_late = hit; /* -1: the page / line advance; -2 is the cancel */
+                        dlg_late_set = 1;
                     }
+                    if (dlg_late == -2) dlg_late_set = 2;
                     chain_took = 1;
                     continue;
                 }
@@ -3952,9 +3959,8 @@ title_session:
                         int d = (gx != px || gy != py) ? sf_world_dir8(gx - px, gy - py) : (pdir & 7);
                         int32_t dx = px + DIR_STEP[d][0] * 200;
                         int32_t dy = py + DIR_STEP[d][1] * 200;
-                        int slot = world_spawn_drop(&world, &items, inv.held, dx, dy);
+                        int slot = world_spawn_drop_st(&world, &items, inv.held, dx, dy, &inv.held_st);
                         if (slot >= 0) {
-                            world.drops[slot].st = inv.held_st;
                             if (inv.held->cat == SF_ITEM_MISC && inv.held->id == 0)
                                 world.drops[slot].amount = inv.held_st.amount;
                             audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);
@@ -5159,6 +5165,9 @@ title_session:
                 e->shake_draw = e->shake; /* this tick's state drew with it, then it runs down (0x459279) */
                 if (e->shake) e->shake--;
             }
+            game.px = px;
+            game.py = py;
+            if (wtick) game_npcs_early(&game); /* the people's walkers draw before the companion's (the object list's order) */
             partner_tick(&game, px, py, &kills, &au);
             int hurt = game_tick_objects(&game, px, py, &kills, &au);
             game_tick_effects(&game);
@@ -5266,6 +5275,11 @@ title_session:
         game.px = px;
         game.py = py;
         game_update_scripts(&game, wtick);
+        if (dlg_late_set && dlg.open) { /* the talk box's click (see above), after the world tick */
+            if (dlg_late_set == 2) dlg_back_out(&game);
+            else dlg_advance(&game, &cfg.ui, dlg_late);
+        }
+        dlg_late_set = 0;
         if (pnet.io && wtick) { /* network play: the local streams out, the other players moved */
             int nmove = panim == P_ANIM_RUN ? 1 : panim == P_ANIM_WALK ? 0 : 2;
             int32_t ntx = px, nty = py;
