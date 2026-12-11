@@ -5132,8 +5132,7 @@ void game_portal_tick(sf_game *g, sf_audio *au) {
 
 /* The click's refusals (0x441c00): in Increased-Power Mode only Berserker with the plain right
  * click, plus Moon and Energy Shield with SHIFT + right click; Sonic Blade without a weapon of
- * subtype 0, 1 or 3. (Identify while its item window is open: OpenSF's Identify is instant, so
- * that state never exists.) */
+ * subtype 0, 1 or 3; Identify while it waits for its pick. */
 /* A right click on an enemy casts at it only these spells (0x449a40); every other one goes to the
  * ground point of the click. */
 int game_spell_aims_at_enemy(int spell) {
@@ -5150,6 +5149,7 @@ int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift)
         if (!w || (w->subtype != 0 && w->subtype != 1 && w->subtype != 3)) return 0;
     }
     if (spell == SF_SPELL_HEAL && hp >= max_hp) return 0;
+    if (spell == SF_SPELL_IDENTIFY && g->identify_pick) return 0; /* 0x441c00: busy while +0x1624 == 1 */
     if (spell == SF_SPELL_EXPLOSION && !g->partner.active) return 0;
     if (spell == SF_SPELL_TRANSPORT &&
         (!g->w->has_mct || game_scen_no(g) == g->w->mct.parent_id))
@@ -5166,6 +5166,36 @@ int game_cast_spend_mp(sf_game *g, int spell) {
     if (cost < 0 || g->eff[SF_PS_MP] < cost) return 0;
     g->eff[SF_PS_MP] -= cost;
     return 1;
+}
+
+/* The cast's blow frame (cell flag 0x40, 0x4465xx): `+0x1624 = 1`; when the item window is shut
+ * (`DAT_0048ce3c == 0`) it opens, with the other trade state reset. */
+void game_identify_begin(sf_game *g) {
+    g->identify_pick = 1;
+    if (!g->inv->open) {
+        g->inv->open = 1;
+        g->inv->special_open = 0;
+    }
+}
+
+/* The click of the pick (0x446320 -> 0x4471e8): backpack cell (gx, gy) with nothing in the hand; an
+ * unidentified item there is identified (`0x4663c0(item, 1)`), the spell's use counted (`0x44f6f0(0x11, 0)`)
+ * and the mode ends. Any other cell does nothing and the mode stays. Returns 1 when it identified. */
+int game_identify_click(sf_game *g, sf_inv *inv, int gx, int gy) {
+    if (!g->identify_pick || inv->held) return 0;
+    for (int i = 0; i < inv->bag_count; i++) {
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list != 0 || gx < c->gx || gx >= c->gx + item_w(inv->bag[i]) || gy < c->gy ||
+            gy >= c->gy + item_h(inv->bag[i]))
+            continue;
+        if (inv->bag_st[i].identified) return 0;
+        inv->bag_st[i].identified = 1;
+        const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
+        if (tbd) sf_pstat_spell_use(&g->ps, tbd, SF_SPELL_IDENTIFY);
+        g->identify_pick = 0;
+        return 1;
+    }
+    return 0;
 }
 
 int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
@@ -5193,15 +5223,8 @@ int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir
     } else if (spell == SF_SPELL_TRANSPORT) {
         if (!game_portal_open(g, tx, ty, g->au)) return 0;
         if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* 0x43a260 */
-    } else if (spell == SF_SPELL_IDENTIFY) { /* as the IDENTIFY script command: everything carried */
-        sf_econ_kind kinds[SF_ECON_NEQUIP + MAX_BAG];
-        sf_econ_item eq[SF_ECON_NEQUIP], bag[MAX_BAG];
-        int nbag = game_econ_items(g, kinds, eq, bag);
-        sf_econ_kind wk[MAX_BAG];
-        sf_econ_item wh[MAX_BAG];
-        int nwh = game_econ_list(g, WH_LIST, wk, wh);
-        sf_econ_cmd_identify(eq, bag, nbag, wh, nwh);
-        if (tbd) sf_pstat_spell_use(&g->ps, tbd, spell); /* the engine counts it when the item is picked */
+    } else if (spell == SF_SPELL_IDENTIFY) { /* the item window opens and waits for a pick */
+        game_identify_begin(g);
     } else if (look->shape == SF_SPELL_SELF) { /* Heal: T17 percent of max + 21020 at height 200 (0x43ca60) */
         int add = max_hp * sp.power / 100;
         if (add > max_hp - *hp) add = max_hp - *hp;

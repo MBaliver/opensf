@@ -2687,6 +2687,31 @@ same as the text boxes' **guess**: R, G, B).
   `sfplay --crop OUT --crop-drops T "$SF" 00000001` drops six items beside the player and shows them T ticks into the fall
   (logs the landings).
 
+## The Identify spell's pick (player `+0x1624`) — confirmed from the disassembly (2026-12-10)
+
+Spell 17 does not identify anything by itself: it opens the item window and waits for the player to pick an item.
+
+- **Cast** (the blow frame, the cell with flag `0x40`, in the cast state `0x4465xx..`): `+0x1624 = 1`; if the item window flag
+  `DAT_0048ce3c` is 0 it is set to 1 and the other window state words (`0x48ce30`, `0x48ce50`, `0x48ce54`, `0x48ce58`, `0x48ce64`,
+  `0x48ce68`) are zeroed. MP is paid at the click like any spell.
+- **Refusal** (`0x441c00`): a second Identify is refused while `+0x1624 == 1`. In practice the right click that would cast
+  never gets there (below); the key cast does.
+- **The pick** (`0x446320`, the item window's left click, the branch at `0x4471e8` taken when `+0x1624 != 0`): inside the window
+  (x >= 320, y < 412) the click is eaten and does nothing else; on a **backpack cell** (region 9 of `0x447290`) with **nothing in the
+  hand** (`DAT_0048ce34 == 0`) holding an item whose instance word `+0x1c` is 0 (not identified), it sets the word to 1
+  (`0x4663c0`), counts the spell's use (`0x44f6f0(0x11, 0)`, the spell experience) and ends the mode (`+0x1624 = 0`). An already known item, an
+  empty cell, a worn or stored item: nothing happens and the mode stays. There is no sound.
+- **Everything else while it waits:** the left-click chain `0x4458c0` runs the HUD handlers first, then ends with `return +0x1624 == 1`, so
+  walking, attacking and picking up with the left button are eaten; ground items cannot be picked up (`0x4526a0` is not called
+  with `+0x1624 != 0`); the right-click chain `0x445a40` starts with "`+0x1624 == 1` -> `+0x1624 = 0`, click eaten"
+  (a **right click cancels**); each tick (`0x41e4f0`) shuts the mode when the item window is shut; the cursor (`System.njp` through
+  sheet 3, `0x4088b0`) is **pattern 1** instead of 0 while it waits.
+- OpenSF: `game_identify_begin` / `game_identify_click` (`play_game.c`), the window's branch in `ui_mouse_click`, the eaten clicks, the
+  right-click cancel, the per-frame shut test and the cursor pattern in `sfplay.c`. Replaces the instant "identify everything carried"
+  of OpenSF (the IDENTIFY *script command* still does that, as the original). `sfplay --crop-identify OUT "$SF" 00000001` adds
+  three items (two unknown), starts the pick, clicks a known item, an empty cell and an unknown item (logged) and shows the
+  window as it waits. **Not done:** the zeroing of the other window state words (OpenSF's windows have their own flags).
+
 ## Screen shots: PrintScreen and Pause — confirmed
 
 Sources: ShadowFlare.exe key handlers at 0x4026e0 (down) and 0x402840 (up),

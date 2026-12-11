@@ -630,6 +630,7 @@ typedef struct sf_game {
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int power_charge, power_ticks, power_flash;
+    int identify_pick;        /* player +0x1624: the Identify spell is waiting for an item to be picked */
     int walk_step, atk_step, cast_step; /* the character's speed steps (0..9) */
     int unlock_sw;            /* SETUNLOCKSW's value, good for one script tick */
     int ptr_held;             /* the left button is down (the mouse object's +8, read by CCHECKn) */
@@ -1014,6 +1015,10 @@ void game_partner_ability_test(sf_game *g, const char *what); /* --test-partner 
 int game_spell_aims_at_enemy(int spell);
 int game_can_cast_ex(const sf_game *g, int spell, int hp, int max_hp, int shift);
 int game_can_cast(const sf_game *g, int spell, int hp, int max_hp);
+/* Identify (spell 17): the blow frame opens the item window and waits for a click on an unidentified
+ * backpack item (`+0x1624`); a right click, closing the window or leaving the map cancels. */
+void game_identify_begin(sf_game *g);
+int game_identify_click(sf_game *g, sf_inv *inv, int gx, int gy);
 int game_cast_spend_mp(sf_game *g, int spell);
 int game_player_cast_blow(sf_game *g, int spell, int32_t tx, int32_t ty, int dir, int wait,
                           int *hp, int max_hp);

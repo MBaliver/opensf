@@ -70,9 +70,9 @@ numbers in brackets). "Not checked" means OpenSF's behaviour was not traced.
 * Impact: high for the Witch/Wizard line's Explosion: timing, area (a 640 square against a 300 circle),
   damage formula and visuals all differ. (The magical-formula claim is read from the record kind `[1] = 3`.)
 
-## 5. DONE 2026-12-10 (except Identify): Spell refusals of the click do not match (0x441c00, 0x449a40)
+## 5. DONE 2026-12-10: Spell refusals of the click do not match (0x441c00, 0x449a40)
 
-**Done**; the Identify busy test is moot (+0x1624 means the Identify item window is open; OpenSF has no such window). See docs/formats.md, "Right click: spell refusals and aim".
+**Done**; the Identify busy test is done with the Identify window (2026-12-10, formats.md "The Identify spell's pick"). See docs/formats.md, "Right click: spell refusals and aim".
 
 * Original [10, 11]: with the plain right click (no SHIFT) only **Berserker** is refused in Power mode;
   Moon and Energy Shield are refused only with SHIFT + right click. Also refused: Sonic Blade (15) without a weapon of

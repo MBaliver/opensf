@@ -4779,6 +4779,16 @@ int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui
         /* Keep trade modal so unpaid shop items cannot be dropped on ground. */
         return 1;
     }
+    if (g->identify_pick && button == SDL_BUTTON_LEFT && inv->open && has_window(inv) &&
+        pt_in(mx, my, WIN_X, 0, WIN_W, 412)) {
+        /* The Identify pick (0x446320): the item window takes every click inside it; only a backpack cell
+         * with an unidentified item does anything. */
+        if (mx >= WIN_X + GRID_X && my >= GRID_Y && mx < WIN_X + GRID_X + PACK_W * CELL &&
+            my < GRID_Y + PACK_H * CELL &&
+            game_identify_click(g, inv, (mx - WIN_X - GRID_X) / CELL, (my - GRID_Y) / CELL))
+            game_player_stats(g, NULL);
+        return 1;
+    }
     if (button == SDL_BUTTON_LEFT &&
         (handle_magic_click(inv, au, mx, my) || handle_sheet_click(inv, au, mx, my) ||
          handle_special_click(inv, au, mx, my))) {
