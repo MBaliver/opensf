@@ -147,6 +147,9 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
   logged when they change) minus one. The original fires late now and then (`tick+402` for a planned 400) and takes a
   fired press 2..3 frames later in about one click in ten (seen: `tick+400` taken in frame 403 in three scenarios of
   one batch, `tick+300` in 303 in `hunter_fire1`); with planned times those showed as "cast timing" differences.
+* **Memory watch:** `TICKRUN_WATCH=ADDR,[PTR]+OFF,..` (hex or decimal) makes `run_original.sh` log those dwords to
+  `orig/watch.log` as `epoch_ms v..` whenever one changes (-1 for a null pointer). Title scripts always log the creation
+  page's `0x482d9c`/`0x482da0` (the portrait slide counter, `0x423ca0`) to `orig/page.log`; `events.log` notes the t0 epoch.
 * **Lost trace records** (fixed 2026-12-14): the rand() cave takes its ring slot (`lock xadd`) before it writes the
   record, so `tickrun.py` could copy a slot still all zero; the record then had thread 0, fell out of the logic
   thread's stream and every later index was one short (`mage_cast3`: one bar spark "missing" at frame 130).
