@@ -1129,6 +1129,8 @@ int game_attack_chart(const sf_game *g, int step);
 int game_attack_lunges(const sf_game *g);
 int game_volley_roll(sf_game *g);
 int game_volley_collect(const sf_game *g, int *ids);
+/* every enemy slot in the engine's object order (Scenario.Mct file order, then the enemies from no file by slot) */
+void world_enemy_order(const sf_world *w, int ord[MAX_ENEMIES]);
 int game_fire_volley(sf_game *g, int dir, const int *ids, int n);
 int is_attack_chart(int chart);
 int missile_live(const missile_t *b);
