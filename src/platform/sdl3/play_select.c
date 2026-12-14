@@ -182,7 +182,7 @@ static void enter_name_phase(select_state *st, int sex_idx, sf_audio *au, SDL_Wi
 static void cancel_name_phase(select_state *st, sf_audio *au, SDL_Window *win) {
     st->phase = SEL_PHASE_SEX;
     st->slide_trans = 2000;
-    st->sex_sel = (st->chosen_sex == 1) ? 0 : 1;
+    st->sex_sel = 0; /* 0x423ca0: ESC puts the highlight back on the man (+0x48 = 0), whoever was chosen */
     st->mouse_locked = 1;
     st->error_msg[0] = '\0';
     set_text_input(st, win, 0);
