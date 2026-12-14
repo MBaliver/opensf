@@ -2235,7 +2235,7 @@ static void player_blow_stagger(const sf_game *g, sf_stagger_attack *a) {
 static int game_hit_roll(sf_game *g, enemy_t *e, const int32_t ps[4]) {
     if (!e->has_es) return 1;
     if (sf_combat_roll_hit(&sf_crt, ps[2], e->es.evasion)) return 1;
-    game_miss_fx(g, e->x, e->y);
+    game_miss_fx(g, e->x, e->y, e->rect);
     return 0;
 }
 
@@ -2497,7 +2497,7 @@ int game_enemy_hits(sf_game *g, enemy_t *e, int slot) {
     g->enemy_landed = 0;
     int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u); /* the blow object's word 0x22, rolled as it is made */
     if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], ps[3])) {
-        game_miss_fx(g, g->px, g->py);
+        game_miss_fx(g, g->px, g->py, PLAYER_RECT);
         return 0;
     }
     g->enemy_landed = 1;
@@ -3472,12 +3472,16 @@ static missile_t *world_new_fx(sf_world *w, int asset, int32_t x, int32_t y) {
  * moves it from the tick after: +speed / 10 a tick starting at 500, speed -100 a
  * tick; each time it falls back under 400 it is set to 400 and the speed restarts at
  * 300, 200, then none (three small bounces); then the opacity falls 100 a tick from
- * 1000 and the text goes when it reaches 0. */
-void game_miss_fx(sf_game *g, int32_t x, int32_t y) {
+ * 1000 and the text goes when it reaches 0. `rc` is the target's box. */
+void game_miss_fx(sf_game *g, int32_t x, int32_t y, const int32_t rc[4]) {
     if (!g->items || !g->items->has_miss_pat) return;
     missile_t *f = world_new_fx(g->w, -1, x, y);
     if (!f) return;
     f->miss = 1;
+    /* its option box is the point past the target box's lower right corner (0x42c80a: right + 1, bottom + 1) */
+    f->sort_set = 1;
+    f->sort_x = rc[2] + 1;
+    f->sort_y = rc[3] + 1;
     f->eff_serial = ++g->w->effect_serial;
     f->life = 35;
     f->height = 400;
@@ -3791,7 +3795,7 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     else if (sf_combat_roll_hit(&sf_crt, b->hit, e->es.m_evasion)) /* 0x412a40, word 1 = 3: the spell's own element */
         dmg = sf_combat_spell_hits_enemy(&sf_crt, b->attack, spell_elem, e->es.element, e->es.m_defense);
     else {
-        game_miss_fx(g, e->x, e->y);
+        game_miss_fx(g, e->x, e->y, e->rect);
         landed = 0;
     }
     /* The hurt routine (0x459690) runs for every hit that lands: the record's word 0x49 is the
@@ -3851,7 +3855,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
         int32_t ps[4];
         game_player_stats(g, ps);
         if (!sf_combat_roll_hit(&sf_crt, 9999, ps[3])) {
-            game_miss_fx(g, g->px, g->py);
+            game_miss_fx(g, g->px, g->py, PLAYER_RECT);
             return 0;
         }
         sf_stagger_attack a;
@@ -3872,7 +3876,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     game_player_stats(g, ps);
     if (b->spell >= 0) { /* spells: magic hit, magic power, magic defense */
         if (!sf_combat_roll_hit(&sf_crt, b->hit, g->eff[SF_PS_M_EVASION])) {
-            game_miss_fx(g, g->px, g->py);
+            game_miss_fx(g, g->px, g->py, PLAYER_RECT);
             return 0;
         }
         const sf_tbd *tbd = g->items->has_tbd ? &g->items->tbd : NULL;
@@ -3890,7 +3894,7 @@ static int game_shot_roll(sf_game *g, const missile_t *b) {
     /* A missile's blow is kind 0 like a melee one (only a spell's kind 3 is
      * magic): it is dodged with the physical evasion. */
     if (!sf_combat_roll_hit(&sf_crt, e->es.hit[b->slot], ps[3])) {
-        game_miss_fx(g, g->px, g->py);
+        game_miss_fx(g, g->px, g->py, PLAYER_RECT);
         return 0;
     }
     sf_stagger_attack a;
@@ -3981,7 +3985,7 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
             /* the order of the original's trace, per body: the hit roll (the record's rate 9999 against its evasion, 0x413e26),
              * the damage, the stagger, the extra spark roll (word 0x48) */
             if (e->has_es && !sf_combat_roll_hit(&sf_crt, 9999, e->es.evasion)) {
-                game_miss_fx(g, e->x, e->y);
+                game_miss_fx(g, e->x, e->y, e->rect);
                 continue;
             }
             int dmg = !e->has_es ? f->attack
@@ -5013,7 +5017,7 @@ static void partner_strike_enemy(sf_game *g, enemy_t *e, int32_t ox, int32_t oy,
                                  int *kills, sf_audio *au, int blow, int spark) {
     partner_t *pt = &g->partner;
     if (e->has_es && !sf_combat_roll_hit(&sf_crt, pt->st.hit, e->es.evasion)) {
-        game_miss_fx(g, e->x, e->y);
+        game_miss_fx(g, e->x, e->y, e->rect);
         return;
     }
     /* the blow's spark (rand() & 3, 0x45ffa0) is rolled after the hit and before the damage (0x412a40) */
@@ -5176,7 +5180,7 @@ static int game_enemy_hits_partner(sf_game *g, enemy_t *e, int slot, sf_audio *a
     if (!partner_targetable(g) || !e->has_es || slot < 0 || slot >= SF_ENEMY_NATTACKS) return 0;
     if (partner_untouchable(g)) return 0;
     if (!sf_combat_roll_hit(&sf_crt, e->es.hit[slot], pt->st.evasion)) {
-        game_miss_fx(g, pt->x, pt->y);
+        game_miss_fx(g, pt->x, pt->y, partner_rect(g, (int32_t[4]){ 0 }));
         return 0;
     }
     g->enemy_landed = 1; /* the blow passed its roll: the caller raises event 17 */
@@ -5236,7 +5240,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
         mark = b->mark; /* the record's word 3 (kinds 5 and 7) */
     }
     if (!sf_combat_roll_hit(&sf_crt, hit, magic ? pt->st.m_evasion : pt->st.evasion)) {
-        game_miss_fx(g, pt->x, pt->y);
+        game_miss_fx(g, pt->x, pt->y, partner_rect(g, (int32_t[4]){ 0 }));
         return 0;
     }
     /* 0x412a40 answers a fixed-damage record (word 0x25 = 1) with its attack as it is, for the companion
@@ -6987,9 +6991,9 @@ static void order_trace(uint32_t serial) {
 void game_order_test(sf_game *g) {
     int32_t x = g->px, y = g->py;
     int kk = 0;
-    game_miss_fx(g, x, y);                       /* oldest */
+    game_miss_fx(g, x, y, PLAYER_RECT);                      /* oldest */
     game_mine_blast(g, x + 300, y, 1, NULL);     /* a mine tail */
-    game_miss_fx(g, x + 100, y);                 /* a miss text between */
+    game_miss_fx(g, x + 100, y, PLAYER_RECT);                /* a miss text between */
     spellrun_t *r = &g->w->runs[0];              /* a spell object, newest */
     memset(r, 0, sizeof *r);
     r->active = 1;

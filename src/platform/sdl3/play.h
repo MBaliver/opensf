@@ -994,7 +994,7 @@ int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 void game_fx_at(sf_game *g, int32_t id, int32_t x, int32_t y);
 void game_fx_dir(sf_game *g, int32_t id, int32_t x, int32_t y, int dir);
 /* The miss text (effect 20012) over a body at (x, y). */
-void game_miss_fx(sf_game *g, int32_t x, int32_t y);
+void game_miss_fx(sf_game *g, int32_t x, int32_t y, const int32_t rc[4]);
 /* The blood burst (effect 20013 x5, clip 0x3d) of a blow that hit enemy `e` (0x459690). */
 void game_enemy_blood(sf_game *g, enemy_t *e);
 /* The absorption roll of a player's blow or bolt (0x44f990): non-zero = it bleeds. */

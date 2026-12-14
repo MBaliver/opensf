@@ -1599,10 +1599,10 @@ title_session:
         fprintf(stderr, "blood: %d effects alive after %d ticks\n", live, crop_blood);
     }
     if (crop_mode && crop_miss >= 0) {
-        game_miss_fx(&game, px, py);
+        game_miss_fx(&game, px, py, PLAYER_RECT);
         for (int i = 0, n = 0; i < MAX_ENEMIES && n < 2; i++) {
             if (!world.enemies[i].active || world.enemies[i].state == ST_DEAD) continue;
-            game_miss_fx(&game, world.enemies[i].x, world.enemies[i].y);
+            game_miss_fx(&game, world.enemies[i].x, world.enemies[i].y, world.enemies[i].rect);
             n++;
         }
         for (int t = 0; t < crop_miss; t++) {

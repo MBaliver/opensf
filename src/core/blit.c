@@ -688,10 +688,13 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
         int body = 0, shade = 0;
         actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
         int id = -(k + 1);
-        if (body && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
+        unsigned bc = actor_classes(a, 0), sc = actor_classes(a, 1);
+        /* one screen object per cell (SetObject 0x10001e50): no standing cell, no class-0 entry (a fallen
+         * player's last frame is wholly underlay, so everything after it is "after the player", 0x4032c0) */
+        int standing = !a->caf || a->floor || (bc & 1u);
+        if (body && standing && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
         if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
         if (a->floor) continue; /* a floor object is wholly underlay, class 0 */
-        unsigned bc = actor_classes(a, 0), sc = actor_classes(a, 1);
         for (int c = 1; c <= 3; c++) {
             int uid = -(ACT_UNDER + c * ACT_CLS + k + 1);
             if (body && (bc >> c & 1) && push_idx(&objs_idx, &nobjs, &cap_objs, uid) < 0) goto cleanup;
@@ -703,15 +706,16 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
     sort_obj_list(obl_objs, actors, shd_idx, nshd);
     sort_obj_list(obl_objs, actors, objs_idx, nobjs);
 
-    int player_pos = nobjs, ppx = 0, ppy = 0;
+    /* 0x4032c0 walks the whole list and keeps the LAST cell of the local player, of any class */
+    int player_pos = nobjs, ppx = 0, ppy = 0, local = 0;
+    while (local < nactors && !actors[local].is_player) local++; /* the local player is the first one */
     for (int i = 0; i < nobjs; i++) {
         if (objs_idx[i] < 0) {
             int pc;
             const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
-            if (a->is_player && pc == 0) {
+            if (a == &actors[local]) {
                 player_pos = i;
                 sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
-                break;
             }
         }
     }

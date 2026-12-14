@@ -3751,7 +3751,7 @@ int pick_actor_npc(const sf_world *w, const npc_t *n, sf_actor *out) {
     npc_pose(n, &ca->caf, &nanim, &nframe);
     *out = (sf_actor){
         .x = n->x, .y = n->y,
-        .rect = { -80, -80, 79, 79 },
+        .rect = { n->rect[0], n->rect[1], n->rect[2], n->rect[3] }, /* SetObject sorts by the object's box +0x20 (0x45d6b8) */
         .caf = &ca->caf, .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
         .anim = nanim, .dir = n->dir, .frame = nframe,
@@ -3778,7 +3778,7 @@ int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
     *out = (sf_actor){
         .x = e->x, .y = e->y,
         .dx = (e->shake_draw & 1) ? 10 : -10, .dy = (e->shake_draw & 1) ? -10 : 10, /* every state draws so (0x45ab82..) */
-        .rect = { -80, -80, 79, 79 },
+        .rect = { e->rect[0], e->rect[1], e->rect[2], e->rect[3] }, /* sorted by its box +0x20 (SetObject 0x45abcc) */
         .caf = &ca->caf, .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
         .anim = e->anim, .dir = e->dir, .frame = fr,
@@ -3793,10 +3793,12 @@ int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
 
 int pick_actor_partner(const partner_t *pt, sf_actor *out) {
     if (!pt->active || pt->asleep || pt->ca.caf.nanims <= 0) return 0;
+    int32_t h = pt->ai.obj_half;
     int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
     *out = (sf_actor){
         .x = pt->x, .y = pt->y, .dx = pt->draw_dx, .dy = pt->draw_dy, /* (-10, +10), 0x45fff0.. */
-        .rect = { -60, -60, 59, 59 },
+        /* sorted by its object box +0x20 (SetObject 0x4603a5): the stat block's, or a leap's blow box */
+        .rect = { h ? -h : SF_PT_RECT[0], h ? -h : SF_PT_RECT[1], h ? h : SF_PT_RECT[2], h ? h : SF_PT_RECT[3] },
         .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
         .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,
         .anim = pt->anim, .dir = pt->dir, .frame = len > 0 ? ((int)pt->anim_t) % len : 0,
@@ -3865,8 +3867,10 @@ int pick_actor_drop(const sf_item_bank *ib, const drop_t *d, sf_actor *out) {
 }
 
 /* The colour a name is drawn in: the Mct's R, G, B after the name (0x40ee70). */
+/* The four bytes land as one dword at the object's +0xbc (0x428296) and the tag passes +0xbe, +0xbd, +0xbc as
+ * R, G, B (0x40f652): the file holds B, G, R (a shipped 80c0e0 is the Warehouse's gold, 224, 192, 128). */
 static uint32_t mct_rgb(const uint8_t rgba[4]) {
-    return 0xFF000000u | (uint32_t)rgba[0] << 16 | (uint32_t)rgba[1] << 8 | rgba[2];
+    return 0xFF000000u | (uint32_t)rgba[2] << 16 | (uint32_t)rgba[1] << 8 | rgba[0];
 }
 
 static void (*g_prehud)(sf_surface *, void *);
@@ -3949,7 +3953,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const char_assets *rc = w->rpartner[i].ca;
         actors[nactors++] = (sf_actor){
             .x = w->rpartner[i].x, .y = w->rpartner[i].y, .dx = -10, .dy = 10,
-            .rect = { -60, -60, 59, 59 },
+            .rect = { SF_PT_RECT[0], SF_PT_RECT[1], SF_PT_RECT[2], SF_PT_RECT[3] },
             .caf = &rc->caf, .sprites = &rc->sprites,
             .shadow = rc->has_shadow ? &rc->shadow : NULL,
             .anim = w->rpartner[i].anim, .dir = w->rpartner[i].dir, .frame = w->rpartner[i].frame,
@@ -4116,7 +4120,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const missile_t *b = &w->missiles[i];
         if (b->kind != MS_FX || !b->miss || b->life <= 0) continue;
         actors[nactors++] = (sf_actor){
-            .x = b->x, .y = b->y, .rect = { 0, 0, 1, 1 },
+            .x = b->x, .y = b->y, .rect = { b->sort_x, b->sort_y, b->sort_x, b->sort_y },
             .sprites = &ib->miss_pat, .frame = 0,
             .height = b->height, .alpha = b->miss_shown,
         };
