@@ -303,7 +303,6 @@ static void prehud_draw(sf_surface *s, void *arg) {
     prehud_ctx *c = arg;
     game_map_reveal(c->game, c->px, c->py);
     draw_automap(s, c->game, c->px, c->py);
-    draw_staff(s, c->items->has_hud ? HUD_H : 0);
     g_win.mx = c->mx;
     g_win.my = c->my;
     g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
@@ -2885,7 +2884,7 @@ title_session:
             staff_start(gamedir);
             if (g_win.staff_t >= 0) g_win.staff_t = crop_staff;
             fprintf(stderr, "staff: %d lines\n", g_win.staff_n);
-            draw_staff(&s, items.has_hud ? HUD_H : 0);
+            draw_staff(&s, 0);
         }
         if (crop_missions) {
             int shown = 0;

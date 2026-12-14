@@ -52,6 +52,7 @@ cp -n "$G/SFlare.Cfg" "$WORK/seed/SFlare.Cfg"
 O=$WORK/osf/game
 mkdir -p "$O/Save" "$WORK/osf/cwd"
 for d in Character Map Player Scenario System Shaders; do ln -sfn "$G/$d" "$O/$d"; done
+ln -sfn "$G/ShadowFlare.exe" "$O/ShadowFlare.exe" # the credits roll reads its strings from the exe (staff_load)
 # 640x480 window, sound 0, every OpenSF extra switch OFF (the original's behaviour); Display Darkness OFF:
 # the original under Wine draws no darkness overlay (README, differences)
 [ -f "$WORK/osf/cwd/opensf-video.cfg" ] || printf '0 0 1 0 0\n1 1 0 3 4 2 3 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0\n' > "$WORK/osf/cwd/opensf-video.cfg"
