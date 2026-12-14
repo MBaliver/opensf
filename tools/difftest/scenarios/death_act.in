@@ -1,0 +1,22 @@
+# death.in with actions after the respawn: stand still in 00000005 until the goblins kill the player (the fall comes at about
+# tick 570..700, run to run), the respawn in the town (fall + 164 ticks), then three walks by click and the status window,
+# input-timed after the respawn's load (a tick of its own, 0x41e4f0 / 0x435b60). Save and Exit at the end.
+# seed 00000005 0
+0     move 320 246
+100   shot d00
+20000 shot d01
+26000 shot d02
+30000 shot d03
+32000 click 400 280
+33500 shot a00
+35000 click 240 220
+36500 shot a01
+38000 click 320 330
+39500 shot a02
+40000 key s
+41000 shot a03
+41500 key s
+43000 key Escape
+44000 click 320 324
+45000 click 345 208
+48000 end

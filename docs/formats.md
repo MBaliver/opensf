@@ -4639,7 +4639,7 @@ Found and fixed (each moved the first mismatching draw):
 - **The swept mover reads one cell more on every side** (`0x414990`, ground cells by `GetGroundRect`, plain C division): with a slide hint the cell range is widened by one cell each way and every blocking cell in it runs the whole step walk, so it sets the hint marks; a wall one cell off the box turns a clear corner into the pull back to the first step. Only the ground cells are widened; wall objects use their exact rectangle. (`nav.c`, `move_slide_impl`.)
 - **The Warrior's chain blows use their own swing-rate table, 0.8 to 1.7** (states `0x4364e0` 0xb/0xc, `0x436c20` 0xe/0xf, `0x4372b0` 0x10/0x11; the generic swing states use 0.6 to 1.5): the first blow lands at frame 191 and the second at 202 as in the original (counter `+0x30c`, frame `+0x308 = ftol(counter * rate)`, blow flag `+0x1610`, lunge `+0x1614` all agree with `TICKRUN_PANIM`). `sf_pstat_step_permille` mode 3.
 - **Draw order of a kill**: hit roll, weapon spark, absorb, damage; the hurt routine (stagger roll, extra spark); then the weapon wear roll (30%, `0x4370dc` / `0x436a42`, after the hurt returns); then, in the enemy's own first dying tick (`0x45bec0`), the drop table (`0x417550`), the gold (`0x45a030`) and the corpse effect (`& 8`, `0x45bfba`). OpenSF rolled wear before the hurt and the loot at the blow.
-- **A dying enemy has no body**: the player's lunge passes through a fresh corpse.
+- **A dying enemy has no body**: the player's lunge passes through a fresh corpse. (Corrected 2026-12-15, drops10: the body goes at the end of the enemy's own first dying tick, not at the blow; see "drops round 10".)
 - **Enemies are not blocked by the companion** (their body mask drops `0x40`): enemy 99 of the pickup scenario walked straight through where the companion stood.
 - **The run state copies the position whatever the walker answers** (`0x435530`, the store at `0x435759` is reached from both branches; the walk state `0x4351f0` takes the step only on 1): the step that crosses the goal stands and the walk ends in the same tick.
 - `tickrun.py`: `TICKRUN_PANIM` (the player's swing state per frame) and `TICKRUN_PARTBOX` (`partbox.log`: position and box of each companion object).
@@ -4862,7 +4862,8 @@ draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlie
   and the swings (`0x435e60`) end with `+0x318 = 1` (stand). So a press during a chain is lost at its end, as OpenSF
   drops it. Not changed; recorded because it is the rule the next-blow timing rests on.
 - Open: boss_gargoyles frame 239: at the kill the original rolls one gold draw (`0x45a08c`, `0x45a0de`) where OpenSF
-  rolls two (`sf_combat_gold_drop`) before the death effect (`0x45bfba`).
+  rolls two (`sf_combat_gold_drop`) before the death effect (`0x45bfba`). (Not so: see "drops round 10", the two
+  addresses are the chance and the amount, and the divergence starts at frame 228.)
 
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 
@@ -4942,4 +4943,37 @@ Scenarios (`tools/difftest/scenarios`): `female_walk` (Witch 20 on the road: wal
 - Harness: `play_replay.c` pushed the typed character of a `key` event (what the name box reads) only from a text event, which no script makes (a merge had moved it): no name was ever typed in a `# start: title` script.
 
 Not explained / still apart: the slide of the chosen portrait in the middle (`n_slide_mid` 5.4 %, the man's 7.5 % too: the title screens are not tick-synchronised); behind the gate of 00000005 the original hides a goblin and the companion that OpenSF draws faded (the occluder fade); the man's `death.in` has one extra draw in OpenSF at tick 495 (an enemy, before the fall: 229 index-for-index), not looked into.
+
+## Differential run, drops round 10 (2026-12-15): a fresh corpse still blocks, and the respawn's load tick
+
+- **boss_gargoyles was not the gold.** At a kill the original makes two gold draws, as OpenSF does (`0x45a030`): the
+  chance (`0x45a08c`, `rand() % 100 < +0x198`), the coin item (`0x462d30(4, 0, 0)`, no draw) put at
+  `x + box right (+0x28), y + box bottom (+0x2c) + 100` (`0x4663e0`), then the amount (`0x45a0de`,
+  `(rand() % (+0x1a0 - +0x19c + 1) + +0x19c) * (100 + bonus) / 100`, at least 1; the bonus is `0x44f8b0` of the killer
+  player `+0x2a4 % 10` when its `+0x2d8` is 1; a client, `0x482db0 == 2`, makes none). OpenSF's `sf_combat_gold_drop`
+  and `game_enemy_spoils` match that (the only caller; `game_enemy_killed` is used by test hooks only). The
+  frame-239 draw was the end of a divergence that starts at frame 228.
+- **A killed enemy blocks until its own first dying tick.** The enemy's tick (`0x4591xx`) runs the state
+  (`0x459290`), then the slot update through the vtable (`+0xc`, `0x45924a` -> `0x459f60`), which sets the judgement
+  status to 0 once `+0x258` is set; `0x45bec0` sets `+0x258 = 1` on the first dying tick (`0x45bf9e`). So a corpse is a
+  body for everything that moves before its own tick in the tick of the blow. boss_gargoyles frame 228: the blow kills
+  gargoyle 5; gargoyle 3, ticking before it, has its x step stopped by 5's box (0, -30), then takes the 1-unit rest of
+  it at 229 and its full step at 230. OpenSF dropped the body at the blow, so 3 was a tick ahead and chose its next
+  action at 238 instead of 239. `game_bodies` now skips a dead enemy only once its corpse tick ran (`death_t != 0`).
+  boss_gargoyles 1149 -> 2056/2056.
+- **The respawn takes the gate's load tick.** The fall (`0x435b60`) counts `+0x320` on its last frame; at
+  `+0x320 >= 0x78` (and `+0x2d0 & 1`) it sets `+0x1598 = 1`, the map (`0x466430`) and entry (`0x427ab0`) into
+  `+0x440/+0x444`, and `+0x43c = 1`, the same request a gate makes. `0x41e4f0` starts with the player's `+0x43c`: when 1
+  it calls `0x41c9a0` and returns (`0x41e825`): that tick is the load alone (no world, no HUD sparks). death frame 733
+  asks, 734 is the sparkless load, 735 the town. OpenSF's respawn now ends in the same rest tick as a gate
+  (`warp_rest`); its wait (`pdie_wait >= DEATH_WAIT`) was already the original's count. And when a warp asked for in
+  one frame is still waiting at the next ticked frame (no frame without a tick in between, as on a loaded machine),
+  that tick is the load tick itself (`load_tick` in `sfplay.c`): before, the order of load, world and rest depended
+  on the frame pacing.
+- New scenario `death_act.in`: death.in with three click walks and the status window after the respawn. With the
+  usual event lag 1 the walk after the respawn starts at the original's frame (posdiff: no position differs but the
+  load frame) and every draw agrees (705/705); master walked a tick early and stopped at the first town NPC roll
+  (654). `compare.sh` breaks a tie between lag 0 and lag 1 towards 0, which can keep the wrong run here.
+- death_w5 (`# mksave: 6 5 scen=1:0 hp=1`) never falls in the original's runs (no `0x435c5f` draw in two runs): it
+  does not test the respawn.
 
