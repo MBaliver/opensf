@@ -5783,7 +5783,7 @@ int game_foes_test(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
         }
         int fx_ok = kind == 6 || kind == 3 || kind == 1 || kind == 2 ? b->hit_fx >= 21000 && b->hit_fx <= 21003
                                                                       : b->hit_fx >= 21007 && b->hit_fx <= 21009;
-        int fx2_ok = b->hit_fx2 == (kind == 4 ? 20000 : kind == 5 ? 21013 : 0);
+        int fx2_ok = b->hit_fx2 == (kind == 4 ? 20000 : kind == 5 ? 21013 : kind == 6 ? 21023 : 0);
         int mark_ok = b->mark == (kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE);
         int light_ok = (b->light == 0) == (kind >= 3 && kind <= 6);
         fprintf(stderr, "foes kind %d: spark %d, second %d, mark %d, light %d, half %d: %s\n", kind, (int)b->hit_fx,
