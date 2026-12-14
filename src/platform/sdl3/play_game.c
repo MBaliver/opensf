@@ -4203,14 +4203,21 @@ void game_tick_begin(sf_game *g) {
     }
 }
 
-/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order of
- * its slot. Returns the damage dealt to the player. The effects (the spell objects, the mines'
- * tails, the miss texts) come after, in game_tick_effects. */
+/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order made
+ * (the list is sorted by object number, 40000000+ counting up), not the order of the slots, which are
+ * reused; one made during the pass comes last and is ticked in it. Returns the damage dealt to the
+ * player. The effects (the spell objects, the mines' tails, the miss texts) come after, in
+ * game_tick_effects. */
 int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     int hurt = 0;
-    for (int i = 0; i < MAX_MISSILES; i++) {
-        missile_t *b = &g->w->missiles[i];
-        if (!missile_live(b)) continue;
+    for (uint32_t last = 0;;) {
+        missile_t *b = NULL;
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            missile_t *c = &g->w->missiles[i];
+            if (missile_live(c) && c->serial > last && (!b || c->serial < b->serial)) b = c;
+        }
+        if (!b) break;
+        last = b->serial;
         if (b->miss) continue; /* an effect: ticked with the others */
         if (b->born_in_pass) { b->born_in_pass = 0; continue; }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
