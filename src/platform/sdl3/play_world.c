@@ -813,6 +813,7 @@ int game_save(const sf_game *g, const char *base, const char *out) {
     }
     int rc = sf_ssv_save(&sv, out);
     sf_ssv_free(&sv);
+    if (rc == 0 && sf_osx_save_for(&g->side, out) != 0) fprintf(stderr, "osx: cannot write the sidecar of %s\n", out);
     return rc;
 }
 

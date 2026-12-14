@@ -44,6 +44,7 @@ add_library(sfcore STATIC
   src/core/pstat.c
   src/core/ssv.c
   src/core/ssv_write.c
+  src/core/osx.c
   src/core/newchar.c
   src/core/cam.c
   src/core/i18n.c
@@ -73,6 +74,9 @@ enable_testing()
 add_executable(net_test tests/net_test.c)
 target_link_libraries(net_test sfcore)
 add_test(NAME net_test COMMAND net_test)
+add_executable(osx_test tests/osx_test.c)
+target_link_libraries(osx_test sfcore)
+add_test(NAME osx_test COMMAND osx_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 add_executable(sfinfo tools/sfinfo.c)
 target_link_libraries(sfinfo sfcore)

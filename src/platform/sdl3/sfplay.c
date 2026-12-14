@@ -1114,6 +1114,7 @@ title_session:
     memset(&dlg, 0, sizeof dlg);
 
     static sf_game game;
+    sf_osx_free(&game.side); /* the previous session's, back at the Title Screen */
     memset(&game, 0, sizeof game);
     game.w = &world;
     game.items = &items;
@@ -1152,6 +1153,7 @@ title_session:
     if (has_save) {
         /* The save's three variable arrays are the scripts' QUEST, WARP and SAVE. */
         inv_from_save(&inv, &items, &save);
+        sf_osx_load_for(&game.side, save_path, &save);
         snprintf(inv.hero, sizeof inv.hero, "%.31s", save.name);
         inv.bank = &items;
         save_hp_max = (int)save.stats[SF_SSV_HP_MAX];
