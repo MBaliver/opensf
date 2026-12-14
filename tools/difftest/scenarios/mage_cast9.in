@@ -1,0 +1,16 @@
+# Magician level 20, road, companion active (Space): Energy Shield (F1), Fire Ball (F2) at spell level 15, two goblins
+# mksave: 9 20 spell=9:15,1:15 quick=9,1 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0 move 320 246
+100 shot s00
+300 key space
+800 key F1
+1100 click 365 235 r
+3000 shot s01
+3300 key F2
+3600 click 420 215 r
+6000 shot s02
+17600 key Escape
+18600 click 320 324
+19600 click 345 208
+22100 end

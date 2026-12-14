@@ -3575,6 +3575,11 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
   before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
   own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
+- **A cast staggers always only in states 0x16..0x24 (`0x443cb0`, confirmed).** The hurt routine forces the stagger when
+  `0x15 < state < 0x25`: the cast states of spells 0..14. Sonic Blade and the spells from Mud Javelin up (states
+  `0x25..0x2b`, spells 15..21) roll the ordinary chance like any other state. OpenSF (`game.hurt_mode`, sfplay.c)
+  forced the stagger for every cast before (a goblin's hit on a Counter Burst cast pushed the player 330 units; the
+  original leaves him in place).
 - Enemy staggers (`0x459690`, state 10 = `0x45bb20`) work the same way:
   table 24 adds by the attacker's level (`1..10`) in `enemy.element ^ 1`,
   Warrior chain steps 0 and 1 (`0x4364e0`, `0x436c20`) set `hold = 1`,
