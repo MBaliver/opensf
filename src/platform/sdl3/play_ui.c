@@ -1,4 +1,5 @@
 #include "play.h"
+#include <stddef.h>
 
 /* ---- Tiny 5x7 bitmap font for HUD and Volume Menu ---- */
 
@@ -5358,9 +5359,52 @@ void draw_staff(sf_surface *s, int bar_h) {
 
 static const char *const VIDEO_FILE = "opensf-video.cfg";
 
+/* ---- OpenSF extras (OSF_EXTRAS in play.h) ---- */
+osf_extras g_x;
+int g_osf_tab;
+typedef struct { const char *key, *def; int sec; size_t off; } osf_x_row;
+static const osf_x_row OSF_XT[] = {
+#define OSF_X_ROW(f, label, sec) { #f, label, sec, offsetof(osf_extras, f) },
+    OSF_EXTRAS(OSF_X_ROW)
+#undef OSF_X_ROW
+    { NULL, NULL, 0, 0 },
+};
+static const char *const EXTRAS_FILE = "opensf-extras.cfg";
+static int g_x_loaded;
+
+int osf_x_count(void) { return (int)(sizeof OSF_XT / sizeof OSF_XT[0]) - 1; }
+
+void osf_x_set(int i, int on) {
+    if (i >= 0 && i < osf_x_count()) *(int *)((char *)&g_x + OSF_XT[i].off) = on != 0;
+}
+
+void extras_load(void) {
+    g_x_loaded = 1;
+    FILE *f = fopen(EXTRAS_FILE, "r");
+    if (!f) return;
+    char line[160], k[64];
+    int val;
+    while (fgets(line, sizeof line, f))
+        if (sscanf(line, " %63[^= \t\n] = %d", k, &val) == 2)
+            for (int i = 0; i < osf_x_count(); i++)
+                if (!strcmp(k, OSF_XT[i].key)) osf_x_set(i, val);
+    fclose(f);
+}
+
+void extras_store(void) {
+    if (!g_x_loaded) return;
+    FILE *f = fopen(EXTRAS_FILE, "w");
+    if (!f) return;
+    fprintf(f, "# OpenSF extras (ESC > OpenSF Options): key=value, 1 = on, 0 = off\n");
+    for (int i = 0; i < osf_x_count(); i++)
+        fprintf(f, "%s=%d\n", OSF_XT[i].key, *(const int *)((const char *)&g_x + OSF_XT[i].off));
+    fclose(f);
+}
+
 
 
 void video_load(video_cfg *v, float *sfx, float *bgm) {
+    extras_load();
     FILE *f = fopen(VIDEO_FILE, "r");
     if (!f) return;
     int full, aspect, scale, a, b;
@@ -5403,6 +5447,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
 }
 
 void video_store(const video_cfg *v, float sfx, float bgm) {
+    extras_store();
     FILE *f = fopen(VIDEO_FILE, "w");
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
@@ -5677,25 +5722,30 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
  * without Saving). Drawn as a dark panel when `s` is given; returns the row under (mx, my) or -1,
  * *value = the cell (0 = first) of a row with cells. */
 int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int my, int *value) {
-    static const struct { const char *key, *def; int ncell; } R[OR_ROWS] = {
-        [OR_SCREEN] = { "ui.m_screen", "Screen Mode", 2 }, [OR_ASPECT] = { "ui.m_aspect", "Aspect", 4 },
-        [OR_SIZE] = { "ui.m_size", "Window Size", 3 },
-        [OR_SFX_MIX] = { "ui.o_sfx_mix", "Per-sound Volume", 2 },
-        [OR_DBL_CLICK] = { "ui.o_dbl_click", "Double Click on Items", 2 },
-        [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2 },
-        [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2 },
-        [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2 },
-        [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2 },
-        [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2 },
-        [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2 },
-        [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2 },
-        [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2 },
-        [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2 },
-        [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2 },
-        [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2 },
-        [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2 },
-        [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
-        [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
+    static const struct { const char *key, *def; int ncell, sec; } R[OR_ROWS] = {
+        [OR_SCREEN] = { "ui.m_screen", "Screen Mode", 2, OSF_SEC_GENERAL },
+        [OR_ASPECT] = { "ui.m_aspect", "Aspect", 4, OSF_SEC_GENERAL },
+        [OR_SIZE] = { "ui.m_size", "Window Size", 3, OSF_SEC_GENERAL },
+        [OR_SFX_MIX] = { "ui.o_sfx_mix", "Per-sound Volume", 2, OSF_SEC_GENERAL },
+        [OR_DBL_CLICK] = { "ui.o_dbl_click", "Double Click on Items", 2, OSF_SEC_ITEMS },
+        [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2, OSF_SEC_GENERAL },
+        [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2, OSF_SEC_INTERFACE },
+        [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2, OSF_SEC_INTERFACE },
+        [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2, OSF_SEC_CAMERA },
+        [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2, OSF_SEC_CAMERA },
+        [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2, OSF_SEC_GENERAL },
+        [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2, OSF_SEC_GENERAL },
+        [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2, OSF_SEC_INTERFACE },
+        [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2, OSF_SEC_GENERAL },
+        [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2, OSF_SEC_INTERFACE },
+        [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2, OSF_SEC_COMPANION },
+        [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2, OSF_SEC_CAMERA },
+        [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0, -1 }, [OR_SAVE] = { "ui.m_save", "Save", 0, -1 },
+        [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0, -1 }, [OR_BACK] = { "ui.o_back", "Back", 0, -1 },
+    };
+    static const struct { const char *key, *def; } SEC[OSF_NSEC] = {
+        { "ui.o_sec_general", "General" }, { "ui.o_sec_interface", "Interface" }, { "ui.o_sec_items", "Items" },
+        { "ui.o_sec_companion", "Companion" }, { "ui.o_sec_camera", "Camera" },
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
@@ -5708,7 +5758,13 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
                                   !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
-    int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
+    int tab = g_osf_tab >= 0 && g_osf_tab < OSF_NSEC ? g_osf_tab : 0;
+    /* the rows of every section, so the window keeps one height from tab to tab */
+    int nsec[OSF_NSEC] = { 0 }, most = 0, nx = osf_x_count();
+    for (int r = 0; r < OR_KEYS; r++) nsec[R[r].sec]++;
+    for (int i = 0; i < nx; i++) nsec[OSF_XT[i].sec]++;
+    for (int k = 0; k < OSF_NSEC; k++) if (nsec[k] > most) most = nsec[k];
+    int h = (most + 1 + OR_ROWS - OR_KEYS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;
     if (s) {
@@ -5720,26 +5776,62 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
         draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 9, title, 0xFFFFE070u);
     }
-    for (int r = 0; r < OR_ROWS; r++) {
-        int y = y0 + 8 + (r + 1) * MENU_ROW + (r >= OR_KEYS ? 8 : 0);
-        const char *label = sf_tr(i18n, R[r].key, R[r].def);
+    { /* the section tabs, spread over the width */
+        int y = y0 + 8 + MENU_ROW, tw = 0;
+        for (int k = 0; k < OSF_NSEC; k++) tw += text_px_width(sf_tr(i18n, SEC[k].key, SEC[k].def));
+        int gap = (MENU_W - 24 - tw) / (OSF_NSEC - 1), x = x0 + 12;
+        for (int k = 0; k < OSF_NSEC; k++) {
+            const char *l = sf_tr(i18n, SEC[k].key, SEC[k].def);
+            int w = text_px_width(l);
+            int over = my >= y && my < y + MENU_ROW && mx >= x - gap / 2 && mx < x + w + gap / 2;
+            if (over) { hit = OR_TAB; *value = k; }
+            if (s) {
+                draw_text(s, x, y + 1, l, k == tab ? 0xFFFFE070u : over ? 0xFFFFFFFFu : 0xFF807870u);
+                if (k == tab) fill_rect(s, x, y + 14, w, 1, 0xFFFFE070u);
+            }
+            x += w + gap;
+        }
+    }
+    int list[OR_ROWS + 64], n = 0;
+    for (int r = 0; r < OR_KEYS; r++) if (R[r].sec == tab) list[n++] = r;
+    for (int i = 0; i < nx && n < OR_KEYS + 64; i++) if (OSF_XT[i].sec == tab) list[n++] = OR_X0 + i;
+    for (int r = OR_KEYS; r < OR_ROWS; r++) list[n++] = r;
+    for (int j = 0; j < n; j++) {
+        int r = list[j], slot = r >= OR_KEYS && r < OR_ROWS ? most + 1 + (r - OR_KEYS) : j + 1;
+        int y = y0 + 8 + (slot + 1) * MENU_ROW + (r >= OR_KEYS && r < OR_ROWS ? 8 : 0);
         int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
-        if (!R[r].ncell) {
+        const char *label, *cl[4] = { on, off };
+        const char *const *cv = cl;
+        int ncell = 2, pick, dim = 0;
+        if (r >= OR_X0) {
+            const osf_x_row *x = &OSF_XT[r - OR_X0];
+            char k[64];
+            snprintf(k, sizeof k, "ui.x_%s", x->key);
+            label = sf_tr(i18n, k, x->def);
+            pick = !*(const int *)((const char *)&g_x + x->off);
+            dim = g_net_active; /* forced off in a network session */
+        } else {
+            label = sf_tr(i18n, R[r].key, R[r].def);
+            ncell = R[r].ncell;
+            cv = cells[r];
+            pick = r < OR_KEYS ? chosen[r] : -1;
+        }
+        if (!ncell) {
             if (over) hit = r;
             if (s)
                 draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 1, label,
                           over ? 0xFFFFE070u : 0xFFFFFFFFu);
             continue;
         }
-        if (s) draw_text(s, x0 + 12, y + 1, label, 0xFFFFFFFFu);
+        if (s) draw_text(s, x0 + 12, y + 1, label, dim ? 0xFF807870u : 0xFFFFFFFFu);
         int x = x0 + MENU_W - 12;
-        for (int k = R[r].ncell - 1; k >= 0; k--) {
-            x -= text_px_width(cells[r][k]);
-            if (over && mx >= x - 4 && mx < x + text_px_width(cells[r][k]) + 4) {
+        for (int k = ncell - 1; k >= 0; k--) {
+            x -= text_px_width(cv[k]);
+            if (over && mx >= x - 4 && mx < x + text_px_width(cv[k]) + 4) {
                 hit = r;
                 *value = k;
             }
-            if (s) draw_text(s, x, y + 1, cells[r][k], k == chosen[r] ? 0xFFFFFFFFu : 0xFF807870u);
+            if (s) draw_text(s, x, y + 1, cv[k], k == pick && !dim ? 0xFFFFFFFFu : 0xFF807870u);
             x -= 12;
         }
     }

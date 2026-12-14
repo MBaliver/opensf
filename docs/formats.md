@@ -2178,6 +2178,19 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
 - OpenSF applies Save Image at Game End to "Save and Exit": the save, then the
   picture beside it with the next frame, then the game closes.
 
+## `opensf-extras.cfg` (OpenSF's quality-of-life switches; not in the original)
+
+The OpenSF Options page has section tabs (General, Interface, Items, Companion,
+Camera). The switches that were there before keep their place in
+`opensf-video.cfg`'s second line. Every switch added since is declared by one
+line of `OSF_EXTRAS` in `src/platform/sdl3/play.h` and kept in
+`opensf-extras.cfg` in the working folder: text, one `key=value` a line
+(`1` on, `0` off), `#` starts a comment, unknown keys are ignored and a key
+the file does not name stays off. The whole table is written with
+`opensf-video.cfg`; runs that never read it (the `--crop-*` tests) never
+write it. All of these switches are off by default and read as off while a
+network session runs.
+
 ## `opensf-keys.cfg` (OpenSF's key bindings; not in the original)
 
 The original has no key configuration: its keys are fixed (see "Window flags

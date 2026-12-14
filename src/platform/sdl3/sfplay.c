@@ -28,6 +28,7 @@
  *     --replay FILE     scripted input at game-time ms (tools/difftest/README.md); its `shot` pictures go to
  *                       $OPENSF_REPLAY_OUT; the same file drives the original (tools/difftest/run_original.sh)
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
+ *     --crop-osf-tab N        with --crop-osf: its section N (0 General, 1 Interface, 2 Items, 3 Companion, 4 Camera)
  *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
   *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
  *     --test-input      headless check of the mouse input rules (hold-fire, the Warrior's two buttons, the hover walk); no game folder
@@ -526,6 +527,8 @@ int main(int argc, char **argv) {
             g_opt.smooth_cam = 1;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
+        } else if (!strcmp(argv[i], "--crop-osf-tab") && i + 1 < argc) { /* with --crop-osf: the section shown */
+            g_osf_tab = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-missions") && i + 1 < argc) {
@@ -3506,6 +3509,8 @@ title_session:
                     if (row == OR_CALM_FOLLOW) g_opt.calm_follow = !val;
                     if (row == OR_PATH) g_opt.path_assist = !val;
                     if (row == OR_BACK) osf_open = 0;
+                    if (row == OR_TAB) g_osf_tab = val;
+                    if (row >= OR_X0) osf_x_set(row - OR_X0, !val);
                     continue;
                 }
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) menu_open = 0;

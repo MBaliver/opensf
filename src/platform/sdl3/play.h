@@ -881,7 +881,35 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS,
+       /* osf_walk's other answers: the section tabs (*value = the section), an OSF_EXTRAS switch (OR_X0 + its index) */
+       OR_TAB = OR_ROWS, OR_X0 };
+
+/* ---- OpenSF extras: quality-of-life switches (opensf-extras.cfg, key=value) ----
+ * One line declares a switch: X(field, "English label", section). The field is also its key in
+ * opensf-extras.cfg and, as "ui.x_<field>", its translation key. Every one is off by default and
+ * forced off in a network session: read them only through OSF_X(field). With all of them off the
+ * game must be the same as without them (no engine rand(), no change to the tick order).
+ * Keep each section's lines together, a new one at the end of its section. */
+enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF_SEC_CAMERA, OSF_NSEC };
+#define OSF_EXTRAS(X) \
+    /* Interface */ \
+    /* Items */ \
+    /* Companion */ \
+    /* Camera */
+typedef struct {
+#define OSF_X_FIELD(f, label, sec) int f;
+    OSF_EXTRAS(OSF_X_FIELD)
+#undef OSF_X_FIELD
+    int none_; /* keeps the struct non-empty */
+} osf_extras;
+extern osf_extras g_x;
+extern int g_osf_tab; /* the OpenSF Options page's section shown */
+#define OSF_X(f) (g_x.f && !g_net_active)
+void extras_load(void);  /* opensf-extras.cfg of the working folder; unknown keys are ignored */
+void extras_store(void); /* only after extras_load (crop runs never write it) */
+int osf_x_count(void);
+void osf_x_set(int i, int on);
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
