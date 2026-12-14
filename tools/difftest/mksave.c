@@ -18,6 +18,7 @@
  *   fillbag=ID     every free cell of the 9x4 bag gets a consumable ID (category 3, 1x1); sizes from Item.Ibn
  *                  beside TABLE.Tbd; fillbag runs after gold=
  *   save=N:V       the scripts' SAVEn = V (e.g. save=102:1: Coloch dyes in 01000000)
+ *   quest=N:V      the scripts' QUESTn = V (0 not started, 1 taken, 2 done; e.g. quest=10:2 with save=11:1: the finale)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,10 +78,10 @@ int main(int argc, char **argv) {
         else if (!strncmp(argv[i], "exp=", 4)) expnear = !strcmp(argv[i] + 4, "near");
         else if (!strncmp(argv[i], "scenario=", 9)) sscanf(argv[i] + 9, "%d:%d", &scen, &spawn);
         else if (!strncmp(argv[i], "gold=", 5)) gold = atol(argv[i] + 5);
-        else if (!strncmp(argv[i], "save=", 5)) {
-            int n = -1, v = 0;
-            if (sscanf(argv[i] + 5, "%d:%d", &n, &v) != 2 || n < 0 || n >= s.nvars[2]) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
-            s.vars[2][n] = v;
+        else if (!strncmp(argv[i], "save=", 5) || !strncmp(argv[i], "quest=", 6)) {
+            int n = -1, v = 0, k = argv[i][0] == 's' ? 2 : 0;
+            if (sscanf(strchr(argv[i], '=') + 1, "%d:%d", &n, &v) != 2 || n < 0 || n >= s.nvars[k]) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
+            s.vars[k][n] = v;
         }
         else if (!strncmp(argv[i], "fillbag=", 8)) fill = atol(argv[i] + 8);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);

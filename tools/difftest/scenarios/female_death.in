@@ -1,0 +1,16 @@
+# The female character (sex 0), Warrior 5: death.in with a woman (stand still in 00000005, the Frozen Forest, until the goblins fell her: her stagger, the fall (chart 4 of Player/Female), the death drop, the respawn in town). Her voice on the fall is 0xe (0xd for a man): sound is not compared, OPENSF_SFX_LOG=1 lists OpenSF's.
+# mksave: 6 5 scenario=5:0 sex=0
+0     move 320 246
+100   shot d00
+20000 shot d01
+23000 shot d02
+24000 shot d03
+26000 shot d04
+30000 shot d05
+36000 shot d06
+42000 shot d07
+48000 shot d08
+50000 key Escape
+51000 click 320 324
+52000 click 345 208
+55000 end

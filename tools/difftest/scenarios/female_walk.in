@@ -1,0 +1,27 @@
+# The female character (sex 0), Witch 20 on the road (00000001): walk, run, back, then the status window (her portrait, "Female", "Witch") and the item window (her figure in the equipment), Save and Exit.
+# mksave: 9 20 sex=0 scenario=1:0
+0     move 320 246
+100   shot f00
+500   click 590 330
+1000  shot f01
+1500  shot f02
+2000  shot f03
+2500  shot f04
+3000  click 378 455
+3500  shot f05
+4000  click 50 140
+4500  shot f06
+5000  shot f07
+5500  shot f08
+6000  shot f09
+7000  shot f10
+7500  key s
+8300  shot f_status
+8800  key s
+9200  key i
+10000 shot f_item
+10500 key i
+11000 key Escape
+12000 click 320 324
+13000 click 345 208
+15500 end
