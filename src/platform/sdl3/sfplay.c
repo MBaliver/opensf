@@ -5481,7 +5481,7 @@ title_session:
             int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
             if (g_opt.range_box && g_game_ui && !dead && free_half && by < 408 && !au.vol_open && !dlg.open &&
-                !inv.held && !g_win.dye)
+                !inv.held) /* drawn over the dye window too (original, 2026-12-14) */
                 draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */

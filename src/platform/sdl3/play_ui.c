@@ -4451,11 +4451,11 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     if (g_prehud) g_prehud(s, g_prehud_arg); /* the map, the credits and the full-screen windows: under the bar too */
+    /* the quick-spell strip (0x404ee0) is under the CLOSE tab: with a window that leaves it at x 224 (the dye
+     * window) the tab covers its slots 4..6 in the original (2026-12-14); neither reaches the bar's art */
+    if (ib->has_hud) magic_bar_walk(s, inv, -1, -1);
     draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
-    if (ib->has_hud) {
-        draw_hud(s, ib, inv, php, pmax_hp, pt);
-        magic_bar_walk(s, inv, -1, -1);
-    }
+    if (ib->has_hud) draw_hud(s, ib, inv, php, pmax_hp, pt);
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
