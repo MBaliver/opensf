@@ -3824,7 +3824,8 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
     }
     *out = (sf_actor){
         .x = so->x, .y = so->y,
-        .rect = { so->rect[0], so->rect[1], so->rect[2], so->rect[3] },
+        .rect = { so->rect_empty ? 0 : so->rect[0], so->rect_empty ? 0 : so->rect[1], /* jet nozzles: the puff 20009 sorts after them */
+                  so->rect_empty ? 0 : so->rect[2], so->rect_empty ? 0 : so->rect[3] },
         .caf = so->is_anim ? &ca->caf : NULL,
         .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
@@ -4045,6 +4046,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .anim = manim, .dir = dir, .frame = frame,
             .layer_mask = b->layer_mask, .height = b->height, .is_player = 0,
         };
+        /* a kind-2 jet's option sorts by its strike strip (0x42a300 sets the option's box to it) */
+        if (b->kind == MS_FX && b->trap && b->has_box) memcpy(actors[nactors - 1].rect, b->box, sizeof b->box);
     }
 
     for (int i = 0; i < MAX_SOBJS; i++) {

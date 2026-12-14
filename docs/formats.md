@@ -5053,14 +5053,35 @@ Fixed (each confirmed by running the original):
   window a tick later (see "Script trap shots" under `CREATEOPTIONANGLE`).
 
 Still apart:
-- **The Enemy Hole's drop roll** (`breakable`, frame 98): table 20 (one roll, 100 %) takes slot 2, pool 103 (any of
-  weapons, armour, accessories, levels 1..4, rarities 0 and 1, mask 1). The original draws the roll (`0x4175ff`) and the
-  slot (`0x41763d`) and then nothing: its count (`0x465500`, three calls) found no candidate, so no `0x401520` nine-digit
-  draw and no item. OpenSF finds 921000 of weight (weapons 302000, armour 397000, accessories 222000) and makes an item
-  (60 draws). In `kill_drop` (00000001, table 21, also pool 103) the original found the candidates. What empties the
-  template lists here (the scenario, the level-30 character, something else) is not found.
-- The jet's puff (effect 20009) shows a bright streak from the nozzle for about 12 ticks in the original; OpenSF draws
-  only the cloud (the effect's frame 0 is empty).
+- **The Enemy Hole's drop** (loot round 10, 2026-12-14; fixed, confirmed by running the original): the original was
+  right and the earlier reading wrong. Its frame 98 draws are the hit roll, the spark `& 3` (`0x4361cd`), the absorption
+  (`0x44fa77`), the damage (`0x412cf3`), then the **weapon's wear roll** (`0x4362d5`, after the target's hurt method
+  returned) and only then the drop table and the gold. A bodiless enemy (the hole, `+0x14` 0) rolls its loot in its
+  dying state on its own tick, like any enemy (`0x45bec0`: `0x45a000`, `0x45a030`), but plays no fall effect 21010
+  (`0x45bf9b` skips it without a character) and tells the scenario on that same tick (`0x45c297`: `+0x14` 0 ends the
+  state at once). OpenSF rolled the hole's loot inside the blow, before the wear roll, so its drop table ran one draw
+  early: slot 2 (pool 103, an item) instead of the original's slot 6 (pool 0: category 4, fixed id 1, no draws). OpenSF
+  (`game_enemy_dies`, `game_corpse_tick`, sfplay's enemy pass): a hole now waits for its dying tick. `breakable` 218 ->
+  310 non-spark draws in order; the next difference (frame 178) is the companion's walker, not loot.
+- **The item template lists** (`[0x48ce14] + cat * 4`, linked by `+0x8c`, built once by `0x462f80` in file order,
+  freed by `0x462a60`): dumped from the original's memory in `breakable` (tickrun.py `TICKRUN_ITEMS`,
+  `TICKRUN_ITEMS_AT`): 1264 weapons, 1281 armour, 239 accessories, 31 consumables, 45 misc; pool 103 finds weapons 302000
+  and accessories 222000 there, as OpenSF does. Nothing filters them per map, level or class. `0x465500` reads the
+  level at `+0xc0` for weapons and armour and at `+0x90` for accessories and consumables (jump table `0x46562c`), the
+  rarity at `+0x18`, the weight at `+0x78` (`0x4663d0`), the mask at `+0x88` (`0x4664a0`).
+- **The jet's puff (effect 20009)** (fixed): `OPTION 11000007` is the bluish streak that fades (11 cells, opacity
+  1000..50) and ends in the puff on the floor; OpenSF drew all of it but sorted it behind the jet machine (the nozzle
+  scenery 58000/58001, whose sprite is the machine), so only the part off the machine showed. The script's box
+  `(0, 0, op 5, op 6)` is relative to the effect's spot, like a body's `+0x20` box (OpenSF read it as absolute, which
+  put the sort point at the map's corner), and a scenery object with an empty Mct box sorts as its point (OpenSF's
+  +-40 stand-in box, kept for walking and picking, made the machine cover the puff). `trapfx` (a shot a tick while two
+  nozzles puff): world 0.5 % -> 0.3 %. Confirmed from the original's memory (`trap`, `trapfx`): the puff option's box
+  is `(2, 2, 2, 2)` for operands (1, 1) and `(0, 0, 0, 0)` for (-1, -1), relative; the four nozzle sceneries (vtable
+  `0x476de8`, built at `0x45dca8`) have the box `(0, 0, 0, 0)`; a kind-2 jet's option box is its strike strip
+  (`(-60, 0, 60, 360)` toward facing 7, `(-60, -360, 60, 0)` toward 3), which OpenSF now sorts by too.
+  Still apart in `area_00010002` (pictures only, +0.1 % on four shots): with these boxes a jet is drawn under a corpse
+  and under a piece of the machine where the original draws it over them; the other boxes in those sorts were not
+  dumped.
 - `chest` c02: the original's tag stays on the chest where OpenSF's goes to a Goblin passing in front (1.4 %).
 - Darkness is not compared: Wine draws no darkness overlay and the harness runs OpenSF without it; the lit dungeon of
   `trap` is the only dark-area coverage (draws and saves).

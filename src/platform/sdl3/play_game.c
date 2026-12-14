@@ -3165,12 +3165,12 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
         sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
 }
 
-/* The kill itself: the loot and the experience come with the hit, the scenario is told when the
- * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
- * one of the fallback stray enemies is told at once. */
+/* The kill itself: the experience comes with the hit, the loot on the dying state's first tick and the
+ * scenario is told when the corpse has played out (game_corpse_tick). A body with no character to play
+ * (a hole) does all of it on that first tick; a fallback stray enemy is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
     if (g->net_mode == 1) pnet_enemy_died(g, e); /* 0x45bec0: the host tells everyone, with the damage table */
-    e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    e->death_t = e->has_es && (e->hole || e->asset_idx >= 0) ? 0 : -1;
     game_enemy_killed_ex(g, e, e->death_t < 0); /* with a corpse the loot waits for its first tick */
     e->fade = 0;
     if (e->death_t < 0) game_enemy_state(g, e, 1);
@@ -3184,7 +3184,12 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
         game_enemy_spoils(g, e);
-        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u));
+        if (!e->hole) game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x45bf9b: only with a character (+0x14) */
+    }
+    if (e->hole) { /* 0x45c297: no character (+0x14 0): the scenario is told on the same tick */
+        e->death_t = -1;
+        game_enemy_state(g, e, 1);
+        return 1;
     }
     /* A chart 8 of the death animation, when there is one, is what plays. */
     if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)
@@ -4662,7 +4667,7 @@ static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir,
     game_effect_ex(g, id, x, y, dir, height, NULL);
 }
 
-/* `corner`: the box's absolute (right, bottom) the creator passed (a script's operands 5 and 6), else
+/* `corner`: the box's (right, bottom) relative to (x, y) the creator passed (a script's operands 5 and 6), else
  * the body standing at (x, y) is the source (0x42b860 sorts by (right + 1, bottom + 1)). */
 static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height,
                            const int32_t *corner) {
@@ -4684,8 +4689,8 @@ static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir
     f->height = height;
     if (corner) {
         f->sort_set = 1;
-        f->sort_x = corner[0] + 1 - x;
-        f->sort_y = corner[1] + 1 - y;
+        f->sort_x = corner[0] + 1; /* the record box is relative to the spot, like a body's +0x20 box (0x42b860) */
+        f->sort_y = corner[1] + 1;
     } else {
         game_fx_sort_body(g, f, x == g->px && y == g->py ? 1 : 0, x, y);
     }

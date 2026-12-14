@@ -5258,7 +5258,8 @@ title_session:
                     test_enemy_ticks++;
                     if (!dead && eh > 0 && game_player_damage(&game, &php, pmax_hp, eh, &au)) dead = 1;
                 } else if (e->hole) {
-                    /* a bodiless enemy without a list: nothing to run */
+                    /* a bodiless enemy without a list: only its dying tick (the loot, then the scenario is told) runs */
+                    if (e->state == ST_DEAD && e->death_t >= 0) game_corpse_tick(&game, e, NULL);
                 } else if (e->state == ST_DEAD && e->has_es) {
                     /* the corpse plays out on the engine's 33 ms ticks, then the scenario is told */
                     if (e->death_t < 0 || game_corpse_tick(&game, e, &ca->caf)) e->active = 0;

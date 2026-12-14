@@ -583,6 +583,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             if (src->rect[2] > src->rect[0] && src->rect[3] > src->rect[1]) {
                 memcpy(so->rect, src->rect, sizeof so->rect);
             } else {
+                so->rect_empty = 1;
                 so->rect[0] = -40; so->rect[1] = -40;
                 so->rect[2] = 39;  so->rect[3] = 39;
             }
