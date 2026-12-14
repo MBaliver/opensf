@@ -3867,6 +3867,7 @@ Sources: `ShadowFlare.exe` 0x420b50–0x420df0 (title assets/init/free), 0x420e6
   - Layer 2: 10 smoke emitters (`Smoke00..09`) drawn at `(x, y)` with chart 8 frame `tick - start[i]`:
     `(222, 282)`, `(535, 208)`, `(122, 472)`, `(562, 60)`, `(62, 54)`, `(547, 350)`, `(53, 377)`, `(566, 294)`, `(113, 473)`, `(420, 463)`.
     Each starts at `rand() % 90` and after finishing frame 45 reschedules to `tick + 46 + 30 + (rand() % 100)`.
+  - The title object is `0x482770 + 0x5bc` (`0x482d2c`, built by `0x420c40` from the state switcher `0x4023d0`): `+0x0` the fade-in count (20..0), `+0x10` the tick (0 when built, drawn then counted at the end of `0x420e60`'s step, `0x4218ee`), `+0x14..` the 10 smoke starts. It stops while Character Creation runs. The difftest harness publishes `+0x10` (`TICKRUN_ADDR=0x482d3c`) to anchor `# start: title` scripts (confirmed).
   - Layer 1:
     - **NEW GAME**: `Title.njp` pattern 1 (`214, 365`, `205×23`), hitbox `215..418 × 366..387`; hidden/skipped when all 6 slots `Save/0000.Ssv`..`0005.Ssv` exist.
     - **LOAD GAME**: `Title.njp` pattern 2 (`215, 390`, `204×22`), hitbox `216..418 × 391..411`; hidden/skipped when no `Save/*.Ssv` exists.
@@ -4345,7 +4346,10 @@ Sources: `0x404ee0`, `0x4050f0`, `0x404760`, `0x403560`, `0x403860`, `0x402520`,
   constants or imports `rand`). **Two streams in one run, measured 2026-12-11:** the title's constructor
   (`0x420c40`) runs on another thread and draws its 10 smoke start phases (`rand() % 90`) from that thread's own
   runtime block (seed 1); everything else, the title loop (`0x420df0`), the load and the game, shares the
-  logic thread's stream. OpenSF's title keeps those 10 on a private stream (`play_title.c`).
+  logic thread's stream. OpenSF's title keeps those 10 on a private stream (`play_title.c`). Only the FIRST title is
+  built on that other thread: a title built again (BACK from Character Creation) is built by the logic thread, its 10
+  draws at `0x420d98` following the 10 smoke restarts (`0x4218c2`) of the first title in the same thread's stream (draw
+  trace, title_new.in, confirmed: n_title_again's smoke matches at the same title tick).
 * **Seed.** There is no `srand` call in the exe: the thread data is initialised by `0x469110`
   (`holdrand = 1`), so the original starts every run at **seed 1** and a run is a pure function of its
   inputs (no time seed; nothing to set under Wine). `0x467c56` is an exception-unwind helper, not

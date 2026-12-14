@@ -46,6 +46,8 @@ TICKF=$OUT/tick
 # every rand() call of the exe is recorded by the trace patch of setup.sh (patch_trace.py) and copied out by tickrun.py
 rm -f "$OUT/ptgt.log" "$OUT/npcs.log" "$OUT/pdump.log" "$OUT/partner.log" "$OUT/partbox.log" "$OUT/ehp.log" "$OUT/panim.log" "$OUT/pstat.log" "$OUT/rng.log" "$OUT/draws.bin" "$OUT/ai.log" "$OUT/enemies.log.rect"; export TICKRUN_TRACE="$OUT/draws.bin" TICKRUN_POS="$OUT/pos.log" TICKRUN_ENEMIES="$OUT/enemies.log" TICKRUN_AI="$OUT/ai.log" TICKRUN_PSTAT="$OUT/pstat.log" TICKRUN_PDUMP="$OUT/pdump.log" TICKRUN_NPC="$OUT/npcs.log" TICKRUN_PANIM="$OUT/panim.log" TICKRUN_PARTNER="$OUT/partner.log" TICKRUN_PARTBOX="$OUT/partbox.log" TICKRUN_EHP="$OUT/ehp.log" ${PTGT:+TICKRUN_PTGT="$OUT/ptgt.log"}
 [ -n "${MISSILE_PROBE:-}" ] && { rm -f "$OUT/missiles.log" "$OUT/missiles.log.t"; export TICKRUN_MISSILES="$OUT/missiles.log"; }
+# a `# start: title` script publishes the title object's own counter (0x482770 + 0x5bc = 0x482d2c, + 0x10, +1 a tick, 0 when the title opens)
+grep -q '^# start: title' "$IN" && export TICKRUN_ADDR=0x482d3c
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!
@@ -67,7 +69,13 @@ shot() { xwd -root -silent -out "$OUT/$1.xwd"; }
 # ---- prelude: Title -> LOAD GAME -> slot -> OK -> SINGLE MODE (positions from play_title.c) ----
 if [ $TITLE_START = 1 ]; then
   python3 -I "$HERE/waitscene.py" "$OX" "$OY" 40 --title || echo "run_original: the title never appeared" >&2   # t = 0: the first lit frame
-  T0=$(now_ms); TICK0=-1; TICK=-1      # no tick counter at the title: the wall clock decides
+  T0=$(now_ms); TICK0=-1; TICK=-1      # the first lit frame, unless the title's counter says better:
+  # t = 0 is the instant the title's counter was TITLE_T0 (default 0), from the instant it next changes; the events then go by the wall clock
+  LASTT=-1; for _ in $(seq 1 2000); do
+    cur_tick; if [ "$TICK" -ge 2 ] && [ "$LASTT" -ge 0 ] && [ "$TICK" != "$LASTT" ]; then T0=$(( $(now_ms) - (TICK - ${TITLE_T0:-0}) * 33 )); break; fi
+    LASTT=$TICK; sleep 0.001
+  done
+  echo "run_original: title anchor: counter $TICK, t0 $(( T0 - $(now_ms) )) ms from now" >&2
 else
 click 320 402; sleep 3                               # LOAD GAME
 click $(( (SLOT & 1) * 304 + 32 + 143 )) $(( (SLOT / 2) * 88 + 188 + 37 )); sleep 1   # the slot's card
@@ -119,7 +127,7 @@ while read -r t op a b; do
     at=$(( $(now_ms) - T0 )); atick=$(( TICK - TICK0 ))
   else                            # no tick counter (memory not readable): the wall clock
     while [ $(( $(now_ms) - T0 )) -lt "$t" ]; do sleep 0.005; done
-    at=$(( $(now_ms) - T0 )); atick=-1
+    at=$(( $(now_ms) - T0 )); cur_tick; atick=$TICK   # (at the title: its counter)
   fi
   case $op in
     move) echo "move $(( a + OX )) $(( b + OY ))" >&"${XIN[1]}"; read -r _ <&"${XIN[0]}";;

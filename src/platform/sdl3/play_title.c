@@ -343,10 +343,14 @@ static void enter_main_screen(title_state *st) {
     /* 0x420c40 builds the title on ANOTHER thread than the one that runs the title loop and the game
      * (measured: the C runtime's per-thread holdrand of the logic thread is 10 steps behind the count of
      * rand() calls, and a thread block with exactly these 10 draws exists), so these ten start phases come
-     * from a stream of their own, seed 1, and the game's stream (sf_crt) is untouched. */
+     * from a stream of their own, seed 1, and the game's stream (sf_crt) is untouched. Only the first time: a title
+     * built again (back from Character Creation) is built by the logic thread (draw trace: its 10 draws at 0x420d98
+     * follow the smoke restarts' at 0x4218c2 in the same thread), from sf_crt. */
     static sf_rng title_init_rng = { 1u, 0 };
+    static int built;
+    sf_rng *rng = built++ ? &sf_crt : &title_init_rng;
     for (int i = 0; i < NUM_SMOKE; i++)
-        st->smoke_start[i] = (int)((uint32_t)sf_rng_next(&title_init_rng) % 90u);
+        st->smoke_start[i] = (int)((uint32_t)sf_rng_next(rng) % 90u);
 }
 
 static void enter_saves_screen(title_state *st) {

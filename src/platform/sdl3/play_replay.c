@@ -218,8 +218,8 @@ static long g_menu_ticks;
 void replay_menu_set(sf_replay *r) {
     g_menu_rp = r;
     if (r) r->menu = 1;
-    /* OPENSF_REPLAY_MENU_AHEAD=N: the script clock starts N ticks in (the original's first lit frame of the title is a few
-     * ticks after its first logic tick: the fade starts at brightness 50 of 1000) */
+    /* OPENSF_REPLAY_MENU_AHEAD=N: the script clock starts N ticks in (run_osf.sh: 2; run_original.sh puts t = 0 at the
+     * title object's tick 0, read from its memory) */
     if (r && getenv("OPENSF_REPLAY_MENU_AHEAD")) g_menu_ticks = atol(getenv("OPENSF_REPLAY_MENU_AHEAD"));
 }
 int replay_menu_active(void) { return g_menu_rp != NULL; }

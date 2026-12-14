@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 
-TICK_ADDR = 0x48CE98
+TICK_ADDR = int(os.environ.get("TICKRUN_ADDR", "0x48CE98"), 0)   # TICKRUN_ADDR: publish another counter (the title's, 0x482d3c)
 
 
 def find_game():
