@@ -284,3 +284,17 @@ ui.x_sort = ORDENAR
 ui.x_equipped = Equipado:
 ui.x_same = Mesmos valores
 ui.k_show_drops = Nomes dos itens no chão (segurar)
+# Extras de HUD do OpenSF (ESC > OpenSF Options > Interface; desligados por padrão)
+ui.x_hud_belt_count = Contagem no Cinto
+ui.x_hud_class_progress = Progresso de Classe no STATUS
+ui.x_hud_enemy_info = Elemento ao Lado do Inimigo
+ui.x_hud_quest = Missão Ativa na Tela
+ui.x_hud_warnings = Avisos sobre a Barra
+ui.hx_kills = Abates desde o último nível
+ui.hx_wizard = Wizard (magia)
+ui.hx_hunter = Hunter (besta)
+ui.hx_warrior = Warrior (espadas, machados...)
+ui.hx_offer = Oferecida no próximo nível
+ui.hx_pet_low = HP do companheiro baixo
+ui.hx_no_potion = Sem poções de cura
+ui.hx_bag_full = Sem espaço na mochila

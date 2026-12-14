@@ -837,6 +837,7 @@ typedef struct {
     int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
 } play_opt;
+extern int g_hud_bag_full; /* inv.tick + 1 of the last pickup refused for want of room (0 = none): hud_warnings */
 extern play_opt g_opt;
 
 /* network play (play_net.c): rows of the ESC window and the spawn slot of 0x426200 (entry * 4 + slot) */
@@ -896,6 +897,11 @@ enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, 
 enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF_SEC_CAMERA, OSF_NSEC };
 #define OSF_EXTRAS(X) \
     /* Interface */ \
+    X(hud_belt_count, "Belt Counts", OSF_SEC_INTERFACE) \
+    X(hud_class_progress, "Class Progress on STATUS", OSF_SEC_INTERFACE) \
+    X(hud_enemy_info, "Enemy Element by Its Name", OSF_SEC_INTERFACE) \
+    X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE) \
+    X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE) \
     /* Items */ \
     X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS) \
     X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS) \

@@ -2254,6 +2254,16 @@ the file does not name stays off. The whole table is written with
 write it. All of these switches are off by default and read as off while a
 network session runs.
 
+The Interface section's switches (2026-12-14; they only draw: no engine state, rand() or tick order is touched):
+
+| key | what it does |
+|---|---|
+| `hud_belt_count` | each belt pocket shows how many of its item the belt and the backpack hold (the engine refills the pocket from the backpack first) |
+| `hud_class_progress` | a tooltip over the STATUS sheet's class name: the kill shares since the last level-up that `0x4134a0` weighs (Wizard 20 %, Hunter 30 %, Warrior 50 %) and the class offered |
+| `hud_enemy_info` | the element's name, in its colour, beside the enemy's name tag (the enemy records have no level to show) |
+| `hud_quest` | the active mission's title and text in the top right corner (table 700 + n has no steps) |
+| `hud_warnings` | lines over the bar: the companion's HP under 30 %, no healing item with HP under half, a pickup refused for want of room (90 ticks) |
+
 The Items section's switches (2026-12-14):
 
 | key | what it does |
@@ -2266,7 +2276,7 @@ The Items section's switches (2026-12-14):
 | `sort_btn` | a SORT plate under the backpack and over the storage tabs: the list by category, then the bigger first; nothing moves when the items would not all fit |
 
 Tests: `--test-extras`, and with a crop `--crop-x KEY` plus `--crop-alt`, `--crop-ctrl N`, `--crop-sort LIST`,
-`--crop-autogold` (see `sfplay.c`'s header).
+`--crop-autogold`, `--hud-extras` (the five Interface switches on) (see `sfplay.c`'s header).
 
 ## `opensf-keys.cfg` (OpenSF's key bindings; not in the original)
 
