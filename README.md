@@ -53,7 +53,8 @@ build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 # Active/Inactive.
 # OpenSF extras: arrows move, F12 save, F10 mute, -/= BGM volume, V/[VOL] volume menu,
 # F11 next BGM, PgUp/PgDn previous/next scenario, Home weapon layer, J nav, O objects,
-# mouse wheel previous/next spell. All of these can be rebound in ESC > Key Bindings.
+# mouse wheel previous/next spell, Ctrl + wheel camera zoom (switch in ESC > OpenSF Options).
+# All of these can be rebound in ESC > Key Bindings.
 build/sfplay "$SF" [00000001]
 build/sfplay --fps 144 --lang lang/pt_BR.txt --config opensf.cfg.example "$SF" 00000001
 build/sfplay --save "$SF/Save/0000.Ssv" "$SF"       # start from an original save

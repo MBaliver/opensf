@@ -298,3 +298,4 @@ ui.hx_offer = Oferecida no próximo nível
 ui.hx_pet_low = HP do companheiro baixo
 ui.hx_no_potion = Sem poções de cura
 ui.hx_bag_full = Sem espaço na mochila
+ui.x_zoom = Zoom da Câmera (Ctrl + Roda)

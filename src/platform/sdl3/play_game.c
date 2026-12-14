@@ -654,8 +654,8 @@ const sf_upd *g_balloon_art;
 static void balloon_anchor(const sf_dlg *d, int *x, int *y) {
     int sx, sy;
     sf_obl_world_to_pixel(d->wx, d->wy, &sx, &sy);
-    *x = sx - g_cam_x;
-    *y = sy - g_cam_y;
+    *x = zoom_sx(sx - g_cam_x);
+    *y = zoom_sy(sy - g_cam_y);
 }
 
 /* The engine's talk balloon (0x456bb0, flags 0x101 / 0x201): a box sized to

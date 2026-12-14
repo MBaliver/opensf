@@ -910,7 +910,8 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS) \
     X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS) \
     /* Companion */ \
-    /* Camera */
+    /* Camera */ \
+    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA)
 typedef struct {
 #define OSF_X_FIELD(f, label, sec) int f;
     OSF_EXTRAS(OSF_X_FIELD)
@@ -996,6 +997,21 @@ extern const sf_upd * g_frame_art;
 extern const sf_upd *g_balloon_art; /* Hukidasi.njp, NULL = drawn without corners and tail */
 extern int g_cam_x, g_cam_y;
 extern int g_game_ui;
+
+/* ---- OpenSF extra: camera zoom ("Camera Zoom" switch, Ctrl + wheel; play_ui.c) ----
+ * The world is drawn into a vw x vh view and scaled (nearest) onto the screen, the HUD 1:1 over it. The
+ * player's screen point is the pivot. render_frame sets g_zv for the frame; mouse picking between frames
+ * uses it. Off (the switch, or level 0): vw x vh is the screen, dx = dy = 0, every helper is the identity. */
+typedef struct { int sw, sh, vw, vh, dx, dy; } zoom_view; /* view camera = screen camera + (dx, dy) */
+extern zoom_view g_zv;
+extern int g_zoom;                       /* -1 out (to 1138 wide), 0 none, 1 = 1.5x, 2 = 2x */
+void zoom_step(int step);                /* +1 in, -1 out, kept in -1..2 */
+void zoom_size(int sw, int sh, int *vw, int *vh);
+/* (cam, mouse) in screen terms -> the view's, so cam + mouse stays the world pixel under the cursor */
+void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my);
+/* a pixel of the view (world pixel - view camera) -> the screen */
+static inline int zoom_sx(int vx) { return g_zv.vw == g_zv.sw ? vx : vx * g_zv.sw / g_zv.vw; }
+static inline int zoom_sy(int vy) { return g_zv.vh == g_zv.sh ? vy : vy * g_zv.sh / g_zv.vh; }
 
 
 /* ---- Cross-module functions ---- */

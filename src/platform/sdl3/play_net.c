@@ -1433,8 +1433,10 @@ void pnet_draw(play_net *n, sf_surface *s, int cam_x, int cam_y) {
         else continue;
         int sx, sy;
         sf_obl_world_to_pixel(wx, wy, &sx, &sy);
-        sx -= cam_x;
-        sy -= cam_y;
+        int vcx = cam_x, vcy = cam_y, u = 0, v = 0;
+        zoom_mouse(&vcx, &vcy, &u, &v); /* the view's camera */
+        sx = zoom_sx(sx - vcx);
+        sy = zoom_sy(sy - vcy);
         for (int k = l->n - 1; k >= 0; k--) {
             int tw = text_px_width(l->l[k].text);
             int y = sy - 0x50 - k * 12;

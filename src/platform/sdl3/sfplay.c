@@ -439,6 +439,7 @@ int main(int argc, char **argv) {
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0, crop_alt = 0, crop_ctrl = 0, crop_sort = -1, crop_autogold = 0;
+    int test_zoom = -9; /* --test-zoom N (with --crop): the camera zoom's level N against 1:1 */
     int crop_tab = 0, crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0, crop_text = 0;
@@ -587,6 +588,8 @@ int main(int argc, char **argv) {
             crop_store = 1;
         } else if (!strcmp(argv[i], "--crop-wh")) {
             crop_store = 1; crop_wh = 1;
+        } else if (!strcmp(argv[i], "--test-zoom") && i + 1 < argc) {
+            test_zoom = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-mx") && i + 1 < argc) {
             crop_mx = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-my") && i + 1 < argc) {
@@ -2928,6 +2931,47 @@ title_session:
             find_hover(&world, &items, sf_cam_ix(&cam), sf_cam_iy(&cam), crop_mx, crop_my, &chk, &chi);
         world.player_grey = crop_stone;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
+        long zoom_bad = 0;
+        if (test_zoom != -9) {
+            /* The zoomed frame against the 1:1 one: each screen point must show, and pick, what the 1:1 frame has at
+             * the world pixel zoom_mouse maps it to. Then the cursor's hover is read through the zoom for the picture. */
+            const int cx = sf_cam_ix(&cam), cy = sf_cam_iy(&cam), W = SCREEN_W, H = SCREEN_H - HUD_H;
+            uint32_t *ref = malloc(sizeof(uint32_t) * SCREEN_W * SCREEN_H);
+            sf_surface rs = { ref, SCREEN_W, SCREEN_H, SCREEN_W };
+            g_x.zoom = 1;
+            g_opt.darkness = 1; /* the lights must land on the same world pixels too */
+            for (int pass = 0; pass < 2; pass++) {
+                g_zoom = pass ? test_zoom : 0;
+                render_frame(pass ? &s : &rs, &world, &items, &pl, &inv, px, py, pdir, panim, 0, weapon_layer, php,
+                             pmax_hp, NULL, 0, 0, cx, cy, 1, 0, 0.0f, &au, &cfg.ui, &i18n, &dlg, 0, -1, -1, -1,
+                             &game.partner);
+            }
+            long n = 0, same = 0, picks = 0;
+            for (int my = 210; my < H - 40; my += 2) /* under the compass and the crop's see-through window art */
+                for (int mx = 40; mx < W - 40; mx += 2) {
+                    int vcx = cx, vcy = cy, vmx = mx, vmy = my, k1, i1, k2, i2;
+                    zoom_mouse(&vcx, &vcy, &vmx, &vmy);
+                    int rx = vcx + vmx - cx, ry = vcy + vmy - cy; /* the same world pixel in the 1:1 frame */
+                    if (rx < 40 || ry < 210 || rx >= W - 40 || ry >= H - 40) continue;
+                    n++;
+                    /* the HUD stays put: a point may show the 1:1 frame's pixel at its own spot instead */
+                    same += fb[my * SCREEN_W + mx] == ref[ry * SCREEN_W + rx] || fb[my * SCREEN_W + mx] == ref[my * SCREEN_W + mx];
+                    find_hover(&world, &items, vcx, vcy, vmx, vmy, &k1, &i1);
+                    find_hover(&world, &items, cx, cy, rx, ry, &k2, &i2);
+                    picks += k1 != 0;
+                    zoom_bad += k1 != k2 || i1 != i2;
+                }
+            fprintf(stderr, "test-zoom: level %d, view %dx%d of %dx%d, shift %d,%d: %ld of %ld points show the same pixel, "
+                    "%ld picks, %ld differ\n", test_zoom, g_zv.vw, g_zv.vh, g_zv.sw, g_zv.sh, g_zv.dx, g_zv.dy, same, n,
+                    picks, zoom_bad);
+            if (n == 0 || same * 1000 < n * 995) zoom_bad++;
+            free(ref);
+            if (crop_mx >= 0 && crop_my >= 0) {
+                int vcx = cx, vcy = cy, vmx = crop_mx, vmy = crop_my;
+                zoom_mouse(&vcx, &vcy, &vmx, &vmy);
+                find_hover(&world, &items, vcx, vcy, vmx, vmy, &chk, &chi);
+            }
+        }
         for (int k = 0; k < crop_tab; k++) bar_tab_tick(&game, menu_open); /* the bar's CLOSE tab, T ticks after a window opened */
         render_frame(&s, &world, &items, &pl, &inv, px, py, crop_pose == P_ANIM_DIE ? 8 : pdir,
                      crop_pose >= 0 ? crop_pose : panim,
@@ -3025,7 +3069,7 @@ title_session:
         }
         SDL_Surface *surf = SDL_CreateSurfaceFrom(SCREEN_W, SCREEN_H, SDL_PIXELFORMAT_ARGB8888,
                                                   fb, SCREEN_W * 4);
-        int ok = surf && SDL_SavePNG(surf, crop_out);
+        int ok = surf && SDL_SavePNG(surf, crop_out) && !zoom_bad;
         SDL_DestroySurface(surf);
         free(fb);
         game_script_stop(&game);
@@ -3763,7 +3807,10 @@ title_session:
                 /* OpenSF: the wheel walks the bar (its slots, then the attack) */
                 if ((hit[KA_SPELL_NEXT] || hit[KA_SPELL_PREV]) && !rep)
                     sel_spell = keys_spell_cycle(&game, sel_spell, hit[KA_SPELL_NEXT] ? 1 : -1);
-                /* KA_ZOOM_IN / KA_ZOOM_OUT: bound, but nothing until the zoom extra */
+                /* OpenSF's camera zoom (the "Camera Zoom" switch). Ctrl + wheel is its default: keys_hits takes the
+                 * binding with the exact modifiers first, so the plain wheel's spell cycle does not fire with it; Ctrl
+                 * is also "Run (hold)", so a walk while zooming runs */
+                if ((hit[KA_ZOOM_IN] || hit[KA_ZOOM_OUT]) && OSF_X(zoom) && !rep) zoom_step(hit[KA_ZOOM_IN] ? 1 : -1);
                 if (hit[KA_BGM_DOWN]) audio_set_bgm_vol(&au, au.bgm_vol - 0.05f);
                 if (hit[KA_BGM_UP]) audio_set_bgm_vol(&au, au.bgm_vol + 0.05f);
 
@@ -4011,7 +4058,9 @@ title_session:
             const int tab = keys_held(KA_ORDERS), shift = keys_held(KA_ATTACK_HERE);
             ins.attack_mode = sel_spell < 0 && !mag_none;
             in_head(&ins, &in_s, tab);
-            sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &cur_wx, &cur_wy);
+            int vcx = cam_x, vcy = cam_y, vmx = mx, vmy = my; /* the camera zoom's view: what the cursor is over */
+            zoom_mouse(&vcx, &vcy, &vmx, &vmy);
+            sf_obl_pixel_to_world(vcx + vmx, vcy + vmy, &cur_wx, &cur_wy);
             int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
                           ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
                           (inv.open && mx >= WIN_X && my < 412) ||
@@ -4021,7 +4070,7 @@ title_session:
                                  !(g_win.dye) && game.vis_len < 0;
             if (shift && !dead && in_world && !PL_BUSY() && panim != P_ANIM_CAST && !modal) {
                 int32_t fx, fy; /* SHIFT turns to the cursor each tick (param_1[199]) */
-                sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &fx, &fy);
+                sf_obl_pixel_to_world(vcx + vmx, vcy + vmy, &fx, &fy);
                 if (fx != px || fy != py) pdir = sf_world_dir8(fx - px, fy - py);
             }
             if (in_world) {
@@ -4032,9 +4081,9 @@ title_session:
                 in_hover hl[96];
                 int nh = 0;
                 int32_t gx, gy;
-                sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
+                sf_obl_pixel_to_world(vcx + vmx, vcy + vmy, &gx, &gy);
                 if (lp || rp || ins.hold_flag || (in_s.b[IN_LEFT].down && wstate >= 0x13) || ins.walk_hold)
-                    nh = find_hover_list(&world, &items, cam_x, cam_y, mx, my, hl, 96);
+                    nh = find_hover_list(&world, &items, vcx, vcy, vmx, vmy, hl, 96);
                 if (lp && OSF_X(alt_tags) && keys_held(KA_SHOW_DROPS)) { /* a click on a drop's Alt tag takes that drop */
                     int tag = alt_tag_at(mx, my);
                     if (tag >= 0) { hl[0] = (in_hover){ 4, tag }; nh = 1; }
@@ -4098,7 +4147,7 @@ title_session:
                                 } else if (k == 3) {
                                     /* a lever the companion may operate (+0xe8): it leaps to it */
                                     partner_order_move(&game, world.sobjs[ix].x, world.sobjs[ix].y);
-                                } else if (partner_under(&game, cam_x, cam_y, mx, my)) {
+                                } else if (partner_under(&game, vcx, vcy, vmx, vmy)) {
                                     /* on the companion itself: walk up to it, then its status */
                                     talk_npc_idx = use_obj_idx = pickup_drop_idx = -1;
                                     if (click_in_reach(px_f, py_f, game.partner.x, game.partner.y, PLAYER_RECT)) {
@@ -5521,13 +5570,15 @@ title_session:
                         g_win.missions || g_win.help || game.card_on || /* 0x445750: these cover the whole screen */
                         (items.has_hud && pt_in((int)cur_mx - (SCREEN_W - 640) / 2, (int)cur_my - (SCREEN_H - 480),
                                                589, 402, 51, 12)); /* and the ESC tab above the bar */
+        int vcx = cam_x, vcy = cam_y, vmx = (int)cur_mx, vmy = (int)cur_my; /* the camera zoom's view */
+        zoom_mouse(&vcx, &vcy, &vmx, &vmy);
         if (!cur_on_ui) {
-            find_hover(&world, &items, cam_x, cam_y, (int)cur_mx, (int)cur_my, &hover_kind, &hover_idx);
+            find_hover(&world, &items, vcx, vcy, vmx, vmy, &hover_kind, &hover_idx);
         } else {
             hover_kind = 0;
             hover_idx = -1;
         }
-        game_set_pointer(&game, cam_x, cam_y, (int)cur_mx, (int)cur_my,
+        game_set_pointer(&game, vcx, vcy, vmx, vmy,
                          (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0, cur_on_ui);
 
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
