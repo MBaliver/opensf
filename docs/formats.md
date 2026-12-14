@@ -3804,6 +3804,16 @@ screen shake. The object ends at wait + 4N (8N).
 random animation with 10000031, 10000032); a lane whose spot meets a wall
 stops for the rest of the rings. Sound 0x15 per ring. Ends at wait + 16.
 
+The wall test of all three (✔ confirmed 2026-12-14, the three handlers call
+`0x4145b0(map, -1, spot, box, only_walls 0, kind mask 2, mode 0)`) is the
+engine's exact free-area test: the wall objects as rectangles, the scenery
+objects (class 0, mask 2) and the judge cells with bit 0. OpenSF tested the
+box against the 160-unit grid with the walls rasterised to whole cells, so a
+lane near a wall was dropped that the original kept (`mage_cast2`: one lane
+of Lightning Storm on two rings, one `rand() & 3` each); now
+`sf_nav_area_free(.., walls_only 0, no characters, mode 0)` as the companion's
+Explosion order.
+
 **Hell Fire** (0x42a860). On tick 3 the flash 10000002 on the caster. When
 the wait is over: 10000000 twice on the caster (animations 1 and 0, both
 at height 200 for animation 1's length), the screen shake, sounds
