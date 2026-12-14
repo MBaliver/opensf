@@ -1362,8 +1362,9 @@ The player's bowgun (weapon subtype 5) passes `350` as draw height (`int 9`),
 **An enemy's missile (confirmed, round 4: `0x45a2f0` -> `0x42fdc0` -> `0x429ec0` -> `0x42a300`).** The
 kind of the effect record is the slot's `missile_id` (w45, 0..7); the OPTION folder it draws is
 `{0, 1, 2, 3, 0, 0, 4, 0}[kind]`. It is made at the strike cell, owner = the enemy (source type 4), target
-flags `0x13`, speed `missile_arg[0]` (w46), draw height `missile_arg[2]` (w48), **start distance
-`missile_arg[1]` (w47: 50, Phantoms 60)** from the enemy's spot along the angle `+0x260` that the attack's
+flags `0x13`, draw height `missile_arg[0]` (w46: 250), speed `missile_arg[1]` (w47: 50, Phantoms 60), **start
+distance `missile_arg[2]` (w48: 200)** from the enemy's spot (corrected 2026-12-11 from the arrow object read in the
+original's memory; the earlier order was rotated) along the angle `+0x260` that the attack's
 first tick found toward its target (not the angle at the strike), flies `start + speed x n` (n from 0) with no
 life limit until a wall or a body, box -30..30 (kind 6: -160..159, hit effect 21023, light 0; kind 3 light 0;
 kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body effect (attack word `0x22`)
@@ -1386,8 +1387,9 @@ INACTIVE) only when no player is in range, gives the facing and, for the missile
 nobody in range the facing stays and the angle is that facing's own octant (`0x413fd0`: 0, 45, .. degrees, facing
 1 = east). `enemy_pick` (play_game.c); `--crop X --test-foes` checks it and every kind's record. The body spark on the player: see "The hurt routine's tail" under the player's stagger.
 
-**Confirmed.** Bowgun speeds `60..120` and enemy `missile_arg[0]` (250)
-act in units per 33 ms tick. Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
+**Confirmed.** Bowgun speeds `60..120` and enemy `missile_arg[1]` (50)
+act in units per 33 ms tick. The arrow is built through the `0x42fdc0` queue, i.e. in the effects pass, so its
+first flight tick is the **next** tick (OpenSF: `missile_t.born_in_pass`). Enemy thrown missiles (before round 4 they used `SF_MISSILE_RANGE`
 = 1800 units, slot range + 200; now they fly on) stop on the projectile wall grid (`judge & 1`
 excluding `judge & 2` and `SF_OBJ_PASSABLE`) or first body touched. An enemy's
 missile is a blow of kind 0 like a melee one (only a spell's kind is 3), so the
@@ -1395,7 +1397,7 @@ object tick (0x45e1e0) rolls its hit rate against the **physical** evasion
 (the engine's `+0x1c0` on the player, `+0x10c` on the companion; the magic
 one, `+0x1d0` / `+0x11c`, is only for kind 3) and it hurts like that slot's
 melee blow (corrected 2026-12-10; earlier versions used the magical evasion).
-`missile_arg[1]` and `[2]` (50 / 60, 200) are the start distance and the draw height, as above.
+`missile_arg[0]` and `[2]` (250, 200) are the draw height and the start distance, as above.
 
 ## The character sheet (confirmed against the engine and one save)
 
@@ -3586,8 +3588,10 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   step 2 (`0x4372b0`) uses strong 100–120 % damage, and Warrior subtype 1
   (`0x437910`, chart 21) adds `+100` chance and `opt[15] + 10` time
   without holding. In `ST_HIT` each tick pushes `(hit_time - hit_t) * 120
-  / hit_time` units when `hit_push` is set and `hit_t >= hit_delay`,
-  clamped at walls.
+  / hit_time` units (integer division) when `hit_push` is set and `hit_t >= hit_delay`,
+  along the angle taken when the stagger began (`+0x330`, `0x414080` of body - attacker) through `0x4140a0`
+  (cos and sin cut toward zero), clamped at walls (the knockback form is from the decomp; not yet checked by a
+  scenario).
 - OpenSF: all of the above (resistances, element curves 24/26, spell
   tables 70–78, Warrior blow flags, per-tick knockback for both player
   and enemies, freeze/petrify non-push); a missile's push comes from a
@@ -4077,7 +4081,11 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 ### The tick's order (`0x4274f0`; ✔ confirmed, implemented 2026-12-10)
 
 - **Single player ticks one map** (the local player's, `0x4452a0`): `0x429ce0` the **objects**, `0x42fd60` the **effects**, `0x4305d0` the **script**, once per 33 ms.
-- **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the stateful scenery (10000000+), the NPCs (12000000+), the **enemies** (14000000+), the **companions** (16000000+), the ground items, then the **option objects** (missiles, spell flames, debris, 40000000+, in the order made). An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass** (an enemy's arrow or spell flies on the tick it was shot).
+- **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the stateful scenery (10000000+), the NPCs (12000000+), the **enemies** (14000000+), the **companions** (16000000+), the ground items, then the **option objects** (missiles, spell flames, debris, 40000000+, in the order made). An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass**. This does **not** hold for the option objects built through the `0x42fdc0`
+queue (an enemy's arrow): they are made in the effects pass, after this one, and first fly on the next tick
+(corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order, the scenario
+file's; the bodiless **holes** are ordinary enemy objects (vtable `0x476d98`) among them, and their AI picks
+(`0x45cc2b`) once every tick like the others (one draw a tick; en_hole agrees to the end).
 - **Effects** (`0x42fd60`): the list is walked from the head, and `0x42fbb0(0, 0)` puts every new record at the **head**, so the effects run **newest first**; the next pointer is read before the record runs, so an effect made during the pass waits for the next tick, while one an object made earlier in the same tick is already in the list and runs in this pass. The spell objects (10001..10021), the blasted mine (1000), the miss text (20012) and every other effect kind are in this one list.
 - **OpenSF before:** the effects (spell objects, the mines' tails) ran **before** the missiles in a tick, the enemies and the companion **after** them (an enemy's missile first moved one tick late), the script ran at the start of the frame, and the effects ran oldest first.
 - **OpenSF now:** `game_tick_begin` (the player's own upkeep), the enemies (`enemy_tick`, and the corpses), the companion (`partner_tick`), `game_tick_objects` (options and missiles), `game_tick_effects` (the spell objects, the mines' tails and the miss texts merged by `eff_serial`, largest first; the pass reads its list first, so what it makes waits), then at the end of the frame's ticks `game_update_scripts` (what a script sets is taken up at the start of the next frame). `game_missiles_tick` is the three parts at once for the test hooks. `sfplay --crop OUT --test-order "$SF" 00000001` makes effects of three kinds, checks the pass visits them newest first, and checks that debris a mine tail makes is not ticked by the objects pass of the same tick.

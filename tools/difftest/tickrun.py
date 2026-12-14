@@ -212,6 +212,28 @@ def main():
     # TICKRUN_ENEMIES=FILE: `frame x,y x,y ...` of every enemy object (vtable 0x476d98, x/y at +0x18/+0x1c), read 12 ms into each frame
     enef = open(os.environ["TICKRUN_ENEMIES"], "w") if os.environ.get("TICKRUN_ENEMIES") else None
     enes, chg, eth = None, None, None
+    # TICKRUN_MISSILES=FILE: a thread scans the process for option objects (vtable 0x476e10: missiles, spell objects, traps; a scan takes a few
+    # ticks, so the log is a sample) and writes `frame addr x y ended age n speed x0 y0 box(4) walls endwall` of each (+0x18, +0x1c, +0xc4, +0xc8, +0xcc,
+    # +0x118, +0x11c, +0x120, +0x20..0x2c, +0x110, +0x114)
+    if os.environ.get("TICKRUN_MISSILES"):
+        import threading
+        def miss_loop():
+            sg = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+            while True:
+                if mem is None or gp is None or not os.path.exists("/proc/%d" % gp):
+                    time.sleep(0.2); continue
+                f0 = rd_u32(mem, TICK_ADDR)
+                if f0 is None or f0 < 1: time.sleep(0.05); continue
+                try: objs = find_objs(gp, mem, 0x476e10)
+                except Exception: continue
+                f1 = rd_u32(mem, TICK_ADDR)
+                tabs.setdefault("arrows", set()).update(a for a in objs if rd_u32(mem, a + 0x118) in (50, 60) and rd_u32(mem, a + 0x110) == 1)
+                with open(os.environ["TICKRUN_MISSILES"], "a") as mf:
+                    for a in objs:
+                        w = [sg(rd_u32(mem, a + o)) for o in (0x18, 0x1c, 0xc4, 0xc8, 0xcc, 0x118, 0x11c, 0x120, 0x20, 0x24, 0x28, 0x2c, 0x110, 0x114)]
+                        if None in w: continue
+                        mf.write("%d-%d %x %s\n" % (f0, f1, a, " ".join(map(str, w))))
+        threading.Thread(target=miss_loop, daemon=True).start()
     while (gp is None and time.time() - t_start < 120) or (gp is not None and os.path.exists("/proc/%d" % gp)):
         if mem is None:
             gp = find_game()
@@ -337,6 +359,12 @@ def main():
                     if os.environ.get("TICKRUN_EHP"):   # `frame hp ...`: +0xd4 of each enemy (same order as the enemies log)
                         with open(os.environ["TICKRUN_EHP"], "a") as hf:
                             hf.write("%d %s\n" % (chg[0], " ".join(str(((lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x))(rd_u32(mem, a + 0xd4))) for a in enes)))
+                    if os.environ.get("TICKRUN_MISSILES") and tabs.get("arrows"):
+                        # `frame addr x y ended age n` of every arrow found so far, 12 ms into each frame (the state after the frame's logic)
+                        sg4 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
+                        with open(os.environ["TICKRUN_MISSILES"] + ".t", "a") as mt:
+                            for a in sorted(tabs["arrows"]):
+                                mt.write("%d %x %s\n" % (chg[0], a, " ".join(str(sg4(rd_u32(mem, a + o))) for o in (0x18, 0x1c, 0xc4, 0xc8, 0xcc))))
                     enef.write("%d %s\n" % (chg[0], " ".join(row)))
                     enef.flush()
                 chg = None

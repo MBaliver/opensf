@@ -1,0 +1,5 @@
+# Enemy AI, ONE archer alone (the four of en_ranged one by one): who hits the player and when.
+# seed 00000001 0
+# fixture: ゴブリン遠距離攻撃:2:100:-200:-1500:25
+0     move 320 246
+5000  end

@@ -2823,13 +2823,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             e->hit_time = 1;
         }
         if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
-            double pd = (double)(e->hit_time - e->hit_t) * 120.0 / e->hit_time;
-            if (pd > 0.0) {
-                /* 0x45bb20: the point the push reaches (0x4140a0), then the swept mover with the
-                 * body's box; the other bodies it would meet are not modelled */
+            /* 0x45bb20: r = (total - t) * 120 / total in integers, the point 0x4140a0 (cos and sin cut toward zero) on the angle
+             * taken when the stagger began, then the swept mover with the body's box; the other bodies it would meet are not modelled */
+            int32_t pd = (e->hit_time - e->hit_t) * 120 / e->hit_time;
+            if (pd != 0) {
                 const int32_t from[2] = { e->x, e->y };
-                const int32_t to[2] = { e->x + (int32_t)(pd * e->hit_ux), e->y + (int32_t)(pd * e->hit_uy) };
-                int32_t out[2];
+                int32_t to[2], out[2];
+                sf_geom_point_from_angle(e->x, e->y, e->hit_ang, pd, &to[0], &to[1]);
                 sf_nav_move_swept(&g->w->nav, from, e->rect, to, 1, NULL, 0, 0, out);
                 e->x = out[0];
                 e->y = out[1];
@@ -3201,8 +3201,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->hit_time = st.time > 0 ? st.time : 1;
         e->hit_push = st.push;
         e->hit_delay = st.push_delay;
-        e->hit_ux = d > 1.0 ? dx / d : 0.0;
-        e->hit_uy = d > 1.0 ? dy / d : 0.0;
+        e->hit_ang = sf_geom_angle_of_delta((int32_t)llround(dx), (int32_t)llround(dy)); /* 0x459690 -> +0x330 */
         if (st.push && d > 1.0)
             e->dir = sf_world_dir8((int32_t)llround(-dx), (int32_t)llround(-dy));
         if (e->brain) {
@@ -5646,8 +5645,8 @@ static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32
 
 /* An enemy's missile slot lets fly (0x45a2f0 -> the effect kinds 0..7, 0x429ec0 -> 0x42a300). The
  * record's kind is the slot's missile id; the OPTION it draws is 0, 1, 2, 3, 0, 0, 4, 0 for kinds
- * 0..7. The shot stands `missile_arg[1]` (50, Phantoms 60) ahead of the enemy along the angle found
- * when the attack began and flies `missile_arg[0]` a tick, drawn `missile_arg[2]` high, until a wall
+ * 0..7. The shot stands `missile_arg[2]` (the record's w48: 200, Phantoms 200) ahead of the enemy along the angle found
+ * when the attack began and flies `missile_arg[1]` (w47: 50, Phantoms 60) a tick, drawn `missile_arg[0]` (w46: 250) high, until a wall
  * or a body, in a box of -30..30 (kind 6: -160..159); a landed blow plays clip 7 (kind 6: clip 20);
  * kinds 3 and 6 glow (light 0). Not done: kind 2's strip, kind 4's body effect 20000, kind 5's ice
  * (element 1, chill 0x5215) and kind 7's stone mark (no shipped enemy uses them; all use kind 1). */
@@ -5663,9 +5662,11 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     c.shooter = (int)(e - g->w->enemies);
     c.slot = e->slot;
     c.spell = -1;
-    int32_t speed = e->es.missile_arg[0] > 0 ? e->es.missile_arg[0] : 250;
+    /* The record's three words, as the original's arrow shows them (read from the option object in process memory: speed 50 a tick,
+     * start 200 from the shooter, for the record 250, 50, 200): w46 is the draw height, w47 the speed, w48 the start distance. */
+    int32_t speed = e->es.missile_arg[1] > 0 ? e->es.missile_arg[1] : 50;
     int32_t sx, sy;
-    ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[1], &sx, &sy);
+    ahead(e->x, e->y, e->aim, (double)e->es.missile_arg[2], &sx, &sy);
     /* The record's body spark (word 0x22, 0x45a2f0): kinds 0, 4, 5 and 7 are one of 21007..21009,
      * the others one of 21000..21003; rolled as the object is made. */
     /* 0x45a78a rolls `0x5208 + (rand() & 3)` first and then every kind's case rolls again (the table at 0x45ac68: kind 0, 4, 5, 7
@@ -5685,7 +5686,8 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     }
     missile_t *b = opt_shot(g, &c, FOLDER[kind], sx, sy, e->aim, speed, OPT_FOREVER, kind == 6 ? 160 : 30);
     if (!b) return;
-    b->height = e->es.missile_arg[2];
+    b->height = e->es.missile_arg[0];
+    b->born_in_pass = 1; /* the arrow's first tick is the next one */
     b->hit_sfx = kind == 6 ? 20 : 7;
     b->pierce = 0;
     b->home_deg = 0;

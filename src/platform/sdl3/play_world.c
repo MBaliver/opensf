@@ -55,7 +55,7 @@ int get_opt_asset(sf_world *w, const char *gamedir, int32_t id) {
 }
 
 /* Puts the bodiless enemy `mi` of the scenario in slot `slot` (see enemy_t.hole). Its Control.aid
- * list only waits, so it is never ticked; it takes blows through its body box. */
+ * list only waits (the engine's AI picks from it every tick all the same: one draw a tick, see enemy_tick); it takes blows through its body box. */
 void world_place_hole(sf_world *w, int slot, int mi) {
     const sf_mct_char *src = &w->mct.enemies[mi];
     enemy_t *e = &w->enemies[slot];
@@ -685,8 +685,10 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
             nw.enemies[k].missile_asset = nw.enemies[k].es.missile_id >= 0
                 ? get_opt_asset(&nw, gamedir, nw.enemies[k].es.missile_id) : -1;
         }
-        for (int k = 0; k < n_hole; k++)
+        for (int k = 0; k < n_hole; k++) {
             world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
+            if (ib) nw.enemies[MAX_ENEMIES - 1 - k].brain = sf_aid_find(&ib->aid, nw.enemies[MAX_ENEMIES - 1 - k].es.ai_name);
+        }
         fprintf(stderr, "enemies: %d of %d placed (%d bodiless)\n", n_pick + n_hole, nw.mct.nenemies, n_hole);
 
         *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
