@@ -172,3 +172,7 @@ OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and
 Boss maps: a scenario's `# spawnat: SCENARIO X Y` line makes `compare.sh` move spawn 0 of that map's sandbox `Scenario.Mct` to (X, Y), and `# bosspatch: ATK HP` also sets every rank-100 enemy's melee and spell powers and HP (`mctpatch.py`; the pristine file is kept as `.orig` and put back before every other scenario). `python3 -I mctpatch.py MCT --list` prints a map's spawns and enemies (rank, HP, melee powers, position).
 
 `enemy.sh scenarios/en_X.in` reads `# fixture:` lines (`AINAME:char:index:dx:dy[:capatk[:drop]]`; capatk 0 keeps the attacks, drop sets the drop table row), rewrites the sandbox's `Scenario/00000001/Scenario.Mct` (pristine copy kept as `.orig`) with those enemy records and runs `compare.sh`; `TICKRUN_MINENEMIES` (default: number of specs) is how many enemy objects the memory probe waits for. `enc.py RESULT_DIR` prints the first frame where each enemy's position or AI fields differ. `sites.py RES build/sfplay --cnt` lists frames whose non-spark draw count differs (walker-goal rolls excluded).
+
+**Item template lists** (`TICKRUN_ITEMS=FILE TICKRUN_ITEMS_AT=F1,F2,..`, passed through `run_original.sh`'s environment):
+at those frames tickrun.py writes the item manager's five template lists (`[0x48ce14] + cat * 4`, linked by `+0x8c`) as
+`frame cat n id:rarity:level:weight:mask ...`, to check what the drop and shop pickers (`0x465500`) can choose from.
