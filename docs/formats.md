@@ -1900,7 +1900,8 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
   | 0, 1 | x, y |
   | 2 | the OPTION object (shot kind); 0 also means the hit effect is `21007 + rand % 3`, else `21000 + rand % 4` (record word `0x22`) |
   | 3 | angle in degrees, times `0.01745328888888889` (not exactly pi/180) |
-  | 4, 6 | object creation arguments (6 is the speed, 350 for every shooter) |
+  | 4 | the shot's **speed** (record `+0x20`, creation word `+0x48`, the option object's step: `0x45e1e0` moves it to start + heading x `[0x46]` x n); 80 in the boss turrets, 0 for jets (confirmed, traps10) |
+  | 6 | the shot's **draw height** (record `+0x24`, creation word `+0x54`), 350 for every shooter, as a bolt's (confirmed, traps10; OpenSF used it as the speed before) |
   | 5 | attack power (word 4) |
   | 7 | distance of the start point from (x, y) along the angle, each component truncated, y up on screen |
   | 8 | facing (below 0 → 8) |
@@ -1922,6 +1923,7 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
 - Jets (kind 2): `0x42a300` gives them a strike window of ticks 5 to 30 (the two fields set to 5 and 30). A jet strikes on every tick from 5 to 30 (confirmed: its "end on touch" and "note touched ids" words are 0, so it neither ends nor remembers who it hit) and is a strike-all object, hitting every body in its box on each of those ticks; OpenSF does the same.
 - Effects play their chart once at x, y; the creation record's height and rectangle matter only for effect 20009 (the only id the shipped scripts use), where the handler sets the height and a point-sized box (confirmed).
 - Kinds other than 2 are endless in the original (`0x42a300` sets life -1: they fly until a wall or a body, no 1800 limit; kind 2 lives for its chart's frames); OpenSF stops them at 1800: done (see `docs/re/guess-fixes-pending.md`). They hurt what the target flags 0x13 name.
+- **First tick** (confirmed against the draw trace, traps10): op 30 only queues the record (`0x42fdc0`); the object is made by the effects pass (`0x42fd60`, after the object pass `0x429ce0`), so a kind-0 shot's first tick (its first strike, from its start point) is the tick after the command. OpenSF marks it `born_in_pass`. With the speed of op 6 (350) and no delay OpenSF's turret shots struck the player a tick early or where the original's never reached him (`boss_tower` frame 35 against 36, `boss_frost` 383 against 384, then 342 on a shot that flew 1840 units at 350 instead of 80). Trap jets (kind 2) were left as they are: `mage_cast1` and `female_mage`, whose `00000001` jets fire, agree on every draw.
 
 ## Rain and full-screen pictures (confirmed unless noted)
 
@@ -4744,10 +4746,7 @@ then the Warrior's blow lands a tick early at 229: the swing's area); `boss_fros
 `0x42b540`, missiles), the kills, the drop tables and gold agree as far as each run goes.
 
 Still apart:
-- **A script trap shot hurts the player in OpenSF where the original's does not** (`boss_tower` frame 34: turret
-  `10051002`, 262 units away, its kind-0 shot at speed 350 overlaps the player's box on its first step; `boss_frost`
-  frame 342: turret `10051001`, 1840 units away). No shot of a `CREATEOPTIONANGLE` kind 0 was seen to hit the player in
-  the original's traces. Cause not found (wall or scenery stop at the start point, the shot's box, or its target flags).
+- ~~A script trap shot hurts the player in OpenSF where the original's does not~~: **fixed in traps10**. The original's shots do hit; OpenSF flew them at op 6 (the draw height, 350) instead of op 4 (the speed, 80) and ticked them in the command's own tick. `boss_frost` now agrees on all 1970 draws; `boss_tower` goes to frame 43 (an enemy's walker-goal pair a tick early: the walker's area).
 - Small enemy position drifts (1..8 units, a Golem's y in `boss_earth` from tick 223, a Shaman and a Bat in
   `boss_purgatory` from tick 225) and the AI's next choice a tick early after them: the enemy walker's area.
 - The Warrior's first blow a tick early (`boss_dusty`, `boss_gargoyles`): the swing timing (combat).
