@@ -1,0 +1,14 @@
+# tour 01040002 spawn 0 (74321,6168) toward (90228,2401) dist 3191px
+# seed 01040002 0
+0 move 320 246
+100 shot a00
+5000 shot a01
+6000 click 551 326
+11000 shot a02
+12000 click 551 326
+17000 shot a03
+18000 click 551 326
+23000 shot a04
+24000 click 551 326
+29000 shot a05
+30000 end

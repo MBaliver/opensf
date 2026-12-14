@@ -4537,7 +4537,7 @@ Method: every scenario of the first half of the story (`00000000`..`00000006`, `
 Found and fixed (each moved the first mismatching draw):
 - **The wander's walk ends after WALK steps** (`0x45c4fd`: the walker is set up in mode 3 with the entry's WALK as the tick limit; `0x454310` returns 0 when its counter equals the limit, before any step). OpenSF walked until the goal was reached. Read from the original: four enemies stopped on the 121st tick after 120 steps (`wsteps`).
 - **A blow that takes the last HP skips the reflect, the Counter Burst and the stagger roll** (`0x4440a5`: `cmp [HP], 0; jle 0x44469f`); the extra-spark roll of the tail is still drawn. OpenSF rolled the stagger.
-- **The fall (`0x435b60`) runs in the player's tick after the killing blow**, not in the blow's: the death drop pick (`0x451de4`, `rand() % worn`) and the effect's facing come one frame later, and **the thrown item is not rolled again** (the drop keeps its state; OpenSF's `world_spawn_drop` ran the 47-slot roll, 47 draws that the original does not make; `world_spawn_drop_kept`). The gold, the held item and the voice are the fall's too (`game_player_fell`).
+- **The fall (`0x435b60`) runs in the player's tick after the killing blow**, not in the blow's: the death drop pick (`0x451de4`, `rand() % worn`) and the effect's facing come one frame later, and **the thrown item is not rolled again** (the drop keeps its state; OpenSF's `world_spawn_drop` ran the 47-slot roll, 47 draws that the original does not make; `world_spawn_drop_st` with the kept state). The gold, the held item and the voice are the fall's too (`game_player_fell`).
 - **A player with no HP left is nobody's target within the same tick** (`0x459500` looks for a living one; the hurt routine subtracts per hit): the second enemy of the tick does not swing at all (no draw, not even the blow object's spark). `player_targetable` counts `hp_unapplied`.
 - **Kills by an option object, an effect or the companion are settled by the enemy's own tick, the next one** (the objects pass ticks the enemies before the options and the effects, `0x4274f0`): the hit's draws (roll, damage, stagger, extra spark) are in frame f, the drop table, gold and corpse draws in f + 1 (`kill_pending`, `defer_kills`). The player's own blows come before the enemy pass and settle at once.
 - **Landmine blast** (`0x42bd40`): each body takes, in this order, the hit roll (the record's rate 9999 against its evasion, `0x413e26`), the damage, the stagger and the extra-spark roll; the debris tail ticks from the frame after the blast (it is the mine's own record, made by the touch frame's effect pass), first debris draws 12 frames after the blast, not 11.
@@ -4552,6 +4552,33 @@ Still apart (not mine, noted):
 - **Labels**: the Goblin name label under the cursor can sit on another goblin of a crowd than in the original (picture only, 00000001).
 - 00000006 (a town with a shop) draws shop-stock rolls (`0x465816`, 234 + 48 + 6 + 312 ... draws) at the entry that the towns' agent owns; the stream is two draws apart before the first tick.
 - Not exercised: chests and breakables (the first chest of 00000001 is 7000 units from every spawn), the automap, darkness maps, a trap walked into.
+
+### Round 5b re-measured (2026-12-14): the area scenarios agree over the original's whole run
+
+- **The "+-1 spark glitch" was the trace copier, not the game** (confirmed). Each of the three areas that went one draw
+  apart (01000004 frame 148, 00010003 frame 387, 00010001 frame 488) has one all-zero record in `draws.bin` at that
+  point: the patched `rand()` claims a record slot before it writes it, and `tickrun.py` had copied a claimed but
+  unwritten slot. Rebuilding the HP bar's spark slots from the original's own trace (draw values from the LCG index, the
+  four sites of each bar) fits every frame from 1 to 425 only with one more draw where the zero record is, so the
+  original drew it and OpenSF's count was right. `tickrun.py` now copies only written records; `trace.load` keeps a zero
+  record of older runs as its neighbour's draw.
+- **The bar's sparks (`0x4039f0`), confirmed against the trace:** 2 x `GetFramePerSecond()` slots a bar (60 with the
+  sandbox's fixed 30), every slot every tick; a free slot draws the start roll (`(r & 0x7f) / 120`, so 1 in 16) and, on 1,
+  the speed (`r & 7` + 5) and the offset (`r & 7`); a live slot with `n * n * speed / 200` below the bar's width minus 3
+  draws its y roll (`r & 1`) and moves on, else it ends without a draw. The HP width is the target, current HP
+  (`+0x1a4`) x 206 / max HP (`+0x1a0`) with 1 for a living player whose share rounds to 0, not the eased width on show:
+  after the hit of 01000004 (310 -> 110 HP in frame 125) sparks end at x 70 at once.
+- **The original keeps running about 3 s after `end`** (`run_original.sh` waits for a Save and Exit), 90..120 frames
+  that OpenSF never ran, so every area's total counted draws OpenSF could not have. `OSF_END_EXTRA=4500` lets OpenSF run
+  as long.
+- Result, same original runs, every non-spark draw of the original's run at the same index: 00000006 18179/18179 (the
+  shop's INITTRADE rolls of merge-world2), 01000004 12163/12163, 00010003 472/472, 00010001 916/916, 00000001 898/898,
+  00010000 550/550, 01000001 561/561, 01020000 2055/2055, 00010002 1585/1585, 00010004 234/234, 00000000 30/30; and the
+  rest of the round: 00000003 1468/1468, 00000004 1444/1444, 00000005 650/650, 00010005 1368/1368, 01000003 718/718,
+  01020001 908/908 (the enemy-AI and walker partings listed above no longer show in these runs).
+- 01000002 still parts at frame 6 (118/1480): enemy 47 of the Enemy Hole's room wanders +14 x a tick in the original and
+  -14 in OpenSF from frame 1, after the same walker goal draws (`0x4545d5` / `0x4545eb`); its approach then starts a
+  choose early. Walker goal code (`0x454930` family), not changed here.
 
 ## Differential run, round 5 (2026-12-11): classes and spells (confirmed against the original's draw trace)
 
@@ -4780,3 +4807,21 @@ Not explained / still apart:
   Ice Blast (`war_iceblast`, 245/245), Counter Burst while the goblins strike (`war_counter`, 365/365), Hell Fire, Medusa,
   Explosion (`war_hellfire` 298, `war_medusa` 277, `war_explosion` 294: every draw up to the Save and Exit, which the
   original takes one or two ticks later: harness timing, see `warp`). The Polearm spin (state 0xd) was compared before (`war_axe`).
+
+## Differential run, round 5 (2026-12-11): the world, second half of the episodes (01020001 .. 99000006)
+
+Method: one short tour scenario per area (`tools/difftest/scenarios/w<scenario>_0.in`: idle at spawn 0 for 5 s, then four click walks toward the farthest spawn point, a shot every 5-6 s) plus `wdeath_99000003.in` (stand still and die). The save is the harness's seed with the scenario and spawn edited (scratch tool outside the repo: load, set `scenario_id` / `spawn_id`, write; the scenario id is the decimal number of the folder name, 1020001 for `Scenario/01020001`). 18 areas: Cold Ruins 2/3 (01020001, 01020002), Purgatory of Judgments (01030000..2), Remains of Reincarnation (01040000..2), Immortal Remains (01050000..2), Tower of Ordeal (99000000..6). Note for the harness: the original's title loop draws `rand()` 10 or 11 times run to run (load timing), which shifts the first draw index by one; `run_osf.sh` takes `OSF_TITLE_DRAWS` (default 11) for that.
+
+Found and fixed (each moved the first mismatching draw):
+- **The Enemy Hole is an enemy object that thinks every tick** (`0x458f70`, confirmed in 01050000: from the first tick of a session with a player within 5000 the original draws one `rand()` a tick from the hole's chooser `0x45cc2b`). Its Control.aid list (`敵の巣`) has one entry, wait, with TICKS -1 and weight 100, so every tick the event is "wait finished" and the list is asked again. OpenSF never ticked a hole (now: `enemy_tick` with the hole's Control.aid brain and no body; enemy AI round 2 reached the same result). The objects tick in the order of their numbers, so the holes now tick in Mct order among the other enemies (`sfplay.c`). 01050000 went from 47 to 746 draws in step.
+- **An enemy's missile throw draws twice** (`0x45a71b..0x45a8d1`): `0x45a78a` rolls `rand() & 3` for the blow object's default spark before the switch on the missile kind, which then overwrites it with its own roll (`% 3` for kinds 0, 4, 5, 7, `& 3` for 1, 2, 3, 6 and above 7). OpenSF drew only the second.
+- **A lethal hit on the player draws nothing after the wear rolls** (`0x443cb0` tests `HP < 1` once the damage is off and jumps over Counter Burst, the equipment reflect and the stagger roll): the draws of the killing hit are the damage, the hit roll and the three wear rolls. OpenSF drew the stagger roll too.
+- **The fall's first tick throws the worn item** (`0x435b60`, one tick after the hit, the player's own tick): `0x451d60` picks one of the nine worn items with `rand() % worn` and then the effect `0x5212` takes its facing from `rand() & 7` (this order). OpenSF threw the item in the tick of the hit. The thrown item (and a held item put down) keeps its state: OpenSF created a new instance (`world_spawn_drop` rolled 48 values) and overwrote it, 48 extra draws that the original does not make (`world_spawn_drop_st` with the kept state).
+- **INITTRADE instantiates every picked item before it looks for room** (the Tower of Ordeal town, `INITTRADE 0 5`): an item that does not fit in the 9 x 10 grid has still used its state draws, and each item's rolls come right after its pick, before the next pick. OpenSF rolled the states of the placed items after all picks. The draw count of the town's first load now equals the original's (826 against 826 at tick 1; it was 788).
+
+Results: see docs/handoff/world-second-half.md; the death scenario agreed with the original's draws through the fall (positions and pictures to 0.1 %).
+
+Still apart:
+- **Walls.** The player's and the enemies' click walk and wall slide differ in places where the original goes straight on: 01020002 (the run west along y 2160 stops at x 84422 in OpenSF, the original goes on to the goal at 84007) and 01030002 (stops at 88389, the original goes on to 88189), the Goblin Shamans of 01050000 (the first slide after a wander start steps (+12, -8) in OpenSF and (+7, +12) in the original). No object lies there, so it is the judge-grid walk of `walk.c` (not touched here).
+- **Shop stock draws after a town change** (respawn into the Tower town): the load now makes the original's draws at the first load, INITTRADE now rolls every picked item's state before placement (the shop hook), which made the first town load match (826 draws to tick 1, 956 at tick 2); the respawn load was only partially re-measured afterwards (the original made about 492 item rolls there, OpenSF 292 before the hook fix).
+- Enemy wander / approach timing and the Warrior's blows after the first hit are the enemy-AI and class areas.

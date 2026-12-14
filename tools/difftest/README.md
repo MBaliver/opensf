@@ -142,6 +142,15 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * Not compared: sound; the original's world state beyond what the picture and the save show.
 
+**The trace has no lost records.** The cave claims a record slot (`lock xadd` on the count) before it writes it, the
+`_tiddata` word last; `tickrun.py` copies only records whose `_tiddata` is written. Runs made before 2026-12-14 can hold
+an all-zero record (copied half-way): `trace.load` keeps it as a draw of its neighbour's thread and frame, so the
+original's indices do not fall one short from there on (the former "+-1 spark glitch").
+
+**After `end`.** The original keeps running ~3 s after the script's `end` (`run_original.sh` waits for a Save and Exit,
+~90..120 frames). `OSF_END_EXTRA=MS` (run_osf.sh, `OPENSF_REPLAY_END_EXTRA`) keeps OpenSF running that long past `end`,
+so `sites.py --score` compares the whole of the original's run (the area scenarios use 4500).
+
 ## Frame pairing
 
 OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.

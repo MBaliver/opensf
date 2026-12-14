@@ -388,9 +388,14 @@ def main():
                 n = min(struct.unpack("<I", mem.read(4))[0], 0x80000)
                 if n > done:
                     mem.seek(0x492010 + 16 * done)
-                    trace.write(mem.read(16 * (n - done)))
+                    b = mem.read(16 * (n - done))
+                    # the cave claims a slot before it writes it, the _tiddata last: copy only the written ones
+                    k = 0
+                    while k < n - done and struct.unpack_from("<I", b, 16 * k + 8)[0]:
+                        k += 1
+                    trace.write(b[:16 * k])
                     trace.flush()
-                    done = n
+                    done += k
             except (OSError, ValueError, struct.error):
                 pass
         if rng_addr:

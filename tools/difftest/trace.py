@@ -10,7 +10,15 @@ import collections, struct, sys
 def load(path):
     b = open(path, "rb").read()
     n = len(b) // 16
-    return [struct.unpack_from("<IiII", b, 16 * i) for i in range(n)]   # caller, frame, tid, 0
+    recs = [struct.unpack_from("<IiII", b, 16 * i) for i in range(n)]   # caller, frame, tid, 0
+    # A record copied after the cave claimed its slot but before it wrote it is all zero (older tickrun.py runs):
+    # the draw happened, so keep it, as a draw of its neighbour's thread and frame (a HUD spark if a neighbour is one).
+    for i, r in enumerate(recs):
+        if r == (0, 0, 0, 0) and 0 < i < n - 1:
+            p, q = recs[i - 1], recs[i + 1]
+            spark = lambda c: 0x404000 <= c < 0x404500
+            recs[i] = (p[0] if spark(p[0]) or not spark(q[0]) else q[0], p[1], p[2], 0)
+    return recs
 
 def logic(recs):
     c = collections.Counter(r[2] for r in recs)
