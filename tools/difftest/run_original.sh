@@ -46,6 +46,7 @@ TICKF=$OUT/tick
 # every rand() call of the exe is recorded by the trace patch of setup.sh (patch_trace.py) and copied out by tickrun.py
 rm -f "$OUT/ptgt.log" "$OUT/npcs.log" "$OUT/pdump.log" "$OUT/partner.log" "$OUT/partbox.log" "$OUT/ehp.log" "$OUT/panim.log" "$OUT/pstat.log" "$OUT/rng.log" "$OUT/draws.bin" "$OUT/ai.log" "$OUT/enemies.log.rect"; export TICKRUN_TRACE="$OUT/draws.bin" TICKRUN_POS="$OUT/pos.log" TICKRUN_ENEMIES="$OUT/enemies.log" TICKRUN_AI="$OUT/ai.log" TICKRUN_PSTAT="$OUT/pstat.log" TICKRUN_PDUMP="$OUT/pdump.log" TICKRUN_NPC="$OUT/npcs.log" TICKRUN_PANIM="$OUT/panim.log" TICKRUN_PARTNER="$OUT/partner.log" TICKRUN_PARTBOX="$OUT/partbox.log" TICKRUN_EHP="$OUT/ehp.log" ${PTGT:+TICKRUN_PTGT="$OUT/ptgt.log"}
 [ -n "${MISSILE_PROBE:-}" ] && { rm -f "$OUT/missiles.log" "$OUT/missiles.log.t"; export TICKRUN_MISSILES="$OUT/missiles.log"; }
+KILLS=$(sed -n 's/^# kills: //p' "$IN" | head -1); [ -n "$KILLS" ] && export TICKRUN_KILLS=$KILLS   # the kill count Increased-Power Mode needs (tickrun.py)
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!

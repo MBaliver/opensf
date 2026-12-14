@@ -2858,10 +2858,12 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                   : (e->hit_t >= e->hit_time - 1 ? (float)(hlen - 1)
                                                  : (float)(e->hit_t * hlen) / (float)e->hit_time);
         e->hit_t++;
+        e->ai.ticks++; /* the action's timer (+0x208) counts in every state (0x459254) */
         e->state_timer = (float)(e->hit_time - e->hit_t);
         if (e->hit_t >= e->hit_time) {
             e->mark = SF_MARK_NONE;
             enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            e->moving = e->has_goal = 0; /* state 7: a walk the stagger cut is over (0x45bb20) */
             sf_ai_stagger_end(&e->ai);
         }
         return 0;

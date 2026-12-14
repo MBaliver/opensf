@@ -1,0 +1,15 @@
+# Hunter level 36, Wood Bowgun, Increased-Power Mode (kill count set to 50 by `# kills:`), the right button held at three goblins: the 33 % volley (0x438a90) against the plain bolt (0x437fe0). Run with tools/difftest/enemy.sh.
+# mksave: 5 36 weapon=1000000 scenario=1:0
+# kills: 50
+# fixture: ゴブリン通常攻撃:1:0:900:-300:25 ゴブリン通常攻撃:1:0:1100:200:25 ゴブリン通常攻撃:1:0:700:500:25
+0     move 365 235
+100   shot v00
+300   key p
+600   key F9
+800   down r
+4800  up r
+5000  shot v01
+6000  key Escape
+7000  click 320 324
+8000  click 345 208
+10500 end

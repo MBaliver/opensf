@@ -1,0 +1,18 @@
+# Novice level 4, one experience point short of 5 (mksave expleft=1), Short Sword: the first kill of a goblin next to the spawn makes level 5 and the class change (the level-up text, the save). Run with tools/difftest/enemy.sh.
+# mksave: 16 4 weapon=0 expleft=1 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:500:-200:25
+0    move 320 246
+100  shot n00
+500  key F9
+700  click 380 232 r
+1400 click 380 232 r
+2100 click 380 232 r
+2800 click 380 232 r
+3500 click 380 232 r
+4200 click 380 232 r
+5000 shot n01
+6000 shot n02
+6500 key Escape
+7500 click 320 324
+8500 click 345 208
+11000 end

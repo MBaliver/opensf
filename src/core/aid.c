@@ -271,12 +271,14 @@ void sf_ai_attack_end(sf_ai *ai)
     if (ai->event == SF_AI_EV_NONE && ai->act) ai->event = ai->act->action;
 }
 
-void sf_ai_stagger_begin(sf_ai *ai) { ai->event = SF_AI_EV_NONE; }
+/* 0x459690 leaves the event and the action alone: the AI is only skipped while the state runs (+0x254). */
+void sf_ai_stagger_begin(sf_ai *ai) { (void)ai; }
 
+/* 0x45bb20's last tick: event 16 only when none is pending (an attack's -1); the action in hand is kept, so an
+ * approach resumes (and, no longer walking, raises its own end event on the next tick). */
 void sf_ai_stagger_end(sf_ai *ai)
 {
-    ai->event = SF_AI_EV_STAGGER_END;
-    ai->act = NULL;
+    if (ai->event == SF_AI_EV_NONE) ai->event = SF_AI_EV_STAGGER_END;
 }
 
 void sf_walker_start(sf_walker *w, int32_t x, int32_t y)

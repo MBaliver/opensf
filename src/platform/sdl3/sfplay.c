@@ -3147,6 +3147,7 @@ title_session:
                 static FILE *rng_log; /* OPENSF_RNG_LOG=FILE: `tick draws` of sf_crt every tick (tools/difftest) */
                 if (!rng_log && getenv("OPENSF_RNG_LOG")) rng_log = fopen(getenv("OPENSF_RNG_LOG"), "w");
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
+                if (replay_ticks == 1 && getenv("OPENSF_KILLS")) game.power_charge = atoi(getenv("OPENSF_KILLS")); /* `# kills: N` (tools/difftest) */
                 if (replay_ticks == 4 && getenv("OPENSF_PSTAT_LOG")) { /* OPENSF_PSTAT_LOG=FILE: the derived stats (eff) once, for tools/difftest */
                     FILE *pf = fopen(getenv("OPENSF_PSTAT_LOG"), "w");
                     if (pf) { for (int k = 0; k < SF_PSTAT_NSTATS; k++) fprintf(pf, "%d ", (int)game.eff[k]); fputc('\n', pf); fclose(pf); }

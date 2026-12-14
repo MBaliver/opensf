@@ -1,0 +1,19 @@
+# Durability: Warrior level 15, Short Sword with 2 durability points left (mksave dur=2), the right-click chain at a golem next to the spawn until the sword is worn to 0 (30 % of the blows that land), then more blows with the broken sword. Run with tools/difftest/enemy.sh.
+# mksave: 6 15 weapon=0 dur=2 scenario=1:0
+# fixture: ゴーレム通常攻撃:4:0:700:-300:25
+0    move 320 246
+100  shot d00
+500  key F9
+700  click 400 225 r
+1400 click 400 225 r
+2100 click 400 225 r
+2800 click 400 225 r
+3500 click 400 225 r
+4200 click 400 225 r
+4900 click 400 225 r
+5600 click 400 225 r
+6300 shot d01
+6500 key Escape
+7500 click 320 324
+8500 click 345 208
+11000 end

@@ -1,0 +1,15 @@
+# Hunter level 36, Wood Bowgun, Increased-Power Mode (kill count set to 50 by `# kills:`), the right button held at two golems (they outlive a volley, so the held button after it shows): the 33 % volley (0x438a90) against the plain bolt (0x437fe0). Run with tools/difftest/enemy.sh.
+# mksave: 5 36 weapon=1000000 scenario=1:0
+# kills: 50
+# fixture: ゴーレム通常攻撃:4:0:1200:-300:25 ゴーレム通常攻撃:4:0:900:600:25
+0     move 365 235
+100   shot g00
+300   key p
+600   key F9
+800   down r
+6800  up r
+7000  shot g01
+8000  key Escape
+9000  click 320 324
+10000 click 345 208
+12500 end

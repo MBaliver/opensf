@@ -4700,3 +4700,21 @@ Not explained / still apart:
 - `bolt_wear`: the second shot. OpenSF fires it 15 ticks after the first (a repeat while the first press is held), the original 21 (press, then the blow frame five ticks later). Belongs to the Hunter's attack state.
 - warp: the "Save and Exit one tick" is harness timing: the original took the YES press (fired at tick+494) in its own frame, while the other events needed lag 1; with the click one tick earlier in the script (15967 instead of 16000) OpenSF agrees on all 469 draws. Not an order difference in the save path.
 - `en_heavy` (golem/gargoyle approach): from frame 62 an approach step ends 3 units further west in the original (x of the cut point after a south-west step against a wall: -10/-11 against OpenSF's -7 over 20 rows). Enemy speeds there are param * move_speed / 1000 = 24 and 36 (move_speed 1200), so rounding of the speed is not it; the step direction toward the player gives -7 and the original's is steeper, as if the aim were another point (the companion?). The AI states and draws agree, the step cannot be told apart in the original's log (frames 60-62 are missing there). Open.
+
+## Differential run, combat round 8 (2026-12-14; confirmed against the original's draw trace and memory)
+
+- **An enemy's stagger keeps its AI action (`0x459690`, `0x45bb20`, `0x458f70`).** The hurt routine sets the state 10 and the
+  busy word `+0x254 = 1` but leaves the event `+0x204` and the action `+0x1fc` alone; while `+0x254` is 1 the enemy tick skips the
+  choice (`0x45c9f0`) and the action (`0x459340`), but the action timer `+0x208` still goes up every tick (`0x459254`). The
+  stagger's last tick sets state 7, `+0x254 = 0`, and the event 16 **only when the event is -1** (an attack was cut). So a
+  staggered approach resumes on the next tick: no longer walking (state 7, not 8), it raises its own end event 10 (`0x45c8d4`)
+  and the choice comes one tick later than OpenSF had it (OpenSF cleared the event at the hit, froze the timer, and raised 16
+  with the action dropped at the end). OpenSF: `sf_ai_stagger_begin` does nothing, `sf_ai_stagger_end` raises 16 only on -1 and
+  keeps the action, the stagger branch counts `ai.ticks` and ends a walk (`moving`, `has_goal` 0).
+- **The Hunter's volley (`0x438a90`)** agrees draw for draw (`hunter_volley`: three goblins, one volley kills them; `hunter_volley2`:
+  two golems). A volley does not set the hold-fire latch, and the held button keeps shooting after it (bolt or another volley
+  roll) in both. The test needs Increased-Power Mode, whose kill count `+0x1550` is not saved: a scenario's `# kills: N` line
+  makes `tickrun.py` write N there in the original's first ticks (process memory only) and OpenSF set `power_charge`
+  (`OPENSF_KILLS`). **Open:** the target order of the gather (`0x427ad0`, the engine's box query over the judgement objects) is
+  not the enemy slot order: in `hunter_volley2` it matched OpenSF's slot order for three volleys and was reversed for the fourth
+  (frame 158), which swaps the arrows' random waits between the two golems. Neither slot order nor its reverse fits all four.
