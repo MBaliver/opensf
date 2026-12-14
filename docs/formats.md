@@ -4658,7 +4658,7 @@ Scenarios (`tools/difftest/scenarios`): `fight_w5` (a mksave male Warrior 5 repr
 - The talk box click handler runs after the world tick (end of the frame tick), so Malse's talk-end timing lands one tick later than a click handled at event time.
 - C_SETANGLETO acts only when the NPC's t9 word is 1 (Malse has it, hence direction 1 in the original).
 - STORAGE with operand 0 opens only the warehouse window; the item window is the player's to open with I. Dropping a held item on the ground keeps the instance as is and rolls nothing (no rand draws).
-- Belt icons: the top row's icons sit 1 px above the click box (hit-tests unchanged).
+- Belt icons: the top row's icons sit 1 px above the click box (hit-tests unchanged). WITHDRAWN (round 7, 2026-12-14): rerun of `equip`, `sell`, `dye`, `shop_full`: every shot has OpenSF's top row 1 px above the original's with it; both rows use the same box offset (0x407400: y 413 and 445).
 - Scenarios added: `equip.in` (weapon slot swap, saves same), `warehouse.in` (put, take, transfer box; saves same; world picture differs after the walker's wall-corner step near (91760,879), where the original continues straight and OpenSF follows the wall).
 - Still differs or untested: the companion's following-start tick (warehouse: original later), the tooltip box bottom border (1 px), cursor shape, bar sparks; right-click quick-buy of a helmet with a full pack, selling, drugs (HP/MP are not saved), dye window, tabbed storage, kill drops (rarity/attribute/gold), wear, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
 

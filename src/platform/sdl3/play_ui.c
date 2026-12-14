@@ -2806,7 +2806,6 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     for (int i = 0; i < BELT_W * BELT_H; i++) {
         int n = belt_item(inv, i), x, y;
         hud_belt_slot(i, &x, &y);
-        if (i < 4) y--; /* the top row's icons sit one pixel higher than its click box (compared with the original, equip scenario) */
         int b = g_opt.belt_press ? inv->belt_press[i] : 0;
         if (b > 0) {
             /* OpenSF: a button pushed in. What was used is drawn even when the pocket just ran out. */
@@ -3871,6 +3870,23 @@ static uint32_t mct_rgb(const uint8_t rgba[4]) {
 
 static void (*g_prehud)(sf_surface *, void *);
 static void *g_prehud_arg;
+/* The item and STATUS tooltips (0x456550 text boxes) are drawn over the game's arrow in the original (2026-12-14:
+ * the box's shade covers the arrow's tip): render_frame keeps the request and, with g_tip_defer set, the caller
+ * draws it after the arrow with ui_draw_tooltip. */
+static struct tip_req {
+    const sf_inv *inv;
+    const sf_i18n *i18n;
+    const sf_item *hit;
+    const sf_econ_state *hst;
+    int hshop, sheet, mx, my;
+} g_tip;
+int g_tip_defer;
+
+void ui_draw_tooltip(sf_surface *s) {
+    if (g_tip.hit) draw_item_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.hit, g_tip.hst, g_tip.hshop, g_tip.mx, g_tip.my);
+    else if (g_tip.sheet) draw_sheet_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.mx, g_tip.my);
+}
+
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
     g_prehud = fn;
     g_prehud_arg = arg;
@@ -4464,15 +4480,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             draw_icon_ex(s, ib, inv->held, &inv->held_st, mx - hw / 2, my - hh / 2, hw, hh,
                          1000, inv->tick);
         }
-        {
-            const sf_econ_state *hst = NULL;
-            int hshop = 0;
-            const sf_item *hit = ui_hovered_item(s->w, s->h, inv, ui, mx, my, &hst, &hshop);
-            if (hit && inv->tip_rest >= (hshop ? 2 : 3))
-                draw_item_tooltip(s, inv, i18n, hit, hst, hshop, mx, my);
-            else if (!inv->held && inv->sheet_open && !inv->shop && inv->eff && ib->has_status)
-                draw_sheet_tooltip(s, inv, i18n, mx, my);
-        }
+        g_tip = (struct tip_req){ inv, i18n, NULL, NULL, 0, 0, mx, my };
+        g_tip.hit = ui_hovered_item(s->w, s->h, inv, ui, mx, my, &g_tip.hst, &g_tip.hshop);
+        g_tip.sheet = !g_tip.hit && !inv->held && inv->sheet_open && !inv->shop && inv->eff && ib->has_status;
+        if (g_tip.hit && inv->tip_rest < (g_tip.hshop ? 2 : 3)) g_tip.hit = NULL;
+        if (!g_tip_defer) ui_draw_tooltip(s);
+    } else {
+        g_tip.hit = NULL;
+        g_tip.sheet = 0;
     }
     g_cam_x = cam_x;
     g_cam_y = cam_y;

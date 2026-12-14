@@ -5395,11 +5395,13 @@ title_session:
         {
             prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
             render_set_prehud(prehud_draw, &pc);
+            g_tip_defer = items.has_cursor; /* drawn after the game's arrow, below */
             render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
                          weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                          show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                          hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
             render_set_prehud(NULL, NULL);
+            g_tip_defer = 0;
         }
         if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
@@ -5495,6 +5497,7 @@ title_session:
             } else {
                 SDL_ShowCursor(); /* over the black bars */
             }
+            ui_draw_tooltip(&s);
         }
         if (replay && replay_shot(replay, fb, SCREEN_W, (SCREEN_W - 640) / 2, (SCREEN_H - 480) / 2))
             fprintf(stderr, "replay: shot at tick %ld (world ticks %ld, %.0f ms)\n", replay_ticks, world_ticks,
