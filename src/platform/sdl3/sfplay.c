@@ -5149,6 +5149,9 @@ title_session:
                 for (int k = 0; k < NUM_SCENARIOS; k++)
                     if (ci_eq(to_id, SCENARIO_LIST[k])) scen_idx = k;
                 path_n = path_i = 0;
+                /* the new map's player starts idle (state 1, warrior_road: a Warrior blow's lunge stops at the warp) */
+                walk_chase = 0; chase_walk = 0; chase_enemy = -1;
+                if (!dead) { panim = P_ANIM_IDLE; panim_t = 0.0f; patk_done = 0; }
                 pickup_drop_idx = -1;
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
