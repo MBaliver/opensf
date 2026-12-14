@@ -4125,8 +4125,9 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **Single player ticks one map** (the local player's, `0x4452a0`): `0x429ce0` the **objects**, `0x42fd60` the **effects**, `0x4305d0` the **script**, once per 33 ms.
 - **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the stateful scenery (10000000+), the NPCs (12000000+), the **enemies** (14000000+), the **companions** (16000000+), the ground items, then the **option objects** (missiles, spell flames, debris, 40000000+, in the order made). An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass**. This does **not** hold for the option objects built through the `0x42fdc0`
 queue (an enemy's arrow): they are made in the effects pass, after this one, and first fly on the next tick
-(corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order, the scenario
-file's; the bodiless **holes** are ordinary enemy objects (vtable `0x476d98`) among them, and their AI picks
+(corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order: 14000000 + the
+Scenario.Mct record's **id**, which is not always the file order (corrected 2026-12-14, walker10: 01000002 lists its two
+nests' groups, ids 30000.. and 30100.., before ids 0..35, and the original ticks 0..35 first); the bodiless **holes** are ordinary enemy objects (vtable `0x476d98`) among them, and their AI picks
 (`0x45cc2b`) once every tick like the others (one draw a tick; en_hole agrees to the end).
 - **Effects** (`0x42fd60`): the list is walked from the head, and `0x42fbb0(0, 0)` puts every new record at the **head**, so the effects run **newest first**; the next pointer is read before the record runs, so an effect made during the pass waits for the next tick, while one an object made earlier in the same tick is already in the list and runs in this pass. The spell objects (10001..10021), the blasted mine (1000), the miss text (20012) and every other effect kind are in this one list.
 - **OpenSF before:** the effects (spell objects, the mines' tails) ran **before** the missiles in a tick, the enemies and the companion **after** them (an enemy's missile first moved one tick late), the script ran at the start of the frame, and the effects ran oldest first.
@@ -4819,6 +4820,33 @@ companion's tick and the Warrior's swing, not staggers).
 Still apart (not the walker; fixture runs): `fight` frame 189 (the player's click acts one tick earlier than in the original, event
 lag), `mage_cast3` frame 570, `partner_orders` frame 302 (the companion's attack against enemies: event 17 and two
 draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlier in OpenSF).
+
+## Differential run, walker round 10 (2026-12-14): the "wall slide" divergences were not the walker
+
+The four scenarios left on the walker (`0x454930`, `0x454310`) were traced step by step against the original's positions
+and draw values. The walker itself did not differ in any of them; it was not changed.
+
+- **area_01000002: the enemies' tick order** (`0x429ce0`, the objects pass). The original ticks the enemies by object
+  number, 14000000 + the Scenario.Mct record's **id**. OpenSF used the file order. Map 01000002 lists its two nests'
+  groups first (ids 30000..30005, 30100..30105), then ids 0..35. So the original ticks ids 0..35 first.
+  - Seen in frame 1: eight enemies think. Seven wander and each draws its goal x and y (`0x4545d5`, `0x4545eb`); the
+    nest only picks (`0x45cc2b`). The callers agree draw for draw, but the values go to different enemies.
+  - The original's enemy 47 (id 32, at 86719,24163) walks straight to (86848,24131). That is roam rect -800 + 929 and
+    -800 + 768, the second pair of the frame (rand 31329, 2368). OpenSF gave it the last pair (25996, 16687) because
+    it ticked it last.
+  - The step itself is the walker's: speed 15, `ftol` of `dx / ftol(hypot) * 15`, clamped to the goal on the last step.
+    It matches every logged position.
+  - Fix: sfplay.c sorts the enemy pass by record id. Bats with no record keep their slot order behind the others.
+    01000002 goes from 118 to 1480/1480.
+- **pickup, boss_earth, boss_purgatory: event timing, not the walker.**
+  - pickup: the enemy at y 5309 is no wall slide. Its approach aims at the player (`dy` truncates to 0), and the
+    player starts walking to the item 1..2 ticks later in the original. baseline-1214's run has no `orig/input.log`,
+    so OpenSF fired the click at its `tick+N`.
+  - Fresh original runs of the three in this round's sandbox (with `input.log`): pickup 361/361, boss_earth
+    3171/3171, boss_purgatory 1426/1426. Master e501d0f scores the same on them, so the new run alone closes them.
+- **Not looked at further, since nothing called for it:**
+  - the class-0 bodies of mask 2 in `0x4145b0`;
+  - whether the NPCs (12000000+) also tick by id rather than file order (OpenSF ticks them by slot).
 
 ## Differential run, round 8 (2026-12-14): Magician and Hunter scenarios close (class9)
 

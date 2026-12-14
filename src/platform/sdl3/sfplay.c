@@ -5216,20 +5216,23 @@ title_session:
                 pdie_t = 1;
                 pdie_draw = 0;
             }
-            /* the objects pass visits the enemies in the order of their numbers = the scenario's file order (14000000 + n); the holes
-             * (bodiless, placed in the last slots) stand among them where the file put them */
+            /* the objects pass visits the enemies in the order of their numbers, 14000000 + the Scenario.Mct record's id (not the
+             * file order: 01000002 lists its nests' ids 30000.. first, and the original ticks enemies 0..35 before them, read from
+             * the draws of its wander goals); the holes (bodiless, placed in the last slots) stand among them by their ids */
             int eorder[MAX_ENEMIES];
             for (int i = 0; i < MAX_ENEMIES; i++) eorder[i] = i;
-            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by mct_idx; random bats (-1) keep their slot order after the file's */
+#define EKEY(E) ((E).mct_idx >= 0 && (E).mct_idx < world.mct.nenemies ? (int64_t)world.mct.enemies[(E).mct_idx].id : INT64_MAX)
+            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by id; random bats (no record) keep their slot order after the file's */
                 int v = eorder[i];
-                int kv = world.enemies[v].mct_idx >= 0 ? world.enemies[v].mct_idx : 1 << 20;
+                int64_t kv = EKEY(world.enemies[v]);
                 int j = i - 1;
-                while (j >= 0 && (world.enemies[eorder[j]].mct_idx >= 0 ? world.enemies[eorder[j]].mct_idx : 1 << 20) > kv) {
+                while (j >= 0 && EKEY(world.enemies[eorder[j]]) > kv) {
                     eorder[j + 1] = eorder[j];
                     j--;
                 }
                 eorder[j + 1] = v;
             }
+#undef EKEY
             for (int oi = 0; oi < MAX_ENEMIES; oi++) {
                 enemy_t *e = &world.enemies[eorder[oi]];
                 if (!e->active) continue;
