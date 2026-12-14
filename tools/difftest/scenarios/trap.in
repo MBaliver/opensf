@@ -1,0 +1,14 @@
+# Field objects: a floor trap walked into, in a lit dungeon. Dusty Ruins 00010002 spawn 0; the fire jet 58001 (kind 2,
+# toward +y, power 2 as fixed damage, fired at random 15..74-tick intervals by the script) is 700 east: the player walks
+# into its strip and stands there, Save and Exit. Compared: the jets' GETRANDAM draws, the hits and staggers, the save.
+# seed 00010002 0
+0     move 320 246
+100   shot t00
+300   click 395 318
+2500  shot t01
+4500  shot t02
+6500  shot t03
+7000  key Escape
+8000  click 320 324
+9000  click 345 208
+11500 end

@@ -808,9 +808,9 @@ typedef struct sf_game {
  * has the right click). end_credits, off by default: the campaign's last
  * epilogue saves, rolls the credits and returns to the title (the original
  * shows the epilogue and goes back to the game). usable_hint, on by default: a
- * usable scenery object (a chest, a lever) under the cursor is brightened and
- * tagged "Use" when it has no name of its own (the original shows only the
- * pick box). belt_press, on by default: a belt pocket's icon is drawn pressed (1 px down and
+ * usable scenery object (a chest, a lever) under the cursor is tagged "Use"
+ * when it has no name of its own (the original shows the pick box and draws
+ * the hovered object lighter, as OpenSF always does). belt_press, on by default: a belt pocket's icon is drawn pressed (1 px down and
  * right, 35 % darker) for 150 ms when its item is used (the original shows nothing). The I / II buttons of
  * the item window are the original's (0x406aa0: a left click swaps the weapon set, a right click on the
  * active set's button locks its slot; no switch, the 19th number of the file is retired). fixed_walk, off by default: OpenSF's old fixed walk and run strides and

@@ -1,0 +1,23 @@
+# Field objects: the automap. Area 00000001 spawn 0: open the map (N), scroll it with the arrows, recentre (Enter),
+# walk with it open, close it, Save and Exit. Compared: the map window's pictures, the explored mask written on Save
+# and Exit (Save/M0000000100.msk against OpenSF's opensfM0000000100.msk), the save.
+# seed 00000001 0
+0     move 320 246
+100   shot a00
+300   key n
+1300  shot a01
+1500  keydown Up
+2000  keyup Up
+2100  keydown Left
+2400  keyup Left
+2600  shot a02
+2800  key Return
+3500  shot a03
+3700  click 520 200
+5500  shot a04
+5700  key n
+6500  shot a05
+7000  key Escape
+8000  click 320 324
+9000  click 345 208
+11500 end

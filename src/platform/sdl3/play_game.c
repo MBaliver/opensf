@@ -4757,8 +4757,8 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
  *   0, 1  x, y            2  the OPTION object (0: a random trap shot, its hit effect
  *                            21007 + rand % 3, else 21000 + rand % 4)
  *   3     angle, degrees (times 0.01745328888888889), counter-clockwise from east, y down
- *   4     the speed (creation word +0x48, the object's step: 0x45e1e0 [0x46])
- *   6     the draw height (creation word +0x54; 350 for every shooter, as a bolt's)
+ *   4     speed, units a tick (creation +0x48 -> option +0x118; 100 in 00010003)
+ *   6     height (creation +0x54 -> option +0x124, the vertical offset; 350 for every shooter)
  *   5     the attack's power (record word 4)
  *   7     the start point's distance from (x, y) along the angle, truncated
  *   8     facing, below 0 = 8 (a jet's strip direction 1, 3, 5, 7)
@@ -4788,6 +4788,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         if (!f) return;
         f->chart = dir;
         f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
+        f->born_in_pass = 1; /* queued by 0x42fdc0 like a shot: first ticked next tick */
         f->trap = 1;
         f->attack = attack;
         f->trap_fixed = fixed;
@@ -4811,9 +4812,8 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
                           speed > 0 ? speed : 250, 1 << 24) != 0)
         return;
     b->kind = MS_SHOT;
+    b->born_in_pass = 1; /* queued by 0x42fdc0, built in the effects pass: first ticked next tick */
     shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, -1); /* 0x42a300: endless but for kind 2 */
-    b->height = height;
-    b->born_in_pass = 1; /* queued (0x42fdc0), made in the effects pass 0x42fd60: first ticked next tick */
     b->trap = 1;
     b->trap_fixed = fixed;
     b->trap_chance = chance;
@@ -4828,6 +4828,8 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     b->attack = attack;
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
+    b->height = height;
+    if (kind == 0 || kind == 7) b->layer_mask = 0x3u; /* 0x42a818: layers 2 and 3 (flame, ice) hidden, the arrow */
 }
 
 /* ---- the companion ---- */
