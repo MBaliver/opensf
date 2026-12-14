@@ -3,7 +3,7 @@
 Patch a SANDBOX copy of a Scenario.Mct so a boss map is reachable in a short scenario (compare.sh's `# spawnat:` and
 `# bosspatch:` lines). The pristine file is kept as MCT.orig (made on first use) and every patch starts from it.
   --spawn X Y   spawn entry 0 moved to (X, Y)
-  --boss ATK HP every rank-100 enemy (tail word 8) gets melee powers (words 24..26, non-zero ones) ATK and HP (word 9) HP
+  --boss ATK HP every rank-100 enemy (tail word 8) gets melee and spell powers (words 24..26, 36..38, non-zero ones) ATK and HP (word 9) HP
   --list        print the spawns and the enemies (id, char, AI, rank, HP, melee powers, position)"""
 import os, shutil, struct, sys
 
@@ -46,7 +46,7 @@ def main():
             for s, x, t in en:
                 w = struct.unpack_from('<80i', b, t)
                 ai = bytes(b[t + 64:t + 96]).split(b'\0')[0].decode('cp932', 'replace')
-                print('enemy', i32(b, s), i32(b, s + 4), ai, 'rank', w[8], 'hp', w[9], 'atk', w[24:27], 'at', i32(b, x), i32(b, x + 4))
+                print('enemy', i32(b, s), i32(b, s + 4), ai, 'rank', w[8], 'hp', w[9], 'atk', w[24:27], 'spells', w[33:36], w[36:39], 'at', i32(b, x), i32(b, x + 4))
         elif k == '--spawn':
             x, y = int(a.pop(0)), int(a.pop(0)); dirty = True
             for i in range(i32(b, sp)):
@@ -56,7 +56,7 @@ def main():
             for _, _, t in en:
                 if i32(b, t + 32) != 100: continue
                 struct.pack_into('<i', b, t + 36, hp)
-                for w in range(24, 27):
+                for w in list(range(24, 27)) + list(range(36, 39)):
                     if i32(b, t + 4 * w): struct.pack_into('<i', b, t + 4 * w, atk)
         else: sys.exit('unknown ' + k)
     # a new file renamed over the old one: never writes through a link into the game folder the copy came from

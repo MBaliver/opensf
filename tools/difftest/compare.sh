@@ -19,12 +19,15 @@ for M in "$WORK"/game/Scenario/*/Scenario.Mct.orig; do
   case $M in */00000001/*) ;; *) [ -f "$M" ] && cp "$M" "${M%.orig}";; esac
 done
 # "# spawnat: SCENARIO X Y" moves spawn 0 of that map's sandbox copy to (X, Y); "# bosspatch: ATK HP" also weakens its
-# rank-100 enemies (melee powers ATK, HP HP) so a level-20 player lives to fight them
+# rank-100 enemies (melee and spell powers ATK, HP HP) so a level-20 player lives to fight them
 SA=$(sed -n 's/^# spawnat: //p' "$IN" | head -1); BP=$(sed -n 's/^# bosspatch: //p' "$IN" | head -1)
 if [ -n "$SA" ]; then
   "$HERE/setup.sh" >&2
   # shellcheck disable=SC2086
   set -- $SA; python3 -I "$HERE/mctpatch.py" "$WORK/game/Scenario/$1/Scenario.Mct" --spawn "$2" "$3" ${BP:+--boss $BP}
+  # the original's memory probe waits for this many enemy objects (default 20): a boss map has fewer
+  TICKRUN_MINENEMIES=${TICKRUN_MINENEMIES:-$(python3 -I "$HERE/mctpatch.py" "$WORK/game/Scenario/$1/Scenario.Mct" --list | grep -c '^enemy')}
+  export TICKRUN_MINENEMIES
 fi
 RES=$WORK/results/$NAME
 mkdir -p "$RES"
