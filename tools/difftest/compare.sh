@@ -12,6 +12,8 @@ while [ $# -gt 0 ]; do
   case $1 in --no-run) RUN=0; shift;; --only) ONLY=$2; shift 2;; *) echo "unknown $1" >&2; exit 2;; esac
 done
 NAME=$(basename "$IN" .in)
+# enemy.sh leaves its fixture in the sandbox's 00000001 Scenario.Mct: any other scenario gets the pristine file back
+M=$WORK/game/Scenario/00000001/Scenario.Mct; [ -n "${FIXTURE:-}" ] || { [ -f "$M.orig" ] && cp "$M.orig" "$M"; }
 RES=$WORK/results/$NAME
 mkdir -p "$RES"
 # "# seed SCENARIO SPAWN [MINES]" in the script: start from the seed save moved to that area (build/sfsetscen)

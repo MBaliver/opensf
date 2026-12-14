@@ -3577,6 +3577,14 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
   before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
   own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
+- **A hit on a staggering player cuts the stagger short (`0x443cb0`, `0x435870`; confirmed 2026-12-14, `en_caster`).**
+  After the wear rolls and before the HP test, the hurt routine zeroes the stagger time `+0x324` on every call (a hit
+  that passed its roll: 0 damage, a shield or a lethal blow alike), except in a petrified stagger (state 4 with
+  `+0x15f0 == 2`). A stagger roll that passes sets a new time and restarts the state; one that fails (or is not
+  rolled) leaves the time at 0, and the state function, seeing time 0, sets counter 0 and time 1: on its next tick the
+  player is pushed the full 120 units (`(1 - 0) * 120 / 1`) and the state ends (counter = time - 1). The push delay
+  `+0x161c` and the push angle are kept. OpenSF: `game.hurt_cut`, set in `game_player_struck` after the wear rolls
+  and cleared by a stagger that starts; the player step turns a running stagger into `t 0, time 1`.
 - **A cast staggers always only in states 0x16..0x24 (`0x443cb0`, confirmed).** The hurt routine forces the stagger when
   `0x15 < state < 0x25`: the cast states of spells 0..14. Sonic Blade and the spells from Mud Javelin up (states
   `0x25..0x2b`, spells 15..21) roll the ordinary chance like any other state. OpenSF (`game.hurt_mode`, sfplay.c)
@@ -4537,6 +4545,14 @@ Still apart (not mine, noted):
 Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop a gold pile on the shop, CLOSE tab, Save and Exit; all 87 non-spark draws agree at event lag 1) and `shop_services.in` (adds Identify and Repair; 130 draws agree, then an NPC wander step differs by one tick at frame 544, not yet traced). Both need the seed save in the Remote Town: `build/sfsetscen IN.Ssv OUT.Ssv 0 0` and copy it to `$DIFFTEST_WORK/seed/0000.Ssv`. Shop stock generation (INITTRADE rows 0, 8, 22) matches draw for draw.
 
 - Chasing an NPC, object or drop (walker mode 1, `0x454310`): every tick the box gap to the target is read. A gap of 150 or less ends the walk and only then the talk/use/pickup check runs (reach 159). Otherwise exactly one `rand()%100` is drawn (chance 0, `0x454412`) before the step. The first tick of a click chase walks even with RUN on; from the second tick the held-button rule gives run speed. Without `path_assist` OpenSF follows this.
+- **A left click on an enemy out of reach is the same chase (`0x449240` kind 2, confirmed 2026-12-14, `war_axe`).** With a
+  weapon that is not a bow (state not 0x13/0x14) and the box gap above the reach 159 (`+0x3f4`), the click sets up walker
+  mode 1 toward the enemy object with range 150 (`+0x3f0`), jitter chance and interval 0: every tick the goal is the
+  enemy's spot of that tick (the walker is not restarted), one `rand() % 100` (`0x454412`) is drawn while the gap is above
+  150, and at 150 or less (or any other end of the walk) the arrival check `0x449240(target, 1)` starts the weapon's blow
+  at the enemy (`0x4497f3`: next state = the weapon state, `+0x1264` = the enemy, `+0x1268` = its angle) whether it is in
+  reach or not. OpenSF walked a fixed path to the enemy's spot at the click, drew nothing and swung only when the held
+  button found the enemy in reach (9 ticks later in `war_axe`). OpenSF: `chase_enemy` in `sfplay.c`.
 - Item icons: the anchor is the slot origin plus half the difference of the cell counts (cells of 32 px), plus the pattern's own offsets; it is not centred on the image size.
 - Tooltips: the rest counter counts ticks the cursor did not move and is reset when the previous tick had no hovered item. A held item still gets a tooltip in the item window and shop (shop needs 2 ticks, others 3), none in storage lists. A blank row follows the title.
 - The CLOSE tab above the bar is clickable (x 301..339, y 399..408, or the knob x 314..326, y 393..398): state 3, then it closes every window, except while an unpaid shop item is in the hand; then it falls (state 5).

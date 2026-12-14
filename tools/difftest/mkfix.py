@@ -44,7 +44,8 @@ def main():
         f=sp.split(':'); key,ch,idx,dx,dy=f[0],int(f[1]),int(f[2]),int(f[3]),int(f[4]); cap=int(f[5]) if len(f)>5 else 0
         cand=[]
         for sc in sorted(os.listdir(G+'/Scenario')):
-            if sc not in cache: cache[sc]=recs(G+'/Scenario/%s/Scenario.Mct'%sc)
+            # 00000001's Mct is the last fixture after a first run: survey its pristine copy, or the picks change run to run
+            if sc not in cache: cache[sc]=recs(G+'/Scenario/%s/Scenario.Mct'%sc+('.orig' if sc=='00000001' else ''))
             for r in cache[sc][4]:
                 chid=i32(r['raw'],4)
                 if chid==ch and key in ainame(r): cand.append(r)

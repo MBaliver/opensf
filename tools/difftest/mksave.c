@@ -12,6 +12,7 @@
  *   expleft=N      N experience points short of the next level (the first kill levels up)
  *   then=CLASS:N   N more levels as another class (a class change)
  *   exp=near       experience one point short of the next level (the next kill levels up)
+ *   dur=N          the weapon's durability (instance word 47), e.g. 2 to break it in two hits
  *   scenario=ID:SPAWN  where the game resumes (e.g. 1:0 = 00000001, the road with enemies)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
 #include <stdio.h>
@@ -37,13 +38,14 @@ int main(int argc, char **argv) {
     sf_tbd tbd;
     if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
     int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0, scen = -1, spawn = 0, expnear = 0;
-    long expleft = -1, hpset = -1; long weapon = -1; int noshield = 0, nspell = -1; int sp[22][2]; int quick[8]; int haveq = 0;
+    long expleft = -1, hpset = -1; long weapon = -1; int noshield = 0, nspell = -1, dur = -1; int sp[22][2]; int quick[8]; int haveq = 0;
     for (int i = 6; i < argc; i++) {
         if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
         else if (!strncmp(argv[i], "scen=", 5)) sscanf(argv[i] + 5, "%d:%d", &scen, &spawn);
         else if (!strncmp(argv[i], "hp=", 3)) hpset = atol(argv[i] + 3);
         else if (!strncmp(argv[i], "expleft=", 8)) expleft = atol(argv[i] + 8);
         else if (!strncmp(argv[i], "weapon=", 7)) weapon = atol(argv[i] + 7);
+        else if (!strncmp(argv[i], "dur=", 4)) dur = atoi(argv[i] + 4);
         else if (!strncmp(argv[i], "exp=", 4)) expnear = !strcmp(argv[i] + 4, "near");
         else if (!strncmp(argv[i], "scenario=", 9)) sscanf(argv[i] + 9, "%d:%d", &scen, &spawn);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);
@@ -75,6 +77,7 @@ int main(int argc, char **argv) {
     if (haveq) for (int k = 0; k < 8; k++) s.quick[k] = quick[k];
     if (scen >= 0) { s.scenario_id = scen; s.spawn_id = spawn; }
     if (weapon >= 0) s.equip[0].id = (int32_t)weapon;
+    if (dur >= 0 && s.equip[0].data_len >= 192) ((int32_t *)s.equip[0].data)[47] = dur;
     if (noshield && s.has_equip[3]) { s.has_equip[3] = 0; free(s.equip[3].data); memset(&s.equip[3], 0, sizeof s.equip[3]); }
     if (sf_ssv_save(&s, argv[2])) { fprintf(stderr, "save failed\n"); return 1; }
     return 0;

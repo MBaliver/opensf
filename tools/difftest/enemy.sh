@@ -12,4 +12,4 @@ SPECS=$(sed -n 's/^# fixture: //p' "$IN" | tr '\n' ' ')
 GAME=$WORK/game python3 -I "$HERE/mkfix.py" "$WORK/game/Scenario/00000001/Scenario.Mct" $SPECS
 N=$(echo "$SPECS" | wc -w); export TICKRUN_MINENEMIES=${TICKRUN_MINENEMIES:-$N}   # tickrun.py waits for this many enemy objects (default 20)
 export TMPDIR=${TMPDIR:-$WORK/tmp}; mkdir -p "$TMPDIR"
-exec "$HERE/compare.sh" "$IN" "$@"
+FIXTURE=1 exec "$HERE/compare.sh" "$IN" "$@"

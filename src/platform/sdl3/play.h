@@ -771,6 +771,7 @@ typedef struct sf_game {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int hurt_cut;       /* a hit zeroed the stagger's time (0x443cb0): a running stagger ends after one more push */
     int death_begun;    /* the fall's first state tick has run (0x435b60 at counter 0: drop, gold, sound, effect) */
     int hp_unapplied;   /* HP the hurt routine has taken this tick that the caller has not subtracted yet (0x443cb0 subtracts per hit) */
     /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body

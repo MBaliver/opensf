@@ -1,0 +1,30 @@
+# Warrior 30, Fighting Sword (subtype 3)
+# mksave: 6 30 weapon=5000000 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:900:0:25 ゴブリン通常攻撃:1:5:900:600:25 ゴーレム通常攻撃:4:0:1400:-300:25
+0     move 320 246
+100   shot w00
+1500  key F9
+1700  move 400 240
+1800  click 400 240 r
+2500  click 400 240 r
+3200  click 400 240 r
+3900  click 400 240 r
+4600  shot w01
+4700  click 400 240 l
+5400  click 400 240 l
+6100  click 400 240 l
+6800  shot w02
+6900  down l
+7100  click 400 240 r
+8100  up l
+8200  shot w03
+8300  down r
+11000 up r
+11100 shot w04
+11200 down l
+13500 up l
+13600 shot w05
+14500 key Escape
+15500 click 320 324
+16500 click 345 208
+19000 end
