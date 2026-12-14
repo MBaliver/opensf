@@ -2364,7 +2364,9 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
                                              &res, g->hurt_mode, g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
-    g->hurt_cut = 0;
+    g->hurt_zero = 0;     /* this stagger's own time stands */
+    g->hurt_fx = g->hit_fx; /* the push runs away from this blow's point (+0x1580), not a later hit's */
+    g->hurt_fy = g->hit_fy;
     g->hurt_time = st.time;
     g->hurt_push = st.push;
     g->hurt_delay = st.push_delay;
@@ -2415,7 +2417,7 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
     }
     /* 0x443cb0 zeroes the stagger time (+0x324) here, before the HP test, unless petrified; a stagger the roll
      * below does not restart then runs one tick of time 1 (0x435870): a full push, and it ends */
-    if (!g->frozen) g->hurt_cut = 1;
+    if (!g->frozen) g->hurt_zero = 1;
     /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
      * save item counts: the engine has used it by then). 0x443cb0 takes the HP off per hit
      * (+0x1a4 -= D at the Energy Shield step, then tests `HP < 1` before this branch), so the
@@ -2842,13 +2844,15 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
         if (e->hit_push && e->hit_t >= e->hit_delay && e->mark != SF_MARK_FREEZE) {
             /* 0x45bb20: r = (total - t) * 120 / total in integers, the point 0x4140a0 (cos and sin cut toward zero) on the angle
-             * taken when the stagger began, then the swept mover with the body's box; the other bodies it would meet are not modelled */
+             * taken when the stagger began, then the swept mover with the body's box, every other body blocking (mask 0xff) */
             int32_t pd = (e->hit_time - e->hit_t) * 120 / e->hit_time;
             if (pd != 0) {
                 const int32_t from[2] = { e->x, e->y };
                 int32_t to[2], out[2];
+                sf_nav_rect hb[MAX_ENEMIES + MAX_NPCS + 4];
+                int hn = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, hb, (int)(sizeof hb / sizeof *hb));
                 sf_geom_point_from_angle(e->x, e->y, e->hit_ang, pd, &to[0], &to[1]);
-                sf_nav_move_swept(&g->w->nav, from, e->rect, to, 1, NULL, 0, 0, out);
+                sf_nav_move_swept(&g->w->nav, from, e->rect, to, 0, hb, hn, 0, out);
                 e->x = out[0];
                 e->y = out[1];
             }
@@ -3175,6 +3179,12 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     if (e->shake == 0) e->shake = 4; /* the tail of 0x459690 (0x459f44), also on a killing blow */
     /* A petrified enemy takes the damage but its stagger runs on (0x459690). */
     int frozen = e->state == ST_HIT && e->mark == SF_MARK_FREEZE;
+    /* 0x459766: every hit zeroes the stagger time (+0x27c) unless a petrifying stagger runs; the state (0x45bb20) then
+     * plays tick 0 of 1: one full push and the stagger ends, unless this hit's own roll staggers it anew */
+    if (e->state == ST_HIT && !frozen) {
+        e->hit_t = 0;
+        e->hit_time = 1;
+    }
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
@@ -5107,7 +5117,7 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
     }
     sf_stagger st = sf_combat_stagger_partner(&g->ct, &sf_crt, pt->st.hp_max, dmg, a, opposing);
     if (st.staggered && st.time > 0) {
-        sf_partner_ai_hurt(&pt->ai, st.time, st.push, ax, ay);
+        sf_partner_ai_hurt(&pt->ai, st.time, st.push, st.push_delay, ax, ay);
         if (mark == SF_MARK_CHILL) game_chill(g, FOLLOW_PARTNER, pt->x, pt->y, st.time);
     }
     if (extra) game_partner_extra_spark(g);
