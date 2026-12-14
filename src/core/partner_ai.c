@@ -508,6 +508,9 @@ static void exec_leap(sf_partner_ai *ai, const sf_pt_host *host,
             ai->x = lx;
             ai->y = ly;
         }
+        /* the landing sets the object box to the blow's: enemies measure their gaps to it until the
+         * tick after the state ends (0x460420; the original's box log, partner_fight 305..342) */
+        ai->obj_half = target_state == SF_PT_ST_LEAP ? (in->leap_aoe > 0 ? in->leap_aoe : 600) / 2 : SF_PT_EXPLOSION_HALF;
     }
 
     if (ai->state_ticks < out_len) {
@@ -663,6 +666,8 @@ static void dispatch_state(sf_partner_ai *ai, const sf_pt_host *host,
 void sf_partner_ai_tick(sf_partner_ai *ai, const sf_pt_host *host,
                         const sf_pt_tick_in *in, int32_t *down_ticks,
                         sf_pt_tick_out *out) {
+    /* 0x45f670 copies the stat block's box back every tick: the blow's box outlives its state by one tick */
+    if (ai->state != SF_PT_ST_LEAP && ai->state != SF_PT_ST_EXPLOSION) ai->obj_half = 0;
     memset(out, 0, sizeof *out);
     out->pickup_drop = -1;
     out->sfx_id = -1;

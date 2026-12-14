@@ -2773,13 +2773,23 @@ static void enemy_walk_goal(sf_game *g, enemy_t *e, const sf_aid_entry *a, int f
  * `range` whose octant from the enemy is its facing or one off it (0x453d50), else the companion
  * within `range` in exactly the facing octant (0x453fa0, not an INACTIVE one). The facing was set
  * when the attack began and does not follow the target. Returns 1 player, 2 companion, 0 nobody. */
+/* The companion's object box: its own, or a leap's / explosion's blow box (sf_partner_ai.obj_half). */
+static const int32_t *partner_rect(const sf_game *g, int32_t buf[4]) {
+    int32_t h = g->partner.ai.obj_half;
+    if (!h) return SF_PT_RECT;
+    buf[0] = buf[1] = -h;
+    buf[2] = buf[3] = h;
+    return buf;
+}
+
 int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py) {
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
     if (player_targetable(g) && gap <= range) {
         if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
     }
     if (partner_findable(g) && !g->partner.passive) {
-        int32_t pg = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
+        int32_t pb[4];
+        int32_t pg = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, partner_rect(g, pb));
         if (pg <= range &&
             sf_blow_sector(e->dir, sf_world_dir8(g->partner.x - e->x, g->partner.y - e->y), 0))
             return 2;
@@ -2802,7 +2812,8 @@ int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32
         }
     }
     if (partner_findable(g)) {
-        int32_t gap = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT);
+        int32_t pb[4];
+        int32_t gap = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, partner_rect(g, pb));
         if ((lo == -1 || lo <= gap) && (hi == -1 || gap <= hi)) {
             *tx = g->partner.x;
             *ty = g->partner.y;
@@ -2828,7 +2839,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     int32_t qx = px, qy = py;
     const int32_t *qrect = PLAYER_RECT;
     int who0 = enemy_pick(g, e, px, py, -1, -1, &qx, &qy);
-    if (who0 == 2) qrect = SF_PT_RECT;
+    int32_t pb[4];
+    if (who0 == 2) qrect = partner_rect(g, pb);
     else if (!who0) qx = px + 1000000; /* nobody: out of everyone's reach */
     double dx = (double)qx - e->x, dy = (double)qy - e->y;
     double far = sqrt(dx * dx + dy * dy);
@@ -2946,7 +2958,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 
     /* the companion is a target for the distance conditions when no player is in range */
     int32_t cgap = partner_findable(g)
-                       ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, SF_PT_RECT)
+                       ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, partner_rect(g, pb))
                        : -1;
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
