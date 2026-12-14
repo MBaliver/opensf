@@ -226,7 +226,8 @@ static int exec(sf_scr *vm, const sf_scs_cmd *cmd, int32_t target) {
          * within min..max (-1 = no bound): its number and position, or
          * player -1 (x and y are then left alone). */
         if (n < 6) return 1;
-        int32_t d = query(vm, SF_SCR_Q_PLAYER_DIST, eval(vm, &o[0]), 0);
+        /* 0x430b30: the gap between the player's box and the character's (0x4143c0), b = 1 */
+        int32_t d = query(vm, SF_SCR_Q_PLAYER_DIST, eval(vm, &o[0]), 1);
         if (d < 0) return 1; /* no such character: nothing is written */
         int32_t lo = eval(vm, &o[1]), hi = eval(vm, &o[2]);
         if (query(vm, SF_SCR_Q_PLAYER_LIFE, 0, 0) > 0 && (lo == -1 || d >= lo) &&

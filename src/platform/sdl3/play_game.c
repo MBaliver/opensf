@@ -983,6 +983,7 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         for (int i = 0; i < g->w->mct.nobjs; i++) {
             const sf_mct_obj *o = &g->w->mct.objs[i];
             if (o->id != a - 10000000) continue;
+            if (b == 1) return sf_ai_gap((int32_t)g->px, (int32_t)g->py, PLAYER_RECT, o->x, o->y, o->rect);
             int64_t dx = 0, dy = 0;
             if (g->px < o->x + o->rect[0]) dx = (int64_t)o->x + o->rect[0] - g->px;
             else if (g->px > o->x + o->rect[2]) dx = (int64_t)g->px - o->x - o->rect[2];
@@ -1191,20 +1192,27 @@ static void shop_fill(sf_game *g, int32_t shop, int32_t row) {
 }
 
 /* CREATEITEMTABLE: the drop table's items, spread on a ring like the engine does. */
+typedef struct { sf_game *g; int32_t x, y; int k, rolls; } drop_ring;
+
+/* 0x417550 makes each item (and rolls its attributes) right after the roll that picked it, before the next roll */
+static void drop_ring_put(void *user, const sf_item *it, sf_loot_rng *rng) {
+    (void)rng;
+    drop_ring *r = user;
+    /* the ring's step is the engine's own "2 pi" at 0x4751c8 (6.29184, not 6.2831853),
+     * the point 0x4140a0 (both offsets cut toward zero) */
+    double a = r->rolls > 0 ? (double)r->k++ * 6.29184 / (double)r->rolls : 0.0;
+    int32_t dx, dy;
+    sf_geom_point_from_angle(r->x, r->y, a, SF_LOOT_DROP_RING_RADIUS, &dx, &dy);
+    world_spawn_drop(r->g->w, r->g->items, it, dx, dy);
+}
+
 static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y) {
     sf_loot_ctx ctx;
-    sf_loot_drop drops[16];
     if (!game_loot_ctx(g, &ctx)) return;
-    int n = sf_loot_drop_table(&ctx, table, 1, &sf_crt, drops, 16);
-    for (int i = 0; i < n && i < 16; i++) {
-        if (!drops[i].item) continue;
-        /* 0x417550: the ring's step is the engine's own "2 pi" at 0x4751c8 (6.29184, not 6.2831853),
-         * the point 0x4140a0 (both offsets cut toward zero) */
-        double a = drops[i].ring_count > 0 ? (double)drops[i].ring_index * 6.29184 / (double)drops[i].ring_count : 0.0;
-        int32_t dx, dy;
-        sf_geom_point_from_angle(x, y, a, SF_LOOT_DROP_RING_RADIUS, &dx, &dy);
-        world_spawn_drop(g->w, g->items, drops[i].item, dx, dy);
-    }
+    drop_ring r = { g, x, y, 0, sf_loot_drop_rolls(&ctx, table, 1) };
+    ctx.hook = drop_ring_put;
+    ctx.hook_user = &r;
+    sf_loot_drop_table(&ctx, table, 1, &sf_crt, NULL, 0);
 }
 
 static sobj_t *game_sobj(sf_game *g, int32_t ch) {

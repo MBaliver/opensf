@@ -1,5 +1,7 @@
-# Boss 1: Dusty Ruins (00010004), eight rank-100 Garam Goblins. Sandbox patch (scratch, not in the repo): the copy's Scenario.Mct has
+# Boss 1: Dusty Ruins (00010004), eight rank-100 Garam Goblins. The sandbox copy's Scenario.Mct (compare.sh, mctpatch.py) has
 # seed 00010004 0
+# spawnat: 00010004 70700 -28700
+# bosspatch: 3 120
 # spawn 0 at (70700,-28700), the bosses' melee power 3 and HP 120, so the player (level 20, 295 HP) lives to fight them.
 0     move 320 246
 100   shot b00
