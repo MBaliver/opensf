@@ -4661,3 +4661,16 @@ Scenarios (`tools/difftest/scenarios`): `fight_w5` (a mksave male Warrior 5 repr
 - Belt icons: the top row's icons sit 1 px above the click box (hit-tests unchanged).
 - Scenarios added: `equip.in` (weapon slot swap, saves same), `warehouse.in` (put, take, transfer box; saves same; world picture differs after the walker's wall-corner step near (91760,879), where the original continues straight and OpenSF follows the wall).
 - Still differs or untested: the companion's following-start tick (warehouse: original later), the tooltip box bottom border (1 px), cursor shape, bar sparks; right-click quick-buy of a helmet with a full pack, selling, drugs (HP/MP are not saved), dye window, tabbed storage, kill drops (rarity/attribute/gold), wear, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
+
+## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
+
+Found and fixed:
+- **A held left button re-aims the walk without restarting the walker** (`0x442523`, state walk/run, walker mode 0): the walker keeps its wall-follow (`+0x3c0`, `+0x3c4`); only when the new goal lies across the old one (old goal minus old start, times new goal minus position, negative on either axis) are they zeroed; then goal := cursor, start := the body's position, every tick. OpenSF planned a fresh path every tick, so the straight try ran again each tick (a first step of 43 instead of the original's 40, 40, 39).
+- **The companion does not block the player's walker**: the wall-follow of the player passes through the box where the companion stands (the swept move for the player uses mask 0xff without 0x40, like the enemies').
+
+Results (non-spark draws that agree index for index, best lag/title draws): walk 200 -> all 415 (positions agree to the end); bolt_wear (Hunter 15, Wood Bowgun) 166 -> 194.
+
+Not explained / still apart:
+- `bolt_wear`: the second shot. OpenSF fires it 15 ticks after the first (a repeat while the first press is held), the original 21 (press, then the blow frame five ticks later). Belongs to the Hunter's attack state.
+- warp: the "Save and Exit one tick" is harness timing: the original took the YES press (fired at tick+494) in its own frame, while the other events needed lag 1; with the click one tick earlier in the script (15967 instead of 16000) OpenSF agrees on all 469 draws. Not an order difference in the save path.
+- `en_heavy` (golem/gargoyle approach): from frame 62 an approach step ends 3 units further west in the original (x of the cut point after a south-west step against a wall: -10/-11 against OpenSF's -7 over 20 rows). Enemy speeds there are param * move_speed / 1000 = 24 and 36 (move_speed 1200), so rounding of the speed is not it; the step direction toward the player gives -7 and the original's is steeper, as if the aim were another point (the companion?). The AI states and draws agree, the step cannot be told apart in the original's log (frames 60-62 are missing there). Open.
