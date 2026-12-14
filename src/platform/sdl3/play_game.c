@@ -2860,7 +2860,8 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
      * until a player is near again (confirmed against the original's memory: enemy 26 stops where it is
      * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
     int32_t wx, wy;
-    if (!enemy_pick(g, e, px, py, 0, SF_ENEMY_WAKE_DISTANCE, &wx, &wy) || !enemy_shown_or_mean(g, e)) {
+    e->asleep = !enemy_pick(g, e, px, py, 0, SF_ENEMY_WAKE_DISTANCE, &wx, &wy) || !enemy_shown_or_mean(g, e);
+    if (e->asleep) {
         e->ai.event = 0;
         e->ai.ticks++;
         e->cur_action = 0;
@@ -5433,6 +5434,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     partner_status_tick(g);
     partner_t *pt = &g->partner;
     if (!pt->present) return;
+    pt->asleep = g->php && *g->php <= 0;
     if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0 && !pt->active) return;
 
     sf_pt_host host = {

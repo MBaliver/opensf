@@ -175,6 +175,7 @@ typedef struct {
                           * (-10, +10) on an even one or 0 (0x45ab82, 0x45b4c1, 0x45b70d, 0x45ba62, 0x45bd55, 0x45c206) */
     int death_t;         /* the corpse's counter (0x45bec0), -1 = tells the scenario at once */
     int fade;            /* its opacity per mille while it fades, 0 = whole */
+    int asleep;          /* this tick skipped its state (no live target, 0x458f70 -> 0x45921d): not drawn, not picked */
     char name[64];
     /* network play (+0x288..+0x2a4): the damage each player did, the killer and whether a spell killed */
     int32_t net_dmg[4];
@@ -619,6 +620,7 @@ enum {
 /* The companion at the player's side. */
 typedef struct {
     int present;         /* 1 when the player owns a valid companion (even while KO'd) */
+    int asleep;          /* the player has no HP: 0x45f670 skips the state (0x45f960), so it is not drawn or picked */
     int active;
     int kind;            /* row of table 60 */
     char_assets ca;      /* Character/PARTNER/<folder> */
