@@ -5429,11 +5429,13 @@ title_session:
         {
             prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
             render_set_prehud(prehud_draw, &pc);
+            g_tip_defer = items.has_cursor; /* drawn after the game's arrow, below */
             render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
                          weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                          show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,
                          hover_kind, hover_idx, (int)cur_mx, (int)cur_my, &game.partner);
             render_set_prehud(NULL, NULL);
+            g_tip_defer = 0;
         }
         if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
@@ -5515,7 +5517,7 @@ title_session:
             int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
             if (g_opt.range_box && g_game_ui && !dead && free_half && by < 408 && !au.vol_open && !dlg.open &&
-                !inv.held && !g_win.dye)
+                !inv.held) /* drawn over the dye window too (original, 2026-12-14) */
                 draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */
@@ -5529,6 +5531,7 @@ title_session:
             } else {
                 SDL_ShowCursor(); /* over the black bars */
             }
+            ui_draw_tooltip(&s);
         }
         if (replay && replay_shot(replay, fb, SCREEN_W, (SCREEN_W - 640) / 2, (SCREEN_H - 480) / 2))
             fprintf(stderr, "replay: shot at tick %ld (world ticks %ld, %.0f ms)\n", replay_ticks, world_ticks,

@@ -1253,6 +1253,8 @@ void opt_prio_click(play_opt *o, int pos);
 /* A function render_frame runs just before the bar is drawn (the original draws the bar over the map and the
  * full-screen windows as well); NULL for none. */
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg);
+extern int g_tip_defer;            /* set: render_frame leaves the item / STATUS tooltip to ui_draw_tooltip */
+void ui_draw_tooltip(sf_surface *s); /* the tooltip render_frame last asked for (over the game's arrow) */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 
 /* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole
