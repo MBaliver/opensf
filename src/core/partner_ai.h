@@ -113,6 +113,7 @@ typedef struct {
     int32_t order_x, order_y;
 
     int state_ticks;     /* ticks elapsed in current state */
+    int32_t obj_half;    /* the object box +0x20 while a leap / explosion holds it at +-half from the landing; 0 = SF_PT_RECT */
     int prev_frame;      /* last processed integer CAF frame */
     int atk_ctr;         /* the attack state's tick counter (+0x15c) */
     int atk_frame;       /* the frame it draws (+0x158) */
