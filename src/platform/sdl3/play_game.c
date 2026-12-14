@@ -3714,17 +3714,28 @@ int game_volley_roll(sf_game *g) {
 }
 
 /* The Hunter's special shot gathers its targets when the state begins (0x438a90): every living
- * enemy whose body is in the 4000 x 4000 box around the player, up to 100, as enemy slots.
- * Returns how many; with none the shot is the ordinary one. */
+ * enemy whose body box meets the 4000 x 4000 box around the player, up to 100, as enemy slots.
+ * The engine's box query (RKC_RPGSCRN_OBJECTBLOCK::SetJudgementObject, RKC_RPGSCRN 0x10005cb0) walks
+ * the map's judgement list from its head and puts each hit at the head of its answer, so the answer
+ * runs oldest object first. The map loader builds every Scenario.Mct enemy in file order (character
+ * 14000000 + n) and an object is never rebuilt (RESSURECT reuses it): file order, not OpenSF's slot
+ * order (bodiless ones sit in the last slots). Returns how many; with none the shot is the ordinary one. */
 int game_volley_collect(const sf_game *g, int *ids) {
-    int n = 0;
-    for (int i = 0; i < MAX_ENEMIES && n < 100; i++) {
+    int all[MAX_ENEMIES], n = 0;
+    int32_t px = (int32_t)g->px, py = (int32_t)g->py;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
-        double dx = (double)e->x - g->px, dy = (double)e->y - g->py;
-        if (fabs(dx) > 2000.0 || fabs(dy) > 2000.0) continue;
-        ids[n++] = i;
+        if (e->x + e->rect[2] < px - 2000 || e->x + e->rect[0] > px + 2000 ||
+            e->y + e->rect[3] < py - 2000 || e->y + e->rect[1] > py + 2000) continue;
+        /* insertion by file order; an enemy from no file (mct_idx -1) after them, by slot */
+        unsigned key = (unsigned)e->mct_idx;
+        int j = n++;
+        while (j > 0 && (unsigned)g->w->enemies[all[j - 1]].mct_idx > key) { all[j] = all[j - 1]; j--; }
+        all[j] = i;
     }
+    if (n > 100) n = 100;
+    memcpy(ids, all, (size_t)n * sizeof *ids);
     return n;
 }
 
@@ -7027,6 +7038,23 @@ void game_order_test(sf_game *g) {
     }
     fprintf(stderr, "order: debris first seen after tick %d; %d pieces already ticked by that tick's objects pass (expect 0)\n",
             made, ticked);
+    /* the volley's gather (0x438a90): file order, then the enemies from no file; a body box that only
+     * reaches into the 4000 box counts, one beyond it does not */
+    enemy_t *keep = malloc(sizeof g->w->enemies);
+    if (!keep) return;
+    memcpy(keep, g->w->enemies, sizeof g->w->enemies);
+    memset(g->w->enemies, 0, sizeof g->w->enemies);
+    static const int mi[5] = { 7, -1, 2, 5, 0 }, dx[5] = { 100, 0, -300, 2050, 2200 };
+    for (int i = 0; i < 5; i++)
+        g->w->enemies[i] = (enemy_t){ .active = 1, .hp = 10, .x = x + dx[i], .y = y, .mct_idx = mi[i],
+                                      .rect = { -100, -100, 100, 100 } };
+    int ids[100], nv = game_volley_collect(g, ids);
+    int vok = nv == 4 && ids[0] == 2 && ids[1] == 3 && ids[2] == 0 && ids[3] == 1;
+    fprintf(stderr, "order: volley targets");
+    for (int i = 0; i < nv; i++) fprintf(stderr, " %d", ids[i]);
+    fprintf(stderr, " (expect 2 3 0 1): %s\n", vok ? "yes" : "NO");
+    memcpy(g->w->enemies, keep, sizeof g->w->enemies);
+    free(keep);
 }
 
 /* --test-nav: the engine's free-area test and swept move (0x4145b0, 0x414990) on a made-up grid:

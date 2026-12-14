@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK=${DIFFTEST_WORK:-/tmp/opensf-difftest}
 SFPLAY=${SFPLAY:-$ROOT/build/sfplay}
-SLOT=0; SECS=60; T0=""
+SLOT=0; SECS=${OSF_SECONDS:-60}; T0=""
 IN=${1:?usage: run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]}
 OUT=${2:?outdir}; shift 2
 while [ $# -gt 0 ]; do

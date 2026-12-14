@@ -4127,8 +4127,9 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 - **Single player ticks one map** (the local player's, `0x4452a0`): `0x429ce0` the **objects**, `0x42fd60` the **effects**, `0x4305d0` the **script**, once per 33 ms.
 - **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the stateful scenery (10000000+), the NPCs (12000000+), the **enemies** (14000000+), the **companions** (16000000+), the ground items, then the **option objects** (missiles, spell flames, debris, 40000000+, in the order made). An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass**. This does **not** hold for the option objects built through the `0x42fdc0`
 queue (an enemy's arrow): they are made in the effects pass, after this one, and first fly on the next tick
-(corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order, the scenario
-file's; the bodiless **holes** are ordinary enemy objects (vtable `0x476d98`) among them, and their AI picks
+(corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order: 14000000 + the
+Scenario.Mct record's **id**, which is not always the file order (corrected 2026-12-14, walker10: 01000002 lists its two
+nests' groups, ids 30000.. and 30100.., before ids 0..35, and the original ticks 0..35 first); the bodiless **holes** are ordinary enemy objects (vtable `0x476d98`) among them, and their AI picks
 (`0x45cc2b`) once every tick like the others (one draw a tick; en_hole agrees to the end).
 - **Effects** (`0x42fd60`): the list is walked from the head, and `0x42fbb0(0, 0)` puts every new record at the **head**, so the effects run **newest first**; the next pointer is read before the record runs, so an effect made during the pass waits for the next tick, while one an object made earlier in the same tick is already in the list and runs in this pass. The spell objects (10001..10021), the blasted mine (1000), the miss text (20012) and every other effect kind are in this one list.
 - **OpenSF before:** the effects (spell objects, the mines' tails) ran **before** the missiles in a tick, the enemies and the companion **after** them (an enemy's missile first moved one tick late), the script ran at the start of the frame, and the effects ran oldest first.
@@ -4819,6 +4820,33 @@ Still apart (not the walker; fixture runs): `fight` frame 189 (the player's clic
 lag), `mage_cast3` frame 570, `partner_orders` frame 302 (the companion's attack against enemies: event 17 and two
 draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlier in OpenSF).
 
+## Differential run, walker round 10 (2026-12-14): the "wall slide" divergences were not the walker
+
+The four scenarios left on the walker (`0x454930`, `0x454310`) were traced step by step against the original's positions
+and draw values. The walker itself did not differ in any of them; it was not changed.
+
+- **area_01000002: the enemies' tick order** (`0x429ce0`, the objects pass). The original ticks the enemies by object
+  number, 14000000 + the Scenario.Mct record's **id**. OpenSF used the file order. Map 01000002 lists its two nests'
+  groups first (ids 30000..30005, 30100..30105), then ids 0..35. So the original ticks ids 0..35 first.
+  - Seen in frame 1: eight enemies think. Seven wander and each draws its goal x and y (`0x4545d5`, `0x4545eb`); the
+    nest only picks (`0x45cc2b`). The callers agree draw for draw, but the values go to different enemies.
+  - The original's enemy 47 (id 32, at 86719,24163) walks straight to (86848,24131). That is roam rect -800 + 929 and
+    -800 + 768, the second pair of the frame (rand 31329, 2368). OpenSF gave it the last pair (25996, 16687) because
+    it ticked it last.
+  - The step itself is the walker's: speed 15, `ftol` of `dx / ftol(hypot) * 15`, clamped to the goal on the last step.
+    It matches every logged position.
+  - Fix: sfplay.c sorts the enemy pass by record id. Bats with no record keep their slot order behind the others.
+    01000002 goes from 118 to 1480/1480.
+- **pickup, boss_earth, boss_purgatory: event timing, not the walker.**
+  - pickup: the enemy at y 5309 is no wall slide. Its approach aims at the player (`dy` truncates to 0), and the
+    player starts walking to the item 1..2 ticks later in the original. baseline-1214's run has no `orig/input.log`,
+    so OpenSF fired the click at its `tick+N`.
+  - Fresh original runs of the three in this round's sandbox (with `input.log`): pickup 361/361, boss_earth
+    3171/3171, boss_purgatory 1426/1426. Master e501d0f scores the same on them, so the new run alone closes them.
+- **Not looked at further, since nothing called for it:**
+  - the class-0 bodies of mask 2 in `0x4145b0`;
+  - whether the NPCs (12000000+) also tick by id rather than file order (OpenSF ticks them by slot).
+
 ## Differential run, round 8 (2026-12-14): Magician and Hunter scenarios close (class9)
 
 - **Plasma, Earth Spears and Lightning Storm test each lane's spot with `0x4145b0` (mask 2, exact rectangles)**, see
@@ -4835,6 +4863,33 @@ draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlie
   `mage_cast3`'s second run was one trace record copied before the game had written it. `difftest/README.md`
   ("Events at the original's ticks", "Lost trace records") has the fixes. With them every Magician and Hunter
   scenario here agrees on every non-spark draw of a fresh original run.
+
+## Differential run, warrior round 10 (2026-12-14): the Warrior's "early blow" was the harness and a warp
+
+- **boss_dusty, boss_gargoyles, war_heal: the harness.** On fresh original runs (with `orig/input.log`, `OSF_EVENTS`)
+  boss_dusty agrees on all 3080 non-spark draws and war_heal on all 384 with master's code; boss_gargoyles passes its
+  old frame 227 and stops at 1149 (frame 239, below). The "blow a tick early" of those three was the original taking
+  the presses late.
+- **warrior_road: the chain ran into a warp.** At frame 249 the Warrior's lunge (chain step 2, state 0x11, `0x4372b0`)
+  carries him into a gate of 00000001; the original's warp (`0x426200`) resets the player whatever he was doing: busy
+  `+0x2dc = 0`, state `+0x314 = 1` (stand, `0x434ef0`), pending `+0x318 = 0`, counter `+0x308 = 0` (both branches: the
+  same-map one, and the map change at `0x42739d`). OpenSF kept playing the chain after the load and lunged
+  another 40 units. Fixed in `sfplay.c`'s warp block (stand, blow flags cleared, the queued blow dropped).
+- **The original's warp load takes a tick of its own.** The request comes in a world tick (frame 249: normal draws);
+  the next engine tick (frame 250) is the load alone: its item builds (`0x46667c`, `0x46741a`, ...), no HUD sparks, no
+  world. OpenSF loaded at the end of the requesting tick and ran the world in the next one, so every later
+  input-timed event (`OSF_EVENTS` fires at the original's frame) met a world one tick further on (warrior_road:
+  the companion's first follow roll at frame 290, 119 draws apart). Now the tick after a gate's load is a rest tick
+  (`wtick = 0`: no world, no player state, no sparks). A respawn still loads one frame ahead (`DEATH_WAIT - 1`,
+  female9), which keeps the draw stream but not this tick count; not changed (no stored run to check it).
+- **The right press while busy is queued, not dropped** (`0x449a40`): it writes the target `+0x1264`, the angle
+  `+0x1268` and the pending state `+0x318` (`0xb` for a Warrior's 8) whatever `+0x2dc` says; the dispatcher
+  (`0x443a80` caller) runs `+0x314` while busy, else takes `+0x318`. The chain overwrites it: step 0 (`0x4364e0`) sets
+  `+0x318 = 0xe` on entry, steps 0 and 1 hand over through `+0x314` with `+0x318 = 0`, and the last step (`0x4372b0`)
+  and the swings (`0x435e60`) end with `+0x318 = 1` (stand). So a press during a chain is lost at its end, as OpenSF
+  drops it. Not changed; recorded because it is the rule the next-blow timing rests on.
+- Open: boss_gargoyles frame 239: at the kill the original rolls one gold draw (`0x45a08c`, `0x45a0de`) where OpenSF
+  rolls two (`sf_combat_gold_drop`) before the death effect (`0x45bfba`).
 
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 
@@ -4863,9 +4918,22 @@ Not explained / still apart:
   two golems). A volley does not set the hold-fire latch, and the held button keeps shooting after it (bolt or another volley
   roll) in both. The test needs Increased-Power Mode, whose kill count `+0x1550` is not saved: a scenario's `# kills: N` line
   makes `tickrun.py` write N there in the original's first ticks (process memory only) and OpenSF set `power_charge`
-  (`OPENSF_KILLS`). **Open:** the target order of the gather (`0x427ad0`, the engine's box query over the judgement objects) is
-  not the enemy slot order: in `hunter_volley2` it matched OpenSF's slot order for three volleys and was reversed for the fourth
-  (frame 158), which swaps the arrows' random waits between the two golems. Neither slot order nor its reverse fits all four.
+  (`OPENSF_KILLS`). **The gather's order** (settled 2026-12-15): `0x427ad0` only returns the map's main judgement block
+  (`+0x48`); the query is `RKC_RPGSCRN_OBJECTBLOCK::SetJudgementObject` (RKC_RPGSCRN `0x10005cb0`) with the 4000 x 4000 box and
+  all flags 0. It walks the block's object list from its head (next link `+0x3c`) and, with no sort asked (`param_4 != 1`), puts
+  every object whose box (position `+4`/`+8` plus rectangle `+0x28..+0x34`) meets the query box at the head of the answer
+  (`RKC_RPGSCRN_OBJECTDISP::Insert(0)`, `0x10006890`): the answer is the block list reversed. The block list only changes in
+  `RKC_RPGSCRN_OBJECTBLOCK::Insert(0)` (`0x10005820`, at the head) and `Delete`: a character's object is put at the head when
+  it is built (`0x453aa0`) or when a map is entered (`0x429a40`, walking the character list, which is kept sorted by character
+  number, `0x4299e0`), the player's by `0x434bb0`, and it is removed when the character is freed (`0x4297e0`) or the map left
+  (`0x429ab0`, `0x434c10`). The map loader builds every Scenario.Mct enemy in file order (14000000 + n) and an enemy object is
+  never rebuilt (RESSURECT reuses it), so the volley takes its targets **in file order**, oldest object first. OpenSF's slot
+  order is the same for the maps without bodiless enemies; those sit in the last slots in reverse, so OpenSF now sorts the
+  gather by `mct_idx` and tests the body box against the query box (it tested the centre). A new run of `hunter_volley2` agrees
+  in all five volleys up to the Save and Exit (629 draws); the reversed fourth volley of the combat8 run was not seen again.
+  The same query on the same block is made by the free-area test `0x4145b0` and the swept move `0x414990` (bodies, any hit
+  blocks: order does not matter), the option objects' tick `0x45e1e0` (missile hits), the companion's leap, dash and Explosion
+  (`0x460420`, `0x460a00`, `0x461c40`), and the debug overlay `0x41f4d0` (second pass); OpenSF still walks slots in those.
 - **Sonic Blade's blade is first ticked on the tick after the swing's blow** (`0x43e5e0` makes object 10015 inside the
   player's tick, during the object pass, like a bolt of `0x437fe0`). OpenSF struck with it in the tick it was made, one tick
   early (`war_sonic`: Warrior 50, two casts at a goblin; 109 -> all 286 draws).

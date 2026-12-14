@@ -3015,6 +3015,7 @@ title_session:
     int chase_end = 0;               /* this tick the chase of an NPC / object / item ended: the target's check runs (0x449240 with 1) */
     int chase_walk = 0;              /* a chase's first tick is a walk, not a run (0x449240 asks only the run key, +0x5c; the held button's handler 0x44... then takes the toggle too) */
     int hold_req = 0;                /* a blow requested by the bow's hold-fire, taken the tick the state is free (+0x318) */
+    int warp_rest = 0, respawned = 0; /* a gate's warp was loaded: the next tick is the original's load tick, no world in it */
     int32_t last_gx = 0x7fffffff, last_gy = 0;
     {
         float mx0 = -1.0f, my0 = -1.0f, lx = -1.0f, ly = -1.0f;
@@ -4389,6 +4390,10 @@ title_session:
         if (menu_open && (osf_open || g_kui.open)) {
             wtick = 0;
         }
+        if (warp_rest && ticked) { /* the original loads in a tick of its own (no world, no HUD sparks: warrior_road frame 250) */
+            warp_rest = 0;
+            wtick = 0;
+        }
         if (respawn) { /* back in the map's town, at its revive entry (0x435b60) */
             respawn = 0;
             dead = 0;
@@ -4400,6 +4405,7 @@ title_session:
             game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* 0x440c20: HP and MP to max, the hit counter to 0 */
             game.pshake = 0;
             game.warp_pending = 1;
+            respawned = 1;
             game.warp_scen = world.has_mct ? world.mct.parent_id : 0;
             game.warp_spawn = world.has_mct ? world.mct.revive_entry : 0;
             path_n = path_i = 0;
@@ -5152,6 +5158,19 @@ title_session:
                 pickup_drop_idx = -1;
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
+                warp_rest = !respawned; /* a respawn's load already runs one frame ahead (DEATH_WAIT - 1) */
+                respawned = 0;
+                /* 0x426200: the player stands (+0x314 = 1, counter +0x308 = 0), not busy (+0x2dc = 0), nothing pending
+                 * (+0x318 = 0): a blow or a cast under way when the warp came is cut (warrior_road, a chain into a gate) */
+                if (!dead) {
+                    panim = P_ANIM_IDLE;
+                    panim_t = 0.0f;
+                    patk_hit = 0;
+                    patk_done = patk_chain = 0;
+                    patk_chart = P_ANIM_ATK;
+                    patk_spin = 0;
+                    hold_req = 0;
+                }
                 audio_load_bgm(&au, gamedir, nbgm); /* restarts, as on every scenario load */
                 cam_snap_px(&cam, px_f, py_f,
                             world.map.gnd.w * world.map.gnd.chip_w,
@@ -5216,20 +5235,23 @@ title_session:
                 pdie_t = 1;
                 pdie_draw = 0;
             }
-            /* the objects pass visits the enemies in the order of their numbers = the scenario's file order (14000000 + n); the holes
-             * (bodiless, placed in the last slots) stand among them where the file put them */
+            /* the objects pass visits the enemies in the order of their numbers, 14000000 + the Scenario.Mct record's id (not the
+             * file order: 01000002 lists its nests' ids 30000.. first, and the original ticks enemies 0..35 before them, read from
+             * the draws of its wander goals); the holes (bodiless, placed in the last slots) stand among them by their ids */
             int eorder[MAX_ENEMIES];
             for (int i = 0; i < MAX_ENEMIES; i++) eorder[i] = i;
-            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by mct_idx; random bats (-1) keep their slot order after the file's */
+#define EKEY(E) ((E).mct_idx >= 0 && (E).mct_idx < world.mct.nenemies ? (int64_t)world.mct.enemies[(E).mct_idx].id : INT64_MAX)
+            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by id; random bats (no record) keep their slot order after the file's */
                 int v = eorder[i];
-                int kv = world.enemies[v].mct_idx >= 0 ? world.enemies[v].mct_idx : 1 << 20;
+                int64_t kv = EKEY(world.enemies[v]);
                 int j = i - 1;
-                while (j >= 0 && (world.enemies[eorder[j]].mct_idx >= 0 ? world.enemies[eorder[j]].mct_idx : 1 << 20) > kv) {
+                while (j >= 0 && EKEY(world.enemies[eorder[j]]) > kv) {
                     eorder[j + 1] = eorder[j];
                     j--;
                 }
                 eorder[j + 1] = v;
             }
+#undef EKEY
             for (int oi = 0; oi < MAX_ENEMIES; oi++) {
                 enemy_t *e = &world.enemies[eorder[oi]];
                 if (!e->active) continue;

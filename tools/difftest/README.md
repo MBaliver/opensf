@@ -19,7 +19,7 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 |---|---|
 | `setup.sh` | one-time sandbox, idempotent (called by the others) |
 | `run_original.sh INPUT OUTDIR [--slot N] [--load-wait SEC]` | the original, driven by xdotool |
-| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen |
+| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen; the time limit (60 s) also from `OSF_SECONDS` (a loaded machine needs more: compare.sh passes it on) |
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
@@ -158,6 +158,13 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
 `_tiddata` word last; `tickrun.py` copies only records whose `_tiddata` is written. Runs made before 2026-12-14 can hold
 an all-zero record (copied half-way): `trace.load` keeps it as a draw of its neighbour's thread and frame, so the
 original's indices do not fall one short from there on (the former "+-1 spark glitch").
+
+**One event lag for a whole run.** compare.sh runs OpenSF with the events at the frame the original took them (lag 0) and
+one tick later (lag 1) and keeps the better. A world click acts on the frame after the one its press is taken in, but the
+Save-and-Exit YES saves in that frame, before its HUD sparks. A run with a walk click keeps lag 1, and its save key draw
+(`0x44c9b2`, inside `0x44b580`) then comes one frame of sparks late: `warp` scores 474/475 (479/480 on the 1214 run).
+With lag 1 for the walk and lag 0 for the YES press (a hand-made replay) it is 475/475. `death` (no click before the menu)
+keeps lag 0 and agrees in all 675 draws, the save included.
 
 **After `end`.** The original keeps running ~3 s after the script's `end` (`run_original.sh` waits for a Save and Exit,
 ~90..120 frames). `OSF_END_EXTRA=MS` (run_osf.sh, `OPENSF_REPLAY_END_EXTRA`) keeps OpenSF running that long past `end`,
