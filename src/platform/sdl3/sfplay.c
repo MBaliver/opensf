@@ -3146,6 +3146,7 @@ title_session:
                 static FILE *rng_log; /* OPENSF_RNG_LOG=FILE: `tick draws` of sf_crt every tick (tools/difftest) */
                 if (!rng_log && getenv("OPENSF_RNG_LOG")) rng_log = fopen(getenv("OPENSF_RNG_LOG"), "w");
                 if (rng_log) fprintf(rng_log, "%ld %llu\n", replay_ticks, (unsigned long long)sf_crt.draws);
+                if (replay_ticks == 1 && getenv("OPENSF_KILLS")) game.power_charge = atoi(getenv("OPENSF_KILLS")); /* `# kills: N` (tools/difftest) */
                 if (replay_ticks == 4 && getenv("OPENSF_PSTAT_LOG")) { /* OPENSF_PSTAT_LOG=FILE: the derived stats (eff) once, for tools/difftest */
                     FILE *pf = fopen(getenv("OPENSF_PSTAT_LOG"), "w");
                     if (pf) { for (int k = 0; k < SF_PSTAT_NSTATS; k++) fprintf(pf, "%d ", (int)game.eff[k]); fputc('\n', pf); fclose(pf); }
@@ -4551,6 +4552,7 @@ title_session:
                     int32_t to[2];
                     sf_geom_point_from_angle((int32_t)px_f, (int32_t)py_f, phurt_ang, d, &to[0], &to[1]);
                     int32_t out[2];
+                    /* mask 0xff, not walls only: an enemy body stops the push too (0x435870 -> 0x414990, as the lunge) */
                     sf_nav_rect hbodies[MAX_ENEMIES + MAX_NPCS + 4];
                     int hnb = game_bodies(&game, 0, 0, 0xff, hbodies, (int)(sizeof hbodies / sizeof *hbodies));
                     sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 0, hbodies, hnb, 0, out);

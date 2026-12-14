@@ -1,0 +1,13 @@
+# Warrior level 50 (Short Sword), road, two melee goblins: Medusa at the east goblin, twice (spell 14, level 5) from quick slot F1
+# mksave: 6 50 weapon=0 spell=14:5 quick=14,-1,-1,-1,-1,-1,-1,-1 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0    move 320 246
+100  shot s00
+500  key F1
+800  click 420 215 r
+2500 click 420 215 r
+4500 shot s01
+5000 key Escape
+6000 click 320 324
+7000 click 345 208
+9500 end

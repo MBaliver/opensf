@@ -48,6 +48,7 @@ rm -f "$OUT/ptgt.log" "$OUT/npcs.log" "$OUT/pdump.log" "$OUT/partner.log" "$OUT/
 [ -n "${MISSILE_PROBE:-}" ] && { rm -f "$OUT/missiles.log" "$OUT/missiles.log.t"; export TICKRUN_MISSILES="$OUT/missiles.log"; }
 # a `# start: title` script publishes the title object's own counter (0x482770 + 0x5bc = 0x482d2c, + 0x10, +1 a tick, 0 when the title opens)
 grep -q '^# start: title' "$IN" && export TICKRUN_ADDR=0x482d3c
+KILLS=$(sed -n 's/^# kills: //p' "$IN" | head -1); [ -n "$KILLS" ] && export TICKRUN_KILLS=$KILLS   # the kill count Increased-Power Mode needs (tickrun.py)
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
 GPID=$!

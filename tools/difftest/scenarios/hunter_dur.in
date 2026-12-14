@@ -1,0 +1,13 @@
+# Durability: Hunter level 15, Wood Bowgun with 2 durability points left (mksave dur=2): the right button held at a golem; a shot spends a point, the third finds none (0x437fe0: the state plays and looses nothing). Run with tools/difftest/enemy.sh.
+# mksave: 5 15 weapon=1000000 dur=2 scenario=1:0
+# fixture: ゴーレム通常攻撃:4:0:1200:-300:25
+0    move 365 235
+100  shot d00
+300  key F9
+1000 down r
+3700 up r
+4000 shot d01
+4500 key Escape
+5500 click 320 324
+6500 click 345 208
+9000 end

@@ -1,0 +1,12 @@
+# Warrior level 50 (Short Sword), road, two melee goblins: Counter Burst on himself, then he stands while the goblins come and strike (spell 19, level 5) from quick slot F1
+# mksave: 6 50 weapon=0 spell=19:5 quick=19,-1,-1,-1,-1,-1,-1,-1 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0    move 320 246
+100  shot s00
+500  key F1
+800  click 320 246 r
+6000 shot s01
+6500 key Escape
+7500 click 320 324
+8500 click 345 208
+11000 end

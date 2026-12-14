@@ -2862,10 +2862,12 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                   : (e->hit_t >= e->hit_time - 1 ? (float)(hlen - 1)
                                                  : (float)(e->hit_t * hlen) / (float)e->hit_time);
         e->hit_t++;
+        e->ai.ticks++; /* the action's timer (+0x208) counts in every state (0x459254) */
         e->state_timer = (float)(e->hit_time - e->hit_t);
         if (e->hit_t >= e->hit_time) {
             e->mark = SF_MARK_NONE;
             enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            e->moving = e->has_goal = 0; /* state 7: a walk the stagger cut is over (0x45bb20) */
             sf_ai_stagger_end(&e->ai);
         }
         return 0;
@@ -6211,6 +6213,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
         missile_t *b = opt_shot(g, c, SB_BLADE, sx, sy, a, sf_spell_speed(tbd, c->spell, c->level), SB_LIFE, 80);
         if (!b) return -1;
         b->light = 0;
+        b->born_in_pass = c->from_player; /* made by the player's swing inside the object pass: first ticked next tick, as a bolt */
         b->hit_all = 1;
         b->hit_chart = dir_of_angle(a) + 1;
         b->hit_sfx = 0x9b;

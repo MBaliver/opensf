@@ -1,0 +1,15 @@
+# Warrior level 50 (Short Sword), road, two melee goblins: they strike him for a few seconds (the save's HP is not kept, so he starts full), then Heal (spell 6, level 5) on himself from quick slot F1, then F9 and blows at the east goblin
+# mksave: 6 50 weapon=0 spell=6:5 quick=6,-1,-1,-1,-1,-1,-1,-1 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0    move 320 246
+100  shot s00
+500  key F1
+3500 click 320 246 r
+4800 key F9
+5000 click 420 215 r
+5700 click 420 215 r
+6500 shot s01
+7000 key Escape
+8000 click 320 324
+9000 click 345 208
+11500 end

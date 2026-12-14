@@ -271,6 +271,15 @@ def main():
                         paf.write("%d %s\n" % (prev_pa[0], " ".join(map(str, prev_pa[1]))))
                 prev_pa = (v, pa)
             prev_pos = cur
+            if os.environ.get("TICKRUN_KILLS") and pl and 1 <= v <= 60 and v != last:
+                # TICKRUN_KILLS=N (`# kills: N` of the scenario): the player's kill count +0x1550 (not saved) is set to N in the first
+                # ticks, so Increased-Power Mode is ready; written into the process, never into a file of the game
+                k = int(os.environ["TICKRUN_KILLS"])
+                if (rd_u32(mem, pl + 0x1550) or 0) < k:
+                    wfd = os.open("/proc/%d/mem" % gp, os.O_RDWR)
+                    os.pwrite(wfd, struct.pack("<I", k), pl + 0x1550)
+                    os.close(wfd)
+                    print("tickrun: kill count := %d at tick %d" % (k, v), file=sys.stderr, flush=True)
             if os.environ.get("TICKRUN_PTGT") and pl and v != last:
                 # TICKRUN_PTGT=FILE: `frame target-id state angle` of the player: the click's target enemy (+0x1264, -1 none), the state (+0x314), the aim angle (+0x1268, double)
                 sgn2 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
