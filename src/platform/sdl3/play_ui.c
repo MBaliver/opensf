@@ -3763,6 +3763,7 @@ int pick_actor_npc(const sf_world *w, const npc_t *n, sf_actor *out) {
 }
 
 int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
+    if (e->asleep && e->state != ST_DEAD) return 0; /* its state function, which draws it, did not run */
     const char_assets *ca = &w->enemy_cache[e->asset_idx];
     int len = caf_len(&ca->caf, e->anim, e->dir);
     int fr = (int)e->anim_t;
@@ -3791,7 +3792,7 @@ int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
 }
 
 int pick_actor_partner(const partner_t *pt, sf_actor *out) {
-    if (!pt->active || pt->ca.caf.nanims <= 0) return 0;
+    if (!pt->active || pt->asleep || pt->ca.caf.nanims <= 0) return 0;
     int len = caf_len(&pt->ca.caf, pt->anim, pt->dir);
     *out = (sf_actor){
         .x = pt->x, .y = pt->y, .dx = pt->draw_dx, .dy = pt->draw_dy, /* (-10, +10), 0x45fff0.. */
@@ -3967,8 +3968,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->hole) continue; /* a bodiless enemy has nothing to draw */
-        if (hover_kind == 1 && hover_idx == i) hl = nactors;
-        pick_actor_enemy(w, e, &actors[nactors++]);
+        if (pick_actor_enemy(w, e, &actors[nactors])) {
+            if (hover_kind == 1 && hover_idx == i) hl = nactors;
+            nactors++;
+        }
     }
 
     if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;

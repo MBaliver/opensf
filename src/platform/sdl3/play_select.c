@@ -43,7 +43,8 @@ typedef struct {
     select_phase phase;
     int fade_in;
     int trans;        /* +0xc: 1000.. Back (leaves at 1022), 2000.. Exit (2022), 0x1392.. the game (0x13a0) */
-    int slide_trans;  /* 1000..1020 slide to center, 2000..2020 slide back */
+    int slide_trans;  /* 0x482da0: 1000..1020 slide to center, 2000..2020 slide back; 999 = chosen this tick */
+    int slide_shown;  /* the value this tick drew (0x423ca0 draws the counter, then counts it) */
     int tick;
 
     int sex_sel;      /* 0 = left (Male, sex=1), 1 = right (Female, sex=0) */
@@ -172,7 +173,7 @@ static void enter_name_phase(select_state *st, int sex_idx, sf_audio *au, SDL_Wi
     st->sex_sel = sex_idx;
     st->chosen_sex = (sex_idx == 0) ? 1 : 0;
     st->phase = SEL_PHASE_NAME;
-    st->slide_trans = 1000;
+    st->slide_trans = 999; /* 0x423ca0 sets 1000 after this tick's draw: the slide's frame 0 is drawn on the next tick */
     st->mouse_locked = 1;
     st->error_msg[0] = '\0';
     if (au) audio_play_sfx(au, 0x37, 1.0f);
@@ -287,11 +288,9 @@ static void select_tick_step(select_state *st, sf_audio *au) {
     }
     st->r_ui = ui;
 
-    if (st->fade_in == 0 && st->slide_trans > 0) {
-        st->slide_trans++;
-        if (st->slide_trans == 1020 || st->slide_trans == 2020)
-            st->slide_trans = 0;
-    }
+    st->slide_shown = st->slide_trans;
+    if (st->fade_in == 0 && st->slide_trans > 0) /* 1020 and 2020 are drawn (0x4241b3, 0x424731), then cleared */
+        st->slide_trans = st->slide_trans == 1020 || st->slide_trans == 2020 ? 0 : st->slide_trans + 1;
     st->tick++;
 
     if (st->dialog == DLG_MODE) {
@@ -367,10 +366,12 @@ static void render_select_view(sf_surface *view, const select_state *st) {
     }
 
     int slide_f = 0;
-    if (st->slide_trans >= 1000 && st->slide_trans < 2000)
-        slide_f = st->slide_trans - 1000;
-    else if (st->slide_trans >= 2000 && st->slide_trans < 3000)
-        slide_f = SLIDE_TICKS - (st->slide_trans - 2000);
+    if (st->slide_shown == 999)
+        slide_f = 0; /* the choosing tick still draws the two portraits */
+    else if (st->slide_shown >= 1000 && st->slide_shown < 2000)
+        slide_f = st->slide_shown - 1000;
+    else if (st->slide_shown >= 2000 && st->slide_shown < 3000)
+        slide_f = SLIDE_TICKS - (st->slide_shown - 2000);
     else if (st->phase == SEL_PHASE_NAME)
         slide_f = SLIDE_TICKS;
 
@@ -757,7 +758,13 @@ int play_select_selftest(const char *gamedir) {
     CHECK(st->phase == SEL_PHASE_NAME && st->chosen_sex == 1, "the left portrait is male");
     handle_text_input(st, "Zed");
     CHECK(st->name_len == 3, "the name is typed during the slide");
-    for (int t = 0; t < 25; t++) select_tick_step(st, NULL);
+    /* the original's page.log (0x482da0): the choosing tick draws the portraits, the next draws slide frame 0,
+     * the 21st after it draws 1020 (the whole shift) and clears the counter */
+    select_tick_step(st, NULL);
+    CHECK(st->slide_shown == 999 && st->slide_trans == 1000, "the choosing tick does not slide");
+    for (int t = 0; t < 21; t++) select_tick_step(st, NULL);
+    CHECK(st->slide_shown == 1020 && st->slide_trans == 0, "the slide ends 21 ticks after the choice");
+    for (int t = 0; t < 3; t++) select_tick_step(st, NULL);
     handle_key_down(st, SDLK_RETURN, NULL, NULL, NULL);
     CHECK(st->dialog == DLG_MODE && !st->input_on, "Enter opens the mode dialog");
     char probe[2048];
