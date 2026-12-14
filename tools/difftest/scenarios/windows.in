@@ -1,4 +1,5 @@
 # Scenario 8: every window in turn (status, item, magic, special item, map, help, ESC menu), each opened, shot, closed. Mouse parked on empty ground.
+# seed 00000001 0
 0 move 560 120
 200 shot w_none
 800 key s

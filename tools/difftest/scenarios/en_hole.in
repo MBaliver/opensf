@@ -1,4 +1,5 @@
 # Enemy AI, enemy holes (bodiless) with a goblin, nothing attacks.
+# seed 00000001 0
 # fixture: 敵の巣:-1:0:400:-200 敵の巣:-1:5:-500:200 ゴブリン通常攻撃:1:0:300:600:25
 0     move 320 246
 100   shot e00

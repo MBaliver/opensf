@@ -1,5 +1,5 @@
 # Magician level 20: Fire Ball (F1), then Mud Javelin, Identify, Magic Shield, Counter Burst, Explosion, Elemental Strike, Transport at spell level 5
-# mksave: 9 20 spell=1:5,16:5,17:5,18:5,19:5,20:5,21:5,0:5 quick=1,16,17,18,19,20,21,0
+# mksave: 9 20 spell=1:5,16:5,17:5,18:5,19:5,20:5,21:5,0:5 quick=1,16,17,18,19,20,21,0 scenario=1:0
 0 move 320 246
 100 shot s00
 3000 key F1

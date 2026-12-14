@@ -1,4 +1,5 @@
 # Scenario 10: the Remote Town's warehouse (the stone building east of the start: script STORAGE 0). SEED: the standing save in the Remote Town (see shop_buy.in). Walk next to it, click it: the warehouse window opens alone on the left (STORAGE 0 does not open the item window); I opens it. Put the bag's sword on the grid, take it back, put a potion through the transfer box, close with the CLOSE tab, Save and Exit. Best lag 1. KNOWN: the walk to the building catches a wall corner at (91760,879) where the original keeps straight on (the walker's wall-follow, not this scenario's), so the pictures differ by the 38 units the player ends apart; the windows, items and save agree.
+# seed 00000000 0
 0     move 320 246
 500   click 610 190      # walk towards the building
 5000  shot w00

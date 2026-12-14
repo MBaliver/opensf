@@ -1,5 +1,5 @@
 # Hunter level 36, bowgun 11000500: the right button held (hold-fire, a bolt a free tick, the Hunter's volley roll) at the goblins
-# mksave: 5 36 weapon=11000500
+# mksave: 5 36 weapon=11000500 scenario=1:0
 0     move 320 246
 100   shot h00
 5500  key F9

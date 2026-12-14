@@ -1,4 +1,5 @@
 # Enemy AI, bats (Bat HIT and AWAY, with the spell-3 and the fast variants): the player stands still.
+# seed 00000001 0
 # fixture: コウモリHITandAWAY:0:0:500:-300:25 コウモリHITandAWAY:0:40:-600:200:25 コウモリHITandAWAY:0:90:200:800:25 コウモリHITandAWAY:0:120:-300:-700:25
 0     move 320 246
 100   shot e00

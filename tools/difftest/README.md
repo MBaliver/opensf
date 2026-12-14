@@ -24,7 +24,7 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
 | `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, `equip`, `warehouse`, see below) |
-| `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Town scenarios need `$DIFFTEST_WORK/seed/0000.Ssv` made this way (the header of each `.in` says so) |
+| `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Every `.in` names its area with a `# seed ID SPAWN` line (or `scenario=` in its `# mksave:` line), so the result does not depend on where `$DIFFTEST_WORK/seed/0000.Ssv` stands |
 
 | `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |
 

@@ -1,4 +1,5 @@
 # Scenario 6: warp. Walk to the trigger zone of the Remote Town door (169,-136 from the spawn), wait for the map change, look around, Save and Exit.
+# seed 00000001 0
 0     move 320 246
 100   shot m00
 500   click 489 110

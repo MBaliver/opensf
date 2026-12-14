@@ -1,4 +1,5 @@
 # Scenario 7b: picture only, a shot every tick (33 ms) at the start (compass opening).
+# seed 00000001 0
 0 move 560 120
 0 shot q00
 33 shot q01

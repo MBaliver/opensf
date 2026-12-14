@@ -1,4 +1,5 @@
 # Enemy AI, shooters (Goblin ranged attack, bows 1800 reach, missile 1): the player stands still and is shot at.
+# seed 00000001 0
 # fixture: ゴブリン遠距離攻撃:2:0:700:-300:25 ゴブリン遠距離攻撃:2:20:-900:200:25 ゴブリン遠距離攻撃:2:60:200:1200:25 ゴブリン遠距離攻撃:2:100:-200:-1500:25
 0     move 320 246
 100   shot e00

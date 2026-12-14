@@ -1,4 +1,5 @@
 # Scenario 7: Malse's shop in the Remote Town. SEED: the harness's seed must stand in the Remote Town: `build/sfsetscen $DIFFTEST_WORK/seed/0000.Ssv /tmp/town.Ssv 0 0 && cp /tmp/town.Ssv $DIFFTEST_WORK/seed/0000.Ssv` (the scenario id 0 = 00000000, spawn 0) before the first run (both sides read that file). Walk to Malse (he wanders: the click lands on him because both sides walk him the same way), talk, open Trade, quick-buy a potion with the right click, buy the helmet by hand (pick it up, put it on a free bag cell), take the gold pile and drop it on the shop, click the CLOSE tab, Save and Exit. Best lag 1.
+# seed 00000000 0
 0     move 320 246
 500   click 330 100      # walk towards Malse
 3500  shot s00

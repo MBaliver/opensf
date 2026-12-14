@@ -1,5 +1,5 @@
 # Hunter level 15 with a Wood Bowgun: the fight script (plain shots)
-# mksave: 5 15 weapon=1000000
+# mksave: 5 15 weapon=1000000 scenario=1:0
 0     move 320 246       # where the original's cursor is after the Single Mode click
 100   shot f00
 3000  shot f01

@@ -1,4 +1,5 @@
 # Enemy AI, heavy melee (Golem normal attack with two slots, Gargoyle normal attack with spells).
+# seed 00000001 0
 # fixture: ゴーレム通常攻撃:4:0:-600:300:25 ゴーレム通常攻撃:4:40:700:500:25 ガーゴイル通常攻撃:3:0:-300:900:25 ガーゴイル通常攻撃:3:15:600:-800:25
 0     move 320 246
 100   shot e00

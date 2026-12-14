@@ -1,4 +1,5 @@
 # Boss 1: Dusty Ruins (00010004), eight rank-100 Garam Goblins. Sandbox patch (scratch, not in the repo): the copy's Scenario.Mct has
+# seed 00010004 0
 # spawn 0 at (70700,-28700), the bosses' melee power 3 and HP 120, so the player (level 20, 295 HP) lives to fight them.
 0     move 320 246
 100   shot b00

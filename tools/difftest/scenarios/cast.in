@@ -1,4 +1,5 @@
 # Scenario 4: cast the first spell twice (right click), then Save and Exit. t = 0 is where the original is after the HUD appears; shots start at 100 ms.
+# seed 00000001 0
 0     move 320 246
 100   shot c00
 500   key F1             # spell slot 1

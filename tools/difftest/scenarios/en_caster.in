@@ -1,4 +1,5 @@
 # Enemy AI, casters (Goblin Shaman spells 3/4/5, Bat ranged magic, Gargoyle MAGIC): the player stands still and is hit by spells.
+# seed 00000001 0
 # fixture: ゴブリンシャーマン:5:0:600:-300:25 ゴブリンシャーマン:5:30:-700:200:25 コウモリ遠距離魔法:0:0:300:800:25 コウモリ遠距離魔法:0:30:-500:-700:25 ガーゴイルMAGIC:3:0:900:500:25
 0     move 320 246
 100   shot e00

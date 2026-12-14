@@ -1,4 +1,5 @@
 # SEED: standing in the Remote Town, see shop_buy.in. 130 draws agree (lag 1); then an NPC wander step is one tick early in OpenSF (frame 544).
+# seed 00000000 0
 # Scenario 8: Malse's other services in the Remote Town (identify, repair) after buying an unidentified item. SEED: standing in the Remote Town, see shop_buy.in. Walk to Malse, talk, Trade, buy the helmet by hand onto a free bag cell, CLOSE tab, talk again: Identify Items, talk again: Repair Items (the worn pieces), Save and Exit.
 0     move 320 246
 500   click 330 100

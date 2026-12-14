@@ -1,4 +1,5 @@
 # Scenario 3: open and close the Inventory (I), then Save and Exit through the ESC menu.
+# seed 00000001 0
 0     move 320 246       # where the original's cursor is after the Single Mode click
 100   shot i00
 1000  key i

@@ -1,5 +1,5 @@
 # fight.in with a mksave Warrior level 5: proves the save pipeline (male Warrior 5, seed's weapon)
-# mksave: 6 5
+# mksave: 6 5 scenario=1:0
 0     move 320 246       # where the original's cursor is after the Single Mode click
 100   shot f00
 3000  shot f01

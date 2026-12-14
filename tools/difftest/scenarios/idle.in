@@ -1,4 +1,5 @@
 # Scenario 7: picture only, nobody moves: a shot every 100 ms from the start (compass, idle frame, HUD). Mouse parked over empty ground.
+# seed 00000001 0
 0 move 560 120
 0 shot p00
 100 shot p01

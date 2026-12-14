@@ -1,4 +1,5 @@
 # Scenario 5: pick up an item. Open the Inventory, take the first bag item, drop it on the ground outside the window, close it, click the item to walk to it and pick it up, Save and Exit.
+# seed 00000001 0
 0     move 320 246
 100   shot p00
 500   key i

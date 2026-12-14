@@ -1,4 +1,5 @@
 # Scenario 9: equipping and un-equipping (the seed save, Remote Town). Open the item window (I), lift the sword from the bag cell (3,0), put it on the weapon slot (the old weapon comes into the hand), put that in a free bag cell, lift the helmet-less head slot's neighbour: the bag's other items stay. Close, Save and Exit. Best lag 1.
+# seed 00000000 0
 0     move 320 246
 100   shot e00
 1000  key i

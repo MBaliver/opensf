@@ -1,5 +1,5 @@
 # Magician level 20: Fire Ball (F1, brings the goblins), then Energy Shield, Earth Spears, Flame Strike, Dread Deathscythe, Lightning Storm, Medusa, Sonic Blade at spell level 5
-# mksave: 9 20 spell=1:5,9:5,10:5,11:5,12:5,13:5,14:5,15:5 quick=1,9,10,11,12,13,14,15
+# mksave: 9 20 spell=1:5,9:5,10:5,11:5,12:5,13:5,14:5,15:5 quick=1,9,10,11,12,13,14,15 scenario=1:0
 0 move 320 246
 100 shot s00
 3000 key F1

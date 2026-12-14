@@ -1,4 +1,5 @@
 # The player (level 20, 295 HP) meets the eight Garam Goblins of Dusty Ruins (00010004) with their real stats: the first blows
+# seed 00010004 0
 # kill him (state 5 on the next tick: a worn item is thrown, the gold halves, 0x5212 effect), the fall plays out and he is
 # revived in the town (the map change writes the save). Sandbox patch (scratch): the copy's Scenario.Mct has spawn 0 at (70700,-28700).
 0     move 320 246

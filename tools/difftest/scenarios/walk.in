@@ -1,4 +1,5 @@
 # Scenario 1: walk only. Two long walks (right, then back up-left), shots every 500 ms, then Save and Exit.
+# seed 00000001 0
 0     move 320 246       # where the original's cursor is after the Single Mode click
 100   shot w00
 500   click 590 330
