@@ -56,7 +56,7 @@ Branch `worktree-agent-ab3c0b20bb315320d` (off master 4d99486). Sandbox `~/.cach
 ## Checks run (final build)
 Zero warnings; ASan/UBSan build in a separate dir with no sanitizer reports; ctest 2/2; `timeout 6` on 00000000,
 00000001, 00010001 and 01000000 gave rc 124; `--test-script`, `--test-input`, `--test-input-live GAME 00000001`,
-`--test-foes` (`--crop`), `--crop-fight 30` all pass.
+`--test-foes` (`--crop`), `--crop f.png --crop-fight 30 GAME 00000001` (rc 0, both builds) all pass. The plain `--crop-fight 30 GAME` (no --crop and map) never ends: it hung under ASan and was killed.
 
 ## Resume
 ```
