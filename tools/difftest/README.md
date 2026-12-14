@@ -159,6 +159,13 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
 an all-zero record (copied half-way): `trace.load` keeps it as a draw of its neighbour's thread and frame, so the
 original's indices do not fall one short from there on (the former "+-1 spark glitch").
 
+**One event lag for a whole run.** compare.sh runs OpenSF with the events at the frame the original took them (lag 0) and
+one tick later (lag 1) and keeps the better. A world click acts on the frame after the one its press is taken in, but the
+Save-and-Exit YES saves in that frame, before its HUD sparks. A run with a walk click keeps lag 1, and its save key draw
+(`0x44c9b2`, inside `0x44b580`) then comes one frame of sparks late: `warp` scores 474/475 (479/480 on the 1214 run).
+With lag 1 for the walk and lag 0 for the YES press (a hand-made replay) it is 475/475. `death` (no click before the menu)
+keeps lag 0 and agrees in all 675 draws, the save included.
+
 **After `end`.** The original keeps running ~3 s after the script's `end` (`run_original.sh` waits for a Save and Exit,
 ~90..120 frames). `OSF_END_EXTRA=MS` (run_osf.sh, `OPENSF_REPLAY_END_EXTRA`) keeps OpenSF running that long past `end`,
 so `sites.py --score` compares the whole of the original's run (the area scenarios use 4500).
