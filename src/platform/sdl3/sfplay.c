@@ -34,6 +34,7 @@
  *     --test-input-live the mouse as SDL events in the running game: a tap, a hold, a bowgun held on an enemy
  *     --crop-at X,Y|enemy  with a crop: the player stands at world X,Y (or on the first live enemy)
  *     --crop-smooth     with a crop: "Smooth Camera" ON (the default is the engine's scroll)
+ *     --hud-extras      with a crop: the HUD extras ON (belt counts, class progress, enemy element, mission tracker, warnings)
  *     --test-pick       with a crop: the mouse pick swept over the screen (sprite pixels in the Click Range box)
  *     --crop-range N    with a crop: the Click Range 0 (none) .. 4 (max)
  *     --crop-orig       with a crop: every OpenSF switch OFF (as the original)
@@ -522,6 +523,8 @@ int main(int argc, char **argv) {
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
             g_opt.smooth_cam = 0;
+        } else if (!strcmp(argv[i], "--hud-extras")) { /* with a crop: every OpenSF HUD extra ON */
+            g_opt.hud_belt_count = g_opt.hud_class_progress = g_opt.hud_enemy_info = g_opt.hud_quest = g_opt.hud_warnings = 1;
         } else if (!strcmp(argv[i], "--crop-smooth")) { /* with a crop: "Smooth Camera" ON */
             g_opt.smooth_cam = 1;
         } else if (!strcmp(argv[i], "--crop-osf") && i + 1 < argc) {
@@ -3505,6 +3508,11 @@ title_session:
                     if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
                     if (row == OR_CALM_FOLLOW) g_opt.calm_follow = !val;
                     if (row == OR_PATH) g_opt.path_assist = !val;
+                    if (row == OR_HUD_BELT) g_opt.hud_belt_count = !val;
+                    if (row == OR_HUD_CLASS) g_opt.hud_class_progress = !val;
+                    if (row == OR_HUD_ENEMY) g_opt.hud_enemy_info = !val;
+                    if (row == OR_HUD_QUEST) g_opt.hud_quest = !val;
+                    if (row == OR_HUD_WARN) g_opt.hud_warnings = !val;
                     if (row == OR_BACK) osf_open = 0;
                     continue;
                 }

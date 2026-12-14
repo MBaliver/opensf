@@ -269,3 +269,17 @@ ui.total_gold = Ouro Total
 ui.tt_effect_of = Efeito de %s
 ui.tt_next_level = Próximo Nível
 ui.tt_bowgun_cut = Redução do Ataque (exceto Hunters):-%d%%
+# Extras de HUD do OpenSF (menu ESC > OpenSF Options; desligados por padrão)
+ui.o_hud_belt = Contagem no Cinto
+ui.o_hud_class = Progresso de Classe no STATUS
+ui.o_hud_enemy = Elemento ao Lado do Inimigo
+ui.o_hud_quest = Missão Ativa na Tela
+ui.o_hud_warn = Avisos sobre a Barra
+ui.hx_kills = Abates desde o último nível
+ui.hx_wizard = Wizard (magia)
+ui.hx_hunter = Hunter (besta)
+ui.hx_warrior = Warrior (espadas, machados...)
+ui.hx_offer = Oferecida no próximo nível
+ui.hx_pet_low = HP do companheiro baixo
+ui.hx_no_potion = Sem poções de cura
+ui.hx_bag_full = Sem espaço na mochila

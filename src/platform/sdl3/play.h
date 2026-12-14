@@ -834,7 +834,16 @@ typedef struct {
     int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
     int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
+    /* OpenSF HUD extras, all off by default and off in a network session (HUD_EXTRA); kept in opensf-hud.cfg:
+     * hud_belt_count: each belt pocket shows how many of its item the belt and backpack hold (the engine refills the pocket
+     * from the backpack, "Belt keys"); hud_class_progress: a tooltip on the STATUS sheet's class name with the kill shares
+     * that decide the offered class (0x4134a0); hud_enemy_info: the element's name, coloured, beside the enemy's tag;
+     * hud_quest: the active mission's title and text in the top right corner; hud_warnings: lines over the bar when the
+     * companion's HP is low, the last healing potion is gone, or a pickup is refused for want of room */
+    int hud_belt_count, hud_class_progress, hud_enemy_info, hud_quest, hud_warnings;
 } play_opt;
+#define HUD_EXTRA(f) (g_opt.f && !g_net_active)
+extern int g_hud_bag_full; /* inv.tick + 1 of the last pickup refused for want of room (0 = none): hud_warnings */
 extern play_opt g_opt;
 
 /* network play (play_net.c): rows of the ESC window and the spawn slot of 0x426200 (entry * 4 + slot) */
@@ -881,7 +890,8 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH,
+       OR_HUD_BELT, OR_HUD_CLASS, OR_HUD_ENEMY, OR_HUD_QUEST, OR_HUD_WARN, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"

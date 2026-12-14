@@ -2342,7 +2342,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2709,6 +2709,12 @@ static void bar_digit(sf_surface *s, const sf_upd *u, int ox, int base_y, int x,
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
  * positions were measured on the art, not read from the engine. */
 static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib);
+/* OpenSF HUD extras (g_opt.hud_*, opensf-hud.cfg): defined after the mission list */
+static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int y);
+static int hudx_class_tip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my);
+static void hudx_enemy_info(sf_surface *s, const sf_i18n *i18n, int elem, int bx, int by, int tw);
+static void hudx_draw(sf_surface *s, const sf_game *g, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
+                      const partner_t *pt);
 
 static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                      int php, int pmax_hp, const partner_t *pt) {
@@ -2817,6 +2823,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
              * centres it at -4, so the slot's y is one lower than the box's (-5) */
             draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y - 1, 24, 24, 1000, inv->tick);
         }
+        if (n >= 0 && HUD_EXTRA(hud_belt_count)) hudx_belt_count(s, inv, n, ox + x, oy + y - 1);
     }
 }
 
@@ -2913,6 +2920,7 @@ static void sheet_text_box(sf_surface *s, int mx, int my, const char (*lbl)[48],
  * eight elemental rows (x 157..304, y 266 + 16 k, 15 px high), and "Next Level" under the experience
  * box (x 171..312, y 59..85, below level 100). */
 static void draw_sheet_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    if (HUD_EXTRA(hud_class_progress) && hudx_class_tip(s, inv, i18n, mx, my)) return;
     char lbl[4][48], val[4][16];
     memset(lbl, 0, sizeof lbl);
     memset(val, 0, sizeof val);
@@ -4455,6 +4463,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             draw_shadow_text(s, bx + 4 + lead, by + 2, disp, fg);
             if (elem >= 0 && ib->has_status_icon && ib->status_icon.npatterns > 3 + elem)
                 sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 3, -1);
+            if (elem >= 0 && HUD_EXTRA(hud_enemy_info)) hudx_enemy_info(s, i18n, elem, bx, by, tw);
         }
     }
 
@@ -4531,6 +4540,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         g_tip.hit = NULL;
         g_tip.sheet = 0;
     }
+    if (g_hud) hudx_draw(s, g_hud, inv, i18n, php, pmax_hp, pt);
     g_cam_x = cam_x;
     g_cam_y = cam_y;
     draw_levelup_msg(s, g_hud);
@@ -4756,6 +4766,129 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
         if (line) win_game_text(s, g->i18n, key, ox + 190, 120 + 16 * i, line, "%s", 0xFFE0E0E0u);
     }
     text_face(pf);
+}
+
+/* ---- OpenSF HUD extras (none in the original; each behind its own g_opt.hud_* switch, off by default and in a
+ * network session). They only draw: no engine state, rand() or tick order is touched. */
+int g_hud_bag_full;
+
+/* hud_belt_count: the pocket's item and its twins in the backpack, the ones a use spends first ("Belt keys") */
+static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int y) {
+    int c = 1;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) c++;
+    char t[8];
+    snprintf(t, sizeof t, "%d", c);
+    draw_shadow_text(s, x, y - 1, t, 0xFFFFFFFFu); /* top left: the bar's art has the pocket's key at the bottom right */
+}
+
+/* hud_class_progress: over the class name, the kill shares since the last level-up that 0x4134a0 weighs at the next
+ * one (from level 5): magic 20 % Wizard, bowgun 30 % Hunter, subtypes 0 + 1 + 3 50 % Warrior, in that order, the
+ * class held left out (as offered_class in pstat.c). Returns 1 when it drew. */
+static int hudx_class_tip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    if (!inv->ps || mx < 17 || mx > 86 || my < 38 || my > 56) return 0;
+    const int32_t *v = inv->ps->stats;
+    int total = v[SF_PS_KILLS], cls = v[SF_PS_CLASS];
+    const int64_t k[2] = { v[SF_PS_KILLS_MAGIC], v[SF_PS_KILLS_WEAPON + 5] };
+    static const int NEED[3] = { 20, 30, 50 }, CLS[3] = { SF_CLASS_WIZARD, SF_CLASS_HUNTER, SF_CLASS_WARRIOR };
+    static const char *const KEY[3] = { "ui.hx_wizard", "ui.hx_hunter", "ui.hx_warrior" };
+    static const char *const DEF[3] = { "Wizard (magic)", "Hunter (bowgun)", "Warrior (swords, axes, ...)" };
+    char lbl[5][48], val[5][16];
+    int offer = cls;
+    snprintf(lbl[0], sizeof lbl[0], "%s", sf_tr(i18n, "ui.hx_kills", "Kills since the last level"));
+    snprintf(val[0], sizeof val[0], "%d", total);
+    for (int i = 0; i < 3; i++) {
+        /* 0x4134a0 truncates each share; the Warrior's is the sum of three truncated ones */
+        int pct = i < 2 ? (total ? (int)(k[i] * 100 / total) : 0)
+                        : total ? (int)(v[SF_PS_KILLS_WEAPON] * 100LL / total + v[SF_PS_KILLS_WEAPON + 1] * 100LL / total +
+                                        v[SF_PS_KILLS_WEAPON + 3] * 100LL / total) : 0;
+        snprintf(lbl[1 + i], sizeof lbl[1 + i], "%s", sf_tr(i18n, KEY[i], DEF[i]));
+        snprintf(val[1 + i], sizeof val[1 + i], "%d%% / %d%%", pct, NEED[i]);
+        if (offer == cls && cls != CLS[i] && pct >= NEED[i]) offer = CLS[i];
+    }
+    snprintf(lbl[4], sizeof lbl[4], "%s", sf_tr(i18n, "ui.hx_offer", "Offered at the next level"));
+    /* the engine's class names, as the sheet prints them */
+    snprintf(val[4], sizeof val[4], "%s", offer == cls ? "-" : offer == SF_CLASS_WIZARD ? (v[SF_PS_SEX] == 0 ? "Witch" : "Wizard")
+                                          : offer == SF_CLASS_HUNTER ? "Hunter" : "Warrior");
+    sheet_text_box(s, mx, my, (const char (*)[48])lbl, (const char (*)[16])val, 5, 0xFFE0E0E0u);
+    return 1;
+}
+
+/* hud_enemy_info: the element's name in its colour, right of the tag (left of it at the screen's edge). The
+ * enemy records have no level (sf_enemy_stats): there is none to show. */
+static void hudx_enemy_info(sf_surface *s, const sf_i18n *i18n, int elem, int bx, int by, int tw) {
+    static const char *const KEY[8] = { "ui.tt_elem_fire", "ui.tt_elem_water", "ui.tt_elem_earth", "ui.tt_elem_thunder",
+                                        "ui.tt_elem_holy", "ui.tt_elem_dark", "ui.tt_elem_gel", "ui.tt_elem_metal" };
+    static const char *const DEF[8] = { "Fire", "Water", "Earth", "Thunder", "Holy", "Dark", "Gel", "Metal" };
+    static const uint32_t COL[8] = { 0xFFFF6040u, 0xFF60A0FFu, 0xFFC09050u, 0xFFFFE040u,
+                                     0xFFFFFFC0u, 0xFFC070FFu, 0xFF70E070u, 0xFFB0B8C0u };
+    const char *t = sf_tr(i18n, KEY[elem], DEF[elem]);
+    int x = bx + tw + 4, w = text_px_width(t);
+    if (x + w > s->w - 2) x = bx - 4 - w;
+    draw_shadow_text(s, x, by + 2, t, COL[elem]);
+}
+
+/* hud_quest: the mission the bar last named (DRAWQUESTNAME) while it is taken, else the last taken one. The data
+ * has no steps: its text (Table.Tbd 700 + n) is the whole briefing, shown as the Mission List does. */
+static void hudx_quest(sf_surface *s, const sf_game *g, const sf_i18n *i18n) {
+    int q = mission_state(g, g->quest_shown) == 1 ? (int)g->quest_shown : -1;
+    for (int n = SF_SCR_NQUEST - 1; q < 0 && n >= 0; n--)
+        if (mission_state(g, n) == 1) q = n;
+    const sf_tbd_table *t = q >= 0 ? mission_table(g, 41) : NULL, *text = q >= 0 ? mission_table(g, 700 + q) : NULL;
+    const char *raw = t ? sf_tbd_get_str(t, q, 0) : NULL;
+    if (!raw) return;
+    enum { MAXL = 12 };
+    char line[MAXL][160], key[32];
+    int n = 0, w = 0;
+    for (int i = -1; i < (text ? text->rows : 0) && n < MAXL; i++) {
+        const char *r = i < 0 ? raw : sf_tbd_get_str(text, i, 0);
+        if (!r) continue;
+        if (i < 0) snprintf(key, sizeof key, "quest.%d", q);
+        else snprintf(key, sizeof key, "quest.%d.%d", q, i);
+        const char *tr = sf_tr(i18n, key, r);
+        if (tr == r) scs_text_to_ascii(line[n], sizeof line[n], r);
+        else snprintf(line[n], sizeof line[n], "%s", tr);
+        int lw = text_px_width(line[n]);
+        if (lw > w) w = lw;
+        n++;
+    }
+    int x = s->w - w - 12, y = 4;
+    blend_rect_alpha(s, x - 4, y, w + 12, n * 13 + 6, 0xFF000000u, 650);
+    for (int i = 0; i < n; i++)
+        draw_shadow_text(s, x + 2, y + 3 + 13 * i, line[i], i ? 0xFFD0D0D0u : 0xFFE0C000u);
+}
+
+/* hud_warnings: one line each over the bar, centred. The companion's HP under 30 % (where its gauge starts to
+ * blink); no healing item in the backpack or the belt while the player's HP is under half; a pickup refused for want
+ * of room, for 90 ticks. */
+static void hudx_warnings(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
+                          const partner_t *pt) {
+    const char *msg[3];
+    int n = 0;
+    if (pt && pt->present && pt->active && pt->hp > 0 && (int64_t)pt->hp * 100 < (int64_t)pt->st.hp_max * 30)
+        msg[n++] = sf_tr(i18n, "ui.hx_pet_low", "The companion's HP is low");
+    if (pmax_hp > 0 && php * 2 < pmax_hp) {
+        int heal = 0;
+        for (int i = 0; i < inv->bag_count && !heal; i++) {
+            const sf_item *it = inv->bag[i];
+            heal = (inv->bag_at[i].list == 0 || inv->bag_at[i].list == 1) && it->cat == SF_ITEM_CONSUMABLE &&
+                   (it->drug[2] > 0 || it->drug[4] > 0);
+        }
+        if (!heal) msg[n++] = sf_tr(i18n, "ui.hx_no_potion", "No healing potions left");
+    }
+    if (g_hud_bag_full && inv->tick - (g_hud_bag_full - 1) < 90 && inv->tick >= g_hud_bag_full - 1)
+        msg[n++] = sf_tr(i18n, "ui.hx_bag_full", "No room in the bag");
+    for (int i = 0; i < n; i++) {
+        int w = text_px_width(msg[i]), y = s->h - HUD_H - 52 - 14 * (n - 1 - i);
+        draw_shadow_text(s, (s->w - w) / 2, y, msg[i], (inv->tick & 15) < 8 ? 0xFFFF7060u : 0xFFFFC0A0u);
+    }
+}
+
+static void hudx_draw(sf_surface *s, const sf_game *g, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
+                      const partner_t *pt) {
+    if (HUD_EXTRA(hud_quest) && !inv->open && !inv->special_open && !inv->shop && !inv->full_window && !inv->map_open)
+        hudx_quest(s, g, i18n);
+    if (HUD_EXTRA(hud_warnings) && !inv->full_window && !inv->map_open) hudx_warnings(s, inv, i18n, php, pmax_hp, pt);
 }
 
 /* ---- The warp list (0x40c950; WARPGATE opens it, 0x44acd0 / 0x448490 its clicks) ----
@@ -5360,7 +5493,36 @@ static const char *const VIDEO_FILE = "opensf-video.cfg";
 
 
 
+/* OpenSF HUD extras' switches: opensf-hud.cfg, `key=value` lines (an unknown or missing key keeps its default, off). */
+static const struct { const char *key; int *val; } HUD_CFG[] = {
+    { "hud_belt_count", &g_opt.hud_belt_count }, { "hud_class_progress", &g_opt.hud_class_progress },
+    { "hud_enemy_info", &g_opt.hud_enemy_info }, { "hud_quest", &g_opt.hud_quest },
+    { "hud_warnings", &g_opt.hud_warnings },
+};
+
+static void hud_cfg_load(void) {
+    FILE *f = fopen("opensf-hud.cfg", "r");
+    char line[96];
+    if (!f) return;
+    while (fgets(line, sizeof line, f)) {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        for (size_t k = 0; k < sizeof HUD_CFG / sizeof HUD_CFG[0]; k++)
+            if (!strcmp(line, HUD_CFG[k].key)) *HUD_CFG[k].val = atoi(eq + 1) != 0;
+    }
+    fclose(f);
+}
+
+static void hud_cfg_store(void) {
+    FILE *f = fopen("opensf-hud.cfg", "w");
+    if (!f) return;
+    for (size_t k = 0; k < sizeof HUD_CFG / sizeof HUD_CFG[0]; k++) fprintf(f, "%s=%d\n", HUD_CFG[k].key, *HUD_CFG[k].val);
+    fclose(f);
+}
+
 void video_load(video_cfg *v, float *sfx, float *bgm) {
+    hud_cfg_load();
     FILE *f = fopen(VIDEO_FILE, "r");
     if (!f) return;
     int full, aspect, scale, a, b;
@@ -5369,7 +5531,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *v = (video_cfg){ full != 0, aspect, scale, full != 0 };
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
-        play_opt o; /* second line: the original's options (the last two came later) */
+        play_opt o = g_opt; /* second line: the original's options (the last two came later) */
         int unused, steady_unused, unused19; /* retired: 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
         int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
@@ -5403,6 +5565,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
 }
 
 void video_store(const video_cfg *v, float sfx, float bgm) {
+    hud_cfg_store();
     FILE *f = fopen(VIDEO_FILE, "w");
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
@@ -5694,6 +5857,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2 },
         [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2 },
         [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2 },
+        [OR_HUD_BELT] = { "ui.o_hud_belt", "Belt Counts", 2 },
+        [OR_HUD_CLASS] = { "ui.o_hud_class", "Class Progress on STATUS", 2 },
+        [OR_HUD_ENEMY] = { "ui.o_hud_enemy", "Enemy Element by Its Name", 2 },
+        [OR_HUD_QUEST] = { "ui.o_hud_quest", "Active Mission Tracker", 2 },
+        [OR_HUD_WARN] = { "ui.o_hud_warn", "Warnings over the Bar", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -5703,12 +5871,14 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_PATH; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r < OR_KEYS; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
-    int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist,
+                                  !g_opt.hud_belt_count, !g_opt.hud_class_progress, !g_opt.hud_enemy_info, !g_opt.hud_quest, !g_opt.hud_warnings };
+    int row_h = MENU_ROW, h = (OR_ROWS + 1) * row_h + 24 + 8;
+    if (h > SCREEN_H - 8) { row_h = (SCREEN_H - 8 - 32) / (OR_ROWS + 1); h = (OR_ROWS + 1) * row_h + 32; } /* too many rows: tighter */
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;
     if (s) {
@@ -5721,9 +5891,9 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 9, title, 0xFFFFE070u);
     }
     for (int r = 0; r < OR_ROWS; r++) {
-        int y = y0 + 8 + (r + 1) * MENU_ROW + (r >= OR_KEYS ? 8 : 0);
+        int y = y0 + 8 + (r + 1) * row_h + (r >= OR_KEYS ? 8 : 0);
         const char *label = sf_tr(i18n, R[r].key, R[r].def);
-        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
+        int over = my >= y && my < y + row_h && mx >= x0 && mx < x0 + MENU_W;
         if (!R[r].ncell) {
             if (over) hit = r;
             if (s)

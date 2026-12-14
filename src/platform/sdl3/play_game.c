@@ -2023,7 +2023,10 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
         if (is_gold) {
             int piles = 0;
             d->amount = pickup_gold(g, it, d->amount, &piles);
-            if (d->amount > 0) return 0; /* what did not fit stays, lighter */
+            if (d->amount > 0) { /* what did not fit stays, lighter */
+                if (HUD_EXTRA(hud_warnings)) g_hud_bag_full = inv->tick + 1;
+                return 0;
+            }
             clip = piles ? 0x30 : -1;
             gone = 1;
         } else if (it->cat == SF_ITEM_MISC && it->id == 1) {
@@ -2039,6 +2042,8 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
                        inv_put(inv, it, &st, (sf_cell){ 0, gx, gy })) {
                 clip = 0x30;
                 gone = 1;
+            } else if (HUD_EXTRA(hud_warnings)) {
+                g_hud_bag_full = inv->tick + 1;
             }
         }
     }
