@@ -205,6 +205,11 @@ def main():
     # draw trace (patch_trace.py): copy the records of every rand() call out of the process as they appear
     trace = open(os.environ["TICKRUN_TRACE"], "wb") if os.environ.get("TICKRUN_TRACE") else None
     done = 0
+    watch, wlast = None, None
+    if os.environ.get("TICKRUN_WATCH") and os.environ.get("TICKRUN_WATCHLOG"):
+        waddrs = [(int(w[1:w.index("]")], 0), int(w[w.index("]") + 2:] or "0", 0)) if w.startswith("[") else (None, int(w, 0))
+                  for w in os.environ["TICKRUN_WATCH"].split(",")]
+        watch = open(os.environ["TICKRUN_WATCHLOG"], "w")
     # TICKRUN_POS=FILE: `frame x y` of the player (+0x2e0, +0x2e4) at the END of each frame
     posf = open(os.environ["TICKRUN_POS"], "w") if os.environ.get("TICKRUN_POS") else None
     prev_pos = None
@@ -414,6 +419,12 @@ def main():
                 pass
         if rng_addr:
             tabs["last_vals"] = [rd_u32(mem, a) for a in rng_addr]
+        if watch is not None:   # TICKRUN_WATCH=ADDR,[PTR]+OFF,.. + TICKRUN_WATCHLOG=FILE: `epoch_ms v..` of those dwords when they change
+            cur = tuple(rd_u32(mem, a) if p is None else (lambda b: b and rd_u32(mem, b + a))(rd_u32(mem, p)) for p, a in waddrs)
+            if cur != wlast:
+                watch.write("%d %s\n" % (time.time() * 1000, " ".join(str(-1 if not isinstance(x, int) else x - (1 << 32) if x >= 1 << 31 else x) for x in cur)))
+                watch.flush()
+                wlast = cur
         time.sleep(0.0005)
 
 

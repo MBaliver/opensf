@@ -18,9 +18,15 @@
 8050  click 420 300 l
 8500  keyup Tab
 9500  shot p06
+9600  shot l1        # the leap (state 7 from tick 290): windup, anim 6
+9700  shot l2
+9800  shot l3
+9950  shot l4
 10000 keydown Tab
 10050 click 365 235 l
 10500 keyup Tab
+10650 shot l5        # landed (anim 7)
+10850 shot l6
 11500 shot p07
 13000 shot p08
 14500 key Escape

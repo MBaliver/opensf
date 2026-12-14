@@ -48,6 +48,10 @@ rm -f "$OUT/ptgt.log" "$OUT/input.log" "$OUT/npcs.log" "$OUT/pdump.log" "$OUT/pa
 [ -n "${MISSILE_PROBE:-}" ] && { rm -f "$OUT/missiles.log" "$OUT/missiles.log.t"; export TICKRUN_MISSILES="$OUT/missiles.log"; }
 # a `# start: title` script publishes the title object's own counter (0x482770 + 0x5bc = 0x482d2c, + 0x10, +1 a tick, 0 when the title opens)
 grep -q '^# start: title' "$IN" && export TICKRUN_ADDR=0x482d3c
+# and logs the Character Creation page's (state 1 object 0x482770 + 0x620 = 0x482d90, step 0x423ca0) trans +0xc and portrait slide
+# +0x10 with the wall clock (page.log `epoch_ms trans slide`; events.log's `# t0 epoch` line aligns it with the events)
+[ -n "${TICKRUN_WATCH:-}" ] && export TICKRUN_WATCHLOG="$OUT/watch.log"   # (or any TICKRUN_WATCH the caller sets: watch.log)
+grep -q '^# start: title' "$IN" && export TICKRUN_WATCH=0x482d9c,0x482da0 TICKRUN_WATCHLOG="$OUT/page.log"
 KILLS=$(sed -n 's/^# kills: //p' "$IN" | head -1); [ -n "$KILLS" ] && export TICKRUN_KILLS=$KILLS   # the kill count Increased-Power Mode needs (tickrun.py)
 NS=""; unshare -Ur true 2>/dev/null && NS="unshare -Ur"
 $NS python3 -I "$HERE/tickrun.py" "$TICKF" "$G" -- wine ShadowFlare.exe /w >"$OUT/wine.log" 2>&1 &
@@ -88,6 +92,7 @@ sleep "$LOAD_WAIT"
 cur_tick; TICK0=$TICK
 fi
 echo "# t0 = the HUD bar appears (waitscene.py) + ${LOAD_WAIT}s; engine tick at t0: $TICK0 (a script ms t fires at tick t0 + (t+16)/33)" >"$OUT/events.log"
+echo "# t0 epoch ms: $T0" >>"$OUT/events.log"
 
 # ---- expand the script to primitives (same constants as play_replay.c) ----
 PRESS=300; HOLD=150; KHOLD=150
