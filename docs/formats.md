@@ -4864,9 +4864,22 @@ Not explained / still apart:
   two golems). A volley does not set the hold-fire latch, and the held button keeps shooting after it (bolt or another volley
   roll) in both. The test needs Increased-Power Mode, whose kill count `+0x1550` is not saved: a scenario's `# kills: N` line
   makes `tickrun.py` write N there in the original's first ticks (process memory only) and OpenSF set `power_charge`
-  (`OPENSF_KILLS`). **Open:** the target order of the gather (`0x427ad0`, the engine's box query over the judgement objects) is
-  not the enemy slot order: in `hunter_volley2` it matched OpenSF's slot order for three volleys and was reversed for the fourth
-  (frame 158), which swaps the arrows' random waits between the two golems. Neither slot order nor its reverse fits all four.
+  (`OPENSF_KILLS`). **The gather's order** (settled 2026-12-15): `0x427ad0` only returns the map's main judgement block
+  (`+0x48`); the query is `RKC_RPGSCRN_OBJECTBLOCK::SetJudgementObject` (RKC_RPGSCRN `0x10005cb0`) with the 4000 x 4000 box and
+  all flags 0. It walks the block's object list from its head (next link `+0x3c`) and, with no sort asked (`param_4 != 1`), puts
+  every object whose box (position `+4`/`+8` plus rectangle `+0x28..+0x34`) meets the query box at the head of the answer
+  (`RKC_RPGSCRN_OBJECTDISP::Insert(0)`, `0x10006890`): the answer is the block list reversed. The block list only changes in
+  `RKC_RPGSCRN_OBJECTBLOCK::Insert(0)` (`0x10005820`, at the head) and `Delete`: a character's object is put at the head when
+  it is built (`0x453aa0`) or when a map is entered (`0x429a40`, walking the character list, which is kept sorted by character
+  number, `0x4299e0`), the player's by `0x434bb0`, and it is removed when the character is freed (`0x4297e0`) or the map left
+  (`0x429ab0`, `0x434c10`). The map loader builds every Scenario.Mct enemy in file order (14000000 + n) and an enemy object is
+  never rebuilt (RESSURECT reuses it), so the volley takes its targets **in file order**, oldest object first. OpenSF's slot
+  order is the same for the maps without bodiless enemies; those sit in the last slots in reverse, so OpenSF now sorts the
+  gather by `mct_idx` and tests the body box against the query box (it tested the centre). A new run of `hunter_volley2` agrees
+  in all five volleys up to the Save and Exit (629 draws); the reversed fourth volley of the combat8 run was not seen again.
+  The same query on the same block is made by the free-area test `0x4145b0` and the swept move `0x414990` (bodies, any hit
+  blocks: order does not matter), the option objects' tick `0x45e1e0` (missile hits), the companion's leap, dash and Explosion
+  (`0x460420`, `0x460a00`, `0x461c40`), and the debug overlay `0x41f4d0` (second pass); OpenSF still walks slots in those.
 - **Sonic Blade's blade is first ticked on the tick after the swing's blow** (`0x43e5e0` makes object 10015 inside the
   player's tick, during the object pass, like a bolt of `0x437fe0`). OpenSF struck with it in the tick it was made, one tick
   early (`war_sonic`: Warrior 50, two casts at a goblin; 109 -> all 286 draws).
