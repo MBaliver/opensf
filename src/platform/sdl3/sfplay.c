@@ -4553,7 +4553,10 @@ title_session:
                     int32_t to[2];
                     sf_geom_point_from_angle((int32_t)px_f, (int32_t)py_f, phurt_ang, d, &to[0], &to[1]);
                     int32_t out[2];
-                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                    /* mask 0xff, not walls only: an enemy body stops the push too (0x435870 -> 0x414990, as the lunge) */
+                    sf_nav_rect hbodies[MAX_ENEMIES + MAX_NPCS + 4];
+                    int hnb = game_bodies(&game, 0, 0, 0xff, hbodies, (int)(sizeof hbodies / sizeof *hbodies));
+                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 0, hbodies, hnb, 0, out);
                     px_f = out[0];
                     py_f = out[1];
                 }

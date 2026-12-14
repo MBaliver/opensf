@@ -4718,3 +4718,18 @@ Not explained / still apart:
   (`OPENSF_KILLS`). **Open:** the target order of the gather (`0x427ad0`, the engine's box query over the judgement objects) is
   not the enemy slot order: in `hunter_volley2` it matched OpenSF's slot order for three volleys and was reversed for the fourth
   (frame 158), which swaps the arrows' random waits between the two golems. Neither slot order nor its reverse fits all four.
+- **Sonic Blade's blade is first ticked on the tick after the swing's blow** (`0x43e5e0` makes object 10015 inside the
+  player's tick, during the object pass, like a bolt of `0x437fe0`). OpenSF struck with it in the tick it was made, one tick
+  early (`war_sonic`: Warrior 50, two casts at a goblin; 109 -> all 286 draws).
+- **The player's stagger push stops at enemy bodies** (`0x435870` -> `0x414990` with mask `0xff` and walls and bodies, like the
+  lunge). OpenSF moved it against the walls only, so a Warrior pushed into a goblin went through it 70 units further
+  (`war_heal`: a goblin's hit staggers the Heal cast; the push is 120 then 32 units, the body stops it).
+- **A melee weapon worn to 0 (`war_dur`: Warrior 15, Short Sword with 2 points, mksave `dur=2`)**: nothing special happens at
+  the break in either game: no message, the chain goes on, each landed blow still draws its 30 % wear roll, and the
+  weapon's base block (here hit rate -20 and attack -100 in the derived block) drops out of the stats on the tick it reaches
+  0 (`pstat.log`). The golem's HP after every blow, the draws (309 of 309) and the saves agree. The low-durability icon shows
+  in both.
+- **Warrior skills (level 50, spell level 5, Short Sword, two goblins)**: Berserker then the chain (`war_berserk`, 298/298),
+  Ice Blast (`war_iceblast`, 245/245), Counter Burst while the goblins strike (`war_counter`, 365/365), Hell Fire, Medusa,
+  Explosion (`war_hellfire` 298, `war_medusa` 277, `war_explosion` 294: every draw up to the Save and Exit, which the
+  original takes one or two ticks later: harness timing, see `warp`). The Polearm spin (state 0xd) was compared before (`war_axe`).

@@ -3,8 +3,8 @@
 # fixture: ゴーレム通常攻撃:4:0:1200:-300:25
 0    move 365 235
 100  shot d00
-500  key F9
-700  down r
+300  key F9
+1000 down r
 3700 up r
 4000 shot d01
 4500 key Escape

@@ -10,9 +10,14 @@
 2800 click 380 232 r
 3500 click 380 232 r
 4200 click 380 232 r
-5000 shot n01
-6000 shot n02
-6500 key Escape
-7500 click 320 324
-8500 click 345 208
-11000 end
+4900 click 380 232 r
+5600 click 380 232 r
+6300 click 380 232 r
+7000 click 380 232 r
+7700 click 380 232 r
+8500 shot n01
+9500 shot n02
+10000 key Escape
+11000 click 320 324
+12000 click 345 208
+14500 end
