@@ -4741,6 +4741,23 @@ Still apart (not the walker; fixture runs): `fight` frame 189 (the player's clic
 lag), `mage_cast3` frame 570, `partner_orders` frame 302 (the companion's attack against enemies: event 17 and two
 draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlier in OpenSF).
 
+## Differential run, round 8 (2026-12-14): Magician and Hunter scenarios close (class9)
+
+- **Plasma, Earth Spears and Lightning Storm test each lane's spot with `0x4145b0` (mask 2, exact rectangles)**, see
+  the Lightning Storm entry above (confirmed: `mage_cast2` 422 -> 600 of 600 draws on the same original run).
+- **The HUD bar sparks are game state, not noise** (`0x4039f0`, confirmed from the disassembly): a live spark
+  continues only while `n*n*s/200 < width - 3`, width the bar's TARGET width (`cur * 206 / max`, the HP or MP of the
+  player struct `+0x1a4/+0x1a0`, `+0x1ac/+0x1a8`), not the sliding one. So a spark count that differs from a frame on
+  says HP or MP (or the frame the cast spent it) differ, or the rand() stream is already apart. In these runs all such
+  differences were the harness (below).
+- **What was left was the harness, not OpenSF**: the remaining "cast timing" first differences (`mage_cast3` 403,
+  `hunter_fire1` 304/306) are presses the original took 2..3 frames after they were fired (its input block, player
+  `+0x3f8` words `+0x24`/`+0x2c` for the right button, read per frame: the press shows in frame 404 for a firing at
+  tick 400 + t0 3 in a run where it was on time, and three frames late in the first batch); the "spark drift" of
+  `mage_cast3`'s second run was one trace record copied before the game had written it. `difftest/README.md`
+  ("Events at the original's ticks", "Lost trace records") has the fixes. With them every Magician and Hunter
+  scenario here agrees on every non-spark draw of a fresh original run.
+
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 
 Found and fixed:
