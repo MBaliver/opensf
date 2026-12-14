@@ -4623,7 +4623,7 @@ static void game_effect_h(sf_game *g, int32_t id, int32_t x, int32_t y, int dir,
     game_effect_ex(g, id, x, y, dir, height, NULL);
 }
 
-/* `corner`: the box's absolute (right, bottom) the creator passed (a script's operands 5 and 6), else
+/* `corner`: the box's (right, bottom) relative to (x, y) the creator passed (a script's operands 5 and 6), else
  * the body standing at (x, y) is the source (0x42b860 sorts by (right + 1, bottom + 1)). */
 static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir, int32_t height,
                            const int32_t *corner) {
@@ -4645,8 +4645,8 @@ static void game_effect_ex(sf_game *g, int32_t id, int32_t x, int32_t y, int dir
     f->height = height;
     if (corner) {
         f->sort_set = 1;
-        f->sort_x = corner[0] + 1 - x;
-        f->sort_y = corner[1] + 1 - y;
+        f->sort_x = corner[0] + 1; /* the record box is relative to the spot, like a body's +0x20 box (0x42b860) */
+        f->sort_y = corner[1] + 1;
     } else {
         game_fx_sort_body(g, f, x == g->px && y == g->py ? 1 : 0, x, y);
     }

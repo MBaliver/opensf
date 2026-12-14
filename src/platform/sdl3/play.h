@@ -376,6 +376,7 @@ typedef struct {
     int active;
     int32_t x, y;
     int32_t rect[4];
+    int rect_empty;      /* the Mct box is empty: rect is OpenSF's +-40 stand-in, the display object sorts as the point (x, y) */
     char name[64];
     int is_anim;
     int anim_or_pat;

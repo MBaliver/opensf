@@ -3823,7 +3823,8 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
     }
     *out = (sf_actor){
         .x = so->x, .y = so->y,
-        .rect = { so->rect[0], so->rect[1], so->rect[2], so->rect[3] },
+        .rect = { so->rect_empty ? 0 : so->rect[0], so->rect_empty ? 0 : so->rect[1], /* jet nozzles: the puff 20009 sorts after them */
+                  so->rect_empty ? 0 : so->rect[2], so->rect_empty ? 0 : so->rect[3] },
         .caf = so->is_anim ? &ca->caf : NULL,
         .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
