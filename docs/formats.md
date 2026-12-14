@@ -4532,6 +4532,33 @@ Still apart (not mine, noted):
 - 00000006 (a town with a shop) draws shop-stock rolls (`0x465816`, 234 + 48 + 6 + 312 ... draws) at the entry that the towns' agent owns; the stream is two draws apart before the first tick.
 - Not exercised: chests and breakables (the first chest of 00000001 is 7000 units from every spawn), the automap, darkness maps, a trap walked into.
 
+### Round 5b re-measured (2026-12-14): the area scenarios agree over the original's whole run
+
+- **The "+-1 spark glitch" was the trace copier, not the game** (confirmed). Each of the three areas that went one draw
+  apart (01000004 frame 148, 00010003 frame 387, 00010001 frame 488) has one all-zero record in `draws.bin` at that
+  point: the patched `rand()` claims a record slot before it writes it, and `tickrun.py` had copied a claimed but
+  unwritten slot. Rebuilding the HP bar's spark slots from the original's own trace (draw values from the LCG index, the
+  four sites of each bar) fits every frame from 1 to 425 only with one more draw where the zero record is, so the
+  original drew it and OpenSF's count was right. `tickrun.py` now copies only written records; `trace.load` keeps a zero
+  record of older runs as its neighbour's draw.
+- **The bar's sparks (`0x4039f0`), confirmed against the trace:** 2 x `GetFramePerSecond()` slots a bar (60 with the
+  sandbox's fixed 30), every slot every tick; a free slot draws the start roll (`(r & 0x7f) / 120`, so 1 in 16) and, on 1,
+  the speed (`r & 7` + 5) and the offset (`r & 7`); a live slot with `n * n * speed / 200` below the bar's width minus 3
+  draws its y roll (`r & 1`) and moves on, else it ends without a draw. The HP width is the target, current HP
+  (`+0x1a4`) x 206 / max HP (`+0x1a0`) with 1 for a living player whose share rounds to 0, not the eased width on show:
+  after the hit of 01000004 (310 -> 110 HP in frame 125) sparks end at x 70 at once.
+- **The original keeps running about 3 s after `end`** (`run_original.sh` waits for a Save and Exit), 90..120 frames
+  that OpenSF never ran, so every area's total counted draws OpenSF could not have. `OSF_END_EXTRA=4500` lets OpenSF run
+  as long.
+- Result, same original runs, every non-spark draw of the original's run at the same index: 00000006 18179/18179 (the
+  shop's INITTRADE rolls of merge-world2), 01000004 12163/12163, 00010003 472/472, 00010001 916/916, 00000001 898/898,
+  00010000 550/550, 01000001 561/561, 01020000 2055/2055, 00010002 1585/1585, 00010004 234/234, 00000000 30/30; and the
+  rest of the round: 00000003 1468/1468, 00000004 1444/1444, 00000005 650/650, 00010005 1368/1368, 01000003 718/718,
+  01020001 908/908 (the enemy-AI and walker partings listed above no longer show in these runs).
+- 01000002 still parts at frame 6 (118/1480): enemy 47 of the Enemy Hole's room wanders +14 x a tick in the original and
+  -14 in OpenSF from frame 1, after the same walker goal draws (`0x4545d5` / `0x4545eb`); its approach then starts a
+  choose early. Walker goal code (`0x454930` family), not changed here.
+
 ## Differential run, round 5 (2026-12-11): classes and spells (confirmed against the original's draw trace)
 
 `tools/difftest/mksave.c` writes a start save from the seed (class, level, sex, weapon id, spells, quick slots; `# mksave:` line in a scenario, built by `compare.sh`, `DIFFTEST_SEED` selects the seed dir). Saves are never committed.
