@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """mkfix.py OUT.Mct SPEC...  : build a fixture Scenario.Mct from the pristine 00000001 one.
-SPEC = AINAME_SUBSTR:char:index:dx:dy[:capatk]  picks the index-th enemy (survey order) of that ai/char from any scenario, places it at spawn0+dx,dy
+SPEC = AINAME_SUBSTR:char:index:dx:dy[:capatk[:drop]]  picks the index-th enemy (survey order) of that ai/char from any scenario, places it at spawn0+dx,dy;
+capatk caps its attack powers (0 = keep), drop sets its drop table (word 15, a Table.Tbd 0x1E row)
 Env GAME = sandbox game dir (default ~/.cache/sfdd4/game); needs Scenario.Mct.orig in 00000001 (made on first run)."""
 import struct,sys,os,shutil
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -44,7 +45,8 @@ def main():
         f=sp.split(':'); key,ch,idx,dx,dy=f[0],int(f[1]),int(f[2]),int(f[3]),int(f[4]); cap=int(f[5]) if len(f)>5 else 0
         cand=[]
         for sc in sorted(os.listdir(G+'/Scenario')):
-            if sc not in cache: cache[sc]=recs(G+'/Scenario/%s/Scenario.Mct'%sc)
+            # 00000001's Mct is the last fixture after a first run: survey its pristine copy, or the picks change run to run
+            if sc not in cache: cache[sc]=recs(G+'/Scenario/%s/Scenario.Mct'%sc+('.orig' if sc=='00000001' else ''))
             for r in cache[sc][4]:
                 chid=i32(r['raw'],4)
                 if chid==ch and key in ainame(r): cand.append(r)
@@ -62,7 +64,8 @@ def main():
             cap=int(f[5])
             for k in list(range(24,27))+list(range(36,39)):
                 o=r['to']+4*k; v=struct.unpack_from('<i',r['raw'],o)[0]
-                if v>cap: struct.pack_into('<i',r['raw'],o,cap)
+                if cap and v>cap: struct.pack_into('<i',r['raw'],o,cap)
+        if len(f)>6: struct.pack_into('<i',r['raw'],r['to']+4*15,int(f[6]))
     body=b''.join(bytes(r['raw']) for r in chosen)
     nb=bytearray(b[:start-4])+struct.pack('<i',len(chosen))+body+b[end:]
     # model id list 3

@@ -23,7 +23,7 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, `equip`, `warehouse`, see below) |
+| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, `sell`, `dye`, `equip`, `warehouse`, see below); `kill_drop` (enemy.sh) |
 | `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Every `.in` names its area with a `# seed ID SPAWN` line (or `scenario=` in its `# mksave:` line), so the result does not depend on where `$DIFFTEST_WORK/seed/0000.Ssv` stands |
 
 | `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |
@@ -142,4 +142,4 @@ OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and
 
 ## Enemy scenarios (`enemy.sh`, `enc.py`, `mkfix.py`)
 
-`enemy.sh scenarios/en_X.in` reads `# fixture:` lines (`AINAME:char:index:dx:dy[:capatk]`), rewrites the sandbox's `Scenario/00000001/Scenario.Mct` (pristine copy kept as `.orig`) with those enemy records and runs `compare.sh`; `TICKRUN_MINENEMIES` (default: number of specs) is how many enemy objects the memory probe waits for. `enc.py RESULT_DIR` prints the first frame where each enemy's position or AI fields differ. `sites.py RES build/sfplay --cnt` lists frames whose non-spark draw count differs (walker-goal rolls excluded).
+`enemy.sh scenarios/en_X.in` reads `# fixture:` lines (`AINAME:char:index:dx:dy[:capatk[:drop]]`; capatk 0 keeps the attacks, drop sets the drop table row), rewrites the sandbox's `Scenario/00000001/Scenario.Mct` (pristine copy kept as `.orig`) with those enemy records and runs `compare.sh`; `TICKRUN_MINENEMIES` (default: number of specs) is how many enemy objects the memory probe waits for. `enc.py RESULT_DIR` prints the first frame where each enemy's position or AI fields differ. `sites.py RES build/sfplay --cnt` lists frames whose non-spark draw count differs (walker-goal rolls excluded).

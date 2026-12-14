@@ -1,0 +1,26 @@
+# Scenario: kill drops. A Warrior 30 (one blow kills a Goblin) against four Goblins east of the spawn whose drop tables are set to rows 21 (three rolls, 100 %, pool 103: equipment with rarity gates) and 4 (one roll, 100 %, pools 0/5/1/2); right clicks east until they fall. Compare the drop-table, rarity, attribute and gold draws and the ground items. Run with tools/difftest/enemy.sh.
+# mksave: 6 30 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:400:-400:25:21 ゴブリン通常攻撃:1:0:550:-250:25:4 ゴブリン通常攻撃:1:0:250:-550:25:21 ゴブリン通常攻撃:1:0:600:-500:25:4
+0     move 365 235
+200   shot k00
+1000  key F9
+1200  click 365 235 r
+2000  click 365 235 r
+2800  click 365 235 r
+3600  click 365 235 r
+4000  shot k01
+4400  click 365 235 r
+5200  click 365 235 r
+6000  click 365 235 r
+6800  click 365 235 r
+7200  shot k02
+7600  click 365 235 r
+8400  click 365 235 r
+9200  click 365 235 r
+10000 click 365 235 r
+10400 shot k03
+12000 shot k04
+12500 key Escape
+13500 click 320 324
+14500 click 345 208
+17000 end

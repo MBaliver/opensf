@@ -3577,6 +3577,14 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
   before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
   own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
+- **A hit on a staggering player cuts the stagger short (`0x443cb0`, `0x435870`; confirmed 2026-12-14, `en_caster`).**
+  After the wear rolls and before the HP test, the hurt routine zeroes the stagger time `+0x324` on every call (a hit
+  that passed its roll: 0 damage, a shield or a lethal blow alike), except in a petrified stagger (state 4 with
+  `+0x15f0 == 2`). A stagger roll that passes sets a new time and restarts the state; one that fails (or is not
+  rolled) leaves the time at 0, and the state function, seeing time 0, sets counter 0 and time 1: on its next tick the
+  player is pushed the full 120 units (`(1 - 0) * 120 / 1`) and the state ends (counter = time - 1). The push delay
+  `+0x161c` and the push angle are kept. OpenSF: `game.hurt_cut`, set in `game_player_struck` after the wear rolls
+  and cleared by a stagger that starts; the player step turns a running stagger into `t 0, time 1`.
 - **A cast staggers always only in states 0x16..0x24 (`0x443cb0`, confirmed).** The hurt routine forces the stagger when
   `0x15 < state < 0x25`: the cast states of spells 0..14. Sonic Blade and the spells from Mud Javelin up (states
   `0x25..0x2b`, spells 15..21) roll the ordinary chance like any other state. OpenSF (`game.hurt_mode`, sfplay.c)
@@ -4537,6 +4545,14 @@ Still apart (not mine, noted):
 Scenarios: `shop_buy.in` (walk to Malse, talk, Trade, quick-buy, hand-buy, drop a gold pile on the shop, CLOSE tab, Save and Exit; all 87 non-spark draws agree at event lag 1) and `shop_services.in` (adds Identify and Repair; 130 draws agree, then an NPC wander step differs by one tick at frame 544, not yet traced). Both need the seed save in the Remote Town: `build/sfsetscen IN.Ssv OUT.Ssv 0 0` and copy it to `$DIFFTEST_WORK/seed/0000.Ssv`. Shop stock generation (INITTRADE rows 0, 8, 22) matches draw for draw.
 
 - Chasing an NPC, object or drop (walker mode 1, `0x454310`): every tick the box gap to the target is read. A gap of 150 or less ends the walk and only then the talk/use/pickup check runs (reach 159). Otherwise exactly one `rand()%100` is drawn (chance 0, `0x454412`) before the step. The first tick of a click chase walks even with RUN on; from the second tick the held-button rule gives run speed. Without `path_assist` OpenSF follows this.
+- **A left click on an enemy out of reach is the same chase (`0x449240` kind 2, confirmed 2026-12-14, `war_axe`).** With a
+  weapon that is not a bow (state not 0x13/0x14) and the box gap above the reach 159 (`+0x3f4`), the click sets up walker
+  mode 1 toward the enemy object with range 150 (`+0x3f0`), jitter chance and interval 0: every tick the goal is the
+  enemy's spot of that tick (the walker is not restarted), one `rand() % 100` (`0x454412`) is drawn while the gap is above
+  150, and at 150 or less (or any other end of the walk) the arrival check `0x449240(target, 1)` starts the weapon's blow
+  at the enemy (`0x4497f3`: next state = the weapon state, `+0x1264` = the enemy, `+0x1268` = its angle) whether it is in
+  reach or not. OpenSF walked a fixed path to the enemy's spot at the click, drew nothing and swung only when the held
+  button found the enemy in reach (9 ticks later in `war_axe`). OpenSF: `chase_enemy` in `sfplay.c`.
 - Item icons: the anchor is the slot origin plus half the difference of the cell counts (cells of 32 px), plus the pattern's own offsets; it is not centred on the image size.
 - Tooltips: the rest counter counts ticks the cursor did not move and is reset when the previous tick had no hovered item. A held item still gets a tooltip in the item window and shop (shop needs 2 ticks, others 3), none in storage lists. A blank row follows the title.
 - The CLOSE tab above the bar is clickable (x 301..339, y 399..408, or the knob x 314..326, y 393..398): state 3, then it closes every window, except while an unpaid shop item is in the hand; then it falls (state 5).
@@ -4658,9 +4674,19 @@ Scenarios (`tools/difftest/scenarios`): `fight_w5` (a mksave male Warrior 5 repr
 - The talk box click handler runs after the world tick (end of the frame tick), so Malse's talk-end timing lands one tick later than a click handled at event time.
 - C_SETANGLETO acts only when the NPC's t9 word is 1 (Malse has it, hence direction 1 in the original).
 - STORAGE with operand 0 opens only the warehouse window; the item window is the player's to open with I. Dropping a held item on the ground keeps the instance as is and rolls nothing (no rand draws).
-- Belt icons: the top row's icons sit 1 px above the click box (hit-tests unchanged).
+- Belt icons: the top row's icons sit 1 px above the click box (hit-tests unchanged). WITHDRAWN (round 7, 2026-12-14): rerun of `equip`, `sell`, `dye`, `shop_full`: every shot has OpenSF's top row 1 px above the original's with it; both rows use the same box offset (0x407400: y 413 and 445).
 - Scenarios added: `equip.in` (weapon slot swap, saves same), `warehouse.in` (put, take, transfer box; saves same; world picture differs after the walker's wall-corner step near (91760,879), where the original continues straight and OpenSF follows the wall).
 - Still differs or untested: the companion's following-start tick (warehouse: original later), the tooltip box bottom border (1 px), cursor shape, bar sparks; right-click quick-buy of a helmet with a full pack, selling, drugs (HP/MP are not saved), dye window, tabbed storage, kill drops (rarity/attribute/gold), wear, Syria. The card game is unreachable (no shipped script calls STARTCARDGAME).
+- Round 7 (items 3, 2026-12-14; confirmed against the original's pictures, draw trace and saves):
+  - Quick-buy (right click on a shelf item) with a full pack buys nothing and draws nothing, in both; after a sale frees cells the helmet still does not fit and nothing happens (`shop_full.in`, built with mksave `gold=10000 fillbag=10000000`). Selling a worn weapon, the shield and boots off the body, a pill, and a right click on a bag potion during the trade agree (`sell.in`); both saves are byte-identical.
+  - The item tooltip (`0x409160`) has ONE blank row under the title: `"[name]\n"`, then the `"\n"` that `0x409160` appends to both texts before the base lines (`0x409a60`). OpenSF had added a second one (round 5).
+  - The text box frame (four 500 white line packets from `(x - 1, y - 1)` to `(x + w - 1, y + h - 1)`, the callers of `0x456550` in `0x409160` and the STATUS sheet) lies UNDER the 600 black shade: the right and bottom lines are on the box's last column and row and show at 40 %; the left and top ones outside it at full 500.
+  - The item and STATUS tooltips are drawn over the game's arrow (the shade covers its tip). The talk balloon is not (the arrow shows over it).
+  - Talk menus: the script's `0x8140` (fullwidth space) and `0x8145` (bullet) are double-byte characters of two 6 px cells; the original draws the font's 12 x 12 glyphs (a 2 x 2 dot 4 px into the second cell). OpenSF kept one cell and a '-' (fixed with the engine's font; "Latin-1 Accents" keeps the ASCII stand-in, now two cells wide).
+  - The dye window (`dye.in`: Cold Svalt Town, SAVE102 = 1, Coloch; weapon dye 5, shield 10, body armor 15, preview turned, OK) agrees: draws, pictures, the save's tag words (byte-identical save). With it open the pick box is drawn over it (OpenSF hid it), and the CLOSE tab (`0x4088b0`) covers the quick-spell strip (`0x404ee0`, at x 224 with this window): OpenSF drew the strip over the tab.
+  - Belt icons: both rows on the 0x407400 boxes (the round-6 top-row lift withdrawn, see above).
+  - Kill drops (`kill_drop.in`, enemy fixtures with drop tables 21 and 4 via `mkfix.py`'s new 7th field): one blow kills three Goblins (frame 51): 388 draws of the drop tables (`0x417550`), the rarity and attribute rolls (`0x465816`, `0x46667c`, ...) and gold (`0x45a030`) agree index for index, and the fourth kill's 12 draws (frame 62). The ground pictures do not compare: the player's approach on the right click goes (90, -40) in the original against (42, -86) in OpenSF from tick 47, and an enemy walker draw differs at frame 56 (not items).
+  - Tabbed storage (STORAGE n != 0, flag 0x48ce4c) is unreachable: every shipped script calls `STORAGE 0`. Not tested.
 
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 

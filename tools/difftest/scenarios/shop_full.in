@@ -1,0 +1,27 @@
+# Scenario: Malse's shop in the Remote Town with a full pack (every free bag cell holds a potion, 10000 gold). Walk to Malse, talk, Trade, right-click (quick-buy) the helmet and a potion with no room, sell the bag's sword (drop it on the shop), quick-buy the helmet again, CLOSE tab, Save and Exit.
+# mksave: 6 5 gold=10000 fillbag=10000000 scenario=0:0
+0     move 320 246
+500   click 330 100      # walk towards Malse
+3500  shot f00
+3700  click 330 100      # talk to him
+6000  shot f01
+6300  click 290 47       # Trade
+7500  shot f02
+8000  move 170 160
+8100  click 170 160 r    # quick-buy the helmet: no room
+9300  shot f03
+9500  move 30 310
+9600  click 30 310 r     # quick-buy a potion: no room
+10800 shot f04
+11000 click 448 300      # take the sword (bag cell 3,0)
+11800 click 200 250      # drop it on the shop: sell
+12600 shot f05
+12800 move 170 160
+12900 click 170 160 r    # quick-buy the helmet again
+14000 shot f06
+14200 click 322 404      # CLOSE
+15200 shot f07
+15500 key Escape
+16500 click 320 324
+17500 click 345 208
+20000 end

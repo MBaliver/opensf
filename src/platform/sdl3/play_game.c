@@ -504,17 +504,21 @@ void trim_name(char *dst, size_t dst_sz, const char *src) {
 
 /* ---- Scenario scripts: dialogue box and host callbacks ---- */
 
-/* Script text is CP932 with hard line breaks; only its ASCII part has glyphs. */
+/* Script text is CP932 with hard line breaks. A double-byte character is two 6 px cells wide, as in the engine;
+ * with the engine's font (Latin-1 Accents off) it stays as is and draw_text shows the font's 12 x 12 glyph
+ * (the talk menus' bullet 0x8145), otherwise the ASCII stand-in. The fullwidth space is two spaces either way
+ * (a blank line stays blank). */
 void scs_text_to_ascii(char *dst, size_t sz, const char *src) {
     size_t o = 0;
     const unsigned char *p = (const unsigned char *)src;
+    const int raw = g_font && !g_opt.latin1_accents;
     while (*p && o + 1 < sz) {
         unsigned char c = *p;
         if ((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) {
-            if (!p[1]) break;
-            if (c == 0x81 && p[1] == 0x40) dst[o++] = ' ';      /* fullwidth space */
-            else if (c == 0x81 && p[1] == 0x45) dst[o++] = '-'; /* menu bullet */
-            else dst[o++] = '?';
+            if (!p[1] || o + 2 >= sz) break;
+            if (c == 0x81 && p[1] == 0x40) { dst[o++] = ' '; dst[o++] = ' '; }
+            else if (raw && p[1] != '~') { dst[o++] = (char)c; dst[o++] = (char)p[1]; } /* '~' marks menu items */
+            else { dst[o++] = c == 0x81 && p[1] == 0x45 ? '-' : '?'; dst[o++] = ' '; }
             p += 2;
         } else if (c == '\r') {
             p++;
@@ -740,16 +744,24 @@ int dlg_walk(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui, const sf_i1
                 in_item = !in_item;
                 continue;
             }
-            if (in_item && mx >= x && mx < x + 6 && my >= y - 2 && my < y + pitch - 2)
+            int wide = g_font && !g_opt.latin1_accents && sjis_lead(*c) && c[1] >= 0x40; /* a pair kept by scs_text_to_ascii */
+            int cw = wide ? 12 : 6;
+            if (in_item && mx >= x && mx < x + cw && my >= y - 2 && my < y + pitch - 2)
                 hit = item;
             if (s) {
                 uint32_t col = 0xFFE8EEF6u;
                 if (in_item) col = item == hot ? 0xFFFFE070u : 0xFF98D8FFu;
                 if (d->anchored)
                     col = !in_item ? 0xFF000000u : item == hot ? 0xFFFF0000u : 0xFF606060u;
-                draw_glyph(s, x, y - 2, *c, col);
+                if (wide) {
+                    char pair[3] = { (char)c[0], (char)c[1], 0 };
+                    draw_text(s, x, y - 2, pair, col);
+                } else {
+                    draw_glyph(s, x, y - 2, *c, col);
+                }
             }
-            x += 6;
+            if (wide) c++;
+            x += cw;
         }
         if (in_item) item++;
     }
@@ -2352,6 +2364,7 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
                                              &res, g->hurt_mode, g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
+    g->hurt_cut = 0;
     g->hurt_time = st.time;
     g->hurt_push = st.push;
     g->hurt_delay = st.push_delay;
@@ -2400,6 +2413,9 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         sf_econ_lose_durability(&inv->eq_st[s], 1); /* no test for 0 first: 0x467550 takes it to 0 again */
     }
+    /* 0x443cb0 zeroes the stagger time (+0x324) here, before the HP test, unless petrified; a stagger the roll
+     * below does not restart then runs one tick of time 1 (0x435870): a full push, and it ends */
+    if (!g->frozen) g->hurt_cut = 1;
     /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
      * save item counts: the engine has used it by then). 0x443cb0 takes the HP off per hit
      * (+0x1a4 -= D at the Energy Shield step, then tests `HP < 1` before this branch), so the

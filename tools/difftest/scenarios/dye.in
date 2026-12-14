@@ -1,0 +1,23 @@
+# Scenario: the dye window (CHANGECOLOR) in Cold Svalt Town (01000000) with SAVE102 = 1. Hold the button east to Coloch, click him: the dye window opens. Dye the weapon (swatch 5), Shield tab and swatch 10, Armor tab and swatch 15, turn the preview, OK, Save and Exit; the dyes are the instances' tag words in the save.
+# mksave: 6 5 save=102:1 scenario=1000000:0
+0     move 630 238
+300   down l
+4800  up l
+6000  click 432 172      # Coloch
+9000  shot d00
+9300  click 374 219      # weapon: dye 5
+10000 shot d01
+10300 click 190 230      # Shield tab
+10900 click 406 243      # dye 10
+11600 shot d02
+11900 click 190 254      # Armor tab
+12500 click 438 267      # dye 15
+13200 shot d03
+13500 click 232 196      # the preview's cross: facing 5
+14200 shot d04
+14500 click 218 308      # OK
+15500 shot d05
+16000 key Escape
+17000 click 320 324
+18000 click 345 208
+20500 end
