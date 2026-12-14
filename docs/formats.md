@@ -3775,7 +3775,11 @@ life 90, box −80..79, nearest body, ends on a touch and on walls, hit sound
 4 ticks (Earth Spears 8), strike k = 0..N−1 (N = table 205 / 206) on the
 spot (object's own spot) + aim × (200k + 250) (Earth Spears 300k + 250).
 If that spot's box (−100..100; −150..150) meets a wall (0x4145b0), that
-strike and every later one are dropped. Plasma: 10000030 on animation
+strike and every later one are dropped. The test is the free-area
+test (0x4145b0, only_walls 0, kind mask 2, mode 0; Lightning Storm's lanes
+the same): wall objects by their exact rectangles and the judge cells, not a
+wall rasterised onto cells (confirmed: OpenSF's cell grid stopped the
+shaman's second bolt in `en_caster`, frame 228, that the original strikes). Plasma: 10000030 on animation
 rand % 4, box −100..100, striking on its first tick only, every body, no
 hit sound, with 10000031 and 10000032 that do not strike; sound 0x15.
 Earth Spears: 10000060, box −150..150, the same window; sound 0x16 and the

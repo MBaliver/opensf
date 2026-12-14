@@ -6042,7 +6042,9 @@ static void run_step(sf_game *g, spellrun_t *r) {
         if (since >= 0 && since % every == 0) {
             int32_t x, y;
             ahead(r->ox, r->oy, r->aim, (plasma ? 200.0 : 300.0) * r->k + 250.0, &x, &y);
-            if (!sf_nav_box_walkable(&w->nav, x - half, y - half, x + half, y + half))
+            /* 0x4145b0 with kind mask 2 (class 0 bodies, not modelled), mode 0: exact walls, judge cells */
+            if (!sf_nav_area_free(&w->nav, (const int32_t[2]){ x, y }, (const int32_t[4]){ -half, -half, half, half },
+                                  1, NULL, 0, 0))
                 r->stop[0] = 1; /* a wall ends the line */
             if (!r->stop[0] && plasma) {
                 run_bolt(g, r, x, y);
@@ -6062,7 +6064,8 @@ static void run_step(sf_game *g, spellrun_t *r) {
             int32_t x = r->ox, y = r->oy; /* the last lane's spot stays for the sound */
             for (int j = 0; j < r->n; j++) {
                 ahead(r->ox, r->oy, r->aim + (double)j * tau / r->n, 200.0 * r->k + 350.0, &x, &y);
-                if (!sf_nav_box_walkable(&w->nav, x - 100, y - 100, x + 100, y + 100))
+                if (!sf_nav_area_free(&w->nav, (const int32_t[2]){ x, y }, (const int32_t[4]){ -100, -100, 100, 100 }, 1,
+                                      NULL, 0, 0))
                     r->stop[j] = 1; /* this lane meets a wall */
                 if (!r->stop[j]) run_bolt(g, r, x, y);
             }
