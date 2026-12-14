@@ -2979,7 +2979,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     hud_pattern_nokey(s, &b->status, 5, 0, 0);
     /* Values sit in the art's boxes: 14 px inside, so the 7 px figures start
      * 3 px below the top, and end 4 px short of the box's right border. */
-    draw_shadow_text(s, 94, 42, inv->hero, 0xFFE0E0E0u); /* 0x405750: black at +1,+1, then (E0,E0,E0) */
+    draw_shadow_text(s, 92, 42, inv->hero, 0xFFE0E0E0u); /* 0x405750 (92, 42): black at +1,+1, then (E0,E0,E0) */
     /* Every number is the engine's 0x405590 (8 px a digit, a black shadow, the palette by effective
      * against base: equal white, above gold, below red; 0x405750). */
     const int32_t *bs = inv->ps ? inv->ps->stats : v;
@@ -3027,9 +3027,10 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
     /* Class, by sex as the engine names them (its status text). */
     if (inv->ps) {
         int cls = inv->ps->stats[SF_PS_CLASS], female = inv->ps->stats[SF_PS_SEX] == 0;
-        const char *name = cls == SF_CLASS_HUNTER ? "Hunter" : cls == SF_CLASS_WARRIOR ? "Warrior"
-                         : cls == SF_CLASS_WIZARD ? (female ? "Witch" : "Wizard") : "Mercenary";
-        draw_shadow_text(s, 48 - text_px_width(name) / 2, 42, name, 0xFFE0E0E0u);
+        /* 0x405750: the engine's own strings, padded with spaces, drawn from x 22 (not centred) */
+        const char *name = cls == SF_CLASS_HUNTER ? " Hunter " : cls == SF_CLASS_WARRIOR ? " Warrior"
+                         : cls == SF_CLASS_WIZARD ? (female ? " Witch " : " Wizard ") : "Mercenary";
+        draw_shadow_text(s, 22, 42, name, 0xFFE0E0E0u);
         if (inv_has_class_offer(inv) && b->status.npatterns > 64) {
             int offer = inv->ps->stats[SF_PS_CLASS_OFFER];
             int pat = offer == SF_CLASS_HUNTER ? 61

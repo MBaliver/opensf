@@ -4427,7 +4427,7 @@ title_session:
                 if (pdie_t != dlen - 1) {
                     pdie_t++;
                 } else {
-                    if (pdie_wait > DEATH_WAIT - 2) respawn = 1;
+                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1; /* the load one frame ahead, as every warp (the original's load frame has no sparks) */
                     pdie_wait++;
                 }
             }
@@ -5206,7 +5206,13 @@ title_session:
              * own upkeep, the enemies, the companion, then the options and missiles), then the
              * effect list newest first, then the script (below, once the frame's ticks are done). */
             game_tick_begin(&game);
-            if (dead && !game.death_begun) game_death_begin(&game, &au);
+            if (dead && !game.death_begun) {
+                game_death_begin(&game, &au);
+                /* that first state tick also draws frame 0 and moves the counter (0x435b60: counter 1 at the end of
+                 * the tick of the drop; difftest death / female_death) */
+                pdie_t = 1;
+                pdie_draw = 0;
+            }
             /* the objects pass visits the enemies in the order of their numbers = the scenario's file order (14000000 + n); the holes
              * (bodiless, placed in the last slots) stand among them where the file put them */
             int eorder[MAX_ENEMIES];
@@ -5519,8 +5525,8 @@ title_session:
              * only, 0x11: none); the ESC window and the map do not hide it from the free half */
             int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
-            if (g_opt.range_box && g_game_ui && !dead && free_half && by < 408 && !au.vol_open && !dlg.open &&
-                !inv.held) /* drawn over the dye window too (original, 2026-12-14) */
+            if (g_opt.range_box && g_game_ui && free_half && by < 408 && !au.vol_open && !dlg.open &&
+                !inv.held) /* drawn over the dye window too, and while the player lies fallen (original, 2026-12-14) */
                 draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */

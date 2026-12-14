@@ -139,11 +139,6 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
             if (e->a == SDLK_LSHIFT || e->a == SDLK_RSHIFT) r->shift = e->op == OP_KEYDOWN;
             ev.key.mod = r->shift ? SDL_KMOD_SHIFT : 0;
             SDL_PushEvent(&ev);
-            break;
-        case OP_TEXT:
-            ev.type = SDL_EVENT_TEXT_INPUT;
-            ev.text.text = e->name;
-            SDL_PushEvent(&ev);
             if (r->menu && e->op == OP_KEYDOWN && e->a > 32 && e->a < 127) { /* a typed character: what the name box reads */
                 static char txt[2];
                 SDL_Event te;
@@ -153,6 +148,11 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
                 te.text.text = txt;
                 SDL_PushEvent(&te);
             }
+            break;
+        case OP_TEXT:
+            ev.type = SDL_EVENT_TEXT_INPUT;
+            ev.text.text = e->name;
+            SDL_PushEvent(&ev);
             break;
         case OP_SHOT:
             snprintf(r->shot, sizeof r->shot, "%s", e->name);
