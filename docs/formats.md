@@ -4837,6 +4837,33 @@ draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlie
   ("Events at the original's ticks", "Lost trace records") has the fixes. With them every Magician and Hunter
   scenario here agrees on every non-spark draw of a fresh original run.
 
+## Differential run, warrior round 10 (2026-12-14): the Warrior's "early blow" was the harness and a warp
+
+- **boss_dusty, boss_gargoyles, war_heal: the harness.** On fresh original runs (with `orig/input.log`, `OSF_EVENTS`)
+  boss_dusty agrees on all 3080 non-spark draws and war_heal on all 384 with master's code; boss_gargoyles passes its
+  old frame 227 and stops at 1149 (frame 239, below). The "blow a tick early" of those three was the original taking
+  the presses late.
+- **warrior_road: the chain ran into a warp.** At frame 249 the Warrior's lunge (chain step 2, state 0x11, `0x4372b0`)
+  carries him into a gate of 00000001; the original's warp (`0x426200`) resets the player whatever he was doing: busy
+  `+0x2dc = 0`, state `+0x314 = 1` (stand, `0x434ef0`), pending `+0x318 = 0`, counter `+0x308 = 0` (both branches: the
+  same-map one, and the map change at `0x42739d`). OpenSF kept playing the chain after the load and lunged
+  another 40 units. Fixed in `sfplay.c`'s warp block (stand, blow flags cleared, the queued blow dropped).
+- **The original's warp load takes a tick of its own.** The request comes in a world tick (frame 249: normal draws);
+  the next engine tick (frame 250) is the load alone: its item builds (`0x46667c`, `0x46741a`, ...), no HUD sparks, no
+  world. OpenSF loaded at the end of the requesting tick and ran the world in the next one, so every later
+  input-timed event (`OSF_EVENTS` fires at the original's frame) met a world one tick further on (warrior_road:
+  the companion's first follow roll at frame 290, 119 draws apart). Now the tick after a gate's load is a rest tick
+  (`wtick = 0`: no world, no player state, no sparks). A respawn still loads one frame ahead (`DEATH_WAIT - 1`,
+  female9), which keeps the draw stream but not this tick count; not changed (no stored run to check it).
+- **The right press while busy is queued, not dropped** (`0x449a40`): it writes the target `+0x1264`, the angle
+  `+0x1268` and the pending state `+0x318` (`0xb` for a Warrior's 8) whatever `+0x2dc` says; the dispatcher
+  (`0x443a80` caller) runs `+0x314` while busy, else takes `+0x318`. The chain overwrites it: step 0 (`0x4364e0`) sets
+  `+0x318 = 0xe` on entry, steps 0 and 1 hand over through `+0x314` with `+0x318 = 0`, and the last step (`0x4372b0`)
+  and the swings (`0x435e60`) end with `+0x318 = 1` (stand). So a press during a chain is lost at its end, as OpenSF
+  drops it. Not changed; recorded because it is the rule the next-blow timing rests on.
+- Open: boss_gargoyles frame 239: at the kill the original rolls one gold draw (`0x45a08c`, `0x45a0de`) where OpenSF
+  rolls two (`sf_combat_gold_drop`) before the death effect (`0x45bfba`).
+
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 
 Found and fixed:
