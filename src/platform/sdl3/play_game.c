@@ -3713,6 +3713,24 @@ int game_volley_roll(sf_game *g) {
     return (int)(sf_rng_next(&sf_crt) % 100u) < 33;
 }
 
+/* The enemies in the order of the map's judgement block as the box query answers it
+ * (RKC_RPGSCRN_OBJECTBLOCK::SetJudgementObject, RKC_RPGSCRN 0x10005cb0: oldest object first): the
+ * Scenario.Mct file order (14000000 + n; an object is never rebuilt), then the enemies from no file
+ * (mct_idx -1: random bats, made later) in their slot order. The objects pass (0x429ce0) runs them in
+ * the same order (their numbers). */
+void world_enemy_order(const sf_world *w, int ord[MAX_ENEMIES]) {
+    /* by character number 14000000 + the record's id (walker10: the map loader 0x4299e0 walks the characters sorted by
+     * number, 01000002 lists its nests' ids 30000.. first); enemies with no record (-1) last, in slot order */
+#define EKEY(I) (w->enemies[I].mct_idx >= 0 && w->enemies[I].mct_idx < w->mct.nenemies ? (int64_t)w->mct.enemies[w->enemies[I].mct_idx].id : INT64_MAX)
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        int64_t key = EKEY(i);
+        int j = i;
+        while (j > 0 && EKEY(ord[j - 1]) > key) { ord[j] = ord[j - 1]; j--; }
+        ord[j] = i;
+    }
+#undef EKEY
+}
+
 /* The Hunter's special shot gathers its targets when the state begins (0x438a90): every living
  * enemy whose body box meets the 4000 x 4000 box around the player, up to 100, as enemy slots.
  * The engine's box query (RKC_RPGSCRN_OBJECTBLOCK::SetJudgementObject, RKC_RPGSCRN 0x10005cb0) walks
@@ -3721,21 +3739,16 @@ int game_volley_roll(sf_game *g) {
  * 14000000 + n) and an object is never rebuilt (RESSURECT reuses it): file order, not OpenSF's slot
  * order (bodiless ones sit in the last slots). Returns how many; with none the shot is the ordinary one. */
 int game_volley_collect(const sf_game *g, int *ids) {
-    int all[MAX_ENEMIES], n = 0;
+    int ord[MAX_ENEMIES], n = 0;
     int32_t px = (int32_t)g->px, py = (int32_t)g->py;
-    for (int i = 0; i < MAX_ENEMIES; i++) {
-        const enemy_t *e = &g->w->enemies[i];
+    world_enemy_order(g->w, ord);
+    for (int oi = 0; oi < MAX_ENEMIES && n < 100; oi++) {
+        const enemy_t *e = &g->w->enemies[ord[oi]];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (e->x + e->rect[2] < px - 2000 || e->x + e->rect[0] > px + 2000 ||
             e->y + e->rect[3] < py - 2000 || e->y + e->rect[1] > py + 2000) continue;
-        /* insertion by file order; an enemy from no file (mct_idx -1) after them, by slot */
-        unsigned key = (unsigned)e->mct_idx;
-        int j = n++;
-        while (j > 0 && (unsigned)g->w->enemies[all[j - 1]].mct_idx > key) { all[j] = all[j - 1]; j--; }
-        all[j] = i;
+        ids[n++] = ord[oi];
     }
-    if (n > 100) n = 100;
-    memcpy(ids, all, (size_t)n * sizeof *ids);
     return n;
 }
 
@@ -3942,7 +3955,10 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
     if (f->volley) { /* the option's box of -5..5 on its tick 10: the nearest body it overlaps (0x45e1e0) */
         enemy_t *best = NULL;
         int64_t bd = 0;
-        for (int k = 0; k < MAX_ENEMIES; k++) {
+        int ord[MAX_ENEMIES];
+        world_enemy_order(g->w, ord);
+        for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+            const int k = ord[oi];
             enemy_t *e = &g->w->enemies[k];
             if (!e->active || e->state == ST_DEAD) continue;
             if (e->x + e->rect[2] < f->x + f->box[0] || e->x + e->rect[0] > f->x + f->box[2] ||
@@ -3980,7 +3996,10 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
         if (pa) game_shot_on_partner(g, f, au);
         return dmg;
     }
-    for (int k = 0; k < MAX_ENEMIES; k++) {
+    int ord[MAX_ENEMIES];
+    world_enemy_order(g->w, ord);
+    for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+        const int k = ord[oi];
         enemy_t *e = &g->w->enemies[k];
         if (!e->active || e->state == ST_DEAD) continue;
         int64_t dx = (int64_t)e->x - f->x, dy = (int64_t)e->y - f->y;
@@ -4123,7 +4142,10 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
     }
     int near = -1, any = 0;
     int64_t nd = 0;
-    for (int k = 0; k < MAX_ENEMIES; k++) {
+    int ord[MAX_ENEMIES];
+    world_enemy_order(g->w, ord);
+    for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+        const int k = ord[oi];
         enemy_t *e = &g->w->enemies[k];
         if (!e->active || e->state == ST_DEAD) continue;
         if (b->pierce && (STRUCK_GET(b, k))) continue;
@@ -4203,14 +4225,21 @@ void game_tick_begin(sf_game *g) {
     }
 }
 
-/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order of
- * its slot. Returns the damage dealt to the player. The effects (the spell objects, the mines'
- * tails, the miss texts) come after, in game_tick_effects. */
+/* The objects' part of a tick (0x429ce0): every option object and missile once, in the order made
+ * (the list is sorted by object number, 40000000+ counting up), not the order of the slots, which are
+ * reused; one made during the pass comes last and is ticked in it. Returns the damage dealt to the
+ * player. The effects (the spell objects, the mines' tails, the miss texts) come after, in
+ * game_tick_effects. */
 int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     int hurt = 0;
-    for (int i = 0; i < MAX_MISSILES; i++) {
-        missile_t *b = &g->w->missiles[i];
-        if (!missile_live(b)) continue;
+    for (uint32_t last = 0;;) {
+        missile_t *b = NULL;
+        for (int i = 0; i < MAX_MISSILES; i++) {
+            missile_t *c = &g->w->missiles[i];
+            if (missile_live(c) && c->serial > last && (!b || c->serial < b->serial)) b = c;
+        }
+        if (!b) break;
+        last = b->serial;
         if (b->miss) continue; /* an effect: ticked with the others */
         if (b->born_in_pass) { b->born_in_pass = 0; continue; }
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
@@ -4327,7 +4356,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             /* the bodies the box overlaps, the nearest one struck (a piercing bolt each once, and it flies on) */
             int near = -1;
             int64_t nd = 0;
-            for (int k = 0; k < MAX_ENEMIES; k++) {
+            int ord[MAX_ENEMIES];
+            world_enemy_order(g->w, ord);
+            for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+                const int k = ord[oi];
                 const enemy_t *e = &g->w->enemies[k];
                 if (!e->active || e->state == ST_DEAD) continue;
                 if (b->pierce && b->spell < 0 && (STRUCK_GET(b, k))) continue;
@@ -5536,7 +5568,10 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
                 if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
             }
         }
-        for (int i = 0; i < MAX_ENEMIES; i++) {
+        int ord[MAX_ENEMIES];
+        world_enemy_order(g->w, ord);
+        for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+            const int i = ord[oi];
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
             /* the selection mask 0x417070(id, 0x80000000) for an enemy the box finds itself: its bit 31
@@ -5571,7 +5606,10 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
                 if (getenv("PTCHECK")) fprintf(stderr, "dash: [CHECK] of scenery %d (id %d) ran: %d\n", i, (int)so->mct_id, r);
             }
         }
-        for (int i = 0; i < MAX_ENEMIES; i++) {
+        int ord[MAX_ENEMIES];
+        world_enemy_order(g->w, ord);
+        for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+            const int i = ord[oi];
             enemy_t *e = &g->w->enemies[i];
             if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
             if (!struck[i] && !(partner_rect_hits(e, pt->ai.x, pt->ai.y, bx) && enemy_flag(g, e, 1) != 0)) continue; /* the enemy's mask, as in the leap */
@@ -6417,7 +6455,10 @@ static void game_explosion_blast(sf_game *g, int32_t half, int *kills, sf_audio 
                                        g->power_ticks > 0);
     game_blast_fx(g, cx, cy);
     int32_t fx = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
-    for (int i = 0; i < MAX_ENEMIES; i++) {
+    int ord[MAX_ENEMIES];
+    world_enemy_order(g->w, ord);
+    for (int oi = 0; oi < MAX_ENEMIES; oi++) {
+        const int i = ord[oi];
         enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!partner_box_hits(g, e, cx, cy, half)) continue;

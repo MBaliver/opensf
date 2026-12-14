@@ -5140,6 +5140,9 @@ title_session:
             if (game.warp_scen >= 0 && game.warp_scen <= 99999999 &&
                 sf_path_ci(dmct, sizeof dmct, ddir, "Scenario.Mct") &&
                 game_load_world(&game, gamedir, to_id, to_spawn, &px, &py, &pdir, &nbgm) == 0) {
+                /* the original's load has a frame of its own (its frame counter moves, no world tick, no sparks): the
+                 * replay's clock, which stands for that counter (events.log's ticks), counts it too */
+                if (replay) replay_ticks++;
                 if (to_spot) { /* a spot, not an entry: Transport's way back */
                     int jx, jy;
                     sf_nav_world_to_cell(&world.nav, game.warp_x, game.warp_y, &jx, &jy);
@@ -5239,19 +5242,7 @@ title_session:
              * file order: 01000002 lists its nests' ids 30000.. first, and the original ticks enemies 0..35 before them, read from
              * the draws of its wander goals); the holes (bodiless, placed in the last slots) stand among them by their ids */
             int eorder[MAX_ENEMIES];
-            for (int i = 0; i < MAX_ENEMIES; i++) eorder[i] = i;
-#define EKEY(E) ((E).mct_idx >= 0 && (E).mct_idx < world.mct.nenemies ? (int64_t)world.mct.enemies[(E).mct_idx].id : INT64_MAX)
-            for (int i = 1; i < MAX_ENEMIES; i++) { /* insertion sort by id; random bats (no record) keep their slot order after the file's */
-                int v = eorder[i];
-                int64_t kv = EKEY(world.enemies[v]);
-                int j = i - 1;
-                while (j >= 0 && EKEY(world.enemies[eorder[j]]) > kv) {
-                    eorder[j + 1] = eorder[j];
-                    j--;
-                }
-                eorder[j + 1] = v;
-            }
-#undef EKEY
+            world_enemy_order(&world, eorder); /* random bats (-1) keep their slot order after the file's */
             for (int oi = 0; oi < MAX_ENEMIES; oi++) {
                 enemy_t *e = &world.enemies[eorder[oi]];
                 if (!e->active) continue;

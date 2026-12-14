@@ -1,0 +1,15 @@
+# Box-query order (RKC_RPGSCRN 0x10005cb0, file order): Warrior level 50, an Enemy Hole (bodiless, file entry 0) next to the
+# player, where the goblin of entry 1 comes to strike, and a second goblin: Explosion at them, twice (spell 20, level 5, F1). The hole sits in
+# OpenSF's last slot, so a slot walk strikes the goblin first and the file order the hole. Run with tools/difftest/enemy.sh.
+# mksave: 6 50 weapon=0 spell=20:5 quick=20,-1,-1,-1,-1,-1,-1,-1 scenario=1:0
+# fixture: 敵の巣:-1:0:330:0 ゴブリン通常攻撃:1:0:700:-300:25 ゴブリン通常攻撃:1:5:-800:100:25
+0    move 320 246
+100  shot s00
+500  key F1
+800  click 365 245 r
+2500 click 365 245 r
+4500 shot s01
+5000 key Escape
+6000 click 320 324
+7000 click 345 208
+9500 end
