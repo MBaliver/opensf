@@ -920,6 +920,7 @@ typedef struct {
      * (+0xa03c, 0..10). They move once per tick while the window is open. */
     int wg_shown, wg_settled, hl_fade;
     int staff_t;                     /* the credits' clock, -1 = not rolling */
+    int staff_new;                   /* started since the last tick: that tick draws t = 0 */
     int staff_loaded, staff_n;
     char staff[STAFF_MAX][STAFF_LEN]; /* style digit + text; "" = a gap */
 } win_state;

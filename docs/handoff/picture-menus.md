@@ -17,7 +17,7 @@ Goal: with every OpenSF option off, every screen looks 1:1 like the original at 
 
 ## Open hypotheses
 - Roof colour in shop_services v07 differs (original greener): may be a roof/see-through effect or fade; unexplained, check once the walk divergence is fixed.
-- Original smoke/title anchor: could read the title object counter at 0x4833b0 (+0x0 fade 20..0, +0x10 tick) with tickrun.py instead of the first-lit-frame heuristic; my reader script did not work yet.
+- Original smoke/title anchor: done in round 7 (docs/handoff/picture7.md). The title object is 0x482d2c (0x482770 + 0x5bc), not 0x4833b0.
 
 ## Resume
 ```

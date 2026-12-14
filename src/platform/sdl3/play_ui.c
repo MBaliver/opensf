@@ -4465,12 +4465,13 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
     draw_store_ui(s, inv, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
-    if (g_prehud) g_prehud(s, g_prehud_arg); /* the map, the credits and the full-screen windows: under the bar too */
+    if (g_prehud) g_prehud(s, g_prehud_arg); /* the map and the full-screen windows: under the bar too */
     /* the quick-spell strip (0x404ee0) is under the CLOSE tab: with a window that leaves it at x 224 (the dye
      * window) the tab covers its slots 4..6 in the original (2026-12-14); neither reaches the bar's art */
     if (ib->has_hud) magic_bar_walk(s, inv, -1, -1);
     draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
     if (ib->has_hud) draw_hud(s, ib, inv, php, pmax_hp, pt);
+    draw_staff(s, 0); /* 0x412380 runs after the bar's drawing: the roll goes over it */
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
     if (!au->vol_open && !dlg->open && !inv->gprompt.open) {
@@ -5200,7 +5201,7 @@ static void staff_load(const char *gamedir) {
 /* ScrollLock: rolls the credits, unless they are rolling. */
 void staff_start(const char *gamedir) {
     if (!g_win.staff_loaded) staff_load(gamedir);
-    if (g_win.staff_n > 0 && g_win.staff_t < 0) g_win.staff_t = 0;
+    if (g_win.staff_n > 0 && g_win.staff_t < 0) g_win.staff_t = 0, g_win.staff_new = 1;
 }
 
 /* ---- the CLOSE tab above the bar (0x4088b0, driven by 0x404760) ----
@@ -5274,12 +5275,14 @@ static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib) {
 /* One 33 ms tick of the windows' clocks. */
 void win_tick(void) {
     g_win.tick++;
-    if (g_win.staff_t >= 0 && ++g_win.staff_t >= STAFF_END) g_win.staff_t = -1;
+    /* 0x4026e0 (the window thread) sets the clock to 0; 0x412380 draws, then counts: the first tick shows t = 0 */
+    if (g_win.staff_new) g_win.staff_new = 0;
+    else if (g_win.staff_t >= 0 && ++g_win.staff_t >= STAFF_END) g_win.staff_t = -1;
 }
 
 /* The credits: up the right side at 2 px a tick to y = 8, held there until
  * tick 800, gone in 30 more; the clock runs on to 1400 before ScrollLock
- * works again. Under the bar, as the engine's low layer is. */
+ * works again. Over the bar (credits.in: the original's lines run across it). */
 void draw_staff(sf_surface *s, int bar_h) {
     int t = g_win.staff_t;
     if (t < 0) return;

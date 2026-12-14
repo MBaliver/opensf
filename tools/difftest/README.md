@@ -73,6 +73,12 @@ T shot NAME           picture of the frame at T: NAME.png (640x480 game area)
 T end                 stop (OpenSF leaves the loop; the original is left to the cleanup)
 ```
 
+A script with a `# start: title` line starts at the Title Screen instead of a loaded save. Its t = 0 in the original
+is the instant the title object's tick (`0x482d3c`, published by tickrun.py via `TICKRUN_ADDR`) was 0 (`TITLE_T0=N`
+moves it); the events then go by the wall clock. OpenSF's menu clock starts `OSF_MENU_AHEAD` ticks in (default 2,
+calibrated on title_new.in: n_main and n_hover_new 0.0%). A title built again after Character Creation starts ~3
+ticks later in the original than in OpenSF (wall time; unexplained, perhaps its asset load).
+
 Key names are xdotool's (`Escape`, `Return`, `space`, `Tab`, `F1`..`F9`, `Shift_L`, `Control_L`,
 `Caps_Lock`, arrows, a single letter). Constants (300/150/150) are in `play_replay.c` and
 `run_original.sh`.
