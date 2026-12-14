@@ -1,0 +1,29 @@
+# Loader probe (sidecar groundwork): does the item the player drops on death stay on the map? A level-1 Novice stands at spawn 0 of 00000001 (by the Remote Town gate) until the goblins kill him (about 23 s; the Speed Short Sword lands 200 east, at screen 350,260), respawns in the Remote Town by the gate, walks through it into the town's exit zone (O0, ONJUDGE: CHANGESCENARIO 1 0) and arrives at spawn 0 of 00000001 again, where the sword lay.
+# mksave: 16 1 scen=1:0 noshield=1
+0     move 320 246
+1000  shot a01
+4000  shot a04
+7000  shot a07
+10000 shot a10
+13000 shot a13
+16000 shot a16
+19000 shot a19
+22000 shot a22
+25000 shot a25
+28000 shot a28
+31000 shot a31
+34000 shot a34
+35000 click 109 390      # into the gateway (world +46,+1453 of the town's spawn 0)
+40000 shot g40
+41000 click 280 300      # on into the exit zone
+45000 click 280 300
+48000 shot b48
+50000 shot b50
+51000 move 350 260
+52000 shot b52
+53000 move 380 270
+54000 shot b54
+55000 key Escape
+56000 click 320 324
+57000 click 345 208
+59500 end

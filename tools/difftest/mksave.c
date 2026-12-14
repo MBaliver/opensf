@@ -19,6 +19,10 @@
  *                  beside TABLE.Tbd; fillbag runs after gold=
  *   save=N:V       the scripts' SAVEn = V (e.g. save=102:1: Coloch dyes in 01000000)
  *   quest=N:V      the scripts' QUESTn = V (0 not started, 1 taken, 2 done; e.g. quest=10:2 with save=11:1: the finale)
+ * Loader probes (records the game itself never writes; docs/formats.md "What the loader accepts"):
+ *   consdata=N     the bag's first consumable record gets N data bytes (1, 2, .., N) instead of 0
+ *   additem=CAT:ID:X:Y  one more bag record at cell X,Y, free or not (repeatable; misc/gold get a 4-byte 0)
+ *   goldraw=N      gold= without the 10000 check (one pile of N)
  * Not game data; writes only OUT. Build: cc -O1 -Isrc/core -o mksave tools/difftest/mksave.c build/libsfcore.a -lm */
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,7 +71,7 @@ int main(int argc, char **argv) {
     sf_tbd tbd;
     if (sf_ssv_load(&s, argv[1]) || sf_tbd_load(&tbd, argv[3])) { fprintf(stderr, "load failed\n"); return 1; }
     int cls = atoi(argv[4]), level = atoi(argv[5]), sex = 1, thencls = 0, thenn = 0, scen = -1, spawn = 0, expnear = 0;
-    long expleft = -1, hpset = -1; long weapon = -1, gold = -1, fill = -1; int noshield = 0, nspell = -1, dur = -1; int sp[22][2]; int quick[8]; int haveq = 0;
+    long expleft = -1, hpset = -1, consdata = -1; int goldraw = 0; long weapon = -1, gold = -1, fill = -1; int noshield = 0, nspell = -1, dur = -1; int sp[22][2]; int quick[8]; int haveq = 0;
     for (int i = 6; i < argc; i++) {
         if (!strncmp(argv[i], "sex=", 4)) sex = atoi(argv[i] + 4);
         else if (!strncmp(argv[i], "scen=", 5)) sscanf(argv[i] + 5, "%d:%d", &scen, &spawn);
@@ -78,6 +82,14 @@ int main(int argc, char **argv) {
         else if (!strncmp(argv[i], "exp=", 4)) expnear = !strcmp(argv[i] + 4, "near");
         else if (!strncmp(argv[i], "scenario=", 9)) sscanf(argv[i] + 9, "%d:%d", &scen, &spawn);
         else if (!strncmp(argv[i], "gold=", 5)) gold = atol(argv[i] + 5);
+        else if (!strncmp(argv[i], "goldraw=", 8)) { gold = atol(argv[i] + 8); goldraw = 1; }
+        else if (!strncmp(argv[i], "consdata=", 9)) consdata = atol(argv[i] + 9);
+        else if (!strncmp(argv[i], "additem=", 8)) {
+            int c = 0, id = 0, x = 0, y = 0;
+            if (sscanf(argv[i] + 8, "%d:%d:%d:%d", &c, &id, &x, &y) != 4) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
+            sf_ssv_item *it = bag_add(&s, c, id, x, y);
+            if (c == 4) { it->data_len = 4; it->data = calloc(1, 4); }
+        }
         else if (!strncmp(argv[i], "save=", 5) || !strncmp(argv[i], "quest=", 6)) {
             int n = -1, v = 0, k = argv[i][0] == 's' ? 2 : 0;
             if (sscanf(strchr(argv[i], '=') + 1, "%d:%d", &n, &v) != 2 || n < 0 || n >= s.nvars[k]) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
@@ -129,7 +141,7 @@ int main(int argc, char **argv) {
             bag_cells(&s, &ibn, used);
             for (int k = 0; k < 36 && !g; k++)
                 if (!used[k / 9][k % 9]) { g = bag_add(&s, 4, 0, k % 9, k / 9); g->data_len = 4; g->data = calloc(1, 4); }
-            if (!g || gold > 10000) { fprintf(stderr, "gold: bag full or N > 10000 (one pile)\n"); return 1; }
+            if (!g || (gold > 10000 && !goldraw)) { fprintf(stderr, "gold: bag full or N > 10000 (one pile)\n"); return 1; }
             for (int b = 0; b < 4; b++) g->data[b] = (uint8_t)((unsigned long)gold >> (8 * b));
         }
         if (fill >= 0) {
@@ -139,6 +151,14 @@ int main(int argc, char **argv) {
                     if (!used[y][x]) bag_add(&s, 3, (int)fill, x, y);
         }
         sf_ibn_free(&ibn);
+    }
+    for (int i = 0; consdata >= 0 && i < s.lists[0].count; i++) {
+        sf_ssv_item *it = &s.lists[0].items[i];
+        if (it->cat != 3) continue;
+        free(it->data);
+        it->data_len = (int32_t)consdata; it->data = malloc((size_t)consdata + 1);
+        for (long b = 0; b < consdata; b++) it->data[b] = (uint8_t)(b + 1);
+        break;
     }
     if (sf_ssv_save(&s, argv[2])) { fprintf(stderr, "save failed\n"); return 1; }
     return 0;
