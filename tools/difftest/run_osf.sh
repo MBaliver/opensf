@@ -28,7 +28,7 @@ cd "$WORK/osf/cwd"
 if grep -q '^# start: title' "$IN"; then START_ARGS="--title"
 else START_ARGS="--skip-draws ${OSF_TITLE_DRAWS:-11} --save $O/Save/$(printf %04d "$SLOT").Ssv --save-out $OUT/Save/0000.Ssv"; fi
 set +e
-env -u WAYLAND_DISPLAY -u DISPLAY OPENSF_REPLAY_MENU_AHEAD="${OSF_MENU_AHEAD:-2}" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_PSTAT_LOG="$OUT/pstat.log" OPENSF_PANIM_LOG="$OUT/panim.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" OPENSF_NPC_LOG="$OUT/npcs.log" OPENSF_PARTNER_LOG="$OUT/partner.log" OPENSF_EHP_LOG="$OUT/ehp.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
+env -u WAYLAND_DISPLAY -u DISPLAY OPENSF_REPLAY_MENU_AHEAD="${OSF_MENU_AHEAD:-2}" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_PSTAT_LOG="$OUT/pstat.log" OPENSF_PANIM_LOG="$OUT/panim.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" OPENSF_NPC_LOG="$OUT/npcs.log" OPENSF_PARTNER_LOG="$OUT/partner.log" OPENSF_EHP_LOG="$OUT/ehp.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} ${OSF_END_EXTRA:+OPENSF_REPLAY_END_EXTRA=$OSF_END_EXTRA} \
   timeout "$SECS" "$SFPLAY" $START_ARGS --fps 60 "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"
 set -e

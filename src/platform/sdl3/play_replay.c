@@ -90,7 +90,8 @@ sf_replay *replay_load(const char *path) {
             if (!strcmp(op, "key")) add(r, t + KEY_HOLD_MS, OP_KEYUP, (int)k, 0, NULL);
             else if (!strcmp(op, "keyup")) add(r, t, OP_KEYUP, (int)k, 0, NULL);
         } else if (!strcmp(op, "shot") && n >= 3) add(r, t, OP_SHOT, 0, 0, s1);
-        else if (!strcmp(op, "end")) add(r, t, OP_END, 0, 0, NULL);
+        else if (!strcmp(op, "end")) /* OPENSF_REPLAY_END_EXTRA=MS: keep running after `end`, as the original does until run_original.sh stops it */
+            add(r, t + (getenv("OPENSF_REPLAY_END_EXTRA") ? atoll(getenv("OPENSF_REPLAY_END_EXTRA")) : 0), OP_END, 0, 0, NULL);
         else if (!strcmp(op, "text") && n >= 3) { /* typed text (SDL text input); '_' stands for a space */
             for (char *c = s1; *c; c++) if (*c == '_') *c = ' ';
             add(r, t, OP_TEXT, 0, 0, s1);
