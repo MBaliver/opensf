@@ -177,6 +177,11 @@ index-based score is the same), only the frame labels and the events after a loa
 ~90..120 frames). `OSF_END_EXTRA=MS` (run_osf.sh, `OPENSF_REPLAY_END_EXTRA`) keeps OpenSF running that long past `end`,
 so `sites.py --score` compares the whole of the original's run (the area scenarios use 4500).
 
+**Speed.** OpenSF's side runs on virtual time (`OPENSF_REPLAY_VCLOCK`, a frame every 1/60 s with no waiting), so a run
+takes as long as the CPU needs and does not depend on the machine's load; `OSF_VCLOCK=` runs it on real time (same scores,
+checked on 10 scenarios). When the original's run has `orig/input.log`, compare.sh runs OpenSF once at event lag 1
+(`OSF_LAGS="0 1"` tries both, as runs without input.log do); the best trial is kept, not run again.
+
 ## Frame pairing
 
 OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.

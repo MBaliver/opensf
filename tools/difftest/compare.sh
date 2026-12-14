@@ -64,14 +64,17 @@ if [ $RUN = 1 ]; then
     export OSF_EVENTS=${OSF_EVENTS-$RES/orig/events.log}
     BEST=-1; BESTLAG=0; BESTTD=11
     for TD in $(python3 -I "$HERE/titledraws.py" "$RES"); do # the title loop's draws, read from the original's trace (falls back to 11)
-    for LAG in 0 1; do
+    # with the original's input.log every press is replayed where the game took it, and lag 1 fits them all (query10);
+    # OSF_LAGS="0 1" tries both
+    LAGS=${OSF_LAGS:-$([ -s "$RES/orig/input.log" ] && echo 1 || echo 0 1)}
+    for LAG in $LAGS; do
       OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
-      SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
+      SC=$(python3 -I "$HERE/sites.py" "$RES" "${SFPLAY:-$ROOT/build/sfplay}" --score 2>/dev/null || echo 0)
       echo "compare: OpenSF title draws $TD, event lag $LAG: $SC non-spark draws agree" >&2
-      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; BESTTD=$TD; }
+      [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; BESTTD=$TD; rm -rf "$RES/osf.best"; cp -a --reflink=auto "$RES/osf" "$RES/osf.best"; }
     done
     done
-    OSF_TITLE_DRAWS=$BESTTD OSF_LAG=$BESTLAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"}
+    rm -rf "$RES/osf"; mv "$RES/osf.best" "$RES/osf"   # the best trial is kept, not run again
     echo "compare: kept title draws $BESTTD, event lag $BESTLAG" >&2
   fi
 fi
