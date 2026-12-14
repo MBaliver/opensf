@@ -2618,10 +2618,9 @@ static void enemy_cycle(sf_game *g, enemy_t *e, const sf_caf *caf, sf_audio *au,
 /* The bodies that block a mover (0x4145b0's character block): every other object whose class the
  * kind mask lets through blocks with its box at its spot. 0x4145b0 reads only the screen object's
  * status bit and its judgement box (SetJudgementObject, RKC_RPGSCRN.dll 0x10005cb0) and the
- * object's class: no HP test, and no enemy code ever clears the box (the enemy slot 0x459f60
- * sets the judgement from +0x20 every tick), so a corpse still lying (the death
- * animation, the fade: death_t >= 0) keeps blocking until the scenario is told it is gone and its
- * status goes to 0. The bodiless "hole" never blocks (its EXST entry is 0). */
+ * object's class: no HP test. The enemy slot (0x459f60) sets the judgement from +0x20 every tick, with status 0 once
+ * the dying state has set +0x258, so a corpse stops blocking after its first dying tick.
+ * The bodiless "hole" never blocks (its EXST entry is 0). */
 int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max) {
     int n = 0;
 #define PUT(X, Y, R) do { if (n < max) { out[n].l = (X) + (R)[0]; out[n].t = (Y) + (R)[1]; \
@@ -2632,7 +2631,9 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
             if (!e->active || (self_kind == 1 && self == i)) continue;
-            if (e->state == ST_DEAD || e->hp <= 0) continue; /* a dying enemy has no body (observed: the original lunges through a fresh corpse) */
+            /* a killed enemy blocks until its own first dying tick has run: 0x45bec0 sets +0x258 = 1 there and the slot
+             * update after the state (0x459f60, vtable +0xc, 0x45924a) turns the judgement off (boss_gargoyles frame 228) */
+            if ((e->state == ST_DEAD || e->hp <= 0) && e->death_t != 0) continue;
             /* 0x459f60: the judgement object is on (status 1) while the EXST entry is not 0; the shipped
              * bodiless enemies have EXST 0 */
             if (e->mct_idx >= 0 && g->has_vm ? enemy_flag(g, e, 2) == 0 : e->hole) continue;

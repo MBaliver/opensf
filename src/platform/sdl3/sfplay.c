@@ -2528,7 +2528,7 @@ title_session:
     int test_regen_n = 0;
     int dead = 0, respawn = 0; /* the player fell (state 5, 0x435b60); the world goes on */
     /* Falling: chart 4 a frame a tick, drawn before the frame counter moves, then its last frame while
-     * a counter runs; once that counter has passed DEATH_WAIT - 1 on the last frame the player is
+     * a counter runs; once that counter has reached DEATH_WAIT on the last frame the player is
      * sent back to the town by itself (no click, no key, no text: the state has none). */
     enum { DEATH_WAIT = 120 };
     int pdie_t = -1, pdie_wait = 0, pdie_draw = 0;
@@ -3015,7 +3015,7 @@ title_session:
     int chase_end = 0;               /* this tick the chase of an NPC / object / item ended: the target's check runs (0x449240 with 1) */
     int chase_walk = 0;              /* a chase's first tick is a walk, not a run (0x449240 asks only the run key, +0x5c; the held button's handler 0x44... then takes the toggle too) */
     int hold_req = 0;                /* a blow requested by the bow's hold-fire, taken the tick the state is free (+0x318) */
-    int warp_rest = 0, respawned = 0; /* a gate's warp was loaded: the next tick is the original's load tick, no world in it */
+    int warp_rest = 0; /* a warp (a gate or the respawn) was loaded: the next tick is the original's load tick, no world in it */
     int32_t last_gx = 0x7fffffff, last_gy = 0;
     {
         float mx0 = -1.0f, my0 = -1.0f, lx = -1.0f, ly = -1.0f;
@@ -3092,6 +3092,9 @@ title_session:
     }
     for (;;) {
         uint64_t now_ns;
+        /* 0x41e4f0 (0x41e825): a warp asked for in an earlier frame (a gate, a script, the respawn) is loaded by the
+         * next tick as all it does */
+        const int warp_waiting = game.warp_pending || respawn;
         if (clock_fps > 0) { /* --test-clock or OPENSF_REPLAY_VCLOCK: virtual time, a frame every 1/FPS s */
             fake_ns += 1000000000ull / (uint64_t)clock_fps;
             now_ns = fake_ns;
@@ -4394,7 +4397,10 @@ title_session:
         if (menu_open && (osf_open || g_kui.open)) {
             wtick = 0;
         }
-        if (warp_rest && ticked) { /* the original loads in a tick of its own (no world, no HUD sparks: warrior_road frame 250) */
+        /* the original loads in a tick of its own (no world, no HUD sparks: warrior_road frame 250, death_act frame 866): the
+         * tick after a load done in a frame without a tick, or this tick when the warp waits for it (no frame in between) */
+        const int load_tick = ticked && (warp_rest || warp_waiting);
+        if (load_tick) {
             warp_rest = 0;
             wtick = 0;
         }
@@ -4409,7 +4415,6 @@ title_session:
             game.eff[SF_PS_MP] = game.eff[SF_PS_MP_MAX]; /* 0x440c20: HP and MP to max, the hit counter to 0 */
             game.pshake = 0;
             game.warp_pending = 1;
-            respawned = 1;
             game.warp_scen = world.has_mct ? world.mct.parent_id : 0;
             game.warp_spawn = world.has_mct ? world.mct.revive_entry : 0;
             path_n = path_i = 0;
@@ -4437,7 +4442,7 @@ title_session:
                 if (pdie_t != dlen - 1) {
                     pdie_t++;
                 } else {
-                    if (pdie_wait > DEATH_WAIT - 1) respawn = 1; /* the load one frame ahead, as every warp (the original's load frame has no sparks) */
+                    if (pdie_wait >= DEATH_WAIT) respawn = 1; /* 0x435db3: +0x320 >= 0x78 before it counts on; loaded after this tick, then a rest tick */
                     pdie_wait++;
                 }
             }
@@ -5167,8 +5172,7 @@ title_session:
                 pickup_drop_idx = -1;
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
-                warp_rest = !respawned; /* a respawn's load already runs one frame ahead (DEATH_WAIT - 1) */
-                respawned = 0;
+                warp_rest = !load_tick; /* the respawn too: 0x435b60 asks with +0x43c = 1 as a gate does */
                 /* 0x426200: the player stands (+0x314 = 1, counter +0x308 = 0), not busy (+0x2dc = 0), nothing pending
                  * (+0x318 = 0): a blow or a cast under way when the warp came is cut (warrior_road, a chain into a gate) */
                 if (!dead) {

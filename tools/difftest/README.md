@@ -20,6 +20,8 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 | `setup.sh` | one-time sandbox, idempotent (called by the others) |
 | `run_original.sh INPUT OUTDIR [--slot N] [--load-wait SEC]` | the original, driven by xdotool |
 | `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen; the time limit (60 s) also from `OSF_SECONDS` (a loaded machine needs more: compare.sh passes it on) |
+
+| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen (`OSF_SECONDS` = the timeout, default 60; `SFPLAY` = the binary, also the one `compare.sh` scores with) |
 | `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
 | `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
