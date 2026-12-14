@@ -4507,6 +4507,13 @@ title_session:
                 patk_spin = 0;
             }
         }
+        if (game.hurt_cut) { /* a later hit zeroed the time: 0x435870 restarts the count at time 1 */
+            game.hurt_cut = 0;
+            if (panim == P_ANIM_HURT) {
+                phurt_t = 0;
+                phurt_time = 1;
+            }
+        }
         if (wtick && !dead && panim == P_ANIM_ATK && patk_done) { /* the blow's last frame was drawn; the state is 0 now */
             patk_done = 0;
             panim = P_ANIM_IDLE;

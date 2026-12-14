@@ -2352,6 +2352,7 @@ static void game_player_flinch(sf_game *g, int dmg, const sf_stagger_attack *a, 
                                              &res, g->hurt_mode, g->hit_magic);
     if (!st.staggered) return;
     g->hurt_new = 1;
+    g->hurt_cut = 0;
     g->hurt_time = st.time;
     g->hurt_push = st.push;
     g->hurt_delay = st.push_delay;
@@ -2400,6 +2401,9 @@ static int game_player_struck(sf_game *g, int dmg, int melee, enemy_t *e,
         if (s == SF_EQUIP_SHIELD && two_hands) continue;
         sf_econ_lose_durability(&inv->eq_st[s], 1); /* no test for 0 first: 0x467550 takes it to 0 again */
     }
+    /* 0x443cb0 zeroes the stagger time (+0x324) here, before the HP test, unless petrified; a stagger the roll
+     * below does not restart then runs one tick of time 1 (0x435870): a full push, and it ends */
+    if (!g->frozen) g->hurt_cut = 1;
     /* Counter Burst & SF_OPT_REFLECT: after the damage, while the player is alive (a death
      * save item counts: the engine has used it by then). 0x443cb0 takes the HP off per hit
      * (+0x1a4 -= D at the Energy Shield step, then tests `HP < 1` before this branch), so the

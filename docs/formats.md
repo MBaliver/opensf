@@ -3577,6 +3577,14 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   called from `game_enemy_hits` and `game_shot_roll` after the roll passes; a spell's spark used to be made
   before its roll (it showed on misses) and a trap's only when it dealt damage. Not done: the companion's
   own tail (`0x45f9f0`) has no extra spark. `--crop X --test-foes` counts the effects over 400 blows.
+- **A hit on a staggering player cuts the stagger short (`0x443cb0`, `0x435870`; confirmed 2026-12-14, `en_caster`).**
+  After the wear rolls and before the HP test, the hurt routine zeroes the stagger time `+0x324` on every call (a hit
+  that passed its roll: 0 damage, a shield or a lethal blow alike), except in a petrified stagger (state 4 with
+  `+0x15f0 == 2`). A stagger roll that passes sets a new time and restarts the state; one that fails (or is not
+  rolled) leaves the time at 0, and the state function, seeing time 0, sets counter 0 and time 1: on its next tick the
+  player is pushed the full 120 units (`(1 - 0) * 120 / 1`) and the state ends (counter = time - 1). The push delay
+  `+0x161c` and the push angle are kept. OpenSF: `game.hurt_cut`, set in `game_player_struck` after the wear rolls
+  and cleared by a stagger that starts; the player step turns a running stagger into `t 0, time 1`.
 - **A cast staggers always only in states 0x16..0x24 (`0x443cb0`, confirmed).** The hurt routine forces the stagger when
   `0x15 < state < 0x25`: the cast states of spells 0..14. Sonic Blade and the spells from Mud Javelin up (states
   `0x25..0x2b`, spells 15..21) roll the ordinary chance like any other state. OpenSF (`game.hurt_mode`, sfplay.c)
