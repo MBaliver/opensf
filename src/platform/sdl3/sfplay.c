@@ -981,6 +981,12 @@ int main(int argc, char **argv) {
         sdl_ready = 1;
     }
 
+    if (replay_path && use_title && !crop_mode) { /* --title --replay: the script drives the menus (play_replay.c) */
+        sf_replay *mr = replay_load(replay_path);
+        if (!mr) return 2;
+        replay_menu_set(mr);
+        replay_path = NULL;
+    }
 title_session:
     new_game_start = 0;
     if (use_title && !crop_mode) {

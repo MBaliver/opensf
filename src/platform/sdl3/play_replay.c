@@ -20,6 +20,7 @@ struct sf_replay {
     char shot[48]; /* pending shot name */
     int shift;     /* a Shift key is held (the key events' mod) */
     char dir[512]; /* OPENSF_REPLAY_OUT or "." */
+    int menu;      /* drives the title and the character select */
 };
 
 static void add(sf_replay *r, int64_t ms, int op, int a, int b, const char *name) {
@@ -44,7 +45,7 @@ static SDL_Keycode key_of(const char *s) {
         { "Escape", SDLK_ESCAPE }, { "Return", SDLK_RETURN }, { "space", SDLK_SPACE }, { "Tab", SDLK_TAB },
         { "Shift_L", SDLK_LSHIFT }, { "Control_L", SDLK_LCTRL }, { "Caps_Lock", SDLK_CAPSLOCK },
         { "Left", SDLK_LEFT }, { "Right", SDLK_RIGHT }, { "Up", SDLK_UP }, { "Down", SDLK_DOWN },
-        { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
+        { "Scroll_Lock", SDLK_SCROLLLOCK }, { "Delete", SDLK_DELETE }, { "BackSpace", SDLK_BACKSPACE }, { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++)
         if (!strcmp(s, T[i].n)) return T[i].k;
@@ -143,6 +144,15 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
             ev.type = SDL_EVENT_TEXT_INPUT;
             ev.text.text = e->name;
             SDL_PushEvent(&ev);
+            if (r->menu && e->op == OP_KEYDOWN && e->a > 32 && e->a < 127) { /* a typed character: what the name box reads */
+                static char txt[2];
+                SDL_Event te;
+                SDL_zero(te);
+                txt[0] = (char)e->a;
+                te.type = SDL_EVENT_TEXT_INPUT;
+                te.text.text = txt;
+                SDL_PushEvent(&te);
+            }
             break;
         case OP_SHOT:
             snprintf(r->shot, sizeof r->shot, "%s", e->name);
@@ -200,4 +210,26 @@ void replay_free(sf_replay *r) {
     if (!r) return;
     free(r->ev);
     free(r);
+}
+
+/* The menus (Title Screen, Character Creation) run their own loops: the script is theirs from the first title tick on,
+ * its clock is the menus' own ticks (33 ms each). */
+static sf_replay *g_menu_rp;
+static long g_menu_ticks;
+
+void replay_menu_set(sf_replay *r) {
+    g_menu_rp = r;
+    if (r) r->menu = 1;
+    /* OPENSF_REPLAY_MENU_AHEAD=N: the script clock starts N ticks in (the original's first lit frame of the title is a few
+     * ticks after its first logic tick: the fade starts at brightness 50 of 1000) */
+    if (r && getenv("OPENSF_REPLAY_MENU_AHEAD")) g_menu_ticks = atol(getenv("OPENSF_REPLAY_MENU_AHEAD"));
+}
+int replay_menu_active(void) { return g_menu_rp != NULL; }
+int replay_menu_begin(SDL_Window *win, SDL_Renderer *ren, int ox, int oy) {
+    if (!g_menu_rp) return 0;
+    return replay_step(g_menu_rp, (int64_t)g_menu_ticks * 33, win, ren, ox, oy);
+}
+void replay_menu_tick(void) { g_menu_ticks++; }
+void replay_menu_shot(const uint32_t *fb, int fb_w, int ox, int oy) {
+    if (g_menu_rp && replay_shot(g_menu_rp, fb, fb_w, ox, oy)) fprintf(stderr, "replay: shot at menu tick %ld\n", g_menu_ticks);
 }

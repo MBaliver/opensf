@@ -1,0 +1,13 @@
+# Scenario: ScrollLock rolls the credits (0x412380). The Remote Town, standing still; shots as the staff roll goes by.
+# seed 00000000 0
+0     move 320 246
+500   key Scroll_Lock
+1500  shot c01
+3000  shot c02
+5000  shot c03
+8000  shot c04
+12000 shot c05
+16000 shot c06
+20000 shot c07
+24000 shot c08
+24500 end

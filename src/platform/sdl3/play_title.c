@@ -1,5 +1,6 @@
 #include "play_title.h"
 #include "play_mode.h"
+#include "play_replay.h"
 #include "play_netpage.h"
 #include "play_net.h"
 
@@ -815,7 +816,8 @@ static void render_title_main(sf_surface *view, const title_state *st) {
 
     uint32_t ver_col = scale_rgb(128, 128, 128, ui_alpha);
     draw_text(view, 8, 460, "User:", ver_col);
-    draw_text(view, 40, 460, "OpenSF", ver_col);
+    /* the name is HKLM\\SOFTWARE\\Missinglink\\ShadowFlare "User" (0x401282..0x401368); a machine without that key shows the default, 29 dashes */
+    draw_text(view, 40, 460, "-----------------------------", ver_col);
     draw_text(view, 530, 460, "Version 2.001.000", ver_col);
 
     if (g_net_error > 0 && g_net_error_ticks > 0) { /* the network error page (0x420e60), white over a black shadow */
@@ -1055,6 +1057,11 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
         prev_ns = now_ns;
         if (dt > 0.05f) dt = 0.05f;
 
+        if (replay_menu_begin(win, ren, ox, oy)) {
+            g_quit_event = 1;
+            st->result = TITLE_ACT_EXIT;
+            break;
+        }
         float wx_m, wy_m, lx, ly;
         SDL_GetMouseState(&wx_m, &wy_m);
         SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
@@ -1097,6 +1104,7 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
         if (st->tick_acc >= SF_TICK_S) { /* one tick a frame, never caught up (RKC_DBFCONTROL's logic thread) */
             st->tick_acc -= SF_TICK_S;
             if (st->tick_acc > SF_TICK_S) st->tick_acc = SF_TICK_S;
+            replay_menu_tick();
             title_tick_step(st, au);
         }
         if (st->result != TITLE_ACT_NONE) break;
@@ -1109,6 +1117,7 @@ title_action play_title_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *tex
             if (lx >= 0 && ly >= 0 && lx < sw && ly < sh) SDL_HideCursor();
             else SDL_ShowCursor();
         }
+        replay_menu_shot(fb, sw, ox, oy);
         SDL_UpdateTexture(tex, NULL, fb, sw * 4);
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);

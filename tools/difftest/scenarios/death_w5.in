@@ -1,0 +1,24 @@
+# Scenario: the player's death and what follows. A Warrior level 5 with 1 HP in scenario 00000001: the first goblin that reaches him fells him (the fall, the death screen, the respawn in town).
+# mksave: 6 5 scen=1:0 hp=1
+0     move 320 246
+100   shot d00
+3000 shot d01
+4500 shot d02
+6000 shot d03
+7500 shot d04
+9000 shot d05
+10500 shot d06
+12000 shot d07
+13500 shot d08
+15000 shot d09
+16500 shot d10
+18000 shot d11
+19500 shot d12
+21000 shot d13
+22500 shot d14
+24000 shot d15
+25500 shot d16
+27000 shot d17
+28500 shot d18
+30000 shot d19
+31500 end

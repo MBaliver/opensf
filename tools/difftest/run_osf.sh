@@ -19,15 +19,17 @@ done
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); IN=$(cd "$(dirname "$IN")" && pwd)/$(basename "$IN")
 rm -rf "$OUT/Save" "$OUT"/*.ppm "$OUT"/*.png; mkdir -p "$OUT/Save"
 O=$WORK/osf/game
-rm -rf "$O/Save"; mkdir -p "$O/Save"; cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "$O/Save/"
+rm -rf "$O/Save"; mkdir -p "$O/Save"; cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "${DIFFTEST_SEED:-$WORK/seed}/0000.Bmp" "$O/Save/"
 cp "$WORK/seed/SFlare.Cfg" "$O/SFlare.Cfg"
 # the slot loaded is always Save/0000.Ssv of the seed (the original's Title picks its slot SLOT)
 [ "$SLOT" = 0 ] || cp "${DIFFTEST_SEED:-$WORK/seed}/0000.Ssv" "$O/Save/$(printf %04d "$SLOT").Ssv"
 cd "$WORK/osf/cwd"
+# `# start: title` scripts begin at the Title Screen (menus); the others at the loaded save, in the world
+if grep -q '^# start: title' "$IN"; then START_ARGS="--title"
+else START_ARGS="--skip-draws ${OSF_TITLE_DRAWS:-11} --save $O/Save/$(printf %04d "$SLOT").Ssv --save-out $OUT/Save/0000.Ssv"; fi
 set +e
-env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_PSTAT_LOG="$OUT/pstat.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" OPENSF_NPC_LOG="$OUT/npcs.log" OPENSF_PARTNER_LOG="$OUT/partner.log" OPENSF_EHP_LOG="$OUT/ehp.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
-  timeout "$SECS" "$SFPLAY" --skip-draws "${OSF_TITLE_DRAWS:-11}" --fps 60 --save "$O/Save/$(printf %04d "$SLOT").Ssv" \
-  --save-out "$OUT/Save/0000.Ssv" "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
+env -u WAYLAND_DISPLAY -u DISPLAY OPENSF_REPLAY_MENU_AHEAD="${OSF_MENU_AHEAD:--6}" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy OPENSF_REPLAY_OUT="$OUT" OPENSF_RNG_LOG="$OUT/rng.log" OPENSF_RNG_TRACE="$OUT/draws.txt" OPENSF_POS_LOG="$OUT/pos.log" OPENSF_PSTAT_LOG="$OUT/pstat.log" OPENSF_ENEMY_LOG="$OUT/enemies.log" OPENSF_AI_LOG="$OUT/ai.log" OPENSF_NPC_LOG="$OUT/npcs.log" OPENSF_PARTNER_LOG="$OUT/partner.log" OPENSF_EHP_LOG="$OUT/ehp.log" ${T0:+OPENSF_REPLAY_T0=$T0} ${OSF_LAG:+OPENSF_REPLAY_LAG=$OSF_LAG} \
+  timeout "$SECS" "$SFPLAY" $START_ARGS --fps 60 "$O" --replay "$IN" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"
 set -e
 for p in "$OUT"/*.ppm; do

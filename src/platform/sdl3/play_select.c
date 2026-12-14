@@ -1,6 +1,7 @@
 #include "play_select.h"
 #include "newchar.h"
 #include "play_mode.h"
+#include "play_replay.h"
 #include "play_netpage.h"
 #include "play_net.h"
 
@@ -408,11 +409,11 @@ static void render_select_view(sf_surface *view, const select_state *st) {
     if (st->phase == SEL_PHASE_NAME && st->trans == 0) {
         int box_alpha = 500 * ui_alpha / 1000;
         if (st->dialog == 0) {
-            blend_rect(view, BOX_X, BOX_Y, BOX_W, BOX_H, 0, 0, 0, box_alpha);
+            blend_rect(view, BOX_X, BOX_Y, BOX_W, BOX_H, 128, 128, 128, box_alpha); /* 0x424d80: fill (0x80,0x80,0x80) at 500, as the harness shows */
             /* 0x456bb0 draws the caret cell (6 x 12 at box + 4 + 6 x caret) whenever the box has one: no blink */
             int cx = BOX_X + 4 + st->cursor * 6;
             if (cx + 6 <= BOX_X + BOX_W - 4)
-                blend_rect(view, cx, BOX_Y + 4, 6, 12, 128, 128, 128, box_alpha);
+                blend_rect(view, cx, BOX_Y + 4, 6, 12, 0, 0, 255, box_alpha); /* the caret cell is blue (0,0,0xff) at 500 */
         }
 
         /* 0x423ca0: Font00 at (0xc2, 0x19b) = (BOX_X + 4, BOX_Y + 4), black at +1, +1; with a dialog
@@ -630,6 +631,11 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
         prev_ns = now_ns;
         if (dt > 0.05f) dt = 0.05f;
 
+        if (replay_menu_begin(win, ren, ox, oy)) {
+            g_quit_event = 1;
+            st->result = SELECT_ACT_EXIT;
+            break;
+        }
         float wx_m, wy_m, lx, ly;
         SDL_GetMouseState(&wx_m, &wy_m);
         SDL_RenderCoordinatesFromWindow(ren, wx_m, wy_m, &lx, &ly);
@@ -667,6 +673,7 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
         if (st->tick_acc >= SF_TICK_S) { /* one tick a frame, never caught up (RKC_DBFCONTROL's logic thread) */
             st->tick_acc -= SF_TICK_S;
             if (st->tick_acc > SF_TICK_S) st->tick_acc = SF_TICK_S;
+            replay_menu_tick();
             select_tick_step(st, au);
         }
         if (st->result != SELECT_ACT_NONE) break;
@@ -679,6 +686,7 @@ select_action play_select_run(SDL_Window *win, SDL_Renderer *ren, SDL_Texture *t
             if (lx >= 0 && ly >= 0 && lx < sw && ly < sh) SDL_HideCursor();
             else SDL_ShowCursor();
         }
+        replay_menu_shot(fb, sw, ox, oy);
         SDL_UpdateTexture(tex, NULL, fb, sw * 4);
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
