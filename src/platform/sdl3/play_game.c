@@ -1158,17 +1158,32 @@ static int game_loot_ctx(sf_game *g, sf_loot_ctx *ctx) {
     return 1;
 }
 
-/* INITTRADE: stocks a shop from a row of the stock table (Table.Tbd 0x20). */
+/* INITTRADE: stocks a shop from a row of the stock table (Table.Tbd 0x20). The engine instantiates each picked item
+ * (its state rolls draw from rand()) before it looks for room in the grid, so an item that does not fit has
+ * still used its draws (confirmed against the original's draw count in the Tower of Ordeal town). */
+typedef struct { sf_item_bank *ib; sf_econ_state st[SF_SHOP_MAX_ITEMS * 4]; int n; } shop_roll_t;
+static void shop_roll_hook(void *user, const sf_item *it, sf_loot_rng *rng) {
+    (void)rng;
+    shop_roll_t *r = user;
+    if (r->n < (int)(sizeof r->st / sizeof *r->st)) item_roll(r->ib, it, &r->st[r->n]);
+    r->n++;
+}
+
 static void shop_fill(sf_game *g, int32_t shop, int32_t row) {
     sf_shop *sh = &g->shops[shop];
     sf_loot_ctx ctx;
     static sf_shop_slot slots[SF_SHOP_MAX_ITEMS];
+    static shop_roll_t rolled;
     sh->n = 0;
     if (!game_loot_ctx(g, &ctx)) return;
+    rolled.ib = g->items;
+    rolled.n = 0;
+    ctx.hook = shop_roll_hook;
+    ctx.hook_user = &rolled;
     int n = sf_loot_shop(&ctx, row, &sf_crt, slots, SF_SHOP_MAX_ITEMS);
     for (int i = 0; i < n && sh->n < MAX_STOCK; i++)
-        if (slots[i].item) {
-            item_roll(g->items, slots[i].item, &sh->st[sh->n]);
+        if (slots[i].item && slots[i].seq < (int)(sizeof rolled.st / sizeof *rolled.st)) {
+            sh->st[sh->n] = rolled.st[slots[i].seq];
             sh->cx[sh->n] = slots[i].x;
             sh->cy[sh->n] = slots[i].y;
             sh->stock[sh->n++] = slots[i].item;

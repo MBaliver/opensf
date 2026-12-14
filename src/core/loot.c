@@ -137,7 +137,7 @@ int sf_loot_shop(const sf_loot_ctx *ctx, int row, sf_loot_rng *rng,
     if (!lists || !lines || row < 0 || row >= lists->rows) return 0;
 
     uint8_t grid[SF_SHOP_GRID_W * SF_SHOP_GRID_H] = {0};
-    int n = 0;
+    int n = 0, made = 0;
 
     for (int col = 0; col < lists->cols; col++) {
         int32_t line = sf_tbd_get_int(lists, row, col, -1);
@@ -164,12 +164,14 @@ int sf_loot_shop(const sf_loot_ctx *ctx, int row, sf_loot_rng *rng,
                                             : pick_random(ctx, cat, &f, rng);
             if (!it) continue;
             if (ctx->hook) ctx->hook(ctx->hook_user, it, rng);
+            int seq = made++;
             int x, y;
             if (!grid_place(grid, it->inv_w, it->inv_h, hint_x, hint_y, &x, &y)) continue;
             if (n < max) {
                 out[n].item = it;
                 out[n].x = x;
                 out[n].y = y;
+                out[n].seq = seq;
                 n++;
             }
         }
