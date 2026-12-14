@@ -1,0 +1,16 @@
+# Loader probe (sidecar groundwork): the bag's first consumable record (a pill at 8,3) carries 8 data bytes instead of 0. Does the original load it, and what does Save and Exit write back? (sfinfo -v orig/Save/0000.Ssv)
+# mksave: 6 5 scen=0:0 consdata=8
+0     move 320 246
+1000  key i              # the item window
+2500  shot inv
+2600  move 352 284       # hover bag cell (0,0)
+3500  shot c00
+3600  move 384 284       # hover the gold pile, bag cell (1,0)
+4500  shot gold
+4600  move 448 316       # hover bag cell (3,1), inside the sword
+5500  shot c31
+6000  key i
+7000  key Escape
+8000  click 320 324      # Save and Exit
+9000  click 345 208      # YES
+11500 end

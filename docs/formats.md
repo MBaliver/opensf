@@ -978,6 +978,34 @@ item:
 * The writer skips null list entries without adjusting `count`. No such gap
   exists in the test save; the parser assumes there is none.
 
+### What the loader accepts, and the death drop across a map change (confirmed by running the original, 2026-12-14)
+
+Probes for state OpenSF may want to keep beside a save (`<save>.osx`, below). Each start save was built by
+`tools/difftest/mksave.c` from the seed save (`consdata=`, `additem=`, `goldraw=`), loaded by the original under
+`tools/difftest` (Remote Town, item window open, the cells hovered), then Save and Exit; the written save read back
+with `sfinfo -v`. Scripts: `tools/difftest/scenarios/osx_*.in` (`compare.sh X.in --only orig`).
+
+- **A consumable record with `data_len` 8** (`osx_consdata`): the save loads, every later record and list is read
+  right (the loader skips `data_len` bytes, whatever the kind), the pill is in its cell, and the bytes are
+  dropped: Save and Exit writes the record back with `data_len` 0 (kind 3 has no record loader or exporter,
+  `0x465f80`). So extra bytes in a consumable record do not break the original but do not survive it either.
+- **Two records on one cell, and a record inside a bigger item** (`osx_overlap`: a Tablet+ on the HP potion's cell
+  (0,0), a Capsule on (3,1) inside the 1x4 Bastard Sword at (3,0)): accepted, no record is moved or dropped. Both draw
+  on the grid (the sword over the Capsule), the hover tooltip names the record that comes last in the file (the list
+  is rebuilt head first, so it is the first one the pick finds), and Save and Exit writes all 19 records back at their
+  cells (in the reverse order, as every load-save round does).
+- **A gold pile of 50000** (`osx_gold`): not clamped and not split. The item window shows Total Gold 50000 and the
+  pile's tooltip 50000; Save and Exit writes the one pile back as 50000. The 10000 a pile limit is only the merge
+  rule of the clicks (and the drop splitter), not a check of the loader.
+- **The death drop stays on the map for the rest of the session** (`osx_deathdrop`): a level-1 Novice killed at
+  spawn 0 of 00000001 threw his Speed Short Sword beside the winches, respawned in the Remote Town (a map change, the
+  save is written), walked back through the town's exit zone (`[ONJUDGE 10000000] CHANGESCENARIO 1 0`) and found
+  the sword still on the ground at the same spot (seen and hovered, tooltip "Speed Short Sword"); his second death
+  there added the boots beside it. The map's object blocks belong to its map slot (`0x426050`), allocated once for the game; whatever the
+  map change tears down (`docs/re/exe-netmsg.md` section 8), it is not the ground items. A ground item is never written to the `.Ssv`, so it is gone only when the game is quit. **OpenSF
+  differs:** `world_load` (play_world.c) builds a new world on every map change, so every ground item, the death
+  drop included, vanishes when the player leaves the map.
+
 ## Shop stock and drop tables, `Table.Tbd` 0x1E–0x21 (confirmed)
 
 Implemented in `src/core/loot.c`. Random items come from one weighted pick
