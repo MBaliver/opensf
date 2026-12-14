@@ -3804,6 +3804,16 @@ screen shake. The object ends at wait + 4N (8N).
 random animation with 10000031, 10000032); a lane whose spot meets a wall
 stops for the rest of the rings. Sound 0x15 per ring. Ends at wait + 16.
 
+The wall test of all three (✔ confirmed 2026-12-14, the three handlers call
+`0x4145b0(map, -1, spot, box, only_walls 0, kind mask 2, mode 0)`) is the
+engine's exact free-area test: the wall objects as rectangles, the scenery
+objects (class 0, mask 2) and the judge cells with bit 0. OpenSF tested the
+box against the 160-unit grid with the walls rasterised to whole cells, so a
+lane near a wall was dropped that the original kept (`mage_cast2`: one lane
+of Lightning Storm on two rings, one `rand() & 3` each); now
+`sf_nav_area_free(.., walls_only 0, no characters, mode 0)` as the companion's
+Explosion order.
+
 **Hell Fire** (0x42a860). On tick 3 the flash 10000002 on the caster. When
 the wait is over: 10000000 twice on the caster (animations 1 and 0, both
 at height 200 for animation 1's length), the screen shake, sounds
@@ -4734,6 +4744,23 @@ companion's tick and the Warrior's swing, not staggers).
 Still apart (not the walker; fixture runs): `fight` frame 189 (the player's click acts one tick earlier than in the original, event
 lag), `mage_cast3` frame 570, `partner_orders` frame 302 (the companion's attack against enemies: event 17 and two
 draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlier in OpenSF).
+
+## Differential run, round 8 (2026-12-14): Magician and Hunter scenarios close (class9)
+
+- **Plasma, Earth Spears and Lightning Storm test each lane's spot with `0x4145b0` (mask 2, exact rectangles)**, see
+  the Lightning Storm entry above (confirmed: `mage_cast2` 422 -> 600 of 600 draws on the same original run).
+- **The HUD bar sparks are game state, not noise** (`0x4039f0`, confirmed from the disassembly): a live spark
+  continues only while `n*n*s/200 < width - 3`, width the bar's TARGET width (`cur * 206 / max`, the HP or MP of the
+  player struct `+0x1a4/+0x1a0`, `+0x1ac/+0x1a8`), not the sliding one. So a spark count that differs from a frame on
+  says HP or MP (or the frame the cast spent it) differ, or the rand() stream is already apart. In these runs all such
+  differences were the harness (below).
+- **What was left was the harness, not OpenSF**: the remaining "cast timing" first differences (`mage_cast3` 403,
+  `hunter_fire1` 304/306) are presses the original took 2..3 frames after they were fired (its input block, player
+  `+0x3f8` words `+0x24`/`+0x2c` for the right button, read per frame: the press shows in frame 404 for a firing at
+  tick 400 + t0 3 in a run where it was on time, and three frames late in the first batch); the "spark drift" of
+  `mage_cast3`'s second run was one trace record copied before the game had written it. `difftest/README.md`
+  ("Events at the original's ticks", "Lost trace records") has the fixes. With them every Magician and Hunter
+  scenario here agrees on every non-spark draw of a fresh original run.
 
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 

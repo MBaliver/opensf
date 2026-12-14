@@ -140,6 +140,18 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
   camera in OpenSF; its spot is now the original's: on the player with the player's facing, after the first load and after a warp (read from process memory).
 * t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
+* **Events at the original's ticks** (2026-12-14): `compare.sh` hands OpenSF `osf_events.py`'s rewrite of the script
+  (`OSF_EVENTS`, default `orig/events.log`; set it empty to replay the planned times): each event at the tick it fired at
+  in the original (`tick+N`), and a mouse press or release at the frame the game took it (`orig/input.log`, tickrun's
+  `TICKRUN_INPUT`: the player's input block `+0x3f8` words `+0x8`/`+0x10` left held/pressed, `+0x24`/`+0x2c` right,
+  logged when they change) minus one. The original fires late now and then (`tick+402` for a planned 400) and takes a
+  fired press 2..3 frames later in about one click in ten (seen: `tick+400` taken in frame 403 in three scenarios of
+  one batch, `tick+300` in 303 in `hunter_fire1`); with planned times those showed as "cast timing" differences.
+* **Lost trace records** (fixed 2026-12-14): the rand() cave takes its ring slot (`lock xadd`) before it writes the
+  record, so `tickrun.py` could copy a slot still all zero; the record then had thread 0, fell out of the logic
+  thread's stream and every later index was one short (`mage_cast3`: one bar spark "missing" at frame 130).
+  `tickrun.py` now copies up to the first record whose thread field is unwritten; `trace.py` keeps an all-zero record
+  of an older run in the logic stream (frame 0, so it is in no per-frame list and the score skips it).
 * Not compared: sound; the original's world state beyond what the picture and the save show.
 
 ## Frame pairing

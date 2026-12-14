@@ -209,6 +209,7 @@ def main():
     posf = open(os.environ["TICKRUN_POS"], "w") if os.environ.get("TICKRUN_POS") else None
     prev_pos = None
     prev_pa = None
+    last_in = None
     # TICKRUN_ENEMIES=FILE: `frame x,y x,y ...` of every enemy object (vtable 0x476d98, x/y at +0x18/+0x1c), read 12 ms into each frame
     enef = open(os.environ["TICKRUN_ENEMIES"], "w") if os.environ.get("TICKRUN_ENEMIES") else None
     enes, chg, eth = None, None, None
@@ -280,6 +281,14 @@ def main():
                     os.pwrite(wfd, struct.pack("<I", k), pl + 0x1550)
                     os.close(wfd)
                     print("tickrun: kill count := %d at tick %d" % (k, v), file=sys.stderr, flush=True)
+            if os.environ.get("TICKRUN_INPUT") and pl and v != last:
+                # TICKRUN_INPUT=FILE: `frame lheld lpress rheld rpress` when they change: the mouse as the game took it (the
+                # player's input block +0x3f8: +0x8, +0x10, +0x24, +0x2c), read at the first sight of each frame
+                ib = rd_u32(mem, pl + 0x3f8)
+                iw = tuple(rd_u32(mem, ib + o) for o in (0x8, 0x10, 0x24, 0x2c)) if ib else None
+                if iw is not None and None not in iw and iw != last_in:
+                    last_in = iw
+                    with open(os.environ["TICKRUN_INPUT"], "a") as inf: inf.write("%d %d %d %d %d\n" % ((v,) + iw))
             if os.environ.get("TICKRUN_PTGT") and pl and v != last:
                 # TICKRUN_PTGT=FILE: `frame target-id state angle` of the player: the click's target enemy (+0x1264, -1 none), the state (+0x314), the aim angle (+0x1268, double)
                 sgn2 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
@@ -289,6 +298,11 @@ def main():
                     # then the scroll words the click reads (0x48cdf4 - 0x48cdfc, 0x48cdf8 - 0x48ce00)
                     sc = [sgn2(rd_u32(mem, a)) for a in (0x48cdf4, 0x48cdfc, 0x48cdf8, 0x48ce00)]
                     sc += [sgn2(rd_u32(mem, pl + 0x31c)), sgn2(rd_u32(mem, pl + 0x308))]   # facing, the state's tick counter
+                    # the click's inputs: the input block (+0x3f8) words +0x8 +0x10 +0x24 +0x2c +0x40 +0x158, busy +0x2dc,
+                    # +0x43c, the hovered object 0x48ce10, 0x48ce34, 0x48d540, 0x48d708
+                    ib = rd_u32(mem, pl + 0x3f8) or 0
+                    sc += ["|"] + [sgn2(rd_u32(mem, ib + o)) if ib else 0 for o in (0x8, 0x10, 0x24, 0x2c, 0x40, 0x158)]
+                    sc += [sgn2(rd_u32(mem, pl + o)) for o in (0x2dc, 0x43c)] + ["%x" % (rd_u32(mem, a) or 0) for a in (0x48ce10, 0x48ce34, 0x48d540, 0x48d708)]
                     tf.write("%d %s %s %.6f %s\n" % (v, sgn2(rd_u32(mem, pl + 0x1264)), sgn2(rd_u32(mem, pl + 0x314)), ang, " ".join(map(str, sc))))
             if os.environ.get("TICKRUN_PSTAT") and pl and v != last:
                 # TICKRUN_PSTAT=FILE: `frame` then the player's derived stat block (+0x170, 0x58 dwords) and the durability (+0xbc) of the items at +0x4e8..+0x508
@@ -388,9 +402,14 @@ def main():
                 n = min(struct.unpack("<I", mem.read(4))[0], 0x80000)
                 if n > done:
                     mem.seek(0x492010 + 16 * done)
-                    trace.write(mem.read(16 * (n - done)))
+                    b = mem.read(16 * (n - done))
+                    # the count is taken (lock xadd) before the record is written: copy only up to the first record whose
+                    # last field (the thread block, never 0) is not written yet; the rest is read on the next pass
+                    k = 0
+                    while k < n - done and b[16 * k + 8:16 * k + 12] != b"\0\0\0\0": k += 1
+                    trace.write(b[:16 * k])
                     trace.flush()
-                    done = n
+                    done += k
             except (OSError, ValueError, struct.error):
                 pass
         if rng_addr:
