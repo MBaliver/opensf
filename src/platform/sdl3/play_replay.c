@@ -86,7 +86,7 @@ sf_replay *replay_load(const char *path) {
         else if ((!strcmp(op, "key") || !strcmp(op, "keydown") || !strcmp(op, "keyup")) && n >= 3) {
             SDL_Keycode k = key_of(s1);
             if (k == SDLK_UNKNOWN) { fprintf(stderr, "replay: %s:%d: unknown key %s\n", path, ln, s1); bad = 1; break; }
-            if (strcmp(op, "keyup")) add(r, t, OP_KEYDOWN, (int)k, 0, NULL);
+            if (strcmp(op, "keyup")) add(r, t, OP_KEYDOWN, (int)k, 0, s1); /* the name keeps the case a menu types */
             if (!strcmp(op, "key")) add(r, t + KEY_HOLD_MS, OP_KEYUP, (int)k, 0, NULL);
             else if (!strcmp(op, "keyup")) add(r, t, OP_KEYUP, (int)k, 0, NULL);
         } else if (!strcmp(op, "shot") && n >= 3) add(r, t, OP_SHOT, 0, 0, s1);
@@ -139,20 +139,18 @@ int replay_step(sf_replay *r, int64_t ms, SDL_Window *win, SDL_Renderer *ren, in
             if (e->a == SDLK_LSHIFT || e->a == SDLK_RSHIFT) r->shift = e->op == OP_KEYDOWN;
             ev.key.mod = r->shift ? SDL_KMOD_SHIFT : 0;
             SDL_PushEvent(&ev);
+            if (r->menu && e->op == OP_KEYDOWN && e->name[0] > 32 && e->name[0] < 127 && !e->name[1]) { /* a typed character: what the name box reads */
+                SDL_Event te;
+                SDL_zero(te);
+                te.type = SDL_EVENT_TEXT_INPUT;
+                te.text.text = e->name;
+                SDL_PushEvent(&te);
+            }
             break;
         case OP_TEXT:
             ev.type = SDL_EVENT_TEXT_INPUT;
             ev.text.text = e->name;
             SDL_PushEvent(&ev);
-            if (r->menu && e->op == OP_KEYDOWN && e->a > 32 && e->a < 127) { /* a typed character: what the name box reads */
-                static char txt[2];
-                SDL_Event te;
-                SDL_zero(te);
-                txt[0] = (char)e->a;
-                te.type = SDL_EVENT_TEXT_INPUT;
-                te.text.text = txt;
-                SDL_PushEvent(&te);
-            }
             break;
         case OP_SHOT:
             snprintf(r->shot, sizeof r->shot, "%s", e->name);
