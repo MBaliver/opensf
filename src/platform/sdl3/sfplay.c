@@ -3626,7 +3626,10 @@ title_session:
                     if ((key == SDLK_SPACE || key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
                         !ev.key.repeat) {
                         audio_play_sfx(&au, 0x39, 0.7f);
-                        dlg_advance(&game, &cfg.ui, dlg.nitems > 0 ? dlg.sel : -1);
+                        /* 0x458080 runs in the player's input step beside the click's 0x457fa0 (0x443494):
+                         * taken after the world tick as the click (difftest epilogue: the TALKEND's C_MOVABLE) */
+                        dlg_late = dlg.nitems > 0 ? dlg.sel : -1;
+                        dlg_late_set = 1;
                     }
                     continue;
                 }

@@ -1,0 +1,27 @@
+# Scenario: the campaign's end. Cold Svalt Town (01000000) with QUEST10 = 2 (the Gargoyles beaten) and SAVE11 = 1: walk to the Captain (Alex, 12000000) and talk (MSG1000030: SAVE11 = 2, a gold reward at his feet; then MSG1000031); the talk's end runs STARTVISUAL 0 (the epilogue, Waiting.njp pattern 4, 0x417bd0: 120-tick fade, input locked to tick 300); a click ends it, then Save and Exit.
+# mksave: 6 30 scenario=1000000:0 save=11:1 quest=10:2
+0     move 320 246
+100   shot e00
+500   click 600 200
+4000  shot e01
+4500  click 530 150
+7000  shot e02
+8000  key Return
+9000  shot e03
+10000 key Return
+11000 shot e04
+12000 key Return
+13000 shot e05
+14000 key Return
+15000 shot e06
+16000 key Return
+17000 shot e07
+19000 shot e08
+22000 shot e09
+26000 shot e10
+27000 click 320 240
+29000 shot e11
+30000 key Escape
+31000 click 320 324
+32000 click 345 208
+35000 end
