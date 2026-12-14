@@ -3038,7 +3038,11 @@ title_session:
     enum { TICK_NS = SF_TICK_MS * 1000000 };
     /* The first frame already ticked: the engine steps its logic (0x41e4f0, entry scripts included) before it draws, so a
      * session never shows the world as the loader left it (an object an entry script hides was drawn raw on frame 0). */
-    uint64_t prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = TICK_NS, fake_ns = 0;
+    /* OPENSF_REPLAY_VCLOCK=1 (tools/difftest): a replay on virtual time, a frame every 1/fps s with no waiting, so a run
+     * takes as long as the CPU needs and never depends on the machine's load */
+    const int vclock_fps = replay_path && getenv("OPENSF_REPLAY_VCLOCK") && cfg.target_fps > 0 ? cfg.target_fps : 0;
+    const int clock_fps = test_clock_fps > 0 ? test_clock_fps : vclock_fps;
+    uint64_t prev_ns = clock_fps > 0 ? 0 : SDL_GetTicksNS(), tick_ns = TICK_NS, fake_ns = 0;
     long world_ticks = 0;     /* ticks the world has run: the one counter */
     sf_replay *replay = replay_path ? replay_load(replay_path) : NULL; /* --replay */
     long replay_ticks = 0;    /* ticks the frames have run, menus too: the replay's clock */
@@ -3080,16 +3084,16 @@ title_session:
                 SDL_RenderTexture(ren, tex, NULL, NULL);
                 SDL_RenderPresent(ren);
                 c = (c + 1) & 15;
-                if (!go) SDL_Delay(SF_TICK_MS);
+                if (!go && !vclock_fps) SDL_Delay(SF_TICK_MS);
             }
             sf_upd_free(&wu);
-            prev_ns = test_clock_fps > 0 ? 0 : SDL_GetTicksNS();
+            prev_ns = test_clock_fps > 0 ? 0 : vclock_fps ? fake_ns : SDL_GetTicksNS();
         }
     }
     for (;;) {
         uint64_t now_ns;
-        if (test_clock_fps > 0) { /* --test-clock: virtual time, a frame every 1/FPS s */
-            fake_ns += 1000000000ull / (uint64_t)test_clock_fps;
+        if (clock_fps > 0) { /* --test-clock or OPENSF_REPLAY_VCLOCK: virtual time, a frame every 1/FPS s */
+            fake_ns += 1000000000ull / (uint64_t)clock_fps;
             now_ns = fake_ns;
         } else {
             now_ns = SDL_GetTicksNS();
@@ -5592,7 +5596,7 @@ title_session:
         SDL_RenderTexture(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);
 
-        if (cfg.target_fps > 0) {
+        if (cfg.target_fps > 0 && !vclock_fps) {
             uint64_t frame_ns = (uint64_t)(1000000000.0 / cfg.target_fps);
             uint64_t spent_ns = SDL_GetTicksNS() - now_ns;
             if (spent_ns < frame_ns) SDL_DelayNS(frame_ns - spent_ns);
