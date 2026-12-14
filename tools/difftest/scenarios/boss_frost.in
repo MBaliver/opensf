@@ -1,0 +1,32 @@
+# Boss: Cold Ruins (Frost), two Golems and five Goblins (01020002). A mksave Warrior 25 stands near the rank-100 enemies (spawn 0 moved, sandbox copy only),
+# lets them come and strike (their AI and spells; melee and spell powers patched to 3 so he lives), then cuts
+# them down (HP patched to 40: deaths, drops, gold) and saves.
+# mksave: 6 25 scenario=1020002:0
+# spawnat: 01020002 83770 10800
+# bosspatch: 3 40
+0     move 320 246
+100   shot b00
+3000  shot b01
+6000  shot b02
+6600  key F9            # the plain attack
+7000  click 200 240 r
+7800  click 440 240 r
+8600  click 320 160 r
+9400  shot b03
+9400  click 320 320 r
+10200 click 200 240 r
+11000 click 440 240 r
+11800 click 320 160 r
+12600 shot b04
+12600 click 320 320 r
+13400 click 200 240 r
+14200 click 440 240 r
+15000 click 320 160 r
+16000 shot b05
+17000 click 320 320 r
+18000 click 200 240 r
+19000 shot b06
+20000 key Escape
+21000 click 320 324      # Save and Exit
+22000 click 345 208      # YES
+24500 end

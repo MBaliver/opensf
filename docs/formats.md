@@ -3100,7 +3100,7 @@ Confirmed in `ShadowFlare.exe` (`0x004310xx` executor, `0x004136f0`, `0x00414080
 - `C_STOP c` (`18`), `C_MOVABLE c` (`19`), `C_ACTIONREQ c action repeat to_frame at_frame` (`20`): act on NPCs (`12xxxxxx`). `C_STOP` holds the NPC in talking pose (chart `2`, unless the last talk used window `1`); `C_MOVABLE` restores idle chart `0`. `C_ACTIONREQ` selects state `1` (stand) or `3` (talk pose), or for `action >= 4` plays chart `action - 1` once when `repeat == -1` (the only value the shipped scripts use) or, for any other repeat, loops from `at_frame` back to `to_frame` (fixed 2026-12-11; see "The people's state machine").
 - `RESSURECT c x y dir` (`25`): respawns a dead enemy (`14xxxxxx`, HP `<= 0`) at `(x, y)` facing `dir` with full HP and sets `ELIV` back to `1`; no-op while alive.
 - `ROUTINNET n` (`29`): when `PLAYMODE == 2` (network client), sends packet `0x22` (subcommand `6`) to the server; single-player (`0`) and host (`1`) do nothing (scripts call `ROUTIN` themselves when `PLAYMODE != 2`). Receiving a `0x22` packet with subcommand 6 runs `[ROUTIN n]` for the sending player (`0x41bf00` -> `0x4309f0` -> `0x430ab0`, confirmed); which side receives it (host only, or clients after a relay) is network code and stays open (net, phase 5).
-- `GETNEARPLAYERPOS c min max dstPlayer dstX dstY` (`33`): scans player slots `0..3` in the current scenario with HP `> 0`; if `c` exists and the nearest qualifying player's box distance is within `[min, max]` (`-1` unbounded), writes player index, X, Y, else writes `-1` to `dstPlayer` (leaving `dstX`/`dstY` unchanged). Does nothing if `c` does not exist.
+- `GETNEARPLAYERPOS c min max dstPlayer dstX dstY` (`33`): scans player slots `0..3` in the current scenario with HP `> 0`; if `c` exists and the nearest qualifying player's box distance (✔ 2026-12-14, `0x430b30`: `0x4143c0`'s edge gap between the player's 160 x 160 box and the character's box, not the point-to-box distance of `CALCMYPLAYERDIST`) is within `[min, max]` (`-1` unbounded), writes player index, X, Y, else writes `-1` to `dstPlayer` (leaving `dstX`/`dstY` unchanged). Does nothing if `c` does not exist.
 - `CALCANGLE dx dy dst` (`35`): stores `(int32_t)(atan2(-dy, dx) * 180 / pi)` (truncated toward zero; `0` east, `90` north).
 - `DELETEWARPGATE n` (`38`): closes the warp gate menu if it was opened by `WARPGATE n` (matching `-1 - n`).
 - `GETPLAYERLIFE cur max` (`42`), `GETPLAYERMENTAL cur max` (`43`): write current and maximum HP / MP.
@@ -4667,6 +4667,48 @@ Still apart:
 - A corpse in OpenSF stays on the ground where the original has already faded it (`partner_fight` p06).
 - The Warrior's swing timing and the walker's wall slide (other agents' areas) end `boss_dusty` and `partner_orders` early; the HUD's partner bar text differs from the original in 7 % of the HUD pixels in every scenario (not looked at).
 - Not run: the other bosses (Frost, Purgatory, Earth, the Gargoyles, the Tower), the epilogue and the ending, food, companion creation and the status sheet pictures; the seven other boss maps need the same patched-spawn method.
+
+## Differential run, round 9 (2026-12-14): the bosses (confirmed against the original's draw trace and memory)
+
+Method: `tools/difftest/mctpatch.py` (driven by a scenario's `# spawnat: SCENARIO X Y` and `# bosspatch: ATK HP` lines, see
+the harness README) moves spawn 0 of the sandbox copy's `Scenario.Mct` next to the rank-100 enemies and, for a fight, sets
+their melee and spell powers and HP; the pristine file is kept as `.orig` and put back before any other scenario. The
+boss maps (the rank-100 enemies, word 8 = 100): Dusty Ruins `00010004` (eight Garam Goblins), Cold Ruins `01020002`
+(two Golems, five Goblins), Purgatory of Judgments `01030002` (three Goblin Shamans, four Bats), Remains of
+Reincarnation `01040002` (two Golems, two Goblins, three Shamans), Immortal Remains `01050002` (four Gargoyles, three
+Gargoyle mages), Tower of Ordeal `99000006` (one Gargoyle mage, HP 6000, among 80 rank-1 enemies). Scenarios
+`boss_frost`, `boss_purgatory`, `boss_earth`, `boss_gargoyles`, `boss_tower`: a mksave Warrior 25 waits six seconds
+(the bosses come, strike and cast), then cuts them down (powers 3, HP 40: deaths, drops, gold) and saves.
+
+Found and fixed:
+- **The player's stagger push stops at bodies** (`0x435870` calls the swept mover at `0x435994` with "walls only" 0 and
+  kind mask -1): an enemy standing behind the player stops the push. OpenSF moved through bodies (walls only): in
+  `boss_dusty_death` the player slid 520 units through a Garam Goblin where the original stops after 146.
+- **A drop table makes each item before its next roll** (`0x417550`): the picked item is created, and its attribute,
+  element and value rolls drawn (`0x467310` / `0x466570` / `0x465730`), right after the roll that picked it; OpenSF
+  rolled the whole table first and made the items afterwards, so a table that drops two items drew the second pick
+  before the first item's attributes (`boss_frost`, frame 230). OpenSF: the loot context's hook spawns the drop.
+- **GETNEARPLAYERPOS measures box to box** (`0x430b30` -> `0x4143c0`, the player's box at `+0x2e0`/`+0x2e8` against the
+  character's position and box): OpenSF took the point-to-box distance of `CALCMYPLAYERDIST`, so the trap turrets
+  (`[EXECFUNCTION]` blocks with `GETNEARPLAYERPOS 1005100n 0 2000`) fired three ticks late (`boss_frost`, frame 305).
+
+Results (non-spark draws that agree index for index, OpenSF before -> after on the same original run): `boss_dusty_death`
+64 -> **all 470**; `boss_dusty` 183 -> 183 (the counts per frame agree to frame 228; the index drifts by one HUD spark,
+then the Warrior's blow lands a tick early at 229: the swing's area); `boss_frost` 99 -> 950 (to frame 342);
+`boss_gargoyles` 315 -> 721 (to frame 227: the Warrior's blow a tick early); `boss_earth` 1090 -> 1090 (to frame 224);
+`boss_purgatory` 255 -> 255 (index drift of one spark at frame 100; the counts per frame agree to frame 229);
+`boss_tower` 192 -> 192 (frame 34). Boss AI choices, walker goals, the Shamans' and Gargoyle mages' spells (Plasma
+`0x42b540`, missiles), the kills, the drop tables and gold agree as far as each run goes.
+
+Still apart:
+- **A script trap shot hurts the player in OpenSF where the original's does not** (`boss_tower` frame 34: turret
+  `10051002`, 262 units away, its kind-0 shot at speed 350 overlaps the player's box on its first step; `boss_frost`
+  frame 342: turret `10051001`, 1840 units away). No shot of a `CREATEOPTIONANGLE` kind 0 was seen to hit the player in
+  the original's traces. Cause not found (wall or scenery stop at the start point, the shot's box, or its target flags).
+- Small enemy position drifts (1..8 units, a Golem's y in `boss_earth` from tick 223, a Shaman and a Bat in
+  `boss_purgatory` from tick 225) and the AI's next choice a tick early after them: the enemy walker's area.
+- The Warrior's first blow a tick early (`boss_dusty`, `boss_gargoyles`): the swing timing (combat).
+- In `boss_purgatory` the companion's follow roll differs at tick 240 (one extra walker-goal draw).
 
 ## Differential run, round 6 (2026-12-11): Warrior, Hunter, level-up (confirmed against the original's draw trace)
 

@@ -79,7 +79,7 @@ def main():
         n = 0
         for f in range(1, max(orig)):
             a = [c for c in orig[f] if not is_spark(c) and c not in (0x4546e8, 0x4546fe, 0x454832, 0x45484c)]
-            b = [fs[0] if fs else "?" for _, fs in osf.get(f + SHIFT, []) if not any("bar_step" in x for x in fs) and not (fs and fs[0] in ("exec_move", "sf_walker_goal"))]
+            b = [fs[0] if fs else "?" for _, fs in osf.get(f + SHIFT, []) if not any("bar_step" in x for x in fs) and not (fs and fs[0] in ("exec_move", "sf_walker_goal", "sf_walker_start"))]
             if len(a) != len(b):
                 print("frame %d: orig %d %s | osf %d %s" % (f, len(a), " ".join("%x" % c for c in a), len(b), " ".join(b)))
                 n += 1
