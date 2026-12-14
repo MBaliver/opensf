@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# osfonly.sh NAME : rerun OpenSF against the stored original run, best of title draws 11/10 x lag 0/1
+cd ~/Projects/opensf/.claude/worktrees/agent-a1015d40ae4a73369/tools/difftest
+export DIFFTEST_WORK=~/.cache/opensf-work/warrior2 TMPDIR=~/.cache/opensf-work/warrior2/tmp
+R=$DIFFTEST_WORK/results/$1; export DIFFTEST_SEED=$DIFFTEST_WORK/seeds/$1
+T0=$(sed -n 's/^# t0 = .*engine tick at t0: \(-\?[0-9]*\).*/\1/p' $R/orig/events.log|head -1)
+BEST=-1
+for TD in 11 10; do for LAG in 0 1; do
+ OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG ./run_osf.sh scenarios/$1.in $R/osf --t0 $T0 >/dev/null 2>&1
+ SC=$(python3 -I sites.py $R ../../build/sfplay --score 2>/dev/null || echo 0)
+ [ "$SC" -gt "$BEST" ] && { BEST=$SC; BT=$TD; BL=$LAG; }
+done; done
+OSF_TITLE_DRAWS=$BT OSF_LAG=$BL ./run_osf.sh scenarios/$1.in $R/osf --t0 $T0 >/dev/null 2>&1
+echo "TD=$BT LAG=$BL score=$BEST"
+python3 -I sites.py $R ../../build/sfplay --first

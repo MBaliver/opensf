@@ -771,6 +771,7 @@ typedef struct sf_game {
     /* The player's stagger: the main loop sets hurt_mode (SF_FLINCH_*) each
      * frame and plays a stagger when hurt_new is raised. */
     int hurt_mode, hurt_new, hurt_time, hit_magic;
+    int hurt_cut;       /* a hit zeroed the stagger's time (0x443cb0): a running stagger ends after one more push */
     int death_begun;    /* the fall's first state tick has run (0x435b60 at counter 0: drop, gold, sound, effect) */
     int hp_unapplied;   /* HP the hurt routine has taken this tick that the caller has not subtracted yet (0x443cb0 subtracts per hit) */
     /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body
@@ -1252,6 +1253,8 @@ void opt_prio_click(play_opt *o, int pos);
 /* A function render_frame runs just before the bar is drawn (the original draws the bar over the map and the
  * full-screen windows as well); NULL for none. */
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg);
+extern int g_tip_defer;            /* set: render_frame leaves the item / STATUS tooltip to ui_draw_tooltip */
+void ui_draw_tooltip(sf_surface *s); /* the tooltip render_frame last asked for (over the game's arrow) */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 
 /* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole

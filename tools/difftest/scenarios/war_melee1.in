@@ -1,0 +1,20 @@
+# Warrior level 15 (male, Short Sword) on open ground at the spawn of 00000001 with a goblin and a golem fixture next to it: F9 plain attack, right clicks (the chain), then the two-button blow
+# mksave: 6 15 weapon=0 scenario=1:0
+# fixture: ゴブリン通常攻撃:1:0:900:0:25 ゴーレム通常攻撃:4:0:-1500:700:25
+0     move 320 246
+100   shot w00
+1500  key F9
+1700  move 400 240
+1800  click 400 240 r
+2500  click 400 240 r
+3200  click 400 240 r
+3900  click 400 240 r
+4600  shot w01
+4700  down l
+4900  click 400 240 r
+5900  up l
+7000  shot w02
+8000  key Escape
+9000  click 320 324
+10000 click 345 208
+12000 end

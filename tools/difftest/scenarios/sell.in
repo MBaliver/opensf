@@ -1,0 +1,27 @@
+# Scenario: selling at Malse's shop in the Remote Town: the worn shield and boots off the body, a pill, then a right click on a bag potion during the trade. Walk to Malse, talk, Trade, sell, CLOSE tab, Save and Exit.
+# seed 00000000 0
+0     move 320 246
+500   click 330 100      # walk towards Malse
+3500  shot e00
+3700  click 330 100      # talk to him
+6000  shot e01
+6300  click 290 47       # Trade
+7500  shot e02
+8000  click 510 210      # take the shield
+8800  shot e03
+9000  click 200 250      # drop it on the shop: sell
+9800  shot e04
+10000 click 595 225      # take the boots
+10800 click 200 250      # sell
+11600 click 352 280      # take a pill (bag cell 0,0)
+12400 click 200 250      # sell
+13200 shot e05
+13400 move 544 344
+13500 click 544 344 r    # right click a bag potion (cell 6,2)
+14500 shot e06
+14800 click 322 404      # CLOSE
+15800 shot e07
+16000 key Escape
+17000 click 320 324
+18000 click 345 208
+20500 end
