@@ -59,6 +59,8 @@ if [ $RUN = 1 ]; then
     # both and the run whose rand() stream agrees with the original's for longer is kept
     # the title loop before a --save start draws 10 or 11 times in the original, run to run (the original's first
     # tick starts at 256 or 257 draws): OpenSF is run with both
+    # the events at the ticks they fired at in the original (run_osf.sh OSF_EVENTS; OSF_EVENTS= turns it off)
+    export OSF_EVENTS=${OSF_EVENTS-$RES/orig/events.log}
     BEST=-1; BESTLAG=0; BESTTD=11
     for TD in $(python3 -I "$HERE/titledraws.py" "$RES"); do # the title loop's draws, read from the original's trace (falls back to 11)
     for LAG in 0 1; do

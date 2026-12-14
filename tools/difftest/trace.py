@@ -21,8 +21,13 @@ def load(path):
     return recs
 
 def logic(recs):
-    c = collections.Counter(r[2] for r in recs)
-    return c.most_common(1)[0][0]
+    c = collections.Counter(r[2] for r in recs if r[2])
+    tid = c.most_common(1)[0][0]
+    # an all-zero record is one tickrun.py copied before the game had written it (fixed there since): it is a draw all
+    # the same, so it keeps its place in the logic thread's stream (frame 0: left out of the per-frame and score lists)
+    for i, r in enumerate(recs):
+        if r == (0, 0, 0, 0): recs[i] = (0, 0, tid, 0)
+    return tid
 
 if __name__ == "__main__":
     recs = load(sys.argv[1])
