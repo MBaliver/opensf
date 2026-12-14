@@ -123,9 +123,9 @@ typedef struct {
     int hurt_ticks;      /* total ticks of current stagger */
     int shake;           /* +0x228: 4 when a blow lands, counts down a tick; its parity flips the draw offset */
     int32_t draw_dx, draw_dy; /* where it is drawn relative to (x, y): (-10, +10), flipped on an odd shake */
-    int no_knockback;    /* 1 if stagger does not push */
-    int32_t knock_dx;    /* unit knockback vector in thousandths */
-    int32_t knock_dy;
+    int no_knockback;    /* 1 if stagger does not push (+0x218) */
+    double knock_ang;    /* +0x220: the push's heading, 0x414080 of its spot minus the blow's point */
+    int push_delay;      /* +0x250: ticks before the push starts (the attack's word 0x4c) */
 
     double dash_angle;   /* the dash's heading, atan2(-dy, dx) as 0x414080 (radians, y up) */
     int32_t dash_dx;     /* unit dash vector in thousandths */
@@ -192,11 +192,10 @@ int sf_partner_ai_order_dash(sf_partner_ai *ai, int32_t px, int32_t py, int32_t 
 void sf_partner_ai_set_passive(sf_partner_ai *ai, int passive);
 
 /* Notifies AI of non-lethal stagger or KO. */
-void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk_x, int32_t atk_y);
+void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int push_delay, int32_t atk_x, int32_t atk_y);
 void sf_partner_ai_ko(sf_partner_ai *ai);
-/* A blow landed on it: starts the 4-tick draw shake (+0x228, 0x45f9f0). */
-void sf_partner_ai_flinch(sf_partner_ai *ai);
-/* A blow landed on it (not while it leaps, lands or explodes): starts the 4-tick draw shake. */
+/* A blow landed on it (not while it leaps, lands or explodes): starts the 4-tick draw shake (+0x228) and cuts a
+ * running stagger to one last push (0x45f9f0); call before the stagger roll. */
 void sf_partner_ai_flinch(sf_partner_ai *ai);
 void sf_partner_ai_dash_hitstop(sf_partner_ai *ai);
 

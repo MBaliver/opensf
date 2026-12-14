@@ -7,6 +7,7 @@
 #include "aid.h"
 #include "blit.h"
 #include "crt_rand.h"
+#include "geom.h"
 #include "missile.h"
 #include "obl.h"
 
@@ -45,23 +46,6 @@ static int caf_chart_has_event(const sf_caf *caf, int anim, int dir) {
         if (l->cells[i].status & SF_CELL_EVENT) return 1;
     }
     return 0;
-}
-
-/* Normalized unit vector (ux, uy) in thousandths without <math.h>. */
-static void unit_vec_1000(int32_t dx, int32_t dy, int32_t *ux, int32_t *uy) {
-    int64_t x = dx, y = dy;
-    while (x > 1000000 || x < -1000000 || y > 1000000 || y < -1000000) {
-        x /= 2;
-        y /= 2;
-    }
-    uint32_t len = sf_isqrt64((uint64_t)(x * x + y * y));
-    if (len == 0) {
-        *ux = 1000;
-        *uy = 0;
-        return;
-    }
-    *ux = (int32_t)(x * 1000 / (int64_t)len);
-    *uy = (int32_t)(y * 1000 / (int64_t)len);
 }
 
 void sf_partner_ai_reset(sf_partner_ai *ai, int32_t x, int32_t y) {
@@ -153,7 +137,7 @@ void sf_partner_ai_set_passive(sf_partner_ai *ai, int passive) {
     }
 }
 
-void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk_x, int32_t atk_y) {
+void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int push_delay, int32_t atk_x, int32_t atk_y) {
     if (ai->state == SF_PT_ST_DIE || ai->state == SF_PT_ST_LEAP ||
         ai->state == SF_PT_ST_DASH || ai->state == SF_PT_ST_EXPLOSION ||
         ai->state == SF_PT_ST_RESPAWN)
@@ -165,7 +149,8 @@ void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk
     ai->prev_frame = -1;
     ai->hurt_ticks = ticks > 0 ? ticks : 1;
     ai->no_knockback = !knockback;
-    unit_vec_1000(ai->x - atk_x, ai->y - atk_y, &ai->knock_dx, &ai->knock_dy);
+    ai->push_delay = push_delay;
+    ai->knock_ang = sf_geom_angle_of_delta(ai->x - atk_x, ai->y - atk_y);
     /* 0x45f9f0: a pushing stagger (no hold) turns it to face the attacker, so it
      * is pushed away backwards; a held one keeps its facing. */
     if (knockback) ai->facing = sf_world_dir8(atk_x - ai->x, atk_y - ai->y);
@@ -175,6 +160,12 @@ void sf_partner_ai_hurt(sf_partner_ai *ai, int ticks, int knockback, int32_t atk
 }
 
 void sf_partner_ai_flinch(sf_partner_ai *ai) {
+    /* 0x45f9f0 zeroes the stagger time (+0x16c) before its own stagger roll: a running stagger ends with one more
+     * full push (0x4616d0 turns time 0 into counter 0 of 1) unless this blow staggers it anew */
+    if (ai->state == SF_PT_ST_HURT) {
+        ai->hurt_ticks = 1;
+        ai->state_ticks = 0;
+    }
     if (ai->shake == 0) ai->shake = 4; /* 0x45f9f0, the last thing a landed blow does */
 }
 
@@ -457,17 +448,20 @@ static void exec_hurt(sf_partner_ai *ai, const sf_pt_host *host) {
     int frame = (ai->state_ticks * len) / dur;
     if (ai->state_ticks == dur - 1) frame = len - 1;
 
-    if (!ai->no_knockback && ai->hitstop == 0) {
-        int32_t push = ((dur - ai->state_ticks) * 12) / dur;
-        if (push > 0) {
-            int32_t nx = ai->x + ai->knock_dx * push / 1000;
-            int32_t ny = ai->y + ai->knock_dy * push / 1000;
-            if (!host->nav || sf_nav_world_walkable(host->nav, nx, ny)) {
-                ai->x = nx;
-                ai->y = ny;
-            }
-        }
+    /* 0x4616d0: r = (time - t) * 120 / time in integers, the point 0x4140a0 on the heading taken at the hit, then the
+     * swept mover with its box and every body blocking (mask 0xff), as the player's stagger push */
+    int32_t push = ((dur - ai->state_ticks) * 120) / dur;
+    if (!ai->no_knockback && push != 0 && ai->push_delay == 0 && host->nav) {
+        sf_nav_rect bodies[256];
+        int nb = host->get_bodies ? host->get_bodies(host->user, bodies, 256) : 0;
+        const int32_t from[2] = { ai->x, ai->y };
+        int32_t to[2], o[2];
+        sf_geom_point_from_angle(ai->x, ai->y, ai->knock_ang, push, &to[0], &to[1]);
+        sf_nav_move_swept(host->nav, from, SF_PT_RECT, to, 0, bodies, nb, 0, o);
+        ai->x = o[0];
+        ai->y = o[1];
     }
+    if (ai->push_delay > 0) ai->push_delay--;
 
     ai->anim = SF_PT_ANIM_HURT;
     ai->draw_dir = ai->facing;

@@ -787,6 +787,8 @@ typedef struct sf_game {
     int warp_at;              /* the pending warp lands on (warp_x, warp_y), not an entry */
     int32_t warp_x, warp_y;
     int32_t hit_fx, hit_fy;   /* where the last blow on the player came from */
+    int32_t hurt_fx, hurt_fy; /* where the blow that staggered the player came from (the push's angle) */
+    int hurt_zero;            /* a hit since the stagger began zeroed its time (0x443cb0): it ends with one push of 120 */
     /* Spell / earth-blast camera shake (0x412690 / 0x412720). */
     int shake_t, shake_dur, shake_amp, shake_axis;
     int32_t shake_map;
