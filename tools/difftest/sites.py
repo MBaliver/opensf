@@ -51,7 +51,7 @@ def main():
     def is_spark(c): return SPARK_LO <= c < SPARK_HI
     if sys.argv[3] == "--score":
         o = [i for i, (c, f, t, _) in enumerate(r for r in recs if r[2] == tid) if not is_spark(c) and f >= 1]
-        s = sorted(i for t, rows in osf.items() for i, fs in rows if not any("bar_step" in n for n in fs))
+        s = sorted(i for t, rows in osf.items() for i, fs in rows if not any(n.startswith(("bar_step", "bar_sparks")) for n in fs))
         n = 0
         for a, b in zip(o, s):
             if a != b: break
@@ -61,7 +61,7 @@ def main():
     if sys.argv[3] == "--seq":
         # the whole stream as the list of its non-spark draws with their global index: the first one that differs
         o = [(i, c, f) for i, (c, f, t, _) in enumerate(r for r in recs if r[2] == tid) if not is_spark(c) and f >= 1]
-        s = [(i, fs[0] if fs else "?", t) for t, rows in sorted(osf.items()) for i, fs in rows if not any("bar_step" in n for n in fs)]
+        s = [(i, fs[0] if fs else "?", t) for t, rows in sorted(osf.items()) for i, fs in rows if not any(n.startswith(("bar_step", "bar_sparks")) for n in fs)]
         s.sort()
         n = 0
         for (i, c, f), (j, name, t) in zip(o, s):
@@ -79,7 +79,7 @@ def main():
         n = 0
         for f in range(1, max(orig)):
             a = [c for c in orig[f] if not is_spark(c) and c not in (0x4546e8, 0x4546fe, 0x454832, 0x45484c)]
-            b = [fs[0] if fs else "?" for _, fs in osf.get(f + SHIFT, []) if not any("bar_step" in x for x in fs) and not (fs and fs[0] in ("exec_move", "sf_walker_goal"))]
+            b = [fs[0] if fs else "?" for _, fs in osf.get(f + SHIFT, []) if not any(x.startswith(("bar_step", "bar_sparks")) for x in fs) and not (fs and fs[0] in ("exec_move", "sf_walker_goal"))]
             if len(a) != len(b):
                 print("frame %d: orig %d %s | osf %d %s" % (f, len(a), " ".join("%x" % c for c in a), len(b), " ".join(b)))
                 n += 1
@@ -89,7 +89,7 @@ def main():
     if sys.argv[3] == "--first":
         for f in range(1, max(orig)):
             a = [c for c in orig[f] if not is_spark(c)]
-            b = [x for x in osf.get(f + SHIFT, []) if not any("bar_step" in n for n in x[1])]
+            b = [x for x in osf.get(f + SHIFT, []) if not any(n.startswith(("bar_step", "bar_sparks")) for n in x[1])]
             if len(a) != len(b):
                 print("first differing frame", f, "orig", len(a), "osf", len(b)); return
         print("no difference in the non-spark counts")
@@ -100,7 +100,7 @@ def main():
         b = collections.Counter()
         spb = 0
         for _, fs in osf.get(f + SHIFT, []):
-            if any("bar_step" in n for n in fs): spb += 1
+            if any(n.startswith(("bar_step", "bar_sparks")) for n in fs): spb += 1
             else: b[fs[0] if fs else "?"] += 1
         print("frame %d  orig: sparks %d, others %d: %s" % (f, sp, sum(a.values()), " ".join("%x:%d" % kv for kv in sorted(a.items()))))
         print("          osf : sparks %d, others %d: %s" % (spb, sum(b.values()), " ".join("%s:%d" % kv for kv in sorted(b.items()))))
