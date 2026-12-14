@@ -5134,6 +5134,9 @@ title_session:
             if (game.warp_scen >= 0 && game.warp_scen <= 99999999 &&
                 sf_path_ci(dmct, sizeof dmct, ddir, "Scenario.Mct") &&
                 game_load_world(&game, gamedir, to_id, to_spawn, &px, &py, &pdir, &nbgm) == 0) {
+                /* the original's load has a frame of its own (its frame counter moves, no world tick, no sparks): the
+                 * replay's clock, which stands for that counter (events.log's ticks), counts it too */
+                if (replay) replay_ticks++;
                 if (to_spot) { /* a spot, not an entry: Transport's way back */
                     int jx, jy;
                     sf_nav_world_to_cell(&world.nav, game.warp_x, game.warp_y, &jx, &jy);
