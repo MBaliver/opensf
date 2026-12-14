@@ -26,7 +26,7 @@ fi
 MK=$(sed -n 's/^# mksave: //p' "$IN" | head -1)
 if [ -n "$MK" ]; then
   "$HERE/setup.sh" >&2
-  [ -x "$WORK/mksave" ] && [ "$WORK/mksave" -nt "$HERE/mksave.c" ] || cc -O1 -I"$ROOT/src/core" -o "$WORK/mksave" "$HERE/mksave.c" "$ROOT/build/libsfcore.a" -lm
+  [ -x "$WORK/mksave" ] && [ "$WORK/mksave" -nt "$HERE/mksave.c" ] || cc -O1 $(sed -n 's/^CMAKE_C_FLAGS:STRING=//p' "$ROOT/build/CMakeCache.txt") -I"$ROOT/src/core" -o "$WORK/mksave" "$HERE/mksave.c" "$ROOT/build/libsfcore.a" -lm
   mkdir -p "$WORK/seeds/$NAME"
   # shellcheck disable=SC2086
   "$WORK/mksave" "$WORK/seed/0000.Ssv" "$WORK/seeds/$NAME/0000.Ssv" "$WORK/game/System/Game/Parameter/Table.Tbd" $MK
