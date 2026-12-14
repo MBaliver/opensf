@@ -2342,7 +2342,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 /* ---- Hover picking & scene rendering ---- */
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -2471,7 +2471,8 @@ void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     if (h < 1) return;
     uint32_t col = hover_kind == 1 || hover_kind == 5 ? 0xFFFF0000u : hover_kind == 4 ? 0xFFE0E000u : 0xFFFFFFFFu;
     int a = hover_kind || g_box_any ? 300 : 100;
-    blend_frame(s, mx - h, my - h, 2 * h + 1, 2 * h + 1, col, a); /* four line packets: the corners twice */
+    int hx = zoom_sx(h), hy = zoom_sy(h); /* the box is the view's: as large as what it picks */
+    blend_frame(s, mx - hx, my - hy, 2 * hx + 1, 2 * hy + 1, col, a); /* four line packets: the corners twice */
 }
 
 /* The Click Range's half-size (0, 12, 16, 24, 48; the engine's table at 0x4165d0): the pick box is
@@ -3068,7 +3069,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
  * Guess: on a view wider than 640 part 0 is stretched sideways to span it
  * (the lights keep their size); past its edges the edge value goes on. */
 enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3,
-       DARK_MAX_W = 1920 };
+       DARK_MAX_W = 1920, DARK_MAX_H = 864 /* a 640 x 480 screen zoomed out to 1138 wide */ };
 
 /* The engine's level, 1000 when it starts and never set again: below 1000
  * the sheet is scaled down (darker), above it pulled towards white, and
@@ -3090,16 +3091,16 @@ static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, i
 
 static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, const partner_t *pt,
                           int32_t px, int32_t py, int cam_x, int cam_y) {
-    static uint8_t buf[DARK_MAX_W * SCREEN_H];
+    static uint8_t buf[DARK_MAX_W * DARK_MAX_H];
     static int col[DARK_MAX_W];
-    if (g_dark_level == 2000 || dk->nparts < 1 || s->w > DARK_MAX_W || s->h > SCREEN_H) return;
+    if (g_dark_level == 2000 || dk->nparts < 1 || s->w > DARK_MAX_W || s->h > DARK_MAX_H) return;
     const sf_part *amb = &dk->parts[0];
     if (amb->bpp != 8 || amb->w != DARK_W || amb->h != DARK_H || !amb->pixels) return;
     int psx, psy;
     sf_obl_world_to_pixel(px, py, &psx, &psy);
     psx -= cam_x;
     psy -= cam_y;
-    int span = s->w > DARK_W ? s->w : DARK_W;
+    int span = g_zv.sw > DARK_W ? g_zv.sw : DARK_W; /* the screen's, not a zoomed view's: zoom shows the same sheet */
     for (int x = 0; x < s->w; x++) {
         long n = (long)(x - psx) * DARK_W + (long)DARK_PX * span;
         col[x] = n < 0 ? 0 : n / span >= DARK_W ? DARK_W - 1 : (int)(n / span);
@@ -3893,6 +3894,57 @@ void ui_draw_tooltip(sf_surface *s) {
     else if (g_tip.sheet) draw_sheet_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.mx, g_tip.my);
 }
 
+/* ---- OpenSF extra: camera zoom (play.h) ---- */
+zoom_view g_zv;
+int g_zoom;
+enum { ZOOM_OUT_W = 1138 }; /* zoom-out never shows wider than the 21:9 view */
+
+void zoom_step(int step) {
+    g_zoom += step;
+    if (g_zoom < -1) g_zoom = -1;
+    if (g_zoom > 2) g_zoom = 2;
+}
+
+void zoom_size(int sw, int sh, int *vw, int *vh) {
+    int z = g_opt.zoom ? g_zoom : 0;
+    *vw = sw;
+    *vh = sh;
+    if (z == 1) { *vw = sw * 2 / 3; *vh = sh * 2 / 3; }
+    if (z == 2) { *vw = sw / 2; *vh = sh / 2; }
+    if (z == -1 && sw < ZOOM_OUT_W) { *vw = ZOOM_OUT_W; *vh = (sh * ZOOM_OUT_W + sw / 2) / sw; }
+}
+
+void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my) {
+    if (g_zv.vw == g_zv.sw && g_zv.vh == g_zv.sh) return;
+    *cam_x += g_zv.dx;
+    *cam_y += g_zv.dy;
+    *mx = *mx * g_zv.vw / g_zv.sw;
+    *my = *my * g_zv.vh / g_zv.sh;
+}
+
+/* The frame's view: its size, and the camera shift that keeps the pivot (the player's screen point) in place. */
+static void zoom_frame(int sw, int sh, int pvx, int pvy, int shot) {
+    int vw, vh;
+    zoom_size(sw, sh, &vw, &vh);
+    if (shot) vw = sw, vh = sh; /* the save's picture is the 1:1 world */
+    if (pvx < 0) pvx = 0;
+    if (pvx > sw) pvx = sw;
+    if (pvy < 0) pvy = 0;
+    if (pvy > sh) pvy = sh;
+    g_zv = (zoom_view){ sw, sh, vw, vh, pvx - pvx * vw / sw, pvy - pvy * vh / sh };
+}
+
+/* The view scaled onto the screen, nearest pixel: screen x shows view x * vw / sw (zoom_mouse's map). */
+static void zoom_blit(sf_surface *s, const sf_surface *v) {
+    static int col[1920];
+    for (int x = 0; x < s->w && x < 1920; x++) col[x] = x * v->w / s->w;
+    for (int y = 0; y < s->h; y++) {
+        const uint32_t *src = v->px + (long)(y * v->h / s->h) * v->pitch;
+        uint32_t *dst = s->px + (long)y * s->pitch;
+        for (int x = 0; x < s->w && x < 1920; x++) dst[x] = src[col[x]];
+    }
+}
+
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
     g_prehud = fn;
     g_prehud_arg = arg;
@@ -3907,7 +3959,26 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          float pulse, const sf_audio *au, const sf_ui_layout *ui,
                          const sf_i18n *i18n, const sf_dlg *dlg,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
-    for (int i = 0; i < s->w * s->h; i++) s->px[i] = 0xFF000000u;
+    sf_surface view = *s, *const ws = &view; /* the world's layer: the screen itself unless zoomed */
+    int wcx = cam_x, wcy = cam_y, wmx = mx, wmy = my;
+    {
+        int ppx, ppy;
+        sf_obl_world_to_pixel(px, py, &ppx, &ppy);
+        zoom_frame(s->w, s->h, ppx - cam_x, ppy - cam_y, g_world_shot_want);
+        if (g_zv.vw != s->w || g_zv.vh != s->h) {
+            static uint32_t *zbuf;
+            static size_t zcap;
+            size_t need = (size_t)g_zv.vw * (size_t)g_zv.vh;
+            if (need > zcap) {
+                uint32_t *nb = realloc(zbuf, need * sizeof *nb);
+                if (nb) { zbuf = nb; zcap = need; }
+            }
+            if (need <= zcap) view = (sf_surface){ zbuf, g_zv.vw, g_zv.vh, g_zv.vw };
+            else g_zv = (zoom_view){ s->w, s->h, s->w, s->h, 0, 0 };
+        }
+        zoom_mouse(&wcx, &wcy, &wmx, &wmy);
+    }
+    for (int i = 0; i < ws->w * ws->h; i++) ws->px[i] = 0xFF000000u;
 
     sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16];
     int nactors = 0;
@@ -4202,43 +4273,48 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int h = pick_half();
         g_box_any = 0;
         for (int i = 0; h > 0 && i < nactors && !g_box_any; i++)
-            if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], cam_x, cam_y, mx - h, my - h, mx + h, my + h)) g_box_any = 1;
+            if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], wcx, wcy, wmx - h, wmy - h, wmx + h, wmy + h)) g_box_any = 1;
     }
 
     if (show_objs) {
-        sf_draw_scene(s, &w->map, actors, nactors, cam_x, cam_y);
+        sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy);
     } else {
-        sf_draw_ground(s, &w->map, cam_x, cam_y);
+        sf_draw_ground(ws, &w->map, wcx, wcy);
         for (int i = 0; i < nactors; i++) {
             const sf_actor *a = &actors[i];
             int ax, ay;
             sf_obl_world_to_pixel(a->x, a->y, &ax, &ay);
             if (a->caf) {
-                sf_draw_caf_frame_layers(s, a->caf, a->sprites, a->shadow, a->anim, a->dir,
-                                         a->frame, ax - cam_x, ay - cam_y, a->layer_mask, -1,
+                sf_draw_caf_frame_layers(ws, a->caf, a->sprites, a->shadow, a->anim, a->dir,
+                                         a->frame, ax - wcx, ay - wcy, a->layer_mask, -1,
                                          a->tint, a->layer_tint, a->nlayer_tint);
             } else {
-                if (a->shadow) sf_draw_pattern(s, a->shadow, a->frame, ax - cam_x, ay - cam_y, 0);
-                sf_draw_pattern_tinted(s, a->sprites, a->frame, ax - cam_x, ay - cam_y,
+                if (a->shadow) sf_draw_pattern(ws, a->shadow, a->frame, ax - wcx, ay - wcy, 0);
+                sf_draw_pattern_tinted(ws, a->sprites, a->frame, ax - wcx, ay - wcy,
                                        -1, 1000, a->tint);
             }
         }
     }
 
-    if (g_hud) draw_rain(s, g_hud);
-    if (g_opt.darkness && ib->has_dark) draw_darkness(s, &ib->dark, w, pt, px, py, cam_x, cam_y);
+    /* the rain is the screen's (SCREEN_W + 360 wide): a zoomed-out view gets it tiled */
+    for (int ty = 0; g_hud && ty < ws->h; ty += s->h)
+        for (int tx = 0; tx < ws->w; tx += s->w) {
+            sf_surface t = { ws->px + (long)ty * ws->pitch + tx, ws->w - tx, ws->h - ty, ws->pitch };
+            draw_rain(&t, g_hud);
+        }
+    if (g_opt.darkness && ib->has_dark) draw_darkness(ws, &ib->dark, w, pt, px, py, wcx, wcy);
 
     /* The save's picture: the engine renders layers 20, 19, 18 (the world and
      * its darkness) into a 516x279 sheet from the screen's corner and keeps its
      * last 391x114, i.e. x 125..515, y 165..278 of the 640x480 view: the
      * player's spot (320, 240) lands at (195, 75). Wider views keep it there. */
     if (g_world_shot_want) {
-        int x0 = s->w / 2 - 195, y0 = 165;
+        int x0 = ws->w / 2 - 195, y0 = 165;
         for (int y = 0; y < SAVE_SHOT_H; y++)
             for (int x = 0; x < SAVE_SHOT_W; x++) {
                 int sx = x0 + x, sy = y0 + y;
-                g_world_shot[y * SAVE_SHOT_W + x] = sx >= 0 && sy >= 0 && sx < s->w && sy < s->h
-                                                  ? s->px[sy * s->pitch + sx] : 0xFF000000u;
+                g_world_shot[y * SAVE_SHOT_W + x] = sx >= 0 && sy >= 0 && sx < ws->w && sy < ws->h
+                                                  ? ws->px[sy * ws->pitch + sx] : 0xFF000000u;
             }
         g_world_shot_want = 0;
         g_world_shot_ok = 1;
@@ -4258,20 +4334,21 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int len = caf_len(&fx->caf, 0, 8);
         int frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len;
         if (k == 0 || k == 3)
-            sf_draw_caf_frame(s, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - cam_x, ay - cam_y);
+            sf_draw_caf_frame(ws, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - wcx, ay - wcy);
         else
-            sf_draw_caf_frame_tinted(s, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - cam_x, ay - cam_y,
+            sf_draw_caf_frame_tinted(ws, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - wcx, ay - wcy,
                                      0, -1, TINT[k]);
     }
 
     if (show_judge) {
-        draw_nav_overlay(s, &w->map, &w->nav, cam_x, cam_y);
+        draw_nav_overlay(ws, &w->map, &w->nav, wcx, wcy);
         for (int i = path_i; i < path_n; i++) {
             int wx, wy;
             sf_obl_world_to_pixel(path[i].x, path[i].y, &wx, &wy);
-            fill_rect(s, wx - cam_x - 2, wy - cam_y - 2, 5, 5, 0xFF40FF60u);
+            fill_rect(ws, wx - wcx - 2, wy - wcy - 2, 5, 5, 0xFF40FF60u);
         }
     }
+    if (ws->px != s->px) zoom_blit(s, ws); /* the HUD from here on is 1:1 on the screen */
 
     /* No bar over damaged enemies: the original only shows its HP in the hover tag
      * (FUN_0040ee70, drawn below). */
@@ -4288,7 +4365,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const label_t *l = &w->labels[i];
         int lx, ly;
         sf_obl_world_to_pixel(l->x, l->y, &lx, &ly);
-        int sx = lx - cam_x + l->ox, sy = ly - cam_y + l->oy;
+        int sx = zoom_sx(lx - wcx) + l->ox, sy = zoom_sy(ly - wcy) + l->oy;
         uint32_t col = 0xFF000000u | l->rgb;
         if (l->value) {
             int x0 = sx - ((int)strlen(l->text) * 6 >> 1);
@@ -4343,8 +4420,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (w->portal_shown && inv && inv->hero[0]) {
         int sx, sy;
         sf_obl_world_to_pixel(w->portal_x, w->portal_y, &sx, &sy);
-        sx -= cam_x;
-        sy -= cam_y;
+        sx = zoom_sx(sx - wcx);
+        sy = zoom_sy(sy - wcy);
         if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
             int half = text_px_width(inv->hero) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
@@ -4356,8 +4433,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         if (!w->rportal[k].active || !w->rportal[k].name[0]) continue;
         int sx, sy;
         sf_obl_world_to_pixel(w->rportal[k].x, w->rportal[k].y, &sx, &sy);
-        sx -= cam_x;
-        sy -= cam_y;
+        sx = zoom_sx(sx - wcx);
+        sy = zoom_sy(sy - wcy);
         if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
             int half = text_px_width(w->rportal[k].name) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
@@ -4438,8 +4515,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int half = (text_px_width(disp) + lead) / 2;
             int tw = 2 * half + 6;
             int th = 16;
-            int bx = sx - cam_x + (hover_kind == 4 ? 2 : 0) - half - 4;
-            int by = sy - cam_y - y_lift - 2;
+            int bx = zoom_sx(sx - wcx) + (hover_kind == 4 ? 2 : 0) - half - 4;
+            int by = zoom_sy(sy - wcy) - y_lift - 2;
             if (bx < 4) bx = 4;
             if (bx + tw > s->w - 4) bx = s->w - 4 - tw;
             if (by < 4) by = 4;
@@ -4531,8 +4608,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         g_tip.hit = NULL;
         g_tip.sheet = 0;
     }
-    g_cam_x = cam_x;
-    g_cam_y = cam_y;
+    g_cam_x = wcx; /* the view's: balloons go through zoom_sx */
+    g_cam_y = wcy;
     draw_levelup_msg(s, g_hud);
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
     draw_gold_prompt(s, inv);
@@ -5371,11 +5448,11 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o; /* second line: the original's options (the last two came later) */
         int unused, steady_unused, unused19; /* retired: 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
-        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
+        int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &steady_unused, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &o.calm_follow, &o.path_assist);
+                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &o.calm_follow, &o.path_assist, &o.zoom);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -5396,6 +5473,7 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.help_extra = n >= 26 ? o.help_extra != 0 : 0;
             o.calm_follow = n >= 27 ? o.calm_follow != 0 : 1;
             o.path_assist = n >= 28 ? o.path_assist != 0 : 0;
+            o.zoom = n >= 29 ? o.zoom != 0 : 0; /* "Camera Zoom", the 29th */
             g_opt = o;
         }
     }
@@ -5407,12 +5485,12 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d\n", v->start_full, v->aspect, v->scale, (int)(sfx * 100 + 0.5f),
             (int)(bgm * 100 + 0.5f));
-    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
+    fprintf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", g_opt.objects,
             g_opt.shadow, g_opt.darkness, g_opt.range, g_opt.prio[0], g_opt.prio[1],
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, 0, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, 0,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, g_opt.calm_follow, g_opt.path_assist);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, g_opt.calm_follow, g_opt.path_assist, g_opt.zoom);
     fclose(f);
 }
 
@@ -5694,6 +5772,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2 },
         [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2 },
         [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2 },
+        [OR_ZOOM] = { "ui.o_zoom", "Camera Zoom (Ctrl + Wheel)", 2 },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0 }, [OR_SAVE] = { "ui.m_save", "Save", 0 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0 }, [OR_BACK] = { "ui.o_back", "Back", 0 },
     };
@@ -5703,11 +5782,11 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
     };
-    for (int r = OR_SFX_MIX; r <= OR_PATH; r++) { cells[r][0] = on; cells[r][1] = off; }
+    for (int r = OR_SFX_MIX; r <= OR_ZOOM; r++) { cells[r][0] = on; cells[r][1] = off; }
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist, !g_opt.zoom };
     int h = (OR_ROWS + 1) * MENU_ROW + 24 + 8;
     int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
     if (y0 < 4) y0 = 4;

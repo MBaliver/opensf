@@ -834,6 +834,7 @@ typedef struct {
     int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
     int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
+    int zoom;              /* off by default: Ctrl + wheel zooms the camera (OpenSF's own; g_zoom) */
 } play_opt;
 extern play_opt g_opt;
 
@@ -881,7 +882,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_ZOOM, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS };
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
 #define SF_WINDOW_TITLE "ShadowFlare for Window98/Me/2000"
@@ -943,6 +944,21 @@ extern const sf_upd * g_frame_art;
 extern const sf_upd *g_balloon_art; /* Hukidasi.njp, NULL = drawn without corners and tail */
 extern int g_cam_x, g_cam_y;
 extern int g_game_ui;
+
+/* ---- OpenSF extra: camera zoom ("Camera Zoom" switch, Ctrl + wheel; play_ui.c) ----
+ * The world is drawn into a vw x vh view and scaled (nearest) onto the screen, the HUD 1:1 over it. The
+ * player's screen point is the pivot. render_frame sets g_zv for the frame; mouse picking between frames
+ * uses it. Off (the switch, or level 0): vw x vh is the screen, dx = dy = 0, every helper is the identity. */
+typedef struct { int sw, sh, vw, vh, dx, dy; } zoom_view; /* view camera = screen camera + (dx, dy) */
+extern zoom_view g_zv;
+extern int g_zoom;                       /* -1 out (to 1138 wide), 0 none, 1 = 1.5x, 2 = 2x */
+void zoom_step(int step);                /* +1 in, -1 out, kept in -1..2 */
+void zoom_size(int sw, int sh, int *vw, int *vh);
+/* (cam, mouse) in screen terms -> the view's, so cam + mouse stays the world pixel under the cursor */
+void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my);
+/* a pixel of the view (world pixel - view camera) -> the screen */
+static inline int zoom_sx(int vx) { return g_zv.vw == g_zv.sw ? vx : vx * g_zv.sw / g_zv.vw; }
+static inline int zoom_sy(int vy) { return g_zv.vh == g_zv.sh ? vy : vy * g_zv.sh / g_zv.vh; }
 
 
 /* ---- Cross-module functions ---- */

@@ -47,8 +47,7 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
   - teclas, roda para cima/baixo, roda lateral, botões 3, 4 e 5 do mouse, cada
     um com ou sem `Ctrl`, `Shift` e `Alt`
   - ações novas: magia anterior/seguinte na barra (padrão: roda para
-    cima/baixo) e zoom da câmera (padrão: `Ctrl` + roda; aparece cinza,
-    "(em breve)", sem efeito até o extra do zoom existir)
+    cima/baixo) e zoom da câmera (padrão: `Ctrl` + roda)
   - aviso em vermelho quando duas ações usam a mesma entrada; botão "Voltar ao
     padrão"
   - gravado em `opensf-keys.cfg` (formato em `docs/formats.md`), nunca no
@@ -218,8 +217,10 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 
 Pedidos em 2026-12-10, nesta ordem:
 
-1. Zoom da câmera: as ações `zoom_in`/`zoom_out` já estão na tela de teclas
-   (`Ctrl` + roda por padrão), só falta o zoom
+1. ✔ Zoom da câmera: chave "Camera Zoom (Ctrl + Wheel)" (desligada) em OpenSF Options; `Ctrl` + roda
+   passa por 1x, 1,5x, 2x e um passo de afastar que vai no máximo à largura do 21:9 (1138). O mundo é
+   desenhado menor e ampliado, o HUD fica 1:1; cliques, caixa de seleção, nomes e escuridão seguem o
+   zoom. Desligada, o jogo é byte a byte o mesmo (`--test-zoom N`, `docs/formats.md` "Camera zoom")
 2. Poções empilháveis, com a quantidade no canto do ícone
 3. Coleta automática por categoria (ouro, poções...)
 4. Tecla para mostrar o nome de todos os itens no chão

@@ -2168,6 +2168,27 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   as the original, only on the new engine (window, resolution, widescreen).
   The second line of `opensf-video.cfg` gains a 15th and 16th number for the
   last two.
+- **Camera zoom** (OpenSF's own, 2026-12-14). The switch "Camera Zoom (Ctrl + Wheel)" (`g_opt.zoom`, off, the
+  29th number of `opensf-video.cfg`'s second line; older files read as off) lets `zoom_in` / `zoom_out` step the
+  camera through 1x, 1.5x, 2x and one zoomed-out step. The world (ground, objects, darkness, rain, the
+  powerup animations) is drawn into a view of (W / z) x (480 / z) and scaled nearest-neighbour onto the
+  screen; the HUD, the windows, the name tags, script labels, balloons and the network say lines stay 1:1 and
+  are placed through the same map. The pivot is the player's screen point, so he stays where the camera put
+  him (the half-screen view modes included). The zoom-out step makes the view 1138 wide (the 21:9 width, so
+  never wider than a 21:9 player sees); none on a screen already that wide. Its height follows the screen's
+  shape (854 on 4:3, 640 on 16:9), but the darkness sheet is laid as for the screen at 1:1 and keeps its
+  edge value past its rim, so a zoomed-out dark map shows no more than at 1x. Everything that maps the
+  cursor into the world goes through the same transform (`zoom_mouse`): the pixel pick and its Click Range
+  box (whose square is the view's, drawn scaled), the ground click, SHIFT's facing, the bow's aim, the
+  companion under the cursor, the scenery pointer. The save picture is taken from a 1:1 frame. Nothing
+  of the game reads the camera (the enemies, the AI, the rain's random draws use world distances or the
+  screen width, never the view), so the zoom is a view change only; with the switch off every path is the
+  identity and the game is byte-identical (difftest walk, fight, area_01000004: same pictures, rand()
+  stream, positions and saves). Ctrl is also "Run (hold)": a walk while zooming runs. The plain wheel's
+  spell cycle does not fire on Ctrl + wheel because an input takes the bindings with its exact modifiers
+  first; unbinding the zoom gives Ctrl + wheel back to the spell cycle. `sfplay --crop OUT --test-zoom N`
+  (N = -1, 0, 1, 2; with `--width`, `--crop-at enemy`) checks that every screen point shows, and picks,
+  what the 1:1 frame has at the world pixel it maps to.
 - The quick spell bar slides beside an open window (344 / 124, hidden with
   both) only when that window would cover its resting place: on a 640 or 768
   wide screen as the original, while from 854 (16:9) up both windows leave
@@ -2225,7 +2246,7 @@ Actions and defaults (the original's keys, then OpenSF's):
 | `belt_1` … `belt_8` | 1 … 8 | |
 | `spell_1` … `spell_8`, `attack_slot` | F1 … F8, F9 | |
 | `spell_prev`, `spell_next` | wheel up, wheel down | OpenSF: the bar's slots in order, then the plain attack, skipping empty slots and wrapping |
-| `zoom_in`, `zoom_out` | Ctrl+wheel up, Ctrl+wheel down | listed for the zoom extra; no effect yet (greyed, "(later)") |
+| `zoom_in`, `zoom_out` | Ctrl+wheel up, Ctrl+wheel down | OpenSF: the camera zoom, only with the "Camera Zoom" switch on (see "Camera zoom"); off, the input does nothing |
 | `move_up/down/left/right` | arrows | held: OpenSF's walking, the map's scrolling |
 | `screenshot`, `save_picture`, `credits` | PrintScreen, Pause, ScrollLock | a key bound to `screenshot` acts on release, as the engine's |
 | `quick_save`, `mute`, `bgm_down`, `bgm_up`, `bgm_next` | F12, F10, -, =, F11 | OpenSF extras |
