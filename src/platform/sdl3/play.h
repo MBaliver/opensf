@@ -28,6 +28,7 @@
 #include "partner_ai.h"
 #include "card.h"
 #include "msk.h"
+#include "osx.h"
 #include "aid.h"
 #include "nav.h"
 #include "walk.h"
@@ -760,6 +761,7 @@ typedef struct sf_game {
      * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
      * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
     const char *save_base, *save_out, *own_save;
+    sf_osx side;              /* <save>.osx: the extras' state the .Ssv cannot hold, written with it (empty: nothing) */
     int player_down;          /* the player has fallen: the world goes on without him as a target */
     int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
     int32_t map_last_x, map_last_y;
