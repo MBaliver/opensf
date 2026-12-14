@@ -1,0 +1,27 @@
+# Field objects: a breakable. Dusty Ruins 00010003, a Warrior 30 placed 700 units from the Enemy Hole 30100 (the hole
+# scenery 30104 stands in for the bodiless enemy, HP 600, drop table 20); the player clicks the hole and strikes it
+# until it breaks (the script swaps the scenery for the rubble), Save and Exit. Compared: the blows, the hole's drop
+# table and gold rolls, the scenery flags in the save. The enemies within 7000 (the hole goblins too) are parked asleep
+# mksave: 6 30 scenario=10003:0
+# spawnat: 00010003 83383 3466
+# park: 7000
+0     move 320 246
+100   shot b00
+300   click 320 336
+1100  click 320 336
+1900  click 320 336
+2700  click 320 336
+3000  shot b01
+3500  click 320 336
+4300  click 320 336
+5100  click 320 336
+5900  click 320 336
+6000  shot b02
+6700  click 320 336
+7500  click 320 336
+8300  click 320 336
+9000  shot b03
+9500  key Escape
+10500 click 320 324
+11500 click 345 208
+14000 end
