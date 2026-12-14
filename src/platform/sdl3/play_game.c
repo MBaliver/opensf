@@ -4714,7 +4714,8 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
  *   0, 1  x, y            2  the OPTION object (0: a random trap shot, its hit effect
  *                            21007 + rand % 3, else 21000 + rand % 4)
  *   3     angle, degrees (times 0.01745328888888889), counter-clockwise from east, y down
- *   4, 6  handed to the object (6 is its speed, 350 for every shooter)
+ *   4     the speed (creation word +0x48, the object's step: 0x45e1e0 [0x46])
+ *   6     the draw height (creation word +0x54; 350 for every shooter, as a bolt's)
  *   5     the attack's power (record word 4)
  *   7     the start point's distance from (x, y) along the angle, truncated
  *   8     facing, below 0 = 8 (a jet's strip direction 1, 3, 5, 7)
@@ -4726,7 +4727,7 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
  * chart plays; the other kinds fly from the start point at `speed`. */
 static void game_trap(sf_game *g, const int32_t *a, int n) {
     if (n < 9) return;
-    int32_t x = a[0], y = a[1], kind = a[2], attack = a[5], speed = a[6], off = a[7], dir = a[8];
+    int32_t x = a[0], y = a[1], kind = a[2], speed = a[4], attack = a[5], height = a[6], off = a[7], dir = a[8];
     int asset = get_opt_asset(g->w, g->gamedir, kind);
     if (asset < 0) return;
     uint32_t r = (uint32_t)sf_rng_next(&sf_crt);
@@ -4768,6 +4769,8 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         return;
     b->kind = MS_SHOT;
     shot_fly(b, sx, sy, rad, speed > 0 ? speed : 250, -1); /* 0x42a300: endless but for kind 2 */
+    b->height = height;
+    b->born_in_pass = 1; /* queued (0x42fdc0), made in the effects pass 0x42fd60: first ticked next tick */
     b->trap = 1;
     b->trap_fixed = fixed;
     b->trap_chance = chance;
