@@ -3402,8 +3402,8 @@ title_session:
                  ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
                 want_shot = 1; /* in any state */
             if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
-            /* network play: RETURN opens the chat box (0x441970) unless something else holds the keys */
-            if (pnet.io && pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
+            /* RETURN opens the chat box (0x441970, single player too) unless something else holds the keys */
+            if (pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
                                       !game.card_on && !game.map_open && !g_win.missions && !g_win.help))
                 continue;
             if (inv.gprompt.open) { /* the gold amount box takes the keys; clicks do nothing */
@@ -5449,7 +5449,7 @@ title_session:
             render_set_prehud(NULL, NULL);
             g_tip_defer = 0;
         }
-        if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
+        pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (saved_t > 0.0f) {

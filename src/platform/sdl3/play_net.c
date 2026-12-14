@@ -1400,14 +1400,29 @@ static uint32_t fade_col(const uint8_t c[3], int alpha) { /* no alpha text here:
     return 0xFF000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
 }
 
-static void fill_box(sf_surface *s, int x, int y, int w, int h, uint32_t col) {
+static void fill_box(sf_surface *s, int x, int y, int w, int h, uint32_t col, int alpha) {
     for (int yy = y < 0 ? 0 : y; yy < y + h && yy < s->h; yy++)
-        for (int xx = x < 0 ? 0 : x; xx < x + w && xx < s->w; xx++) s->px[(long)yy * s->pitch + xx] = col;
+        for (int xx = x < 0 ? 0 : x; xx < x + w && xx < s->w; xx++) {
+            uint32_t *d = &s->px[(long)yy * s->pitch + xx], o = 0xFF000000u;
+            for (int sh = 0; sh < 24; sh += 8)
+                o |= (uint32_t)sf_blend_ch((int)((*d >> sh) & 255u), (int)((col >> sh) & 255u), alpha) << sh;
+            *d = o;
+        }
 }
 
 void pnet_draw(play_net *n, sf_surface *s, int cam_x, int cam_y) {
-    if (!n->io) return;
     int ox = (s->w - 640) / 2;
+    if (n->chat_open) { /* the edit box (0x441970 -> the text box 0x456550, drawn by 0x456bb0): (120, 372), 400 x 20 */
+        int x = ox + 120, y = SCREEN_H - 480 + 372, w = 400, h = 20;
+        /* channel 0: black box, text (0xe0, 0xe0, 0xe0), caret 0x80; SHIFT: (0x60, 0x20, 0x20), caret (0x40, 0x40, 0x90) */
+        uint32_t bg = n->chat_channel ? 0xFF602020u : 0xFF000000u, caret = n->chat_channel ? 0xFF404090u : 0xFF808080u;
+        fill_box(s, x, y, w, h, bg, 800); /* no frame; the box at opacity 800 */
+        int skip = 0;
+        while (text_px_width(n->chat_text + skip) > w - 14) skip++; /* the box scrolls: the end of the line stays in view */
+        fill_box(s, x + 4 + text_px_width(n->chat_text + skip), y + 4, 6, 12, caret, 500); /* the caret cell, no blink */
+        win_text(s, x + 4, y + 4, n->chat_text + skip, 0xFFE0E0E0u);
+    }
+    if (!n->io) return;
     /* the say lines over the heads (0x453530): centred on the body, 0x50 above it, newest lowest */
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) {
         const nlog *l = &n->say[i];
@@ -1437,24 +1452,12 @@ void pnet_draw(play_net *n, sf_surface *s, int cam_x, int cam_y) {
         draw_text(s, ox + 636 - tw, 5, n->banner_text, 0xFF000000u);
         draw_text(s, ox + 635 - tw, 4, n->banner_text, 0xFFE0E000u);
     }
-    if (n->chat_open) { /* the edit box (0x441970): (120, 372), 400 wide, the font's height + 8 */
-        int x = ox + 120, y = SCREEN_H - 480 + 372, w = 400, h = 20;
-        uint32_t bg = n->chat_channel ? 0xFF602020u : 0xFF000000u, fg = n->chat_channel ? 0xFF404090u : 0xFF808080u;
-        fill_box(s, x, y, w, h, fg);
-        fill_box(s, x + 1, y + 1, w - 2, h - 2, bg);
-        char shown[SF_NET_CHAT_MAX + 4];
-        snprintf(shown, sizeof shown, "%s%s", n->chat_text, (n->tick / 15) & 1 ? "_" : " ");
-        int skip = 0;
-        while (text_px_width(shown + skip) > w - 12) skip++; /* the box scrolls: the end of the line stays in view */
-        win_text(s, x + 6, y + 4, shown + skip, 0xFFE0E0E0u);
-    }
 }
 
 int pnet_event(play_net *n, const SDL_Event *ev, SDL_Window *win, int can_open) {
-    if (!n->io) return 0;
-    if (!n->chat_open) {
+    if (!n->chat_open) { /* single player too: RETURN opens the box (0x443418, no network test) */
         if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && (ev->key.key == SDLK_RETURN || ev->key.key == SDLK_KP_ENTER) &&
-            can_open && n->running) {
+            can_open && (!n->io || n->running)) {
             n->chat_open = 1;
             n->chat_channel = (ev->key.mod & SDL_KMOD_SHIFT) ? 1 : 0; /* SHIFT held: the line goes to every top-left log */
             n->chat_len = 0;
@@ -1476,8 +1479,10 @@ int pnet_event(play_net *n, const SDL_Event *ev, SDL_Window *win, int can_open) 
     SDL_Keycode k = ev->key.key;
     if (k == SDLK_BACKSPACE) {
         if (n->chat_len > 0) n->chat_text[--n->chat_len] = '\0';
-    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_ESCAPE) {
-        if (k != SDLK_ESCAPE && n->chat_len > 0) pnet_chat_send(n, n->chat_text, n->chat_channel);
+    } else if (k == SDLK_ESCAPE || ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && n->chat_len > 0)) {
+        /* the text box answers ENTER only with some text: on an empty one it stays open (talk t04..t07) */
+        /* shortcut: single player drops the line; the original shows it over the player's head (0x453700) */
+        if (k != SDLK_ESCAPE && n->io) pnet_chat_send(n, n->chat_text, n->chat_channel);
         n->chat_open = 0;
         if (win) SDL_StopTextInput(win);
     }
