@@ -105,4 +105,4 @@ def main():
         print("frame %d  orig: sparks %d, others %d: %s" % (f, sp, sum(a.values()), " ".join("%x:%d" % kv for kv in sorted(a.items()))))
         print("          osf : sparks %d, others %d: %s" % (spb, sum(b.values()), " ".join("%s:%d" % kv for kv in sorted(b.items()))))
 
-main()
+if __name__ == "__main__": main()

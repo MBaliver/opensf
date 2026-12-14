@@ -65,7 +65,7 @@ if [ $RUN = 1 ]; then
     for TD in $(python3 -I "$HERE/titledraws.py" "$RES"); do # the title loop's draws, read from the original's trace (falls back to 11)
     for LAG in 0 1; do
       OSF_TITLE_DRAWS=$TD OSF_LAG=$LAG "$HERE/run_osf.sh" "$IN" "$RES/osf" ${T0:+--t0 "$T0"} >/dev/null
-      SC=$(python3 -I "$HERE/sites.py" "$RES" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)
+      SC=$(python3 -I "$HERE/sites.py" "$RES" "${SFPLAY:-$ROOT/build/sfplay}" --score 2>/dev/null || echo 0)
       echo "compare: OpenSF title draws $TD, event lag $LAG: $SC non-spark draws agree" >&2
       [ "$SC" -gt "$BEST" ] && { BEST=$SC; BESTLAG=$LAG; BESTTD=$TD; }
     done
