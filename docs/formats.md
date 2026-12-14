@@ -1900,13 +1900,29 @@ Code: `game_effect` and `game_trap` in `sfplay`. Test: `--crop-trap N` runs the 
   | 0, 1 | x, y |
   | 2 | the OPTION object (shot kind); 0 also means the hit effect is `21007 + rand % 3`, else `21000 + rand % 4` (record word `0x22`) |
   | 3 | angle in degrees, times `0.01745328888888889` (not exactly pi/180) |
-  | 4, 6 | object creation arguments (6 is the speed, 350 for every shooter) |
+  | 4 | the shot's speed, units a tick (queue `+0x20` -> creation struct `+0x48` -> option `+0x118`; 100 in 00010003) |
+  | 6 | the shot's height (queue `+0x24` -> creation `+0x54` -> option `+0x124`, the vertical offset; 350 for every shooter) |
   | 5 | attack power (word 4) |
   | 7 | distance of the start point from (x, y) along the angle, each component truncated, y up on screen |
   | 8 | facing (below 0 → 8) |
   | 9 | non-zero: word `0x25`, the power is the damage as it stands (no roll, no defense) |
   | 10, 11, 12 | stagger chance (word `0x29`), time (`0x2b`), hold (`0x28`); -1 = table 25 |
   | 13 | word `0x48` (20 % extra spark; not modelled) |
+
+  **Script trap shots (field round 10, 2026-12-14; confirmed by running the original, `breakable` and `trap`).** The
+  call `0x42fdc0` from the op (`0x433291..0x433316`) fills the queue record: op 2 `+0xc`, 0 `+0x10` (the position is
+  the record's own point, `+0x48/+0x4c`, which `0x4140a0` made from (x, y), the angle and op 7), 0x13 `+0x18`, op 4
+  `+0x20`, op 6 `+0x24`, the angle's double `+0x28/+0x2c`, the attack record `+0x64`. `0x42a300` copies them into the
+  creation struct, which `0x45e1a0` copies whole to the option at `+0xd0`: op 4 lands on the speed `+0x118` and op 6 on
+  the vertical offset `+0x124`. Kind 0 (`0x42a382`): box (-30, -30, 30, 30), life -1, clip 7, ends on walls and on a
+  body; after creation `0x42a818` hides layers 2 and 3 of the OPTION `00000000` character (the flame and the ice), so
+  the original draws a grey arrow, not the fire bolt (kind 7 the same; kind 4 shows layer 2, kind 5 layer 3). The
+  shot, like every queued object, is built in the effects pass, so its first move is on the next tick; the same holds
+  for the kind-2 jet, whose strike window (ages 5..30) starts a tick later than OpenSF had it (`trap`: the first
+  jet hit in frame 117 in both now). Seen in `breakable` (00010003, turret 51004 at (83886, 2439), angle -111, speed
+  100): the arrow flies about 100 units a tick and strikes the player at frame 43, OpenSF's fire bolt flew 350 a
+  tick and struck at frame 36. OpenSF (`game_trap`): speed = op 4, height = op 6, layers 0 and 1 for kinds 0 and 7,
+  `born_in_pass` for shots and jets.
 
   The record's hit rate (word `0x24`) is 9999 and the target flags are `0x13`.
 - Kind 2, used by 363 of 372 commands, is a jet that stays on its spot:
@@ -3232,11 +3248,33 @@ single-line translucent box (`alpha = 500`) with a 1 px outer black frame
 **Chests and other usable objects (2026-12-10, `0x40ee70` and `0x416bb0`; confirmed).** The original gives
 them no tag and no outline. The tag's text is the scenery's own name (`+0x30`, the `Scenario.Mct` name), and
 the shipped chests, troughs, levers and doors have an empty one (only the Warehouses are named), so nothing is
-drawn for them; the only sign is the Check Targets square around the cursor, which turns from opacity 100 to
-300 (white for a kind-0 object) while something is under it. OpenSF shows both of those, and adds, on the
+drawn for them; the signs are the Check Targets square around the cursor, which turns from opacity 100 to
+300 (white for a kind-0 object) while something is under it, and the brightening below. OpenSF shows those, and adds, on the
 "OpenSF Options" page, **Highlight Usable Objects** (on by default, 17th number of the second line of
-`opensf-video.cfg`): the usable object under the cursor is drawn 18 % brighter and an unnamed one gets the
-blue tag "Use" (`ui.usable`). Off, it is the original. `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
+`opensf-video.cfg`): an unnamed usable object under the cursor gets the blue tag "Use" (`ui.usable`). Off, it is
+the original. (It used to draw the object 18 % brighter as well; the original's own +300 below replaced that.)
+
+**The hovered object is drawn lighter (2026-12-14, field round 10; confirmed by running the original).** The tail
+of `0x40ee70` (`0x40f836..0x40f8eb`): when the walk down the pick list settled on an object (its number, kept in
+a local, is not -1), every display cell of the screen whose number is that object's gets its R, G and B strength
+raised by 300 (`GetR/G/B + 0x12c`, then the three setters). It applies to whatever the tag routine stopped at:
+an enemy, a person, scenery (a chest, a lever, the stand-in of an Enemy Hole: the scenery's own number, not the
+enemy's), a ground item; not the local player, who is skipped. At full strength a pixel becomes
+`c + (255 - c) * 300 / 1000` (measured on the opened chest of 00000001: `0.70 c + 76` on all three channels). The
+routine returns before it while the gold amount box is open. OpenSF: `render_frame` (`play_ui.c`) adds 300 to the
+hovered actor's tint, layer by layer (`hl`, `hl_tint`, `hl_layers`); shortcut: kind 5 (a stand-in whose enemy
+is gone) is not brightened.
+
+**The tag's plate (2026-12-14; confirmed, `0x40f012`, `0x40f15d`, `0x40f3e2`, `0x40f6f5`).** With `half =
+6 * strlen / 2` (for an enemy the name has the full-width space in front, two more bytes): the plate is filled
+from `(x - half - 4, top - 2)` to `(x + half + 1, top + 13)`, both corners drawn (`2 half + 6` by 16 pixels), the
+outline one pixel further out on each side (opacity 800), the text at `(x - half, top)` with its shadow at
+`+1, +1`. A ground item's tag uses `x + 2` and `top = y - 24` (`0x40f241..0x40f26f`). OpenSF drew the plate 2
+pixels wider and 1 shorter, and an item's 2 pixels to the left (`chest`: the "Meat" tag).
+
+**The Check Targets square's "something is in it" (2026-12-14).** The objects of the pick list count; a piece of
+scenery whose MEAN flag is 0 is not in it (seen in `trap`: the jet nozzle 58000 of 00010002 under the cursor leaves
+the square at opacity 100; OpenSF counted every drawn actor, `sf_actor.nopick`). `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
 for the original's look) stands by scenery object ID with the cursor on it.
 
 **Belt press (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just
@@ -4746,8 +4784,8 @@ then the Warrior's blow lands a tick early at 229: the swing's area); `boss_fros
 Still apart:
 - **A script trap shot hurts the player in OpenSF where the original's does not** (`boss_tower` frame 34: turret
   `10051002`, 262 units away, its kind-0 shot at speed 350 overlaps the player's box on its first step; `boss_frost`
-  frame 342: turret `10051001`, 1840 units away). No shot of a `CREATEOPTIONANGLE` kind 0 was seen to hit the player in
-  the original's traces. Cause not found (wall or scenery stop at the start point, the shot's box, or its target flags).
+  frame 342: turret `10051001`, 1840 units away). Settled in field round 10 (see "Script trap shots" above): the speed is
+  operand 4 (a script variable: 100 for turret 51004 of 00010003), not 6, so the original's arrow is 3.5 times slower and lands later.
 - Small enemy position drifts (1..8 units, a Golem's y in `boss_earth` from tick 223, a Shaman and a Bat in
   `boss_purgatory` from tick 225) and the AI's next choice a tick early after them: the enemy walker's area.
 - The Warrior's first blow a tick early (`boss_dusty`, `boss_gargoyles`): the swing timing (combat).
@@ -4916,3 +4954,39 @@ Scenarios (`tools/difftest/scenarios`): `female_walk` (Witch 20 on the road: wal
 
 Not explained / still apart: the slide of the chosen portrait in the middle (`n_slide_mid` 5.4 %, the man's 7.5 % too: the title screens are not tick-synchronised); behind the gate of 00000005 the original hides a goblin and the companion that OpenSF draws faded (the occluder fade); the man's `death.in` has one extra draw in OpenSF at tick 495 (an enemy, before the fall: 229 index-for-index), not looked into.
 
+
+## Differential run, field objects round 10 (2026-12-14; confirmed against the original's draw trace, saves and pictures)
+
+Four new scenarios walk to a field object and use it (`tools/difftest/scenarios`):
+
+| scenario | what | non-spark draws agreeing | saves | pictures (world %) |
+|---|---|---|---|---|
+| `chest` | 00000001 spawned beside the three chests of the road (`# spawnat: 00000001 81121 1510`): opens the west one, the gold one and the south one (`[CHECKNET]` swaps, `CREATEITEMTABLE` / `CREATEITEM 4`), Save and Exit | 718 / 718 (whole run) | identical | 0.0 .. 1.6 |
+| `trap` | Dusty Ruins 00010002 (a lit dungeon): walks into the strip of the fire jet 58001 and stands there through three jets | 998 / 998 (whole run) | identical | 0.7 .. 1.7 |
+| `automap` | 00000001: `n` opens the automap window, the arrows scroll it, Return, a click on it, `n` closes it | 287 / 287 | identical, the explored mask `M0000000100.msk` byte for byte | 0.0 .. 1.2 |
+| `breakable` | 00010003 (mksave Warrior 30): breaks the Enemy Hole 30100 through its scenery 30104; `# park: 7000` moves the 29 enemies of the area away first | 218 (to frame 97) | identical | 0.0 .. 0.5 to the break |
+
+New in the harness: `# park: R` (`mctpatch.py --park R`) moves every enemy with a body within R of spawn 0 onto the spot of
+the farthest one, so a scenario can reach a field object without fights (the enemy walker is another round's work).
+
+Fixed (each confirmed by running the original):
+- The hovered object is drawn lighter (`0x40ee70` tail), the tag's plate geometry, the Check Targets square ignoring
+  MEAN-0 scenery: see "Chests and other usable objects" and the paragraphs after it.
+- **A wall-follow walk that ends keeps the player's facing** (`0x435371`: when the walker answers anything but 1 the player
+  is left as he was, position and facing). OpenSF restored the position but kept the facing of the last step (`trap`,
+  frame 40: facing 5 in the original).
+- Script trap shots: speed operand 4, height operand 6, the arrow layers, first move a tick after the op; the jet's
+  window a tick later (see "Script trap shots" under `CREATEOPTIONANGLE`).
+
+Still apart:
+- **The Enemy Hole's drop roll** (`breakable`, frame 98): table 20 (one roll, 100 %) takes slot 2, pool 103 (any of
+  weapons, armour, accessories, levels 1..4, rarities 0 and 1, mask 1). The original draws the roll (`0x4175ff`) and the
+  slot (`0x41763d`) and then nothing: its count (`0x465500`, three calls) found no candidate, so no `0x401520` nine-digit
+  draw and no item. OpenSF finds 921000 of weight (weapons 302000, armour 397000, accessories 222000) and makes an item
+  (60 draws). In `kill_drop` (00000001, table 21, also pool 103) the original found the candidates. What empties the
+  template lists here (the scenario, the level-30 character, something else) is not found.
+- The jet's puff (effect 20009) shows a bright streak from the nozzle for about 12 ticks in the original; OpenSF draws
+  only the cloud (the effect's frame 0 is empty).
+- `chest` c02: the original's tag stays on the chest where OpenSF's goes to a Goblin passing in front (1.4 %).
+- Darkness is not compared: Wine draws no darkness overlay and the harness runs OpenSF without it; the lit dungeon of
+  `trap` is the only dark-area coverage (draws and saves).
