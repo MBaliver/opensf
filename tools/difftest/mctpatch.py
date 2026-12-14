@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""mctpatch.py MCT [--spawn X Y] [--boss ATK HP] [--list]
+"""mctpatch.py MCT [--spawn X Y] [--boss ATK HP] [--park R] [--list]
 Patch a SANDBOX copy of a Scenario.Mct so a boss map is reachable in a short scenario (compare.sh's `# spawnat:` and
 `# bosspatch:` lines). The pristine file is kept as MCT.orig (made on first use) and every patch starts from it.
   --spawn X Y   spawn entry 0 moved to (X, Y)
   --boss ATK HP every rank-100 enemy (tail word 8) gets melee and spell powers (words 24..26, 36..38, non-zero ones) ATK and HP (word 9) HP
+  --park R      every enemy with a body within R of spawn 0 (after --spawn) moved onto the spot of the enemy farthest
+                from it, where they sleep: a field-object scenario then meets no walker (compare.sh's `# park: R`)
   --list        print the spawns and the enemies (id, char, AI, rank, HP, melee powers, position)"""
 import os, shutil, struct, sys
 
@@ -51,6 +53,14 @@ def main():
             x, y = int(a.pop(0)), int(a.pop(0)); dirty = True
             for i in range(i32(b, sp)):
                 if i32(b, sp + 4 + 16 * i) == 0: struct.pack_into('<2i', b, sp + 8 + 16 * i, x, y)
+        elif k == '--park':
+            r = int(a.pop(0)); dirty = True
+            sx, sy = next(struct.unpack_from('<2i', b, sp + 8 + 16 * i) for i in range(i32(b, sp)) if i32(b, sp + 4 + 16 * i) == 0)
+            body = [x for s, x, t in en if i32(b, s + 4) >= 0]
+            d2 = lambda x: (i32(b, x) - sx) ** 2 + (i32(b, x + 4) - sy) ** 2
+            far = struct.unpack_from('<2i', b, max(body, key=d2))
+            for x in body:
+                if d2(x) < r * r: struct.pack_into('<2i', b, x, *far)
         elif k == '--boss':
             atk, hp = int(a.pop(0)), int(a.pop(0)); dirty = True
             for _, _, t in en:

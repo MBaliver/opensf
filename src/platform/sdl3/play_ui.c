@@ -3828,7 +3828,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
         .anim = anim, .dir = so->is_anim ? 8 : 0, .frame = fr,
-        .layer_mask = 0, .is_player = 0, .floor = so->floor,
+        .layer_mask = 0, .is_player = 0, .floor = so->floor, .nopick = !so->mean,
         .alpha = so->trans > 1000 ? 1000 : so->trans, /* the object's opacity, 1..999 translucent (0 draws nothing) */
         .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
         .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
@@ -3905,6 +3905,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16];
     int nactors = 0;
+    int hl = -1; /* the actor the pick names: 0x40ee70 brightens it (below) */
     int16_t portal_tint[4][3];
 
     int16_t ptint[PLAYER_NLAYERS][3];
@@ -3959,12 +3960,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
         if (!n->active || !n->shown) continue;
+        if (hover_kind == 2 && hover_idx == i) hl = nactors;
         pick_actor_npc(w, n, &actors[nactors++]);
     }
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->hole) continue; /* a bodiless enemy has nothing to draw */
+        if (hover_kind == 1 && hover_idx == i) hl = nactors;
         pick_actor_enemy(w, e, &actors[nactors++]);
     }
 
@@ -4041,13 +4044,14 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         };
     }
 
-    static const int16_t hint_tint[3] = { 1180, 1180, 1180 };
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
         if (!so->active || !so->shown || so->trans <= 0) continue;
-        pick_actor_sobj(w, so, &actors[nactors]);
-        /* OpenSF: the usable object under the cursor is brightened */
-        actors[nactors++].tint = g_opt.usable_hint && hover_kind == 3 && hover_idx == i && so->usable ? hint_tint : NULL;
+        /* a stand-in for an enemy (+0xec) is picked as that enemy, but the number brightened is the scenery's */
+        if ((hover_kind == 3 && hover_idx == i) ||
+            (hover_kind == 1 && so->link >= 0 && so->mean && world_enemy_slot(w, so->link) == hover_idx))
+            hl = nactors;
+        pick_actor_sobj(w, so, &actors[nactors++]);
     }
 
     /* Transport's portal (0x4201b0): piece i starts at tick 7i, 300 high and
@@ -4142,6 +4146,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             anim = 0;
         }
         if (ndt >= MAX_DROPS) continue;
+        if (hover_kind == 4 && hover_idx == i) hl = nactors;
         for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = drop_tint[ndt][1][c] = 1000;
         for (int c = 0; c < 3; c++) drop_tint[ndt][0][c] = (int16_t)d->item->tint[c];
         actors[nactors++] = (sf_actor){
@@ -4159,12 +4164,35 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         ndt++;
     }
 
+    /* 0x40ee70's tail: every display cell of the object the hover tag settled on (an enemy, a person, scenery, a
+     * ground item; not while the gold amount box is open) gets 300 more of each colour strength, so it is drawn
+     * lighter: c + (255 - c) * 300 / 1000 at full strength. shortcut: kind 5 (a stand-in whose enemy is gone) is
+     * not brightened, the scenery is not known here. */
+    static int16_t hl_tint[3], hl_layers[SF_MCT_NLAYERS][3];
+    if (hl >= 0 && !(inv && inv->gprompt.open)) {
+        sf_actor *a = &actors[hl];
+        for (int k = 0; k < 3; k++) hl_tint[k] = (int16_t)((a->tint ? a->tint[k] : 1000) + 300);
+        if (a->layer_tint && a->nlayer_tint > 0) { /* the layer's strength times the whole's, then + 300 */
+            for (int l = 0; l < SF_MCT_NLAYERS; l++)
+                for (int k = 0; k < 3; k++)
+                    hl_layers[l][k] = l < a->nlayer_tint
+                                          ? (int16_t)(a->layer_tint[l][k] * (a->tint ? a->tint[k] : 1000) / 1000 + 300)
+                                          : hl_tint[k];
+            a->layer_tint = (const int16_t(*)[3])hl_layers;
+            a->nlayer_tint = SF_MCT_NLAYERS;
+            a->tint = NULL;
+        } else {
+            a->tint = hl_tint;
+        }
+    }
+
     {   /* 0x416bb0: the pick box is bright (300, else 100) when ANY object of the screen's pick list is in it, the
-         * player and the companion included, not only what a click would act on */
+         * player and the companion included, not only what a click would act on; scenery whose MEAN is 0 is not
+         * in it (seen: the jet nozzle 58000 of 00010002 under the cursor leaves the box at 100) */
         int h = pick_half();
         g_box_any = 0;
         for (int i = 0; h > 0 && i < nactors && !g_box_any; i++)
-            if (!actors[i].floor && sf_actor_pick(&actors[i], cam_x, cam_y, mx - h, my - h, mx + h, my + h)) g_box_any = 1;
+            if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], cam_x, cam_y, mx - h, my - h, mx + h, my + h)) g_box_any = 1;
     }
 
     if (show_objs) {
@@ -4395,9 +4423,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
              * text's top in its 16 px bar; ours is 14 px, so it is centred:
              * the 11 px orb 1–2 px from the top and bottom borders. */
             int lead = hover_kind == 1 ? 12 : 0;
-            int tw = text_px_width(disp) + 8 + lead;
-            int th = 15; /* the plate runs from the text's top - 2 to + 13 (0x40ee70), the outline 1 more each side */
-            int bx = sx - cam_x - tw / 2;
+            /* 0x40ee70: the plate is (x - half - 4, top - 2) .. (x + half + 1, top + 13), both corners drawn, half =
+             * the text's width / 2; the outline 1 more each side. A ground item's tag stands 2 px right (0x40f26f). */
+            int half = (text_px_width(disp) + lead) / 2;
+            int tw = 2 * half + 6;
+            int th = 16;
+            int bx = sx - cam_x + (hover_kind == 4 ? 2 : 0) - half - 4;
             int by = sy - cam_y - y_lift - 2;
             if (bx < 4) bx = 4;
             if (bx + tw > s->w - 4) bx = s->w - 4 - tw;

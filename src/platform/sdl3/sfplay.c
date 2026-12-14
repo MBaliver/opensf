@@ -4947,6 +4947,7 @@ title_session:
             /* the engine's step is truncated every tick (ftol); the carried remainder is for the fixed-stride walk only */
             pwalk.smooth = g_opt.fixed_walk;
             const double keep_x = px_f, keep_y = py_f;
+            const int keep_dir = pdir;
             int rc = player_walk_step(&game, &pwalk, &px_f, &py_f, pw_gx, pw_gy, step, &pdir);
             if (pwalk.ended && !g_opt.path_assist) {
                 /* 0x435371: the player takes the walker's step only when it returns 1; any other answer (arrived,
@@ -4956,6 +4957,7 @@ title_session:
                 if (!running) {
                     px_f = keep_x;
                     py_f = keep_y;
+                    pdir = keep_dir; /* and the facing of the last step (seen: a wall-follow ending keeps facing 5) */
                 }
                 path_n = path_i = 0;
                 pw_idx = -1;

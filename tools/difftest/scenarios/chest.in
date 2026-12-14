@@ -1,0 +1,17 @@
+# Field objects: chests. Area 00000001, spawn 0 moved between its four chests: west, north and south roll drop table 4
+# at the chest + (200, 200), east drops 10..30 gold. The player opens the west chest, then the east one, then the
+# south one, walks to the gold, Save and Exit. Compared: the table and gold rolls, the ground items, the save.
+# seed 00000001 0
+# spawnat: 00000001 81121 1510
+0     move 320 246
+100   shot c00
+300   click 224 238
+2000  shot c01
+2200  click 414 238
+4000  shot c02
+4200  click 322 296
+6000  shot c03
+6500  key Escape
+7500  click 320 324
+8500  click 345 208
+11000 end
