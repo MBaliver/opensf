@@ -3164,12 +3164,12 @@ void game_enemy_state(sf_game *g, const enemy_t *e, int dead) {
         sf_scr_run(&g->vm, SF_SCS_ST_ENEMYDEAD, 14000000 + g->w->mct.enemies[e->mct_idx].id);
 }
 
-/* The kill itself: the loot and the experience come with the hit, the scenario is told when the
- * corpse has played out (game_corpse_tick). A body with no character to play (a hole) or
- * one of the fallback stray enemies is told at once. */
+/* The kill itself: the experience comes with the hit, the loot on the dying state's first tick and the
+ * scenario is told when the corpse has played out (game_corpse_tick). A body with no character to play
+ * (a hole) does all of it on that first tick; a fallback stray enemy is told at once. */
 void game_enemy_dies(sf_game *g, enemy_t *e) {
     if (g->net_mode == 1) pnet_enemy_died(g, e); /* 0x45bec0: the host tells everyone, with the damage table */
-    e->death_t = e->has_es && !e->hole && e->asset_idx >= 0 ? 0 : -1;
+    e->death_t = e->has_es && (e->hole || e->asset_idx >= 0) ? 0 : -1;
     game_enemy_killed_ex(g, e, e->death_t < 0); /* with a corpse the loot waits for its first tick */
     e->fade = 0;
     if (e->death_t < 0) game_enemy_state(g, e, 1);
@@ -3183,7 +3183,12 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
         game_enemy_spoils(g, e);
-        game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u));
+        if (!e->hole) game_effect(g, 21010, e->x, e->y, (int)(sf_rng_next(&sf_crt) % 8u)); /* 0x45bf9b: only with a character (+0x14) */
+    }
+    if (e->hole) { /* 0x45c297: no character (+0x14 0): the scenario is told on the same tick */
+        e->death_t = -1;
+        game_enemy_state(g, e, 1);
+        return 1;
     }
     /* A chart 8 of the death animation, when there is one, is what plays. */
     if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)

@@ -394,6 +394,18 @@ def main():
         if v != last:
             os.pwrite(fd, b"%010d\n" % v, 0)
             last = v
+            if os.environ.get("TICKRUN_ITEMS") and v in {int(x) for x in os.environ.get("TICKRUN_ITEMS_AT", "1").split(",")}:
+                # TICKRUN_ITEMS=FILE, TICKRUN_ITEMS_AT=F1,F2..: at those frames, the item manager's ([0x48ce14]) five template
+                # lists (+cat*4, linked by +0x8c): `frame cat n` then `id:rarity:level:weight:mask` (+0x14, +0x18, +0xc0 weapons and armour /
+                # +0x90 others, +0x78, +0x88)
+                im = rd_u32(mem, 0x48ce14) or 0
+                with open(os.environ["TICKRUN_ITEMS"], "a") as itf:
+                    for cat in range(5):
+                        p, out = rd_u32(mem, im + 4 * cat) if im else 0, []
+                        while p and len(out) < 5000:
+                            out.append(":".join(str(rd_u32(mem, p + o)) for o in (0x14, 0x18, 0xc0 if cat < 2 else 0x90, 0x78, 0x88)))
+                            p = rd_u32(mem, p + 0x8c)
+                        itf.write("%d %d %d %s\n" % (v, cat, len(out), " ".join(out)))
             if os.environ.get("TICKRUN_RNG") and v >= 1:
                 rng_addr, cands = rng_step(gp, mem, v, rng_addr, cands, tabs, os.environ["TICKRUN_RNG"])
         if trace is not None:
