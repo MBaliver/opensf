@@ -6513,7 +6513,8 @@ static int game_spawn_pos(const sf_game *g, int32_t id, int32_t *x, int32_t *y) 
 }
 
 /* 0x43a260's probe: the swept strip from the player toward the portal's spot, as a free-area test
- * (0x4145b0, kind mask 2 = class 0 bodies only, which OpenSF has none of: walls and judge cells; mode 0)
+ * (0x4145b0, only_walls 0, kind mask 2 = the class-0 bodies, the solid scenery; no other body is passed: walls,
+ * scenery and judge cells; mode 0)
  * on the box (-80, -580)..(79, 79) for "up", (-80, -80)..(79, 579) down, (-580, -80)..(79, 79) left and
  * (-80, -80)..(579, 79) right, all relative to the player. */
 static int portal_room(const sf_game *g, int d) {
@@ -6521,7 +6522,7 @@ static int portal_room(const sf_game *g, int d) {
         { -80, -580, 79, 79 }, { -80, -80, 79, 579 }, { -580, -80, 79, 79 }, { -80, -80, 579, 79 },
     };
     const int32_t pos[2] = { g->px, g->py };
-    return sf_nav_area_free(&g->w->nav, pos, BOX[d], 1, NULL, 0, 0);
+    return sf_nav_area_free(&g->w->nav, pos, BOX[d], 0, NULL, 0, 0);
 }
 
 /* Opens the portal 500 units from the player on the axis nearer the aim (-y, +y, -x, +x), or on
@@ -7163,6 +7164,14 @@ int game_nav_test(void) {
         CHECK("walls only: the character is not in the way", cut == 0 && out[0] == 600);
     }
     CHECK("outside the grid does not block (GetGroundRect clamps)", sf_nav_area_free(&nav, (const int32_t[2]){ -500, -500 }, tiny, 0, NULL, 0, 0));
+    { /* solid scenery (class 0) blocks with only_walls 0 and, as the original's bolts show, with only_walls 1 */
+        sf_nav_block_rect(&nav, 300, 700, 340, 740);
+        const int32_t a[2] = { 100, 720 }, b[2] = { 600, 720 };
+        CHECK("scenery blocks a body's sweep (x = 289)", sf_nav_move_swept(&nav, a, tiny, b, 0, NULL, 0, 0, out) == 1 && out[0] == 289);
+        CHECK("walls only: scenery still cuts the sweep", sf_nav_move_swept(&nav, a, tiny, b, 1, NULL, 0, 1, out) == 1 && out[0] == 289);
+        CHECK("walls only: a free-area test on scenery is blocked", !sf_nav_area_free(&nav, (const int32_t[2]){ 320, 720 }, tiny, 1, NULL, 0, 1));
+        nav.ndyn = 0;
+    }
     /* a debris chunk's flight (0x45e1e0): each tick the line's next point, swept from where it stands:
      * a wall stops it where it stands, and each tick tries again from there */
     {
@@ -7254,6 +7263,7 @@ int game_nav_test(void) {
 #undef CHECK
     free(nav.attr);
     free(nav.walls);
+    free(nav.dyn);
     fprintf(stderr, "nav: %d wrong\n", bad);
     return bad;
 }

@@ -4166,6 +4166,8 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 - **Single player ticks one map** (the local player's, `0x4452a0`): `0x429ce0` the **objects**, `0x42fd60` the **effects**, `0x4305d0` the **script**, once per 33 ms.
 - **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the stateful scenery (10000000+), the NPCs (12000000+), the **enemies** (14000000+), the **companions** (16000000+), the ground items, then the **option objects** (missiles, spell flames, debris, 40000000+, in the order made). OpenSF walked its missile slots, which are reused, so two objects of one tick could run in the wrong order: in `en_ranged` (frame 452) two goblins' arrows reach the player in one tick, the original rolls the older arrow (a goblin with hit 200, 98 %) first and both hit; OpenSF rolled the other one (hit 170, 90 %) first on the same `rand()` value 93 and missed. Since 2026-12-15 (query10) `game_tick_objects` takes them by their serial (the order made; one made during the pass comes last and runs in it): en_ranged 571/571. An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass**. This does **not** hold for the option objects built through the `0x42fdc0`
+
+- **Objects** (`0x429ce0`): the list is sorted by object number, and every object's vtable `+8` runs in that order: the players (0..3), the Scenario.Mct scenery objects (class 0, `10000000 + id`), the NPCs (`12000000 + id`), the **enemies** (`14000000 + id`), the **companions** (`16000000 +` player), the Mct's placed ground items (`18000000 + id`, none in the shipped maps), then the **option objects** and the dropped ground items (`40000000 +` one counter, map slot `+0x14`, in the order made; corrected 2026-12-14, order10: the numbers are the loader's `0x427b50` calls of the insert `0x4298c0`, which puts a node before the first with a larger number, so equal numbers keep their order of creation; the option maker `0x429dd0` and the item dropper `0x427970` take the next value of the counter, which starts at 40000000). An object made during the pass goes into the list by its number, behind the one that made it, so **it is ticked in that same pass**. This does **not** hold for the option objects built through the `0x42fdc0`
 queue (an enemy's arrow): they are made in the effects pass, after this one, and first fly on the next tick
 (corrected 2026-12-11, en_ranged and en_arrow0..3 agree). The enemies run in their numbers' order: 14000000 + the
 Scenario.Mct record's **id**, which is not always the file order (corrected 2026-12-14, walker10: 01000002 lists its two
@@ -4182,7 +4184,7 @@ nests' groups, ids 30000.. and 30100.., before ids 0..35, and the original ticks
 - **`0x414990(map, ignore, from, box, to, out, slide, only_walls, kind_mask, mode)`**: `out = to` at first; the candidate blockers are the same three kinds, taken from the swept rectangle (the box at `from` joined with the box at `to`). The axis with the larger |delta| is stepped one unit at a time (**ties go to y**), the other interpolated with truncating integer division `from + (a - from_a) * (to_b - from_b) / (to_a - from_a)` and clamped between its two ends. **A blocker the box already overlaps at `from` is ignored for the whole move** (so a body inside a wall can walk out). For each other blocker the last position before the box first meets it is a candidate; the candidate nearer to `from` (on either axis) is kept. Returns 1 when `out != to`.
 - **Slide hints** (`slide` 1 up, 2 down, 3 left, 4 right; ✔ confirmed, implemented as `sf_nav_move_slide`): only for a move along one axis (a hint on the axis the move runs along, or a move that is not axial, drops it). The swept rectangle grows one unit toward the hint side, so a blocker just beside the box is looked at too. For every step the box takes clear of a blocker, the box shifted one unit toward the hint side is tested against that blocker: touching it marks the step 2, clear of it marks the step 1 when nothing marked it yet (so 0 = no blocker was near at all, 1 = only blockers it does not touch, 2 = it touches one). After the sweep (cut short or not): when every mark is 0, `out` moves one unit toward the hint side (a wall that ended: hug where it was); else the first step marked 1 (nearest `from`) is looked for, and when `out` lies at or beyond it along the move, `out` is pulled back to that step and moved one unit toward the hint side (the corner is turned); a step marked 2 is skipped; none marked 1: `out` is left. Those marks are how the walker follows a wall round its end.
 - **Who calls them, with which flags** (from the callers' arguments): the player's stagger push `0x435870`, the player's blow lunge `0x4364e0` and its sibling lunges, the enemies' stagger push `0x45bb20`: box = the body's, `only_walls 0`, **mask `0xff` (every other body blocks)**, mode 0, slide 0. The companion's dash `0x460a00`: the same but mask 2 (scenery only), and the Explosion's order `0x4145b0(..., 0, 2, 0)`. The walkers `0x454930`: slide = their own, mask `0xff` or the caller's. An option object's flight `0x45e1e0`: box = its own, **`only_walls 1`, mask `0xff`, mode 1**; first `0x4145b0(..., 1, 0xffffffff, 1)` at its own spot (blocked and its touch flag `+0x114 == 1`: it finishes), then the swept move to the point its line has reached; cut short with the touch flag: it finishes; otherwise its position is `out` (so a mine's debris chunk, whose touch flag is 0, **stops before the wall and tries again from there each tick**).
-- **OpenSF** (`src/core/nav.c`): `sf_nav_area_free`, `sf_nav_move_swept`, over the judge attribute bits (`nav->attr`), the wall objects as exact rectangles (`nav->walls`, `.passable` = the conditional flag) and the solid scenery rectangles (`nav->dyn`); the characters a caller wants as blockers are passed in. Used by: the companion's dash (`partner_ai.c exec_dash`, with the exact heading `atan2(-dy, dx)` and `pos + (int)(step * cos a), pos - (int)(step * sin a)`, no longer a thousandths vector), the Explosion's order, a flying option object (mine debris), the player's and the enemies' stagger push, and (below) the walker. `sfplay --test-nav GAMEDIR` checks the rules on a made-up grid (a 160-wide box stops at `x = 720` before a wall starting at 800, the interpolation, the already-inside rule, cells, modes 0 and 1, a character, the grid's edge).
+- **OpenSF** (`src/core/nav.c`): `sf_nav_area_free`, `sf_nav_move_swept`, over the judge attribute bits (`nav->attr`), the wall objects as exact rectangles (`nav->walls`, `.passable` = the conditional flag) and the solid scenery rectangles (`nav->dyn`); the characters a caller wants as blockers are passed in. The solid scenery is the engine's **class 0** (kind bit 2): the Mct scenery objects (`0x45dca0`), whose display object takes `SetStatus(EXST != 0)` and `SetJudgement(+0x20)`, the Mct rect (`0x45e080`); `SetJudgementObject` (RKC_RPGSCRN `0x10005cb0`) lists those with status bit 0 whose rect meets the box, edges inclusive. OpenSF tests `nav->dyn` in every call, `walls_only` or not. The disassembly says `0x414990` reads the character block only when only_walls is 0 (the option flight `0x45f0d8` passes slide 0, only_walls 1, mask 0xff, mode 1), but the original's bolts end on a bench as if the scenery cut their walls-only flight (hunter_scenery h04, h05, 2026-12-14, order10: a walls-only flight plus the touch list of the box at the old spot is a tick late). Why is **open** (the scenery may also sit in the wall block `+0x40`). Every only_walls 0 caller of the engine has kind bit 2 (the walkers 0xff, the pushes 0xff, the dash, the Explosion order, the portal probe `0x43a260`, Plasma / Earth Spears / Lightning Storm, the cast and click checks `0x43fcc0`, `0x441c00`, `0x448b50`, the portal site `0x420020`: `(0, 2, 0)`), and none uses mode 1, so the class-0 `+0xf8` rule of mode 1 never applies. Used by: the companion's dash (`partner_ai.c exec_dash`, with the exact heading `atan2(-dy, dx)` and `pos + (int)(step * cos a), pos - (int)(step * sin a)`, no longer a thousandths vector), the Explosion's order, a flying option object (mine debris), the player's and the enemies' stagger push, and (below) the walker. `sfplay --test-nav GAMEDIR` checks the rules on a made-up grid (a 160-wide box stops at `x = 720` before a wall starting at 800, the interpolation, the already-inside rule, cells, modes 0 and 1, a character, the grid's edge).
 - **The walkers** (✔ 2026-12-10): the player's click-to-move, the enemies' approach, retreat, wander and walk home, and the companion's follow and fetch now move **the body's box** over the exact wall rectangles and the other bodies with the engine's walker (next section). Before, they moved a point over the 160-unit grid in which wall objects were rasterised to whole cells (the centre stopped 80 units nearer a wall, walls narrower than a cell blocked a whole cell, bodies never blocked each other). `sfplay --test-reach` (below) shows no place the old way reached that the walker does not.
 - The debris chunk that **slides along walls**, as the entry asked: it does not creep along (its line's target runs on, but the first step along the longer axis meets the wall again), it stops before the wall and keeps trying; what makes a body turn a wall corner is the slide hints above.
 
@@ -4891,6 +4893,55 @@ and draw values. The walker itself did not differ in any of them; it was not cha
 - **Not looked at further, since nothing called for it:**
   - the class-0 bodies of mask 2 in `0x4145b0`;
   - whether the NPCs (12000000+) also tick by id rather than file order (OpenSF ticks them by slot).
+
+## Differential run, order round 10 (2026-12-14): the objects pass beyond the enemies, and the class-0 bodies
+
+- **The list** (`0x429ce0`). It walks the map's object list (head at `+8`; a node is `[0]` class, `[2]` object,
+  `[3]` next). `0x4298c0(type, number)` inserts a node before the first with a larger number, so equal numbers keep
+  their creation order, then rebuilds the index array that `0x4299e0` binary-searches. `0x429600` maps the type to
+  class and constructor:
+  - 0 → class 0, the Mct scenery `0x45dca0` (vtable `0x476de8`; its tick `0x45ddd0` only draws, no `rand()`);
+  - 10000000 → class 1, the NPCs `0x45d020`;
+  - 20000000 → class 2, the enemies `0x458de0`;
+  - 30000000 → class 3, the ground items `0x458890` (tick `0x458930`, no `rand()`);
+  - 40000000 → class 5, the companion `0x45f410`;
+  - 50000000 → class 4, the options `0x45e120`.
+- **The numbers** come from the Mct loader `0x427b50` (calls at `0x428209`, `0x42869f`, `0x428bed`, `0x4292e7`):
+  scenery 10000000 + id, NPCs 12000000 + id, enemies 14000000 + id, Mct items 18000000 + id (skipped when `0x482db0`
+  is 2; the shipped maps place none). The companion is 16000000 + player (`0x450211`). The options (`0x429dd0`) and the
+  dropped items (`0x427970` with -1) share one counter at map `+0x14`, which map init sets to 40000000.
+- **NPCs before enemies.** sfplay.c now runs `game_npcs_early` before the enemy pass, not after it. NPC ids are in file
+  order in every shipped map (`tools/difftest/mctorder.py GAMEDIR` lists, per class, the maps where they are not), so
+  slot order is id order and no sort is needed. No map has both wandering NPCs (00000000, 01000000) and enemies, so no
+  scenario shows the change: every score is the same.
+- **Options by creation order.** `game_tick_objects` now visits the option objects and missiles by creation serial
+  instead of slot. A reused slot no longer moves a new object ahead of an older one. A debug sweep saw slot order ≠
+  serial order hundreds of times (hunter volleys, enemy arrows, bosses, mines, spells), yet no score moved.
+- **Unsorted ids in the shipped data.** Scenery ids are unsorted in nearly every map, which is harmless because the
+  scenery draws no `rand()`. Enemy ids are unsorted in 00000001, 00010003, 00010005, 01000002, 01020001, 01030000/1,
+  01050000/1 and 99000006 (handled by walker10).
+- **Class 0 in `0x4145b0` is the solid Mct scenery.** These are the scenery objects whose display object has
+  `SetStatus(EXST != 0)` and `SetJudgement(+0x20)`, the Mct rect (`0x45e080`). They live in the character block (map
+  `+0x48`, `0x429a40`), and `SetJudgementObject` (RKC_RPGSCRN `0x10005cb0`) overlaps them edges inclusive. OpenSF
+  already had them as `nav->dyn` (`sf_nav_block_rect`); the old note "class 0 not modelled" was wrong.
+  - Every only_walls 0 caller passes kind bit 2: Plasma, Earth Spears and Lightning Storm (`0x42b604`, `0x42e34b`,
+    `0x42e8a6`), `0x4200f0`, the portal probe (`0x43a57d`, `0x43a5b4`), `0x43ffa7`, `0x44203f`, `0x448c4b` and
+    `0x448dc5` as `(0, 2, 0)`, plus the walkers and pushes with 0xff. No caller uses mode 1, so the class-0 `+0xf8`
+    rule of mode 1 never applies.
+  - OpenSF: the portal probe and the companion's dash now pass walls_only 0, as the engine does. Neither passes
+    characters, so nothing changes in practice.
+  - mage_scenery (new; Plasma, Earth Spears and Lightning Storm cast at bench 20008 of 00000003): the Plasma lane spot
+    at k = 3 overlaps the bench, and OpenSF stops the lane there just as the original does. 727, no non-spark
+    difference.
+- **Open: a bolt and the scenery.** The disassembly says the option flight (`0x45f086` area test `(1, -1, 1)`, sweep
+  `0x45f0d8` with only_walls 1) does not read the character block. But in hunter_scenery (new; Wood Bowgun bolts at
+  the same bench) the original's bolt is gone on the tick OpenSF's `dyn` cuts the walls-only sweep. A walls-only
+  flight plus the touch of the box at the old spot (0x45e1e0 with the target bit 0x10) ends it one tick late (h04,
+  h05). OpenSF keeps `dyn` in the walls-only tests. The nearest .Obl object (77, flags 0x28) is not a judge wall.
+  Maybe the solid scenery also sits in the wall block `+0x40`; that is not checked.
+- **Open:** 00010003 id 55002 has rect 0,0,0,0. OpenSF gives it a fallback -40..39 box, while the engine would test
+  it as a 1x1 point. Also open: shots whose target flags are 4 (they would not stop on scenery), and the original's
+  hover highlight on scenery, which OpenSF does not draw.
 
 ## Differential run, round 8 (2026-12-14): Magician and Hunter scenarios close (class9)
 
