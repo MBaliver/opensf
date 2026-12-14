@@ -4551,8 +4551,10 @@ title_session:
                     const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
                     int32_t to[2];
                     sf_geom_point_from_angle((int32_t)px_f, (int32_t)py_f, phurt_ang, d, &to[0], &to[1]);
-                    int32_t out[2];
-                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                    int32_t out[2]; /* 0x435994: not walls only, kind mask -1: an enemy's body stops the push */
+                    sf_nav_rect hbodies[MAX_ENEMIES + MAX_NPCS + 4];
+                    int hnb = game_bodies(&game, 0, 0, -1, hbodies, (int)(sizeof hbodies / sizeof *hbodies));
+                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 0, hbodies, hnb, 0, out);
                     px_f = out[0];
                     py_f = out[1];
                 }
