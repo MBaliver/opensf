@@ -29,7 +29,7 @@ if [ -n "$MK" ]; then
   [ -x "$WORK/mksave" ] && [ "$WORK/mksave" -nt "$HERE/mksave.c" ] || cc -O1 $(sed -n 's/^CMAKE_C_FLAGS:STRING=//p' "$ROOT/build/CMakeCache.txt") -I"$ROOT/src/core" -o "$WORK/mksave" "$HERE/mksave.c" "$ROOT/build/libsfcore.a" -lm
   mkdir -p "$WORK/seeds/$NAME"
   # shellcheck disable=SC2086
-  "$WORK/mksave" "$WORK/seed/0000.Ssv" "$WORK/seeds/$NAME/0000.Ssv" "$WORK/game/System/Game/Parameter/Table.Tbd" $MK
+  ASAN_OPTIONS=detect_leaks=0 "$WORK/mksave" "$WORK/seed/0000.Ssv" "$WORK/seeds/$NAME/0000.Ssv" "$WORK/game/System/Game/Parameter/Table.Tbd" $MK
   cp "$WORK/seed/0000.Bmp" "$WORK/seeds/$NAME/"
   export DIFFTEST_SEED=$WORK/seeds/$NAME
 fi
