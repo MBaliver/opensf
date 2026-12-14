@@ -1,0 +1,22 @@
+# Hunter level 15 (Wood Bowgun) at entry 3 of 00000003 (68651,15038), shooting past the solid bench 20008 (Mct rect
+# 68914..69003 x 15878..16127, EXST on). An option object's flight tests walls only (0x45e1e0: 0x4145b0 / 0x414990 with
+# only_walls 1, mode 1), so the bench does not cut the bolt's move; the bolt ends on the next tick, when the bench is in
+# the touch list of its spot (target bit 0x10, touch flag +0x114: the dead flag). Shots h02..h05 bracket that tick (order10).
+# mksave: 5 15 weapon=1000000 scenario=3:3
+0     move 320 246
+100   shot h00
+1000  move 215 360
+1500  key F9
+1800  click 215 360 r
+2200  shot h01
+2400  shot h02
+2450  shot h03
+2500  shot h04
+2550  shot h05
+2600  shot h06
+3400  click 215 360 r
+4200  shot h07
+5000  key Escape
+6000  click 320 324
+7000  click 345 208
+9500  end

@@ -5216,6 +5216,9 @@ title_session:
                 pdie_t = 1;
                 pdie_draw = 0;
             }
+            /* the people (12000000 + id) come before the enemies (14000000 + id) in the objects pass (0x4298c0 keeps the list
+             * sorted by number); in every shipped map their ids are in file order, so their slots are */
+            if (wtick) game_npcs_early(&game);
             /* the objects pass visits the enemies in the order of their numbers, 14000000 + the Scenario.Mct record's id (not the
              * file order: 01000002 lists its nests' ids 30000.. first, and the original ticks enemies 0..35 before them, read from
              * the draws of its wander goals); the holes (bodiless, placed in the last slots) stand among them by their ids */
@@ -5252,7 +5255,6 @@ title_session:
             }
             game.px = px;
             game.py = py;
-            if (wtick) game_npcs_early(&game); /* the people's walkers draw before the companion's (the object list's order) */
             partner_tick(&game, px, py, &kills, &au);
             int hurt = game_tick_objects(&game, px, py, &kills, &au);
             game_tick_effects(&game);

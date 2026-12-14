@@ -1,0 +1,21 @@
+# Magician level 20 at entry 3 of 00000003 (68651,15038), aiming past the solid bench 20008 (Mct rect 68914..69003 x
+# 15878..16127, EXST on): Plasma, Earth Spears and Lightning Storm. Their lane test is 0x4145b0(only_walls 0, kind
+# mask 2), so a class-0 body (the solid scenery) ends a lane like a wall; a lane that went on would draw more (order10).
+# mksave: 9 20 spell=3:5,10:5,13:5 quick=3,10,13 scenario=3:3
+0 move 320 246
+100 shot s00
+1000 move 215 360
+1500 key F1
+1800 click 215 360 r
+2600 shot s01
+3400 shot s02
+4000 key F2
+4300 click 215 360 r
+5600 shot s03
+6200 key F3
+6500 click 215 360 r
+8000 shot s04
+9000 key Escape
+10000 click 320 324
+11000 click 345 208
+13500 end

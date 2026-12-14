@@ -25,7 +25,7 @@ typedef struct {
     uint8_t *attr;             /* w*h: the judge word's bits 0 (blocks) and 1 (conditional) */
     struct sf_nav_rect *walls; /* the map's judging objects; `passable` = the conditional flag */
     int nwalls;
-    struct sf_nav_rect *dyn;   /* scenery a script made solid (sf_nav_block_rect) */
+    struct sf_nav_rect *dyn;   /* the solid scenery (class-0 objects with EXST on, sf_nav_block_rect) */
     int ndyn, dyn_cap;
     struct sf_nav_grid *grid;  /* the wall index (sf_nav_index_build); NULL = scan every wall */
 } sf_nav;
@@ -65,8 +65,10 @@ int sf_nav_move_slide_ref(const sf_nav *nav, const int32_t from[2], const int32_
                           int mode, int slide, int32_t out[2]);
 
 /* The engine's free-area test (0x4145b0): is the box `box` (l, t, r, b relative to `pos`) clear of
- * every wall object (exact rectangles), of the `nchars` character rectangles given (the caller
- * picks them with the engine's kind mask and leaves out its own; ignored when `walls_only`), and
+ * every wall object (exact rectangles), of the solid scenery (`dyn`: the class-0 objects whose EXST is
+ * on, kind bit 2; tested even when `walls_only`, see docs/formats.md, round 10) and of the `nchars`
+ * character rectangles given (the caller picks them with the engine's kind mask and leaves out its
+ * own; skipped when `walls_only`, the engine's only_walls), and
  * of every judge cell whose attribute has bit 0 (and, in mode 1, bit 1 clear)? Edges inclusive.
  * Mode 1 also lets the walls flagged conditional through. A cell outside the judge grid is never read (GetGroundRect clamps), so it does not block. */
 int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[4], int walls_only,
@@ -74,7 +76,7 @@ int sf_nav_area_free(const sf_nav *nav, const int32_t pos[2], const int32_t box[
 /* The engine's swept move (0x414990), slide hints left out: the box goes from `from` to `to` one
  * unit at a time along the longer axis (the other interpolated, truncating toward zero, clamped),
  * and `out` is the last position before the first overlap with anything the box did not already
- * overlap at `from` (the walls, the characters unless `walls_only`, the judge cells as above).
+ * overlap at `from` (the walls, the scenery, the characters unless `walls_only`, the judge cells as above).
  * Returns 1 if the move was cut short (out != to), else 0. */
 int sf_nav_move_swept(const sf_nav *nav, const int32_t from[2], const int32_t box[4],
                       const int32_t to[2], int walls_only, const sf_nav_rect *chars, int nchars,

@@ -597,7 +597,7 @@ static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
                               ai->y - (int32_t)((double)ai->dash_speed * sin(ai->dash_angle)) };
             int32_t from[2] = { ai->x, ai->y }, res[2];
             if (host->nav) {
-                sf_nav_move_swept(host->nav, from, SF_PT_RECT, to, 1, NULL, 0, 0, res);
+                sf_nav_move_swept(host->nav, from, SF_PT_RECT, to, 0, NULL, 0, 0, res);
                 ai->x = res[0];
                 ai->y = res[1];
             } else {
