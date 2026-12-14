@@ -176,3 +176,6 @@ Boss maps: a scenario's `# spawnat: SCENARIO X Y` line makes `compare.sh` move s
 **Item template lists** (`TICKRUN_ITEMS=FILE TICKRUN_ITEMS_AT=F1,F2,..`, passed through `run_original.sh`'s environment):
 at those frames tickrun.py writes the item manager's five template lists (`[0x48ce14] + cat * 4`, linked by `+0x8c`) as
 `frame cat n id:rarity:level:weight:mask ...`, to check what the drop and shop pickers (`0x465500`) can choose from.
+`TICKRUN_SCENERY=FILE` writes, at frames 5 and 30, `frame addr x y l t r b` of every scenery object (vtable `0x476de8`)
+with its display box (`+0x20..+0x2c`), the rectangle the display sort uses. `MISSILE_PROBE=1` logs the option objects'
+boxes the same way (`missiles.log`).

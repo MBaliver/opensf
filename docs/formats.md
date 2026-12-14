@@ -5001,7 +5001,13 @@ Still apart:
   `(0, 0, op 5, op 6)` is relative to the effect's spot, like a body's `+0x20` box (OpenSF read it as absolute, which
   put the sort point at the map's corner), and a scenery object with an empty Mct box sorts as its point (OpenSF's
   +-40 stand-in box, kept for walking and picking, made the machine cover the puff). `trapfx` (a shot a tick while two
-  nozzles puff): world 0.5 % -> 0.3 %.
+  nozzles puff): world 0.5 % -> 0.3 %. Confirmed from the original's memory (`trap`, `trapfx`): the puff option's box
+  is `(2, 2, 2, 2)` for operands (1, 1) and `(0, 0, 0, 0)` for (-1, -1), relative; the four nozzle sceneries (vtable
+  `0x476de8`, built at `0x45dca8`) have the box `(0, 0, 0, 0)`; a kind-2 jet's option box is its strike strip
+  (`(-60, 0, 60, 360)` toward facing 7, `(-60, -360, 60, 0)` toward 3), which OpenSF now sorts by too.
+  Still apart in `area_00010002` (pictures only, +0.1 % on four shots): with these boxes a jet is drawn under a corpse
+  and under a piece of the machine where the original draws it over them; the other boxes in those sorts were not
+  dumped.
 - `chest` c02: the original's tag stays on the chest where OpenSF's goes to a Goblin passing in front (1.4 %).
 - Darkness is not compared: Wine draws no darkness overlay and the harness runs OpenSF without it; the lit dungeon of
   `trap` is the only dark-area coverage (draws and saves).

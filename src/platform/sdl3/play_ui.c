@@ -4043,6 +4043,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .anim = manim, .dir = dir, .frame = frame,
             .layer_mask = b->layer_mask, .height = b->height, .is_player = 0,
         };
+        /* a kind-2 jet's option sorts by its strike strip (0x42a300 sets the option's box to it) */
+        if (b->kind == MS_FX && b->trap && b->has_box) memcpy(actors[nactors - 1].rect, b->box, sizeof b->box);
     }
 
     for (int i = 0; i < MAX_SOBJS; i++) {
