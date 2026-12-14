@@ -4505,9 +4505,9 @@ title_session:
                 phurt_time = game.hurt_time > 0 ? game.hurt_time : 1;
                 phurt_push = game.hurt_push;
                 phurt_delay = game.hurt_delay;
-                double hx = (int32_t)px_f - game.hit_fx, hy = (int32_t)py_f - game.hit_fy;
+                double hx = (int32_t)px_f - game.hurt_fx, hy = (int32_t)py_f - game.hurt_fy;
                 double hl = sqrt(hx * hx + hy * hy);
-                phurt_ang = sf_geom_angle_of_delta((int32_t)px_f - game.hit_fx, (int32_t)py_f - game.hit_fy);
+                phurt_ang = sf_geom_angle_of_delta((int32_t)px_f - game.hurt_fx, (int32_t)py_f - game.hurt_fy);
                 if (phurt_push && hl > 0.0)
                     pdir = sf_world_dir8((int32_t)lround(-hx), (int32_t)lround(-hy));
                 path_n = path_i = 0;
@@ -4517,9 +4517,9 @@ title_session:
                 patk_spin = 0;
             }
         }
-        if (game.hurt_cut) { /* a later hit zeroed the time: 0x435870 restarts the count at time 1 */
-            game.hurt_cut = 0;
-            if (panim == P_ANIM_HURT) {
+        if (game.hurt_zero) { /* a later hit zeroed the stagger's time: 0x435870 restarts it as one tick (t 0 of 1) */
+            game.hurt_zero = 0;
+            if (panim == P_ANIM_HURT && !dead && !game.frozen) {
                 phurt_t = 0;
                 phurt_time = 1;
             }
@@ -4547,12 +4547,14 @@ title_session:
             if (phurt_push && phurt_delay == 0 && !game.frozen) {
                 /* 0x435870: r = (time - t) * 120 / time in integers, the point 0x4140a0 (each offset cut toward zero) */
                 int32_t d = (phurt_time - phurt_t) * 120 / phurt_time;
-                if (d != 0) { /* then the swept mover (0x414990) with the player's box */
+                if (d != 0) { /* then the swept mover (0x414990) with the player's box, every other body blocking (mask 0xff) */
                     const int32_t from[2] = { (int32_t)px_f, (int32_t)py_f };
                     int32_t to[2];
                     sf_geom_point_from_angle((int32_t)px_f, (int32_t)py_f, phurt_ang, d, &to[0], &to[1]);
                     int32_t out[2];
-                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 1, NULL, 0, 0, out);
+                    sf_nav_rect hbodies[MAX_ENEMIES + MAX_NPCS + 4];
+                    int hnb = game_bodies(&game, 0, 0, 0xff, hbodies, (int)(sizeof hbodies / sizeof *hbodies));
+                    sf_nav_move_swept(&world.nav, from, PLAYER_RECT, to, 0, hbodies, hnb, 0, out);
                     px_f = out[0];
                     py_f = out[1];
                 }

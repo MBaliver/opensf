@@ -3566,6 +3566,23 @@ that starts it), the state switch at 0x443a80, 0x435e60 (one blow),
   or `push_delay` (`+0x161c`) is still counting down. At tick `time - 1`
   it returns to idle. Petrified (`+0x15f0 == 2`) holds frame 0 instead and
   does not push.
+- **Every hit cuts a running stagger short (✔ confirmed 2026-12-14, `0x443cb0`, the store of 0 to `+0x324` after the HP
+  is taken and before the stagger roll; the same in the companion's `0x45f9f0` (`+0x16c`) and the enemies' `0x459690`
+  at `0x459766` (`+0x27c`)).** Each call of the hurt routine zeroes the stagger time unless a petrifying stagger is
+  running (state 4 with `+0x15f0 == 2`; companion state 5 with `+0x230 == 2`; enemy state 10 with `+0x344 == 2`).
+  The state function (`0x435870`, `0x4616d0`, `0x45bb20`) turns a time of 0 into counter 0 of time 1: one full push
+  of 120 units and the stagger ends. A hit whose own roll staggers sets a new time, angle and counter after the
+  zeroing, so only a later hit that does **not** stagger has the effect. The angle (`+0x1580`) is the one the
+  staggering blow set (its point), never a later hit's. Seen in the original: two goblins hit the player in one tick,
+  the first staggered (time 10), the second did not; the player was pushed 120 units once on the first one's angle
+  and was idle the tick after (OpenSF pushed ten ticks on the second goblin's angle).
+- **The push is stopped by bodies** (`0x414990` with `only_walls 0`, kind mask `0xff`, in `0x435870`, `0x4616d0` and
+  `0x45bb20`; ✔ confirmed: the original's player stopped 6 units into a 48-unit push step with his box one unit above
+  a goblin's). OpenSF passes `game_bodies(..., 0xff)` to the swept mover of all three pushes.
+- **The companion's push** (`0x4616d0`, ✔ confirmed 2026-12-14) is the player's: `r = (time - t) * 120 / time`
+  in integers, the point `0x4140a0` on the angle `+0x220` (`0x414080` of the companion minus the blow's point, set
+  by `0x45f9f0`), the swept mover with its box and mask `0xff`; no push while `+0x218` (hold) is set or the push
+  delay `+0x250` (the attack's word `0x4c`) counts. OpenSF pushed 12 units at most (a thousandths vector).
 - **The hurt routine's tail (`0x443cb0`, confirmed; implemented 2026-12-10).** Every attack that passed its hit
   roll in its caller (`0x413e00`; a miss never calls the routine) reaches the end of the routine whatever
   happened to it (a shield took it all, 0 damage, the player died): it creates the attack's word `0x22` effect
@@ -4687,6 +4704,32 @@ Scenarios (`tools/difftest/scenarios`): `fight_w5` (a mksave male Warrior 5 repr
   - Belt icons: both rows on the 0x407400 boxes (the round-6 top-row lift withdrawn, see above).
   - Kill drops (`kill_drop.in`, enemy fixtures with drop tables 21 and 4 via `mkfix.py`'s new 7th field): one blow kills three Goblins (frame 51): 388 draws of the drop tables (`0x417550`), the rarity and attribute rolls (`0x465816`, `0x46667c`, ...) and gold (`0x45a030`) agree index for index, and the fourth kill's 12 draws (frame 62). The ground pictures do not compare: the player's approach on the right click goes (90, -40) in the original against (42, -86) in OpenSF from tick 47, and an enemy walker draw differs at frame 56 (not items).
   - Tabbed storage (STORAGE n != 0, flag 0x48ce4c) is unreachable: every shipped script calls `STORAGE 0`. Not tested.
+
+## Differential run, round 7 (2026-12-14): the "walker" divergences were staggers
+
+The walker (`0x454930`) and its goal step (`0x454310`) were re-read against OpenSF's `sf_walk_move` / `sf_walker_goal`
+(straight step, clamp, probe tables, entry rules, wall-follow way-out table, turn-about, corner table, pass test; the
+jitter roll's condition and `0x414290`): no difference found. The divergences that looked like the walker were its
+inputs:
+- `en_heavy`'s "-10 against -7" approach step against the wall at y 4588 is an approach toward the player, whose
+  position already differed: the player had been pushed on another angle by a double hit (above, "Every hit cuts a
+  running stagger short"). With the fixture the stagger fix moves the first difference of `fight`/`mage_cast3` from
+  frame 72 to 189/275.
+- `partner_orders`' late walker draws: the companion was pushed 12 units a tick instead of the original's 120, 112, ...
+  (the companion's push above), so the enemies' approach target differed.
+- `warehouse`'s wall corner at (91760,879) and `en_heavy` agree in full on master already (142/142, 2095/2095).
+
+Scores (non-spark draws that agree from the first, OpenSF before (master 24fb361) and after against the same original
+run, best of lags 0/1). The road scenarios ran with `en_heavy`'s fixture (golems and gargoyles) left in the sandbox's
+Mct by `enemy.sh` (both sides read it, so the comparison holds; `enemy.sh` does not restore the pristine Mct): `fight`
+301 -> 750, `mage_cast3` 301 -> 1863, `partner_orders` 186 -> 1037, `warrior_road` 1130 -> 1130, `en_heavy` 2095 -> 2095
+(all). With the shipped enemies: `fight` 499 (all) and `pickup` 365 (all), `warehouse` 142 (all), `mage_cast3` 370,
+`partner_orders` 245, `warrior_road` 663, the same before and after (their first differences are a cast's timing, the
+companion's tick and the Warrior's swing, not staggers).
+
+Still apart (not the walker; fixture runs): `fight` frame 189 (the player's click acts one tick earlier than in the original, event
+lag), `mage_cast3` frame 570, `partner_orders` frame 302 (the companion's attack against enemies: event 17 and two
+draws), `warrior_road` frame 216 (the Warrior's next swing starts 8 ticks earlier in OpenSF).
 
 ## Differential run, round 6 (2026-12-11): held click walk, companion and the player's walker (confirmed against the original's draw trace and positions)
 
