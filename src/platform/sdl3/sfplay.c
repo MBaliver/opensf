@@ -29,6 +29,12 @@
  *                       $OPENSF_REPLAY_OUT; the same file drives the original (tools/difftest/run_original.sh)
  *     --crop-osf OUT.png      headless render of the ESC menu's OpenSF Options page
  *     --crop-osf-tab N        with --crop-osf: its section N (0 General, 1 Interface, 2 Items, 3 Companion, 4 Camera)
+ *     --test-extras     headless check of opensf-extras.cfg (written in the working folder) and the network override
+ *     --crop-x NAME     with a crop: the OSF_EXTRAS switch NAME on (play.h; repeat for more)
+ *     --crop-alt        with a crop: the "show drops" key held (needs --crop-x alt_tags); prints the tag under --crop-mx/my
+ *     --crop-ctrl N     with a crop: a Ctrl+click (N = 2: Ctrl+Shift) at --crop-mx/my (needs --crop-x ctrl_move)
+ *     --crop-sort LIST  with a crop: sort list LIST (0 backpack, 10..19 the storage tabs, 20 the warehouse) as the Sort button does
+ *     --crop-autogold   with a crop: a settled gold drop under the player, then the walk-over pick-up (--crop-x auto_gold)
  *     --crop-text OUT.png     headless render of text samples: both faces, edge clipping, a translucent box
   *     --test-camera     headless check of the engine's scroll (cam.c), no game folder needed
  *     --test-input      headless check of the mouse input rules (hold-fire, the Warrior's two buttons, the hover walk); no game folder
@@ -431,7 +437,7 @@ int main(int argc, char **argv) {
     const char *test_sfcfg_dir = NULL, *replay_path = NULL;
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
-    int crop_osf = 0;
+    int crop_osf = 0, crop_alt = 0, crop_ctrl = 0, crop_sort = -1, crop_autogold = 0;
     int crop_tab = 0, crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
     int crop_missions = 0, crop_mission = -1, crop_help = -1, crop_staff = -1, crop_epilogue = 0, crop_text = 0;
@@ -494,6 +500,8 @@ int main(int argc, char **argv) {
             test_pick = 1; /* with --crop: the pixel pick against the cursor swept over the screen */
         } else if (!strcmp(argv[i], "--test-input")) {
             return in_selftest() ? 1 : 0; /* timed input into hold-fire, the Warrior's two-button blow and the hover walk; no game folder */
+        } else if (!strcmp(argv[i], "--test-extras")) {
+            return extras_selftest(); /* writes opensf-extras.cfg in the working folder; no game folder */
         } else if (!strcmp(argv[i], "--test-camera")) {
             return sf_cam_selftest() ? 1 : 0; /* the engine's scroll on made-up positions; no game folder */
         } else if (!strcmp(argv[i], "--crop-pose") && i + 2 < argc) { /* chart, frame of the player */
@@ -529,6 +537,17 @@ int main(int argc, char **argv) {
             crop_mode = crop_menu = 1; crop_osf = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-osf-tab") && i + 1 < argc) { /* with --crop-osf: the section shown */
             g_osf_tab = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-x") && i + 1 < argc) { /* with a crop: that OSF_EXTRAS switch ON */
+            if (osf_x_find(argv[++i]) < 0) fprintf(stderr, "--crop-x: no switch %s\n", argv[i]);
+            osf_x_set(osf_x_find(argv[i]), 1);
+        } else if (!strcmp(argv[i], "--crop-alt")) {
+            crop_alt = 1;
+        } else if (!strcmp(argv[i], "--crop-ctrl") && i + 1 < argc) {
+            crop_ctrl = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-sort") && i + 1 < argc) {
+            crop_sort = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-autogold")) {
+            crop_autogold = 1;
         } else if (!strcmp(argv[i], "--crop-gate") && i + 1 < argc) {
             crop_mode = crop_gate = 1; crop_out = argv[++i];
         } else if (!strcmp(argv[i], "--crop-missions") && i + 1 < argc) {
@@ -2837,6 +2856,14 @@ title_session:
             if (crop_hold) {
                 ui_mouse_click(&game, &inv, &au_off, &cfg.ui, &i18n, &s, items.has_hud,
                                &php, pmax_hp, crop_mx, crop_my, SDL_BUTTON_LEFT, 100);
+            } else if (crop_ctrl) {
+                int before = inv.bag_count;
+                int took = OSF_X(ctrl_move) && ui_quick_move(&game, &inv, &au_off, &cfg.ui, crop_mx, crop_my, crop_ctrl == 2);
+                int nst = 0;
+                for (int k = 0; k < inv.bag_count; k++) nst += inv.bag_at[k].list >= STORE_LIST0;
+                fprintf(stderr, "ctrl-click: %s, bag entries %d -> %d, in storage %d, gold %d, shop %d\n",
+                        took ? "taken" : "not taken", before, inv.bag_count, nst, (int)game.gold,
+                        inv.shop ? inv.shop->n : -1);
             } else if (crop_dbl) {
                 ui_mouse_click(&game, &inv, &au_off, &cfg.ui, &i18n, &s, items.has_hud,
                                &php, pmax_hp, crop_mx, crop_my, SDL_BUTTON_LEFT, 100);
@@ -2845,6 +2872,33 @@ title_session:
             }
             if (!inv.held) inv.tip_rest = 10;
         }
+        if (crop_sort >= 0) {
+            int ok = inv_sort_list(&inv, crop_sort), bad = 0, n = 0, gw, gh;
+            uint8_t used[STORE_H][PACK_W] = { { 0 } };
+            grid_dims(crop_sort, &gw, &gh);
+            for (int k = 0; k < inv.bag_count; k++) { /* no two items share a cell, none sticks out */
+                const sf_cell *c = &inv.bag_at[k];
+                if (c->list != crop_sort) continue;
+                n++;
+                for (int y = c->gy; y < c->gy + item_h(inv.bag[k]); y++)
+                    for (int x = c->gx; x < c->gx + item_w(inv.bag[k]); x++)
+                        bad += x >= gw || y >= gh || used[y][x]++;
+            }
+            fprintf(stderr, "sort list %d: %s, %d items, %s\n", crop_sort, ok ? "sorted" : "refused", n,
+                    bad ? "OVERLAP" : "no overlap");
+        }
+        if (crop_autogold) {
+            const sf_item *gold_it = items.has_ibn ? sf_ibn_find(&items.ibn, SF_ITEM_MISC, 0) : NULL;
+            int slot = gold_it ? world_spawn_drop(&world, &items, gold_it, px + 60, py + 40) : -1;
+            if (slot >= 0) {
+                world.drops[slot].amount = 123;
+                while (world.drops[slot].fall.phase != 2) sf_drop_fall_step(&world.drops[slot].fall);
+            }
+            int32_t g0 = inv_gold_total(&inv);
+            int took = OSF_X(auto_gold) ? game_auto_gold(&game, px, py, &au_off) : 0;
+            fprintf(stderr, "auto gold: %d taken, gold %d -> %d\n", took, (int)g0, (int)inv_gold_total(&inv));
+        }
+        if (crop_alt) g_alt_tags = OSF_X(alt_tags);
         if (crop_bind_a) { /* a binding of the command line's, e.g. to show a clash */
             key_input in;
             int a = -1;
@@ -2875,6 +2929,8 @@ title_session:
                      crop_pose >= 0 ? crop_pose_frame : 0, weapon_layer, php, pmax_hp,
                      NULL, 0, 0, sf_cam_ix(&cam), sf_cam_iy(&cam), 1, 0, 0.0f,
                      &au, &cfg.ui, &i18n, &dlg, chk, chi, crop_mx, crop_my, &game.partner);
+        if (crop_alt) fprintf(stderr, "alt tags: %d drawn, under %d,%d: drop %d\n", g_atag_count(), crop_mx, crop_my,
+                              alt_tag_at(crop_mx, crop_my));
         if (crop_map) { /* the automap after revealing around the player */
             game_map_reveal(&game, px, py);
             game.map_open = 1;
@@ -3974,6 +4030,10 @@ title_session:
                 sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
                 if (lp || rp || ins.hold_flag || (in_s.b[IN_LEFT].down && wstate >= 0x13) || ins.walk_hold)
                     nh = find_hover_list(&world, &items, cam_x, cam_y, mx, my, hl, 96);
+                if (lp && OSF_X(alt_tags) && keys_held(KA_SHOW_DROPS)) { /* a click on a drop's Alt tag takes that drop */
+                    int tag = alt_tag_at(mx, my);
+                    if (tag >= 0) { hl[0] = (in_hover){ 4, tag }; nh = 1; }
+                }
                 /* 0x441c00 runs the hold-fire only while the state is free (+0x2dc) and the button is held: a request
                  * kept from an earlier tick does not outlive the button (confirmed: a bowgun click fires once) */
                 if (!in_hold_fire(&ins, &in_s, tab, wstate)) hold_req = 0;
@@ -5028,6 +5088,8 @@ title_session:
             }
         }
 
+        if (wtick && !dead && OSF_X(auto_gold)) game_auto_gold(&game, px, py, &au);
+
         /* The chase of an enemy ended (0x449240 with 1, kind 2): the blow at it, in reach or not (0x4497f3) */
         if (chase_end && chase_enemy >= 0) {
             const enemy_t *te = &world.enemies[chase_enemy];
@@ -5476,6 +5538,7 @@ title_session:
             prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
             render_set_prehud(prehud_draw, &pc);
             g_tip_defer = items.has_cursor; /* drawn after the game's arrow, below */
+            g_alt_tags = OSF_X(alt_tags) && keys_held(KA_SHOW_DROPS);
             render_frame(&s, &world, &items, &pl, &inv, dpx, dpy, pdraw_dir, pchart, pframe,
                          weapon_layer, php, pmax_hp, path, path_n, path_i, cam_x, cam_y,
                          show_objs, show_judge, elapsed, &au, &cfg.ui, &i18n, &dlg,

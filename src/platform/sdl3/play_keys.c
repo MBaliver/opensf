@@ -34,6 +34,8 @@ static const key_action ACTIONS[KA_COUNT] = {
                       { K(SDLK_LCTRL), K(SDLK_RCTRL) } },
     [KA_ATTACK_HERE] = { "attack_here", "ui.k_attack_here", "Attack in Place (hold)", KF_HOLD,
                          { K(SDLK_LSHIFT), K(SDLK_RSHIFT) } },
+    [KA_SHOW_DROPS] = { "show_drops", "ui.k_show_drops", "Names of Every Drop (hold)", KF_HOLD,
+                        { K(SDLK_LALT), K(SDLK_RALT) } },
     [KA_BELT1] = { "belt_1", "ui.k_belt1", "Belt 1", 0, { K(SDLK_1), NO } },
     [KA_BELT2] = { "belt_2", "ui.k_belt2", "Belt 2", 0, { K(SDLK_2), NO } },
     [KA_BELT3] = { "belt_3", "ui.k_belt3", "Belt 3", 0, { K(SDLK_3), NO } },

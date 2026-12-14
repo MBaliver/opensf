@@ -2191,6 +2191,20 @@ the file does not name stays off. The whole table is written with
 write it. All of these switches are off by default and read as off while a
 network session runs.
 
+The Items section's switches (2026-12-14):
+
+| key | what it does |
+|---|---|
+| `alt_tags` | while the "Names of Every Drop" key is held (default Alt, rebindable), every ground item on screen gets a hover-style tag (rarity colour, gold as its amount), pushed up out of each other's way; a left click on a tag takes that drop as a click on the drop would |
+| `compare_tip` | beside the tooltip of a weapon, armour or ring that is not worn: the item worn in its slot (the first ring box for rings) and every value that differs, the worn value and the hovered item's difference in green (more) or red (less) |
+| `auto_gold` | a settled gold drop whose box touches the player's box is taken (`game_pickup`), not while the item window is open |
+| `ctrl_move` | hand empty, storage or a shop open: Ctrl+click moves a backpack item to the storage tab or warehouse shown, a storage item to the backpack, sells a backpack item to the shop (as the double click) or buys a shelf item (as the right click); Ctrl+Shift+click does it for every item of the same kind there |
+| `tint_unusable` | worn kinds of item in the backpack, storage and shop shelf get a red cell when their required level is above the player's, blue while unidentified (Item.Ibn's `common[3]` mask is a drop and stock filter, not a class rule, so classes are not checked) |
+| `sort_btn` | a SORT plate under the backpack and over the storage tabs: the list by category, then the bigger first; nothing moves when the items would not all fit |
+
+Tests: `--test-extras`, and with a crop `--crop-x KEY` plus `--crop-alt`, `--crop-ctrl N`, `--crop-sort LIST`,
+`--crop-autogold` (see `sfplay.c`'s header).
+
 ## `opensf-keys.cfg` (OpenSF's key bindings; not in the original)
 
 The original has no key configuration: its keys are fixed (see "Window flags

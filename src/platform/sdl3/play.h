@@ -895,6 +895,12 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
 #define OSF_EXTRAS(X) \
     /* Interface */ \
     /* Items */ \
+    X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS) \
+    X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS) \
+    X(auto_gold, "Pick Up Gold by Walking Over It", OSF_SEC_ITEMS) \
+    X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS) \
+    X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS) \
+    X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS) \
     /* Companion */ \
     /* Camera */
 typedef struct {
@@ -909,6 +915,17 @@ extern int g_osf_tab; /* the OpenSF Options page's section shown */
 void extras_load(void);  /* opensf-extras.cfg of the working folder; unknown keys are ignored */
 void extras_store(void); /* only after extras_load (crop runs never write it) */
 int osf_x_count(void);
+int extras_selftest(void); /* --test-extras: 0 = passed */
+int osf_x_find(const char *key); /* the switch's index, -1 = none (for --crop-x) */
+/* Items extras (play_ui.c): the Alt tags of every drop, drawn by render_frame while g_alt_tags is set
+ * (OSF_X(alt_tags) and the "show drops" key held); alt_tag_at: the drop whose tag is at (mx, my), -1 = none */
+extern int g_alt_tags;
+int alt_tag_at(int mx, int my);
+int g_atag_count(void); /* the tags the last frame drew */
+/* Ctrl(+Shift)+click on a grid with the storage or a shop open: bag <-> storage, sell, buy. 1 = taken. */
+int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui, int mx, int my, int all);
+/* Sorts a grid list (0 = backpack, STORE_LIST0 + n, WH_LIST) by category, then size; 0 = it did not fit, unchanged */
+int inv_sort_list(sf_inv *inv, int list);
 void osf_x_set(int i, int on);
 
 /* The window's title, the one string the engine gives it (0x402520, for every state). */
@@ -1103,6 +1120,7 @@ void dlg_finish(sf_game *g, int32_t choice);
 void dlg_back_out(sf_game *g);
 void dlg_advance(sf_game *g, const sf_ui_layout *ui, int item);
 int game_pickup(sf_game *g, drop_t *d, sf_audio *au);
+int game_auto_gold(sf_game *g, int32_t px, int32_t py, sf_audio *au); /* OSF_X(auto_gold) */
 int game_check_npc(sf_game *g, int npc_idx);
 /* [ONJUDGE] (0x4305d0, 0x414350): the 160 x 160 box of the player at (x, y) overlaps the object's rect (closed intervals). */
 int zone_contains(const sf_mct_obj *o, int32_t x, int32_t y);

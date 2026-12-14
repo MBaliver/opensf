@@ -560,6 +560,8 @@ static uint32_t item_cat_color(const sf_item *it) {
 static void draw_icon_ex(sf_surface *s, const sf_item_bank *b, const sf_item *it,
                          const sf_econ_state *st, int x, int y, int w, int h,
                          int alpha, int tick);
+static void osf_tint_cell(sf_surface *s, const sf_inv *inv, const sf_item *it, const sf_econ_state *st,
+                          int x, int y, int w, int h);
 
 enum { TRADE_X = 16, TRADE_Y = 72, TRADE_N = 9, TRADE_ROWS = 10, TRADE_CELL = 32 };
 
@@ -677,11 +679,15 @@ static void draw_shop_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *u
         hud_pattern_nokey(s, &b->status, 7, 0, 0);
         hud_pattern_nokey(s, &b->status, 8, 0, 200);
         hud_pattern_nokey(s, &b->status, 9, 88, 0);
-        for (int i = 0; i < inv->shop->n; i++)
+        for (int i = 0; i < inv->shop->n; i++) {
+            osf_tint_cell(s, inv, inv->shop->stock[i], &inv->shop->st[i],
+                          TRADE_X + inv->shop->cx[i] * TRADE_CELL, TRADE_Y + inv->shop->cy[i] * TRADE_CELL,
+                          shop_iw(inv->shop->stock[i]) * TRADE_CELL, shop_ih(inv->shop->stock[i]) * TRADE_CELL);
             draw_icon_ex(s, b, inv->shop->stock[i], &inv->shop->st[i],
                          TRADE_X + inv->shop->cx[i] * TRADE_CELL, TRADE_Y + inv->shop->cy[i] * TRADE_CELL,
                          shop_iw(inv->shop->stock[i]) * TRADE_CELL, shop_ih(inv->shop->stock[i]) * TRADE_CELL,
                          1000, inv->tick);
+        }
         return;
     }
     int rows;
@@ -918,6 +924,43 @@ static void draw_shadow_text(sf_surface *s, int x, int y, const char *txt, uint3
     draw_text(s, x, y, txt, col);
 }
 
+/* ---- OpenSF Items extras (OSF_EXTRAS; all off by default) ---- */
+
+/* "Tint Items You Cannot Wear": under a worn kind of item, red when its required level is above the player's, blue
+ * while it is unidentified (it cannot be worn either). */
+static void osf_tint_cell(sf_surface *s, const sf_inv *inv, const sf_item *it, const sf_econ_state *st,
+                          int x, int y, int w, int h) {
+    if (!OSF_X(tint_unusable) || !it || !st || it->cat > SF_ITEM_ACCESSORY || it->key_slot >= 0 ||
+        (it->cat == SF_ITEM_ACCESSORY && item_w(it) != 1))
+        return;
+    if (!st->identified) blend_rect_alpha(s, x, y, w, h, 0xFF3050C0u, 350);
+    else if (it->req_level > inv->level) blend_rect_alpha(s, x, y, w, h, 0xFFC02020u, 420);
+}
+
+/* "Sort Button": a small labelled plate; the bag's under its grid, right of the SPECIAL ITEM button, the storage's
+ * over its tabs on the right. */
+enum { SORT_W = 52, SORT_H = 12 };
+static void sort_btn_rect(int bag, int *x, int *y) {
+    *x = bag ? WIN_X + 134 : 304 - SORT_W; /* the bag's stays left of the bar's EXP tab, which is drawn over the window */
+    *y = bag ? 393 : 24;
+}
+
+static int sort_btn_hit(int bag, int mx, int my) {
+    int x, y;
+    sort_btn_rect(bag, &x, &y);
+    return OSF_X(sort_btn) && pt_in(mx, my, x, y, SORT_W, SORT_H);
+}
+
+static void sort_btn_draw(sf_surface *s, const sf_i18n *i18n, int bag, int mx, int my) {
+    if (!OSF_X(sort_btn)) return;
+    int x, y;
+    sort_btn_rect(bag, &x, &y);
+    const char *l = sf_tr(i18n, "ui.x_sort", "SORT");
+    blend_rect_alpha(s, x, y, SORT_W, SORT_H, 0xFF000000u, 700);
+    blend_frame(s, x, y, SORT_W, SORT_H, 0xFF8A8070u, 1000);
+    draw_text(s, x + (SORT_W - text_px_width(l)) / 2, y, l, sort_btn_hit(bag, mx, my) ? 0xFFFFE070u : 0xFFE0E0E0u);
+}
+
 /* The engine's number drawer (0x405590): the digits of v from the right, one every 8 px (the font's
  * cell is 6 px wide), the last digit at px - 8; each is drawn twice, in black at (+1, +1) and in
  * the colour at (px - 8 - 8 i, py + 2). A digit is '0' + v % 10 with C's truncating %, so a negative
@@ -1000,6 +1043,8 @@ static void tt_num(tt_text *t, const char *label, int w, const char *fmt, int32_
     snprintf(val, sizeof val, fmt, (int)v);
     tt_kv(t, label, w, val, red ? val : NULL);
 }
+
+static int g_tt_box[4]; /* the last item tooltip's box: x, y, w, h (for "Compare with the Equipped Item") */
 
 static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                               const sf_item *it, const sf_econ_state *st, int is_shop,
@@ -1227,6 +1272,7 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
     if (by + bh >= 480) by = 480 - bh;
     bx += ox;
     by += oy;
+    g_tt_box[0] = bx; g_tt_box[1] = by; g_tt_box[2] = bw; g_tt_box[3] = bh;
 
     /* the white lines run from (x - 1, y - 1) to (x - 1 + w, y - 1 + h), so the right and bottom ones lie on the box's last
      * column and row, and the box's fill is drawn over them (checked against the original: 0.75 / 0.4 of the line) */
@@ -1245,6 +1291,90 @@ static void draw_item_tooltip(sf_surface *s, const sf_inv *inv, const sf_i18n *i
             if (!e) break;
             p = e + 1;
         }
+    }
+}
+
+/* "Compare with the Equipped Item": beside the tooltip of a worn kind of item that is not worn, the item worn in its
+ * slot, with every value of the two that differs: the worn one's value, then what the hovered one adds (green) or
+ * takes away (red). Higher counts as better for every row. */
+static void draw_compare_tip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, const sf_item *it,
+                             const sf_econ_state *st) {
+    if (!OSF_X(compare_tip) || !it || !st || it->cat > SF_ITEM_ACCESSORY || it->key_slot >= 0 ||
+        (st >= inv->eq_st && st < inv->eq_st + SF_PSTAT_NEQUIP))
+        return;
+    int slot = equip_slot_of(inv, it);
+    if (it->cat == SF_ITEM_ACCESSORY) slot = SF_EQUIP_ACCESSORY; /* the first ring box, not the first empty one */
+    if (slot < 0 || !inv->eq[slot]) return;
+    const sf_item *e = inv->eq[slot];
+    const sf_econ_state *es = &inv->eq_st[slot];
+    static const struct { int base, opt; const char *key, *def; } ROW[] = {
+        { 0, SF_OPT_ATTACK, "ui.tt_atk", "Attack" }, { 1, SF_OPT_HIT, "ui.tt_hit", "Hit Rate" },
+        { 2, SF_OPT_DEFENSE, "ui.tt_def", "Defense" }, { 3, SF_OPT_EVASION, "ui.tt_eva", "Evasion Rate" },
+        { 4, SF_OPT_M_ATTACK, "ui.tt_matk", "Magical Attack" }, { 5, SF_OPT_M_HIT, "ui.tt_mhit", "Magical Hit Rate" },
+        { 6, SF_OPT_M_DEFENSE, "ui.tt_mdef", "Magical Defense" }, { 7, SF_OPT_M_EVASION, "ui.tt_meva", "Magical Evasion Rate" },
+        { 8, SF_OPT_ATTACK_SPEED, "ui.tt_aspd", "Speed of Attack" }, { 9, SF_OPT_WALK_SPEED, "ui.tt_wspd", "Walking Speed" },
+        { -1, SF_OPT_HP_MAX, "ui.tt_hp", "Maximum HP" }, { -1, SF_OPT_MP_MAX, "ui.tt_mp", "Maximum MP" },
+        { -1, SF_OPT_STRENGTH, "ui.tt_str", "Strength" }, { -1, SF_OPT_SPELL_LEVEL, "ui.tt_mlv", "Magic Level" },
+        { -1, SF_OPT_HP_REGEN, "ui.tt_hp_rec", "Life Recovery" }, { -1, SF_OPT_MP_REGEN, "ui.tt_mp_rec", "Mental Recovery" },
+        { -1, SF_OPT_MP_COST, "ui.tt_mp_use", "Mental Consumption" }, { -1, SF_OPT_CAST_SPEED, "ui.tt_chant_spd", "Speed of Chant" },
+    };
+    static const struct { const char *key, *def; } EL[SF_ITEM_NELEM] = {
+        { "ui.tt_elem_fire", "Fire" }, { "ui.tt_elem_water", "Water" }, { "ui.tt_elem_earth", "Earth" },
+        { "ui.tt_elem_thunder", "Thunder" }, { "ui.tt_elem_holy", "Holy" }, { "ui.tt_elem_dark", "Dark" },
+        { "ui.tt_elem_gel", "Gel" }, { "ui.tt_elem_metal", "Metal" },
+    };
+    enum { NR = (int)(sizeof ROW / sizeof ROW[0]), MAXL = NR + SF_ITEM_NELEM + 2 };
+    char line[MAXL][96], diff[MAXL][16];
+    int n = 0, sign[MAXL];
+    snprintf(line[n], sizeof line[n], "%s", sf_tr(i18n, "ui.x_equipped", "Equipped:"));
+    diff[n][0] = 0; sign[n++] = 0;
+    snprintf(line[n], sizeof line[n], "[%s]", item_label(e, es));
+    diff[n][0] = 0; sign[n++] = 0;
+    for (int k = 0; k < NR + SF_ITEM_NELEM; k++) {
+        int32_t a, b; /* the worn item's, the hovered one's */
+        const char *lbl;
+        if (k < NR) {
+            int bi = ROW[k].base, o = ROW[k].opt;
+            int wa = e->cat <= SF_ITEM_ARMOR && bi >= 0, wb = it->cat <= SF_ITEM_ARMOR && bi >= 0;
+            a = (wa ? e->base[bi] : 0) + (es->identified ? es->attr[o] : 0);
+            b = (wb ? it->base[bi] : 0) + (st->identified ? st->attr[o] : 0);
+            lbl = sf_tr(i18n, ROW[k].key, ROW[k].def);
+        } else {
+            int el = k - NR;
+            a = (e->cat < SF_ITEM_ACCESSORY ? e->elem_base[el] : 0) + (es->identified ? es->elem[el] : 0);
+            b = (it->cat < SF_ITEM_ACCESSORY ? it->elem_base[el] : 0) + (st->identified ? st->elem[el] : 0);
+            lbl = sf_tr(i18n, EL[el].key, EL[el].def);
+        }
+        if (a == b) continue;
+        char lab[64];
+        tt_label(lab, sizeof lab, lbl, 22);
+        snprintf(line[n], sizeof line[n], "%s%6d", lab, (int)a);
+        snprintf(diff[n], sizeof diff[n], " %+d", (int)(b - a));
+        sign[n++] = b > a ? 1 : -1;
+    }
+    if (n == 2) {
+        snprintf(line[n], sizeof line[n], "%s", sf_tr(i18n, "ui.x_same", "Same values"));
+        diff[n][0] = 0; sign[n++] = 0;
+    }
+    int maxw = 0;
+    for (int i = 0; i < n; i++) {
+        int w = text_px_width(line[i]) + text_px_width(diff[i]);
+        if (w > maxw) maxw = w;
+    }
+    int bw = maxw + 8, bh = 12 * n + 8;
+    int bx = g_tt_box[0] - bw - 4, by = g_tt_box[1];
+    if (bx < 1) bx = g_tt_box[0] + g_tt_box[2] + 4; /* no room on the left: on the right */
+    if (bx + bw > s->w) bx = s->w - bw;
+    if (by + bh > s->h) by = s->h - bh;
+    if (by < 1) by = 1;
+    blend_frame(s, bx - 1, by - 1, bw + 1, bh + 1, 0xFFFFFFFFu, 500);
+    blend_rect_alpha(s, bx, by, bw, bh, 0xFF000000u, 600);
+    for (int i = 0; i < n; i++) {
+        uint32_t col = i == 1 ? item_rarity_color(e->rarity) : 0xFFC0C0C0u;
+        draw_text(s, bx + 4, by + 4 + 12 * i, line[i], col);
+        if (diff[i][0])
+            draw_text(s, bx + 4 + text_px_width(line[i]), by + 4 + 12 * i, diff[i],
+                      sign[i] > 0 ? 0xFF60E060u : 0xFFE06060u);
     }
 }
 
@@ -1303,6 +1433,7 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         const sf_cell *c = &inv->bag_at[i];
         if (c->list != 0) continue;
         int x = WIN_X + GRID_X + c->gx * CELL, y = GRID_Y + c->gy * CELL;
+        osf_tint_cell(s, inv, inv->bag[i], &inv->bag_st[i], x, y, item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL);
         draw_icon_ex(s, b, inv->bag[i], &inv->bag_st[i], x, y,
                      item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL, 1000, inv->tick);
     }
@@ -1364,6 +1495,7 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
     hud_pattern(s, &b->status,
                 !inv->shop && pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
                 WIN_X + 41, 393);
+    sort_btn_draw(s, i18n, 1, mx, my);
 }
 
 static void draw_inv_ui(sf_surface *s, const sf_inv *inv, const sf_ui_layout *ui,
@@ -1786,6 +1918,10 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             audio_play_sfx(au, 0x3a, 0.7f);
             return 1;
         }
+        if (button == SDL_BUTTON_LEFT && !inv->held && sort_btn_hit(1, mx, my)) { /* OpenSF "Sort Button" */
+            if (inv_sort_list(inv, 0)) audio_play_sfx(au, 0x3a, 0.7f);
+            return 1;
+        }
         /* Landmine box: WIN_X + 16..61, y 88..133 */
         if (button == SDL_BUTTON_LEFT && pt_in(mx, my, WIN_X + 16, 88, 46, 46)) {
             if (!inv->held && inv->ps && inv->ps->mines > 0 && inv->bank && inv->bank->has_ibn) {
@@ -2011,7 +2147,7 @@ static int list_item_at(const sf_inv *inv, int list, int gx, int gy) {
     return -1;
 }
 
-static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
+static void draw_store_ui(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!inv->store_open || !b || !b->has_status) return;
     /* 0x404760: patterns 14 and 15, then (tabbed storage only, +0xa058) the strip 73 and ten key-less 20 x 23
@@ -2032,8 +2168,10 @@ static void draw_store_ui(sf_surface *s, const sf_inv *inv, int mx, int my) {
         if (c->list != list) continue;
         int x = STORE_GX + c->gx * CELL, y = STORE_GY + c->gy * CELL;
         int w = item_w(inv->bag[i]) * CELL, h = item_h(inv->bag[i]) * CELL;
+        osf_tint_cell(s, inv, inv->bag[i], &inv->bag_st[i], x, y, w, h);
         draw_icon_ex(s, b, inv->bag[i], &inv->bag_st[i], x, y, w, h, 1000, inv->tick);
     }
+    sort_btn_draw(s, i18n, 0, mx, my);
 }
 
 /* Clicks while storage/warehouse is open. Returns 1 if handled. */
@@ -2052,6 +2190,10 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
                 }
                 return 1;
             }
+    }
+    if (button == SDL_BUTTON_LEFT && !inv->held && sort_btn_hit(0, mx, my)) { /* OpenSF "Sort Button" */
+        if (inv_sort_list(inv, list)) audio_play_sfx(au, 0x3a, 0.6f);
+        return 1;
     }
     if (button == SDL_BUTTON_LEFT && pt_in(mx, my, 272, 40, 24, 16)) {
         inv->store_open = 0;
@@ -2342,6 +2484,18 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
 
 
 /* ---- Hover picking & scene rendering ---- */
+
+int g_alt_tags;
+static struct atag { int x, y, w, h, drop; } g_atag[MAX_DROPS];
+static int g_atag_n;
+
+int g_atag_count(void) { return g_atag_n; }
+
+int alt_tag_at(int mx, int my) {
+    for (int k = g_atag_n - 1; k >= 0; k--) /* the last drawn is on top */
+        if (pt_in(mx, my, g_atag[k].x, g_atag[k].y, g_atag[k].w, g_atag[k].h)) return g_atag[k].drop;
+    return -1;
+}
 
 play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0 };
 
@@ -3890,8 +4044,10 @@ static struct tip_req {
 int g_tip_defer;
 
 void ui_draw_tooltip(sf_surface *s) {
-    if (g_tip.hit) draw_item_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.hit, g_tip.hst, g_tip.hshop, g_tip.mx, g_tip.my);
-    else if (g_tip.sheet) draw_sheet_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.mx, g_tip.my);
+    if (g_tip.hit) {
+        draw_item_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.hit, g_tip.hst, g_tip.hshop, g_tip.mx, g_tip.my);
+        draw_compare_tip(s, g_tip.inv, g_tip.i18n, g_tip.hit, g_tip.hst);
+    } else if (g_tip.sheet) draw_sheet_tooltip(s, g_tip.inv, g_tip.i18n, g_tip.mx, g_tip.my);
 }
 
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
@@ -4371,6 +4527,44 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     (void)path;
     (void)path_n;
     (void)path_i;
+    /* OpenSF "Hold Alt: Names of Every Drop": a tag like 0x40ee70's over every ground item on screen, pushed up
+     * out of each other's way; alt_tag_at finds them for the click. The hovered drop's own tag gives way. */
+    g_atag_n = 0;
+    if (g_alt_tags && !(inv && inv->gprompt.open)) {
+        for (int i = 0; i < MAX_DROPS; i++) {
+            const drop_t *d = &w->drops[i];
+            if (!d->active || !d->item) continue;
+            char buf[96], key[96];
+            if (d->amount > 0) {
+                snprintf(buf, sizeof buf, "%d %s", (int)d->amount, sf_tr(i18n, "ui.gold", "Gold"));
+            } else {
+                const char *raw = d->item->name ? d->item->name : "";
+                snprintf(key, sizeof key, "item.%s", raw);
+                snprintf(buf, sizeof buf, "%s", sf_tr(i18n, key, raw));
+            }
+            if (!buf[0]) continue;
+            int sx, sy;
+            sf_obl_world_to_pixel(d->x, d->y, &sx, &sy);
+            int half = text_px_width(buf) / 2, tw = 2 * half + 6, th = 16;
+            int bx = sx - cam_x + 2 - half - 4, by = sy - cam_y - 24 - 2;
+            if (bx + tw < 0 || bx >= s->w || by + th < 0 || by >= s->h) continue;
+            for (int tries = 0; tries < 24; tries++) { /* up past every tag already placed that it would cover */
+                int clash = 0;
+                for (int k = 0; k < g_atag_n && !clash; k++)
+                    clash = bx < g_atag[k].x + g_atag[k].w + 1 && g_atag[k].x < bx + tw + 1 &&
+                            by < g_atag[k].y + g_atag[k].h + 1 && g_atag[k].y < by + th + 1;
+                if (!clash) break;
+                by -= th + 2;
+            }
+            g_atag[g_atag_n] = (struct atag){ bx, by, tw, th, i };
+            int over = pt_in(mx, my, bx, by, tw, th);
+            blend_rect_alpha(s, bx, by, tw, th, over ? 0xFF2030A0u : 0xFF000060u, 500);
+            blend_frame(s, bx - 1, by - 1, tw + 2, th + 2, 0xFF000000u, 800);
+            draw_shadow_text(s, bx + 4, by + 2, buf, d->amount > 0 ? 0xFFE0E0E0u : item_rarity_color(d->item->rarity));
+            g_atag_n++;
+        }
+        if (hover_kind == 4) hover_kind = 0;
+    }
     /* 0x40ee70 returns first while the global text box is in mode 1, the gold amount box: no tag at all */
     if (hover_kind != 0 && !(inv && inv->gprompt.open)) {
         int32_t hx = 0, hy = 0;
@@ -4506,7 +4700,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
     draw_inv_ui(s, inv, ui, i18n, mx, my);
     if (inv->special_open && !inv->open && !inv->shop && has_window(inv)) draw_special(s, inv, mx, my);
-    draw_store_ui(s, inv, mx, my);
+    draw_store_ui(s, inv, i18n, mx, my);
     draw_shop_ui(s, inv, ui, i18n, mx, my);
     if (g_prehud) g_prehud(s, g_prehud_arg); /* the map and the full-screen windows: under the bar too */
     /* the quick-spell strip (0x404ee0) is under the CLOSE tab: with a window that leaves it at x 224 (the dye
@@ -5374,6 +5568,12 @@ static int g_x_loaded;
 
 int osf_x_count(void) { return (int)(sizeof OSF_XT / sizeof OSF_XT[0]) - 1; }
 
+int osf_x_find(const char *key) {
+    for (int i = 0; i < osf_x_count(); i++)
+        if (!strcmp(key, OSF_XT[i].key)) return i;
+    return -1;
+}
+
 void osf_x_set(int i, int on) {
     if (i >= 0 && i < osf_x_count()) *(int *)((char *)&g_x + OSF_XT[i].off) = on != 0;
 }
@@ -5389,6 +5589,26 @@ void extras_load(void) {
             for (int i = 0; i < osf_x_count(); i++)
                 if (!strcmp(k, OSF_XT[i].key)) osf_x_set(i, val);
     fclose(f);
+}
+
+/* --test-extras: every switch on, written, cleared, read back; a network session reads them as off. */
+int extras_selftest(void) {
+    int fail = 0, n = osf_x_count();
+    extras_load();
+    osf_extras keep = g_x;
+    for (int i = 0; i < n; i++) osf_x_set(i, 1);
+    extras_store();
+    memset(&g_x, 0, sizeof g_x);
+    extras_load();
+    for (int i = 0; i < n; i++) fail += !*(const int *)((const char *)&g_x + OSF_XT[i].off);
+    g_net_active = 1;
+    fail += OSF_X(alt_tags) != 0;
+    g_net_active = 0;
+    fail += OSF_X(alt_tags) != 1 || osf_x_find("alt_tags") < 0 || osf_x_find("no_such") != -1;
+    g_x = keep;
+    extras_store();
+    fprintf(stderr, "extras: %d switches, %s\n", n, fail ? "FAIL" : "ok");
+    return fail != 0;
 }
 
 void extras_store(void) {
@@ -5881,9 +6101,85 @@ int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my) {
     return over_yes ? 1 : over_no ? 2 : 0;
 }
 
+/* "Ctrl+Click Moves, Sells, Buys": bag entry i to the first free spot of `to` (0 = the backpack). The free spot is found
+ * before anything moves, so a refusal changes nothing. */
+static int quick_move_one(sf_inv *inv, int i, int to) {
+    const sf_item *it = inv->bag[i];
+    sf_econ_state st = inv->bag_st[i];
+    int gx, gy;
+    if (!(to == 0 ? pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy)
+                  : grid_find(inv, to, item_w(it), item_h(it), &gx, &gy)))
+        return 0;
+    inv_remove(inv, i);
+    return inv_put(inv, it, &st, (sf_cell){ to, gx, gy });
+}
+
+/* With the hand empty and the storage or a shop open: Ctrl+click on a backpack item moves it to the storage tab or
+ * warehouse shown, or sells it (as the double click does); on a storage item moves it to the backpack; on a shelf
+ * item buys it (as the right click does). `all` (Shift too): every item of the same kind there. */
+int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui, int mx, int my, int all) {
+    if (inv->held || inv->gprompt.open || g->identify_pick || !inv->bank || !has_window(inv)) return 0;
+    if (!inv->shop && !inv->store_open) return 0;
+    int from = -1, gx = 0, gy = 0;
+    if (inv->open && mx >= WIN_X + GRID_X && my >= GRID_Y && mx < WIN_X + GRID_X + PACK_W * CELL &&
+        my < GRID_Y + PACK_H * CELL) {
+        from = 0;
+        gx = (mx - WIN_X - GRID_X) / CELL;
+        gy = (my - GRID_Y) / CELL;
+    } else if (inv->store_open && !inv->shop && pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
+        from = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+        gx = (mx - STORE_GX) / CELL;
+        gy = (my - STORE_GY) / CELL;
+    } else if (inv->shop && trade_window(inv)) {
+        int row = shop_row_at(inv, ui, mx, my);
+        if (row < 0) return 0;
+        const sf_item *it = inv->shop->stock[row];
+        handle_shop_click(inv, ui, au, &g->gold, mx, my, SDL_BUTTON_RIGHT, 0); /* the right click's purchase */
+        while (all) {
+            int r = -1;
+            for (int k = 0; k < inv->shop->n && r < 0; k++)
+                if (inv->shop->stock[k] == it) r = k;
+            if (r < 0 || (it->cat == SF_ITEM_MISC && it->id == 1) || !shop_buy(inv, ui, &g->gold, r)) break;
+        }
+        return 1;
+    } else {
+        return 0;
+    }
+    int idx = list_item_at(inv, from, gx, gy);
+    if (idx < 0) return 0;
+    const sf_item *it = inv->bag[idx];
+    int to = from == 0 ? (inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab) : 0, moved = 0;
+    for (;;) {
+        if (from == 0 && inv->shop) { /* sell, as the double click with the shop open */
+            int32_t sp = item_sell_price(it, &inv->bag_st[idx], inv->price_w);
+            sf_econ_state st = inv->bag_st[idx];
+            sf_cell at = inv->bag_at[idx];
+            if (sp <= 0 || (it->cat == SF_ITEM_MISC && it->id == 0)) break;
+            inv_remove(inv, idx);
+            if (!inv_add_gold(inv, &g->gold, sp)) { inv_put(inv, it, &st, at); break; }
+        } else if (!quick_move_one(inv, idx, to)) {
+            break;
+        }
+        moved++;
+        idx = -1;
+        for (int k = 0; all && k < inv->bag_count && idx < 0; k++)
+            if (inv->bag[k] == it && inv->bag_at[k].list == from) idx = k;
+        if (idx < 0) break;
+    }
+    if (moved) audio_play_sfx(au, inv->shop ? 0x55 : item_move_sfx(it, 1), 0.7f);
+    inv->gold = inv_gold_total(inv);
+    g->gold = inv->gold;
+    return 1;
+}
+
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms) {
+    if (button == SDL_BUTTON_LEFT && OSF_X(ctrl_move) && (SDL_GetModState() & SDL_KMOD_CTRL) &&
+        ui_quick_move(g, inv, au, ui, mx, my, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
+        game_player_stats(g, NULL);
+        return 1;
+    }
     if (inv->shop) {
         if (handle_shop_click(inv, ui, au, &g->gold, mx, my, button, now_ms)) {
             game_player_stats(g, NULL);

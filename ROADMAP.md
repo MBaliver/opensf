@@ -227,7 +227,16 @@ Pedidos em 2026-12-10, nesta ordem:
 6. Inventário do companheiro
 7. Modo em que não se perdem magias ao trocar de classe
 
-Ideias sem data: comparar itens, minimapa, barra de vida dos inimigos,
+Feito (2026-12-14, "visto" em `--crop`, falta janela): a página "OpenSF Options"
+tem seções (Geral, Interface, Itens, Companheiro, Câmera) e os extras novos
+ficam em `opensf-extras.cfg` (`chave=valor`; uma linha de `OSF_EXTRAS` em
+`play.h` declara cada um). Seção Itens, todos desligados por padrão e sempre
+desligados em rede: nomes de todos os itens no chão com Alt (item 4), comparar
+com o item equipado, pegar ouro ao passar por cima (parte do item 3),
+Ctrl+clique move/vende/compra (Ctrl+Shift: todos iguais), destacar itens que
+não pode usar, botão Ordenar na mochila e no depósito.
+
+Ideias sem data: minimapa, barra de vida dos inimigos,
 controle (gamepad, que pode usar a mesma tela de teclas), tradução dos
 diálogos, salvamento automático, mods, multijogador pela internet.
 

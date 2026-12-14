@@ -104,6 +104,50 @@ int pack_find(const sf_inv *inv, int w, int h, int keep, int *gx, int *gy) {
     return 0;
 }
 
+/* OpenSF "Sort Button": the list's items by category, then the bigger first, then the item; packed on a scratch grid
+ * the way the list fills (the backpack column by column, the others row by row). Only the cells change, never the
+ * entries' order. Returns 0, nothing changed, when they would not all fit. */
+static const sf_inv *g_sort_inv;
+static int sort_cmp(const void *pa, const void *pb) {
+    int a = *(const int *)pa, b = *(const int *)pb;
+    const sf_item *x = g_sort_inv->bag[a], *y = g_sort_inv->bag[b];
+    if (x->cat != y->cat) return x->cat < y->cat ? -1 : 1;
+    int sx = item_w(x) * item_h(x), sy = item_w(y) * item_h(y);
+    if (sx != sy) return sx > sy ? -1 : 1;
+    if (item_h(x) != item_h(y)) return item_h(x) > item_h(y) ? -1 : 1;
+    if (x->id != y->id) return x->id < y->id ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
+int inv_sort_list(sf_inv *inv, int list) {
+    static int idx[MAX_BAG];
+    static sf_cell at[MAX_BAG];
+    int n = 0, gw, gh;
+    grid_dims(list, &gw, &gh);
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == list) idx[n++] = i;
+    g_sort_inv = inv;
+    qsort(idx, (size_t)n, sizeof idx[0], sort_cmp);
+    uint8_t used[STORE_H][PACK_W];
+    memset(used, 0, sizeof used);
+    for (int k = 0; k < n; k++) {
+        int w = item_w(inv->bag[idx[k]]), h = item_h(inv->bag[idx[k]]), found = 0;
+        for (int a = 0; !found && a < (list == 0 ? gw : gh); a++)
+            for (int b = 0; !found && b < (list == 0 ? gh : gw); b++) {
+                int x = list == 0 ? a : b, y = list == 0 ? b : a, hit = x + w > gw || y + h > gh;
+                for (int j = 0; !hit && j < h; j++)
+                    for (int i = 0; i < w; i++) hit |= used[y + j][x + i];
+                if (hit) continue;
+                for (int j = 0; j < h; j++) memset(&used[y + j][x], 1, (size_t)w);
+                at[k] = (sf_cell){ list, x, y };
+                found = 1;
+            }
+        if (!found) return 0;
+    }
+    for (int k = 0; k < n; k++) inv->bag_at[idx[k]] = at[k];
+    return 1;
+}
+
 static int inv_is_gold(const sf_item *it) {
     return it && it->cat == SF_ITEM_MISC && it->id == 0;
 }
@@ -2047,6 +2091,21 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
     d->active = 0;
     if (clip >= 0 && au) audio_play_sfx(au, clip, 0.7f);
     return 1;
+}
+
+/* OpenSF "Pick Up Gold by Walking Over It": every settled gold drop whose box the player's box at (px, py) touches is
+ * taken as a click would take it (game_pickup); not with the item window open (gold would go to the hand). Returns
+ * how many were taken. */
+int game_auto_gold(sf_game *g, int32_t px, int32_t py, sf_audio *au) {
+    int n = 0;
+    if (g->inv->open) return 0;
+    for (int i = 0; i < MAX_DROPS; i++) {
+        drop_t *d = &g->w->drops[i];
+        if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0 && d->fall.phase == 2 &&
+            sf_ai_gap(d->x, d->y, DROP_RECT, px, py, PLAYER_RECT) <= 0)
+            n += game_pickup(g, d, au);
+    }
+    return n;
 }
 
 /* A [CHECKNET] block (param 1) is not run by a client: 0x4308c0 sends the request (info 0x22, kind 0) to the host. */

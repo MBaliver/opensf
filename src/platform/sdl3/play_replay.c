@@ -43,7 +43,7 @@ static int button_of(const char *s) { return s[0] == 'r' || s[0] == 'R' ? SDL_BU
 static SDL_Keycode key_of(const char *s) {
     static const struct { const char *n; SDL_Keycode k; } T[] = {
         { "Escape", SDLK_ESCAPE }, { "Return", SDLK_RETURN }, { "space", SDLK_SPACE }, { "Tab", SDLK_TAB },
-        { "Shift_L", SDLK_LSHIFT }, { "Control_L", SDLK_LCTRL }, { "Caps_Lock", SDLK_CAPSLOCK },
+        { "Shift_L", SDLK_LSHIFT }, { "Control_L", SDLK_LCTRL }, { "Alt_L", SDLK_LALT }, { "Caps_Lock", SDLK_CAPSLOCK },
         { "Left", SDLK_LEFT }, { "Right", SDLK_RIGHT }, { "Up", SDLK_UP }, { "Down", SDLK_DOWN },
         { "Scroll_Lock", SDLK_SCROLLLOCK }, { "Delete", SDLK_DELETE }, { "BackSpace", SDLK_BACKSPACE }, { "Prior", SDLK_PAGEUP }, { "Next", SDLK_PAGEDOWN }, { "Home", SDLK_HOME },
     };
