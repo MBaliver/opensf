@@ -286,6 +286,13 @@ are drawn at `(px, py)` without the height offset.
    and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
    actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
    Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
+   **An actor's rect is its own box** (✔ 2026-12-14): the exe's `CHARANIMBLOCK::SetObject` (import `0x4733bc`) takes a `RECT*` as its
+   9th argument, copied to the screen object's `+0x28` that `SetDisplayObject` (`0x10005a00`) hands to `InsertSort`: the enemy, the
+   person, the companion and the option object pass their own box `+0x20` (`0x45abcc`, `0x45d6b8`, `0x4603a5`, `0x45e02b`), the player
+   `+0x2e8` (`0x4354cd`). OpenSF used a made-up +-80 / +-60 square for enemies, people and the companion; a wide square made
+   cycles in the sort and let scenery slip in front of the player (`area_00000004`). The miss text (option `11000011`) is made
+   with the box `(r + 1, b + 1, r + 1, b + 1)` of its target's box (`0x42c80a`), so it sorts as a point just past the target's
+   corner; OpenSF had a 1-unit box at the target's centre, which blocked the player and put the arch in front.
       **Palettes of `Animation.Caf` layers** (confirmed, `CHARANIMBLOCK::SetObject` `0x10001e50`; the exe's object states call it:
    world items `0x45d620` / `0x45d710` / `0x45d850`, the enemies' `0x45a2f0` ...): when the file's first trailer int is
    non-zero, every sprite layer takes the palette `trailer2 * animation + bucket` (the bucket is the cell's priority), and a
@@ -400,7 +407,7 @@ i32 nobjs                      placed objects / portal trigger zones
 obj[nobjs]:
     i32 id, model_id, name_len
     char[name_len] name
-    [name_len > 0] u8 rgba[4]  name colour R, G, B (confirmed, `0x40ee70`: the hover name is drawn in it over a black shadow;
+    [name_len > 0] u8 rgba[4]  name colour B, G, R (confirmed 2026-12-14, see round 11; `0x40ee70`: the hover name is drawn in it over a black shadow;
                                the 4th byte is unused). Shipped: e0e0e0 for most, 80e080, e08080, 80c0e0 and 9 more. OpenSF: sf_mct_*.rgba
     i32 label_y, x, y, rect[4]
     i32 dir                    8 = none, in every object shipped
@@ -452,7 +459,7 @@ where `char_header` is:
 ```
 i32 id, char_id, name_len
 char[name_len] name
-[name_len > 0] u8 rgba[4]   name colour R, G, B, as above (confirmed)
+[name_len > 0] u8 rgba[4]   name colour B, G, R, as above (confirmed)
 i32 label_y                   stored at object +0x34; NPC 32..90, enemy 60..120, scenery 0. Not the NPC balloon's offset (that is tail t11).
                                Confirmed (`0x40ee70`): the hover name tag of a named character is drawn with its text top at
                                the character's screen y minus this (the tag code subtracts object `+0x34` from the y it
@@ -4192,6 +4199,7 @@ nests' groups, ids 30000.. and 30100.., before ids 0..35, and the original ticks
 
 - Only with the option **Semi-transparent Objects** on (`DAT_0048d534`, `SFlare.Cfg`). The local player's display object gives its screen position `(x, y)`; the box is `(x - 25, y - 60) .. (x + 25, y)`. Every display object that **comes after the player in the draw order**, whose displayed rectangle meets the box, and whose status bit `0x2000` is clear, has its **display cell's opacity** set to **500** (`OBJECTDISPCELL::SetTrans`; the object itself keeps its own; `OBJECT::SetPacket` draws `trunc(trans * 500 / 1000)`) when: it has no character number (a map object), or its number is 10000000 or more and the object is not found, or **is of class 0 and its `+0xe0` is not 1**, or its class is outside 1..5. Enemies, people, the companion, ground items and option objects (classes 1..5) and the players (numbers 0..3) never fade.
 - **What `+0xe0` is** (read from the class-0 object's draw tick `0x45ddd0`, which turns `+0xe0 == 1` into status `0x80`, the underlay layer): the scenario object's **floor-layer flag** (Mct `raw[10]`, OpenSF `sobj_t.floor`), so the decals and plates drawn under everything are the ones that never fade (they come before the player anyway). The status word is the Mct object's `blend` (tail[3], `+0xf0`) with `|8`, so a `blend` with bit `0x2000` stops its fade (OpenSF `sobj_t.blend`).
+- **The player's cell is the last one** (✔ 2026-12-14): the walk keeps the **last** cell in the whole list whose number is the local player's, of any class. While the player lies fallen, the last frame of the fall is all underlay (class 3, sorted first), so every standing object after it that meets the box fades (`area_01000004` `s13000`: the building over the fallen player). OpenSF: `player_pos` is the last of the player's entries, and an actor with no standing cell queues no class-0 entry.
 - **OpenSF** (`src/core/blit.c`): map objects as before; actors flagged `fadeable` (the scenario objects that are not floor-layer and have no `0x2000`) fade the same way when they are drawn after the player and the rectangle of their current frame (the pattern's, or the union of its animation cells' patterns) meets the box; the cell opacity is 500, so a layer is drawn at `trunc(own opacity * 500 / 1000)` (2026-12-11; it used to replace the own opacity by 500, the same for the shipped maps, whose objects are all at 1000). `sfplay --crop OUT --crop-occlude ID[:DY]` stands the player DY (100) behind scenery object ID (`-1` lists the candidates), `--crop-fade 0|1` forces the option; compare the two renders.
 
 ### Right click: spell refusals and aim (`0x441c00`, `0x449a40`; ✔ confirmed, implemented)
@@ -4210,6 +4218,7 @@ OpenSF (`src/core/cam.c`, `sf_cam_orig_aim`, default): exactly that; a negative 
 OpenSF's own extensions: on a wide view the player stands at `view_w / 2` (and the centre of the free half with a
 window); the "Smooth Camera" switch (OpenSF Options, OFF) restores the earlier eased, map-clamped camera.
 The shake offset is added after the half-window shift (confirmed, tail of `0x41e4f0`: `0x4032a0(shake + (origin - picture offset))`).
+The `warrior_road` `w01`/`w02` offset (2026-12-14) was not the camera: the player stood elsewhere after a map change (see round 11).
 
 
 ## The mouse pick: sprite pixels inside the Click Range box
@@ -5147,7 +5156,7 @@ Still apart:
   - **Enemies** (`0x458f70`): with no live target within 5000 (`0x459500`; a passive or INACTIVE companion does not count) the tick takes the idle default at `0x45921d` and jumps past the state dispatch `0x459290` to `0x459246`. Only the vtable `+0xc`/`+0x18` calls and the counters run. In `ai.log` every enemy goes to state 7 with cur 0 on tick 569, and its timer still counts. OpenSF already modelled the AI side and now also leaves such a living enemy out of the draw and the pick (`enemy_t.asleep`).
   - **The companion** (`0x45f670`): with its owner's HP (`[+0x214]+0x1a4`) at 0 or below it jumps from `0x45f6cc` to `0x45f8d0`, past the state call `0x45f960`. The bar `0x45f550` still runs. Its frame counter `+0x158` stops at 568 in `partner.log`. OpenSF already skipped its AI; now `partner_t.asleep` also keeps it out of the draw and the pick.
   World % after the fix: `death` `d01`/`d02`/`d03` 0.8 -> 0.4/0.3/0.3, `area_00000005` `s19000`/`s22000` 0.8/0.9 -> 0.4/0.5, `area_00000003` `s16000` 7.2 -> 5.7 (the rest is a gameplay divergence: the player dies in the original), `area_00010001` `s13000`/`s16000` 2.1/1.7 -> 1.2/0.8, `area_01000004` `s10000`/`s13000` 2.1/11.3 -> 0.3/9.9 (the rest is the building over the fallen player: the original fades it, as in `area_00000004` below). Draws are unchanged (`death` 675).
-- **Not explained: `area_00000004` `s4000`/`s7000` (6.5 %).** The original draws the arch over the player and fades it (map objects 1268, 1316, 1308, 1284 and 1307, slot 14). OpenSF sorts those objects before the player: their world rects are at y 4100..4400, the player's at 5208..5367. Either the original's rects differ or its per-layer display cells sort differently (OpenSF sorts one entry per actor, `sort_obj_list`).
+- **Explained in round 11 (below): `area_00000004` `s4000`/`s7000` (6.5 %).** The original draws the arch over the player and fades it (map objects 1268, 1316, 1308, 1284 and 1307, slot 14). OpenSF sorts those objects before the player: their world rects are at y 4100..4400, the player's at 5208..5367. Either the original's rects differ or its per-layer display cells sort differently (OpenSF sorts one entry per actor, `sort_obj_list`).
 - Harness: `TICKRUN_WATCH=ADDR,[PTR]+OFF,..` logs those dwords when they change (`epoch_ms v..`) to `watch.log`. Title scripts log the creation page's `0x482d9c`/`0x482da0` to `page.log`.
 
 ## Differential run, drops round 10 (2026-12-15): a fresh corpse still blocks, and the respawn's load tick
@@ -5183,3 +5192,15 @@ Still apart:
 - death_w5 (`# mksave: 6 5 scen=1:0 hp=1`) never falls in the original's runs (no `0x435c5f` draw in two runs): it
   does not test the respawn.
 
+
+
+## Differential run, pictures round 11 (2026-12-14; confirmed against the original's code, memory and pictures)
+
+- **Scenery over the player: the sort rect is the object's own box (✔, `0x4733bc` 9th argument; `0x45abcc`, `0x45d6b8`, `0x4603a5`, `0x45e02b`, `0x4354cd`).** See "Draw order and tinting". OpenSF's `sort_obj_list` already matched `InsertSort` (`0x10006a40`) and `SortDisplayObject` (`0x10006d00`) literally; the rects fed to it were wrong. Enemies, people and the companion now sort by their box (`play_ui.c`), the miss text by `(r + 1, b + 1)` of its target's box (`game_miss_fx`, `0x42c80a`, queued by `0x417a60` with the player's `+0x2e8` or the object's `+0x20`). `area_00000004` `s4000`/`s7000` 6.3/6.5 -> 0.3/0.2 % of the world.
+- **The fade starts at the player's last cell (✔, `0x4032c0`).** See "The occluder fade". `area_01000004` `s13000` 9.9 -> 0.2.
+- **The Mct name colour is B, G, R (✔):** the loaders copy the 4 bytes as one dword to object `+0xbc` (`0x428296`, `0x42870d`, `0x428c7d`) and the tag (`0x40f652`, `0x40f7ef`) pushes `+0xbe`, `+0xbd`, `+0xbc` as R, G, B. Shipped `80c0e0` (the Warehouse) is (224, 192, 128). OpenSF `mct_rgb` swapped.
+- **RETURN opens the chat box in single player too (✔, `0x443418` -> `0x441970`):** no network test on the way. The box is the engine text box `0x456550` (flags `0x80000041`, at most `0x320` bytes) at (120, 372), 400 x 20: a black fill at opacity 800, no frame, text (0xe0, 0xe0, 0xe0), a 6 x 12 caret cell (0x80, 0x80, 0x80) at opacity 500 that does not blink (the SHIFT channel: box (0x60, 0x20, 0x20), caret (0x40, 0x40, 0x90)). Its flag is the player's `+0x404`; the original's memory keeps it 1 through later empty RETURNs, because the text box does not answer an empty Enter. `talk` `t04`..`t07` 3.1/3.1/2.9/2.9 -> 0.2/0.2/0.0/0.0. OpenSF (`play_net.c`) drops a line typed without a session.
+- **A map change leaves the player idle (✔, `pos.log` / `ai.log`):** after the warp at tick ~249 of `warrior_road` the original's player is in state 1 for 21 ticks; OpenSF kept the Warrior blow's lunge for 4 more ticks and the chase, so it stood elsewhere and the camera (right as it was) showed a shifted view. `sfplay.c` now stops the chase and the blow at the warp; every later position matches (only tick 249 differs: OpenSF warps one tick earlier).
+- **The compass's first-shot 1 % was the harness:** `compare.sh`'s `OSF_LAG=1` delayed every event, the shot too, so OpenSF's first picture was one tick late. `osf_events.py` keeps a shot's tick (0 px at shift 0).
+
+Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original draws the hovered Warehouse building strongly whitened; `0x45ddd0` pushes constant `0x3e8` tints, `0x40ee70` makes no tint call, no script colour command was found. `area_00000004` `s10000`/`s13000` (0.7/0.8). `pickup` `p05` (16.3 %, scroll (-6, 4)) is not the camera: the player starts the walk to the dropped item two ticks earlier in OpenSF (`pos.log`, aligned original tick t against OpenSF t + 1: OpenSF moves at 161, the original at 163), with the same steps of 39 in y, and stops at (90448, 6421) against the original's (90451, 6378): the walk's goal or the drop spot differs, not traced.

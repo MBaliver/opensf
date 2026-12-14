@@ -1599,10 +1599,10 @@ title_session:
         fprintf(stderr, "blood: %d effects alive after %d ticks\n", live, crop_blood);
     }
     if (crop_mode && crop_miss >= 0) {
-        game_miss_fx(&game, px, py);
+        game_miss_fx(&game, px, py, PLAYER_RECT);
         for (int i = 0, n = 0; i < MAX_ENEMIES && n < 2; i++) {
             if (!world.enemies[i].active || world.enemies[i].state == ST_DEAD) continue;
-            game_miss_fx(&game, world.enemies[i].x, world.enemies[i].y);
+            game_miss_fx(&game, world.enemies[i].x, world.enemies[i].y, world.enemies[i].rect);
             n++;
         }
         for (int t = 0; t < crop_miss; t++) {
@@ -3410,8 +3410,8 @@ title_session:
                  ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
                 want_shot = 1; /* in any state */
             if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
-            /* network play: RETURN opens the chat box (0x441970) unless something else holds the keys */
-            if (pnet.io && pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
+            /* RETURN opens the chat box (0x441970, single player too) unless something else holds the keys */
+            if (pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
                                       !game.card_on && !game.map_open && !g_win.missions && !g_win.help))
                 continue;
             if (inv.gprompt.open) { /* the gold amount box takes the keys; clicks do nothing */
@@ -5169,6 +5169,9 @@ title_session:
                 for (int k = 0; k < NUM_SCENARIOS; k++)
                     if (ci_eq(to_id, SCENARIO_LIST[k])) scen_idx = k;
                 path_n = path_i = 0;
+                /* the new map's player starts idle (state 1, warrior_road: a Warrior blow's lunge stops at the warp) */
+                walk_chase = 0; chase_walk = 0; chase_enemy = -1;
+                if (!dead) { panim = P_ANIM_IDLE; panim_t = 0.0f; patk_done = 0; }
                 pickup_drop_idx = -1;
                 talk_npc_idx = -1; talk_partner = 0;
                 use_obj_idx = -1;
@@ -5475,7 +5478,7 @@ title_session:
             render_set_prehud(NULL, NULL);
             g_tip_defer = 0;
         }
-        if (pnet.io) pnet_draw(&pnet, &s, cam_x, cam_y);
+        pnet_draw(&pnet, &s, cam_x, cam_y);
         draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (saved_t > 0.0f) {
