@@ -280,6 +280,7 @@ ui.x_auto_gold = Pegar ouro ao passar por cima
 ui.x_ctrl_move = Ctrl+clique move, vende, compra
 ui.x_tint_unusable = Destacar itens que não pode usar
 ui.x_sort_btn = Botão Ordenar (mochila, depósito)
+ui.x_stack_items = Empilhar poções e comida
 ui.x_sort = ORDENAR
 ui.x_equipped = Equipado:
 ui.x_same = Mesmos valores

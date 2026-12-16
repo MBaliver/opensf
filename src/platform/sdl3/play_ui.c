@@ -639,7 +639,9 @@ int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row) {
     int32_t price = item_buy_price(it, &sh->st[row], inv->price_w);
     if (price > inv_gold_total(inv)) return 0;
     int bx, by;
-    if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 && grid_find(inv, 1, item_w(it), item_h(it), &bx, &by)) {
+    if (inv_stack(inv, 0, it, &sh->st[row]) || inv_stack(inv, 1, it, &sh->st[row])) {
+        ; /* onto one it already has */
+    } else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 && grid_find(inv, 1, item_w(it), item_h(it), &bx, &by)) {
         if (!inv_put(inv, it, &sh->st[row], (sf_cell){ 1, bx, by, 0 })) return 0;
     } else if (!inv_add(inv, it, &sh->st[row])) {
         return 0;
@@ -1446,6 +1448,14 @@ void inv_window_tick(const sf_inv *inv) {
     else if (g_win.wg_shown < target) g_win.wg_shown++;
 }
 
+/* OpenSF "Stack Potions and Food": how many are on the cell, in the belt counts' gold. */
+static void stack_count_draw(sf_surface *s, const sf_econ_state *st, int x, int y) {
+    if (st->extra <= 0) return;
+    char t[12];
+    snprintf(t, sizeof t, "%d", (int)st->extra + 1);
+    draw_shadow_text(s, x, y, t, 0xFFE0C080u);
+}
+
 static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
                         int mx, int my) {
     const sf_item_bank *b = inv->bank;
@@ -1459,6 +1469,7 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         osf_tint_cell(s, inv, inv->bag[i], &inv->bag_st[i], x, y, item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL);
         draw_icon_ex(s, b, inv->bag[i], &inv->bag_st[i], x, y,
                      item_w(inv->bag[i]) * CELL, item_h(inv->bag[i]) * CELL, 1000, inv->tick);
+        stack_count_draw(s, &inv->bag_st[i], x + 3, y + 2);
     }
     int two_hands = player_two_handed(inv);
     for (int i = 0; i < NEQ_BOX; i++) {
@@ -1723,7 +1734,7 @@ int inv_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int i) {
     if (it->cat <= SF_ITEM_ACCESSORY) {
         if (inv_equip(inv, i)) audio_play_sfx(au, item_move_sfx(it, 3), 0.7f);
     } else if (use_consumable(inv, au, php, pmax_hp, it, &inv->bag_st[i])) {
-        inv_remove(inv, i);
+        inv_spend(inv, i);
     }
     return 1;
 }
@@ -1799,6 +1810,11 @@ static int list_place_or_swap(sf_inv *inv, sf_audio *au, int32_t *gold,
         if (gold) *gold = inv->gold;
         return 1;
     }
+    if (inv_stack_pour(inv, first, h, &inv->held_st)) { /* OpenSF: onto a stack; what does not fit stays in the hand */
+        audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
+        if (inv->held_st.extra < 0) inv->held = NULL;
+        return 1;
+    }
     const sf_item *old = inv->bag[first];
     sf_econ_state old_st = inv->bag_st[first];
     sf_econ_state h_st = inv->held_st;
@@ -1830,7 +1846,12 @@ static int list_click_cell(sf_inv *inv, sf_audio *au, int32_t *gold,
         inv->held_shop = NULL;
         inv->held_keep = inv->bag_at[idx].keep;
         record_dbl(inv, now_ms, mx, my, src_tag, inv->bag_at[idx].gx, inv->bag_at[idx].gy);
-        inv_remove(inv, idx);
+        if (inv->held_st.extra > 0 && (SDL_GetModState() & SDL_KMOD_SHIFT)) { /* OpenSF: one off the stack */
+            inv->held_st.extra = 0;
+            inv->bag_st[idx].extra--;
+        } else {
+            inv_remove(inv, idx);
+        }
         audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f);
         return 1;
     }
@@ -1850,9 +1871,15 @@ static int list_click_cell(sf_inv *inv, sf_audio *au, int32_t *gold,
 /* Drops/places a single item held from double-click back into its source if action refused. */
 static void dbl_restore_cell(sf_inv *inv, int list, int gx, int gy) {
     if (!inv->held) return;
-    inv_put(inv, inv->held, &inv->held_st, (sf_cell){ list, gx, gy, list == PET_LIST && inv->held_keep });
+    inv_load_put(inv, inv->held, &inv->held_st, (sf_cell){ list, gx, gy, list == PET_LIST && inv->held_keep });
     inv->held = NULL;
     inv->held_shop = NULL;
+}
+
+/* The held item was used by a double click: the rest of a stack goes back to its cell. */
+static void dbl_spent(sf_inv *inv, int list) {
+    if (--inv->held_st.extra >= 0) dbl_restore_cell(inv, list, inv->dbl_a, inv->dbl_b);
+    else inv->held = NULL;
 }
 
 /* A weapon or shield slot whose lock for the set in use is on: the item window
@@ -2006,7 +2033,10 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                 }
             } else {
                 int gx, gy;
-                if (grid_find(inv, WH_LIST, item_w(h), item_h(h), &gx, &gy) &&
+                if (!inv->held_shop && inv_stack(inv, WH_LIST, h, &inv->held_st)) {
+                    audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
+                    inv->held = NULL;
+                } else if (grid_find(inv, WH_LIST, item_w(h), item_h(h), &gx, &gy) &&
                     shop_pay_held(inv, gold)) {
                     inv_put(inv, h, &inv->held_st, (sf_cell){ WH_LIST, gx, gy, 0 });
                     audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
@@ -2077,7 +2107,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                  * item is a drag and selling one a click with it in the hand. */
                 if (n >= 0 && inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
                     use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n]))
-                    inv_remove(inv, n);
+                    inv_spend(inv, n);
                 return 1;
             }
             if (button == SDL_BUTTON_LEFT) {
@@ -2116,7 +2146,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                             return 1;
                         }
                     } else if (use_consumable(inv, au, php, pmax_hp, h, &h_st)) {
-                        inv->held = NULL;
+                        dbl_spent(inv, 0);
                         return 1;
                     }
                     dbl_restore_cell(inv, 0, inv->dbl_a, inv->dbl_b);
@@ -2251,6 +2281,7 @@ static void draw_store_ui(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         int w = item_w(inv->bag[i]) * CELL, h = item_h(inv->bag[i]) * CELL;
         osf_tint_cell(s, inv, inv->bag[i], &inv->bag_st[i], x, y, w, h);
         draw_icon_ex(s, b, inv->bag[i], &inv->bag_st[i], x, y, w, h, 1000, inv->tick);
+        stack_count_draw(s, &inv->bag_st[i], x + 3, y + 2);
     }
     if (list == PET_LIST) draw_pet_panel(s, inv, i18n, mx, my);
     sort_btn_draw(s, i18n, 0, mx, my);
@@ -2304,7 +2335,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
                     audio_play_sfx(au, 0x3a, 0.6f);
                 } else if (inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
                            use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n])) {
-                    inv_remove(inv, n);
+                    inv_spend(inv, n);
                 }
             }
             return 1;
@@ -2514,7 +2545,9 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
                     bought = 1;
                 } else if (h->cat == SF_ITEM_CONSUMABLE) {
                     int bx, by;
-                    if (grid_find(inv, 1, 1, 1, &bx, &by)) {
+                    if (inv_stack(inv, 0, h, &st) || inv_stack(inv, 1, h, &st)) {
+                        bought = 1;
+                    } else if (grid_find(inv, 1, 1, 1, &bx, &by)) {
                         inv_put(inv, h, &st, (sf_cell){ 1, bx, by, 0 });
                         bought = 1;
                     } else if (inv_add(inv, h, &st)) {
@@ -3106,6 +3139,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
             draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y - 1, 24, 24, 1000, inv->tick);
         }
         if (n >= 0 && OSF_X(hud_belt_count)) hudx_belt_count(s, inv, i, ox + x, oy + y - 1);
+        else if (n >= 0) stack_count_draw(s, &inv->bag_st[n], ox + x, oy + y - 2);
     }
 }
 
@@ -3903,7 +3937,7 @@ int belt_use(sf_inv *inv, sf_audio *au, int *php, int pmax_hp, int slot) {
         int twin = n;
         for (int i = 0; i < inv->bag_count; i++)
             if (inv->bag_at[i].list == 0 && inv->bag[i] == used) { twin = i; break; }
-        inv_remove(inv, twin);
+        inv_spend(inv, twin);
     }
     if (g_opt.belt_press && slot >= 0 && slot < BELT_W * BELT_H) {
         inv->belt_press[slot] = BELT_PRESS_TICKS;
@@ -4017,7 +4051,7 @@ static int handle_belt_click(sf_inv *inv, const sf_surface *s, sf_audio *au, int
     if (is_dbl_click(inv, now_ms, mx, my, DBL_BELT) && !inv->held_shop) {
         inv->dbl_ms = 0;
         if (use_consumable(inv, au, php, pmax_hp, inv->held, &inv->held_st))
-            inv->held = NULL;
+            dbl_spent(inv, 1);
         else
             dbl_restore_cell(inv, 1, inv->dbl_a, inv->dbl_b);
         return 1;
@@ -5048,6 +5082,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int hw = item_w(inv->held) * CELL, hh = item_h(inv->held) * CELL;
             draw_icon_ex(s, ib, inv->held, &inv->held_st, mx - hw / 2, my - hh / 2, hw, hh,
                          1000, inv->tick);
+            stack_count_draw(s, &inv->held_st, mx - hw / 2 + 3, my - hh / 2 + 2);
         }
         g_tip = (struct tip_req){ inv, i18n, NULL, NULL, 0, 0, mx, my };
         g_tip.hit = ui_hovered_item(s->w, s->h, inv, ui, mx, my, &g_tip.hst, &g_tip.hshop);
@@ -5318,7 +5353,7 @@ static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int pocket, int x,
         if (m >= 0 && inv->bag[m] == inv->bag[n]) return;
     }
     for (int i = 0; i < inv->bag_count; i++)
-        if ((inv->bag_at[i].list == 0 || inv->bag_at[i].list == 1) && inv->bag[i] == inv->bag[n]) c++;
+        if ((inv->bag_at[i].list == 0 || inv->bag_at[i].list == 1) && inv->bag[i] == inv->bag[n]) c += 1 + inv->bag_st[i].extra;
     char t[12];
     snprintf(t, sizeof t, "%d", c);
     draw_shadow_text(s, x, y - 1, t, 0xFFE0C080u); /* the item window's gold; top left: the bar's art has the pocket's key at the bottom right */
@@ -6591,6 +6626,7 @@ static int quick_move_one(sf_inv *inv, int i, int to) {
     if (to == PET_LIST && !pet_takes(it)) return 0;
     sf_econ_state st = inv->bag_st[i];
     int gx, gy;
+    if (inv_stack(inv, to, it, &st)) { inv_remove(inv, i); return 1; }
     if (!(to == 0 ? pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy)
                   : grid_find(inv, to, item_w(it), item_h(it), &gx, &gy)))
         return 0;

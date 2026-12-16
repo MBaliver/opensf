@@ -27,13 +27,13 @@ int32_t item_buy_price(const sf_item *it, const sf_econ_state *st, const int32_t
 
 int32_t item_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
     sf_econ_kind k = item_kind(it);
-    return sf_econ_can_sell(&k, st, w) ? sf_econ_sell_price(&k, st, w) : 0;
+    return sf_econ_can_sell(&k, st, w) ? sf_econ_sell_price(&k, st, w) * (1 + st->extra) : 0;
 }
 
 /* What the tooltip's "Sale Price" shows for an item in the pack: 0x4661c0 with k = 1, whatever the store would pay. */
 int32_t item_tip_sell_price(const sf_item *it, const sf_econ_state *st, const int32_t *w) {
     sf_econ_kind k = item_kind(it);
-    return sf_econ_sell_price(&k, st, w);
+    return sf_econ_sell_price(&k, st, w) * (1 + st->extra);
 }
 
 /* The name the player sees: an unidentified item goes by its base name. */
@@ -121,6 +121,7 @@ static int sort_cmp(const void *pa, const void *pb) {
 }
 
 int inv_sort_list(sf_inv *inv, int list) {
+    inv_stack_list(inv, list);
     static int idx[MAX_BAG];
     static sf_cell at[MAX_BAG];
     int n = 0, gw, gh;
@@ -287,6 +288,7 @@ int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st) {
             if (inv->bag[i] == it && inv->bag_at[i].list == at.list) return 1;
         return inv_put(inv, it, st, at);
     }
+    if (it && inv_stack(inv, 0, it, st)) return 1;
     if (!it || !pack_find(inv, item_w(it), item_h(it), 0, &at.gx, &at.gy))
         return 0;
     return inv_put(inv, it, st, at);
@@ -444,7 +446,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, e);
-            inv_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy, 0 });
+            inv_load_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy, 0 });
         }
     for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) /* the special-item lists */
         for (int i = 0; i < sv->extra[l].count; i++) {
@@ -465,7 +467,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, e);
-            inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy, 0 });
+            inv_load_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy, 0 });
         }
     inv->gold = inv_gold_total(inv);
 }
@@ -1907,7 +1909,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
     case SF_SCS_OP_DELETEITEM: { /* the first match of game_script_find_item goes (0x430f80 op 59) */
         int bag, slot;
         if (nargs < 2 || !game_script_find_item(g, args[0], args[1], &bag, &slot)) break;
-        if (bag >= 0) inv_remove(g->inv, bag);
+        if (bag >= 0) inv_spend(g->inv, bag);
         else g->inv->eq[slot] = NULL;
         game_player_stats(g, NULL);
         break;
@@ -2080,7 +2082,10 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
             g->ps.mines++;
             gone = 1;
         } else {
-            if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 &&
+            if (inv_stack(inv, 0, it, &st) || inv_stack(inv, 1, it, &st)) {
+                clip = 0x30;
+                gone = 1;
+            } else if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 &&
                 grid_find(inv, 1, item_w(it), item_h(it), &gx, &gy) && inv_put(inv, it, &st, (sf_cell){ 1, gx, gy, 0 })) {
                 clip = 0x30;
                 gone = 1;

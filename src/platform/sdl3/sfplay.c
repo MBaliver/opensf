@@ -444,7 +444,7 @@ int main(int argc, char **argv) {
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0, crop_alt = 0, crop_ctrl = 0, crop_sort = -1, crop_autogold = 0;
-    int crop_pet = -1, test_pet = 0;
+    int crop_pet = -1, test_pet = 0, test_stack = 0;
     int test_zoom = -9; /* --test-zoom N (with --crop): the camera zoom's level N against 1:1 */
     int crop_tab = 0, crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -596,6 +596,8 @@ int main(int argc, char **argv) {
             crop_store = 1;
         } else if (!strcmp(argv[i], "--crop-pet") && i + 1 < argc) {
             crop_pet = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-stack")) { /* with a crop and --save: the stacks, through stack-test.Ssv in the working folder */
+            test_stack = 1;
         } else if (!strcmp(argv[i], "--test-pet")) {
             test_pet = 1;
         } else if (!strcmp(argv[i], "--crop-wh")) {
@@ -1173,6 +1175,7 @@ title_session:
         inv_from_save(&inv, &items, &save);
         sf_osx_load_for(&game.side, save_path, &save);
         pet_load(&game);
+        inv_stack_list(&inv, 0); /* with the switch on: the loose ones of the backpack */
         snprintf(inv.hero, sizeof inv.hero, "%.31s", save.name);
         inv.bank = &items;
         save_hp_max = (int)save.stats[SF_SSV_HP_MAX];
@@ -2945,6 +2948,7 @@ title_session:
         world.player_grey = crop_stone;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         long zoom_bad = 0;
+        if (test_stack) return stack_test(&game, save_path, "stack-test.Ssv");
         if (test_pet) return pet_test(&game, save_path, "pet-test.Ssv");
         if (crop_pet >= 0) {
             osf_x_set(osf_x_find("pet_bag"), 1);
@@ -4132,8 +4136,13 @@ title_session:
                         int d = (gx != px || gy != py) ? sf_world_dir8(gx - px, gy - py) : (pdir & 7);
                         int32_t dx = px + DIR_STEP[d][0] * 200;
                         int32_t dy = py + DIR_STEP[d][1] * 200;
-                        int slot = world_spawn_drop_st(&world, &items, inv.held, dx, dy, &inv.held_st);
-                        if (slot >= 0) {
+                        sf_econ_state dst = inv.held_st;
+                        if (g_net_active) dst.extra = 0; /* the messages carry single items: one a click */
+                        int slot = world_spawn_drop_st(&world, &items, inv.held, dx, dy, &dst);
+                        if (slot >= 0 && dst.extra != inv.held_st.extra) {
+                            inv.held_st.extra--;
+                            audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);
+                        } else if (slot >= 0) {
                             if (inv.held->cat == SF_ITEM_MISC && inv.held->id == 0)
                                 world.drops[slot].amount = inv.held_st.amount;
                             audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);

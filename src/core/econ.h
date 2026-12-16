@@ -50,6 +50,7 @@ typedef struct {
     int32_t identified;   /* 0 = shown under its base name, cannot be equipped */
     int32_t tag;          /* weapons and armor: last word of the record, -1 by default (unmapped) */
     int32_t amount;       /* misc items: gold in the pile; for other misc items their value */
+    int32_t extra;        /* OpenSF: a stack's items beyond the first (play_stack.c); 0 in the original */
 } sf_econ_state;
 
 /* An item as the service commands see it. kind == NULL means "empty slot". */

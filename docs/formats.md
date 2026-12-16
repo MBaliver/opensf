@@ -2309,6 +2309,7 @@ The Items section's switches (2026-12-14):
 | `ctrl_move` | hand empty, storage or a shop open: Ctrl+click moves a backpack item to the storage tab or warehouse shown, a storage item to the backpack, sells a backpack item to the shop (as the double click) or buys a shelf item (as the right click); Ctrl+Shift+click does it for every item of the same kind there |
 | `tint_unusable` | worn kinds of item in the backpack, storage and shop shelf get a red cell when their required level is above the player's, blue while unidentified (Item.Ibn's `common[3]` mask is a drop and stock filter, not a class rule, so classes are not checked) |
 | `sort_btn` | a SORT plate under the backpack and over the storage tabs: the list by category, then the bigger first; nothing moves when the items would not all fit |
+| `stack_items` | (ON by default) tablets, capsules, food and the like (consumables without a cell of their own) of one kind share a cell, up to 20, with the number in the corner: picked up, bought, moved by Ctrl + click or dropped on each other; the sort button and loading a save join the backpack's loose ones. Shift + click takes one off. A sale sells the whole stack. In the `.Ssv` a stack is that many records on its cell (the original keeps them all: "Two records on one cell"), so turning the switch off or going back to the original loses nothing. No stacks are made in a network session. Code: `play_stack.c`; check: `--test-stack` |
 
 The Companion section's switches (2026-12-16, asked for by the player, on by default):
 

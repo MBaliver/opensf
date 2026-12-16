@@ -38,6 +38,7 @@ run flow_warp 124 20 --test-flow warp "$G" 00000001
 run extras 0 300 --test-extras "$G" 00000001
 run camera 0 300 --test-camera "$G" 00000001
 run pet 0 300 --crop "$L/p.png" --test-pet --save "$L/d.Ssv" "$G"
+run stack 0 300 --crop "$L/p.png" --test-stack --save "$L/d.Ssv" "$G"
 run zoom 0 300 --crop "$L/z.png" --test-zoom 2 "$G" 00000001
 grep -l 'loot: ok' "$L/loot.log" >/dev/null || bad "loot: no 'loot: ok'"
 for f in script input title; do grep -q 'ALL PASS' "$L/$f.log" || bad "$f: no ALL PASS"; done

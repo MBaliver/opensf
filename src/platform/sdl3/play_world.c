@@ -745,6 +745,7 @@ static int save_list(const sf_game *g, sf_ssv *sv, int l) {
                       : l >= STORE_LIST0 ? &sv->stores[l - STORE_LIST0]
                       : l >= SPEC_LIST0 ? &sv->extra[l - SPEC_LIST0] : &sv->lists[l];
     int cap = list->count + inv->bag_count + PACK_W * PACK_H, n = 0, rc = 0;
+    for (int i = 0; i < inv->bag_count; i++) cap += inv->bag_st[i].extra;
     sf_ssv_item *items = calloc((size_t)cap, sizeof *items);
     if (!items) return -1;
     uint8_t used[STORE_H][PACK_W];
@@ -757,7 +758,7 @@ static int save_list(const sf_game *g, sf_ssv *sv, int l) {
         if (e->gx >= 0 && e->gx < PACK_W && e->gy >= 0 && e->gy < PACK_H) used[e->gy][e->gx] = 1;
     }
     for (int i = 0; i < inv->bag_count; i++)
-        if (inv->bag_at[i].list == l)
+        for (int k = 0; inv->bag_at[i].list == l && k <= inv->bag_st[i].extra; k++) /* a stack: that many on its cell */
             rc |= save_record(&items[n++], inv->bag[i], &inv->bag_st[i], inv->bag_at[i].gx,
                               inv->bag_at[i].gy);
     for (int i = 0; i < list->count; i++) free(list->items[i].data);

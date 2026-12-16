@@ -29,7 +29,7 @@ int32_t pet_sale(const sf_inv *inv, int *count) {
     int n = 0;
     for (int i = 0; i < inv->bag_count; i++) {
         int32_t p = sale_price(inv, i);
-        if (p > 0) { sum += p; n++; }
+        if (p > 0) { sum += p; n += 1 + inv->bag_st[i].extra; }
     }
     if (count) *count = n;
     return sum > INT32_MAX / 2 ? INT32_MAX / 2 : (int32_t)sum;
@@ -168,7 +168,8 @@ int pet_store(sf_game *g) {
         if (len < 0 || len > STATE_MAX || (len > 0 && sf_econ_state_encode(&inv->bag_st[i], cat, b + 8, STATE_MAX) != len)) { rc = -1; continue; }
         put32(b, inv->bag_st[i].identified);
         put32(b + 4, inv->bag_at[i].keep);
-        rc |= sf_osx_put(&g->side, TAG_ITEM, SF_OSX_FREE, inv->bag_at[i].gx, inv->bag_at[i].gy, cat, inv->bag[i]->id, b,
+        for (int k = 0; k <= inv->bag_st[i].extra; k++) /* a stack: that many on its cell, as in the .Ssv */
+            rc |= sf_osx_put(&g->side, TAG_ITEM, SF_OSX_FREE, inv->bag_at[i].gx, inv->bag_at[i].gy, cat, inv->bag[i]->id, b,
                          (uint32_t)(8 + len));
     }
     return rc ? -1 : 0;
@@ -190,7 +191,7 @@ void pet_load(sf_game *g) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, &rec);
-            inv_put(g->inv, it, &st, (sf_cell){ PET_LIST, e->gx, e->gy, get32(e->data + 4) != 0 });
+            inv_load_put(g->inv, it, &st, (sf_cell){ PET_LIST, e->gx, e->gy, get32(e->data + 4) != 0 });
         }
     }
 }

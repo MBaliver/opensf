@@ -921,6 +921,7 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS, 0) \
     X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0) \
     X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0) \
+    X(stack_items, "Stack Potions and Food", OSF_SEC_ITEMS, 1) \
     /* Companion */ \
     X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1) \
     X(pet_fetch, "Fetched Gear Goes to Its Bag", OSF_SEC_COMPANION, 1) \
@@ -1137,6 +1138,13 @@ int32_t inv_gold_total(const sf_inv *inv);
 int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta);
 int inv_spend_gold(sf_inv *inv, int32_t *gold, int32_t cost);
 int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at);
+/* play_stack.c: stacks of consumables ("stack_items") */
+int inv_stack(sf_inv *inv, int list, const sf_item *it, const sf_econ_state *st); /* onto the stacks of `list`: all of it (1) or nothing (0) */
+int inv_stack_pour(sf_inv *inv, int i, const sf_item *it, sf_econ_state *st); /* what fits onto entry i; st->extra < 0 when all of it did. Returns how many */
+void inv_stack_list(sf_inv *inv, int list);   /* joins the list's loose ones */
+int inv_load_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at); /* inv_put of a saved record: one on its twin's cell is a stack */
+void inv_spend(sf_inv *inv, int i);           /* one of entry i is used up */
+int stack_test(sf_game *g, const char *base, const char *tmp);
 int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st);
 void inv_remove(sf_inv *inv, int idx);
 int equip_slot_of(const sf_inv *inv, const sf_item *it);
