@@ -3362,7 +3362,8 @@ enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3
 
 /* The engine's level, 1000 when it starts and never set again: below 1000
  * the sheet is scaled down (darker), above it pulled towards white, and
- * 2000 skips the pass. */
+ * 2000 skips the pass. OpenSF's "dark_maps" feeds it from the map's own value
+ * (Scenario.Mct tail[2]: 2000 outdoors and in towns, 1000 in dungeons), which the exe loads and never reads. */
 static int g_dark_level = 1000;
 
 static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, int cy) {
@@ -4617,6 +4618,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             sf_surface t = { ws->px + (long)ty * ws->pitch + tx, ws->w - tx, ws->h - ty, ws->pitch };
             draw_rain(&t, g_hud);
         }
+    g_dark_level = OSF_X(dark_maps) && w->has_mct ? w->mct.tail[2] : 1000;
     if (g_opt.darkness && ib->has_dark) draw_darkness(ws, &ib->dark, w, pt, px, py, wcx, wcy);
 
     /* The save's picture: the engine renders layers 20, 19, 18 (the world and

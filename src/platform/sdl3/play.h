@@ -912,6 +912,7 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
     X(mine_anim, "Animated Landmines", OSF_SEC_INTERFACE, 1) \
     X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1) \
+    X(dark_maps, "Darkness Only on Dark Maps", OSF_SEC_INTERFACE, 1) \
     /* Items */ \
     X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS, 0) \
     X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS, 0) \

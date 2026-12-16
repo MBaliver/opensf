@@ -2574,6 +2574,9 @@ changes nothing.
 
 ### sfplay
 
+OpenSF's switch `dark_maps` (ON by default) takes the level from the map's own word, Scenario.Mct `tail[2]` (2000 =
+no darkness, 1000 = the sheet as it is), which the exe loads and never reads; with it off every map is dark.
+
 `draw_darkness` in sfplay.c composes the same sheet at the size of the view
 and multiplies the frame by it right after the scene, before the markers,
 tags, HUD and windows. `g_opt_darkness` (default 1) turns it off;

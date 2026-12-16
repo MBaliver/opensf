@@ -322,6 +322,7 @@ ui.m_save_title = Salvar e voltar ao título
 ui.x_fix_crowd = Inimigos amontoados atrás das paredes
 ui.x_mine_anim = Minas animadas
 ui.x_bar_flash = STATUS, ITEM e MENU acendem ao clicar
+ui.x_dark_maps = Escuridão só nos mapas escuros
 ui.x_pet_bag = Bolsa do companheiro, vende na cidade
 ui.x_pet_fetch = Equipamento buscado vai para a bolsa dele
 ui.k_pet_bag = Bolsa do companheiro
