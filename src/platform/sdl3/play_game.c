@@ -4825,7 +4825,13 @@ static void game_body_fx(sf_game *g, int32_t id, int chart, int follow, int32_t 
         f->chart = chart;
         f->life = caf_len(caf, 0, chart);
     }
-    if (id >= 21010 && id <= 21012) f->life = 120, f->fade120 = 1; /* 0x42cba0: held 120 ticks, green fades from tick 90 */
+    if (id >= 21010 && id <= 21012) {
+        /* 0x42cba0: held 120 ticks, green fades from tick 90; its record's "rides its owner" word (+0x9c) is 0, where
+         * 0x42b860 sets 1 for every other body effect: the blood stays on the ground where the blow fell */
+        f->life = 120;
+        f->fade120 = 1;
+        f->follow = 0;
+    }
 }
 
 /* CREATEOPTIONANGLE (0x430f80 op 30), operand by operand as the engine reads them:
