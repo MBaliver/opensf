@@ -769,7 +769,7 @@ static int save_list(const sf_game *g, sf_ssv *sv, int l) {
 /* Writes the game to `out`: the save it was started from (`base`), brought up
  * to date with the carried items, gold, character sheet, script variables and
  * place. Returns 0 on success. */
-int game_save(const sf_game *g, const char *base, const char *out) {
+int game_save(sf_game *g, const char *base, const char *out) {
     sf_ssv sv;
     if (!out || !g->items->has_ibn) return -1;
     if (base ? sf_ssv_load(&sv, base) != 0 : sf_ssv_new(&sv, "Player") != 0) return -1;
@@ -813,13 +813,13 @@ int game_save(const sf_game *g, const char *base, const char *out) {
     }
     int rc = sf_ssv_save(&sv, out);
     sf_ssv_free(&sv);
-    if (rc == 0 && sf_osx_save_for(&g->side, out) != 0) fprintf(stderr, "osx: cannot write the sidecar of %s\n", out);
+    if (rc == 0 && (pet_store(g) | sf_osx_save_for(&g->side, out)) != 0) fprintf(stderr, "osx: cannot write the sidecar of %s\n", out);
     return rc;
 }
 
 /* The save of a map change (0x44b580). 0 = written, -1 = there is no file of the session's own to
  * write (a save given with --save is never overwritten), 1 = the write failed. */
-int game_autosave(const sf_game *g) {
+int game_autosave(sf_game *g) {
     const char *out = g->save_out && g->save_out[0] ? g->save_out : g->own_save;
     if (!out || !out[0]) return -1;
     return game_save(g, g->save_base, out) == 0 ? 0 : 1;

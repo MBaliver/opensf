@@ -6,7 +6,7 @@
 
 /* ---- Item instances (src/core/econ.c does the arithmetic) ---- */
 
-static sf_econ_kind item_kind(const sf_item *it) {
+sf_econ_kind item_kind(const sf_item *it) {
     return (sf_econ_kind){ (int32_t)it->cat, it->id, it->rarity, it->price, it->price_fixed,
                            it->durability };
 }
@@ -50,7 +50,8 @@ int item_h(const sf_item *it) { return it->inv_h > 0 ? it->inv_h : 1; }
 
 /* Size of a list's grid. */
 void grid_dims(int list, int *w, int *h) {
-    if (list >= STORE_LIST0) { *w = STORE_W; *h = STORE_H; }
+    if (list == PET_LIST) { *w = PACK_W; *h = PACK_H; }
+    else if (list >= STORE_LIST0) { *w = STORE_W; *h = STORE_H; }
     else if (list >= SPEC_LIST0) { *w = PACK_W; *h = list == SPEC_LIST0 || list == SPEC_LIST0 + 3 ? 2 : 1; }
     else if (list == 1) { *w = BELT_W; *h = BELT_H; }
     else { *w = PACK_W; *h = PACK_H; }
@@ -139,7 +140,7 @@ int inv_sort_list(sf_inv *inv, int list) {
                     for (int i = 0; i < w; i++) hit |= used[y + j][x + i];
                 if (hit) continue;
                 for (int j = 0; j < h; j++) memset(&used[y + j][x], 1, (size_t)w);
-                at[k] = (sf_cell){ list, x, y };
+                at[k] = (sf_cell){ list, x, y, inv->bag_at[idx[k]].keep };
                 found = 1;
             }
         if (!found) return 0;
@@ -214,7 +215,7 @@ int inv_add_gold(sf_inv *inv, int32_t *gold, int32_t delta) {
         memset(&st, 0, sizeof st);
         st.identified = 1;
         st.amount = left > SF_ECON_GOLD_PILE ? SF_ECON_GOLD_PILE : left;
-        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy });
+        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy, 0 });
         left -= st.amount;
     }
     inv->gold = inv_gold_total(inv);
@@ -279,9 +280,9 @@ int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at)
  * names its list and cell) goes there instead; a second one of a kind is
  * taken and not kept (the engine's SETITEMDIRECT; a guess for pickups). */
 int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st) {
-    sf_cell at = { 0, 0, 0 };
+    sf_cell at = { 0, 0, 0, 0 };
     if (it && it->key_slot >= 0 && it->key_slot < NSPEC) {
-        at = (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y };
+        at = (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y, 0 };
         for (int i = 0; i < inv->bag_count; i++)
             if (inv->bag[i] == it && inv->bag_at[i].list == at.list) return 1;
         return inv_put(inv, it, st, at);
@@ -367,7 +368,7 @@ void inv_init(sf_inv *inv, const sf_item_bank *b) {
                 if (!it) continue;
                 sf_econ_state st;
                 state_plain(it, &st);
-                inv_put(inv, it, &st, list == 0 ? (sf_cell){ 0, p, i } : (sf_cell){ 1, i, p });
+                inv_put(inv, it, &st, list == 0 ? (sf_cell){ 0, p, i, 0 } : (sf_cell){ 1, i, p, 0 });
             }
 }
 
@@ -382,7 +383,7 @@ static int is_gold(const sf_ssv_item *e) { return e->cat == SF_ITEM_MISC && e->i
 /* A saved record into a new instance (0x465f80 into 0x467310 / 0x466570 / 0x465730): the values are
  * kept, but cut to the ranges of the item's Item.Ibn entry, the flag-attribute taken from it, and
  * the durability cut to the full one. */
-static void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind *k, const sf_ssv_item *e) {
+void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind *k, const sf_ssv_item *e) {
     int rc = sf_econ_state_decode(st, k, e->identified, e->data, e->data_len);
     if (rc == 0 && it->cat <= SF_ITEM_ACCESSORY) sf_econ_state_clamp(st, k, it->attr, it->elem);
 }
@@ -443,7 +444,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, e);
-            inv_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy });
+            inv_put(inv, it, &st, (sf_cell){ l == 2 ? WH_LIST : l, e->gx, e->gy, 0 });
         }
     for (int l = 0; l < NSPEC && l < SF_SSV_NSTORE_EXTRA; l++) /* the special-item lists */
         for (int i = 0; i < sv->extra[l].count; i++) {
@@ -453,7 +454,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, e);
-            inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + l, e->gx, e->gy });
+            inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + l, e->gx, e->gy, 0 });
         }
     /* The storage tabs (including gold piles). */
     for (int t = 0; t < sv->nstores && t < NSTORES && sv->stores; t++)
@@ -464,7 +465,7 @@ void inv_from_save(sf_inv *inv, const sf_item_bank *b, const sf_ssv *sv) {
             sf_econ_kind k = item_kind(it);
             sf_econ_state st;
             load_state(&st, it, &k, e);
-            inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy });
+            inv_put(inv, it, &st, (sf_cell){ STORE_LIST0 + t, e->gx, e->gy, 0 });
         }
     inv->gold = inv_gold_total(inv);
 }
@@ -1791,6 +1792,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         break;
     case SF_SCS_OP_CHANGEPARTNER: /* the new companion picks up its own parked progress */
         if (nargs >= 1 && args[0] >= 0 && args[0] < SF_PSTAT_NCOMPANIONS) {
+            pet_recall(g);
             sf_pstat_set_companion(&g->ps, args[0]);
             partner_setup(g);
             if (g->partner.active) {
@@ -2021,7 +2023,7 @@ static int32_t pickup_gold(sf_game *g, const sf_item *git, int32_t amount, int *
         memset(&st, 0, sizeof st);
         st.identified = 1;
         st.amount = amount;
-        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy });
+        inv_put(inv, git, &st, (sf_cell){ 0, gx, gy, 0 });
         *new_pile = 1;
         amount = 0;
     }
@@ -2052,7 +2054,7 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
             if (inv->bag_at[i].list == SPEC_LIST0 + it->key_slot && inv->bag[i]->cat == it->cat &&
                 inv->bag[i]->id == it->id)
                 return 0;
-        inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y });
+        inv_put(inv, it, &st, (sf_cell){ SPEC_LIST0 + it->key_slot, it->key_x, it->key_y, 0 });
         clip = item_pickup_clip(it);
         gone = 1;
     } else if (inv->open) {
@@ -2079,11 +2081,11 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
             gone = 1;
         } else {
             if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 &&
-                grid_find(inv, 1, item_w(it), item_h(it), &gx, &gy) && inv_put(inv, it, &st, (sf_cell){ 1, gx, gy })) {
+                grid_find(inv, 1, item_w(it), item_h(it), &gx, &gy) && inv_put(inv, it, &st, (sf_cell){ 1, gx, gy, 0 })) {
                 clip = 0x30;
                 gone = 1;
             } else if (pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy) &&
-                       inv_put(inv, it, &st, (sf_cell){ 0, gx, gy })) {
+                       inv_put(inv, it, &st, (sf_cell){ 0, gx, gy, 0 })) {
                 clip = 0x30;
                 gone = 1;
             } else if (OSF_X(hud_warnings)) {
@@ -4962,7 +4964,7 @@ static int game_has_item(const sf_game *g, sf_item_cat cat, int32_t id) {
     return 0;
 }
 
-static void partner_sync_fields(partner_t *pt) {
+void partner_sync_fields(partner_t *pt) {
     pt->x = pt->ai.x;
     pt->y = pt->ai.y;
     pt->dir = pt->ai.draw_dir;
@@ -5409,6 +5411,16 @@ void partner_setup(sf_game *g) {
         if (load_char(dir, "Animation", &pt->ca) != 0) { pt->active = 0; return; }
     }
     pt->look = look;
+    if (g->pet.leaving > 0) { /* OpenSF: off to town, a map change cuts the leap short */
+        g->pet.leaving = 0;
+        g->pet.away = PET_TRIP_TICKS;
+    }
+    if (g->pet.away > 0) {
+        pt->kind = kind;
+        pt->active = 0;
+        pt->order = PT_ORD_NONE;
+        return;
+    }
     int fresh = !pt->active || pt->kind != kind;
     pt->kind = kind;
     pt->active = 1;
@@ -5561,6 +5573,7 @@ static void partner_status_tick(sf_game *g) {
 void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
     partner_status_tick(g);
     partner_t *pt = &g->partner;
+    if (pet_tick(g, au)) return;
     if (!pt->present) return;
     pt->asleep = g->php && *g->php <= 0;
     if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0 && !pt->active) return;
@@ -5626,7 +5639,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
         audio_play_sfx_at(au, out.sfx_post_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
     if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
         drop_t *d = &g->w->drops[out.pickup_drop];
-        if (d->active) game_pickup(g, d, au);
+        if (d->active && !pet_fetch(g, d, au)) game_pickup(g, d, au);
     }
     if (out.melee_hit) {
         int hit_idx = partner_blow_target(g);

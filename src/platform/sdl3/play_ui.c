@@ -640,7 +640,7 @@ int shop_buy(sf_inv *inv, const sf_ui_layout *ui, int32_t *gold, int row) {
     if (price > inv_gold_total(inv)) return 0;
     int bx, by;
     if (it->cat == SF_ITEM_CONSUMABLE && it->drug[0] != 0 && grid_find(inv, 1, item_w(it), item_h(it), &bx, &by)) {
-        if (!inv_put(inv, it, &sh->st[row], (sf_cell){ 1, bx, by })) return 0;
+        if (!inv_put(inv, it, &sh->st[row], (sf_cell){ 1, bx, by, 0 })) return 0;
     } else if (!inv_add(inv, it, &sh->st[row])) {
         return 0;
     }
@@ -808,6 +808,14 @@ static void draw_icon_pressed(sf_surface *s, const sf_item_bank *b, const sf_ite
 }
 
 static int list_item_at(const sf_inv *inv, int list, int gx, int gy);
+/* The list the storage window shows. */
+static int store_list(const sf_inv *inv) {
+    return inv->store_wh == PET_WINDOW ? PET_LIST : inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+}
+/* The companion is off with its bag. */
+static int pet_bag_shut(const sf_inv *inv) {
+    return inv->store_wh == PET_WINDOW && inv->game && pet_state(inv->game) == PET_AWAY;
+}
 
 /* ---- the game's item window ----
  * Right half of the screen. The boxes are the engine's own hit tests. */
@@ -1744,12 +1752,13 @@ static int list_place_or_swap(sf_inv *inv, sf_audio *au, int32_t *gold,
         int sl = SPEC_LIST0 + h->key_slot;
         if (list_item_at(inv, sl, h->key_x, h->key_y) >= 0) return 0;
         if (!shop_pay_held(inv, gold)) return 0;
-        inv_put(inv, h, &inv->held_st, (sf_cell){ sl, h->key_x, h->key_y });
+        inv_put(inv, h, &inv->held_st, (sf_cell){ sl, h->key_x, h->key_y, 0 });
         audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
         inv->held = NULL;
         return 1;
     }
     if (list == 1 && h->cat != SF_ITEM_CONSUMABLE) return 0;
+    if (list == PET_LIST && !pet_takes(h)) return 0;
     if (gx < 0 || gy < 0 || gx + w > gw || gy + h_cells > gh) return 0;
 
     int first = -1, hits = 0;
@@ -1766,7 +1775,8 @@ static int list_place_or_swap(sf_inv *inv, sf_audio *au, int32_t *gold,
 
     if (!shop_pay_held(inv, gold)) return 0;
     if (hits == 0) {
-        inv_put(inv, h, &inv->held_st, (sf_cell){ list, gx, gy });
+        inv_put(inv, h, &inv->held_st, (sf_cell){ list, gx, gy, list == PET_LIST && inv->held_keep });
+        inv->held_keep = 0;
         audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
         inv->held = NULL;
         inv->gold = inv_gold_total(inv);
@@ -1792,8 +1802,10 @@ static int list_place_or_swap(sf_inv *inv, sf_audio *au, int32_t *gold,
     const sf_item *old = inv->bag[first];
     sf_econ_state old_st = inv->bag_st[first];
     sf_econ_state h_st = inv->held_st;
+    int old_keep = inv->bag_at[first].keep;
     inv_remove(inv, first);
-    inv_put(inv, h, &h_st, (sf_cell){ list, gx, gy });
+    inv_put(inv, h, &h_st, (sf_cell){ list, gx, gy, list == PET_LIST && inv->held_keep });
+    inv->held_keep = old_keep;
     inv->held = old;
     inv->held_st = old_st;
     inv->held_shop = NULL;
@@ -1816,6 +1828,7 @@ static int list_click_cell(sf_inv *inv, sf_audio *au, int32_t *gold,
         inv->held = inv->bag[idx];
         inv->held_st = inv->bag_st[idx];
         inv->held_shop = NULL;
+        inv->held_keep = inv->bag_at[idx].keep;
         record_dbl(inv, now_ms, mx, my, src_tag, inv->bag_at[idx].gx, inv->bag_at[idx].gy);
         inv_remove(inv, idx);
         audio_play_sfx(au, item_move_sfx(inv->held, 0), 0.7f);
@@ -1837,7 +1850,7 @@ static int list_click_cell(sf_inv *inv, sf_audio *au, int32_t *gold,
 /* Drops/places a single item held from double-click back into its source if action refused. */
 static void dbl_restore_cell(sf_inv *inv, int list, int gx, int gy) {
     if (!inv->held) return;
-    inv_put(inv, inv->held, &inv->held_st, (sf_cell){ list, gx, gy });
+    inv_put(inv, inv->held, &inv->held_st, (sf_cell){ list, gx, gy, list == PET_LIST && inv->held_keep });
     inv->held = NULL;
     inv->held_shop = NULL;
 }
@@ -1963,7 +1976,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
             if (h->key_slot >= 0 && h->key_slot < NSPEC) {
                 int sl = SPEC_LIST0 + h->key_slot;
                 if (list_item_at(inv, sl, h->key_x, h->key_y) < 0 && shop_pay_held(inv, gold)) {
-                    inv_put(inv, h, &inv->held_st, (sf_cell){ sl, h->key_x, h->key_y });
+                    inv_put(inv, h, &inv->held_st, (sf_cell){ sl, h->key_x, h->key_y, 0 });
                     audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
                     inv->held = NULL;
                 }
@@ -1984,7 +1997,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                     while (left > 0 && grid_find(inv, WH_LIST, 1, 1, &gx, &gy)) {
                         sf_econ_state gst = inv->held_st;
                         gst.amount = left > SF_ECON_GOLD_PILE ? SF_ECON_GOLD_PILE : left;
-                        inv_put(inv, h, &gst, (sf_cell){ WH_LIST, gx, gy });
+                        inv_put(inv, h, &gst, (sf_cell){ WH_LIST, gx, gy, 0 });
                         left -= gst.amount;
                     }
                     audio_play_sfx(au, 0x55, 0.7f);
@@ -1995,7 +2008,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                 int gx, gy;
                 if (grid_find(inv, WH_LIST, item_w(h), item_h(h), &gx, &gy) &&
                     shop_pay_held(inv, gold)) {
-                    inv_put(inv, h, &inv->held_st, (sf_cell){ WH_LIST, gx, gy });
+                    inv_put(inv, h, &inv->held_st, (sf_cell){ WH_LIST, gx, gy, 0 });
                     audio_play_sfx(au, item_move_sfx(h, 1), 0.7f);
                     inv->held = NULL;
                 }
@@ -2091,11 +2104,11 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
                             inv->eq_st[slot] = h_st;
                             inv->held = NULL;
                             if (old) {
-                                int ok = inv_put(inv, old, &old_st, (sf_cell){ 0, inv->dbl_a, inv->dbl_b });
+                                int ok = inv_put(inv, old, &old_st, (sf_cell){ 0, inv->dbl_a, inv->dbl_b, 0 });
                                 if (!ok && !inv_add(inv, old, &old_st)) {
                                     inv->eq[slot] = old;
                                     inv->eq_st[slot] = old_st;
-                                    inv_put(inv, h, &h_st, (sf_cell){ 0, inv->dbl_a, inv->dbl_b });
+                                    inv_put(inv, h, &h_st, (sf_cell){ 0, inv->dbl_a, inv->dbl_b, 0 });
                                     return 1;
                                 }
                             }
@@ -2162,6 +2175,59 @@ static int list_item_at(const sf_inv *inv, int list, int gx, int gy) {
     return -1;
 }
 
+/* The companion's bag: the window's first four rows are its grid, the rest a panel with the sale. */
+enum { PET_PY = STORE_GY + PACK_H * CELL + 2, PET_PH = 392 - PET_PY, PET_BTN_W = 120, PET_BTN_H = 18, PET_BTN_X = 160 - PET_BTN_W / 2,
+       PET_BTN_Y = PET_PY + 84 };
+
+static void draw_pet_panel(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
+    const sf_game *g = inv->game;
+    char name[64], t[96];
+    if (!g) return;
+    for (int i = 0; i < inv->bag_count; i++) { /* the kept ones, framed */
+        const sf_cell *c = &inv->bag_at[i];
+        if (c->list == PET_LIST && c->keep)
+            for (int k = 1; k < 3; k++)
+                stroke_rect(s, STORE_GX + c->gx * CELL + k, STORE_GY + c->gy * CELL + k, item_w(inv->bag[i]) * CELL - 2 * k,
+                            item_h(inv->bag[i]) * CELL - 2 * k, k == 1 ? 0xFFE0C000u : 0xFF665000u);
+    }
+    int st = pet_state(g), n, left = g->pet.leaving > 0 ? PET_TRIP_TICKS : g->pet.away;
+    int32_t value = pet_sale(inv, &n);
+    if (st == PET_AWAY) blend_rect_alpha(s, STORE_GX, STORE_GY, PACK_W * CELL, PACK_H * CELL, 0xFF000000u, 600);
+    fill_rect(s, STORE_GX, PET_PY, PACK_W * CELL, PET_PH, 0xFF190508u);
+    stroke_rect(s, STORE_GX, PET_PY, PACK_W * CELL, PET_PH, 0xFF665938u);
+    stroke_rect(s, STORE_GX + 1, PET_PY + 1, PACK_W * CELL - 2, PET_PH - 2, 0xFF040100u);
+    scs_text_to_ascii(name, sizeof name, g->partner.look.name ? g->partner.look.name : "");
+    snprintf(t, sizeof t, sf_tr(i18n, "ui.p_title", "%s's Bag"), name);
+    win_text(s, 160 - text_px_width(t) / 2, PET_PY + 10, t, UI_HEAD);
+    win_text(s, 40, PET_PY + 34, sf_tr(i18n, "ui.p_items", "Items to Sell"), UI_LABEL);
+    draw_num8(s, 282, PET_PY + 32, n, 0);
+    win_text(s, 40, PET_PY + 50, sf_tr(i18n, "ui.p_value", "Gold for Them"), UI_LABEL);
+    draw_num8(s, 282, PET_PY + 48, value, 2);
+    const char *l = sf_tr(i18n, "ui.p_sell", "Sell in Town"), *why = NULL;
+    int hot = st == PET_READY && pt_in(mx, my, PET_BTN_X, PET_BTN_Y, PET_BTN_W, PET_BTN_H);
+    ui_plate(s, PET_BTN_X, PET_BTN_Y, PET_BTN_W, PET_BTN_H);
+    win_text(s, 160 - text_px_width(l) / 2, PET_BTN_Y + 3, l, st != PET_READY ? UI_GREY : hot ? UI_HOVER : UI_WHITE);
+    switch (st) {
+    case PET_AWAY:
+        snprintf(t, sizeof t, sf_tr(i18n, "ui.p_away", "In Town, Back in %d:%02d"), (left + 29) / 30 / 60, (left + 29) / 30 % 60);
+        why = t;
+        break;
+    case PET_DOWN: why = sf_tr(i18n, "ui.p_down", "Knocked Out"); break;
+    case PET_NO_GOODS: why = sf_tr(i18n, "ui.p_none", "Nothing to Sell"); break;
+    case PET_READY: why = sf_tr(i18n, "ui.p_trip", "It Will Be Gone for a Minute"); break;
+    default: break;
+    }
+    if (st != PET_AWAY && g->pet.gold > 0) {
+        snprintf(t, sizeof t, sf_tr(i18n, "ui.p_wait", "No Room in Your Bag for %d Gold"), (int)g->pet.gold);
+        why = t;
+    }
+    if (why) win_text(s, 160 - text_px_width(why) / 2, PET_BTN_Y + 28, why, 0xFFE0C080u);
+    l = sf_tr(i18n, "ui.p_hint1", "Right Click: Keep an Item, It Is Not Sold");
+    win_text(s, 160 - text_px_width(l) / 2, PET_PY + PET_PH - 34, l, 0xFFA0A0A0u);
+    l = sf_tr(i18n, "ui.p_hint2", "Ctrl + Click: Move Between the Bags");
+    win_text(s, 160 - text_px_width(l) / 2, PET_PY + PET_PH - 20, l, 0xFFA0A0A0u);
+}
+
 static void draw_store_ui(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     if (!inv->store_open || !b || !b->has_status) return;
@@ -2177,7 +2243,7 @@ static void draw_store_ui(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
             hud_pattern_nokey(s, &b->status, !store_tab_ok(inv, t) ? 0x4a : t == inv->store_tab ? 0x55 + t : 0x4b + t,
                               STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y);
     }
-    int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+    int list = store_list(inv);
     for (int i = 0; i < inv->bag_count; i++) {
         const sf_cell *c = &inv->bag_at[i];
         if (c->list != list) continue;
@@ -2186,6 +2252,7 @@ static void draw_store_ui(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         osf_tint_cell(s, inv, inv->bag[i], &inv->bag_st[i], x, y, w, h);
         draw_icon_ex(s, b, inv->bag[i], &inv->bag_st[i], x, y, w, h, 1000, inv->tick);
     }
+    if (list == PET_LIST) draw_pet_panel(s, inv, i18n, mx, my);
     sort_btn_draw(s, i18n, 0, mx, my);
 }
 
@@ -2194,7 +2261,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
                               int mx, int my, int button, uint64_t now_ms) {
     if (!inv->store_open) return 0;
     if (!pt_in(mx, my, 0, 0, 320, 412)) return 0;
-    int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+    int list = store_list(inv);
     if (button == SDL_BUTTON_LEFT && !inv->store_wh) {
         for (int t = 0; t < NSTORES; t++)
             if (pt_in(mx, my, STORE_TAB_X + t * STORE_TAB_W, STORE_TAB_Y, STORE_TAB_W, 24) &&
@@ -2206,7 +2273,14 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
                 return 1;
             }
     }
-    if (button == SDL_BUTTON_LEFT && !inv->held && sort_btn_hit(0, mx, my)) { /* OpenSF "Sort Button" */
+    int gw, gh;
+    grid_dims(list, &gw, &gh);
+    if (button == SDL_BUTTON_LEFT && list == PET_LIST && !inv->held && inv->game &&
+        pt_in(mx, my, PET_BTN_X, PET_BTN_Y, PET_BTN_W, PET_BTN_H)) {
+        pet_send(inv->game, au);
+        return 1;
+    }
+    if (button == SDL_BUTTON_LEFT && !inv->held && !pet_bag_shut(inv) && sort_btn_hit(0, mx, my)) { /* OpenSF "Sort Button" */
         if (inv_sort_list(inv, list)) audio_play_sfx(au, 0x3a, 0.6f);
         return 1;
     }
@@ -2215,7 +2289,8 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         audio_play_sfx(au, 0x3a, 0.6f);
         return 1;
     }
-    if (pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
+    if (pt_in(mx, my, STORE_GX, STORE_GY, gw * CELL, gh * CELL)) {
+        if (pet_bag_shut(inv)) return 1;
         int gx = (mx - STORE_GX) / CELL, gy = (my - STORE_GY) / CELL;
         if (button == SDL_BUTTON_RIGHT && !inv->held) {
             int n = list_item_at(inv, list, gx, gy);
@@ -2224,6 +2299,9 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
             if (n >= 0) {
                 if (inv->bag[n]->cat == SF_ITEM_MISC && inv->bag[n]->id == 0) {
                     if (gold_prompt_open(inv, n, mx, my)) audio_play_sfx(au, 0x3a, 0.7f); /* 0x441ab0 */
+                } else if (list == PET_LIST) {
+                    inv->bag_at[n].keep ^= 1;
+                    audio_play_sfx(au, 0x3a, 0.6f);
                 } else if (inv->bag[n]->cat == SF_ITEM_CONSUMABLE &&
                            use_consumable(inv, au, php, pmax_hp, inv->bag[n], &inv->bag_st[n])) {
                     inv_remove(inv, n);
@@ -2253,7 +2331,7 @@ static int handle_store_click(sf_inv *inv, sf_audio *au, int32_t *gold, int *php
         }
         return 1;
     }
-    if (button == SDL_BUTTON_RIGHT) { /* 0x44a9f0, 0x44ab60: off the cells it shuts the window, hand full or not */
+    if (button == SDL_BUTTON_RIGHT && list != PET_LIST) { /* 0x44a9f0, 0x44ab60: off the cells it shuts the window, hand full or not */
         inv->store_open = 0;
         return 1;
     }
@@ -2437,7 +2515,7 @@ static int handle_shop_click(sf_inv *inv, const sf_ui_layout *ui, sf_audio *au, 
                 } else if (h->cat == SF_ITEM_CONSUMABLE) {
                     int bx, by;
                     if (grid_find(inv, 1, 1, 1, &bx, &by)) {
-                        inv_put(inv, h, &st, (sf_cell){ 1, bx, by });
+                        inv_put(inv, h, &st, (sf_cell){ 1, bx, by, 0 });
                         bought = 1;
                     } else if (inv_add(inv, h, &st)) {
                         bought = 1;
@@ -3916,7 +3994,7 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
         }
     }
     if (inv->store_open && !inv->held && pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
-        int list = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+        int list = store_list(inv);
         int n = list_item_at(inv, list, (mx - STORE_GX) / CELL, (my - STORE_GY) / CELL);
         if (n >= 0) { if (out_st) *out_st = &inv->bag_st[n]; return inv->bag[n]; }
     }
@@ -5143,7 +5221,7 @@ static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int 
         if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) c++;
     char t[8];
     snprintf(t, sizeof t, "%d", c);
-    draw_shadow_text(s, x, y - 1, t, 0xFFFFFFFFu); /* top left: the bar's art has the pocket's key at the bottom right */
+    draw_shadow_text(s, x, y - 1, t, 0xFFE0C080u); /* the item window's gold; top left: the bar's art has the pocket's key at the bottom right */
 }
 
 /* hud_class_progress: over the class name, the kill shares since the last level-up that 0x4134a0 weighs at the next
@@ -5250,6 +5328,16 @@ static void hudx_warnings(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
 
 static void hudx_draw(sf_surface *s, const sf_game *g, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
                       const partner_t *pt) {
+    if (!inv->sheet_open && !inv->magic_open && !inv->store_open && !inv->map_open && !inv->full_window && !inv->shop) {
+        /* the companion's trip to town, over its HP gauge */
+        char t[48];
+        int left = g->pet.leaving > 0 ? PET_TRIP_TICKS : g->pet.away;
+        t[0] = 0;
+        if (left > 0) snprintf(t, sizeof t, sf_tr(i18n, "ui.p_hud", "In Town %d:%02d"), (left + 29) / 30 / 60, (left + 29) / 30 % 60);
+        else if (g->pet.note_t > 0) snprintf(t, sizeof t, sf_tr(i18n, "ui.p_back", "+%d Gold"), (int)g->pet.note_gold);
+        else if (g->pet.gold > 0) snprintf(t, sizeof t, sf_tr(i18n, "ui.p_full", "%d Gold: No Room"), (int)g->pet.gold);
+        if (t[0]) draw_shadow_text(s, (s->w - 640) / 2 + 4, s->h - 480 + 380, t, 0xFFE0C080u);
+    }
     if (OSF_X(hud_quest) && !inv->open && !inv->special_open && !inv->shop && !inv->full_window && !inv->map_open)
         hudx_quest(s, g, i18n);
     if (OSF_X(hud_warnings) && !inv->full_window && !inv->map_open) hudx_warnings(s, inv, i18n, php, pmax_hp, pt);
@@ -6400,13 +6488,14 @@ int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my) {
  * before anything moves, so a refusal changes nothing. */
 static int quick_move_one(sf_inv *inv, int i, int to) {
     const sf_item *it = inv->bag[i];
+    if (to == PET_LIST && !pet_takes(it)) return 0;
     sf_econ_state st = inv->bag_st[i];
     int gx, gy;
     if (!(to == 0 ? pack_find(inv, item_w(it), item_h(it), 0, &gx, &gy)
                   : grid_find(inv, to, item_w(it), item_h(it), &gx, &gy)))
         return 0;
     inv_remove(inv, i);
-    return inv_put(inv, it, &st, (sf_cell){ to, gx, gy });
+    return inv_put(inv, it, &st, (sf_cell){ to, gx, gy, 0 });
 }
 
 /* With the hand empty and the storage or a shop open: Ctrl+click on a backpack item moves it to the storage tab or
@@ -6415,6 +6504,7 @@ static int quick_move_one(sf_inv *inv, int i, int to) {
 int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui, int mx, int my, int all) {
     if (inv->held || inv->gprompt.open || g->identify_pick || !inv->bank || !has_window(inv)) return 0;
     if (!inv->shop && !inv->store_open) return 0;
+    if (!inv->shop && pet_bag_shut(inv)) return 0;
     int from = -1, gx = 0, gy = 0;
     if (inv->open && mx >= WIN_X + GRID_X && my >= GRID_Y && mx < WIN_X + GRID_X + PACK_W * CELL &&
         my < GRID_Y + PACK_H * CELL) {
@@ -6422,7 +6512,7 @@ int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
         gx = (mx - WIN_X - GRID_X) / CELL;
         gy = (my - GRID_Y) / CELL;
     } else if (inv->store_open && !inv->shop && pt_in(mx, my, STORE_GX, STORE_GY, STORE_W * CELL, STORE_H * CELL)) {
-        from = inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab;
+        from = store_list(inv);
         gx = (mx - STORE_GX) / CELL;
         gy = (my - STORE_GY) / CELL;
     } else if (inv->shop && trade_window(inv)) {
@@ -6443,7 +6533,7 @@ int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
     int idx = list_item_at(inv, from, gx, gy);
     if (idx < 0) return 0;
     const sf_item *it = inv->bag[idx];
-    int to = from == 0 ? (inv->store_wh ? WH_LIST : STORE_LIST0 + inv->store_tab) : 0, moved = 0;
+    int to = from == 0 ? (store_list(inv)) : 0, moved = 0;
     for (;;) {
         if (from == 0 && inv->shop) { /* sell, as the double click with the shop open */
             int32_t sp = item_sell_price(it, &inv->bag_st[idx], inv->price_w);
@@ -6470,7 +6560,7 @@ int ui_quick_move(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
 int ui_mouse_click(sf_game *g, sf_inv *inv, sf_audio *au, const sf_ui_layout *ui,
                           const sf_i18n *i18n, const sf_surface *screen, int has_hud,
                           int *php, int pmax_hp, int mx, int my, int button, uint64_t now_ms) {
-    if (button == SDL_BUTTON_LEFT && OSF_X(ctrl_move) && (SDL_GetModState() & SDL_KMOD_CTRL) &&
+    if (button == SDL_BUTTON_LEFT && (OSF_X(ctrl_move) || (inv->store_open && inv->store_wh == PET_WINDOW)) && (SDL_GetModState() & SDL_KMOD_CTRL) &&
         ui_quick_move(g, inv, au, ui, mx, my, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0)) {
         game_player_stats(g, NULL);
         return 1;

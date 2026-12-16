@@ -65,8 +65,10 @@ enum {
     NSTORES = 10, STORE_W = 9, STORE_H = 10, /* the storage: ten tabs of 9 x 10 */
     STORE_LIST0 = 10,                /* sf_cell.list of storage tab 0 */
     WH_LIST = STORE_LIST0 + NSTORES, /* the warehouse the item window's transfer box fills */
+    PET_LIST = WH_LIST + 1,          /* OpenSF: the companion's bag, a grid like the backpack's */
     SPEC_LIST0 = 4, NSPEC = 4,       /* sf_cell.list of the four special-item lists */
-    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + (NSTORES + 1) * STORE_W * STORE_H + NSPEC * PACK_W * 2,
+    MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + (NSTORES + 1) * STORE_W * STORE_H + NSPEC * PACK_W * 2 +
+              PACK_W * PACK_H,
     MAX_ITEM_MODELS = 12,
     MAX_CACHE = 12,
     MAX_PORTALS = 32,
@@ -476,8 +478,9 @@ typedef struct {
 /* Where a carried item sits, as a save stores it. */
 typedef struct {
     int list;                /* 0 = backpack, 1 = belt, SPEC_LIST0 + n = special list n,
-                                STORE_LIST0 + n = storage tab n, WH_LIST = the warehouse */
+                                STORE_LIST0 + n = storage tab n, WH_LIST = the warehouse, PET_LIST = the companion's bag */
     int gx, gy;
+    int keep;                /* PET_LIST: never sold */
 } sf_cell;
 
 typedef struct {
@@ -529,7 +532,8 @@ typedef struct {
     const sf_item *held;      /* NULL = the hand is empty */
     sf_econ_state held_st;
     sf_shop *held_shop;       /* lifted off this shop's shelf and not paid for yet */
-    int store_wh;             /* the storage window shows the warehouse, not the tabs */
+    int held_keep;            /* ... and it was a kept one of the companion's bag */
+    int store_wh;             /* the storage window shows: 0 the tabs, 1 the warehouse, PET_WINDOW the companion's bag */
     /* The amount box a right click on a gold pile opens (0x441ab0): where it
      * sits, the typed text, the caret, and the pile (bag entry and its list). */
     struct { int open, x, y, len, cur, idx, list; char text[8]; } gprompt;
@@ -761,6 +765,8 @@ typedef struct sf_game {
      * loop points these at: `save_out` (--save-out) else `own_save` (our file, or the Title Screen
      * slot); both empty = nowhere safe, so nothing is written. `save_base` is the save it started from. */
     const char *save_base, *save_out, *own_save;
+    struct { int away, leaving, leave_len; int32_t gold; int note_t; int32_t note_gold; } pet; /* play_pet.c: ticks left in town / of
+                                  setting off, the gold it brings, the note over the bar once it is back */
     sf_osx side;              /* <save>.osx: the extras' state the .Ssv cannot hold, written with it (empty: nothing) */
     int player_down;          /* the player has fallen: the world goes on without him as a target */
     int skip_autosave;        /* a debug jump between scenarios: not a map change of the game's */
@@ -914,6 +920,8 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0) \
     X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0) \
     /* Companion */ \
+    X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1) \
+    X(pet_fetch, "Fetched Gear Goes to Its Bag", OSF_SEC_COMPANION, 1) \
     /* Camera */ \
     X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0)
 typedef struct {
@@ -1098,9 +1106,9 @@ void world_free(sf_world *w);
 int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target); /* host: a map it does not simulate */
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
-int game_save(const sf_game *g, const char *base, const char *out);
+int game_save(sf_game *g, const char *base, const char *out);
 void game_map_leave(sf_game *g);
-int game_autosave(const sf_game *g);
+int game_autosave(sf_game *g);
 void game_map_reveal(sf_game *g, int32_t px, int32_t py);
 void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py);
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
@@ -1228,6 +1236,24 @@ int game_reach_test(sf_game *g, int32_t sx, int32_t sy); /* --test-reach: places
 int game_nav_test(void);          /* --test-nav: 0x4145b0 / 0x414990 on a made-up grid, returns the wrong answers */
 int game_lay_mine(sf_game *g);
 void partner_setup(sf_game *g);
+void partner_sync_fields(partner_t *pt);
+void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind *k, const sf_ssv_item *e);
+/* The companion's bag (play_pet.c). */
+enum { PET_WINDOW = 2, PET_TRIP_TICKS = 60 * 30 /* a minute */ };
+enum { PET_READY, PET_AWAY, PET_NONE, PET_DOWN, PET_NO_GOODS, PET_BUSY }; /* pet_state: whether it can go, or why not */
+sf_econ_kind item_kind(const sf_item *it);
+int pet_takes(const sf_item *it);
+int32_t pet_sale(const sf_inv *inv, int *count);
+int pet_state(const sf_game *g);
+int pet_send(sf_game *g, sf_audio *au);
+void pet_recall(sf_game *g);
+int pet_tick(sf_game *g, sf_audio *au);
+int pet_fetch(sf_game *g, drop_t *d, sf_audio *au);
+void pet_window(sf_game *g);
+int pet_store(sf_game *g);
+void pet_load(sf_game *g);
+void pet_fill(sf_game *g);                         /* tests: what fits of the backpack, the first saleable thing kept */
+int pet_test(sf_game *g, const char *base, const char *tmp); /* --test-pet: 0 = passed */
 void partner_place(sf_game *g, int32_t px, int32_t py);
 void partner_place_facing(sf_game *g, int32_t px, int32_t py, int dir);
 void partner_place_on_player(sf_game *g, int32_t px, int32_t py, int dir);

@@ -2279,7 +2279,7 @@ The Interface section's switches (2026-12-14; they only draw: no engine state, r
 
 | key | what it does |
 |---|---|
-| `hud_belt_count` | each belt pocket shows how many of its item the belt and the backpack hold (the engine refills the pocket from the backpack first) |
+| `hud_belt_count` | each belt pocket shows, in the item window's gold (224, 192, 128), how many of its item the belt and the backpack hold (the engine refills the pocket from the backpack first) |
 | `hud_class_progress` | a tooltip over the STATUS sheet's class name: the kill shares since the last level-up that `0x4134a0` weighs (Wizard 20 %, Hunter 30 %, Warrior 50 %) and the class offered |
 | `hud_enemy_info` | the element's name, in its colour, beside the enemy's name tag (the enemy records have no level to show) |
 | `hud_quest` | the active mission's title and text in the top right corner (table 700 + n has no steps) |
@@ -2295,6 +2295,17 @@ The Items section's switches (2026-12-14):
 | `ctrl_move` | hand empty, storage or a shop open: Ctrl+click moves a backpack item to the storage tab or warehouse shown, a storage item to the backpack, sells a backpack item to the shop (as the double click) or buys a shelf item (as the right click); Ctrl+Shift+click does it for every item of the same kind there |
 | `tint_unusable` | worn kinds of item in the backpack, storage and shop shelf get a red cell when their required level is above the player's, blue while unidentified (Item.Ibn's `common[3]` mask is a drop and stock filter, not a class rule, so classes are not checked) |
 | `sort_btn` | a SORT plate under the backpack and over the storage tabs: the list by category, then the bigger first; nothing moves when the items would not all fit |
+
+The Companion section's switches (2026-12-16, asked for by the player, on by default):
+
+| key | what it does |
+|---|---|
+| `pet_bag` | the companion carries a 9 x 4 bag (key C, or a right click on its HP gauge). "Sell in Town" takes everything saleable that is not marked as kept (right click on an item) at the shop's price; it is away 1800 ticks (a minute), comes back at full HP with the gold, which waits while the backpack has no room. Refused while knocked out or in a leap, dash or explosion. A trip under way ends even with the switch off |
+| `pet_fetch` | what TAB + click has it fetch goes into that bag; gold, potions, mines and special items still go to the player |
+
+Code: `play_pet.c`. The bag (list `PET_LIST`) and the trip are only in the sidecar: entries `PETI` (one an item, not tied to a
+record: gx, gy its cell in the bag; i32 identified, i32 kept, then the `.Ssv` instance bytes) and `PETT` (i32 ticks left, i32
+gold it brings). The original loads the save without them. Check: `--test-pet`.
 
 Tests: `--test-extras`, and with a crop `--crop-x KEY` plus `--crop-alt`, `--crop-ctrl N`, `--crop-sort LIST`,
 `--crop-autogold`, `--hud-extras` (the five Interface switches on) (see `sfplay.c`'s header).

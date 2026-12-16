@@ -55,6 +55,10 @@
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --crop-tab T      with a crop: the bar's CLOSE tab T ticks after a window opened (0x4088b0)
  *     --crop-bar-press K  with a crop: the bar's plate K just clicked (0 MENU, 1 STATUS, 2 ITEM; needs --crop-x bar_flash)
+ *     --crop-pet M      with a crop: the companion's bag filled from the backpack: 0 its window, 1 in town, 3 and 4 the
+ *                       notes over the bar (in town, back)
+ *     --test-pet        with a crop and --save: headless check of the companion's bag, its trip and the sidecar (writes
+ *                       pet-test.Ssv and .osx in the working folder)
  *     --test-script     headless checks of the script and AI rules on the shipped files (no window)
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
@@ -440,6 +444,7 @@ int main(int argc, char **argv) {
     int crop_mine_show = -1, crop_mine_boom = -1, crop_mine = 0, new_sex = 1, crop_goto = -1, crop_use = -1, crop_ticks = 0, crop_vis = -1, crop_vis_ticks = 0, crop_card = 0, crop_card_hits = 0, crop_map = 0, crop_trap = 0, crop_shop = -1, crop_fight = 0, crop_portal = 0, crop_pose = -1, crop_pose_frame = 0, crop_pstatus = 0, crop_enemy = -1, crop_bowgun = 0, crop_break = -1, crop_break_hits = 0, crop_break_ticks = 0, crop_break_order = 0, crop_lever = -1, crop_lever_ticks = 0, crop_obj = -1, crop_miss = -1, crop_blood = -1, crop_corpse = 0, crop_icon = 0, crop_drops = -1, crop_identify = 0;
     int crop_bolt = 0, crop_weapon = -1, arg_spawn = -1, crop_cast = -2, crop_store = 0, crop_wh = 0;
     int crop_osf = 0, crop_alt = 0, crop_ctrl = 0, crop_sort = -1, crop_autogold = 0;
+    int crop_pet = -1, test_pet = 0;
     int test_zoom = -9; /* --test-zoom N (with --crop): the camera zoom's level N against 1:1 */
     int crop_tab = 0, crop_sim = 0, crop_sheet = 0, crop_menu = 0, crop_confirm = 0, crop_width = 0, crop_gate = 0;
     int crop_magic = 0, crop_special = 0;
@@ -589,6 +594,10 @@ int main(int argc, char **argv) {
             crop_cmd = argv[++i];
         } else if (!strcmp(argv[i], "--crop-store")) {
             crop_store = 1;
+        } else if (!strcmp(argv[i], "--crop-pet") && i + 1 < argc) {
+            crop_pet = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--test-pet")) {
+            test_pet = 1;
         } else if (!strcmp(argv[i], "--crop-wh")) {
             crop_store = 1; crop_wh = 1;
         } else if (!strcmp(argv[i], "--test-zoom") && i + 1 < argc) {
@@ -1163,6 +1172,7 @@ title_session:
         /* The save's three variable arrays are the scripts' QUEST, WARP and SAVE. */
         inv_from_save(&inv, &items, &save);
         sf_osx_load_for(&game.side, save_path, &save);
+        pet_load(&game);
         snprintf(inv.hero, sizeof inv.hero, "%.31s", save.name);
         inv.bank = &items;
         save_hp_max = (int)save.stats[SF_SSV_HP_MAX];
@@ -2248,7 +2258,7 @@ title_session:
         else if (*c == 'k' && n >= 0 && n < inv.bag_count && inv.bag_at[n].list == 0) {
             int gx, gy; /* k<n>: bag entry n into storage tab 0 */
             ok = grid_find(&inv, STORE_LIST0, item_w(inv.bag[n]), item_h(inv.bag[n]), &gx, &gy);
-            if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy };
+            if (ok) inv.bag_at[n] = (sf_cell){ STORE_LIST0, gx, gy, 0 };
         }
         else if (*c == 'x') { ops_amount = n; ok = 1; } /* x<n>: gold in the next pickup */
         else if (*c == 'h') { inv.open = n != 0; ok = 1; } /* h<0|1>: the item window */
@@ -2935,6 +2945,17 @@ title_session:
         world.player_grey = crop_stone;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         long zoom_bad = 0;
+        if (test_pet) return pet_test(&game, save_path, "pet-test.Ssv");
+        if (crop_pet >= 0) {
+            osf_x_set(osf_x_find("pet_bag"), 1);
+            pet_fill(&game);
+            if (crop_pet < 3) pet_window(&game);
+            if (crop_pet == 1 || crop_pet == 3) {
+                game.pet.away = 1262;
+                partner_setup(&game);
+            }
+            if (crop_pet == 4) { game.pet.note_t = 9; game.pet.note_gold = 1234; }
+        }
         if (test_zoom != -9) {
             /* The zoomed frame against the 1:1 one: each screen point must show, and pick, what the 1:1 frame has at
              * the world pixel zoom_mouse maps it to. Then the cursor's hover is read through the zoom for the picture. */
@@ -3873,6 +3894,7 @@ title_session:
                     weapon_layer = weapon_layer >= 18 ? 0 : (weapon_layer < 12 ? 12 : weapon_layer + 1);
                     audio_play_sfx(&au, 0x37, 0.6f);
                 }
+                if (hit[KA_PET_BAG] && !rep) pet_window(&game);
                 if (hit[KA_PARTNER] && !rep) /* the companion's Active/Inactive */
                     partner_toggle_passive(&game);
                 if (!is_key) continue; /* a bound wheel or button: nothing else */
@@ -3971,6 +3993,12 @@ title_session:
                 if (items.has_hud && button == SDL_BUTTON_LEFT && game.partner.present &&
                     pt_in(bar_x, bar_y, 0, 393, 112, 16)) {
                     partner_toggle_passive(&game); /* 0x445bd0: the toggle is silent */
+                    chain_took = 1;
+                    continue;
+                }
+                if (items.has_hud && button == SDL_BUTTON_RIGHT && OSF_X(pet_bag) && game.partner.present &&
+                    pt_in(bar_x, bar_y, 0, 393, 112, 16)) { /* OpenSF: the right click opens its bag */
+                    pet_window(&game);
                     chain_took = 1;
                     continue;
                 }
