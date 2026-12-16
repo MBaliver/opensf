@@ -4650,7 +4650,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     if (show_objs) {
-        sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy, par);
+        const sf_map *land = par && OSF_X(zoom_region) ? region_land(g_game_dir, w->map_name) : NULL;
+        if (land) sf_draw_backdrop(ws, land, wcx, wcy, par);
+        sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy, !land, par);
     } else {
         sf_draw_ground(ws, &w->map, wcx, wcy);
         for (int i = 0; i < nactors; i++) {

@@ -299,6 +299,7 @@ ui.hx_pet_low = HP do companheiro baixo
 ui.hx_no_potion = Sem poções de cura
 ui.hx_bag_full = Sem espaço na mochila
 ui.x_zoom = Zoom da Câmera (Ctrl + Roda)
+ui.x_zoom_region = Zoom afastado: capítulo 1 em volta do mapa
 # OpenSF Options
 ui.o_title = Opções do OpenSF
 ui.m_opensf = Opções do OpenSF

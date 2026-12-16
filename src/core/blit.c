@@ -780,7 +780,7 @@ static void paint_scene_band(void *arg, int b0, int b1) {
 }
 
 static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
-                               int nactors, int cam_x, int cam_y, int ground, sf_par_fn par) {
+                               int nactors, int cam_x, int cam_y, int ground, int sorted, sf_par_fn par) {
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;
     int obl_count = obl ? obl->count : 0;
 
@@ -846,8 +846,10 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
     }
 
     const sf_obj *obl_objs = obl ? obl->objs : NULL;
-    sort_obj_list(obl_objs, actors, shd_idx, nshd);
-    sort_obj_list(obl_objs, actors, objs_idx, nobjs);
+    if (!sorted) {
+        sort_obj_list(obl_objs, actors, shd_idx, nshd);
+        sort_obj_list(obl_objs, actors, objs_idx, nobjs);
+    }
 
     /* 0x4032c0 walks the whole list and keeps the LAST cell of the local player, of any class */
     int player_pos = nobjs, ppx = 0, ppy = 0, local = 0;
@@ -873,10 +875,27 @@ cleanup:
 }
 
 void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
-    draw_scene_objects(dst, map, NULL, 0, cam_x, cam_y, 0, NULL);
+    draw_scene_objects(dst, map, NULL, 0, cam_x, cam_y, 0, 0, NULL);
+}
+
+void sf_sort_objects(sf_obj *objs, int n) {
+    int *idx = malloc((size_t)(n > 0 ? n : 1) * sizeof *idx);
+    sf_obj *was = malloc((size_t)(n > 0 ? n : 1) * sizeof *was);
+    if (idx && was && n > 0) {
+        for (int i = 0; i < n; i++) idx[i] = i;
+        memcpy(was, objs, (size_t)n * sizeof *was);
+        sort_obj_list(was, NULL, idx, n);
+        for (int i = 0; i < n; i++) objs[i] = was[idx[i]];
+    }
+    free(idx);
+    free(was);
+}
+
+void sf_draw_backdrop(sf_surface *dst, const sf_map *land, int cam_x, int cam_y, sf_par_fn par) {
+    draw_scene_objects(dst, land, NULL, 0, cam_x, cam_y, 1, 1, par);
 }
 
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
-                   int cam_x, int cam_y, sf_par_fn par) {
-    draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y, 1, par);
+                   int cam_x, int cam_y, int ground, sf_par_fn par) {
+    draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y, ground, 0, par);
 }

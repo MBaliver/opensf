@@ -953,8 +953,10 @@ int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const
     return world_load(w, ib, gamedir, target, 0, &px, &py, &pdir, &bgm);
 }
 
+char g_game_dir[1024];
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm) {
+    snprintf(g_game_dir, sizeof g_game_dir, "%s", gamedir);
     game_script_stop(g); /* the interpreter points into the world being replaced */
     game_map_leave(g); /* the explored mask of the map being left (0x4181d0) */
     /* 0x426200: moving to another map, with one loaded, rewrites the character's save, which

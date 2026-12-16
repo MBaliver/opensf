@@ -167,8 +167,14 @@ extern int g_sort_crowd;
 /* Runs job(arg, y0, y1) over rows 0..h-1 in pieces, on several threads if it likes; returns when all are done. */
 typedef void (*sf_par_fn)(int h, void (*job)(void *arg, int y0, int y1), void *arg);
 
-/* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. par: NULL draws it in one go. */
+/* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. ground: 0 leaves what dst
+ * holds under them. par: NULL draws it in one go. */
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
-                   int cam_x, int cam_y, sf_par_fn par);
+                   int cam_x, int cam_y, int ground, sf_par_fn par);
+
+/* OpenSF: puts placed objects in drawing order once (sf_draw_scene does it every frame), and draws a map's ground
+ * and its objects so ordered: the land around the current map in a zoomed-out view. */
+void sf_sort_objects(sf_obj *objs, int n);
+void sf_draw_backdrop(sf_surface *dst, const sf_map *land, int cam_x, int cam_y, sf_par_fn par);
 
 #endif

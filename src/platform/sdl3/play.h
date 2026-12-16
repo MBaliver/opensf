@@ -924,7 +924,8 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1) \
     X(pet_fetch, "Fetched Gear Goes to Its Bag", OSF_SEC_COMPANION, 1) \
     /* Camera */ \
-    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0)
+    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0) \
+    X(zoom_region, "Zoomed Out: Chapter 1 Around the Map", OSF_SEC_CAMERA, 1)
 typedef struct {
 #define OSF_X_FIELD(f, label, sec, on) int f;
     OSF_EXTRAS(OSF_X_FIELD)
@@ -1022,6 +1023,9 @@ enum { ZOOM_MIN = -3 };
 void zoom_step(int step);                /* +1 in, -1 out, kept in ZOOM_MIN..2 */
 void zoom_size(int sw, int sh, int *vw, int *vh);
 void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg); /* play_par.c: an sf_par_fn */
+/* play_region.c: the land around `map_name` without the map's own objects, NULL if it has none. Loaded on first use. */
+const sf_map *region_land(const char *dir, const char *map_name);
+extern char g_game_dir[1024]; /* the game's folder, set by game_load_world */
 /* (cam, mouse) in screen terms -> the view's, so cam + mouse stays the world pixel under the cursor */
 void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my);
 /* a pixel of the view (world pixel - view camera) -> the screen */

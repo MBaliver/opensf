@@ -2254,6 +2254,12 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   first; unbinding the zoom gives Ctrl + wheel back to the spell cycle. `sfplay --crop OUT --test-zoom N`
   (N = -3 .. 2; with `--width`, `--crop-at enemy`) checks that every screen point shows, and picks,
   what the 1:1 frame has at the world pixel it maps to (below 0, whose pixels are means, only the pick).
+- **Chapter 1 around the map** (OpenSF's own, 2026-12-16; switch `zoom_region`, ON, off in a network session). The
+  outdoor maps of chapter 1 (f00_01, f00_02, f00_04 to f00_07) are cut from one land of 300x300 chips and keep its
+  coordinates. While zoomed out, `play_region.c` draws the other pieces' ground and objects where the current map has
+  none, under the scene: a picture only, with no actors, items or collision. Cells of 128x96 px belong to the current
+  map where it has objects; of a neighbour's objects there only the town's (f00_01) are added, when the current map
+  lacks them, because f00_02 has the town's walls without its houses. At 1x and closer nothing changes.
 - The quick spell bar slides beside an open window (344 / 124, hidden with
   both) only when that window would cover its resting place: on a 640 or 768
   wide screen as the original, while from 854 (16:9) up both windows leave
