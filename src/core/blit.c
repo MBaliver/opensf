@@ -115,13 +115,12 @@ static void draw_pattern_mode(sf_surface *dst, const sf_upd *u, int index, int a
         if ((flipx || flipy) && p->bpp != 8) continue;
         int nokey = mode & MODE_NOKEY;
         if (dw == p->w && dh == p->h) {
-            for (int y = 0; y < p->h; y++) {
-                int dy = top + y;
-                if (dy < 0 || dy >= dst->h) continue;
-                uint32_t *row = dst->px + (long)dy * dst->pitch;
-                for (int x = 0; x < p->w; x++) {
+            const int x0 = left < 0 ? -left : 0, x1 = p->w < dst->w - left ? p->w : dst->w - left;
+            const int y0 = top < 0 ? -top : 0, y1 = p->h < dst->h - top ? p->h : dst->h - top;
+            for (int y = y0; y < y1; y++) {
+                uint32_t *row = dst->px + (long)(top + y) * dst->pitch;
+                for (int x = x0; x < x1; x++) {
                     int dx = left + x;
-                    if (dx < 0 || dx >= dst->w) continue;
                     int v = sf_part_pixel(p, flipx ? p->w - 1 - x : x, flipy ? p->h - 1 - y : y);
                     if (!v && (!nokey || p->bpp == 1)) continue;
                     put_px(&row[dx], u, p, pal, v, en->b, alpha, tint, tinted, mode);
@@ -672,13 +671,66 @@ int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x
     return 0;
 }
 
+/* OpenSF ("Ground Items Behind Gate Winches"; 0 = the engine's order). A town gate's picture holds its winch, a long
+ * way in front of the tower its sort box covers, so whatever lies behind the winch is drawn over it. The winch does
+ * have a box of its own: a placed object with no picture, there to block the way. An item lying behind such a box goes
+ * before the picture that is drawn on it. */
+int g_sort_props;
+
+static int box_before(const int32_t *a, const int32_t *b) { /* sort_obj_list's "a blocks b" */
+    return a[0] < b[2] && a[1] < b[3] && (a[2] < b[2] || a[3] < b[3]);
+}
+
+static void sort_ground_items(const sf_map *map, const sf_actor *actors, int *idx, int n) {
+    enum { NEAR = 1500 };
+    const sf_obl *obl = &map->obl;
+    for (int i = 1; i < n; i++) {
+        int cls;
+        if (idx[i] >= 0) continue;
+        const sf_actor *a = &actors[entry_actor(idx[i], &cls)];
+        if (!a->ground_item || cls) continue;
+        const int32_t it[4] = { a->x + a->rect[0], a->y + a->rect[1], a->x + a->rect[2], a->y + a->rect[3] };
+        int ix, iy, to = i;
+        sf_obl_world_to_pixel(a->x, a->y, &ix, &iy);
+        for (int k = 0; k < obl->count; k++) {
+            const sf_obj *o = &obl->objs[k];
+            if (o->slot >= 0) continue;
+            const int32_t bx[4] = { o->x + o->rect[0], o->y + o->rect[1], o->x + o->rect[2], o->y + o->rect[3] };
+            if (bx[0] > it[2] + NEAR || it[0] > bx[2] + NEAR || bx[1] > it[3] + NEAR || it[1] > bx[3] + NEAR) continue;
+            if (!box_before(it, bx) || box_before(bx, it)) continue;
+            int cx, cy; /* the middle of the box on the ground */
+            sf_obl_world_to_pixel((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2, &cx, &cy);
+            for (int j = 0; j < to; j++) {
+                if (idx[j] < 0) continue;
+                const sf_obj *p = &obl->objs[idx[j]];
+                const sf_upd *u = sf_map_slot(map, p->slot);
+                if (!u || obj_layer(p->flags) || p->pattern < 0 || p->pattern >= u->npatterns) continue;
+                int px, py;
+                sf_obl_world_to_pixel(p->x, p->y, &px, &py);
+                py -= sf_obl_height_offset(p->height);
+                const int32_t *r = u->patterns[p->pattern].rect;
+                const int l = px + r[0], t = py + r[1];
+                if (ix + 40 < l || ix - 40 >= l + r[2] || iy + 40 < t || iy - 40 >= t + r[3]) continue; /* nowhere near the item */
+                const int32_t pb[4] = { p->x + p->rect[0], p->y + p->rect[1], p->x + p->rect[2], p->y + p->rect[3] };
+                if (pb[0] < bx[2] && pb[2] > bx[0] && pb[1] < bx[3] && pb[3] > bx[1]) continue; /* its own box reaches there */
+                if (pattern_pick(u, p->pattern, px, py, cx - 4, cy - 4, cx + 4, cy + 4)) { to = j; break; }
+            }
+        }
+        if (to < i) {
+            const int id = idx[i];
+            memmove(&idx[to + 1], &idx[to], (size_t)(i - to) * sizeof *idx);
+            idx[to] = id;
+        }
+    }
+}
+
 /* The frame's sorted lists, and what drawing them needs besides. */
 typedef struct {
     sf_surface *dst;
     const sf_map *map;
     const sf_actor *actors;
     int cam_x, cam_y, ground; /* ground: the bands are cleared and get the ground first */
-    const int *objs_idx, *shd_idx;
+    int *objs_idx, *shd_idx;
     int nobjs, nshd, player_pos, ppx, ppy;
 } scene_lists;
 
@@ -779,13 +831,17 @@ static void paint_scene_band(void *arg, int b0, int b1) {
     }
 }
 
-static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
-                               int nactors, int cam_x, int cam_y, int ground, int sorted, sf_par_fn par) {
+/* What of the map and the actors is in the view dst at (cam_x, cam_y), in drawing order. 0, or -1 without memory;
+ * the two lists are the caller's to free either way. */
+static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, const sf_actor *actors,
+                         int nactors, int cam_x, int cam_y, int ground, int sorted) {
+    int rc = -1;
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;
     int obl_count = obl ? obl->count : 0;
 
     int *objs_idx = NULL, nobjs = 0, cap_objs = 0;
     int *shd_idx = NULL, nshd = 0, cap_shd = 0;
+    int player_pos = 0, ppx = 0, ppy = 0;
 
     for (int i = 0; i < obl_count; i++) {
         const sf_obj *o = &obl->objs[i];
@@ -825,7 +881,7 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
 
     for (int k = 0; k < nactors; k++) {
         const sf_actor *a = &actors[k];
-        if (!a->sprites) continue;
+        if (!a->sprites || a->top) continue;
         int px, py;
         sf_obl_world_to_pixel(a->x, a->y, &px, &py);
         int body = 0, shade = 0;
@@ -849,10 +905,12 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
     if (!sorted) {
         sort_obj_list(obl_objs, actors, shd_idx, nshd);
         sort_obj_list(obl_objs, actors, objs_idx, nobjs);
+        if (g_sort_props && obl) sort_ground_items(map, actors, objs_idx, nobjs);
     }
 
     /* 0x4032c0 walks the whole list and keeps the LAST cell of the local player, of any class */
-    int player_pos = nobjs, ppx = 0, ppy = 0, local = 0;
+    int local = 0;
+    player_pos = nobjs;
     while (local < nactors && !actors[local].is_player) local++; /* the local player is the first one */
     for (int i = 0; i < nobjs; i++) {
         if (objs_idx[i] < 0) {
@@ -865,13 +923,21 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
         }
     }
 
-    scene_lists sc = { dst, map, actors, cam_x, cam_y, ground, objs_idx, shd_idx, nobjs, nshd, player_pos, ppx, ppy };
-    if (par) par(dst->h, paint_scene_band, &sc);
-    else paint_scene_band(&sc, 0, dst->h);
-
+    rc = 0;
 cleanup:
-    free(objs_idx);
-    free(shd_idx);
+    *out = (scene_lists){ dst, map, actors, cam_x, cam_y, ground, objs_idx, shd_idx, nobjs, nshd, player_pos, ppx, ppy };
+    return rc;
+}
+
+static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
+                               int nactors, int cam_x, int cam_y, int ground, int sorted, sf_par_fn par) {
+    scene_lists sc;
+    if (scene_collect(&sc, dst, map, actors, nactors, cam_x, cam_y, ground, sorted) == 0) {
+        if (par) par(dst->h, paint_scene_band, &sc);
+        else paint_scene_band(&sc, 0, dst->h);
+    }
+    free(sc.objs_idx);
+    free(sc.shd_idx);
 }
 
 void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
@@ -898,4 +964,303 @@ void sf_draw_backdrop(sf_surface *dst, const sf_map *land, int cam_x, int cam_y,
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
                    int cam_x, int cam_y, int ground, sf_par_fn par) {
     draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y, ground, 0, par);
+}
+
+/* ---- OpenSF: the world reduced n times, kept in tiles ----
+ * Far out the view is up to 64 times the screen's pixels, nearly all the same as a frame ago. The screen is made of
+ * tiles of TILE x TILE world pixels, each drawn at full size, averaged and kept with a hash of what moves on it
+ * (the actors that touch it, as they are drawn; the player's place where he may fade the scenery); only a tile
+ * whose hash changed is drawn again. The grid wraps around, so a moving camera costs the tiles that come into view. */
+enum { TILE = 128 };
+typedef struct { int l, t, r, b; } pxbox; /* r and b are one past the edge */
+typedef struct { int tx, ty; uint64_t key; } ztile; /* key 0: not drawn yet */
+
+static struct {
+    const sf_map *map, *land;
+    int n, gw, gh, trans, fade;
+    uint32_t *px;                 /* gw * gh tiles of (TILE / n)^2 pixels */
+    ztile *tile;
+    uint64_t *want;
+    int *todo;
+    pxbox *land_box, *land_shade; /* per object of the land */
+} g_zt;
+
+typedef struct {
+    const scene_lists *sc;
+    const pxbox *obox, *sbox;     /* per entry of the two lists */
+    const sf_actor *actors;
+    int nactors, tx0, ty0;
+} zt_job;
+
+static void box_join(pxbox *a, pxbox b) {
+    if (b.l >= b.r || b.t >= b.b) return;
+    if (a->l >= a->r || a->t >= a->b) { *a = b; return; }
+    if (b.l < a->l) a->l = b.l;
+    if (b.t < a->t) a->t = b.t;
+    if (b.r > a->r) a->r = b.r;
+    if (b.b > a->b) a->b = b.b;
+}
+
+static int box_meets(const pxbox *a, int l, int t, int size) {
+    return a->l < l + size && a->r > l && a->t < t + size && a->b > t;
+}
+
+/* Every pixel the pattern can paint with its anchor at (ax, ay). */
+static pxbox pattern_box(const sf_upd *u, int index, int ax, int ay) {
+    pxbox b = { 0, 0, 0, 0 };
+    if (!u || index < 0 || index >= u->npatterns) return b;
+    const sf_pattern *pt = &u->patterns[index];
+    for (int e = 0; e < pt->nentries; e++) {
+        const sf_entry *en = &pt->entries[e];
+        if (en->part < 0) break;
+        const sf_part *p = &u->parts[en->part];
+        int w = (int)((int64_t)en->c * p->w / 1000), h = (int)((int64_t)en->d * p->h / 1000);
+        box_join(&b, (pxbox){ ax + en->x, ay + en->y, ax + en->x + w, ay + en->y + h });
+    }
+    return b;
+}
+
+static pxbox object_box(const sf_map *map, const sf_obj *o, int shade) {
+    int px, py;
+    sf_obl_world_to_pixel(o->x, o->y, &px, &py);
+    return pattern_box(sf_map_slot(map, o->slot + (shade ? 1 : 0)), o->pattern, px, py - (shade ? 0 : sf_obl_height_offset(o->height)));
+}
+
+static pxbox actor_box(const sf_actor *a) {
+    pxbox b = { 0, 0, 0, 0 };
+    int px, py, lift = sf_obl_height_offset((int16_t)a->height);
+    sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
+    if (!a->caf) {
+        b = pattern_box(a->sprites, a->frame, px, py - lift);
+        box_join(&b, pattern_box(a->shadow, a->frame, px, py));
+        return b;
+    }
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return b;
+    const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
+    for (int l = 0; l < ch->nlayers; l++) {
+        if (frame < 0 || frame >= ch->layers[l].ncells) continue;
+        const sf_caf_cell *c = &ch->layers[l].cells[frame];
+        int shade = (c->status & SF_CELL_SHADOW) != 0;
+        box_join(&b, pattern_box(shade ? a->shadow : a->sprites, c->object, px, py - (shade ? 0 : lift)));
+    }
+    return b;
+}
+
+static uint64_t hash_in(uint64_t h, const void *p, size_t n) {
+    const uint8_t *b = p;
+    while (n--) h = (h ^ *b++) * 0x100000001B3u;
+    return h;
+}
+static uint64_t hash_int(uint64_t h, int64_t v) { return hash_in(h, &v, sizeof v); }
+
+/* Everything the painting of an actor reads. */
+static uint64_t actor_hash(const sf_actor *a) {
+    uint64_t h = 0xCBF29CE484222325u;
+    const int64_t v[] = { a->x, a->y, a->dx, a->dy, a->rect[0], a->rect[1], a->rect[2], a->rect[3], (intptr_t)a->caf,
+                          (intptr_t)a->sprites, (intptr_t)a->shadow, a->anim, a->dir, a->frame, a->layer_mask, a->is_player,
+                          a->fadeable, a->floor, a->top, a->ground_item, a->add, a->height, a->grey, a->alpha, a->nlayer_tint };
+    h = hash_in(h, v, sizeof v);
+    if (a->tint) h = hash_in(h, a->tint, 3 * sizeof *a->tint);
+    if (a->layer_tint && a->nlayer_tint > 0) h = hash_in(h, a->layer_tint, (size_t)a->nlayer_tint * sizeof *a->layer_tint);
+    return h;
+}
+
+static int div_floor(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+static int wrap(int a, int n) { return a - div_floor(a, n) * n; }
+
+/* Mixes v into the wanted hash of each tile of the view the box touches. */
+static void zt_mark(const pxbox *b, uint64_t v, int tx0, int ty0) {
+    if (b->l >= b->r || b->t >= b->b) return;
+    int x0 = div_floor(b->l, TILE), x1 = div_floor(b->r - 1, TILE), y0 = div_floor(b->t, TILE), y1 = div_floor(b->b - 1, TILE);
+    if (x0 < tx0) x0 = tx0;
+    if (y0 < ty0) y0 = ty0;
+    if (x1 >= tx0 + g_zt.gw) x1 = tx0 + g_zt.gw - 1;
+    if (y1 >= ty0 + g_zt.gh) y1 = ty0 + g_zt.gh - 1;
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            uint64_t *w = &g_zt.want[(y - ty0) * g_zt.gw + x - tx0];
+            *w = hash_int(*w, (int64_t)v);
+        }
+}
+
+/* The ground of one tile. The chips around it count too: a chip's picture may be larger than its cell. */
+static void zt_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
+    if (!map->has_gnd) return;
+    const sf_gnd *g = &map->gnd;
+    for (int y = div_floor(cam_y, g->chip_h) - 2; y <= div_floor(cam_y + TILE, g->chip_h) + 1; y++)
+        for (int x = div_floor(cam_x, g->chip_w) - 2; x <= div_floor(cam_x + TILE, g->chip_w) + 1; x++) {
+            if (x < 0 || y < 0 || x >= g->w || y >= g->h) continue;
+            const sf_gnd_cell *c = sf_gnd_at(g, x, y);
+            const sf_upd *u = c && (int16_t)c->file >= 0 ? sf_map_slot(map, c->file) : NULL;
+            if (u) sf_draw_pattern_nokey(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1, 1000, NULL);
+        }
+}
+
+/* The entries of a list that touch the tile, in order. */
+static int zt_pick(int *out, const int *list, const pxbox *box, int n, int l, int t) {
+    int k = 0;
+    for (int i = 0; i < n; i++)
+        if (box_meets(&box[i], l, t, TILE)) out[k++] = list ? list[i] : i;
+    return k;
+}
+
+static void zt_draw(void *arg, int i0, int i1) {
+    const zt_job *j = arg;
+    const scene_lists *sc = j->sc;
+    const int n = g_zt.n, s = TILE / n, nland = g_zt.land && g_zt.land->has_obl ? g_zt.land->obl.count : 0;
+    int cap = sc->nobjs > sc->nshd ? sc->nobjs : sc->nshd;
+    if (cap < nland) cap = nland;
+    int *idx = malloc((size_t)(cap + 1) * 2 * sizeof *idx);
+    if (!idx) return; /* the tiles keep their old hash and are tried again */
+    for (int i = i0; i < i1; i++) {
+        uint32_t buf[TILE * TILE];
+        sf_surface t = { buf, TILE, TILE, TILE };
+        const int at = g_zt.todo[i], tx = j->tx0 + at % g_zt.gw, ty = j->ty0 + at / g_zt.gw, cx = tx * TILE, cy = ty * TILE;
+        for (int k = 0; k < TILE * TILE; k++) buf[k] = 0xFF000000u;
+        scene_lists one = *sc;
+        one.dst = &t;
+        one.cam_x = cx;
+        one.cam_y = cy;
+        one.ground = 0;
+        one.objs_idx = idx;
+        one.shd_idx = idx + cap + 1;
+        zt_ground(&t, g_zt.land ? g_zt.land : sc->map, cx, cy);
+        if (nland) {
+            scene_lists b = one;
+            b.map = g_zt.land;
+            b.nobjs = zt_pick(b.objs_idx, NULL, g_zt.land_box, nland, cx, cy);
+            b.nshd = zt_pick(b.shd_idx, NULL, g_zt.land_shade, nland, cx, cy);
+            b.player_pos = b.nobjs;
+            paint_scene_band(&b, 0, TILE);
+        }
+        /* "after the player" in the whole list, counted in this tile's; the full pick then starts with the same entries */
+        one.player_pos = zt_pick(one.objs_idx, sc->objs_idx, j->obox,
+                                 sc->player_pos < sc->nobjs ? sc->player_pos + 1 : sc->nobjs, cx, cy) - 1;
+        one.nobjs = zt_pick(one.objs_idx, sc->objs_idx, j->obox, sc->nobjs, cx, cy);
+        one.nshd = zt_pick(one.shd_idx, sc->shd_idx, j->sbox, sc->nshd, cx, cy);
+        paint_scene_band(&one, 0, TILE);
+        for (int k = 0; k < j->nactors; k++) {
+            const sf_actor *a = &j->actors[k];
+            if (!a->top || !a->caf) continue;
+            int px, py;
+            sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+            sf_draw_caf_frame_tinted(&t, a->caf, a->sprites, NULL, a->anim, a->dir, a->frame, px - cx, py - cy, 0, -1, a->tint);
+        }
+        const int slot = wrap(ty, g_zt.gh) * g_zt.gw + wrap(tx, g_zt.gw), sh = n == 2 ? 2 : n == 4 ? 4 : 6; /* log2(n * n) */
+        uint32_t *out = g_zt.px + (long)slot * s * s;
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++) {
+                uint32_t rb = 0, g = 0; /* 64 values of 8 bits fit the 16 bits each channel has */
+                for (int k = 0; k < n; k++) {
+                    const uint32_t *p = buf + (y * n + k) * TILE + x * n;
+                    for (int q = 0; q < n; q++) { rb += p[q] & 0xFF00FFu; g += p[q] >> 8 & 0xFFu; }
+                }
+                *out++ = 0xFF000000u | (rb >> sh & 0xFF00FFu) | (g >> sh) << 8;
+            }
+        g_zt.tile[slot] = (ztile){ tx, ty, g_zt.want[at] };
+    }
+    free(idx);
+}
+
+void sf_zoomed_reset(void) {
+    free(g_zt.px);
+    free(g_zt.tile);
+    free(g_zt.want);
+    free(g_zt.todo);
+    free(g_zt.land_box);
+    free(g_zt.land_shade);
+    memset(&g_zt, 0, sizeof g_zt);
+}
+
+static int zt_setup(int n, int gw, int gh, const sf_map *map, const sf_map *land) {
+    if (g_zt.n == n && g_zt.gw == gw && g_zt.gh == gh && g_zt.map == map && g_zt.land == land &&
+        g_zt.trans == g_shadow_trans && g_zt.fade == g_fade_occluders) return 0;
+    sf_zoomed_reset();
+    const int nland = land && land->has_obl ? land->obl.count : 0;
+    const size_t tiles = (size_t)gw * (size_t)gh, s = (size_t)(TILE / n);
+    g_zt.px = malloc(tiles * s * s * sizeof *g_zt.px);
+    g_zt.tile = calloc(tiles, sizeof *g_zt.tile);
+    g_zt.want = malloc(tiles * sizeof *g_zt.want);
+    g_zt.todo = malloc(tiles * sizeof *g_zt.todo);
+    g_zt.land_box = malloc((size_t)(nland + 1) * sizeof *g_zt.land_box);
+    g_zt.land_shade = calloc((size_t)(nland + 1), sizeof *g_zt.land_shade);
+    if (!g_zt.px || !g_zt.tile || !g_zt.want || !g_zt.todo || !g_zt.land_box || !g_zt.land_shade) { sf_zoomed_reset(); return -1; }
+    for (int i = 0; i < nland; i++) {
+        const sf_obj *o = &land->obl.objs[i];
+        g_zt.land_box[i] = object_box(land, o, 0);
+        const sf_upd *su = sf_map_slot(land, o->slot + 1);
+        if ((o->flags & SF_OBJ_SHADOW) && su && su->kind == SF_UPD_SHADOW) g_zt.land_shade[i] = object_box(land, o, 1);
+    }
+    g_zt.n = n;
+    g_zt.gw = gw;
+    g_zt.gh = gh;
+    g_zt.map = map;
+    g_zt.land = land;
+    g_zt.trans = g_shadow_trans;
+    g_zt.fade = g_fade_occluders;
+    return 0;
+}
+
+int sf_draw_zoomed(sf_surface *dst, int n, const sf_map *map, const sf_map *land, const sf_actor *actors, int nactors,
+                   int cam_x, int cam_y, sf_par_fn par) {
+    const int s = TILE / n;
+    if (zt_setup(n, (dst->w + s - 1) / s + 1, (dst->h + s - 1) / s + 1, map, land) != 0) return -1;
+    const int gw = g_zt.gw, gh = g_zt.gh, tx0 = div_floor(cam_x, TILE), ty0 = div_floor(cam_y, TILE);
+
+    for (int i = 0; i < gw * gh; i++) g_zt.want[i] = 1;
+    const sf_actor *me = NULL;
+    for (int k = 0; k < nactors; k++) {
+        if (!actors[k].sprites) continue;
+        if (!me && actors[k].is_player) me = &actors[k];
+        pxbox b = actor_box(&actors[k]);
+        zt_mark(&b, actor_hash(&actors[k]), tx0, ty0);
+    }
+    if (me && g_fade_occluders) { /* what may fade in front of the player depends on where he stands */
+        int px, py;
+        sf_obl_world_to_pixel(me->x, me->y, &px, &py);
+        const uint64_t at = hash_int(hash_int(0xCBF29CE484222325u, me->x), me->y);
+        const int no = map->has_obl ? map->obl.count : 0;
+        for (int i = 0; i < no + nactors; i++) {
+            if (i < no ? (map->obl.objs[i].flags & SF_OBJ_NOFADE) != 0 : !actors[i - no].fadeable) continue;
+            pxbox b = i < no ? object_box(map, &map->obl.objs[i], 0) : actor_box(&actors[i - no]);
+            if (b.l <= px + 25 && b.r > px - 25 && b.t <= py && b.b > py - 60) zt_mark(&b, at, tx0, ty0);
+        }
+    }
+
+    int ntodo = 0;
+    for (int i = 0; i < gw * gh; i++) {
+        const int tx = tx0 + i % gw, ty = ty0 + i / gw;
+        const ztile *z = &g_zt.tile[wrap(ty, gh) * gw + wrap(tx, gw)];
+        if (z->key != g_zt.want[i] || z->tx != tx || z->ty != ty) g_zt.todo[ntodo++] = i;
+    }
+    if (ntodo) {
+        sf_surface view = { NULL, gw * TILE, gh * TILE, gw * TILE };
+        scene_lists sc;
+        int ok = scene_collect(&sc, &view, map, actors, nactors, tx0 * TILE, ty0 * TILE, 0, 0) == 0;
+        pxbox *box = ok ? malloc((size_t)(sc.nobjs + sc.nshd + 1) * sizeof *box) : NULL;
+        for (int i = 0; box && i < sc.nobjs + sc.nshd; i++) {
+            const int shade = i >= sc.nobjs, id = shade ? sc.shd_idx[i - sc.nobjs] : sc.objs_idx[i];
+            int cls;
+            box[i] = id >= 0 ? object_box(map, &map->obl.objs[id], shade) : actor_box(&actors[entry_actor(id, &cls)]);
+        }
+        if (box) {
+            zt_job job = { &sc, box, box + sc.nobjs, actors, nactors, tx0, ty0 };
+            if (par) par(ntodo, zt_draw, &job);
+            else zt_draw(&job, 0, ntodo);
+        }
+        free(box);
+        free(sc.objs_idx);
+        free(sc.shd_idx);
+    }
+
+    const int ox = (cam_x - tx0 * TILE) / n, oy = (cam_y - ty0 * TILE) / n; /* the camera is a multiple of n */
+    for (int y = 0; y < dst->h; y++)
+        for (int x = 0; x < dst->w;) {
+            const int vx = x + ox, vy = y + oy, in = vx % s, w = s - in < dst->w - x ? s - in : dst->w - x;
+            const int slot = wrap(ty0 + vy / s, gh) * gw + wrap(tx0 + vx / s, gw);
+            memcpy(dst->px + (long)y * dst->pitch + x, g_zt.px + (long)slot * s * s + (vy % s) * s + in, (size_t)w * sizeof *dst->px);
+            x += w;
+        }
+    return 0;
 }

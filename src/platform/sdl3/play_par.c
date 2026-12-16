@@ -8,6 +8,7 @@ enum { PAR_MAX = 15, PAR_BAND = 64 };
 
 static struct {
     int n, h; /* helper threads; -1: none could be made */
+    int step; /* rows, or items, taken at a time */
     SDL_Semaphore *go, *done;
     SDL_AtomicInt next;
     void (*job)(void *, int, int);
@@ -16,9 +17,9 @@ static struct {
 
 static void par_work(void) {
     for (;;) {
-        int y = SDL_AddAtomicInt(&g_par.next, PAR_BAND);
+        int y = SDL_AddAtomicInt(&g_par.next, g_par.step);
         if (y >= g_par.h) return;
-        g_par.job(g_par.arg, y, y + PAR_BAND < g_par.h ? y + PAR_BAND : g_par.h);
+        g_par.job(g_par.arg, y, y + g_par.step < g_par.h ? y + g_par.step : g_par.h);
     }
 }
 
@@ -46,10 +47,11 @@ static void par_start(void) {
     if (g_par.n == 0) g_par.n = -1;
 }
 
-void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg) {
+static void par_run(int h, int step, void (*job)(void *arg, int y0, int y1), void *arg) {
     if (g_par.n == 0) par_start();
-    if (g_par.n < 0 || h <= PAR_BAND) { job(arg, 0, h); return; }
+    if (g_par.n < 0 || h <= step) { job(arg, 0, h); return; }
     g_par.h = h;
+    g_par.step = step;
     g_par.job = job;
     g_par.arg = arg;
     SDL_SetAtomicInt(&g_par.next, 0);
@@ -57,3 +59,6 @@ void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg) {
     par_work();
     for (int i = 0; i < g_par.n; i++) SDL_WaitSemaphore(g_par.done);
 }
+
+void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg) { par_run(h, PAR_BAND, job, arg); }
+void par_tiles(int n, void (*job)(void *arg, int i0, int i1), void *arg) { par_run(n, 8, job, arg); }

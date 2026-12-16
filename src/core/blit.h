@@ -135,6 +135,8 @@ typedef struct {
     uint32_t layer_mask;   /* 0 = all layers */
     int is_player;         /* if non-zero, occluding map objects fade to 50% */
     int fadeable;          /* a class-0 scenario object (0x4032c0): fades to 50 % in front of the player */
+    int top;               /* sf_draw_zoomed only: a light over the whole world (the spell auras) */
+    int ground_item;       /* an item lying on the ground (g_sort_props) */
     int floor;             /* if non-zero, drawn with the floor layer, under everything else */
     int nopick;            /* not in the mouse's pick list (scenery whose MEAN flag is 0) */
     const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
@@ -164,6 +166,9 @@ void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
 /* OpenSF: 1 = bodies crowded into each other still sort behind the walls they are behind (blit.c); 0 = the engine's order. */
 extern int g_sort_crowd;
 
+/* OpenSF: 1 = an item behind a gate's winch is drawn behind it (blit.c); 0 = the engine's order. */
+extern int g_sort_props;
+
 /* Runs job(arg, y0, y1) over rows 0..h-1 in pieces, on several threads if it likes; returns when all are done. */
 typedef void (*sf_par_fn)(int h, void (*job)(void *arg, int y0, int y1), void *arg);
 
@@ -176,5 +181,12 @@ void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, i
  * and its objects so ordered: the land around the current map in a zoomed-out view. */
 void sf_sort_objects(sf_obj *objs, int n);
 void sf_draw_backdrop(sf_surface *dst, const sf_map *land, int cam_x, int cam_y, sf_par_fn par);
+
+/* OpenSF: the land (or NULL), the map and the actors reduced n = 4 or 8 times (each pixel the mean of its block) onto
+ * dst; cam_x and cam_y are multiples of n. What did not change since the last call is kept: sf_zoomed_reset must
+ * be called when a map is loaded or freed. par runs over tiles here, not rows. Returns -1 without memory. */
+int sf_draw_zoomed(sf_surface *dst, int n, const sf_map *map, const sf_map *land, const sf_actor *actors, int nactors,
+                   int cam_x, int cam_y, sf_par_fn par);
+void sf_zoomed_reset(void);
 
 #endif

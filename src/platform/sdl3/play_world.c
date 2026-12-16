@@ -448,6 +448,7 @@ void world_free(sf_world *w) {
     if (w->has_mct) sf_mct_free(&w->mct);
     if (w->has_scs) sf_scs_free(&w->scs);
     sf_nav_free(&w->nav);
+    sf_zoomed_reset(); /* it keeps pictures of the map */
     sf_map_free(&w->map);
     memset(w, 0, sizeof *w);
 }

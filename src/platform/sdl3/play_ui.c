@@ -2982,7 +2982,7 @@ static void side_windows_keep(sf_surface *s, const sf_inv *inv, int put) {
 
 static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib);
 /* OpenSF HUD extras (OSF_X(hud_*), Interface): defined after the mission list */
-static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int y);
+static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int pocket, int x, int y);
 static int hudx_class_tip(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n, int mx, int my);
 static void hudx_enemy_info(sf_surface *s, const sf_i18n *i18n, int elem, int bx, int by, int tw);
 static void hudx_draw(sf_surface *s, const sf_game *g, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
@@ -3105,7 +3105,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
              * centres it at -4, so the slot's y is one lower than the box's (-5) */
             draw_icon_ex(s, ib, inv->bag[n], &inv->bag_st[n], ox + x, oy + y - 1, 24, 24, 1000, inv->tick);
         }
-        if (n >= 0 && OSF_X(hud_belt_count)) hudx_belt_count(s, inv, n, ox + x, oy + y - 1);
+        if (n >= 0 && OSF_X(hud_belt_count)) hudx_belt_count(s, inv, i, ox + x, oy + y - 1);
     }
 }
 
@@ -3365,8 +3365,25 @@ enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3
  * (Scenario.Mct tail[2]: 2000 outdoors and in towns, 1000 in dungeons), which the exe loads and never reads. */
 static int g_dark_level = 1000;
 
-static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, int cy) {
+/* A light's sheet added with its middle at (cx, cy) of the view; n > 1: buf is the view reduced n times, and takes the
+ * value at the middle of each block. */
+static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, int cy, int n) {
     if (p->bpp != 8 || !p->pixels) return;
+    if (n > 1) {
+        const int left = cx - p->w / 2, top = cy - p->h / 2;
+        for (int y = top > 0 ? top / n : 0; y < bh && y * n + n / 2 < top + p->h; y++) {
+            const int sy = y * n + n / 2 - top;
+            if (sy < 0) continue;
+            const uint8_t *src = p->pixels + (long)(p->h - 1 - sy) * p->stride;
+            for (int x = left > 0 ? left / n : 0; x < bw && x * n + n / 2 < left + p->w; x++) {
+                const int sx = x * n + n / 2 - left;
+                if (sx < 0) continue;
+                const int v = buf[(long)y * bw + x] + src[sx];
+                buf[(long)y * bw + x] = (uint8_t)(v > 255 ? 255 : v);
+            }
+        }
+        return;
+    }
     int x0 = cx - p->w / 2, y0 = cy - p->h / 2;
     for (int y = y0 < 0 ? -y0 : 0; y < p->h && y0 + y < bh; y++) {
         const uint8_t *src = p->pixels + (long)(p->h - 1 - y) * p->stride;
@@ -3383,13 +3400,13 @@ typedef struct {
     const sf_part *amb;
     uint8_t *buf;
     const int *col;
-    int psy;
+    int psy, n;
     uint8_t lut[256];
 } dark_job;
 static void dark_ambient_rows(void *arg, int y0, int y1) {
     const dark_job *j = arg;
     for (int y = y0; y < y1; y++) {
-        int by = y - j->psy + DARK_PY;
+        int by = y * j->n + j->n / 2 - j->psy + DARK_PY;
         if (by < 0) by = 0;
         if (by >= DARK_H) by = DARK_H - 1;
         const uint8_t *src = j->amb->pixels + (long)(DARK_H - 1 - by) * j->amb->stride;
@@ -3412,7 +3429,7 @@ static void dark_multiply_rows(void *arg, int y0, int y1) {
 }
 
 static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, const partner_t *pt,
-                          int32_t px, int32_t py, int cam_x, int cam_y) {
+                          int32_t px, int32_t py, int cam_x, int cam_y, int n) {
     static uint8_t *buf;
     static int *col;
     static size_t bcap, ccap;
@@ -3435,20 +3452,20 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
     psy -= cam_y;
     int span = g_zv.sw > DARK_W ? g_zv.sw : DARK_W; /* the screen's, not a zoomed view's: zoom shows the same sheet */
     for (int x = 0; x < s->w; x++) {
-        long n = (long)(x - psx) * DARK_W + (long)DARK_PX * span;
-        col[x] = n < 0 ? 0 : n / span >= DARK_W ? DARK_W - 1 : (int)(n / span);
+        long at = (long)(x * n + n / 2 - psx) * DARK_W + (long)DARK_PX * span;
+        col[x] = at < 0 ? 0 : at / span >= DARK_W ? DARK_W - 1 : (int)(at / span);
     }
-    dark_job job = { s, amb, buf, col, psy, { 0 } };
+    dark_job job = { s, amb, buf, col, psy, n, { 0 } };
     const int out = g_zv.vw > g_zv.sw;
     if (out) par_rows(s->h, dark_ambient_rows, &job);
     else dark_ambient_rows(&job, 0, s->h);
-    if (dk->nparts > DARK_PLAYER) dark_light(buf, s->w, s->h, &dk->parts[DARK_PLAYER], psx, psy);
+    if (dk->nparts > DARK_PLAYER) dark_light(buf, s->w, s->h, &dk->parts[DARK_PLAYER], psx, psy, n);
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
         if (!so->active || !so->shown || so->light < 0 || so->light + 1 >= dk->nparts) continue;
         int lx, ly;
         sf_obl_world_to_pixel(so->x, so->y, &lx, &ly);
-        dark_light(buf, s->w, s->h, &dk->parts[so->light + 1], lx - cam_x, ly - cam_y);
+        dark_light(buf, s->w, s->h, &dk->parts[so->light + 1], lx - cam_x, ly - cam_y, n);
     }
     /* The companion's own light is 1 (0x45f4f0 sets +0xc0 = 1, its constructor and each reset): part 2
      * around it at its world spot while its HP (+0xfc) is above 0 (0x41e4f0 skips
@@ -3456,7 +3473,7 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
     if (pt && pt->active && pt->hp > 0 && dk->nparts > 2) {
         int lx, ly;
         sf_obl_world_to_pixel(pt->x, pt->y, &lx, &ly);
-        dark_light(buf, s->w, s->h, &dk->parts[2], lx - cam_x, ly - cam_y);
+        dark_light(buf, s->w, s->h, &dk->parts[2], lx - cam_x, ly - cam_y, n);
     }
     /* Spell objects light too (their +0xc0, set by the handlers 0x42ae40 .. 0x42eeb0): fire
      * and ice missiles, a bolt's third piece, Flame Strike and Dread Deathscythe's
@@ -3467,7 +3484,7 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
         int lx, ly;
         sf_obl_world_to_pixel(b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
                               b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y, &lx, &ly);
-        dark_light(buf, s->w, s->h, &dk->parts[b->light + 1], lx - cam_x, ly - cam_y);
+        dark_light(buf, s->w, s->h, &dk->parts[b->light + 1], lx - cam_x, ly - cam_y, n);
     }
     for (int i = 0; i < 256; i++) { /* the sheet's grey palette, bent by the level */
         int d = g_dark_level - 1000;
@@ -4244,7 +4261,7 @@ void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my) {
 }
 
 /* The frame's view: its size, and the camera shift that keeps the pivot (the player's screen point) in place. */
-static void zoom_frame(int sw, int sh, int pvx, int pvy, int shot) {
+static void zoom_frame(int sw, int sh, int cam_x, int cam_y, int pvx, int pvy, int shot) {
     int vw, vh;
     zoom_size(sw, sh, &vw, &vh);
     if (shot) vw = sw, vh = sh; /* the save's picture is the 1:1 world */
@@ -4253,6 +4270,11 @@ static void zoom_frame(int sw, int sh, int pvx, int pvy, int shot) {
     if (pvy < 0) pvy = 0;
     if (pvy > sh) pvy = sh;
     g_zv = (zoom_view){ sw, sh, vw, vh, pvx - pvx * vw / sw, pvy - pvy * vh / sh };
+    if (vw >= 4 * sw) { /* a whole number of screen pixels: the world's reduced picture is kept between frames (sf_draw_zoomed) */
+        const int n = vw / sw;
+        g_zv.dx -= ((cam_x + g_zv.dx) % n + n) % n;
+        g_zv.dy -= ((cam_y + g_zv.dy) % n + n) % n;
+    }
 }
 
 typedef struct { sf_surface *s; const sf_surface *v; } zoom_job;
@@ -4307,13 +4329,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const sf_i18n *i18n, const sf_dlg *dlg,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
     g_sort_crowd = OSF_X(fix_crowd);
+    g_sort_props = OSF_X(fix_props);
     sf_surface view = *s, *const ws = &view; /* the world's layer: the screen itself unless zoomed */
     int wcx = cam_x, wcy = cam_y, wmx = mx, wmy = my;
+    int tiled = 0; /* far out: the world goes straight to the screen, reduced n times (sf_draw_zoomed); else 0 */
     {
         int ppx, ppy;
         sf_obl_world_to_pixel(px, py, &ppx, &ppy);
-        zoom_frame(s->w, s->h, ppx - cam_x, ppy - cam_y, g_world_shot_want);
-        if (g_zv.vw != s->w || g_zv.vh != s->h) {
+        zoom_frame(s->w, s->h, cam_x, cam_y, ppx - cam_x, ppy - cam_y, g_world_shot_want);
+        if (g_zv.vw >= 4 * s->w && show_objs && !show_judge) tiled = g_zv.vw / s->w;
+        if (!tiled && (g_zv.vw != s->w || g_zv.vh != s->h)) {
             static uint32_t *zbuf;
             static size_t zcap;
             size_t need = (size_t)g_zv.vw * (size_t)g_zv.vh;
@@ -4328,9 +4353,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
     const sf_par_fn par = ws->w > s->w ? par_rows : NULL; /* threads only for a zoomed-out view */
     if (par) par(ws->h, view_clear_rows, ws);
-    else view_clear_rows(ws, 0, ws->h);
+    else if (!tiled) view_clear_rows(ws, 0, ws->h);
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16 + 4];
     int nactors = 0;
     int hl = -1; /* the actor the pick names: 0x40ee70 brightens it (below) */
     int16_t portal_tint[4][3];
@@ -4613,7 +4638,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .layer_mask = 0, .is_player = 0,
             .tint = d->is_anim ? NULL : drop_tint[ndt][0],
             .layer_tint = d->is_anim ? drop_tint[ndt] : NULL, .nlayer_tint = d->is_anim ? 2 : 0,
-            .height = d->fall.height,
+            .height = d->fall.height, .ground_item = 1,
         };
         ndt++;
     }
@@ -4649,7 +4674,29 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], wcx, wcy, wmx - h, wmy - h, wmx + h, wmy + h)) g_box_any = 1;
     }
 
-    if (show_objs) {
+    /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
+     * for Increased Power (0x4448b0), tinted (1000, 200, 200) for Berserker (0x444960) and
+     * (1000, 1000, 300) for Energy Shield (0x444be0), each on its own frame counter; and the lock
+     * animation 502 (SETUNLOCKSW). */
+    static const int16_t AURA_TINT[4][3] = { { 1000, 1000, 1000 }, { 1000, 200, 200 }, { 1000, 1000, 300 }, { 1000, 1000, 1000 } };
+    sf_actor aura[4];
+    int naura = 0;
+    for (int k = 0; k < 4; k++) {
+        const char_assets *fx = k == 3 ? &ib->unlock : &ib->powerup;
+        if (!fx->loaded || !(k == 3 ? inv->unlock_on : inv->aura_on[k]) || fx->caf.nanims < 1) continue;
+        int len = caf_len(&fx->caf, 0, 8);
+        aura[naura++] = (sf_actor){
+            .x = px, .y = py, .caf = &fx->caf, .sprites = &fx->sprites, .dir = 8, .top = 1,
+            .frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len,
+            .tint = k == 0 || k == 3 ? NULL : AURA_TINT[k],
+        };
+    }
+
+    if (tiled) {
+        const sf_map *land = OSF_X(zoom_region) ? region_land(g_game_dir, w->map_name) : NULL;
+        for (int k = 0; k < naura; k++) actors[nactors++] = aura[k];
+        if (sf_draw_zoomed(ws, tiled, &w->map, land, actors, nactors, wcx, wcy, par_tiles) != 0) view_clear_rows(ws, 0, ws->h);
+    } else if (show_objs) {
         const sf_map *land = par && OSF_X(zoom_region) ? region_land(g_game_dir, w->map_name) : NULL;
         if (land) sf_draw_backdrop(ws, land, wcx, wcy, par);
         sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy, !land, par);
@@ -4678,7 +4725,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             draw_rain(&t, g_hud);
         }
     g_dark_level = OSF_X(dark_maps) && w->has_mct ? w->mct.tail[2] : 1000;
-    if (g_opt.darkness && ib->has_dark) draw_darkness(ws, &ib->dark, w, pt, px, py, wcx, wcy);
+    if (g_opt.darkness && ib->has_dark) draw_darkness(ws, &ib->dark, w, pt, px, py, wcx, wcy, tiled ? tiled : 1);
 
     /* The save's picture: the engine renders layers 20, 19, 18 (the world and
      * its darkness) into a 516x279 sheet from the screen's corner and keeps its
@@ -4696,24 +4743,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         g_world_shot_ok = 1;
     }
 
-    /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
-     * for Increased Power (0x4448b0), tinted (1000, 200, 200) for Berserker (0x444960) and
-     * (1000, 1000, 300) for Energy Shield (0x444be0), each on its own frame counter; and the lock
-     * animation 502 (SETUNLOCKSW). */
-    for (int k = 0; k < 4; k++) {
-        static const int16_t TINT[4][3] = { { 1000, 1000, 1000 }, { 1000, 200, 200 },
-                                            { 1000, 1000, 300 }, { 1000, 1000, 1000 } };
-        const char_assets *fx = k == 3 ? &ib->unlock : &ib->powerup;
-        if (!fx->loaded || !(k == 3 ? inv->unlock_on : inv->aura_on[k]) || fx->caf.nanims < 1) continue;
+    for (int k = 0; k < naura && !tiled; k++) { /* over the darkness */
         int ax, ay;
         sf_obl_world_to_pixel(px, py, &ax, &ay);
-        int len = caf_len(&fx->caf, 0, 8);
-        int frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len;
-        if (k == 0 || k == 3)
-            sf_draw_caf_frame(ws, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - wcx, ay - wcy);
-        else
-            sf_draw_caf_frame_tinted(ws, &fx->caf, &fx->sprites, NULL, 0, 8, frame, ax - wcx, ay - wcy,
-                                     0, -1, TINT[k]);
+        sf_draw_caf_frame_tinted(ws, aura[k].caf, aura[k].sprites, NULL, 0, 8, aura[k].frame, ax - wcx, ay - wcy, 0, -1, aura[k].tint);
     }
 
     if (show_judge) {
@@ -5275,12 +5308,18 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
  * network session). They only draw: no engine state, rand() or tick order is touched. */
 int g_hud_bag_full;
 
-/* hud_belt_count: the pocket's item and its twins in the backpack, the ones a use spends first ("Belt keys") */
-static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int y) {
-    int c = 1;
+/* hud_belt_count: every one carried of the pocket's item, belt and backpack, written once, on the first pocket that
+ * holds it: the pockets share the backpack's spares ("Belt keys"), so a count on each would show those several times. */
+static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int pocket, int x, int y) {
+    const int n = belt_item(inv, pocket);
+    int c = 0;
+    for (int i = 0; i < pocket; i++) {
+        const int m = belt_item(inv, i);
+        if (m >= 0 && inv->bag[m] == inv->bag[n]) return;
+    }
     for (int i = 0; i < inv->bag_count; i++)
-        if (inv->bag_at[i].list == 0 && inv->bag[i] == inv->bag[n]) c++;
-    char t[8];
+        if ((inv->bag_at[i].list == 0 || inv->bag_at[i].list == 1) && inv->bag[i] == inv->bag[n]) c++;
+    char t[12];
     snprintf(t, sizeof t, "%d", c);
     draw_shadow_text(s, x, y - 1, t, 0xFFE0C080u); /* the item window's gold; top left: the bar's art has the pocket's key at the bottom right */
 }

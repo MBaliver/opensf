@@ -910,6 +910,7 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE, 0) \
     X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0) \
     X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
+    X(fix_props, "Ground Items Behind Gate Winches", OSF_SEC_INTERFACE, 1) \
     X(mine_anim, "Animated Landmines", OSF_SEC_INTERFACE, 1) \
     X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1) \
     X(dark_maps, "Darkness Only on Dark Maps", OSF_SEC_INTERFACE, 1) \
@@ -1023,6 +1024,7 @@ enum { ZOOM_MIN = -3 };
 void zoom_step(int step);                /* +1 in, -1 out, kept in ZOOM_MIN..2 */
 void zoom_size(int sw, int sh, int *vw, int *vh);
 void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg); /* play_par.c: an sf_par_fn */
+void par_tiles(int n, void (*job)(void *arg, int i0, int i1), void *arg); /* the same for items that cost more than a row */
 /* play_region.c: the land around `map_name` without the map's own objects, NULL if it has none. Loaded on first use. */
 const sf_map *region_land(const char *dir, const char *map_name);
 extern char g_game_dir[1024]; /* the game's folder, set by game_load_world */

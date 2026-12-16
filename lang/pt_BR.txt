@@ -321,6 +321,7 @@ ui.o_path_assist = Achar caminho nos cliques
 ui.m_screen_start = Modo de tela ao iniciar
 ui.m_save_title = Salvar e voltar ao título
 ui.x_fix_crowd = Inimigos amontoados atrás das paredes
+ui.x_fix_props = Itens no chão atrás dos guinchos do portão
 ui.x_mine_anim = Minas animadas
 ui.x_bar_flash = STATUS, ITEM e MENU acendem ao clicar
 ui.x_dark_maps = Escuridão só nos mapas escuros

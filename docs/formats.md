@@ -2254,6 +2254,12 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   first; unbinding the zoom gives Ctrl + wheel back to the spell cycle. `sfplay --crop OUT --test-zoom N`
   (N = -3 .. 2; with `--width`, `--crop-at enemy`) checks that every screen point shows, and picks,
   what the 1:1 frame has at the world pixel it maps to (below 0, whose pixels are means, only the pick).
+  At 0.25x and 0.125x the world is not drawn anew each frame (`sf_draw_zoomed`, blit.c): the reduced picture is kept in
+  tiles of 128 x 128 world pixels, each with a hash of the actors that touch it as drawn (and of the player's place
+  where he may fade scenery), and only tiles whose hash changed are painted again. The camera there moves in whole
+  screen pixels; the picture is otherwise the one above, pixel for pixel, except on dark maps, where the darkness is
+  applied to the reduced picture (channels differ by a few units) and the rain, drawn at the screen's size. On a
+  1138 x 480 screen a frame at 0.125x went from 50..60 ms to 1..5.5 ms.
 - **Chapter 1 around the map** (OpenSF's own, 2026-12-16; switch `zoom_region`, ON, off in a network session). The
   outdoor maps of chapter 1 (f00_01, f00_02, f00_04 to f00_07) are cut from one land of 300x300 chips and keep its
   coordinates. While zoomed out, `play_region.c` draws the other pieces' ground and objects where the current map has
@@ -2287,7 +2293,7 @@ The Interface section's switches (2026-12-14; they only draw: no engine state, r
 
 | key | what it does |
 |---|---|
-| `hud_belt_count` | each belt pocket shows, in the item window's gold (224, 192, 128), how many of its item the belt and the backpack hold (the engine refills the pocket from the backpack first) |
+| `hud_belt_count` | on the first belt pocket of each kind of item, in the item window's gold (224, 192, 128), how many the belt and the backpack hold in all (the pockets share the backpack's spares, so a number on each would count those again) |
 | `hud_class_progress` | a tooltip over the STATUS sheet's class name: the kill shares since the last level-up that `0x4134a0` weighs (Wizard 20 %, Hunter 30 %, Warrior 50 %) and the class offered |
 | `hud_enemy_info` | the element's name, in its colour, beside the enemy's name tag (the enemy records have no level to show) |
 | `hud_quest` | the active mission's title and text in the top right corner (table 700 + n has no steps) |
@@ -5358,6 +5364,10 @@ Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original d
   pre-order. One body never shows it (0 of 48300 walkable spots of f00_02); five bodies within 200 units do in 44 of 17808
   scenes there and 17 of 19031 in d01_02. OpenSF's switch `fix_crowd` (ON by default, `sort_free_actor` in blit.c) lets a stuck step
   take the first actor blocked only by overlapping actors: 2 and 0 scenes are left.
+- **A gate's winch** (2026-12-16). The town gate's pictures (00f_city02) hold the winch too, but their sort box covers only the
+  tower; the winch's own box is a placed object with no picture (slot -1). An item on the ground behind the winch is
+  therefore drawn over it. OpenSF's switch `fix_props` (ON by default, `sort_ground_items` in blit.c) puts an item that
+  lies behind such a box before the picture painted on it. Items only: a body is tall enough to reach the tower.
 - **The laid mine has no animation in the original** (confirmed again: OPTION 1009..1011 are three more debris chunks the exe never
   makes). OpenSF's switch `mine_anim` (ON by default) draws a drop and a bounce, a green glow while it arms and a red flash
   with each beep, fast in the last 60 ticks. Drawing only.
