@@ -2524,14 +2524,16 @@ title_session:
             const sf_item *it = inv.bag[row];
             int32_t mx = game.eff[SF_PS_MP_MAX];
             game.eff[SF_PS_MP] = 1;
-            int hp0 = php, bag0 = inv.bag_count;
+            int hp0 = php, bag0 = 0, bag1 = 0; /* items, not cells: a stack keeps its cell */
+            for (int i = 0; i < inv.bag_count; i++) bag0 += 1 + inv.bag_st[i].extra;
             int32_t want = 1 + it->drug[3] > mx ? mx : 1 + it->drug[3];
             if (pass == 0) belt_use(&inv, &au_quiet, &php, pmax_hp, slot);
             else inv_use(&inv, &au_quiet, &php, pmax_hp, row);
             int rose = game.eff[SF_PS_MP] > 1 && game.eff[SF_PS_MP] <= mx && game.eff[SF_PS_MP] == want;
-            int spent = inv.bag_count == bag0 - 1;
+            for (int i = 0; i < inv.bag_count; i++) bag1 += 1 + inv.bag_st[i].extra;
+            int spent = bag1 == bag0 - 1;
             fprintf(stderr, "test-drug: %s %s: MP 1 -> %d/%d (want %d), HP %d -> %d, bag %d -> %d: %s\n", pass ? "pack" : "belt",
-                    it->name, (int)game.eff[SF_PS_MP], (int)mx, (int)want, hp0, php, bag0, inv.bag_count,
+                    it->name, (int)game.eff[SF_PS_MP], (int)mx, (int)want, hp0, php, bag0, bag1,
                     rose && spent && php == hp0 ? "ok" : "FAIL");
             if (!(rose && spent && php == hp0)) bad = 1;
         }
