@@ -58,6 +58,21 @@ static int load_lst(sf_map *m, const char *lst_path, const char *pattern_dir) {
     return rc;
 }
 
+/* OpenSF: 13 shipped maps (d01_01..06, f00_01..07) hold one forgotten barrel (00f_obj00.njp, pattern 11) at world
+ * 999507,13032, some 130000 pixels past the ground. Nothing that far out can be seen or touched: it is not read.
+ * The scenery that only spills over a map's edge (up to 4000 pixels in the shipped files) stays. */
+static void drop_strays(sf_map *m) {
+    const long far = 20000, w = (long)m->gnd.w * m->gnd.chip_w, h = (long)m->gnd.h * m->gnd.chip_h;
+    int n = 0;
+    for (int i = 0; i < m->obl.count; i++) {
+        int x, y;
+        sf_obl_world_to_pixel(m->obl.objs[i].x, m->obl.objs[i].y, &x, &y);
+        if (x < -far || y < -far || x > w + far || y > h + far) continue;
+        m->obl.objs[n++] = m->obl.objs[i];
+    }
+    m->obl.count = n;
+}
+
 int sf_map_load(sf_map *m, const char *root, const char *name) {
     static const char *dirs[4] = { "Pattern", "Object", "Animation", "Ground" };
     static const char *exts[4] = { ".Lst", ".Obl", ".Anm", ".Gnd" };
@@ -97,6 +112,7 @@ int sf_map_load(sf_map *m, const char *root, const char *name) {
         bad |= !m->has_gnd;
     }
     if (bad) { sf_map_free(m); return -1; }
+    if (m->has_obl && m->has_gnd) drop_strays(m);
     return 0;
 }
 

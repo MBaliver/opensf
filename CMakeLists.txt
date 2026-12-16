@@ -103,6 +103,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_ui.c
     src/platform/sdl3/play_keys.c
     src/platform/sdl3/play_pet.c
+    src/platform/sdl3/play_par.c
     src/platform/sdl3/play_input.c
     src/platform/sdl3/play_title.c
     src/platform/sdl3/play_select.c

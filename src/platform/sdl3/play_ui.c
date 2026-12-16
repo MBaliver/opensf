@@ -3378,6 +3378,39 @@ static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, i
     }
 }
 
+typedef struct {
+    sf_surface *s;
+    const sf_part *amb;
+    uint8_t *buf;
+    const int *col;
+    int psy;
+    uint8_t lut[256];
+} dark_job;
+static void dark_ambient_rows(void *arg, int y0, int y1) {
+    const dark_job *j = arg;
+    for (int y = y0; y < y1; y++) {
+        int by = y - j->psy + DARK_PY;
+        if (by < 0) by = 0;
+        if (by >= DARK_H) by = DARK_H - 1;
+        const uint8_t *src = j->amb->pixels + (long)(DARK_H - 1 - by) * j->amb->stride;
+        uint8_t *dst = j->buf + (long)y * j->s->w;
+        for (int x = 0; x < j->s->w; x++) dst[x] = src[j->col[x]];
+    }
+}
+static void dark_multiply_rows(void *arg, int y0, int y1) {
+    const dark_job *j = arg;
+    for (int y = y0; y < y1; y++) {
+        uint32_t *row = j->s->px + (long)y * j->s->pitch;
+        const uint8_t *b = j->buf + (long)y * j->s->w;
+        for (int x = 0; x < j->s->w; x++) {
+            uint32_t c = row[x], v = j->lut[b[x]];
+            if (v == 255) continue;
+            row[x] = (c & 0xFF000000u) | ((c >> 16 & 255) * v / 255) << 16 |
+                     ((c >> 8 & 255) * v / 255) << 8 | (c & 255) * v / 255;
+        }
+    }
+}
+
 static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, const partner_t *pt,
                           int32_t px, int32_t py, int cam_x, int cam_y) {
     static uint8_t *buf;
@@ -3405,14 +3438,10 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
         long n = (long)(x - psx) * DARK_W + (long)DARK_PX * span;
         col[x] = n < 0 ? 0 : n / span >= DARK_W ? DARK_W - 1 : (int)(n / span);
     }
-    for (int y = 0; y < s->h; y++) {
-        int by = y - psy + DARK_PY;
-        if (by < 0) by = 0;
-        if (by >= DARK_H) by = DARK_H - 1;
-        const uint8_t *src = amb->pixels + (long)(DARK_H - 1 - by) * amb->stride;
-        uint8_t *dst = buf + (long)y * s->w;
-        for (int x = 0; x < s->w; x++) dst[x] = src[col[x]];
-    }
+    dark_job job = { s, amb, buf, col, psy, { 0 } };
+    const int out = g_zv.vw > g_zv.sw;
+    if (out) par_rows(s->h, dark_ambient_rows, &job);
+    else dark_ambient_rows(&job, 0, s->h);
     if (dk->nparts > DARK_PLAYER) dark_light(buf, s->w, s->h, &dk->parts[DARK_PLAYER], psx, psy);
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
@@ -3440,21 +3469,12 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
                               b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y, &lx, &ly);
         dark_light(buf, s->w, s->h, &dk->parts[b->light + 1], lx - cam_x, ly - cam_y);
     }
-    uint8_t lut[256]; /* the sheet's grey palette, bent by the level */
-    for (int i = 0; i < 256; i++) {
+    for (int i = 0; i < 256; i++) { /* the sheet's grey palette, bent by the level */
         int d = g_dark_level - 1000;
-        lut[i] = (uint8_t)(i + (d > 0 ? (255 - i) * d : i * d) / 1000);
+        job.lut[i] = (uint8_t)(i + (d > 0 ? (255 - i) * d : i * d) / 1000);
     }
-    for (int y = 0; y < s->h; y++) {
-        uint32_t *row = s->px + (long)y * s->pitch;
-        const uint8_t *b = buf + (long)y * s->w;
-        for (int x = 0; x < s->w; x++) {
-            uint32_t c = row[x], v = lut[b[x]];
-            if (v == 255) continue;
-            row[x] = (c & 0xFF000000u) | ((c >> 16 & 255) * v / 255) << 16 |
-                     ((c >> 8 & 255) * v / 255) << 8 | (c & 255) * v / 255;
-        }
-    }
+    if (out) par_rows(s->h, dark_multiply_rows, &job);
+    else dark_multiply_rows(&job, 0, s->h);
 }
 
 /* ---- the MAGIC window (Status.njp 6, the STATUS window's other tab) ----
@@ -4235,20 +4255,33 @@ static void zoom_frame(int sw, int sh, int pvx, int pvy, int shot) {
     g_zv = (zoom_view){ sw, sh, vw, vh, pvx - pvx * vw / sw, pvy - pvy * vh / sh };
 }
 
+typedef struct { sf_surface *s; const sf_surface *v; } zoom_job;
+static void zoom_mean_rows(void *arg, int y0, int y1) {
+    const zoom_job *j = arg;
+    const sf_surface *s = j->s, *v = j->v;
+    const int n = v->w / s->w, sh = n == 2 ? 2 : n == 4 ? 4 : 6; /* log2(n * n) */
+    for (int y = y0; y < y1; y++)
+        for (int x = 0; x < s->w; x++) {
+            uint32_t rb = 0, g = 0; /* 64 values of 8 bits fit the 16 bits each channel has */
+            for (int k = 0; k < n; k++) {
+                const uint32_t *p = v->px + (long)(y * n + k) * v->pitch + x * n;
+                for (int i = 0; i < n; i++) { rb += p[i] & 0xFF00FFu; g += p[i] >> 8 & 0xFFu; }
+            }
+            s->px[(long)y * s->pitch + x] = 0xFF000000u | (rb >> sh & 0xFF00FFu) | (g >> sh) << 8;
+        }
+}
+static void view_clear_rows(void *arg, int y0, int y1) {
+    const sf_surface *v = arg;
+    for (int y = y0; y < y1; y++)
+        for (int x = 0; x < v->w; x++) v->px[(long)y * v->pitch + x] = 0xFF000000u;
+}
+
 /* The view scaled onto the screen, nearest pixel: screen x shows view x * vw / sw (zoom_mouse's map). */
 static void zoom_blit(sf_surface *s, const sf_surface *v) {
     static int col[1920];
     if (v->w > s->w) { /* zoomed out: the mean of each n x n block, or most pixels would be lost */
-        const int n = v->w / s->w, sh = n == 2 ? 2 : n == 4 ? 4 : 6; /* log2(n * n) */
-        for (int y = 0; y < s->h; y++)
-            for (int x = 0; x < s->w; x++) {
-                uint32_t rb = 0, g = 0; /* 64 values of 8 bits fit the 16 bits each channel has */
-                for (int k = 0; k < n; k++) {
-                    const uint32_t *p = v->px + (long)(y * n + k) * v->pitch + x * n;
-                    for (int i = 0; i < n; i++) { rb += p[i] & 0xFF00FFu; g += p[i] >> 8 & 0xFFu; }
-                }
-                s->px[(long)y * s->pitch + x] = 0xFF000000u | (rb >> sh & 0xFF00FFu) | (g >> sh) << 8;
-            }
+        zoom_job j = { s, v };
+        par_rows(s->h, zoom_mean_rows, &j);
         return;
     }
     for (int x = 0; x < s->w && x < 1920; x++) col[x] = x * v->w / s->w;
@@ -4293,7 +4326,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
         zoom_mouse(&wcx, &wcy, &wmx, &wmy);
     }
-    for (int i = 0; i < ws->w * ws->h; i++) ws->px[i] = 0xFF000000u;
+    const sf_par_fn par = ws->w > s->w ? par_rows : NULL; /* threads only for a zoomed-out view */
+    if (par) par(ws->h, view_clear_rows, ws);
+    else view_clear_rows(ws, 0, ws->h);
 
     sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16];
     int nactors = 0;
@@ -4615,7 +4650,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     if (show_objs) {
-        sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy);
+        sf_draw_scene(ws, &w->map, actors, nactors, wcx, wcy, par);
     } else {
         sf_draw_ground(ws, &w->map, wcx, wcy);
         for (int i = 0; i < nactors; i++) {

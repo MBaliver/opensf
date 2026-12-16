@@ -1021,6 +1021,7 @@ extern int g_zoom;                       /* -3 = 0.125x, -2 = 0.25x, -1 = 0.5x, 
 enum { ZOOM_MIN = -3 };
 void zoom_step(int step);                /* +1 in, -1 out, kept in ZOOM_MIN..2 */
 void zoom_size(int sw, int sh, int *vw, int *vh);
+void par_rows(int h, void (*job)(void *arg, int y0, int y1), void *arg); /* play_par.c: an sf_par_fn */
 /* (cam, mouse) in screen terms -> the view's, so cam + mouse stays the world pixel under the cursor */
 void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my);
 /* a pixel of the view (world pixel - view camera) -> the screen */

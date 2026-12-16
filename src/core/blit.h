@@ -164,8 +164,11 @@ void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
 /* OpenSF: 1 = bodies crowded into each other still sort behind the walls they are behind (blit.c); 0 = the engine's order. */
 extern int g_sort_crowd;
 
-/* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. */
+/* Runs job(arg, y0, y1) over rows 0..h-1 in pieces, on several threads if it likes; returns when all are done. */
+typedef void (*sf_par_fn)(int h, void (*job)(void *arg, int y0, int y1), void *arg);
+
+/* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. par: NULL draws it in one go. */
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
-                   int cam_x, int cam_y);
+                   int cam_x, int cam_y, sf_par_fn par);
 
 #endif

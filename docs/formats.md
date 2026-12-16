@@ -579,6 +579,9 @@ homing turn rate in deg/tick (`0` in shipped data), plays the hit sparks and
 the weapon's effect on blows and bolts that land, lets piercing bolts fly
 through, and shows the tooltip line (with a space before "Pierce").
 
+**A forgotten barrel (2026-12-16).** 13 shipped maps (d01_01..06, f00_01..07) place `00f_obj00.njp` pattern 11 at world 999507,13032,
+about 130000 pixels past their ground. `sf_map_load` skips objects more than 20000 pixels outside the ground (`drop_strays`); only these 13 are.
+
 ## Parameter tables, `Table.Tbd` (confirmed)
 
 Signature `TABLE DATA V000\x1a` (16 bytes) at `System/Game/Parameter/Table.Tbd`.
@@ -2238,7 +2241,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   screen; the HUD, the windows, the name tags, script labels, balloons and the network say lines stay 1:1 and
   are placed through the same map. The pivot is the player's screen point, so he stays where the camera put
   him (the half-screen view modes included). The steps below 1x (2026-12-16, asked by the user for testing) show
-  2, 4 or 8 times the width and the height, each screen pixel the mean of its block; the darkness sheet is laid as for the screen at 1:1 and keeps its
+  2, 4 or 8 times the width and the height, each screen pixel the mean of its block (drawn in bands by several threads, `play_par.c`: the same pixels); the darkness sheet is laid as for the screen at 1:1 and keeps its
   edge value past its rim, so a zoomed-out dark map shows no more than at 1x. Everything that maps the
   cursor into the world goes through the same transform (`zoom_mouse`): the pixel pick and its Click Range
   box (whose square is the view's, drawn scaled), the ground click, SHIFT's facing, the bow's aim, the

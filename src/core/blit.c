@@ -311,7 +311,12 @@ void sf_draw_caf_frame(sf_surface *dst, const sf_caf *caf, const sf_upd *sprites
     sf_draw_caf_frame_masked(dst, caf, sprites, shadow, anim, dir, frame, ax, ay, 0, -1);
 }
 
-void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
+/* Rows b0..b1-1 of dst as a surface of their own (the camera moves down with it). */
+static sf_surface band_of(const sf_surface *dst, int b0, int b1) {
+    return (sf_surface){ dst->px + (long)b0 * dst->pitch, dst->w, b1 - b0, dst->pitch };
+}
+
+static void draw_ground_band(sf_surface *dst, const sf_map *map, int cam_x, int cam_y, int b0, int b1) {
     if (!map->has_gnd) return;
     const sf_gnd *g = &map->gnd;
     /* GroundBlock::SetPacket (0x100035c0): the view rect (scroll .. scroll + size - 1) gives the chip
@@ -326,15 +331,24 @@ void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
     if (x1 > g->w - 1) x1 = g->w - 1;
     if (y1 > g->h - 1) y1 = g->h - 1;
     if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return;
-    for (int y = y0; y <= y1; y++)
+    enum { SPILL = 256 }; /* more than any chip pattern reaches past its cell */
+    sf_surface band = band_of(dst, b0, b1);
+    for (int y = y0; y <= y1; y++) {
+        int top = y * g->chip_h - cam_y;
+        if ((b0 > 0 && top + SPILL <= b0) || (b1 < dst->h && top - SPILL >= b1)) continue;
         for (int x = x0; x <= x1; x++) {
             const sf_gnd_cell *c = sf_gnd_at(g, x, y);
             if (!c || (int16_t)c->file < 0) continue;
             const sf_upd *u = sf_map_slot(map, c->file);
             if (!u) continue;
             /* GROUNDBLOCK::SetPacket 0x100035c0 passes flags 1 (no key): index 0 is drawn too */
-            sf_draw_pattern_nokey(dst, u, c->pattern, x * g->chip_w - cam_x, y * g->chip_h - cam_y, -1, 1000, NULL);
+            sf_draw_pattern_nokey(&band, u, c->pattern, x * g->chip_w - cam_x, top - b0, -1, 1000, NULL);
         }
+    }
+}
+
+void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
+    draw_ground_band(dst, map, cam_x, cam_y, 0, dst->h);
 }
 
 static int obj_layer(uint16_t flags) {
@@ -658,90 +672,26 @@ int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x
     return 0;
 }
 
-static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
-                               int nactors, int cam_x, int cam_y) {
+/* The frame's sorted lists, and what drawing them needs besides. */
+typedef struct {
+    sf_surface *dst;
+    const sf_map *map;
+    const sf_actor *actors;
+    int cam_x, cam_y, ground; /* ground: the bands are cleared and get the ground first */
+    const int *objs_idx, *shd_idx;
+    int nobjs, nshd, player_pos, ppx, ppy;
+} scene_lists;
+
+static void paint_scene_band(void *arg, int b0, int b1) {
+    const scene_lists *sc = arg;
+    const sf_map *map = sc->map;
     const sf_obl *obl = map->has_obl ? &map->obl : NULL;
-    int obl_count = obl ? obl->count : 0;
-    if (obl_count <= 0 && nactors <= 0) return;
-
-    int *objs_idx = NULL, nobjs = 0, cap_objs = 0;
-    int *shd_idx = NULL, nshd = 0, cap_shd = 0;
-
-    for (int i = 0; i < obl_count; i++) {
-        const sf_obj *o = &obl->objs[i];
-        if (o->slot < 0) continue;
-        int px, py;
-        sf_obl_world_to_pixel(o->x, o->y, &px, &py);
-
-        const sf_upd *u = sf_map_slot(map, o->slot);
-        if (u && o->pattern >= 0 && o->pattern < u->npatterns) {
-            const sf_pattern *pt = &u->patterns[o->pattern];
-            if (pt->rect[2] > 0 && pt->rect[3] > 0) {
-                int dy_h = sf_obl_height_offset(o->height);
-                int left = px + pt->rect[0], right = left + pt->rect[2];
-                int top = py - dy_h + pt->rect[1], bottom = top + pt->rect[3];
-                if (left < cam_x + dst->w - 1 && right > cam_x &&
-                    top < cam_y + dst->h - 1 && bottom > cam_y) {
-                    if (push_idx(&objs_idx, &nobjs, &cap_objs, i) < 0) goto cleanup;
-                }
-            }
-        }
-
-        if (o->flags & SF_OBJ_SHADOW) {
-            const sf_upd *su = sf_map_slot(map, o->slot + 1);
-            if (su && su->kind == SF_UPD_SHADOW && o->pattern >= 0 && o->pattern < su->npatterns) {
-                const sf_pattern *pt = &su->patterns[o->pattern];
-                if (pt->rect[2] > 0 && pt->rect[3] > 0) {
-                    int left = px + pt->rect[0], right = left + pt->rect[2];
-                    int top = py + pt->rect[1], bottom = top + pt->rect[3];
-                    if (left < cam_x + dst->w - 1 && right > cam_x &&
-                        top < cam_y + dst->h - 1 && bottom > cam_y) {
-                        if (push_idx(&shd_idx, &nshd, &cap_shd, i) < 0) goto cleanup;
-                    }
-                }
-            }
-        }
-    }
-
-    for (int k = 0; k < nactors; k++) {
-        const sf_actor *a = &actors[k];
-        if (!a->sprites) continue;
-        int px, py;
-        sf_obl_world_to_pixel(a->x, a->y, &px, &py);
-        int body = 0, shade = 0;
-        actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
-        int id = -(k + 1);
-        unsigned bc = actor_classes(a, 0), sc = actor_classes(a, 1);
-        /* one screen object per cell (SetObject 0x10001e50): no standing cell, no class-0 entry (a fallen
-         * player's last frame is wholly underlay, so everything after it is "after the player", 0x4032c0) */
-        int standing = !a->caf || a->floor || (bc & 1u);
-        if (body && standing && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
-        if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
-        if (a->floor) continue; /* a floor object is wholly underlay, class 0 */
-        for (int c = 1; c <= 3; c++) {
-            int uid = -(ACT_UNDER + c * ACT_CLS + k + 1);
-            if (body && (bc >> c & 1) && push_idx(&objs_idx, &nobjs, &cap_objs, uid) < 0) goto cleanup;
-            if (shade && (sc >> c & 1) && push_idx(&shd_idx, &nshd, &cap_shd, uid) < 0) goto cleanup;
-        }
-    }
-
-    const sf_obj *obl_objs = obl ? obl->objs : NULL;
-    sort_obj_list(obl_objs, actors, shd_idx, nshd);
-    sort_obj_list(obl_objs, actors, objs_idx, nobjs);
-
-    /* 0x4032c0 walks the whole list and keeps the LAST cell of the local player, of any class */
-    int player_pos = nobjs, ppx = 0, ppy = 0, local = 0;
-    while (local < nactors && !actors[local].is_player) local++; /* the local player is the first one */
-    for (int i = 0; i < nobjs; i++) {
-        if (objs_idx[i] < 0) {
-            int pc;
-            const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
-            if (a == &actors[local]) {
-                player_pos = i;
-                sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
-            }
-        }
-    }
+    const sf_actor *actors = sc->actors;
+    const int *objs_idx = sc->objs_idx, *shd_idx = sc->shd_idx;
+    const int nobjs = sc->nobjs, nshd = sc->nshd, player_pos = sc->player_pos, ppx = sc->ppx, ppy = sc->ppy;
+    const int cam_x = sc->cam_x, cam_y = sc->cam_y + b0;
+    sf_surface band = band_of(sc->dst, b0, b1), *dst = &band;
+    if (sc->ground) draw_ground_band(sc->dst, map, sc->cam_x, sc->cam_y, b0, b1);
 
     /* Four passes: underlay shadows, underlay objects, normal shadows, normal objects. */
     for (int underlay = 1; underlay >= 0; underlay--) {
@@ -827,6 +777,95 @@ static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_acto
             }
         }
     }
+}
+
+static void draw_scene_objects(sf_surface *dst, const sf_map *map, const sf_actor *actors,
+                               int nactors, int cam_x, int cam_y, int ground, sf_par_fn par) {
+    const sf_obl *obl = map->has_obl ? &map->obl : NULL;
+    int obl_count = obl ? obl->count : 0;
+
+    int *objs_idx = NULL, nobjs = 0, cap_objs = 0;
+    int *shd_idx = NULL, nshd = 0, cap_shd = 0;
+
+    for (int i = 0; i < obl_count; i++) {
+        const sf_obj *o = &obl->objs[i];
+        if (o->slot < 0) continue;
+        int px, py;
+        sf_obl_world_to_pixel(o->x, o->y, &px, &py);
+
+        const sf_upd *u = sf_map_slot(map, o->slot);
+        if (u && o->pattern >= 0 && o->pattern < u->npatterns) {
+            const sf_pattern *pt = &u->patterns[o->pattern];
+            if (pt->rect[2] > 0 && pt->rect[3] > 0) {
+                int dy_h = sf_obl_height_offset(o->height);
+                int left = px + pt->rect[0], right = left + pt->rect[2];
+                int top = py - dy_h + pt->rect[1], bottom = top + pt->rect[3];
+                if (left < cam_x + dst->w - 1 && right > cam_x &&
+                    top < cam_y + dst->h - 1 && bottom > cam_y) {
+                    if (push_idx(&objs_idx, &nobjs, &cap_objs, i) < 0) goto cleanup;
+                }
+            }
+        }
+
+        if (o->flags & SF_OBJ_SHADOW) {
+            const sf_upd *su = sf_map_slot(map, o->slot + 1);
+            if (su && su->kind == SF_UPD_SHADOW && o->pattern >= 0 && o->pattern < su->npatterns) {
+                const sf_pattern *pt = &su->patterns[o->pattern];
+                if (pt->rect[2] > 0 && pt->rect[3] > 0) {
+                    int left = px + pt->rect[0], right = left + pt->rect[2];
+                    int top = py + pt->rect[1], bottom = top + pt->rect[3];
+                    if (left < cam_x + dst->w - 1 && right > cam_x &&
+                        top < cam_y + dst->h - 1 && bottom > cam_y) {
+                        if (push_idx(&shd_idx, &nshd, &cap_shd, i) < 0) goto cleanup;
+                    }
+                }
+            }
+        }
+    }
+
+    for (int k = 0; k < nactors; k++) {
+        const sf_actor *a = &actors[k];
+        if (!a->sprites) continue;
+        int px, py;
+        sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+        int body = 0, shade = 0;
+        actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
+        int id = -(k + 1);
+        unsigned bc = actor_classes(a, 0), sc = actor_classes(a, 1);
+        /* one screen object per cell (SetObject 0x10001e50): no standing cell, no class-0 entry (a fallen
+         * player's last frame is wholly underlay, so everything after it is "after the player", 0x4032c0) */
+        int standing = !a->caf || a->floor || (bc & 1u);
+        if (body && standing && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
+        if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
+        if (a->floor) continue; /* a floor object is wholly underlay, class 0 */
+        for (int c = 1; c <= 3; c++) {
+            int uid = -(ACT_UNDER + c * ACT_CLS + k + 1);
+            if (body && (bc >> c & 1) && push_idx(&objs_idx, &nobjs, &cap_objs, uid) < 0) goto cleanup;
+            if (shade && (sc >> c & 1) && push_idx(&shd_idx, &nshd, &cap_shd, uid) < 0) goto cleanup;
+        }
+    }
+
+    const sf_obj *obl_objs = obl ? obl->objs : NULL;
+    sort_obj_list(obl_objs, actors, shd_idx, nshd);
+    sort_obj_list(obl_objs, actors, objs_idx, nobjs);
+
+    /* 0x4032c0 walks the whole list and keeps the LAST cell of the local player, of any class */
+    int player_pos = nobjs, ppx = 0, ppy = 0, local = 0;
+    while (local < nactors && !actors[local].is_player) local++; /* the local player is the first one */
+    for (int i = 0; i < nobjs; i++) {
+        if (objs_idx[i] < 0) {
+            int pc;
+            const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
+            if (a == &actors[local]) {
+                player_pos = i;
+                sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
+            }
+        }
+    }
+
+    scene_lists sc = { dst, map, actors, cam_x, cam_y, ground, objs_idx, shd_idx, nobjs, nshd, player_pos, ppx, ppy };
+    if (par) par(dst->h, paint_scene_band, &sc);
+    else paint_scene_band(&sc, 0, dst->h);
 
 cleanup:
     free(objs_idx);
@@ -834,11 +873,10 @@ cleanup:
 }
 
 void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y) {
-    draw_scene_objects(dst, map, NULL, 0, cam_x, cam_y);
+    draw_scene_objects(dst, map, NULL, 0, cam_x, cam_y, 0, NULL);
 }
 
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
-                   int cam_x, int cam_y) {
-    sf_draw_ground(dst, map, cam_x, cam_y);
-    draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y);
+                   int cam_x, int cam_y, sf_par_fn par) {
+    draw_scene_objects(dst, map, actors, nactors, cam_x, cam_y, 1, par);
 }
