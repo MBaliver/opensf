@@ -3357,8 +3357,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
  * here it follows him when the camera lags or stops at the map's edge.
  * Guess: on a view wider than 640 part 0 is stretched sideways to span it
  * (the lights keep their size); past its edges the edge value goes on. */
-enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3,
-       DARK_MAX_W = 1920, DARK_MAX_H = 864 /* a 640 x 480 screen zoomed out to 1138 wide */ };
+enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3 };
 
 /* The engine's level, 1000 when it starts and never set again: below 1000
  * the sheet is scaled down (darker), above it pulled towards white, and
@@ -3381,9 +3380,20 @@ static void dark_light(uint8_t *buf, int bw, int bh, const sf_part *p, int cx, i
 
 static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, const partner_t *pt,
                           int32_t px, int32_t py, int cam_x, int cam_y) {
-    static uint8_t buf[DARK_MAX_W * DARK_MAX_H];
-    static int col[DARK_MAX_W];
-    if (g_dark_level == 2000 || dk->nparts < 1 || s->w > DARK_MAX_W || s->h > DARK_MAX_H) return;
+    static uint8_t *buf;
+    static int *col;
+    static size_t bcap, ccap;
+    if (g_dark_level == 2000 || dk->nparts < 1) return;
+    if ((size_t)s->w > ccap) {
+        int *nc = realloc(col, (size_t)s->w * sizeof *nc);
+        if (!nc) return;
+        col = nc; ccap = (size_t)s->w;
+    }
+    if ((size_t)s->w * (size_t)s->h > bcap) {
+        uint8_t *nb = realloc(buf, (size_t)s->w * (size_t)s->h);
+        if (!nb) return;
+        buf = nb; bcap = (size_t)s->w * (size_t)s->h;
+    }
     const sf_part *amb = &dk->parts[0];
     if (amb->bpp != 8 || amb->w != DARK_W || amb->h != DARK_H || !amb->pixels) return;
     int psx, psy;
@@ -4189,11 +4199,10 @@ void ui_draw_tooltip(sf_surface *s) {
 /* ---- OpenSF extra: camera zoom (play.h) ---- */
 zoom_view g_zv;
 int g_zoom;
-enum { ZOOM_OUT_W = 1138 }; /* zoom-out never shows wider than the 21:9 view */
 
 void zoom_step(int step) {
     g_zoom += step;
-    if (g_zoom < -1) g_zoom = -1;
+    if (g_zoom < ZOOM_MIN) g_zoom = ZOOM_MIN;
     if (g_zoom > 2) g_zoom = 2;
 }
 
@@ -4203,7 +4212,7 @@ void zoom_size(int sw, int sh, int *vw, int *vh) {
     *vh = sh;
     if (z == 1) { *vw = sw * 2 / 3; *vh = sh * 2 / 3; }
     if (z == 2) { *vw = sw / 2; *vh = sh / 2; }
-    if (z == -1 && sw < ZOOM_OUT_W) { *vw = ZOOM_OUT_W; *vh = (sh * ZOOM_OUT_W + sw / 2) / sw; }
+    if (z < 0) { *vw = sw << -z; *vh = sh << -z; }
 }
 
 void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my) {
@@ -4229,6 +4238,19 @@ static void zoom_frame(int sw, int sh, int pvx, int pvy, int shot) {
 /* The view scaled onto the screen, nearest pixel: screen x shows view x * vw / sw (zoom_mouse's map). */
 static void zoom_blit(sf_surface *s, const sf_surface *v) {
     static int col[1920];
+    if (v->w > s->w) { /* zoomed out: the mean of each n x n block, or most pixels would be lost */
+        const int n = v->w / s->w, sh = n == 2 ? 2 : n == 4 ? 4 : 6; /* log2(n * n) */
+        for (int y = 0; y < s->h; y++)
+            for (int x = 0; x < s->w; x++) {
+                uint32_t rb = 0, g = 0; /* 64 values of 8 bits fit the 16 bits each channel has */
+                for (int k = 0; k < n; k++) {
+                    const uint32_t *p = v->px + (long)(y * n + k) * v->pitch + x * n;
+                    for (int i = 0; i < n; i++) { rb += p[i] & 0xFF00FFu; g += p[i] >> 8 & 0xFFu; }
+                }
+                s->px[(long)y * s->pitch + x] = 0xFF000000u | (rb >> sh & 0xFF00FFu) | (g >> sh) << 8;
+            }
+        return;
+    }
     for (int x = 0; x < s->w && x < 1920; x++) col[x] = x * v->w / s->w;
     for (int y = 0; y < s->h; y++) {
         const uint32_t *src = v->px + (long)(y * v->h / s->h) * v->pitch;

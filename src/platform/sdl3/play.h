@@ -1017,8 +1017,9 @@ extern int g_game_ui;
  * uses it. Off (the switch, or level 0): vw x vh is the screen, dx = dy = 0, every helper is the identity. */
 typedef struct { int sw, sh, vw, vh, dx, dy; } zoom_view; /* view camera = screen camera + (dx, dy) */
 extern zoom_view g_zv;
-extern int g_zoom;                       /* -1 out (to 1138 wide), 0 none, 1 = 1.5x, 2 = 2x */
-void zoom_step(int step);                /* +1 in, -1 out, kept in -1..2 */
+extern int g_zoom;                       /* -3 = 0.125x, -2 = 0.25x, -1 = 0.5x, 0 none, 1 = 1.5x, 2 = 2x */
+enum { ZOOM_MIN = -3 };
+void zoom_step(int step);                /* +1 in, -1 out, kept in ZOOM_MIN..2 */
 void zoom_size(int sw, int sh, int *vw, int *vh);
 /* (cam, mouse) in screen terms -> the view's, so cam + mouse stays the world pixel under the cursor */
 void zoom_mouse(int *cam_x, int *cam_y, int *mx, int *my);

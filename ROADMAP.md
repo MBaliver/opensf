@@ -225,7 +225,7 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 Pedidos em 2026-12-10, nesta ordem:
 
 1. ✔ Zoom da câmera: chave "Camera Zoom (Ctrl + Wheel)" (desligada) em OpenSF Options > Camera (`opensf-extras.cfg`); `Ctrl` + roda
-   passa por 1x, 1,5x, 2x e um passo de afastar que vai no máximo à largura do 21:9 (1138). O mundo é
+   passa por 1x, 1,5x, 2x e, afastando, 0,5x, 0,25x e 0,125x (2026-12-16; antes o passo de afastar parava na largura do 21:9). O mundo é
    desenhado menor e ampliado, o HUD fica 1:1; cliques, caixa de seleção, nomes e escuridão seguem o
    zoom. Desligada, o jogo é byte a byte o mesmo (`--test-zoom N`, `docs/formats.md` "Camera zoom")
 2. Poções empilháveis, com a quantidade no canto do ícone

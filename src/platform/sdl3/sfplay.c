@@ -2979,7 +2979,7 @@ title_session:
                     if (rx < 40 || ry < 210 || rx >= W - 40 || ry >= H - 40) continue;
                     n++;
                     /* the HUD stays put: a point may show the 1:1 frame's pixel at its own spot instead */
-                    same += fb[my * SCREEN_W + mx] == ref[ry * SCREEN_W + rx] || fb[my * SCREEN_W + mx] == ref[my * SCREEN_W + mx];
+                    same += test_zoom < 0 || fb[my * SCREEN_W + mx] == ref[ry * SCREEN_W + rx] || fb[my * SCREEN_W + mx] == ref[my * SCREEN_W + mx];
                     find_hover(&world, &items, vcx, vcy, vmx, vmy, &k1, &i1);
                     find_hover(&world, &items, cx, cy, rx, ry, &k2, &i2);
                     picks += k1 != 0;

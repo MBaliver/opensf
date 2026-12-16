@@ -2233,13 +2233,12 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   last two.
 - **Camera zoom** (OpenSF's own, 2026-12-14). The switch "Camera Zoom (Ctrl + Wheel)" (`zoom` in
   `opensf-extras.cfg`, OpenSF Options > Camera; off, and off in a network session) lets `zoom_in` / `zoom_out` step the
-  camera through 1x, 1.5x, 2x and one zoomed-out step. The world (ground, objects, darkness, rain, the
+  camera through 0.125x, 0.25x, 0.5x, 1x, 1.5x and 2x. The world (ground, objects, darkness, rain, the
   powerup animations) is drawn into a view of (W / z) x (480 / z) and scaled nearest-neighbour onto the
   screen; the HUD, the windows, the name tags, script labels, balloons and the network say lines stay 1:1 and
   are placed through the same map. The pivot is the player's screen point, so he stays where the camera put
-  him (the half-screen view modes included). The zoom-out step makes the view 1138 wide (the 21:9 width, so
-  never wider than a 21:9 player sees); none on a screen already that wide. Its height follows the screen's
-  shape (854 on 4:3, 640 on 16:9), but the darkness sheet is laid as for the screen at 1:1 and keeps its
+  him (the half-screen view modes included). The steps below 1x (2026-12-16, asked by the user for testing) show
+  2, 4 or 8 times the width and the height, each screen pixel the mean of its block; the darkness sheet is laid as for the screen at 1:1 and keeps its
   edge value past its rim, so a zoomed-out dark map shows no more than at 1x. Everything that maps the
   cursor into the world goes through the same transform (`zoom_mouse`): the pixel pick and its Click Range
   box (whose square is the view's, drawn scaled), the ground click, SHIFT's facing, the bow's aim, the
@@ -2250,8 +2249,8 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   stream, positions and saves). Ctrl is also "Run (hold)": a walk while zooming runs. The plain wheel's
   spell cycle does not fire on Ctrl + wheel because an input takes the bindings with its exact modifiers
   first; unbinding the zoom gives Ctrl + wheel back to the spell cycle. `sfplay --crop OUT --test-zoom N`
-  (N = -1, 0, 1, 2; with `--width`, `--crop-at enemy`) checks that every screen point shows, and picks,
-  what the 1:1 frame has at the world pixel it maps to.
+  (N = -3 .. 2; with `--width`, `--crop-at enemy`) checks that every screen point shows, and picks,
+  what the 1:1 frame has at the world pixel it maps to (below 0, whose pixels are means, only the pick).
 - The quick spell bar slides beside an open window (344 / 124, hidden with
   both) only when that window would cover its resting place: on a 640 or 768
   wide screen as the original, while from 854 (16:9) up both windows leave
