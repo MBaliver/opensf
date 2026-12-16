@@ -56,6 +56,8 @@ ln -sfn "$G/ShadowFlare.exe" "$O/ShadowFlare.exe" # the credits roll reads its s
 # 640x480 window, sound 0, every OpenSF extra switch OFF (the original's behaviour); Display Darkness OFF:
 # the original under Wine draws no darkness overlay (README, differences)
 [ -f "$WORK/osf/cwd/opensf-video.cfg" ] || printf '0 0 1 0 0\n1 1 0 3 4 2 3 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0\n' > "$WORK/osf/cwd/opensf-video.cfg"
+# the switches that are on by default off too: the original's picture
+[ -f "$WORK/osf/cwd/opensf-extras.cfg" ] || printf 'fix_crowd=0\nmine_anim=0\n' > "$WORK/osf/cwd/opensf-extras.cfg"
 # the Wine prefix
 if [ ! -d "$WORK/pfx/drive_c" ]; then
   echo "setup: creating the Wine prefix $WORK/pfx"

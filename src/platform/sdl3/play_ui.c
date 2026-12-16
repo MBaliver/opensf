@@ -940,8 +940,18 @@ static void osf_tint_cell(sf_surface *s, const sf_inv *inv, const sf_item *it, c
 /* "Sort Button": a small labelled plate; the bag's under its grid, right of the SPECIAL ITEM button, the storage's
  * over its tabs on the right. */
 enum { SORT_W = 52, SORT_H = 12 };
+
+/* On a wide screen the bar's MENU / CLOSE plate (bar x 580..640) stands before the item window at another place than at
+ * 640, where it covers no button: a button spanning a..b of the window under it moves to its right. */
+static int win_btn_dx(int a, int b) {
+    int l = (SCREEN_W - 640) / 2 + 580 - WIN_X, r = l + 60;
+    return SCREEN_W > 640 && a < r && b > l ? r + 4 - a : 0;
+}
+static int spec_btn_dx(void) { return win_btn_dx(41, 132); }
+
 static void sort_btn_rect(int bag, int *x, int *y) {
-    *x = bag ? WIN_X + 134 : 304 - SORT_W; /* the bag's stays left of the bar's EXP tab, which is drawn over the window */
+    int a = 134 + spec_btn_dx();
+    *x = bag ? WIN_X + a + win_btn_dx(a, a + SORT_W) : 304 - SORT_W; /* the bag's stays left of the bar's EXP tab */
     *y = bag ? 393 : 24;
 }
 
@@ -956,9 +966,14 @@ static void sort_btn_draw(sf_surface *s, const sf_i18n *i18n, int bag, int mx, i
     int x, y;
     sort_btn_rect(bag, &x, &y);
     const char *l = sf_tr(i18n, "ui.x_sort", "SORT");
-    blend_rect_alpha(s, x, y, SORT_W, SORT_H, 0xFF000000u, 700);
-    blend_frame(s, x, y, SORT_W, SORT_H, 0xFF8A8070u, 1000);
-    draw_text(s, x + (SORT_W - text_px_width(l)) / 2, y, l, sort_btn_hit(bag, mx, my) ? 0xFFFFE070u : 0xFFE0E0E0u);
+    /* the look of the SPECIAL ITEM plate beside it: worn brass, raised */
+    int hot = sort_btn_hit(bag, mx, my);
+    fill_rect(s, x, y, SORT_W, SORT_H, hot ? 0xFF6A5A38u : 0xFF4A3F28u);
+    fill_rect(s, x, y, SORT_W, 1, 0xFF8A7850u);
+    fill_rect(s, x, y, 1, SORT_H, 0xFF8A7850u);
+    fill_rect(s, x, y + SORT_H - 1, SORT_W, 1, 0xFF17120Bu);
+    fill_rect(s, x + SORT_W - 1, y, 1, SORT_H, 0xFF17120Bu);
+    win_text(s, x + (SORT_W - text_px_width(l)) / 2, y, l, hot ? 0xFFF0E0B0u : 0xFFC0AE80u);
 }
 
 /* The engine's number drawer (0x405590): the digits of v from the right, one every 8 px (the font's
@@ -1493,8 +1508,8 @@ static void draw_window(sf_surface *s, const sf_inv *inv, const sf_i18n *i18n,
         draw_num8(s, WIN_X + 151, 224, inv->weight, inv->eff[SF_PS_STRENGTH] < inv->weight ? 1 : 0);
     /* to the SPECIAL ITEM window; lit under the cursor, never while trading (0x404760 draws 0x74 then) */
     hud_pattern(s, &b->status,
-                !inv->shop && pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
-                WIN_X + 41, 393);
+                !inv->shop && pt_in(mx, my, WIN_X + SPEC_BTN_X + spec_btn_dx(), SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 117 : 116,
+                WIN_X + 41 + spec_btn_dx(), 393);
     sort_btn_draw(s, i18n, 1, mx, my);
 }
 
@@ -1912,7 +1927,7 @@ static int handle_inv_click(sf_inv *inv, const sf_ui_layout *ui, const sf_i18n *
     if (inv->open && has_window(inv)) {
         if (!pt_in(mx, my, WIN_X, 0, WIN_W, WIN_H)) return 0;
         if (button == SDL_BUTTON_LEFT && !inv->shop && !inv->held &&
-            pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H)) {
+            pt_in(mx, my, WIN_X + SPEC_BTN_X + spec_btn_dx(), SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H)) {
             inv->open = 0;
             inv->special_open = 1;
             audio_play_sfx(au, 0x3a, 0.7f);
@@ -2864,6 +2879,29 @@ static void bar_digit(sf_surface *s, const sf_upd *u, int ox, int base_y, int x,
 
 /* The game's own bar: HP and MP tubes, level and the eight belt slots. The
  * positions were measured on the art, not read from the engine. */
+/* OpenSF, wide screens only: the windows sit at the screen's edges and the bar stays in the middle, so its raised ends
+ * (the companion's gauge, the EXP line) would lie over a window's frame where nothing does at 640. `put` 0 keeps the
+ * windows' rows there, 1 (after the bar is drawn) puts them back, all but the MENU / CLOSE plate, which is needed. */
+enum { KEEP_Y = 380, KEEP_H = 412 - KEEP_Y };
+static void side_windows_keep(sf_surface *s, const sf_inv *inv, int put) {
+    static uint32_t keep[2][KEEP_H][320];
+    if (s->w <= 640 || inv->full_window) return;
+    const int on[2] = { inv->sheet_open || inv->magic_open || inv->store_open || inv->shop != NULL,
+                        inv->open || inv->special_open };
+    int ox = (s->w - 640) / 2;
+    for (int k = 0; k < 2; k++) {
+        if (!on[k]) continue;
+        int x0 = k ? s->w - 320 : 0;
+        for (int y = 0; y < KEEP_H; y++)
+            for (int x = 0; x < 320; x++) {
+                uint32_t *p = &s->px[(long)(KEEP_Y + y) * s->pitch + x0 + x];
+                int bx = x0 + x - ox, py = KEEP_Y + y, edge = 583 + (py > 408 ? py - 408 : 408 - py); /* the plate's point */
+                if (!put) keep[k][y][x] = *p;
+                else if (!(py >= 401 && bx >= edge && bx < 640)) *p = keep[k][y][x];
+            }
+    }
+}
+
 static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib);
 /* OpenSF HUD extras (OSF_X(hud_*), Interface): defined after the mission list */
 static void hudx_belt_count(sf_surface *s, const sf_inv *inv, int n, int x, int y);
@@ -3566,8 +3604,8 @@ static int special_item_at(const sf_inv *inv, int mx, int my) {
 static void draw_special(sf_surface *s, const sf_inv *inv, int mx, int my) {
     const sf_item_bank *b = inv->bank;
     hud_pattern_nokey(s, &b->status, 101, WIN_X, 0);
-    hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 115 : 114,
-                WIN_X + 41, 393);
+    hud_pattern(s, &b->status, pt_in(mx, my, WIN_X + SPEC_BTN_X + spec_btn_dx(), SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H) ? 115 : 114,
+                WIN_X + 41 + spec_btn_dx(), 393);
     for (int i = 0; i < inv->bag_count; i++) {
         const sf_cell *c = &inv->bag_at[i];
         if (c->list < SPEC_LIST0 || c->list >= SPEC_LIST0 + NSPEC) continue;
@@ -3580,7 +3618,7 @@ static void draw_special(sf_surface *s, const sf_inv *inv, int mx, int my) {
 /* The window's own button: back to the item window. */
 static int handle_special_click(sf_inv *inv, sf_audio *au, int mx, int my) {
     if (!inv->special_open || inv->open || !has_window(inv) ||
-        !pt_in(mx, my, WIN_X + SPEC_BTN_X, SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H))
+        !pt_in(mx, my, WIN_X + SPEC_BTN_X + spec_btn_dx(), SPEC_BTN_Y, SPEC_BTN_W, SPEC_BTN_H))
         return 0;
     inv->special_open = 0;
     inv->open = 1;
@@ -4124,6 +4162,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          float pulse, const sf_audio *au, const sf_ui_layout *ui,
                          const sf_i18n *i18n, const sf_dlg *dlg,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt) {
+    g_sort_crowd = OSF_X(fix_crowd);
     sf_surface view = *s, *const ws = &view; /* the world's layer: the screen itself unless zoomed */
     int wcx = cam_x, wcy = cam_y, wmx = mx, wmy = my;
     {
@@ -4353,10 +4392,33 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; ib && ib->has_mine_pat && i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
         if (b->kind != MS_FX || b->mine != 1 || b->life <= 0) continue;
+        int hop = 0;
+        if (OSF_X(mine_anim)) {
+            /* OpenSF "Animated Landmines": it drops from the hand and bounces once, glows green while it arms, then
+             * flashes red with each beep (every 20 ticks from 40) and fast in its last 2 seconds. Only drawn: the
+             * mine's ticks, sounds and trigger are the engine's. */
+            static int16_t glow[MAX_MISSILES][3];
+            int n = b->mine_age, lit;
+            hop = n < 6 ? 300 - 10 * n * n : n < 12 ? 12 * (n - 6) * (12 - n) : 0;
+            memset(glow[i], 0, sizeof glow[i]);
+            if (n < SF_MINE_ARM_AGE) {
+                lit = n % 20;
+                glow[i][1] = (int16_t)(50 * (lit < 10 ? lit : 20 - lit));
+            } else {
+                int every = n >= SF_MINE_LIFE - 60 ? 6 : SF_MINE_BEEP_EVERY, fade = every < 10 ? every : 10;
+                lit = n % every;
+                glow[i][0] = (int16_t)(lit < fade ? 1000 * (fade - lit) / fade : 0);
+                glow[i][1] = glow[i][2] = (int16_t)(glow[i][0] / 6);
+            }
+            actors[nactors++] = (sf_actor){ /* added over the mine (an earlier actor is drawn later) */
+                .x = b->x, .y = b->y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
+                .sprites = &ib->mine_pat, .frame = sf_mine_pattern(n), .floor = 1, .add = 1, .height = hop, .tint = glow[i],
+            };
+        }
         actors[nactors++] = (sf_actor){
             .x = b->x, .y = b->y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
             .sprites = &ib->mine_pat, .frame = sf_mine_pattern(b->mine_age),
-            .floor = 1,
+            .floor = 1, .height = hop,
         };
     }
 
@@ -4792,8 +4854,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     /* the quick-spell strip (0x404ee0) is under the CLOSE tab: with a window that leaves it at x 224 (the dye
      * window) the tab covers its slots 4..6 in the original (2026-12-14); neither reaches the bar's art */
     if (ib->has_hud) magic_bar_walk(s, inv, -1, -1);
+    side_windows_keep(s, inv, 0);
     draw_bar_tab(s, ib); /* packet layer 4 (0x4088b0), the windows' own: UNDER the bar (5), so it slides out of it */
     if (ib->has_hud) draw_hud(s, ib, inv, php, pmax_hp, pt);
+    side_windows_keep(s, inv, 1);
     draw_staff(s, 0); /* 0x412380 runs after the bar's drawing: the roll goes over it */
     draw_volume_ui(s, au, ui, i18n);
     if (inv->magic_drag >= 0 && inv->magic_open) magic_icon(s, ib, inv->magic_drag + 2, mx - 3, my - 3, 1000);
@@ -4831,6 +4895,21 @@ win_state g_win = { .mis_sel = -1, .staff_t = -1, .dye_tab = -1, .dye_dir = 7, .
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col) {
     draw_text(s, x + 1, y + 1, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
     draw_text(s, x, y, txt, col);
+}
+
+int ui_page(sf_surface *s, const char *title) {
+    int ox = (SCREEN_W - 640) / 2;
+    if (!s) return ox;
+    if (g_frame_art && g_frame_art->npatterns > 10) sf_draw_pattern_nokey(s, g_frame_art, 10, ox, 0, -1, 1000, NULL);
+    else fill_rect(s, ox, 0, 640, 412, 0xFF280404u);
+    win_text(s, ox + (640 - text_px_width(title)) / 2, PAGE_TITLE_Y, title, UI_HEAD);
+    return ox;
+}
+
+void ui_plate(sf_surface *s, int x, int y, int w, int h) {
+    blend_rect_alpha(s, x, y, w, h, 0xFF280404u, 700);
+    stroke_rect(s, x, y, w, h, 0xFF040100u);         /* Status.njp 58's edge: gold outside, black inside */
+    stroke_rect(s, x - 1, y - 1, w + 2, h + 2, 0xFF665938u);
 }
 
 /* A game string: its translation when the language file has `key`. */
@@ -5125,7 +5204,7 @@ static void hudx_quest(sf_surface *s, const sf_game *g, const sf_i18n *i18n) {
         n++;
     }
     int x = s->w - w - 12, y = 4;
-    blend_rect_alpha(s, x - 4, y, w + 12, n * 13 + 6, 0xFF000000u, 650);
+    ui_plate(s, x - 4, y, w + 12, n * 13 + 6);
     for (int i = 0; i < n; i++)
         draw_shadow_text(s, x + 2, y + 3 + 13 * i, line[i], i ? 0xFFD0D0D0u : 0xFFE0C000u);
 }
@@ -5658,7 +5737,7 @@ void staff_start(const char *gamedir) {
  * holds (0x445b50: x 301..339 y 399..408, or x 314..326 y 393..398) plays clip 0x39 and presses it (state 3):
  * the next tick it shuts every window (0x4170f0) and falls, drawn as pattern 31 for that tick. One step a tick,
  * on packet layer 4, with the windows and under the bar (layer 5). */
-static struct { int state, t, pat, y; } g_tab;
+static struct { int state, t, pat, y; } g_tab = { .pat = -1 };
 
 void bar_tab_tick(sf_game *g, int esc_open) {
     const sf_inv *inv = g->inv;
@@ -5766,12 +5845,12 @@ static const char *const VIDEO_FILE = "opensf-video.cfg";
 /* ---- OpenSF extras (OSF_EXTRAS in play.h) ---- */
 osf_extras g_x;
 int g_osf_tab;
-typedef struct { const char *key, *def; int sec; size_t off; } osf_x_row;
+typedef struct { const char *key, *def; int sec; size_t off; int on; } osf_x_row;
 static const osf_x_row OSF_XT[] = {
-#define OSF_X_ROW(f, label, sec) { #f, label, sec, offsetof(osf_extras, f) },
+#define OSF_X_ROW(f, label, sec, on) { #f, label, sec, offsetof(osf_extras, f), on },
     OSF_EXTRAS(OSF_X_ROW)
 #undef OSF_X_ROW
-    { NULL, NULL, 0, 0 },
+    { NULL, NULL, 0, 0, 0 },
 };
 static const char *const EXTRAS_FILE = "opensf-extras.cfg";
 static int g_x_loaded;
@@ -5790,6 +5869,7 @@ void osf_x_set(int i, int on) {
 
 void extras_load(void) {
     g_x_loaded = 1;
+    for (int i = 0; i < osf_x_count(); i++) osf_x_set(i, OSF_XT[i].on); /* a key the file lacks keeps its default */
     FILE *f = fopen(EXTRAS_FILE, "r");
     if (!f) return;
     char line[160], k[64];
@@ -6139,9 +6219,8 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
         int over = mx >= x && mx < x + w && my >= y && my < y + 16;
         if (over) hit = MR_OPENSF;
         if (s) {
-            blend_rect(s, ox + x, y, w, 16, 0xFF000000u, 600);
-            stroke_rect(s, ox + x, y, w, 16, 0xFF8A8070u);
-            draw_text(s, ox + x + 10, y + 3, t, over ? 0xFFFFE070u : 0xFFE0E0E0u);
+            ui_plate(s, ox + x, y, w, 16);
+            win_text(s, ox + x + 10, y + 2, t, over ? UI_HOVER : UI_LABEL);
         }
     }
     return hit;
@@ -6149,7 +6228,7 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
 
 /* The "OpenSF" page, opened from the ESC window's one extra button: what is OpenSF's own, kept apart
  * from the original's (screen mode, aspect, window size, the switches, Key Bindings, Save, Exit
- * without Saving). Drawn as a dark panel when `s` is given; returns the row under (mx, my) or -1,
+ * without Saving). Drawn on the game's own full window (ui_page) when `s` is given; returns the row under (mx, my) or -1,
  * *value = the cell (0 = first) of a row with cells. */
 int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int my, int *value) {
     static const struct { const char *key, *def; int ncell, sec; } R[OR_ROWS] = {
@@ -6189,35 +6268,20 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
                                   !g_opt.belt_press, !g_opt.smooth_cam,
                                   !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
     int tab = g_osf_tab >= 0 && g_osf_tab < OSF_NSEC ? g_osf_tab : 0;
-    /* the rows of every section, so the window keeps one height from tab to tab */
-    int nsec[OSF_NSEC] = { 0 }, most = 0, nx = osf_x_count();
-    for (int r = 0; r < OR_KEYS; r++) nsec[R[r].sec]++;
-    for (int i = 0; i < nx; i++) nsec[OSF_XT[i].sec]++;
-    for (int k = 0; k < OSF_NSEC; k++) if (nsec[k] > most) most = nsec[k];
-    int h = (most + 1 + OR_ROWS - OR_KEYS + 1) * MENU_ROW + 24 + 8;
-    int x0 = (SCREEN_W - MENU_W) / 2, y0 = (SCREEN_H - h) / 2, hit = -1;
-    if (y0 < 4) y0 = 4;
-    if (s) {
-        for (int y = y0; y < y0 + h; y++)
-            for (int x = x0; x < x0 + MENU_W; x++) {
-                uint32_t *p = &s->px[y * s->pitch + x];
-                *p = 0xFF000000u | (((*p & 0xFCFCFCu) >> 2) + 0x1C0804u);
-            }
-        stroke_rect(s, x0, y0, MENU_W, h, 0xFF8A8070u);
-        draw_text(s, x0 + (MENU_W - text_px_width(title)) / 2, y0 + 9, title, 0xFFFFE070u);
-    }
+    int nx = osf_x_count();
+    int ox = ui_page(s, title), x0 = ox + PAGE_L, x1 = ox + PAGE_R, hit = -1;
     { /* the section tabs, spread over the width */
-        int y = y0 + 8 + MENU_ROW, tw = 0;
+        int y = PAGE_TOP, tw = 0;
         for (int k = 0; k < OSF_NSEC; k++) tw += text_px_width(sf_tr(i18n, SEC[k].key, SEC[k].def));
-        int gap = (MENU_W - 24 - tw) / (OSF_NSEC - 1), x = x0 + 12;
+        int gap = (x1 - x0 - tw) / OSF_NSEC, x = x0 + gap / 2;
         for (int k = 0; k < OSF_NSEC; k++) {
             const char *l = sf_tr(i18n, SEC[k].key, SEC[k].def);
             int w = text_px_width(l);
             int over = my >= y && my < y + MENU_ROW && mx >= x - gap / 2 && mx < x + w + gap / 2;
             if (over) { hit = OR_TAB; *value = k; }
             if (s) {
-                draw_text(s, x, y + 1, l, k == tab ? 0xFFFFE070u : over ? 0xFFFFFFFFu : 0xFF807870u);
-                if (k == tab) fill_rect(s, x, y + 14, w, 1, 0xFFFFE070u);
+                if (k == tab) ui_plate(s, x - 10, y - 2, w + 20, 17);
+                win_text(s, x, y, l, k == tab ? UI_HEAD : over ? UI_HOVER : UI_LABEL);
             }
             x += w + gap;
         }
@@ -6225,11 +6289,24 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
     int list[OR_ROWS + 64], n = 0;
     for (int r = 0; r < OR_KEYS; r++) if (R[r].sec == tab) list[n++] = r;
     for (int i = 0; i < nx && n < OR_KEYS + 64; i++) if (OSF_XT[i].sec == tab) list[n++] = OR_X0 + i;
-    for (int r = OR_KEYS; r < OR_ROWS; r++) list[n++] = r;
+    { /* the buttons, in one line at the foot */
+        int tw = 0;
+        for (int r = OR_KEYS; r < OR_ROWS; r++) tw += text_px_width(sf_tr(i18n, R[r].key, R[r].def));
+        int nb = OR_ROWS - OR_KEYS, gap = (x1 - x0 - tw) / nb, x = x0 + gap / 2;
+        for (int r = OR_KEYS; r < OR_ROWS; r++) {
+            const char *l = sf_tr(i18n, R[r].key, R[r].def);
+            int w = text_px_width(l), over = my >= PAGE_FOOT - 3 && my < PAGE_FOOT + 15 && mx >= x - 10 && mx < x + w + 10;
+            if (over) hit = r;
+            if (s) {
+                ui_plate(s, x - 10, PAGE_FOOT - 2, w + 20, 17);
+                win_text(s, x, PAGE_FOOT, l, over ? UI_HOVER : UI_LABEL);
+            }
+            x += w + gap;
+        }
+    }
     for (int j = 0; j < n; j++) {
-        int r = list[j], slot = r >= OR_KEYS && r < OR_ROWS ? most + 1 + (r - OR_KEYS) : j + 1;
-        int y = y0 + 8 + (slot + 1) * MENU_ROW + (r >= OR_KEYS && r < OR_ROWS ? 8 : 0);
-        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x0 + MENU_W;
+        int r = list[j], y = PAGE_TOP + 28 + j * MENU_ROW;
+        int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x1;
         const char *label, *cl[4] = { on, off };
         const char *const *cv = cl;
         int ncell = 2, pick, dim = 0;
@@ -6246,22 +6323,16 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
             cv = cells[r];
             pick = r < OR_KEYS ? chosen[r] : -1;
         }
-        if (!ncell) {
-            if (over) hit = r;
-            if (s)
-                draw_text(s, x0 + (MENU_W - text_px_width(label)) / 2, y + 1, label,
-                          over ? 0xFFFFE070u : 0xFFFFFFFFu);
-            continue;
-        }
-        if (s) draw_text(s, x0 + 12, y + 1, label, dim ? 0xFF807870u : 0xFFFFFFFFu);
-        int x = x0 + MENU_W - 12;
+        if (s) win_text(s, x0 + 12, y + 1, label, dim ? UI_GREY : UI_LABEL);
+        int x = x1 - 12;
         for (int k = ncell - 1; k >= 0; k--) {
             x -= text_px_width(cv[k]);
-            if (over && mx >= x - 4 && mx < x + text_px_width(cv[k]) + 4) {
+            int on_cell = over && mx >= x - 4 && mx < x + text_px_width(cv[k]) + 4;
+            if (on_cell) {
                 hit = r;
                 *value = k;
             }
-            if (s) draw_text(s, x, y + 1, cv[k], k == pick && !dim ? 0xFFFFFFFFu : 0xFF807870u);
+            if (s) win_text(s, x, y + 1, cv[k], on_cell && !dim ? UI_HOVER : k == pick && !dim ? UI_WHITE : UI_GREY);
             x -= 12;
         }
     }

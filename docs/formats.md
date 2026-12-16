@@ -5325,3 +5325,20 @@ Still apart:
 - **The compass's first-shot 1 % was the harness:** `compare.sh`'s `OSF_LAG=1` delayed every event, the shot too, so OpenSF's first picture was one tick late. `osf_events.py` keeps a shot's tick (0 px at shift 0).
 
 Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original draws the hovered Warehouse building strongly whitened; `0x45ddd0` pushes constant `0x3e8` tints, `0x40ee70` makes no tint call, no script colour command was found. `area_00000004` `s10000`/`s13000` (0.7/0.8). `pickup` `p05` (16.3 %, scroll (-6, 4)) is not the camera: the player starts the walk to the dropped item two ticks earlier in OpenSF (`pos.log`, aligned original tick t against OpenSF t + 1: OpenSF moves at 161, the original at 163), with the same steps of 39 in y, and stops at (90448, 6421) against the original's (90451, 6378): the walk's goal or the drop spot differs, not traced.
+
+## Player feedback, 2026-12-16
+
+- **The blow's blood stays where it fell** (effects 21010..21012, `0x42cba0`; read from the disassembly): its option record has
+  word `+0x9c` ("rides its owner", option `+0x16c`, read at the end of `0x45e1e0`) at 0, where `0x42b860`, the maker of every other
+  body effect, sets 1. The body's spot is read once, at creation. OpenSF made 21011 / 21012 follow the body for their 120 ticks.
+- **A crowd drawn over a wall's end is the engine's own fault** (`SortDisplayObject` `0x10006d00`): two bodies whose boxes overlap
+  corner to corner block each other, the step moves nothing, and a wall that must wait for them keeps its early place in the
+  pre-order. One body never shows it (0 of 48300 walkable spots of f00_02); five bodies within 200 units do in 44 of 17808
+  scenes there and 17 of 19031 in d01_02. OpenSF's switch `fix_crowd` (ON by default, `sort_free_actor` in blit.c) lets a stuck step
+  take the first actor blocked only by overlapping actors: 2 and 0 scenes are left.
+- **The laid mine has no animation in the original** (confirmed again: OPTION 1009..1011 are three more debris chunks the exe never
+  makes). OpenSF's switch `mine_anim` (ON by default) draws a drop and a bounce, a green glow while it arms and a red flash
+  with each beep, fast in the last 60 ticks. Drawing only.
+- **Wide screens:** the item window (right edge) and the bar (centre) overlap where they do not at 640. The windows are drawn over the
+  bar's raised ends, except the MENU / CLOSE plate; SPECIAL ITEM and SORT move right when that plate would cover them.
+- OpenSF's own pages (OpenSF Options, Key Bindings) use Status.njp 10, the Mission List's window, and the ESC window's colours.

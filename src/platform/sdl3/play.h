@@ -879,7 +879,7 @@ enum {
     MR_RANGE, MR_PRIO,
     MR_SFX, MR_BGM,
     MR_MISSIONS, MR_MAP, MR_HELP, MR_SAVE_TITLE, MR_SAVE_QUIT, MR_OPENSF, MR_ROWS,
-    MENU_W = 360, MENU_ROW = 18,
+    MENU_ROW = 18,
 };
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
@@ -889,31 +889,34 @@ enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, 
        OR_TAB = OR_ROWS, OR_X0 };
 
 /* ---- OpenSF extras: quality-of-life switches (opensf-extras.cfg, key=value) ----
- * One line declares a switch: X(field, "English label", section). The field is also its key in
- * opensf-extras.cfg and, as "ui.x_<field>", its translation key. Every one is off by default and
+ * One line declares a switch: X(field, "English label", section, default). The field is also its key in
+ * opensf-extras.cfg and, as "ui.x_<field>", its translation key. Additions are off by default (0),
+ * fixes of what the user saw as faults of the original on (1); a crop run has them all off. Every one is
  * forced off in a network session: read them only through OSF_X(field). With all of them off the
  * game must be the same as without them (no engine rand(), no change to the tick order).
  * Keep each section's lines together, a new one at the end of its section. */
 enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF_SEC_CAMERA, OSF_NSEC };
 #define OSF_EXTRAS(X) \
     /* Interface */ \
-    X(hud_belt_count, "Belt Counts", OSF_SEC_INTERFACE) \
-    X(hud_class_progress, "Class Progress on STATUS", OSF_SEC_INTERFACE) \
-    X(hud_enemy_info, "Enemy Element by Its Name", OSF_SEC_INTERFACE) \
-    X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE) \
-    X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE) \
+    X(hud_belt_count, "Belt Counts", OSF_SEC_INTERFACE, 0) \
+    X(hud_class_progress, "Class Progress on STATUS", OSF_SEC_INTERFACE, 0) \
+    X(hud_enemy_info, "Enemy Element by Its Name", OSF_SEC_INTERFACE, 0) \
+    X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE, 0) \
+    X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0) \
+    X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
+    X(mine_anim, "Animated Landmines", OSF_SEC_INTERFACE, 1) \
     /* Items */ \
-    X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS) \
-    X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS) \
-    X(auto_gold, "Pick Up Gold by Walking Over It", OSF_SEC_ITEMS) \
-    X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS) \
-    X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS) \
-    X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS) \
+    X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS, 0) \
+    X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS, 0) \
+    X(auto_gold, "Pick Up Gold by Walking Over It", OSF_SEC_ITEMS, 0) \
+    X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS, 0) \
+    X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0) \
+    X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0) \
     /* Companion */ \
     /* Camera */ \
-    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA)
+    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0)
 typedef struct {
-#define OSF_X_FIELD(f, label, sec) int f;
+#define OSF_X_FIELD(f, label, sec, on) int f;
     OSF_EXTRAS(OSF_X_FIELD)
 #undef OSF_X_FIELD
     int none_; /* keeps the struct non-empty */
@@ -1386,6 +1389,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const sf_i18n *i18n, const sf_dlg *dlg,
                          int hover_kind, int hover_idx, int mx, int my, const partner_t *pt);
 void win_text(sf_surface *s, int x, int y, const char *txt, uint32_t col);
+/* OpenSF's own pages wear the game's full window (Status.njp 10, the Mission List's, 640 x 412 above the bar): draws
+ * it with `title` as a heading when `s` is given; returns its left edge. Text goes from x + PAGE_L to x + PAGE_R. */
+enum { PAGE_L = 48, PAGE_R = 592, PAGE_TITLE_Y = 42, PAGE_TOP = 64, PAGE_FOOT = 350 };
+#define UI_WHITE 0xFFFFFFFFu  /* the ESC window's colours */
+#define UI_LABEL 0xFFE0E0E0u
+#define UI_GREY  0xFF808080u
+#define UI_HOVER 0xFF4040E0u
+#define UI_HEAD  0xFFE0C000u  /* the Mission List's heading */
+int ui_page(sf_surface *s, const char *title);
+void ui_plate(sf_surface *s, int x, int y, int w, int h); /* a small plate in the ESC window's look */
 void missions_open(sf_game *g);
 void help_open(sf_game *g);
 void win_yield(sf_game *g, int dead);

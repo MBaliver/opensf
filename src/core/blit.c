@@ -464,6 +464,26 @@ typedef struct {
     int64_t l, t, r, b;
 } sort_cell;
 
+/* OpenSF ("Enemies Behind Walls in a Crowd"; 0 = the engine's order). Two bodies whose boxes overlap corner to corner
+ * block each other above; then nothing can move, a wall that must come after them keeps its early place in the
+ * pre-order, and the crowd is drawn over the wall's end. With this on, a stuck step takes the first actor that only
+ * other actors with an overlapping box block: no body goes before something it stands in front of. */
+int g_sort_crowd;
+
+static int sort_free_actor(const sort_cell *c, int i, int n) {
+    for (int j = i; j < n; j++) {
+        if (c[j].id >= 0 || c[j].cls != c[i].cls) continue;
+        int blocked = 0;
+        for (int d = i; d < n && !blocked; d++) {
+            if (d == j || c[d].cls != c[j].cls) continue;
+            if (!(c[d].l < c[j].r && c[d].t < c[j].b && (c[d].r < c[j].r || c[d].b < c[j].b))) continue;
+            blocked = c[d].id >= 0 || c[d].r <= c[j].l || c[d].b <= c[j].t; /* scenery, or a body wholly behind it */
+        }
+        if (!blocked) return j;
+    }
+    return -1;
+}
+
 static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, int n) {
     if (n <= 1) return;
     obj_qsort(objs, actors, idx, 0, n - 1);
@@ -482,6 +502,7 @@ static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, 
     }
 
     for (int i = 0; i < n; i++) {
+        int took = -1;
         for (int j = i; j < n; j++) {
             int k = c[j].cls, blocked = 0;
             for (int h = k + 1; h < 4 && !blocked; h++) blocked = remain[h] > 0;
@@ -490,12 +511,14 @@ static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, 
                 blocked = c[d].l < c[j].r && c[d].t < c[j].b && (c[d].r < c[j].r || c[d].b < c[j].b);
             }
             if (blocked) continue;
-            if (j != i) {
-                sort_cell picked = c[j];
-                memmove(&c[i + 1], &c[i], (size_t)(j - i) * sizeof *c);
-                c[i] = picked;
-            }
+            took = j;
             break;
+        }
+        if (took < 0 && g_sort_crowd) took = sort_free_actor(c, i, n);
+        if (took > i) {
+            sort_cell picked = c[took];
+            memmove(&c[i + 1], &c[i], (size_t)(took - i) * sizeof *c);
+            c[i] = picked;
         }
         remain[c[i].cls]--;
     }

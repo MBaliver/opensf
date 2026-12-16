@@ -161,6 +161,9 @@ void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
  * map pixel (cam_x, cam_y) at the surface's top-left. */
 void sf_draw_objects(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);
 
+/* OpenSF: 1 = bodies crowded into each other still sort behind the walls they are behind (blit.c); 0 = the engine's order. */
+extern int g_sort_crowd;
+
 /* Draws ground, map objects (.Obl), and dynamic actors depth-sorted together. */
 void sf_draw_scene(sf_surface *dst, const sf_map *map, const sf_actor *actors, int nactors,
                    int cam_x, int cam_y);
