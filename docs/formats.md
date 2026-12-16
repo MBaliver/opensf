@@ -5342,3 +5342,6 @@ Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original d
 - **Wide screens:** the item window (right edge) and the bar (centre) overlap where they do not at 640. The windows are drawn over the
   bar's raised ends, except the MENU / CLOSE plate; SPECIAL ITEM and SORT move right when that plate would cover them.
 - OpenSF's own pages (OpenSF Options, Key Bindings) use Status.njp 10, the Mission List's window, and the ESC window's colours.
+- **STATUS, ITEM and MENU have a pressed look the original never shows:** Bar.njp 18, 16 and 17 are white masks of the three stone
+  plates; `0x4039f0` draws each at opacity 300 for one draw when `+0xa080`, `+0xa084`, `+0xa07c` is set, but the only writes in the
+  exe are zeros (`0x41d3f0` and the draw itself). OpenSF's switch `bar_flash` (ON by default) lights a plate for 8 ticks on a click.

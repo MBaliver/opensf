@@ -54,6 +54,7 @@
  *     --crop-bar T PCT POP with a crop: the bottom bar T ticks after HP fell to PCT % (it starts full);
  *                       POP >= 0 puts the level digits at tick POP of their pop
  *     --crop-tab T      with a crop: the bar's CLOSE tab T ticks after a window opened (0x4088b0)
+ *     --crop-bar-press K  with a crop: the bar's plate K just clicked (0 MENU, 1 STATUS, 2 ITEM; needs --crop-x bar_flash)
  *     --test-script     headless checks of the script and AI rules on the shipped files (no window)
  *     --test-levelup    test hook: one second into the game the player levels up once (OPENSF_SFX_LOG=1 lists the sounds)
  *     --test-clock FPS  test hook: the game runs on a virtual clock of FPS frames a second for 10 s, the
@@ -511,6 +512,8 @@ int main(int argc, char **argv) {
             crop_pose_frame = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-tab") && i + 1 < argc) {
             crop_tab = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--crop-bar-press") && i + 1 < argc) {
+            g_bar_flash[(unsigned)atoi(argv[++i]) % 3] = BAR_FLASH_TICKS;
         } else if (!strcmp(argv[i], "--crop-fight") && i + 1 < argc) {
             crop_fight = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--crop-sheet") && i + 1 < argc) {
@@ -3634,6 +3637,7 @@ title_session:
                                                 down ? ev.button.y : ev.motion.y, &lx, &ly);
                 if (down && ev.button.button == SDL_BUTTON_LEFT &&
                     pt_in((int)lx - (SCREEN_W - 640) / 2, (int)ly - (SCREEN_H - 480), 589, 402, 51, 12)) {
+                    g_bar_flash[BAR_BTN_MENU] = BAR_FLASH_TICKS;
                     menu_open = 0; /* 0x4458c0: the ESC tab closes the window first of all, clip 0x39 */
                     audio_play_sfx(&au, 0x39, 0.7f);
                     continue;

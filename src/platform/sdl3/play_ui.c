@@ -2910,6 +2910,8 @@ static void hudx_enemy_info(sf_surface *s, const sf_i18n *i18n, int elem, int bx
 static void hudx_draw(sf_surface *s, const sf_game *g, const sf_inv *inv, const sf_i18n *i18n, int php, int pmax_hp,
                       const partner_t *pt);
 
+int g_bar_flash[3];
+
 static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
                      int php, int pmax_hp, const partner_t *pt) {
     int ox = (s->w - 640) / 2, oy = s->h - HUD_H;
@@ -2942,6 +2944,14 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
     }
     hud_pattern(s, &ib->hud, 7, ox, oy - 12);
     hud_pattern_nokey(s, &ib->hud, 8, ox, oy);
+    /* The plates' pressed look: Bar 17 MENU, 18 STATUS, 16 ITEM, white masks the shape of each stone, which 0x4039f0 draws
+     * here at opacity 300 for one draw when +0xa07c / +0xa080 / +0xa084 is set. Nothing in the exe ever sets them;
+     * OpenSF's "bar_flash" lights them on a click, fading over the last ticks. */
+    for (int k = 0; k < 3 && ib->hud.npatterns > 18; k++) {
+        static const int PAT[3] = { 17, 18, 16 };
+        int n = OSF_X(bar_flash) ? g_bar_flash[k] : 0;
+        if (n > 0) sf_draw_pattern_alpha(s, &ib->hud, PAT[k], ox, base_y, -1, n >= 4 ? 300 : 75 * n);
+    }
     if (ib->hud.npatterns > 11) /* pat 8 has both lit; pat 11 covers RUN, pat 10 covers WALK */
         sf_draw_pattern_nokey(s, &ib->hud, inv->running ? 10 : 11, ox, s->h - 480, -1, 1000, NULL);
     if (inv->ps && inv->ps->mines > 0 && ib->hud.npatterns > 9) /* pat 9: lit MINE button */
@@ -4968,6 +4978,7 @@ int ui_esc_tab_click(sf_game *g, sf_audio *au, int bx, int by, int *menu) {
         g->inv->magic_open = g->inv->special_open = 0;
         g->inv->magic_drag = -1;
         *menu = 1;
+        g_bar_flash[BAR_BTN_MENU] = BAR_FLASH_TICKS;
         audio_play_sfx(au, 0x3a, 0.7f);
     }
     return 1;
@@ -5000,6 +5011,7 @@ int ui_bar_click(sf_game *g, sf_audio *au, int bx, int by, int menu_open, int *r
     int blocked = menu_open || inv->shop || g->card_on;
     if (bx > 536 && bx < 578 && by > 419 && by < 438) {
         if (blocked) return 1;
+        g_bar_flash[BAR_BTN_STATUS] = BAR_FLASH_TICKS;
         if (!inv->sheet_open) {
             inv->sheet_open = 1;
             inv->magic_open = inv->store_open = 0;
@@ -5014,6 +5026,7 @@ int ui_bar_click(sf_game *g, sf_audio *au, int bx, int by, int menu_open, int *r
     }
     if (bx > 582 && bx < 637 && by > 428 && by < 449) {
         if (blocked) return 1;
+        g_bar_flash[BAR_BTN_ITEM] = BAR_FLASH_TICKS;
         if (!inv->open) {
             inv->open = 1;
             inv->special_open = 0;
@@ -5801,6 +5814,7 @@ static void draw_bar_tab(sf_surface *s, const sf_item_bank *ib) {
 /* One 33 ms tick of the windows' clocks. */
 void win_tick(void) {
     g_win.tick++;
+    for (int k = 0; k < 3; k++) if (g_bar_flash[k] > 0) g_bar_flash[k]--;
     /* 0x4026e0 (the window thread) sets the clock to 0; 0x412380 draws, then counts: the first tick shows t = 0 */
     if (g_win.staff_new) g_win.staff_new = 0;
     else if (g_win.staff_t >= 0 && ++g_win.staff_t >= STAFF_END) g_win.staff_t = -1;

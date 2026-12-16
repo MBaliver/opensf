@@ -905,6 +905,7 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0) \
     X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
     X(mine_anim, "Animated Landmines", OSF_SEC_INTERFACE, 1) \
+    X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1) \
     /* Items */ \
     X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS, 0) \
     X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS, 0) \
@@ -1398,6 +1399,8 @@ enum { PAGE_L = 48, PAGE_R = 592, PAGE_TITLE_Y = 42, PAGE_TOP = 64, PAGE_FOOT = 
 #define UI_HOVER 0xFF4040E0u
 #define UI_HEAD  0xFFE0C000u  /* the Mission List's heading */
 int ui_page(sf_surface *s, const char *title);
+enum { BAR_BTN_MENU, BAR_BTN_STATUS, BAR_BTN_ITEM, BAR_FLASH_TICKS = 8 };
+extern int g_bar_flash[3]; /* ticks left of a pressed plate's light (bar_flash) */
 void ui_plate(sf_surface *s, int x, int y, int w, int h); /* a small plate in the ESC window's look */
 void missions_open(sf_game *g);
 void help_open(sf_game *g);

@@ -321,3 +321,4 @@ ui.m_screen_start = Modo de tela ao iniciar
 ui.m_save_title = Salvar e voltar ao título
 ui.x_fix_crowd = Inimigos amontoados atrás das paredes
 ui.x_mine_anim = Minas animadas
+ui.x_bar_flash = STATUS, ITEM e MENU acendem ao clicar
