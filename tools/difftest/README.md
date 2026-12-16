@@ -171,9 +171,10 @@ the save key draw `0x44c9b2` in frame 586 before its sparks). What looked like a
 (474/475 at lag 1, 475 with the YES at lag 0 by hand) was the map load: the original loads a new map in a frame of its own
 (the frame counter moves; that frame has the save key and the item rolls and no world tick, no sparks), OpenSF loads it at
 the end of the trigger's tick, so after every warp (and every respawn after a fall) OpenSF's tick number was one behind
-the original's frame number and every later event acted one frame late. `sfplay` now counts the load as a tick of the
-replay clock (`replay_ticks`, sfplay.c, the warp block): `warp` 475/475 at lag 1. The draw indices did not move (the
-index-based score is the same), only the frame labels and the events after a load.
+the original's frame number and every later event acted one frame late. `sfplay` now runs that frame as a tick of its
+own with no world in it (`load_tick`, warrior10/drops10, for a gate and the respawn alike), so the replay clock counts
+it with no extra step: a second count on top of it (query10's `replay_ticks++` at the load) put every later event a frame
+early (`death` 674, `warrior_road` 663, `w99000003_0` 1077 until 2026-12-15's fix-b3). At lag 1: `warp` 480/480.
 
 **After `end`.** The original keeps running ~3 s after the script's `end` (`run_original.sh` waits for a Save and Exit,
 ~90..120 frames). `OSF_END_EXTRA=MS` (run_osf.sh, `OPENSF_REPLAY_END_EXTRA`) keeps OpenSF running that long past `end`,
