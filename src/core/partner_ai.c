@@ -605,6 +605,7 @@ static void exec_dash(sf_partner_ai *ai, const sf_pt_host *host,
                 ai->y = to[1];
             }
             ai->dash_speed += SF_PT_DASH_ACCEL;
+            ai->streak = ai->state_ticks >= SF_PT_DASH_STREAK; /* not in a hit's pause: the engine skips this part then */
             frame_step = 5;
 
             if ((ai->state_ticks & 3) == 0) {
@@ -668,6 +669,7 @@ void sf_partner_ai_tick(sf_partner_ai *ai, const sf_pt_host *host,
                         sf_pt_tick_out *out) {
     /* 0x45f670 copies the stat block's box back every tick: the blow's box outlives its state by one tick */
     if (ai->state != SF_PT_ST_LEAP && ai->state != SF_PT_ST_EXPLOSION) ai->obj_half = 0;
+    ai->streak = 0;
     memset(out, 0, sizeof *out);
     out->pickup_drop = -1;
     out->sfx_id = -1;

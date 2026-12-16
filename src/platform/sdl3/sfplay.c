@@ -536,7 +536,6 @@ int main(int argc, char **argv) {
             g_opt.balloon_on_screen = 0;
             g_opt.latin1_accents = 0;
             g_opt.help_extra = 0;
-            g_opt.calm_follow = 0;
             g_opt.path_assist = 0;
             g_opt.usable_hint = 0;
             g_opt.belt_press = 0;
@@ -3641,7 +3640,6 @@ title_session:
                     if (row == OR_BALLOON) g_opt.balloon_on_screen = !val;
                     if (row == OR_LATIN1) g_opt.latin1_accents = !val;
                     if (row == OR_HELP_EXTRA) g_opt.help_extra = !val;
-                    if (row == OR_CALM_FOLLOW) g_opt.calm_follow = !val;
                     if (row == OR_PATH) g_opt.path_assist = !val;
                     if (row == OR_BACK) osf_open = 0;
                     if (row == OR_TAB) g_osf_tab = val;

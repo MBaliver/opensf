@@ -35,6 +35,7 @@ enum {
     SF_PT_DASH_SPEED0 = 30,      /* initial dash step per tick (0x1e) */
     SF_PT_DASH_ACCEL = 8,        /* added to dash step each tick during charge */
     SF_PT_EXPLOSION_HALF = 320,  /* the Explosion's blast box, -320..320 (0x461c40) */
+    SF_PT_DASH_STREAK = 18,      /* from this tick the dash shows the sheet's streak, layer 2 (0x460b4f) */
     SF_PT_DASH_HITSTOP = 5,      /* pause ticks after landing a dash hit */
     SF_PT_BARK_TICKS = 180,      /* idle ticks before playing idle bark anim (0xb4) */
     SF_PT_BARK_END = 210,        /* idle ticks when bark resets (0xd2) */
@@ -134,6 +135,7 @@ typedef struct {
     int dash_speed;      /* current dash step per tick */
     int dash_frame;      /* animation frame counter during dash */
     int hitstop;         /* remaining hitstop ticks */
+    int streak;          /* 1 = layer 2 (the white speed streak) is drawn this tick; the engine hides it otherwise (0x45ff50) */
 
     int32_t hp_rem;      /* fractional HP regen remainder (thousandths) in passive mode */
 } sf_partner_ai;

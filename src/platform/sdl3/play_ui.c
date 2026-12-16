@@ -2623,7 +2623,7 @@ int alt_tag_at(int mx, int my) {
     return -1;
 }
 
-play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0 };
+play_opt g_opt = { 1, 1, 1, 2, { 4, 2, 3, 1, 0 }, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0 };
 
 /* The original's options. prio[kind] is the engine's rank of ENEMY, OBJ.,
  * ITEM, PEOPLE and COMPANION under the cursor (4 = first); range picks the
@@ -4174,7 +4174,7 @@ int pick_actor_partner(const partner_t *pt, sf_actor *out) {
         .caf = &pt->ca.caf, .sprites = &pt->ca.sprites,
         .shadow = pt->ca.has_shadow ? &pt->ca.shadow : NULL,
         .anim = pt->anim, .dir = pt->dir, .frame = len > 0 ? ((int)pt->anim_t) % len : 0,
-        .layer_mask = 0, .is_player = 0, .tint = pt->look.tint,
+        .layer_mask = pt->ai.streak ? 0x7u : 0x3u, .is_player = 0, .tint = pt->look.tint,
     };
     return 1;
 }
@@ -4439,7 +4439,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .caf = &rc->caf, .sprites = &rc->sprites,
             .shadow = rc->has_shadow ? &rc->shadow : NULL,
             .anim = w->rpartner[i].anim, .dir = w->rpartner[i].dir, .frame = w->rpartner[i].frame,
-            .layer_mask = 0, .is_player = 0, .tint = w->rpartner[i].tint,
+            .layer_mask = 0x3u, .is_player = 0, .tint = w->rpartner[i].tint, /* no streak: only a dash shows it */
         };
     }
 
@@ -4597,33 +4597,10 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; ib && ib->has_mine_pat && i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
         if (b->kind != MS_FX || b->mine != 1 || b->life <= 0) continue;
-        int hop = 0;
-        if (OSF_X(mine_anim)) {
-            /* OpenSF "Animated Landmines": it drops from the hand and bounces once, glows green while it arms, then
-             * flashes red with each beep (every 20 ticks from 40) and fast in its last 2 seconds. Only drawn: the
-             * mine's ticks, sounds and trigger are the engine's. */
-            static int16_t glow[MAX_MISSILES][3];
-            int n = b->mine_age, lit;
-            hop = n < 6 ? 300 - 10 * n * n : n < 12 ? 12 * (n - 6) * (12 - n) : 0;
-            memset(glow[i], 0, sizeof glow[i]);
-            if (n < SF_MINE_ARM_AGE) {
-                lit = n % 20;
-                glow[i][1] = (int16_t)(50 * (lit < 10 ? lit : 20 - lit));
-            } else {
-                int every = n >= SF_MINE_LIFE - 60 ? 6 : SF_MINE_BEEP_EVERY, fade = every < 10 ? every : 10;
-                lit = n % every;
-                glow[i][0] = (int16_t)(lit < fade ? 1000 * (fade - lit) / fade : 0);
-                glow[i][1] = glow[i][2] = (int16_t)(glow[i][0] / 6);
-            }
-            actors[nactors++] = (sf_actor){ /* added over the mine (an earlier actor is drawn later) */
-                .x = b->x, .y = b->y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
-                .sprites = &ib->mine_pat, .frame = sf_mine_pattern(n), .floor = 1, .add = 1, .height = hop, .tint = glow[i],
-            };
-        }
         actors[nactors++] = (sf_actor){
             .x = b->x, .y = b->y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
             .sprites = &ib->mine_pat, .frame = sf_mine_pattern(b->mine_age),
-            .floor = 1, .height = hop,
+            .floor = 1,
         };
     }
 
@@ -6161,12 +6138,12 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
         *sfx = a < 0 ? 0 : a > 100 ? 1.0f : a / 100.0f;
         *bgm = b < 0 ? 0 : b > 100 ? 1.0f : b / 100.0f;
         play_opt o = g_opt; /* second line: the original's options (the last two came later) */
-        int unused, steady_unused, unused19; /* retired: 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
+        int unused, steady_unused, unused19, unused27 = 0; /* retired: 27th "Companion Streak Only on Dash", 13th "Fixed Spell Bar", 14th "Steady Attack", 19th "Weapon Set Buttons" */
         int n = fscanf(f, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &o.objects,
                        &o.shadow, &o.darkness, &o.range, &o.prio[0], &o.prio[1], &o.prio[2],
                        &o.prio[3], &o.prio[4], &o.save_image, &o.range_box, &o.sfx_mix, &unused,
                        &steady_unused, &o.dbl_click, &o.end_credits, &o.usable_hint, &o.belt_press,
-                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &o.calm_follow, &o.path_assist);
+                       &unused19, &o.smooth_cam, &o.fixed_walk, &o.bg_sound, &o.close_btn, &o.balloon_on_screen, &o.latin1_accents, &o.help_extra, &unused27, &o.path_assist);
         if (n >= 9 && o.range >= 0 && o.range <= 4 && opt_prio_ok(o.prio)) {
             o.objects = o.objects != 0;
             o.shadow = o.shadow != 0;
@@ -6185,7 +6162,6 @@ void video_load(video_cfg *v, float *sfx, float *bgm) {
             o.balloon_on_screen = n >= 24 ? o.balloon_on_screen != 0 : g_opt.balloon_on_screen;
             o.latin1_accents = n >= 25 ? o.latin1_accents != 0 : 1;
             o.help_extra = n >= 26 ? o.help_extra != 0 : 0;
-            o.calm_follow = n >= 27 ? o.calm_follow != 0 : 1;
             o.path_assist = n >= 28 ? o.path_assist != 0 : 0;
             g_opt = o;
         }
@@ -6204,7 +6180,7 @@ void video_store(const video_cfg *v, float sfx, float bgm) {
             g_opt.prio[2], g_opt.prio[3], g_opt.prio[4], g_opt.save_image, g_opt.range_box,
             g_opt.sfx_mix, 0, 0, g_opt.dbl_click, g_opt.end_credits,
             g_opt.usable_hint, g_opt.belt_press, 0,
-            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, g_opt.calm_follow, g_opt.path_assist);
+            g_opt.smooth_cam, g_opt.fixed_walk, g_opt.bg_sound, g_opt.close_btn, g_opt.balloon_on_screen, g_opt.latin1_accents, g_opt.help_extra, 0, g_opt.path_assist);
     fclose(f);
 }
 
@@ -6484,7 +6460,6 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2, OSF_SEC_INTERFACE },
         [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2, OSF_SEC_GENERAL },
         [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2, OSF_SEC_INTERFACE },
-        [OR_CALM_FOLLOW] = { "ui.o_calm_follow", "Companion Streak Only on Dash", 2, OSF_SEC_COMPANION },
         [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2, OSF_SEC_CAMERA },
         [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0, -1 }, [OR_SAVE] = { "ui.m_save", "Save", 0, -1 },
         [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0, -1 }, [OR_BACK] = { "ui.o_back", "Back", 0, -1 },
@@ -6503,7 +6478,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
     const int chosen[OR_KEYS] = { v->full, v->aspect, v->scale - 1, !g_opt.sfx_mix,
                                   !g_opt.dbl_click, !g_opt.end_credits, !g_opt.usable_hint,
                                   !g_opt.belt_press, !g_opt.smooth_cam,
-                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.calm_follow, !g_opt.path_assist };
+                                  !g_opt.fixed_walk, !g_opt.bg_sound, !g_opt.close_btn, !g_opt.balloon_on_screen, !g_opt.latin1_accents, !g_opt.help_extra, !g_opt.path_assist };
     int tab = g_osf_tab >= 0 && g_osf_tab < OSF_NSEC ? g_osf_tab : 0;
     int nx = osf_x_count();
     int ox = ui_page(s, title), x0 = ox + PAGE_L, x1 = ox + PAGE_R, hit = -1;

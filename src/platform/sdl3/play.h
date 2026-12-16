@@ -840,7 +840,6 @@ typedef struct {
     int balloon_on_screen; /* off by default: a talk balloon sits where the engine puts it (0x417300), even partly off screen */
     int latin1_accents;    /* on by default: text is Latin-1 with OpenSF's accent marks (pt_BR); off, the engine's own reading of the bytes (Shift-JIS) */
     int help_extra;        /* off by default: the Help window has OpenSF's second page of extra keys (the original has one page) */
-    int calm_follow;       /* on by default: a companion that only follows or comes back to the player draws the walk sheet (anim 1) at its run pace; the original draws the run sheet with its white speed-streak (the same sheet as the dash) from gap 600 */
     int path_assist;       /* off by default: a click walks over OpenSF's A* path (the original has none: its walker heads straight for the click and follows walls) */
 } play_opt;
 extern int g_hud_bag_full; /* inv.tick + 1 of the last pickup refused for want of room (0 = none): hud_warnings */
@@ -890,7 +889,7 @@ enum {
 
 /* the "OpenSF Options" page: OpenSF's own switches, apart from the original's */
 enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, OR_USABLE_HINT,
-       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_CALM_FOLLOW, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS,
+       OR_BELT_PRESS, OR_SMOOTH_CAM, OR_FIXED_WALK, OR_BG_SOUND, OR_CLOSE_BTN, OR_BALLOON, OR_LATIN1, OR_HELP_EXTRA, OR_PATH, OR_KEYS, OR_SAVE, OR_EXIT, OR_BACK, OR_ROWS,
        /* osf_walk's other answers: the section tabs (*value = the section), an OSF_EXTRAS switch (OR_X0 + its index) */
        OR_TAB = OR_ROWS, OR_X0 };
 
@@ -911,7 +910,6 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0) \
     X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
     X(fix_props, "Ground Items Behind Gate Winches", OSF_SEC_INTERFACE, 1) \
-    X(mine_anim, "Animated Landmines", OSF_SEC_INTERFACE, 1) \
     X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1) \
     X(dark_maps, "Darkness Only on Dark Maps", OSF_SEC_INTERFACE, 1) \
     /* Items */ \
