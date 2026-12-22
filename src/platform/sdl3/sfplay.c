@@ -5641,7 +5641,7 @@ title_session:
         if (ticked) compass_tick(&items);
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
-        if (pnet.io) pnet_apply(&pnet, &world, 0);
+        if (pnet.io) pnet_apply(&pnet, &world, pnet.lmap);
         {
             prehud_ctx pc = { &game, &pl, &items, weapon_layer, px, py, (int)cur_mx, (int)cur_my };
             render_set_prehud(prehud_draw, &pc);

@@ -172,17 +172,24 @@ static int in_range(const int32_t *c, int32_t gap)
     return gap >= 0 && (c[4] == -1 || gap >= c[4]) && (c[5] == -1 || gap <= c[5]);
 }
 
-static int applies(const sf_aid_entry *x, int hp, int32_t gap, int32_t cgap)
+static int any_in_range(const int32_t *c, const sf_ai_sight *s)
+{
+    for (int i = 0; i < s->n; i++) if (in_range(c, s->gap[i])) return 1;
+    for (int i = 0; i < s->cn; i++) if (in_range(c, s->cgap[i])) return 1;
+    return 0;
+}
+
+static int applies(const sf_aid_entry *x, int hp, const sf_ai_sight *s)
 {
     const int32_t *c = x->cond;
     /* 0x459500: the nearest living player inside [min, max], else the companion */
-    if (c[3] == 1 && !in_range(c, gap) && !in_range(c, cgap)) return 0;
+    if (c[3] == 1 && !any_in_range(c, s)) return 0;
     if (c[0] == 1 && ((c[1] != -1 && hp < c[1]) || (c[2] != -1 && hp > c[2]))) return 0;
     return 1;
 }
 
-static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32_t gap,
-                                  int32_t cgap, sf_rng *rng)
+static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, const sf_ai_sight *s,
+                                  sf_rng *rng)
 {
     int first = -1, best = -1, count;
     long total = 0, roll, sum = 0;
@@ -194,7 +201,7 @@ static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32
      * raised the best priority onwards. */
     for (int i = 0; i < count; i++) {
         const sf_aid_entry *x = &l->entries[event][i];
-        if (applies(x, hp, gap, cgap) && x->param[SF_AIP_PRIORITY] > best) {
+        if (applies(x, hp, s) && x->param[SF_AIP_PRIORITY] > best) {
             first = i;
             best = x->param[SF_AIP_PRIORITY];
         }
@@ -206,12 +213,12 @@ static const sf_aid_entry *choose(const sf_aid_list *l, int event, int hp, int32
      * beats, and takes no random number. */
     for (int i = first; i < count; i++) {
         const sf_aid_entry *x = &l->entries[event][i];
-        if (applies(x, hp, gap, cgap)) total += x->param[SF_AIP_WEIGHT];
+        if (applies(x, hp, s)) total += x->param[SF_AIP_WEIGHT];
     }
     roll = total != 0 ? (long)(sf_rng_next(rng) % total) : -1;
     for (int i = count - 1; i >= first; i--) {
         const sf_aid_entry *x = &l->entries[event][i];
-        if (!applies(x, hp, gap, cgap)) continue;
+        if (!applies(x, hp, s)) continue;
         sum += x->param[SF_AIP_WEIGHT];
         if (roll < sum) return x;
     }
@@ -222,12 +229,19 @@ const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
                                 int32_t gap, int32_t cgap, int moving,
                                 sf_rng *rng, int *fresh)
 {
-    const sf_aid_entry *x = choose(l, ai->event, hp_percent, gap, cgap, rng);
+    const sf_ai_sight s = { gap >= 0, cgap >= 0, { gap }, { cgap } };
+    return sf_ai_think_sight(ai, l, hp_percent, &s, moving, rng, fresh);
+}
+
+const sf_aid_entry *sf_ai_think_sight(sf_ai *ai, const sf_aid_list *l, int hp_percent, const sf_ai_sight *s, int moving,
+                                      sf_rng *rng, int *fresh)
+{
+    const sf_aid_entry *x = choose(l, ai->event, hp_percent, s, rng);
 
     /* "Finished" events with nothing to offer fall back to the idle one. */
     if (!x && ((ai->event >= 1 && ai->event <= 10) || ai->event == SF_AI_EV_STAGGER_END ||
                ai->event == SF_AI_EV_ATTACK_LANDED))
-        x = choose(l, SF_AI_WAIT, hp_percent, gap, cgap, rng);
+        x = choose(l, SF_AI_WAIT, hp_percent, s, rng);
 
     *fresh = x != NULL;
     if (x) {
@@ -247,7 +261,7 @@ const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
         break;
     case SF_AI_RETREAT:
     case SF_AI_APPROACH:
-        if (gap < 0 || (!*fresh && !moving) || !running)
+        if (s->n == 0 || (!*fresh && !moving) || !running)
             ai->event = x->action;
         else
             ai->event = x->action == SF_AI_RETREAT ? SF_AI_EV_WHILE_RETREATING

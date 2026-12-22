@@ -198,11 +198,28 @@ Read from `0x443490`, `0x451f00`, `0x452da0`, `0x44e960`, `0x44e9e0`; `play_net.
 
 Checked with two OpenSF on localhost: the client's picture of the host ends every walk on the host's own spot.
 
+## 9d. Every map with a player lives, and the enemies see everybody (2026-12-22)
+
+* The original's host ticks every map that has a player (`0x4274f0`: play mode 1, the count at scenario `+0x18`); a map without one stands
+  still in memory. `foreign_game` (`play_net.c`): each map only clients stand on is an `sf_game` of its own without a player (world, script
+  runner, enemy tables), sharing the host's quest and save variables; `game_foreign_tick` runs its people, enemies, items, shots, effects and
+  script after the host's own map. Kills there play out and roll their loot (the gold uses the killer's worn items, `0x45a030`), NET flags,
+  revives and script requests carry that map's number. When its last player leaves, or the host walks in, it goes through the same store of
+  visited maps as in single player, so nothing starts anew. Its entry scripts do not run on the host (`0x4304b0` is for the local player only).
+* Enemies pick among all the living players of the map, then among the companions (`0x4593f0`, `0x459500`, `0x453d50`, `0x453fa0`), on every
+  machine. A blow, shot or spell that reaches another human is rolled and shown there (miss text, sparks, clip, event 17) but takes nothing:
+  the damage is worked out on that player's own machine (`0x443cb0`).
+* A client's info 0xa carries the companion's INACTIVE flag (`+0x15a0`); it was a constant 1.
+
+Not kept: the shots in flight on a map at the very tick the host leaves it to its clients.
+
+Checked with two OpenSF on localhost: host in Remote Town and a client fighting in 00000001 (the enemies' walks agree on both sides, the kill
+comes back as info 0x13 and two 0xb), both on one map (each enemy takes the nearer of the two), and the host leaving that map and coming back.
+
 ## 10. Plan for milestone 4
 
 1. Interop for what the save did not allow: a mage save for Transport, mines (0x2c/0x2d) and the spell index; the
    original client taking a door into the OpenSF host's map; 0x24 revive; town scripts with 0x21/0x22.
-2. Simulate foreign maps properly (enemy AI, loot for kills there) or hand them to a second world tick; remote
-   mines that detonate.
+2. (Foreign maps: done, section 9d.) What the other players do, simulated on every machine as in the original: blows, shots, spells, mines.
 3. The small-caps font of the original's system strings on the error page.
 4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).

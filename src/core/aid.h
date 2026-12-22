@@ -121,6 +121,14 @@ int32_t sf_ai_gap(int32_t ax, int32_t ay, const int32_t ar[4],
 const sf_aid_entry *sf_ai_think(sf_ai *ai, const sf_aid_list *l, int hp_percent,
                                 int32_t gap, int32_t cgap, int moving,
                                 sf_rng *rng, int *fresh);
+/* The same with every living player and every companion on the map (a network game holds up to four of each): a "use
+ * distance" condition looks for any player inside its range, then for any companion. */
+typedef struct {
+    int n, cn;
+    int32_t gap[4], cgap[4];
+} sf_ai_sight;
+const sf_aid_entry *sf_ai_think_sight(sf_ai *ai, const sf_aid_list *l, int hp_percent, const sf_ai_sight *s, int moving,
+                                      sf_rng *rng, int *fresh);
 
 void sf_ai_attack_landed(sf_ai *ai);          /* the blow reached its target */
 void sf_ai_attack_end(sf_ai *ai);             /* the attack animation finished */

@@ -956,14 +956,6 @@ void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py) {
 }
 
 
-/* The network host builds a world of its own for a map one of its clients stands on and it does not simulate
- * (play_net.c: the snapshot, the hits and the drops of that map). */
-int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target) {
-    int32_t px = 0, py = 0;
-    int pdir = 0, bgm = 0;
-    return world_load(w, ib, gamedir, target, 0, &px, &py, &pdir, &bgm);
-}
-
 /* The maps already visited in this session (0x425e00: one slot a map, filled once, 0x426000, and kept until the game is
  * quit). Leaving a map takes away only its effects and missiles (0x429d30 with 4), the companion and the scripts'
  * waits (0x42fb00): enemies, dead or hurt, items on the ground, people, scenery and NET flags stay as they are and stand
@@ -1063,7 +1055,10 @@ static int stash_get(sf_game *g, const char *gamedir, const char *target) {
     }
     world_free(g->w);
     *g->w = *w;
-    g->vm = k->vm; /* its script pointer is &g->w->scs, which holds this map's script again */
+    g->vm = k->vm;
+    g->vm.scs = &g->w->scs; /* the game that takes it may not be the one that left it (a network host) */
+    g->vm.host.user = g;
+    g->vm.g = g->script_globals ? g->script_globals : &g->globals;
     g->has_vm = k->has_vm;
     g->enemy_dead = k->enemy_dead;
     g->nenemy_dead = k->nenemy_dead;
@@ -1072,6 +1067,60 @@ static int stash_get(sf_game *g, const char *gamedir, const char *target) {
     free(k);
     return 1;
 }
+
+/* 0x458de0: every enemy object the map holds draws `rand() % 120` as it is built, in
+ * Scenario.Mct order, bodiless or far away or not */
+static void draw_enemy_phases(sf_game *g) {
+    free(g->enemy_phase);
+    g->nenemy_phase = g->w->mct.nenemies;
+    g->enemy_phase = calloc((size_t)(g->nenemy_phase ? g->nenemy_phase : 1), sizeof *g->enemy_phase);
+    for (int i = 0; g->w->has_mct && i < g->nenemy_phase; i++) g->enemy_phase[i] = sf_crt_rand() % 120;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (e->active && e->mct_idx >= 0 && e->mct_idx < g->nenemy_phase) e->phase = g->enemy_phase[e->mct_idx];
+    }
+}
+
+/* The script runner of a map just read, with the flags of everything placed on it. Returns 1 when it has one. */
+static int bind_script(sf_game *g) {
+    sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand, game_net_store };
+    if (sf_scr_init(&g->vm, &g->w->scs, g->script_globals ? g->script_globals : &g->globals, &host, 1u) != 0) return 0; /* host.rand is the one stream */
+    const sf_mct *m = &g->w->mct;
+    g->has_vm = 1;
+    g->nenemy_dead = m->nenemies;
+    g->enemy_dead = calloc((size_t)(m->nenemies ? m->nenemies : 1), 1);
+    for (int i = 0; i < m->nobjs; i++) {
+        const sf_mct_obj *o = &m->objs[i];
+        int32_t ch = 10000000 + o->id;
+        sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), o->visible);
+        sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), o->meaning);
+        sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), o->solid);
+    }
+    /* NPCs and enemies: the same three flags, from their headers */
+    for (int i = 0; i < m->nnpcs + m->nenemies; i++) {
+        const sf_mct_char *c = i < m->nnpcs ? &m->npcs[i] : &m->enemies[i - m->nnpcs];
+        int32_t ch = (i < m->nnpcs ? 12000000 : 14000000) + c->id;
+        sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
+        sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
+        sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), c->exst);
+    }
+    return 1;
+}
+
+/* A map of the network host that only clients stand on: as it was left, else read from its files. Its entry scripts
+ * do not run here (0x4304b0 is called for the local player only): each client runs them on its own machine. */
+int game_load_foreign(sf_game *g, const char *gamedir, const char *target) {
+    int32_t px = 0, py = 0;
+    int pdir = 0, bgm = 0;
+    if (stash_get(g, gamedir, target) <= 0) {
+        if (world_load(g->w, g->items, gamedir, target, 0, &px, &py, &pdir, &bgm) != 0 || !g->w->has_mct) return -1;
+        draw_enemy_phases(g);
+        if (g->w->has_scs) bind_script(g);
+    }
+    game_sync_objects(g);
+    return 0;
+}
+void game_foreign_keep(sf_game *g) { stash_put(g); }
 
 char g_game_dir[1024];
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
@@ -1085,11 +1134,12 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (rc == 0) fprintf(stderr, "map change: saved\n");
         else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
     }
-    /* Off-line the map stays in memory. A network game still builds its maps anew (docs/net-design.md). */
+    /* The map stays in memory. A network client takes its maps from the host's snapshot instead. */
+    if (g->net_mode == 1) pnet_release_map(target); /* the host joins its clients there: their map becomes its own */
     hover_tick_clear();
     int back = 0;
     char left[sizeof g->w->scenario_id] = "";
-    if (!g_net_active) {
+    if (g->net_mode != 2) {
         if (g->w->has_mct) {
             snprintf(left, sizeof left, "%s", g->w->scenario_id);
             if (stash_put(g) != 0) left[0] = 0;
@@ -1112,18 +1162,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
     }
     g->dlg->open = 0;
     g->warp_pending = 0;
-    if (rc == 0 && !back) {
-        /* 0x458de0: every enemy object the map holds draws `rand() % 120` as it is built, in
-         * Scenario.Mct order, bodiless or far away or not */
-        free(g->enemy_phase);
-        g->nenemy_phase = g->w->mct.nenemies;
-        g->enemy_phase = calloc((size_t)(g->nenemy_phase ? g->nenemy_phase : 1), sizeof *g->enemy_phase);
-        for (int i = 0; g->w->has_mct && i < g->nenemy_phase; i++) g->enemy_phase[i] = sf_crt_rand() % 120;
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            enemy_t *e = &g->w->enemies[i];
-            if (e->active && e->mct_idx >= 0 && e->mct_idx < g->nenemy_phase) e->phase = g->enemy_phase[e->mct_idx];
-        }
-    }
+    if (rc == 0 && !back) draw_enemy_phases(g);
     if (rc == 0) {
         compass_show(NULL); /* stand-in for the entry script's SETCOMPASSES, which names it */
         g->entry_spawn = spawn_id;
@@ -1140,27 +1179,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
         game_sync_objects(g);
     } else if (g->w->has_scs) {
-        sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand, game_net_store };
-        if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, 1u) == 0) { /* host.rand is the one stream */
-            const sf_mct *m = &g->w->mct;
-            g->has_vm = 1;
-            g->nenemy_dead = m->nenemies;
-            g->enemy_dead = calloc((size_t)(m->nenemies ? m->nenemies : 1), 1);
-            for (int i = 0; i < m->nobjs; i++) {
-                const sf_mct_obj *o = &m->objs[i];
-                int32_t ch = 10000000 + o->id;
-                sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), o->visible);
-                sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), o->meaning);
-                sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), o->solid);
-            }
-            /* NPCs and enemies: the same three flags, from their headers */
-            for (int i = 0; i < m->nnpcs + m->nenemies; i++) {
-                const sf_mct_char *c = i < m->nnpcs ? &m->npcs[i] : &m->enemies[i - m->nnpcs];
-                int32_t ch = (i < m->nnpcs ? 12000000 : 14000000) + c->id;
-                sf_scr_add_net_flag(&g->vm, sf_scr_show_flag(ch), c->show);
-                sf_scr_add_net_flag(&g->vm, sf_scr_mean_flag(ch), c->mean);
-                sf_scr_add_net_flag(&g->vm, sf_scr_exst_flag(ch), c->exst);
-            }
+        if (bind_script(g)) {
             /* a client runs the entry scripts when the host's barrier completes (0x418ea0), not at the load */
             if (rc == 0 && !(g->net_mode == 2 && g_pnet && g_pnet->ready))  sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
             game_sync_objects(g);

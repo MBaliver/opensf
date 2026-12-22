@@ -36,6 +36,8 @@ typedef struct play_net {
     /* the other players' drawing state */
     struct {
         int active;
+        int map;                /* the map it was last placed on */
+        int32_t evade, m_evade; /* of its statistics and worn items, for the enemies' hit rolls */
         int32_t x, y;
         int dir, anim;
         float t;
@@ -82,10 +84,10 @@ typedef struct play_net {
     int nparent; int parent[8][2]; /* map -> its town, cached */
     int xport_wait;             /* ticks to wait for the portal our own Transport opens before the cast goes out */
     int cs_have, cs_map, cs_dir; int32_t cs_x, cs_y; /* client: the companion position last sent (info 0xa) */
-    struct { int map; sf_world *w; } fw[4]; /* host: worlds of its own for the maps of clients it does not stand on */
-    int nfw;
+    struct { int map; sf_game *g; } fg[4]; /* host: the games of the maps only clients stand on (foreign_game) */
+    int nfg;
     /* the other players' companions (id 16000000 + slot): a position from info 0xa or the snapshot, drawn when known */
-    struct { int known, present; int32_t x, y, cx, cy; int dir, anim; float t; sf_partner_look look; } rc[SF_NET_MAX_PLAYERS];
+    struct { int known, present, passive; int32_t evade, m_evade; int32_t x, y, cx, cy; int dir, anim; float t; sf_partner_look look; } rc[SF_NET_MAX_PLAYERS];
     char_assets rca[SF_NET_MAX_PLAYERS]; int rca_kind[SF_NET_MAX_PLAYERS];
     int granting;               /* the game_pickup of a pick-up the host granted */
     int error;                  /* the page to show on the way back to the title (g_net_error) */
@@ -135,6 +137,8 @@ void pnet_map_changed(play_net *n, int from_map, int to_map, int entry, int rese
                       int own_portal, int base, int32_t px, int32_t py, int pdir);
 /* Whether the client waits for the host's snapshot and barrier after a map change (+0x43c == 2). */
 int pnet_waiting(const play_net *n);
+/* Host: the local player is about to enter `target`; if clients are there, their map is kept for it to take. */
+void pnet_release_map(const char *target);
 
 /* ---- the host-authoritative parts (play_net.c, called from the game's tick) ---- */
 int pnet_enemy_id(const sf_game *g, const enemy_t *e);  /* the wire id of an enemy, 0 if it has none */

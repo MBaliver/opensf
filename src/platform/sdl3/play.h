@@ -190,7 +190,7 @@ typedef struct {
 enum { MS_SHOT, MS_FX };
 #define STRUCK_GET(b, k) (((b)->struck[(k) >> 5] >> ((k) & 31)) & 1u)
 #define STRUCK_SET(b, k) ((b)->struck[(k) >> 5] |= 1u << ((k) & 31))
-enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
+enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES, FOLLOW_REMOTE /* + who - 3 (body_t): another human's player or companion */ }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
  * (MS_FX), which may hurt what stands within `half` of it once. */
@@ -229,7 +229,7 @@ typedef struct {
     double fx_ang;       /* radians, (cos, -sin) */
     int32_t box[4];
     int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k],
-                          * FOLLOW_PARTNER = on the companion */
+                          * FOLLOW_PARTNER = on the companion, FOLLOW_REMOTE + n = on another human's body */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
     int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
     int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
@@ -244,6 +244,7 @@ typedef struct {
     uint32_t struck[(MAX_ENEMIES + 31) / 32]; /* pierce: enemies already hit, bit k = enemies[k] */
     int struck_player;   /* pierce: the player already hit */
     int struck_partner;  /* pierce: the companion already hit */
+    int struck_remote;   /* pierce: bit `who` of the other humans' bodies already hit (network play) */
     int home;            /* MS_SHOT: enemies[home - 1] it turns toward; 0 = none */
     int home_deg;        /* turn rate in deg/tick (20 for spells, bolt_arg for bolts) */
     int32_t home_x0, home_y0; /* where it started (homing stops once past the target on both axes) */
@@ -620,8 +621,10 @@ typedef struct {
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
-    struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; char name[25]; } remote[3];
-    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3]; } rpartner[3]; /* their companions */
+    struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; char name[25];
+             int alive; int32_t evade, m_evade; /* for the enemies: a target while alive, its evasion in their hit rolls */ } remote[3];
+    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3];
+             int alive; int32_t evade, m_evade; } rpartner[3]; /* their companions */
 } sf_world;
 
 enum {
@@ -690,6 +693,8 @@ typedef struct sf_game {
     int32_t gold, level, sex;
     int32_t entry_spawn;      /* spawn id the current scenario was entered at */
     int net_mode;             /* PLAYMODE: 0 single player, 1 host, 2 client (play_net.c); the scripts read it */
+    int foreign;              /* host: the game of a map only clients stand on (play_net.c foreign_game), ticked without a player */
+    sf_scr_globals *script_globals; /* what the scripts read and write: NULL = `globals`; a foreign map shares the host's */
     int net_slot;             /* this machine's player number (MYPLAYERNO); 0 off-line and on the host */
     int32_t px, py;           /* player position */
     int pdir;                 /* the player's facing (+0x31c), 0..7: the companion is made facing the same way (0x4501c0) */
@@ -1126,7 +1131,9 @@ int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fal
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1);
 void spawn_random_bat(const sf_nav *nav, enemy_t *e, int32_t px, int32_t py);
 void world_free(sf_world *w);
-int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target); /* host: a map it does not simulate */
+int game_load_foreign(sf_game *g, const char *gamedir, const char *target); /* host: a map only clients stand on; 0 or -1 */
+void game_foreign_tick(sf_game *g);                /* and its world tick */
+void game_foreign_keep(sf_game *g);                /* its last player left: kept as it is, like a map the host left */
 int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
                             int32_t x, int32_t y);
 int game_save(sf_game *g, const char *base, const char *out);

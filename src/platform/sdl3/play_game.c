@@ -1689,7 +1689,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
         if (tr != raw) snprintf(text, sizeof text, "%s", tr);
         else if (area != g->w->area_name) snprintf(text, sizeof text, "%s", area);
         else scs_text_to_ascii(text, sizeof text, raw);
-        compass_show(text);
+        if (!g->foreign) compass_show(text);
         break;
     }
     case SF_SCS_OP_MEMORIZEMAGIC: /* spell: learned (flag 3), at the level it already has */
@@ -2878,7 +2878,85 @@ static const int32_t *partner_rect(const sf_game *g, int32_t buf[4]) {
     return buf;
 }
 
+/* The bodies of the other humans of a network game on this map, as an enemy sees them: `who` is 3 + i for the player
+ * remote[i], 6 + i for the companion rpartner[i]. The blow on one is rolled and shown here; its damage is taken on
+ * its own machine only (0x443cb0). */
+enum { WHO_NONE, WHO_PLAYER, WHO_PARTNER, WHO_REMOTE = 3, WHO_RPARTNER = 6, WHO_END = 9 };
+static int remote_body(const sf_game *g, int who, int32_t *x, int32_t *y, const int32_t **rect) {
+    const sf_world *w = g->w;
+    if (who >= WHO_REMOTE && who < WHO_RPARTNER) {
+        int i = who - WHO_REMOTE;
+        *x = w->remote[i].x; *y = w->remote[i].y; *rect = PLAYER_RECT;
+        return w->remote[i].active && w->remote[i].alive;
+    }
+    if (who >= WHO_RPARTNER && who < WHO_END) {
+        int i = who - WHO_RPARTNER;
+        *x = w->rpartner[i].x; *y = w->rpartner[i].y; *rect = SF_PT_RECT;
+        return w->rpartner[i].active && w->rpartner[i].alive;
+    }
+    return 0;
+}
+static int remote_struck(sf_game *g, int who, int hit, int magic, int32_t spark, int32_t spark2, int clip, sf_audio *au) {
+    int32_t x, y;
+    const int32_t *rect;
+    if (!remote_body(g, who, &x, &y, &rect)) return 0;
+    const int pl = who < WHO_RPARTNER, i = who - (pl ? WHO_REMOTE : WHO_RPARTNER);
+    const int32_t ev = pl ? (magic ? g->w->remote[i].m_evade : g->w->remote[i].evade)
+                          : (magic ? g->w->rpartner[i].m_evade : g->w->rpartner[i].evade);
+    if (!sf_combat_roll_hit(&sf_crt, hit, ev)) {
+        game_miss_fx(g, x, y, rect);
+        return 0;
+    }
+    if (spark > 0) game_body_fx(g, spark, -1, FOLLOW_REMOTE + who - WHO_REMOTE, x, y);
+    if (spark2 > 0) game_body_fx(g, spark2, -1, FOLLOW_REMOTE + who - WHO_REMOTE, x, y);
+    if (au && clip >= 0) audio_play_sfx_at(au, clip, 0.7f, g->px, g->py, x, y, 0);
+    return 1;
+}
+/* An enemy's shot, spell or a trap's strike on one of them. */
+static void game_effect_hit_sound(sf_game *g, const missile_t *cb, sf_audio *au);
+static int remote_shot(sf_game *g, const missile_t *b, int who, sf_audio *au) {
+    const enemy_t *e = b->shooter >= 0 && b->shooter < MAX_ENEMIES ? &g->w->enemies[b->shooter] : NULL;
+    const int magic = !b->trap && b->spell >= 0;
+    if (!b->trap && !magic && (!e || !e->has_es || b->slot < 0 || b->slot >= SF_ENEMY_NATTACKS)) return 0;
+    const int hit = b->trap ? 9999 : magic ? b->hit : e->es.hit[b->slot];
+    if (!remote_struck(g, who, hit, magic, b->trap ? 0 : b->hit_fx, b->trap ? 0 : b->hit_fx2, -1, NULL)) return 0;
+    game_effect_hit_sound(g, b, au);
+    return 1;
+}
+/* The nearest of them that the box (l, t, r, b) in world units overlaps, 0 for none. */
+static int remote_in_box(const sf_game *g, int32_t l, int32_t t, int32_t r, int32_t b, int32_t cx, int32_t cy, int64_t *dist) {
+    int best = 0;
+    if (!g->net_mode) return 0;
+    for (int who = WHO_REMOTE; who < WHO_END; who++) {
+        int32_t x, y;
+        const int32_t *rc;
+        if (!remote_body(g, who, &x, &y, &rc) || r < x + rc[0] || l > x + rc[2] || b < y + rc[1] || t > y + rc[3]) continue;
+        int64_t d = (int64_t)sqrt((double)(((int64_t)x - cx) * ((int64_t)x - cx) + ((int64_t)y - cy) * ((int64_t)y - cy)));
+        if (!best || d < *dist) { best = who; *dist = d; }
+    }
+    return best;
+}
+
 int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int32_t px, int32_t py) {
+    if (g->net_mode) { /* the nearest living player of the map in the facing octant or one off it, else a companion */
+        int best = 0;
+        int32_t bg = 0;
+        for (int pass = 0; pass < 2 && !best; pass++)
+            for (int k = 0; k < 4; k++) {
+                int who = pass == 0 ? (k == 0 ? WHO_PLAYER : WHO_REMOTE + k - 1) : (k == 0 ? WHO_PARTNER : WHO_RPARTNER + k - 1);
+                int32_t x = px, y = py, pb[4];
+                const int32_t *rc = PLAYER_RECT;
+                if (who == WHO_PLAYER) { if (!player_targetable(g)) continue; }
+                else if (who == WHO_PARTNER) {
+                    if (!partner_findable(g) || g->partner.passive) continue;
+                    x = g->partner.x; y = g->partner.y; rc = partner_rect(g, pb);
+                } else if (!remote_body(g, who, &x, &y, &rc)) continue;
+                int32_t gap = sf_ai_gap(e->x, e->y, e->rect, x, y, rc);
+                if (gap > range || !sf_blow_sector(e->dir, sf_world_dir8(x - e->x, y - e->y), pass == 0)) continue;
+                if (!best || gap < bg) { best = who; bg = gap; }
+            }
+        return best;
+    }
     int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
     if (player_targetable(g) && gap <= range) {
         if (sf_blow_sector(e->dir, sf_world_dir8(px - e->x, py - e->y), 1)) return 1;
@@ -2899,6 +2977,25 @@ int sf_enemy_blow_target(const sf_game *g, const enemy_t *e, int32_t range, int3
  * Returns 0 for nobody, 1 for the player, 2 for the companion, and its spot in *tx, *ty. */
 int enemy_pick(const sf_game *g, const enemy_t *e, int32_t px, int32_t py, int32_t lo, int32_t hi,
                int32_t *tx, int32_t *ty) {
+    if (g->net_mode) { /* every living player on the map, the nearest first; then every companion */
+        int best = 0;
+        int32_t bg = 0;
+        for (int pass = 0; pass < 2 && !best; pass++)
+            for (int k = 0; k < 4; k++) {
+                int who = pass == 0 ? (k == 0 ? WHO_PLAYER : WHO_REMOTE + k - 1) : (k == 0 ? WHO_PARTNER : WHO_RPARTNER + k - 1);
+                int32_t x = px, y = py, pb[4];
+                const int32_t *rc = PLAYER_RECT;
+                if (who == WHO_PLAYER) { if (!player_targetable(g)) continue; }
+                else if (who == WHO_PARTNER) {
+                    if (!partner_findable(g)) continue;
+                    x = g->partner.x; y = g->partner.y; rc = partner_rect(g, pb);
+                } else if (!remote_body(g, who, &x, &y, &rc)) continue;
+                int32_t gap = sf_ai_gap(e->x, e->y, e->rect, x, y, rc);
+                if ((lo != -1 && gap < lo) || (hi != -1 && gap > hi)) continue;
+                if (!best || gap < bg) { best = who; bg = gap; *tx = x; *ty = y; }
+            }
+        return best;
+    }
     if (player_targetable(g)) {
         int32_t gap = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
         if ((lo == -1 || lo <= gap) && (hi == -1 || gap <= hi)) {
@@ -2937,11 +3034,13 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     int who0 = enemy_pick(g, e, px, py, -1, -1, &qx, &qy);
     int32_t pb[4];
     if (who0 == 2) qrect = partner_rect(g, pb);
+    else if (who0 >= WHO_RPARTNER) qrect = SF_PT_RECT;
     else if (!who0) qx = px + 1000000; /* nobody: out of everyone's reach */
     double dx = (double)qx - e->x, dy = (double)qy - e->y;
     double far = sqrt(dx * dx + dy * dy);
     int32_t gap = who0 ? sf_ai_gap(e->x, e->y, e->rect, qx, qy, qrect) : 1 << 30;
-    int32_t pgap = player_targetable(g) ? sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT) : -1;
+    sf_ai_sight sight = { 0, 0, { 0 }, { 0 } };
+    if (player_targetable(g)) sight.gap[sight.n++] = sf_ai_gap(e->x, e->y, e->rect, px, py, PLAYER_RECT);
 
     /* This gate comes before the flinch and the blow: in 0x458f70 the idle default (mode 7, nothing chosen, busy cleared) skips the
      * state functions altogether, so an enemy in the middle of a blow or a flinch drops it the tick its last target goes (the player
@@ -3041,6 +3140,11 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 g->enemy_landed = 0;
                 game_enemy_hits_partner(g, e, e->slot, au);
                 if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
+            } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) >= WHO_REMOTE) { /* another human's */
+                const int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
+                if (remote_struck(g, sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py), e->es.hit[e->slot], 0, spark, 0,
+                                  SF_SFX_BLOW_LANDS, au))
+                    sf_ai_attack_landed(&e->ai);
             } else {
                 /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
                  * for a target, so a swing at the air draws it too (confirmed against the original's trace;
@@ -3058,13 +3162,20 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     }
 
     /* the companion is a target for the distance conditions when no player is in range */
-    int32_t cgap = partner_findable(g)
-                       ? sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, partner_rect(g, pb))
-                       : -1;
+    if (partner_findable(g))
+        sight.cgap[sight.cn++] = sf_ai_gap(e->x, e->y, e->rect, g->partner.x, g->partner.y, partner_rect(g, pb));
+    for (int who = WHO_REMOTE; g->net_mode && who < WHO_END; who++) {
+        int32_t rx, ry;
+        const int32_t *rc;
+        if (!remote_body(g, who, &rx, &ry, &rc)) continue;
+        int32_t rg = sf_ai_gap(e->x, e->y, e->rect, rx, ry, rc);
+        if (who < WHO_RPARTNER) sight.gap[sight.n++] = rg;
+        else sight.cgap[sight.cn++] = rg;
+    }
     int fresh;
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, e->moving,
-                                        &sf_crt, &fresh);
+    const sf_aid_entry *a = sf_ai_think_sight(&e->ai, e->brain, hp, &sight, e->moving,
+                                              &sf_crt, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0, walk_state = 0; /* walk_state: the walk state ran, also on the tick that ends the walk (0x45b7c0) */
     int prev_action = e->cur_action;
@@ -3187,10 +3298,16 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
 static void game_drop_table(sf_game *g, int32_t table, int32_t x, int32_t y);
 
 /* Option 26 ("Amount of Gold") summed over the worn items (0x44f8b0). */
-static int game_gold_bonus(const sf_game *g) {
+static int game_gold_bonus(const sf_game *g, const enemy_t *e) {
+    const sf_inv *inv = g->foreign ? NULL : g->inv;
     int sum = 0;
-    for (int k = 0; k < SF_PSTAT_NEQUIP; k++)
-        if (g->inv->eq[k]) sum += g->inv->eq_st[k].attr[26];
+    if (g->net_mode == 1 && e->net_killer != g->net_slot) { /* 0x45a030: the killer's, whoever he is */
+        inv = NULL;
+        for (int i = 0; i < 3; i++)
+            if (g->w->remote[i].active && g->w->remote[i].slot == e->net_killer) inv = g->w->remote[i].inv;
+    }
+    for (int k = 0; inv && k < SF_PSTAT_NEQUIP; k++)
+        if (inv->eq[k]) sum += inv->eq_st[k].attr[26];
     return sum;
 }
 
@@ -3198,6 +3315,10 @@ static int game_gold_bonus(const sf_game *g) {
  * drop table and its gold. */
 void game_enemy_spoils(sf_game *g, const enemy_t *e);
 static void game_enemy_killed_ex(sf_game *g, const enemy_t *e, int spoils) {
+    if (g->foreign) { /* nobody of this machine is there to earn anything */
+        if (spoils) game_enemy_spoils(g, e);
+        return;
+    }
     g->kills++;
     if (!g->kill_by_partner) g->power_charge++; /* towards Increased-Power Mode */
     if (!g->kill_by_partner && g->items->has_tbd) { /* 0x44f6f0(7 / 8 / 9, 1): a kill while a buff is on */
@@ -3246,7 +3367,7 @@ void game_enemy_spoils(sf_game *g, const enemy_t *e) {
     if (e->es.drop_table >= 0) game_drop_table(g, e->es.drop_table, e->x, e->y); /* 0x417550 returns only for < 0 */
     /* 0x45a030: the killer's gold bonus (option 26 summed over the worn items) on top of 100 %,
      * the coin at the corpse's box corner (x + box right, y + box bottom + 100). */
-    int gold = sf_combat_gold_drop(&sf_crt, &e->es, game_gold_bonus(g));
+    int gold = sf_combat_gold_drop(&sf_crt, &e->es, game_gold_bonus(g, e));
     if (gold > 0 && g->items->has_ibn) {
         int slot = world_spawn_drop(g->w, g->items, sf_ibn_find(&g->items->ibn, SF_ITEM_MISC, 0),
                                     e->x + e->rect[2], e->y + e->rect[3] + 100);
@@ -4128,6 +4249,16 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
             pa = pa && ax * ax + ay * ay <= r2;
         }
         if (pa) game_shot_on_partner(g, f, au);
+        for (int who = WHO_REMOTE; g->net_mode && who < WHO_END; who++) {
+            int32_t x, y;
+            const int32_t *rc;
+            if (!remote_body(g, who, &x, &y, &rc)) continue;
+            int64_t dx = (int64_t)x - f->x, dy = (int64_t)y - f->y;
+            if (f->has_box ? x + rc[2] >= f->x + f->box[0] && x + rc[0] <= f->x + f->box[2] &&
+                                 y + rc[3] >= f->y + f->box[1] && y + rc[1] <= f->y + f->box[3]
+                           : dx * dx + dy * dy <= r2)
+                remote_shot(g, f, who, au);
+        }
         return dmg;
     }
     int ord[MAX_ENEMIES];
@@ -4262,7 +4393,21 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
             int64_t sd, bd = pl ? opt_near_dist(px - x, py - y) : opt_near_dist(pt->x - x, pt->y - y);
             if (scenery_nearest(g, x, y, b->half, &sd) && sd < bd) pl = pa = 0;
         }
-        if (!pl && !pa) return 0;
+        int64_t rd = 0;
+        int rw = remote_in_box(g, x - b->half, y - b->half, x + b->half, y + b->half, x, y, &rd);
+        if (rw && b->pierce && (b->struck_remote >> rw & 1)) rw = 0;
+        if (rw && !b->hit_all) { /* the nearest of all the bodies and the solid scenery */
+            int64_t sd;
+            if (pl && opt_near_dist(px - x, py - y) <= rd) rw = 0;
+            else if (pa && opt_near_dist(pt->x - x, pt->y - y) <= rd) rw = 0;
+            else if (scenery_nearest(g, x, y, b->half, &sd) && sd < rd) rw = 0;
+            if (rw) pl = pa = 0;
+        }
+        if (rw) {
+            remote_shot(g, b, rw, au);
+            b->struck_remote |= 1 << rw;
+        }
+        if (!pl && !pa && !rw) return 0;
         if (pl) {
             int dmg = game_shot_on_player(g, b);
             *hurt += dmg;
@@ -4458,6 +4603,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             } else if (b->follow == FOLLOW_PARTNER) {
                 b->x = g->partner.x;
                 b->y = g->partner.y;
+            } else if (b->follow >= FOLLOW_REMOTE) {
+                const int32_t *rc;
+                int32_t rx, ry;
+                if (remote_body(g, b->follow - FOLLOW_REMOTE + WHO_REMOTE, &rx, &ry, &rc)) { b->x = rx; b->y = ry; }
             } else if (b->follow >= 2 && b->follow - 2 < MAX_ENEMIES) {
                 const enemy_t *t = &g->w->enemies[b->follow - 2];
                 if (t->active && t->state != ST_DEAD) {
@@ -4548,7 +4697,18 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 int64_t sd, bd = pl ? opt_near_dist(px - x, py - y) : opt_near_dist(pt->x - x, pt->y - y);
                 if (scenery_nearest(g, x, y, b->half, &sd) && sd < bd) pl = pa = 0;
             }
-            if (pl) {
+            int64_t rd = 0;
+            int rw = remote_in_box(g, x - b->half, y - b->half, x + b->half, y + b->half, x, y, &rd);
+            if (rw) {
+                int64_t sd;
+                if (pl && opt_near_dist(px - x, py - y) <= rd) rw = 0;
+                else if (pa && opt_near_dist(pt->x - x, pt->y - y) <= rd) rw = 0;
+                else if (scenery_nearest(g, x, y, b->half, &sd) && sd < rd) rw = 0;
+            }
+            if (rw) {
+                landed = on_body = 1;
+                remote_shot(g, b, rw, au);
+            } else if (pl) {
                 landed = on_body = 1;
                 int dmg = game_shot_on_player(g, b);
                 hurt += dmg;
@@ -4868,6 +5028,8 @@ static void game_fx_sort_body(const sf_game *g, missile_t *f, int follow, int32_
             bx = g->partner.x;
             by = g->partner.y;
         }
+    } else if (follow >= FOLLOW_REMOTE) {
+        if (!remote_body(g, follow - FOLLOW_REMOTE + WHO_REMOTE, &bx, &by, &rc)) rc = NULL;
     } else {
         int k = follow >= 2 ? follow - 2 : -1;
         if (k < 0)
@@ -8153,6 +8315,38 @@ void game_script_tick(sf_game *g) {
      * (difftest 00000006: the original's draws of the batch are in frame 1, with the first EXECFUNCTION); in the frame the
      * original's HUD bars (their sparks) tick between the script and the rain (sfplay: game_rain_after) */
     if (!g->rain_split) game_rain_tick(g);
+}
+
+/* A world tick of a map only clients stand on (0x4274f0 in play mode 1 runs every map that has a player): the people, the
+ * enemies, the falling items, the shots, the effects and the script, in the order of the host's own map. */
+void game_foreign_tick(sf_game *g) {
+    sf_world *w = g->w;
+    int kills = 0, order[MAX_ENEMIES];
+    game_npcs_early(g);
+    world_enemy_order(w, order);
+    for (int k = 0; k < MAX_ENEMIES; k++) {
+        enemy_t *e = &w->enemies[order[k]];
+        if (!e->active) continue;
+        const sf_caf *caf = e->hole || e->asset_idx < 0 ? NULL : &w->enemy_cache[e->asset_idx].caf;
+        if (e->state != ST_DEAD) {
+            if (e->brain) enemy_tick(g, e, caf, g->px, g->py, NULL);
+        } else if (e->hole) {
+            if (e->death_t >= 0) game_corpse_tick(g, e, NULL);
+            e->active = 0;
+        } else if (e->death_t < 0 || game_corpse_tick(g, e, caf)) {
+            e->active = 0;
+        }
+        if (e->shake) e->shake--;
+    }
+    for (int i = 0; i < MAX_DROPS; i++)
+        if (w->drops[i].active && w->drops[i].item) {
+            w->drops[i].halo++;
+            sf_drop_fall_step(&w->drops[i].fall);
+        }
+    game_tick_objects(g, g->px, g->py, &kills, NULL);
+    game_tick_effects(g);
+    game_update_scripts(g, 1);
+    g->warp_pending = g->dlg->open = g->endgame_pending = 0; /* a script's word to a player who is not on this machine */
 }
 
 void game_rain_after(sf_game *g, int ticks) {
