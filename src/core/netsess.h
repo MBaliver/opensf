@@ -21,9 +21,13 @@ typedef struct {
     int32_t map;            /* scenario number the player is on */
     int32_t serial;
     int32_t x, y, facing;   /* the last hard position (info 7 kind 1, records) */
-    int32_t tx, ty;         /* the soft position / walk target */
+    int32_t tx, ty;         /* the walk target */
     int32_t move;           /* 0 walking toward (tx, ty), 1 running toward it, 2 not moving */
     uint32_t updates;       /* bumped on every position or walk message: the game polls it */
+    uint32_t hard_updates;  /* a position to stand on at once: records, info 7 kind 1, a map change (x, y, facing) */
+    uint32_t soft_updates;  /* info 7 kind 0: a position to check the walk against (sx, sy, sfacing) */
+    uint32_t walk_updates;  /* info 8 (move, tx, ty, facing) */
+    int32_t sx, sy, sfacing;
     /* what the player wears (info 0xd, or the record), for drawing the equipment layers */
     sf_np_equip eq;
     int eq_ok;

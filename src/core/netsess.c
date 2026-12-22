@@ -60,6 +60,7 @@ static void set_record(sf_nsess *s, int slot, const sf_np_player *r) {
     p->facing = r->facing;
     p->move = 2;
     p->updates++;
+    p->hard_updates++;
     p->eq_ok = sf_np_dec_equip(r->equip, SF_NP_EQUIP_SZ, &p->eq) == 0;
     p->eq_updates++;
 }
@@ -247,12 +248,13 @@ static void apply_pos(sf_nsess *s, int slot, const sf_np_pos *m) {
     if (m->map != p->map) return; /* 0x451f00: the packet's map must be the player's */
     if (m->serial != p->serial && !m->reset) return; /* a stale serial */
     if (m->kind == 0) {
-        p->tx = m->x; p->ty = m->y;
-        p->move = 0; /* "the walker will go there" */
+        p->sx = m->x; p->sy = m->y; p->sfacing = m->facing; /* only checked against the trail (0x443490) */
+        p->soft_updates++;
     } else {
         p->x = p->tx = m->x; p->y = p->ty = m->y;
         p->facing = m->facing;
         p->move = 2;
+        p->hard_updates++;
     }
     if (m->reset) p->serial++;
     p->updates++;
@@ -265,6 +267,7 @@ static void apply_walk(sf_nsess *s, int slot, const sf_np_walk *m) {
     if (m->kind == 2) { p->x = m->x; p->y = m->y; }
     p->facing = m->facing & 7;
     p->updates++;
+    p->walk_updates++;
 }
 
 /* One packet from `from` (a remote player's slot on the host, 0 = the host on a client). Returns 1 when
@@ -693,4 +696,5 @@ void sf_nsess_place_remote(sf_nsess *s, int slot, int32_t x, int32_t y, int faci
     p->facing = facing;
     p->move = 2;
     p->updates++;
+    p->hard_updates++;
 }

@@ -39,9 +39,16 @@ typedef struct play_net {
         int32_t x, y;
         int dir, anim;
         float t;
-        uint32_t seen;          /* sf_ns_player.updates last applied */
         uint32_t act_seen;      /* sf_ns_player.act_updates last applied */
         uint32_t eq_seen;       /* sf_ns_player.eq_updates last applied */
+        uint32_t hard_seen, soft_seen, walk_seen; /* its hard_updates, soft_updates, walk_updates last applied */
+        int walking;            /* the walker runs: 1 walk, 2 run (the states 2 and 3) */
+        int32_t gx, gy;         /* its goal */
+        int walk_k;             /* ticks since the walk state began */
+        sf_walk walk;
+        int step;               /* the walking-speed step 0..9 of its statistics and worn items */
+        int32_t trail[180][2];  /* its spots of the last 180 ticks (0x44e960) */
+        unsigned trail_n;
         int act;                /* a blow, cast, stagger or fall is playing (0x10) */
         int act_code;
         int sex;                /* 1 male, 0 female */

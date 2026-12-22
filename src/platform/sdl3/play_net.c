@@ -178,6 +178,11 @@ static sf_econ_kind kind_of(const sf_item *it) {
     return (sf_econ_kind){ (int32_t)it->cat, it->id, it->rarity, it->price, it->price_fixed, it->durability };
 }
 
+static int32_t stat_i32(const sf_np_player *rec, int idx) {
+    const uint8_t *p = rec->stat + 24 + 4 * idx;
+    return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
+}
+
 static void rebuild_inv(play_net *n, int i, const sf_np_equip *eq) {
     if (!n->rp[i].inv) n->rp[i].inv = calloc(1, sizeof(sf_inv));
     sf_inv *inv = n->rp[i].inv;
@@ -186,9 +191,9 @@ static void rebuild_inv(play_net *n, int i, const sf_np_equip *eq) {
     memset(inv->eq_st, 0, sizeof inv->eq_st);
     n->rp[i].two_hand = 0;
     if (!n->items || !n->items->has_ibn) return;
-    for (int k = 0; k < 5; k++) { /* weapon, helmet, body armour, shield, boots: category 0, then 1 */
+    for (int k = 0; k < SF_NE_N; k++) { /* weapon, helmet, body armour, shield, boots, accessories: category 0, 1, 2 */
         if (eq->id[k] < 0) continue;
-        const sf_item *it = sf_ibn_find(&n->items->ibn, k == 0 ? SF_ITEM_WEAPON : SF_ITEM_ARMOR, eq->id[k]);
+        const sf_item *it = sf_ibn_find(&n->items->ibn, k == 0 ? SF_ITEM_WEAPON : k < SF_NE_ACC0 ? SF_ITEM_ARMOR : SF_ITEM_ACCESSORY, eq->id[k]);
         if (!it) continue;
         sf_econ_kind kd = kind_of(it);
         sf_econ_state st;
@@ -199,6 +204,74 @@ static void rebuild_inv(play_net *n, int i, const sf_np_equip *eq) {
     }
     const sf_item *w = inv->eq[SF_EQUIP_WEAPON];
     n->rp[i].two_hand = w && w->subtype == 1 ? 1 : w && w->subtype == 3 ? 2 : 0;
+}
+
+/* The other players' walk (0x443490). Their steps come from their own statistics and worn items (+0x300, +0x304). */
+static int remote_speed_step(const play_net *n, int i, const sf_np_player *rec) {
+    const sf_inv *inv = n->rp[i].inv;
+    int32_t base[SF_PSTAT_NSTATS], eff[SF_PSTAT_NSTATS];
+    sf_pstat_item eq[SF_PSTAT_NEQUIP];
+    memset(eff, 0, sizeof eff);
+    memset(eq, 0, sizeof eq);
+    for (int k = 0; k < SF_PSTAT_NSTATS; k++) base[k] = stat_i32(rec, k);
+    for (int k = 0; inv && k < SF_NE_N; k++)
+        if (inv->eq[k]) pstat_item(&eq[k], inv->eq[k], &inv->eq_st[k]);
+    sf_pstat_derive(eff, base, eq, NULL, n->g->items->has_tbd ? &n->g->items->tbd : NULL);
+    return sf_pstat_walk_step(eff, eq);
+}
+static void remote_place(play_net *n, int i, int32_t x, int32_t y, int dir) { /* stand there, a new trail, no walk */
+    typeof(n->rp[0]) *r = &n->rp[i];
+    r->x = x; r->y = y;
+    r->dir = dir & 7;
+    r->walking = 0;
+    r->trail_n = 0;
+    for (int k = 0; k < 180; k++) { r->trail[k][0] = x; r->trail[k][1] = y; }
+}
+static int remote_on_trail(const play_net *n, int i, int32_t x, int32_t y) { /* 0x44e9e0 with 1500 by 1500 */
+    for (int k = 0; k < 180; k++) {
+        const int32_t *t = n->rp[i].trail[k];
+        if (x >= t[0] - 750 && x <= t[0] + 1500 && y >= t[1] - 750 && y <= t[1] + 1500) return 1;
+    }
+    return 0;
+}
+static void remote_walk(play_net *n, int i, const sf_ns_player *p) {
+    typeof(n->rp[0]) *r = &n->rp[i];
+    if (r->soft_seen != p->soft_updates) { /* a position the player has not been near in the last 180 ticks: stand there */
+        r->soft_seen = p->soft_updates;
+        if (!remote_on_trail(n, i, p->sx, p->sy)) remote_place(n, i, p->sx, p->sy, p->sfacing);
+    }
+    if (r->walk_seen != p->walk_updates && !r->act) { /* the walk message waits while a blow or a cast plays */
+        r->walk_seen = p->walk_updates;
+        if (p->tx == r->x && p->ty == r->y) {
+            r->walking = 0;
+            if (p->move == 2) r->dir = p->facing & 7;
+        } else {
+            double dx = (double)p->tx - r->x, dy = (double)p->ty - r->y;
+            int st = p->move == 0 ? 1 : p->move == 1 ? 2 : sqrt(dx * dx + dy * dy) < 1000.0 ? 1 : 2;
+            if (!r->walking) sf_walk_start(&r->walk, r->x, r->y);
+            r->walking = st;
+            r->gx = p->tx; r->gy = p->ty;
+        }
+    }
+    if (r->act) {
+        r->walking = 0;
+        r->t += 1.0f; /* the state plays out in pnet_apply */
+    } else if (r->walking) {
+        int run = r->walking == 2, dir = r->dir, a = run ? 2 : 1;
+        double x = r->x, y = r->y;
+        body_walk_step(n->g, 4, i, &r->walk, &x, &y, r->gx, r->gy, (double)sf_pstat_walk_units(r->step, run, 0), &dir);
+        if (!r->walk.ended || run) { r->x = (int32_t)x; r->y = (int32_t)y; r->dir = dir & 7; } /* as the local walk's end */
+        if (r->walk.ended) r->walking = 0;
+        if (r->anim != a) { r->anim = a; r->walk_k = 0; }
+        else r->walk_k++;
+        r->t = (float)sf_pstat_walk_frame(r->step, r->walk_k);
+    } else {
+        if (r->anim != 0) { r->anim = 0; r->t = 0; }
+        r->t += 1.0f;
+    }
+    r->trail[r->trail_n % 180][0] = r->x;
+    r->trail[r->trail_n % 180][1] = r->y;
+    r->trail_n++;
 }
 
 /* The local equipment as the wire holds it (info 0xd). */
@@ -981,10 +1054,6 @@ static void players_text(play_net *n, const sf_ns_player *pl, sf_game *g, int ma
 /* ---------------------------------------------------------------------------------------------------
  * Companions and people on the wire (info 0xa, line 2)
  * ------------------------------------------------------------------------------------------------- */
-static int32_t stat_i32(const sf_np_player *rec, int idx) {
-    const uint8_t *p = rec->stat + 24 + 4 * idx;
-    return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
-}
 
 /* The town a map belongs to (its Mct's parent), cached: the other end of a Transport portal stands in it. */
 static int map_parent(play_net *n, int map) {
@@ -1242,18 +1311,18 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     if (n->banner > 0) n->banner--;
 
     static int net_log = -1;
-    if (net_log < 0) net_log = getenv("OPENSF_NET_LOG") != NULL;
+    if (net_log < 0) { /* 1: every 30 ticks, 2: every tick */
+        const char *nl = getenv("OPENSF_NET_LOG");
+        net_log = !nl ? 0 : atoi(nl) > 1 ? 1 : 30;
+    }
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) {
         if (i == n->local_slot || !pl[i].in_use || !running || pl[i].map != in->map) { n->rp[i].active = 0; n->rc[i].present = 0; n->rc[i].known = 0; continue; }
         typeof(n->rp[0]) *r = &n->rp[i];
-        if (!r->active || pl[i].updates != r->seen) {
-            if (!r->active) { r->x = pl[i].x; r->y = pl[i].y; r->dir = pl[i].facing & 7; r->anim = 0; r->t = 0; r->act = 0; }
-            r->seen = pl[i].updates;
+        if (!r->active || pl[i].hard_updates != r->hard_seen) { /* a hard position: stand there */
+            if (!r->active) { r->anim = 0; r->t = 0; r->act = 0; r->soft_seen = pl[i].soft_updates; }
             r->active = 1;
-            if (pl[i].move == 2) { /* a hard position: stand there */
-                r->x = pl[i].x; r->y = pl[i].y;
-                r->dir = pl[i].facing & 7;
-            }
+            r->hard_seen = pl[i].hard_updates;
+            remote_place(n, i, pl[i].x, pl[i].y, pl[i].facing);
         }
         r->sex = pl[i].rec.stat[24] != 0; /* stats[0] is the sex */
         rcomp_tick(n, i, &pl[i]);
@@ -1261,6 +1330,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
             r->eq_seen = pl[i].eq_updates;
             rebuild_inv(n, i, &pl[i].eq);
         }
+        r->step = remote_speed_step(n, i, &pl[i].rec);
         if (r->act_seen != pl[i].act_updates) { /* 0x41cbe0: a state code below 0x2c: play it, standing on the spot */
             r->act_seen = pl[i].act_updates;
             int code = pl[i].act[3];
@@ -1274,33 +1344,12 @@ int pnet_tick(play_net *n, const pnet_in *in) {
                 r->act = 0;
             }
             r->x = pl[i].act[11]; r->y = pl[i].act[12]; /* the packet snaps the body to its spot */
+            r->walking = 0;
         }
-        if (net_log && n->tick % 30 == 0)
+        if (net_log && n->tick % (unsigned)net_log == 0)
             fprintf(stderr, "netlog: tick %u remote %d [%s] at %d,%d dir %d anim %d act %d (target %d,%d move %d)\n", n->tick, i,
                     pl[i].name, (int)r->x, (int)r->y, r->dir, r->anim, r->act, (int)pl[i].tx, (int)pl[i].ty, (int)pl[i].move);
-        if (r->act) { r->t += 1.0f; continue; } /* the state plays out in pnet_apply */
-        /* the walker: toward the target at the walk or run step of one tick */
-        if (pl[i].move != 2) {
-            double dx = pl[i].tx - r->x, dy = pl[i].ty - r->y;
-            double dist = sqrt(dx * dx + dy * dy);
-            double step = pl[i].move == 1 ? 720.0 * SF_TICK_S : 420.0 * SF_TICK_S;
-            if (dist > 3000.0) { r->x = pl[i].tx; r->y = pl[i].ty; dist = 0; }
-            if (dist > step) {
-                r->x += (int32_t)(dx / dist * step);
-                r->y += (int32_t)(dy / dist * step);
-                r->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
-                int a = pl[i].move == 1 ? 2 : 1;
-                if (r->anim != a) { r->anim = a; r->t = 0; }
-                r->t += 1.0f;
-            } else {
-                r->x = pl[i].tx; r->y = pl[i].ty;
-                r->anim = 0;
-                r->t += 20.0f * SF_TICK_S;
-            }
-        } else {
-            r->anim = 0;
-            r->t += 20.0f * SF_TICK_S;
-        }
+        remote_walk(n, i, &pl[i]);
     }
     return err;
 }
@@ -1381,6 +1430,7 @@ void pnet_apply(play_net *n, sf_world *w, int map) {
             }
         }
         w->remote[k].active = 1;
+        w->remote[k].slot = i;
         w->remote[k].x = n->rp[i].x;
         w->remote[k].y = n->rp[i].y;
         w->remote[k].dir = dir;

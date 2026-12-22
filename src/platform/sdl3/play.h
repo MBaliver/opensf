@@ -618,7 +618,7 @@ typedef struct {
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
-    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
+    struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
     struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3]; } rpartner[3]; /* their companions */
 } sf_world;
 
@@ -1075,13 +1075,16 @@ void free_char(char_assets *a);
 int get_enemy_asset(sf_world *w, const char *gamedir, int32_t char_id);
 /* The bodies that block a mover (0x4145b0's kind mask: 1 the player, 4 people, 8 enemies, 0x40 the
  * companion; scenery is in the nav's solid rectangles). `self_kind` 0 the player, 1 enemies[self],
- * 2 the companion, is left out. Returns how many were written. */
+ * 2 the companion, 4 the network player of slot `self`, is left out. Returns how many were written. */
 int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max);
 /* One step of the player's walk to (gx, gy) with the engine's walker (0x454930, mode 0, mask 0xff):
  * the box over the exact walls and the other bodies, wall-follow state in `w`. `x, y` is the
  * player's position and is moved. Returns 1 at the goal, -1 when it did not move, else 0; `dir`
  * gets the facing. */
 void player_step_free(const sf_game *g, double *x, double *y, double tx, double ty, double dist, int *dir);
+/* The same for the body `self_kind`, `self` of game_bodies: another player of a network game (4, its slot). */
+int body_walk_step(const sf_game *g, int self_kind, int self, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
+                   double speed, int *dir);
 int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
                      double speed, int *dir);
 /* Places the bodiless enemy `mi` (Mct index) in enemies[slot]. */

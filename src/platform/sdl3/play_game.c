@@ -2720,6 +2720,10 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
                                             out[n].r = (X) + (R)[2]; out[n].b = (Y) + (R)[3]; \
                                             out[n].passable = 0; n++; } } while (0)
     if ((mask & 1) && self_kind != 0) PUT(g->px, g->py, PLAYER_RECT);
+    if (mask & 1) /* every player's object, numbers 0 to 3, blocks the others */
+        for (int i = 0; i < (int)(sizeof g->w->remote / sizeof g->w->remote[0]); i++)
+            if (g->w->remote[i].active && !(self_kind == 4 && self == g->w->remote[i].slot))
+                PUT(g->w->remote[i].x, g->w->remote[i].y, PLAYER_RECT);
     if (mask & 8)
         for (int i = 0; i < MAX_ENEMIES; i++) {
             const enemy_t *e = &g->w->enemies[i];
@@ -2746,8 +2750,13 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
 
 int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
                      double speed, int *dir) {
+    return body_walk_step(g, 0, 0, w, x, y, gx, gy, speed, dir);
+}
+
+int body_walk_step(const sf_game *g, int self_kind, int self, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
+                   double speed, int *dir) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    int nb = game_bodies(g, 0, 0, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int nb = game_bodies(g, self_kind, self, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { (int32_t)llround(*x), (int32_t)llround(*y) }, goal[2] = { gx, gy };
     int32_t out[2];
