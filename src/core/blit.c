@@ -407,7 +407,7 @@ static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
         *x = a->x;
         *y = a->y;
         *rect = a->rect;
-        *layer = cls;
+        *layer = a->floor ? a->floor : cls;
     }
 }
 
@@ -893,7 +893,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
         int standing = !a->caf || a->floor || (bc & 1u);
         if (body && standing && push_idx(&objs_idx, &nobjs, &cap_objs, id) < 0) goto cleanup;
         if (shade && push_idx(&shd_idx, &nshd, &cap_shd, id) < 0) goto cleanup;
-        if (a->floor) continue; /* a floor object is wholly underlay, class 0 */
+        if (a->floor) continue; /* a floor object is wholly underlay, in its own class */
         for (int c = 1; c <= 3; c++) {
             int uid = -(ACT_UNDER + c * ACT_CLS + k + 1);
             if (body && (bc >> c & 1) && push_idx(&objs_idx, &nobjs, &cap_objs, uid) < 0) goto cleanup;

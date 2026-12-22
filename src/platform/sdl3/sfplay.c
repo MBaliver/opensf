@@ -3151,6 +3151,7 @@ title_session:
     int chase_enemy = -1;           /* the enemy a click walks up to (0x449240 kind 2 out of reach: walker mode 1) */
     int chase_end = 0;               /* this tick the chase of an NPC / object / item ended: the target's check runs (0x449240 with 1) */
     int chase_walk = 0;              /* a chase's first tick is a walk, not a run (0x449240 asks only the run key, +0x5c; the held button's handler 0x44... then takes the toggle too) */
+    int hold_en = -1, hold_dir = 0;  /* its target and facing */
     int hold_req = 0;                /* a blow requested by the bow's hold-fire, taken the tick the state is free (+0x318) */
     int warp_rest = 0; /* a warp (a gate or the respawn) was loaded: the next tick is the original's load tick, no world in it */
     int32_t last_gx = 0x7fffffff, last_gy = 0;
@@ -3299,9 +3300,10 @@ title_session:
                 static FILE *pos_log; /* OPENSF_POS_LOG=FILE: `tick x y` of the player at the start of each tick */
                 if (!pos_log && getenv("OPENSF_POS_LOG")) pos_log = fopen(getenv("OPENSF_POS_LOG"), "w");
                 if (pos_log) fprintf(pos_log, "%ld %.4f %.4f cam %d %d\n", replay_ticks, px_f, py_f, sf_cam_ix(&cam), sf_cam_iy(&cam));
-                static FILE *pa_log; /* OPENSF_PANIM_LOG=FILE: `tick chart t atk_n kind dir hp` of the player at the start of each tick (tools/difftest) */
+                static FILE *pa_log; /* OPENSF_PANIM_LOG=FILE: `tick chart t atk_n kind dir hp mp` of the player at the start of each tick (tools/difftest) */
                 if (!pa_log && getenv("OPENSF_PANIM_LOG")) pa_log = fopen(getenv("OPENSF_PANIM_LOG"), "w");
-                if (pa_log) fprintf(pa_log, "%ld %d %.2f %d %d %d %d\n", replay_ticks, (int)panim, (double)panim_t, patk_n, (int)patk_kind, pdir, php);
+                if (pa_log) fprintf(pa_log, "%ld %d %.2f %d %d %d %d %d\n", replay_ticks, (int)panim, (double)panim_t, patk_n, (int)patk_kind, pdir, php,
+                                    (int)game.eff[SF_PS_MP]);
                 static FILE *pt_log; /* OPENSF_PARTNER_LOG=FILE: `tick x,y,state,hp` of the companion at the start of each tick */
                 if (!pt_log && getenv("OPENSF_PARTNER_LOG")) pt_log = fopen(getenv("OPENSF_PARTNER_LOG"), "w");
                 if (pt_log) fprintf(pt_log, "%ld %d,%d,%d,%d,%d,%d\n", replay_ticks, (int)game.partner.x, (int)game.partner.y,
@@ -4155,15 +4157,22 @@ title_session:
                     int en = -1;
                     for (int hi = nh - 1; hi >= 0 && en < 0; hi--)
                         if (hl[hi].kind == 1 && hl[hi].idx >= 0) en = hl[hi].idx;
-                    aim_enemy = en;
+                    int hdir = pdir;
                     if (en >= 0) {
                         const enemy_t *he = &world.enemies[en];
-                        if (he->x != px || he->y != py) pdir = sf_world_dir8(he->x - px, he->y - py);
+                        if (he->x != px || he->y != py) hdir = sf_world_dir8(he->x - px, he->y - py);
                     } else if (gx != px || gy != py) {
-                        pdir = sf_world_dir8(gx - px, gy - py);
+                        hdir = sf_world_dir8(gx - px, gy - py);
                     }
-                    if (!PL_BUSY() && panim != P_ANIM_CAST) PL_ATK_BEGIN();
-                    else hold_req = 1;
+                    if (!PL_BUSY() && panim != P_ANIM_CAST) {
+                        aim_enemy = en;
+                        pdir = hdir;
+                        PL_ATK_BEGIN();
+                    } else { /* the engine asks only when the state is free (+0x2dc): a shot under way keeps its own target */
+                        hold_req = 1;
+                        hold_en = en;
+                        hold_dir = hdir;
+                    }
                 } else {
                     ins.hold_flag = 0; /* param_1[0x588] = 0 */
                     int wblow = in_warrior_blow(&in_s, class6, wstate);
@@ -5162,6 +5171,8 @@ title_session:
             panim_t += g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
         }
         if (hold_req && wtick && !dead && !P_BUSY(panim) && panim != P_ANIM_CAST && panim != P_ANIM_DIE) {
+            aim_enemy = hold_en;
+            pdir = hold_dir;
             PL_ATK_BEGIN(); /* the bow's request (0x4488c0) is taken the tick the last blow's state is over */
         }
         if (wtick) test_walked += hypot(px_f - ipx0, py_f - ipy0);
@@ -5388,9 +5399,9 @@ title_session:
                          : panim == P_ANIM_ATK && patk_step <= 1 && patk_kind == AK_WARRIOR &&
                                    !game_has_bowgun(&game) ? SF_FLINCH_ARMOR
                          : SF_FLINCH_NORMAL;
+        inv.sel_spell = sel_spell; /* the shields' price reads it (game_shield_cost) */
         for (int t = 0; t < ai_ticks; t++) {
             game_power_tick(&game, &au);
-            game_portal_tick(&game, &au);
             inv.tick++;
             belt_press_tick(&inv);
             inv_window_tick(&inv);
@@ -5546,6 +5557,9 @@ title_session:
         game.py = py;
         game.rain_split = 1;
         game_update_scripts(&game, wtick);
+        /* 0x4201b0 runs right after the world's tick (0x41e9xx: 0x4274f0, then the portals): its draw is the frame's last but the
+         * bars' (difftest mage_cast6 frame 457: after the trap's shot) */
+        for (int t = 0; t < wtick; t++) game_portal_tick(&game, &au);
         if (wtick) { /* the HUD bars' logic tick, then the rain objects (the original's order in the frame, difftest 01000004) */
             hud_bar_advance(&inv, php, pmax_hp);
             game_rain_after(&game, wtick);

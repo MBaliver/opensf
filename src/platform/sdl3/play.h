@@ -216,6 +216,9 @@ typedef struct {
     int mine;            /* 1: a mine lying (its child object), 2: its blast (never misses) */
     int mine_age;        /* mine 1: ticks since it was laid (the mine object's int 0x18) */
     int mine_gone;       /* mine 1: the child ended (touched or out of life), the blast follows */
+    uint32_t born;       /* the world tick (obj_tick) it was made in: an effect's object is made by the effects pass, so its first tick is the next one */
+    int drawn;           /* it ran in the last objects pass: an object is drawn by its own tick only (0x45e1e0), its last one included */
+    float draw_t;        /* the frame counter it drew with: the count before that tick's step */
     uint32_t serial;     /* unique per object made, so a slot reused is not mistaken for it */
     int light;           /* the object's +0xc0: Dark.njp part light + 1 lit around it, -1 = none */
     int fx_speed;        /* MS_FX: units a tick along fx_ang from (fx_x0, fx_y0), 0 = stands */
@@ -253,8 +256,8 @@ typedef struct {
     int run, orb;        /* a missile a run follows: runs[run - 1], its orb'th */
     int anim;            /* MS_FX: animation drawn (the object's +0x58) */
     int height;          /* draw height in world units (+0x54 / int 9) */
-    int sort_set;        /* MS_FX: sorted by the point (x + sort_x, y + sort_y) = the source body's (right + 1, bottom + 1) (0x42b860) */
-    int32_t sort_x, sort_y;
+    int32_t srect[4];    /* the record's box (words 8..0xb), relative to its spot: what the picture is sorted by */
+    int under;           /* the record's word 0x17: 0x80 = 2, drawn under the standing objects in that class; 0 = by its cells */
     uint32_t layer_mask; /* non-zero: bit k enables layer k (bolts 1..3) */
     int cadence_pm;      /* frame rate per mille per tick (+0x70; 0/1000 = 1 frame/tick) */
     int level;           /* a spell's cast level (its stagger, tables 70..78) */
@@ -265,7 +268,8 @@ typedef struct {
     int blood;           /* MS_SHOT of the player's: the blow's absorption roll (0x44f990) was non-zero */
     int extra_spark;     /* the attack's word 0x48: 20 % of the time a second spark on the body (0x443cb0, 0x459690) */
     int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
-    int fade120;         /* effects 21010..21012 (0x42cba0): green tint fades over the last 30 of 120 ticks */
+    int pool;            /* effects 21010..21012 (0x42cba0): opacity 500, falling to 0 over the last 30 of 120 ticks */
+    int16_t tint[3];     /* record words 0x19..0x1b, R G B per mille (0, 0, 0 = none): the companion's Explosion, 500 500 1200 */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
     /* The Hunter's falling arrow (effect 9000, 0x42b9e0): the effect (a wait of rand % 15, then ten ticks that
      * bring the option down on its target) and the option itself in one record. */
@@ -592,6 +596,7 @@ typedef struct {
     spellrun_t runs[MAX_RUNS];
     minerun_t mruns[MAX_MINE_RUNS];
     uint32_t missile_serial;
+    uint32_t obj_tick;      /* world ticks done (game_tick_effects ends one) */
     uint32_t effect_serial; /* counts the effects made, for the list's newest-first order */
     int arrow_asset;     /* opt_cache entry of the Hunter volley arrow (00000003), -1 = none */
     int bolt_asset;      /* opt_cache entry of the layered bowgun bolt (00000000), -1 = none */

@@ -137,7 +137,7 @@ typedef struct {
     int fadeable;          /* a class-0 scenario object (0x4032c0): fades to 50 % in front of the player */
     int top;               /* sf_draw_zoomed only: a light over the whole world (the spell auras) */
     int ground_item;       /* an item lying on the ground (g_sort_props) */
-    int floor;             /* if non-zero, drawn with the floor layer, under everything else */
+    int floor;             /* if non-zero, wholly drawn under the standing objects, in this underlay class (1..3) */
     int nopick;            /* not in the mouse's pick list (scenery whose MEAN flag is 0) */
     const int16_t *tint;   /* per-channel RGB strength per mille, NULL = unchanged */
     const int16_t (*layer_tint)[3]; /* the same per layer, NULL = none */

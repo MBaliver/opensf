@@ -42,8 +42,10 @@ env -u WAYLAND_DISPLAY -u DISPLAY ${VC:+OPENSF_REPLAY_VCLOCK=1} OPENSF_REPLAY_ME
   timeout "$SECS" "$SFPLAY" $START_ARGS --fps 60 "$O" --replay "$REPLAY" >"$OUT/osf.log" 2>&1
 echo "rc=$?" >>"$OUT/osf.log"
 set -e
-for p in "$OUT"/*.ppm; do
-  [ -e "$p" ] || continue
-  ffmpeg -loglevel error -y -i "$p" "${p%.ppm}.png" && rm -f "$p"
-done
+python3 -I - "$OUT" <<'PY'
+import glob, os, sys
+from PIL import Image
+for p in glob.glob(os.path.join(sys.argv[1], "*.ppm")):
+    Image.open(p).save(p[:-4] + ".png", compress_level=1); os.remove(p)
+PY
 echo "run_osf: done -> $OUT"

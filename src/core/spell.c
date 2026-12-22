@@ -9,7 +9,8 @@ int sf_spell_params_get(const sf_tbd *tbd, int spell, int level, sf_spell_params
     if (level > SF_SPELL_LEVELS) level = SF_SPELL_LEVELS;
     if (!tbd) return 0;
     out->power = sf_tbd_get_int(sf_tbd_find(tbd, 17), spell, level - 1, 0);
-    out->hit = sf_tbd_get_int(sf_tbd_find(tbd, 18), spell, level - 1, 0);
+    /* Ice Blast's cast reads Hell Fire's row (0x43b3f0: 0x417410(4, level, 1) beside 0x417410(5, ..)) */
+    out->hit = sf_tbd_get_int(sf_tbd_find(tbd, 18), spell == SF_SPELL_ICE_BLAST ? SF_SPELL_HELL_FIRE : spell, level - 1, 0);
     out->mp = sf_tbd_get_int(sf_tbd_find(tbd, 16), spell, level - 1, 0);
     return 0;
 }

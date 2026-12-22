@@ -4499,7 +4499,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
-        if (!missile_live(b) || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
+        /* 0x45e1e0: an object puts itself on the screen in its own tick, with the count before the step */
+        const int by_effect = b->miss || b->volley || b->chill || b->mine; /* moved by their effect: as they stand */
+        if (!(by_effect ? missile_live(b) : b->drawn) || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
         const char_assets *ca = &w->opt_cache[b->asset];
         if (ca->caf.nanims < 1) continue;
         /* Bolts have a chart per facing; stones and balls one shared chart. */
@@ -4507,24 +4509,17 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int mdir = b->kind == MS_SHOT ? b->m.dir : b->chart;
         int dir = ca->caf.anims[manim].charts[mdir].frames > 0 ? mdir : 8;
         int len = caf_len(&ca->caf, manim, dir);
-        int raw = (int)b->anim_t;
+        int raw = (int)(by_effect ? b->anim_t : b->draw_t);
         int frame = len > 0 ? ((ca->caf.anims[manim].status & 1) ? raw % len
                                : raw < len ? raw : len - 1) : 0;
-        /* 0x42cba0: from its tick 90 the effect's middle tint falls (120 - n) * 500 / 30, to 0 */
-        static int16_t fade_tint[MAX_MISSILES][3];
-        int16_t *ftint = NULL;
-        if (b->fade120 && 120 - b->life >= 90) {
-            ftint = fade_tint[i];
-            ftint[0] = ftint[2] = 1000;
-            ftint[1] = (int16_t)(b->life * 500 / 30);
-        }
-        const int sort_set = b->kind == MS_FX && b->sort_set;
+        /* 0x42cba0: opacity 500, from the effect's tick 90 (120 - n) * 500 / 30 */
+        const int alpha = !b->pool ? 0 : raw < 90 ? 500 : raw < 120 ? (120 - raw) * 500 / 30 : 1;
         actors[nactors++] = (sf_actor){
-            .tint = ftint,
+            .tint = b->tint[0] || b->tint[1] || b->tint[2] ? b->tint : NULL,
             .x = b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
             .y = b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y,
-            .rect = { sort_set ? b->sort_x : -SF_MISSILE_HALF, sort_set ? b->sort_y : -SF_MISSILE_HALF,
-                      sort_set ? b->sort_x : SF_MISSILE_HALF, sort_set ? b->sort_y : SF_MISSILE_HALF },
+            .rect = { b->srect[0], b->srect[1], b->srect[2], b->srect[3] },
+            .alpha = alpha, .floor = b->under,
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = manim, .dir = dir, .frame = frame,
@@ -4557,7 +4552,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 .x = w->portal_x, .y = w->portal_y,
                 .rect = { -50, -50, 50, 50 },
                 .sprites = &ib->portal_pat, .frame = i,
-                .floor = 1, .add = 1, .height = h < 0 ? 0 : h,
+                .floor = 2, .add = 1, .height = h < 0 ? 0 : h,
                 .tint = portal_tint[i],
             };
         }
@@ -4576,7 +4571,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 .x = w->rportal[k].x, .y = w->rportal[k].y,
                 .rect = { -50, -50, 50, 50 },
                 .sprites = &ib->portal_pat, .frame = i,
-                .floor = 1, .add = 1, .height = h < 0 ? 0 : h,
+                .floor = 2, .add = 1, .height = h < 0 ? 0 : h,
                 .tint = rportal_tint[k][i],
             };
         }
@@ -4609,7 +4604,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const missile_t *b = &w->missiles[i];
         if (b->kind != MS_FX || !b->miss || b->life <= 0) continue;
         actors[nactors++] = (sf_actor){
-            .x = b->x, .y = b->y, .rect = { b->sort_x, b->sort_y, b->sort_x, b->sort_y },
+            .x = b->x, .y = b->y, .rect = { b->srect[0], b->srect[1], b->srect[2], b->srect[3] },
             .sprites = &ib->miss_pat, .frame = 0,
             .height = b->height, .alpha = b->miss_shown,
         };

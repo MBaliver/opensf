@@ -80,9 +80,9 @@ def shot_diff(res, name):
         return None
     a = load(po)
     # the original's picture is the frame of the event's tick or a neighbour (README): of OpenSF's frame at that
-    # tick and the ones either side (NAME_m1, NAME_p1) the closest one is compared
+    # tick and the ones either side (NAME_m1..m5, NAME_p1..p5) the closest one is compared
     best = None
-    for suf in ("", "_m1", "_p1"):
+    for suf in [""] + ["_%s%d" % (c, k) for k in range(1, 6) for c in "pm"]:
         pv = os.path.join(res, "osf", name + suf + ".png")
         if not os.path.exists(pv):
             continue
@@ -170,7 +170,7 @@ def parse_osf_log(path):
     if not os.path.exists(path):
         return ticks, ""
     txt = open(path, errors="replace").read()
-    for m in re.finditer(r"replay: shot (\S+?)\.ppm\n(?:replay: shot \S+_m1\.ppm\n)?replay: shot at tick (\d+) \(world ticks (\d+), (\d+) ms\)", txt):
+    for m in re.finditer(r"replay: shot (\S+?)\.ppm\n(?:replay: shot \S+_m\d\.ppm\n)*replay: shot at tick (\d+) \(world ticks (\d+), (\d+) ms\)", txt):
         nm = os.path.basename(m.group(1))
         ticks[nm] = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
     rc = re.findall(r"^rc=(\d+)", txt, re.M)

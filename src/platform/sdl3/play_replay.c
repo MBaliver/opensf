@@ -180,28 +180,53 @@ static void write_ppm(const char *dir, const char *name, const uint32_t *fb, int
     fprintf(stderr, "replay: shot %s\n", path);
 }
 
-/* A shot also writes the frame before (NAME_m1) and the frame after (NAME_p1): the original's frame a shot catches
- * is the event's tick or a neighbour, so the comparison picks the closest of the three. */
+/* A shot also writes the REPLAY_NEAR frames before (NAME_m1..) and after (NAME_p1..): the original's picture is taken
+ * from the outside, on the event's tick or a few later, so the comparison picks the closest of them. */
+enum { REPLAY_NEAR = 5 };
 int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
-    static uint32_t *prev; /* the previous frame's 640 x 480 window */
-    static char post[64];
-    if (!prev) prev = malloc(640 * 480 * sizeof *prev);
-    int hit = 0;
-    if (post[0]) { write_ppm(r->dir, post, fb, fb_w, ox, oy); post[0] = 0; }
+    static uint32_t *ring[REPLAY_NEAR]; /* the last frames' 640 x 480 windows */
+    static int nring;                   /* frames seen */
+    static char post[48];
+    static int post_k;
+    char nm[64];
+    int hit = 0, same = 0;
+    if (post[0] && nring && ring[(nring - 1) % REPLAY_NEAR]) {
+        const uint32_t *p = ring[(nring - 1) % REPLAY_NEAR];
+        int y = 0;
+        while (y < 480 && !memcmp(p + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *p)) y++;
+        same = y == 480;
+    }
+    if (post[0] && !same) {
+        snprintf(nm, sizeof nm, "%s_p%d", post, ++post_k);
+        write_ppm(r->dir, nm, fb, fb_w, ox, oy);
+        if (post_k == REPLAY_NEAR) post[0] = 0;
+    }
     if (r->shot[0]) {
-        char nm[64];
         write_ppm(r->dir, r->shot, fb, fb_w, ox, oy);
-        if (prev) {
-            snprintf(nm, sizeof nm, "%s_m1", r->shot);
-            write_ppm(r->dir, nm, prev, 640, 0, 0);
+        for (int k = 1; k <= REPLAY_NEAR && k <= nring; k++) {
+            const uint32_t *p = ring[(nring - k) % REPLAY_NEAR];
+            if (!p) continue;
+            snprintf(nm, sizeof nm, "%s_m%d", r->shot, k);
+            write_ppm(r->dir, nm, p, 640, 0, 0);
         }
-        snprintf(post, sizeof post, "%s_p1", r->shot);
+        snprintf(post, sizeof post, "%s", r->shot);
+        post_k = 0;
         r->shot[0] = 0;
         hit = 1;
     }
-    if (prev)
+    /* two frames a tick: one alike the last is not a neighbour */
+    if (nring && ring[(nring - 1) % REPLAY_NEAR]) {
+        const uint32_t *p = ring[(nring - 1) % REPLAY_NEAR];
+        int y = 0;
+        while (y < 480 && !memcmp(p + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *p)) y++;
+        if (y == 480) return hit;
+    }
+    uint32_t **slot = &ring[nring % REPLAY_NEAR];
+    if (!*slot) *slot = malloc(640 * 480 * sizeof **slot);
+    if (*slot)
         for (int y = 0; y < 480; y++)
-            memcpy(prev + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *prev);
+            memcpy(*slot + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof **slot);
+    nring++;
     return hit;
 }
 

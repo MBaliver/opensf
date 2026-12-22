@@ -14,6 +14,6 @@ for s in "$@"; do
   cp -r --reflink=auto "$BASE/results/$s/orig" "$W/results/$s/"
   run=compare.sh; grep -q '^# fixture:' "$HERE/scenarios/$s.in" && run=enemy.sh   # enemy.sh places the fixture's enemies
   DIFFTEST_WORK=$W "$HERE/$run" "$HERE/scenarios/$s.in" --only osf >"$W/compare.log" 2>&1
-  echo "$TAG $s $(python3 -I "$HERE/sites.py" "$W/results/$s" "$ROOT/build/sfplay" --score 2>/dev/null || echo 0)"
+  echo "$TAG $s $(python3 -I "$HERE/sites.py" "$W/results/$s" "${SFPLAY:-$ROOT/build/sfplay}" --score 2>/dev/null || echo 0)"
   rm -rf "$W/game" "$W/pfx"
 done

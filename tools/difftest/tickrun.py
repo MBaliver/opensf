@@ -215,7 +215,7 @@ def main():
     posf = open(os.environ["TICKRUN_POS"], "w") if os.environ.get("TICKRUN_POS") else None
     prev_pos = None
     prev_pa = None
-    last_in = None
+    last_keys = {}; last_in = None
     # TICKRUN_ENEMIES=FILE: `frame x,y x,y ...` of every enemy object (vtable 0x476d98, x/y at +0x18/+0x1c), read 12 ms into each frame
     enef = open(os.environ["TICKRUN_ENEMIES"], "w") if os.environ.get("TICKRUN_ENEMIES") else None
     enes, chg, eth = None, None, None
@@ -295,6 +295,21 @@ def main():
                 if iw is not None and None not in iw and iw != last_in:
                     last_in = iw
                     with open(os.environ["TICKRUN_INPUT"], "a") as inf: inf.write("%d %d %d %d %d\n" % ((v,) + iw))
+                # beside it keys.log: `frame vk held` when a key's held word changes, from the block's own list (0x4562f0: count, then
+                # a pointer to 0x1c-byte entries vk, last, held, ..), the global 0x48d8b4
+                kb = rd_u32(mem, 0x48d8b4)
+                kn, ka = (rd_u32(mem, kb), rd_u32(mem, kb + 4)) if kb else (0, 0)
+                if ka and kn and kn < 256:
+                    try:
+                        mem.seek(ka)
+                        kd = struct.unpack("<%dI" % (7 * kn), mem.read(28 * kn))
+                    except (OSError, ValueError, struct.error):
+                        kd = ()
+                    for i in range(len(kd) // 7):
+                        vk, held = kd[7 * i], kd[7 * i + 2]
+                        if vk > 2 and held != last_keys.get(vk, 0):
+                            last_keys[vk] = held
+                            with open(os.path.join(os.path.dirname(os.environ["TICKRUN_INPUT"]), "keys.log"), "a") as kf: kf.write("%d %d %d\n" % (v, vk, held))
             if os.environ.get("TICKRUN_PTGT") and pl and v != last:
                 # TICKRUN_PTGT=FILE: `frame target-id state angle` of the player: the click's target enemy (+0x1264, -1 none), the state (+0x314), the aim angle (+0x1268, double)
                 sgn2 = lambda x: x - (1 << 32) if x is not None and x >= 1 << 31 else x
