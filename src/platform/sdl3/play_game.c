@@ -2664,6 +2664,14 @@ void game_death_begin(sf_game *g, sf_audio *au) {
 
 /* ---- enemy behaviour ---- */
 
+/* The death cry (table at 0x4815d8). */
+static void enemy_cry(sf_game *g, const enemy_t *e) {
+    if (!g->au || e->asset_idx < 0) return;
+    int clip = sf_sfx_enemy_death(g->w->enemy_cache[e->asset_idx].char_id);
+    audio_why(g->au, "enemy death cry");
+    if (clip >= 0) audio_play_sfx_at(g->au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
+}
+
 static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 static void game_enemy_cast(sf_game *g, enemy_t *e, int32_t px, int32_t py);
 
@@ -2951,7 +2959,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         e->has_goal = 0;
         e->moving = 0;
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
-        enemy_cycle(g, e, caf, au, 0, 0);
+        e->ctr = 0; /* the state's own function (the draw, the counter, the sounds) does not run; it starts at 0 on waking (+0x1f8 = 7) */
         return 0;
     }
 
@@ -2983,8 +2991,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         e->ai.ticks++; /* the action's timer (+0x208) counts in every state (0x459254) */
         e->state_timer = (float)(e->hit_time - e->hit_t);
         if (e->hit_t >= e->hit_time) {
-            e->mark = SF_MARK_NONE;
-            enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            /* mode 7 from the next tick; this one still draws the stagger, and the counter goes on from here (0x45bb20) */
+            if (e->mark != SF_MARK_FREEZE) e->mark = SF_MARK_NONE;
+            e->state = ST_IDLE;
+            e->ctr = e->hit_t;
             e->moving = e->has_goal = 0; /* state 7: a walk the stagger cut is over (0x45bb20) */
             sf_ai_stagger_end(&e->ai);
         }
@@ -3033,7 +3043,9 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             }
         }
         if ((int)e->anim_t >= len - 1) { /* the frame reached the last one (clamped) */
-            enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
+            /* mode 7 from the next tick: this one draws the last frame, and an idle that follows counts on from it (0x45a2f0) */
+            e->state = ST_IDLE;
+            e->ctr = len - 1;
             sf_ai_attack_end(&e->ai);
         }
         return dmg;
@@ -3048,7 +3060,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
     const sf_aid_entry *a = sf_ai_think(&e->ai, e->brain, hp, pgap, cgap, e->moving,
                                         &sf_crt, &fresh);
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
-    int walking = 0;
+    int walking = 0, walk_state = 0; /* walk_state: the walk state ran, also on the tick that ends the walk (0x45b7c0) */
     int prev_action = e->cur_action;
     if (a && fresh) e->cur_action = a->action;
 
@@ -3101,6 +3113,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         }
     } else if (a && a->action == SF_AI_APPROACH) {
         if (fresh) e->moving = 1;
+        walk_state = e->moving;
         if (e->moving && gap > 0) {
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, qx, qy, &gx, &gy);
@@ -3109,6 +3122,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         e->moving = walking;
     } else if (a && a->action == SF_AI_RETREAT) {
         if (fresh) e->moving = 1;
+        walk_state = e->moving;
         if (e->moving && far > 1.0) { /* the goal is 10001 away from the target (range 10000 + 1) */
             int32_t gx, gy;
             enemy_walk_goal(g, e, a, fresh, qx - dx / far * 10001.0, qy - dy / far * 10001.0, &gx, &gy);
@@ -3141,6 +3155,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
             sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
             e->wcount = 0;
         }
+        walk_state = e->has_goal;
         if (e->has_goal) {
             /* the walker's mode 3 (0x454310) is set up with the tick limit WALK (0x45c4fd): its counter equal to the limit
              * ends the walk before any step (read from the original: four enemies stopped after exactly WALK = 120 steps) */
@@ -3151,10 +3166,11 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         e->wcount++;
     }
 
-    if (walking) {
+    if (walk_state) {
         /* the walk state draws the run animation when the entry's param 6 is set (0x45b7c0) */
         enemy_anim(e, ST_MOVE, a && a->param[SF_AIP_RUN] && caf->nanims > E_ANIM_RUN ? E_ANIM_RUN : E_ANIM_WALK);
         enemy_cycle(g, e, caf, au, 1, e->es.walk_anim_speed);
+        if (!walking) e->state = ST_IDLE; /* there, or stuck: mode 7 from the next tick, the counter going on */
     } else {
         enemy_anim(e, ST_IDLE, E_ANIM_IDLE);
         enemy_cycle(g, e, caf, au, 0, 0);
@@ -3276,6 +3292,7 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
     /* A chart 8 of the death animation, when there is one, is what plays. */
     if (caf && caf->nanims > E_ANIM_DIE && sf_caf_chart_length(&caf->anims[E_ANIM_DIE].charts[8]) > 0)
         e->dir = 8;
+    if (e->death_t == 1) enemy_cry(g, e); /* on the state's second tick (+0x1e8 == 1) */
     int len = caf_len(caf, E_ANIM_DIE, e->dir);
     e->anim_t = (float)sf_corpse_frame(e->death_t, len);
     e->fade = sf_corpse_opacity(e->death_t, len);
@@ -3335,11 +3352,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         /* 0x459690: the ice on the body (the stagger's effect draw) does not wait for the HP check */
         if (st.staggered && e->brain && st.time > 0 && mark == SF_MARK_CHILL)
             game_chill(g, 2 + (int)(e - g->w->enemies), e->x, e->y, st.time);
-        if (g->au && e->asset_idx >= 0) { /* the death cry (table at 0x4815d8) */
-            int clip = sf_sfx_enemy_death(g->w->enemy_cache[e->asset_idx].char_id);
-            audio_why(g->au, "enemy death cry");
-            if (clip >= 0) audio_play_sfx_at(g->au, clip, 1.0f, g->px, g->py, e->x, e->y, 0);
-        }
+        if (!e->has_es) enemy_cry(g, e); /* a stray bat has no dying state (game_corpse_tick) */
         game_enemy_dies(g, e);
         return 1;
     }
@@ -3437,11 +3450,12 @@ int game_strike(sf_game *g, enemy_t *e, double dx, double dy, double d) {
         if (dmg > 0) game_weapon_fx(g, e, spark, w ? w->hit_fx : -1);
     }
     g->strike_landed = dmg > 0;
+    if (dmg <= 0) return 0; /* a miss never reaches the hurt routine (0x459690): no stagger roll, no shake */
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, d, &a, game_elem_vs(g, e, 0));
-    if (dmg > 0 && blood) game_enemy_blood(g, e);
-    if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
+    if (blood) game_enemy_blood(g, e);
+    game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
     /* the weapon's wear roll (30 %) comes after the target's hurt method returned (0x436a3d in 0x4364e0, the
      * same in its siblings), so after the stagger and the spark rolls (confirmed against the draw trace) */
     if (wear) game_weapon_wear(g);
@@ -3935,7 +3949,8 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     /* The hurt routine (0x459690) runs for every hit that lands: the record's word 0x49 is the
      * spell's id and a player's record counts a use of it (0x44f6f0(spell, 0)). A miss never gets
      * there. */
-    if (landed && tbd) sf_pstat_spell_use(&g->ps, tbd, b->spell);
+    if (!landed) return 0;
+    if (tbd) sf_pstat_spell_use(&g->ps, tbd, b->spell);
     g->kill_by_spell = 1;
     g->hit_mark = sf_spell_mark(b->spell);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a,
@@ -3943,12 +3958,12 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     g->kill_by_spell = 0;
     /* the attack's word 0x48 is set only by Earth Spears and Sonic Blade (0x43e000, 0x43e5e0): the 20 % extra spark of
      * the hurt routine's tail (0x459690), rolled before the death check, so a killing blow rolls too */
-    if (landed && dmg > 0 && (b->spell == SF_SPELL_EARTH_SPEARS || b->spell == SF_SPELL_SONIC_BLADE))
+    if (dmg > 0 && (b->spell == SF_SPELL_EARTH_SPEARS || b->spell == SF_SPELL_SONIC_BLADE))
         game_extra_spark(g, e);
     if (died && kills) (*kills)++;
     /* An option object's own hit sound (record words 0x76 / 0x77, -1 = none: the hurt routine 0x459690
      * plays only 0x3d and 0x77) plays when its blow lands, and nothing else does. */
-    if (au && landed && b->hit_sfx)
+    if (au && b->hit_sfx)
         audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
     return died;
 }
@@ -4052,15 +4067,16 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
     g->blow_chart = -1;
     /* a bolt that lands rolls no wear (0x459690 never touches the weapon): its one point goes at the shot (0x437fe0) */
     int dmg = game_hit_enemy_ex(g, e, 0);
-    if (dmg > 0) game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
+    if (dmg <= 0) return; /* a miss: the hurt routine (0x459690) never runs */
+    game_weapon_fx(g, e, b->hit_fx, b->hit_fx2);
     sf_stagger_attack a;
     player_blow_stagger(g, &a);
     int died = game_strike_dmg_ex(g, e, dmg, dx, dy, sqrt(dx * dx + dy * dy), &a, game_elem_vs(g, e, 0));
-    if (dmg > 0 && b->blood) game_enemy_blood(g, e);
-    if (dmg > 0) game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
+    if (b->blood) game_enemy_blood(g, e);
+    game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
     if (died && kills) (*kills)++;
     /* The bolt is a 0x42a300 object: its hit sound is clip 7 (record word 0x77), played when the blow lands. */
-    if (au && dmg > 0 && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
+    if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -4533,7 +4549,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 landed = on_body = 1;
                 int dmg = game_shot_on_player(g, b);
                 hurt += dmg;
-                if (dmg && au) audio_play_sfx_at(au, 0x15, 0.7f, g->px, g->py, x, y, 0);
+                if (dmg && au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, x, y, 0); /* the shot's own clip (7), as on the companion */
             } else if (pa) {
                 landed = on_body = 1;
                 game_shot_on_partner(g, b, au);
@@ -5702,7 +5718,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
                 int slot = world_enemy_slot(g->w, so->link);
                 if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
             } else if (so->partner_use && so->usable) {
-                if (game_check_obj(g, i) && au) audio_play_sfx(au, 0x37, 0.6f);
+                game_check_obj(g, i);
             }
         }
         int ord[MAX_ENEMIES];

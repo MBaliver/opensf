@@ -4154,7 +4154,7 @@ int pick_actor_enemy(const sf_world *w, const enemy_t *e, sf_actor *out) {
         .layer_mask = mc ? mc->layer_mask : 0, .is_player = 0,
         .layer_tint = mc ? mc->layer_tint : NULL,
         .nlayer_tint = mc ? SF_MCT_NLAYERS : 0,
-        .grey = e->state == ST_HIT && e->mark == SF_MARK_FREEZE,
+        .grey = (e->state == ST_HIT || e->anim == E_ANIM_HIT) && e->mark == SF_MARK_FREEZE, /* its last tick too */
         .alpha = e->state == ST_DEAD ? e->fade : 0,
     };
     return 1;

@@ -350,7 +350,7 @@ int caf_len(const sf_caf *caf, int anim, int dir) {
  * since the last check, has a layer-0 cell with status 0x40 (SF_CELL_EVENT);
  * a swing may hold several. Charts without one fall back to `fallback`. */
 int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fallback) {
-    int from = t0 <= 0.0f ? -1 : (int)t0, to = (int)t1, any = 0, hit = 0;
+    int from = t0 < 0.0f ? -1 : (int)t0, to = (int)t1, any = 0, hit = 0;
     if (caf && anim >= 0 && anim < caf->nanims && dir >= 0 && dir < SF_CAF_CHARTS &&
         caf->anims[anim].charts[dir].nlayers > 0) {
         const sf_caf_layer *l = &caf->anims[anim].charts[dir].layers[0];
@@ -366,14 +366,14 @@ int caf_blow(const sf_caf *caf, int anim, int dir, float t0, float t1, float fal
 /* The status bits 0x400, 0x800 and 0x1000 (sound 0, 1, 2 of the enemy sound
  * tables) of the layer-0 cells of the frames the animation reached since the
  * last check: frames (t0, t1], taken modulo the chart's length so that a
- * looping walk or idle passes its cell once a turn. t0 <= 0 includes frame 0. */
+ * looping walk or idle passes its cell once a turn. t0 < 0 includes frame 0. */
 int caf_cell_bits(const sf_caf *caf, int anim, int dir, float t0, float t1) {
     if (!caf || anim < 0 || anim >= caf->nanims || dir < 0 || dir >= SF_CAF_CHARTS ||
         caf->anims[anim].charts[dir].nlayers <= 0)
         return 0;
     const sf_caf_layer *l = &caf->anims[anim].charts[dir].layers[0];
     if (l->ncells <= 0) return 0;
-    int from = t0 <= 0.0f ? -1 : (int)t0, to = (int)t1, bits = 0;
+    int from = t0 < 0.0f ? -1 : (int)t0, to = (int)t1, bits = 0;
     if (to - from > l->ncells) from = to - l->ncells;
     for (int f = from + 1; f <= to; f++)
         bits |= (uint16_t)l->cells[f % l->ncells].status & 0x1c00;

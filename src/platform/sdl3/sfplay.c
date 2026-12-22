@@ -2554,7 +2554,7 @@ title_session:
     int patk_spin = 0, pspin_n = -1, pspin_done = 0, pspin_chart = 21, pspin_frame = 0, pspin_dir = 0;
     /* the cast playing: its spell (picked when it began), its chart (11 or
      * 13, then 12 or 14 held for pcast_hold frames) */
-    int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1, pcast_portal = 0;
+    int pcast_spell = -1, pcast_chart = P_ANIM_CAST, pcast_hold = 1;
     int pcast_n = -1; /* ticks counted since the state began (the engine's +0x30c; -1 = not entered yet) */
     /* The blow states (0x435e60 .. 0x439140): which one, the tick counter after this tick's update (the
      * engine's +0x30c), the last frame checked for the blow flag (+0x310), the first chart (patk_chart is
@@ -4247,7 +4247,6 @@ title_session:
                                         if (ho->x != px || ho->y != py)
                                             pdir = sf_world_dir8(ho->x - px, ho->y - py);
                                         path_n = path_i = 0;
-                                        audio_play_sfx(&au, 0x37, 0.6f);
                                     }
                                 } else if (!PL_BUSY()) {
                                     use_obj_idx = hover_idx;
@@ -4264,7 +4263,6 @@ title_session:
                                         if (hn->x != px || hn->y != py)
                                             pdir = sf_world_dir8(hn->x - px, hn->y - py);
                                         path_n = path_i = 0;
-                                        audio_play_sfx(&au, 0x37, 0.6f);
                                     }
                                 } else if (!PL_BUSY()) {
                                     talk_npc_idx = hover_idx;
@@ -4389,7 +4387,7 @@ title_session:
                                         cast_ty = world.enemies[en].y;
                                     }
                                     if (cost < 0 || game.eff[SF_PS_MP] < cost || pl.caf.nanims <= P_ANIM_CAST) {
-                                        audio_play_sfx(&au, 0x37, 0.4f); /* not enough MP */
+                                        /* not enough MP: nothing happens, in silence */
                                     } else if (game_cast_spend_mp(&game, sel_spell)) {
                                         if (cast_tx != px || cast_ty != py)
                                             pdir = sf_world_dir8(cast_tx - px, cast_ty - py);
@@ -4770,7 +4768,7 @@ title_session:
                 if (pcast_spell == SF_SPELL_TRANSPORT) {
                     game.px = px;
                     game.py = py;
-                    pcast_portal = game_transport_open(&game, cast_tx, cast_ty, &au);
+                    game_transport_open(&game, cast_tx, cast_ty, &au);
                 }
             } else {
                 panim_t = (float)(int)((double)pcast_n * game_cast_rate(&game, pcast_spell));
@@ -4778,11 +4776,8 @@ title_session:
             }
             if (!patk_hit && caf_blow(&pl.caf, pcast_chart, pdir, t0, panim_t, cast_len / 2.0f)) {
                 patk_hit = 1;
-                if ((pcast_spell == SF_SPELL_TRANSPORT
-                         ? pcast_portal
-                         : game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp)) &&
-                    pcast_spell != SF_SPELL_HEAL)
-                    audio_play_sfx(&au, 0x16, 0.6f);
+                if (pcast_spell != SF_SPELL_TRANSPORT)
+                    game_player_cast_blow(&game, pcast_spell, cast_tx, cast_ty, pdir, 0, &php, pmax_hp);
             }
             /* the state ends once its frame reaches the chart's last + the hold */
             if ((int)panim_t >= cast_len - 1 + pcast_hold) {
@@ -5216,7 +5211,6 @@ title_session:
                 if (game_check_npc(&game, talk_npc_idx)) {
                     if (tn->x != px || tn->y != py)
                         pdir = sf_world_dir8(tn->x - px, tn->y - py);
-                    audio_play_sfx(&au, 0x37, 0.6f);
                 }
                 path_n = path_i = 0;
                 talk_npc_idx = -1;
@@ -5249,7 +5243,6 @@ title_session:
                 if (game_check_obj(&game, use_obj_idx)) {
                     if (to->x != px || to->y != py)
                         pdir = sf_world_dir8(to->x - px, to->y - py);
-                    audio_play_sfx(&au, 0x37, 0.6f);
                 }
                 path_n = path_i = 0;
                 use_obj_idx = -1;
@@ -5377,13 +5370,6 @@ title_session:
             for (int i = 0; i < MAX_SOBJS; i++)
                 if (world.sobjs[i].active && world.sobjs[i].is_anim && world.sobjs[i].shown)
                     world.sobjs[i].anim_t += 1.0f; /* the scenery's frame counter: one a tick while it is shown (0x45ddd0) */
-            for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick */
-                drop_t *dr = &world.drops[i];
-                if (!dr->active || !dr->item) continue;
-                if (sf_drop_fall_step(&dr->fall))
-                    audio_play_sfx_at(&au, sf_drop_land_clip(dr->item->cat, dr->item->id), 0.7f, px, py,
-                                      dr->x, dr->y, 0);
-            }
         }
 
         /* The enemies, missiles, spells and companion: one tick, never caught up. The world goes on while
@@ -5450,6 +5436,14 @@ title_session:
             game.px = px;
             game.py = py;
             partner_tick(&game, px, py, &kills, &au);
+            for (int i = 0; i < MAX_DROPS; i++) { /* the bounce of a dropped item, one step a tick: the items (40000000 up) come
+                                                     * after the enemies in the objects pass, so a kill's spoils move on that tick */
+                drop_t *dr = &world.drops[i];
+                if (!dr->active || !dr->item) continue;
+                if (sf_drop_fall_step(&dr->fall))
+                    audio_play_sfx_at(&au, sf_drop_land_clip(dr->item->cat, dr->item->id), 0.7f, px, py,
+                                      dr->x, dr->y, 0);
+            }
             int hurt = game_tick_objects(&game, px, py, &kills, &au);
             game_tick_effects(&game);
             game_lvmsg_tick(&game);

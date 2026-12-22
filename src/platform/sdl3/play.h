@@ -59,7 +59,7 @@ enum {
     MAX_LABELS = 16,
     MAX_SHOPS = 8,
     MAX_STOCK = SF_SHOP_MAX_ITEMS,
-    MAX_DROPS = 32,
+    MAX_DROPS = 512,     /* with 32 the 33rd item on the ground was lost without a word */
     PACK_W = 9, PACK_H = 4,          /* the backpack grid */
     BELT_W = 4, BELT_H = 2,          /* the quick-use belt */
     NSTORES = 10, STORE_W = 9, STORE_H = 10, /* the storage: ten tabs of 9 x 10 */
@@ -70,7 +70,8 @@ enum {
     MAX_BAG = PACK_W * PACK_H + BELT_W * BELT_H + (NSTORES + 1) * STORE_W * STORE_H + NSPEC * PACK_W * 2 +
               PACK_W * PACK_H,
     MAX_ITEM_MODELS = 12,
-    MAX_CACHE = 12,
+    MAX_CACHE = 64,      /* models of a kind in one area: the shipped maps use up to 13 kinds of scenery (00010003, 01030000), and with
+                          * 12 the last one, the doors, was silently missing; there are 29 scenery models, each still or moving */
     MAX_PORTALS = 32,
     MAX_MISSILES = 128,
     MAX_OPT_CACHE = 64,
