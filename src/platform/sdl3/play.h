@@ -147,6 +147,7 @@ typedef struct {
     int asset_idx;
     int mct_idx;         /* index in Scenario.Mct's enemy list, -1 = not from the scenario */
     int has_es;          /* es holds its real stat block */
+    int mean_off;        /* its MEAN flag is 0: the mouse does not pick it */
     int hole;            /* bodiless (Mct char -1, the "Enemy Hole"): no sprite, never moves; hit through
                           * its body box, and by clicks on the scenery that stands in for it */
     sf_enemy_stats es;
@@ -1400,6 +1401,9 @@ int screenshot_write(const char *dir, const sf_surface *s, char *out, size_t out
 int save_shot_write(const char *save_name);
 void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
                 int *out_kind, int *out_idx);
+void hover_tick(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my);
+void hover_tick_clear(void);
+void hover_tick_top(const sf_world *w, int *out_kind, int *out_idx);
 /* The whole hover list (the engine's RKC_RPGSCRN_OBJECTDISP of 0x4165d0): everything the pick box
  * touches, the one find_hover returns LAST. Returns the count (at most `max`). */
 int find_hover_list(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,

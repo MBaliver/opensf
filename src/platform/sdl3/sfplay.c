@@ -4102,6 +4102,7 @@ title_session:
             int vcx = cam_x, vcy = cam_y, vmx = mx, vmy = my; /* the camera zoom's view: what the cursor is over */
             zoom_mouse(&vcx, &vcy, &vmx, &vmy);
             sf_obl_pixel_to_world(vcx + vmx, vcy + vmy, &cur_wx, &cur_wy);
+            hover_tick(&world, &items, vcx, vcy, vmx, vmy);
             int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
                           ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
                           (inv.open && mx >= WIN_X && my < 412) ||
@@ -5625,7 +5626,7 @@ title_session:
         int vcx = cam_x, vcy = cam_y, vmx = (int)cur_mx, vmy = (int)cur_my; /* the camera zoom's view */
         zoom_mouse(&vcx, &vcy, &vmx, &vmy);
         if (!cur_on_ui) {
-            find_hover(&world, &items, vcx, vcy, vmx, vmy, &hover_kind, &hover_idx);
+            hover_tick_top(&world, &hover_kind, &hover_idx);
         } else {
             hover_kind = 0;
             hover_idx = -1;

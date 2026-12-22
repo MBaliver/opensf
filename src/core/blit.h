@@ -154,6 +154,10 @@ typedef struct {
  * top-left. An object whose pattern has no build rect is never picked. */
 int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1);
 
+/* The draw order of n actors by themselves (SortDisplayObject over a list that holds only them):
+ * order[] gets their indices, the one behind first. */
+void sf_actor_order(const sf_actor *actors, int n, int *order);
+
 /* Draws the ground chips of `map` with map pixel (cam_x, cam_y) at the
  * surface's top-left. */
 void sf_draw_ground(sf_surface *dst, const sf_map *map, int cam_x, int cam_y);

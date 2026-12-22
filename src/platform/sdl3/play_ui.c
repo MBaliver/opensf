@@ -2653,14 +2653,15 @@ void opt_prio_click(play_opt *o, int pos) {
  * within a kind, the nearest. OpenSF's own boxes stand for NORMAL; the other
  * ranges grow or shrink them by the difference of the engine's pick boxes. */
 enum { HV_MAX = MAX_DROPS + MAX_ENEMIES + MAX_NPCS + MAX_SOBJS };
-static struct { int rank, d2, seq, kind, idx; } g_hv[HV_MAX];
+static struct { int rank, d2, seq, kind, idx, under; } g_hv[HV_MAX];
+static sf_actor g_hv_act[HV_MAX]; /* what each of them draws */
 static int g_hv_n;
 
 /* Everything the box touches is kept (the engine's list holds it all); the order is made in find_hover_list. */
-static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, int *best_d2,
-                      int *out_kind, int *out_idx) {
-    (void)best_rank; (void)best_d2; (void)out_kind; (void)out_idx;
+static void hover_try(int kind_rank, int d2, int kind, int idx, const sf_actor *a, int under) {
     if (g_hv_n >= HV_MAX) return;
+    g_hv_act[g_hv_n] = *a;
+    g_hv[g_hv_n].under = under;
     g_hv[g_hv_n].rank = kind_rank;
     g_hv[g_hv_n].d2 = d2;
     g_hv[g_hv_n].seq = g_hv_n;
@@ -2669,13 +2670,16 @@ static void hover_try(int kind_rank, int d2, int kind, int idx, int *best_rank, 
     g_hv_n++;
 }
 
-/* The pick's order: the highest rank wins, within a rank the nearest, a tie the first found, and the
- * winner is the list's last (the walk, and the consumers 0x40ee70 / 0x4165d0, start from the end). */
+/* The pick's order (0x4165d0): the highest rank wins; within a rank first the things with a pixel under
+ * the cursor's very point (CheckDisplayObject), the frontmost of them, then the nearest of those only the
+ * box touches, a tie again the frontmost. The winner is the list's last (the walk, and the consumers
+ * 0x40ee70 / 0x4165d0, start from the end). */
 static int hv_cmp(const void *pa, const void *pb) {
-    const int *a = pa, *b = pb; /* rank, d2, seq: ascending rank, descending d2, descending seq */
+    const int *a = pa, *b = pb; /* rank, d2, seq (the draw order), kind, idx, under */
     if (a[0] != b[0]) return a[0] < b[0] ? -1 : 1;
-    if (a[1] != b[1]) return a[1] > b[1] ? -1 : 1;
-    return a[2] > b[2] ? -1 : a[2] < b[2] ? 1 : 0;
+    if (a[5] != b[5]) return a[5] < b[5] ? -1 : 1;
+    if (!a[5] && a[1] != b[1]) return a[1] > b[1] ? -1 : 1;
+    return a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0;
 }
 
 int g_world_shot_want, g_world_shot_ok;
@@ -2768,17 +2772,14 @@ int pick_half(void) {
  * boxes). The list is ordered by the kinds' priority, and within a kind by the distance from the
  * object's world position to the world point under the cursor (nearest last = picked, as the
  * consumers 0x40ee70 and 0x4165d0 take the end of the list). */
-static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
-                int *out_kind, int *out_idx) {
-    *out_kind = 0;
-    *out_idx = -1;
-    int best_d2 = 999999, best_rank = -1;
+static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my) {
     int h = pick_half();
     int x0 = mx - h, y0 = my - h, x1 = mx + h, y1 = my + h;
     int32_t gx, gy; /* CalcWorldPos of the cursor's map pixel */
     sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
     sf_actor a;
 #define PICK_D2(ox, oy) ((int)hypot((double)((ox) - gx), (double)((oy) - gy)))
+#define PICK_UNDER() (sf_actor_pick(&a, cam_x, cam_y, mx, my, mx, my) != 0)
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
@@ -2786,19 +2787,19 @@ static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, 
         if (!d->active || d->fall.phase != 2 || !pick_actor_drop(ib, d, &a) ||
             !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
             continue;
-        hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &best_rank, &best_d2, out_kind, out_idx);
+        hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &a, PICK_UNDER());
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
-        if (!e->active || e->state == ST_DEAD || e->hole) continue; /* a hole is picked through its scenery */
+        if (!e->active || e->state == ST_DEAD || e->hole || e->mean_off) continue; /* a hole is picked through its scenery */
         if (!pick_actor_enemy(w, e, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
-        hover_try(g_opt.prio[PK_ENEMY], PICK_D2(e->x, e->y), 1, i, &best_rank, &best_d2, out_kind, out_idx);
+        hover_try(g_opt.prio[PK_ENEMY], PICK_D2(e->x, e->y), 1, i, &a, PICK_UNDER());
     }
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
         if (!n->active || !n->shown || !n->mean || !n->name[0]) continue;
         if (!pick_actor_npc(w, n, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
-        hover_try(g_opt.prio[PK_PEOPLE], PICK_D2(n->x, n->y), 2, i, &best_rank, &best_d2, out_kind, out_idx);
+        hover_try(g_opt.prio[PK_PEOPLE], PICK_D2(n->x, n->y), 2, i, &a, PICK_UNDER());
     }
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
@@ -2806,23 +2807,25 @@ static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, 
          * scenery (a mean one), the click goes to the enemy (0x448aa0). */
         int linked = so->link >= 0 && so->mean;
         int stand_in = linked ? world_enemy_slot(w, so->link) : -1;
-        if (!so->active || !so->shown || (!so->name[0] && !so->usable && !linked)) continue;
+        if (!so->active || !so->shown || !so->mean) continue; /* one with no name and no script is picked too: it only lights up */
         if (!pick_actor_sobj(w, so, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
         int d2 = PICK_D2(so->x, so->y);
         if (linked) /* kind 5: its enemy is gone, nothing to act on, still drawn red */
-            hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &best_rank, &best_d2, out_kind,
-                      out_idx);
+            hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &a, PICK_UNDER());
         else
-            hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &best_rank, &best_d2, out_kind, out_idx);
+            hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &a, PICK_UNDER());
     }
 #undef PICK_D2
+#undef PICK_UNDER
 }
 
 int find_hover_list(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,
                     in_hover *out, int max) {
-    int k, i;
+    static int order[HV_MAX];
     g_hv_n = 0;
-    hover_collect(w, ib, cam_x, cam_y, mx, my, &k, &i);
+    hover_collect(w, ib, cam_x, cam_y, mx, my);
+    sf_actor_order(g_hv_act, g_hv_n, order);
+    for (int j = 0; j < g_hv_n; j++) g_hv[order[j]].seq = j;
     qsort(g_hv, (size_t)g_hv_n, sizeof g_hv[0], hv_cmp);
     int n = g_hv_n < max ? g_hv_n : max;
     for (int j = 0; j < n; j++) { /* keep the top n: the list's end */
@@ -2840,6 +2843,33 @@ void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y,
     if (find_hover_list(w, ib, cam_x, cam_y, mx, my, &top, 1) == 1) {
         *out_kind = top.kind;
         *out_idx = top.idx;
+    }
+}
+
+/* The tick's own list: the engine makes it at the start of a tick (0x40ede0, before the player, the enemies and the
+ * scroll) and names and lights its top at the end (0x40ee70), so the tag is of the picture shown before this one. */
+static in_hover g_tick_hv[HV_MAX];
+static int g_tick_nhv;
+
+void hover_tick(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my) {
+    g_tick_nhv = find_hover_list(w, ib, cam_x, cam_y, mx, my, g_tick_hv, HV_MAX);
+}
+
+void hover_tick_clear(void) { g_tick_nhv = 0; }
+
+/* The last of the list that is still there. */
+void hover_tick_top(const sf_world *w, int *out_kind, int *out_idx) {
+    *out_kind = 0;
+    *out_idx = -1;
+    for (int j = g_tick_nhv - 1; j >= 0; j--) {
+        int k = g_tick_hv[j].kind, i = g_tick_hv[j].idx;
+        if (k == 1 && (i < 0 || !w->enemies[i].active || w->enemies[i].state == ST_DEAD || w->enemies[i].mean_off)) continue;
+        if (k == 2 && !(w->npcs[i].active && w->npcs[i].mean)) continue;
+        if (k == 3 && !(w->sobjs[i].active && w->sobjs[i].mean)) continue;
+        if (k == 4 && !w->drops[i].active) continue;
+        *out_kind = k;
+        *out_idx = i;
+        return;
     }
 }
 

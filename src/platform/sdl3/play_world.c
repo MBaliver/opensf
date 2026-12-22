@@ -1085,6 +1085,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
     }
     /* Off-line the map stays in memory. A network game still builds its maps anew (docs/net-design.md). */
+    hover_tick_clear();
     int back = 0;
     char left[sizeof g->w->scenario_id] = "";
     if (!g_net_active) {

@@ -2186,6 +2186,10 @@ void game_sync_objects(sf_game *g) {
             sf_nav_block_rect(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
                               so->x + so->rect[2], so->y + so->rect[3]);
     }
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        enemy_t *e = &g->w->enemies[i];
+        if (e->active) e->mean_off = enemy_flag(g, e, 1) == 0;
+    }
     for (int i = 0; i < MAX_NPCS; i++) { /* SETACTIVE / SETINACTIVE on people */
         npc_t *n = &g->w->npcs[i];
         if (!n->active) continue;

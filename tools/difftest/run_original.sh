@@ -119,11 +119,13 @@ while read -r t op a b; do
   if [ "$TICK0" -ge 0 ]; then     # by the engine's tick
     want=$(( TICK0 + (t + 16) / 33 ))
     # (a tick that stops for 0.4 s means the engine is not running: the load screen, or it has exited after a
-    # Save and Exit; then the wall clock decides)
+    # Save and Exit; then the wall clock decides, counted from the tick's last change: a machine that stalled for
+    # half a second used to get every later event at once)
     while :; do
       cur_tick; [ "$TICK" -ge "$want" ] && break
       [ "$TICK" != "$LASTT" ] && { LASTT=$TICK; LASTMS=$(now_ms); }
-      [ $(( $(now_ms) - LASTMS )) -gt 400 ] && break
+      idle=$(( $(now_ms) - LASTMS ))
+      [ $idle -gt 400 ] && [ $idle -ge $(( t - (LASTT - TICK0) * 33 )) ] && break
       sleep 0.001
     done
     # the game takes its input at a point of the frame that sits right behind the counter's change (fired at +0..3 ms the

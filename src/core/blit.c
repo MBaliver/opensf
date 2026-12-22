@@ -539,6 +539,15 @@ static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, 
     free(c);
 }
 
+void sf_actor_order(const sf_actor *actors, int n, int *order) {
+    for (int i = 0; i < n; i++) order[i] = -(i + 1);
+    sort_obj_list(NULL, actors, order, n);
+    for (int i = 0; i < n; i++) {
+        int cls;
+        order[i] = entry_actor(order[i], &cls);
+    }
+}
+
 static int push_idx(int **arr, int *n, int *cap, int val) {
     if (*n == *cap) {
         int ncap = *cap ? *cap * 2 : 128;
