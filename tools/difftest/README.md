@@ -1,8 +1,9 @@
 # difftest: the original ShadowFlare against OpenSF, by execution
 
 Runs the ORIGINAL `ShadowFlare.exe` headless (Wine inside a private Xvfb), drives it and OpenSF
-(`sfplay`) with the same input script from the same save, and compares the saves, the pictures and
-the timing. Every `compare.sh` run writes its own `report.md`.
+(`sfplay`) with the same input script from the same save, and compares, tick by tick: every `rand()` draw
+and who asked for it, the pictures, the sounds, HP and MP, positions, and the save at the end. Every
+`compare.sh` run writes its own `report.md`.
 
 ```sh
 cmake -S . -B build && cmake --build build          # sfplay and sfinfo
@@ -19,16 +20,32 @@ Pillow. About 40 s a run of the original, one scenario ~ 1.5 min.
 |---|---|
 | `setup.sh` | one-time sandbox, idempotent (called by the others) |
 | `run_original.sh INPUT OUTDIR [--slot N] [--load-wait SEC]` | the original, driven by xdotool |
-| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen; the time limit (60 s) also from `OSF_SECONDS` (a loaded machine needs more: compare.sh passes it on) |
-
-| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen (`OSF_SECONDS` = the timeout, default 60; `SFPLAY` = the binary, also the one `compare.sh` scores with) |
-| `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md` |
+| `run_osf.sh INPUT OUTDIR [--slot N] [--seconds S]` | OpenSF, `sfplay --replay`, offscreen (`OSF_SECONDS` = the timeout, default 60; `SFPLAY` = the binary) |
+| `compare.sh INPUT [--no-run] [--only orig\|osf]` | both, then `compare.py` -> `report.md`; `enemy.sh` does it for a scenario with `# fixture:` lines |
+| `record.sh SCEN...` | records originals afresh into `$DIFFTEST_BASE/results`; can run several at once |
+| `round.sh OUT JOBS [SCEN...]` | OpenSF against those recordings, `JOBS` at a time (all 145 by default); one verdict line each |
+| `net2.sh SCEN OUT` | two OpenSF on 127.0.0.1: the host plays the scenario, the client watches; both position logs |
 | `compare.py`, `waitscene.py` | the comparison; the "LOADING is over" detector |
-| `tickrun.py` | starts the original, publishes its engine tick (and `rand()` draw count) from process memory |
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp; the town ones (`shop_*`, `sell`, `dye`, `equip`, `warehouse`, see below); `kill_drop` (enemy.sh) |
+| `tickrun.py`, `patch_trace.py`, `xin.py` | starts the original and reads its memory; the `rand()` and sound trace of the sandbox exe; the input injector |
+| `sites.py RES SFPLAY --seq` | the draws, one by one: index, asking function, tick. `--score` only counts equal indices: it does **not** see two sides drawing in another order |
+| `sounds.py RES --list` | the sound effects, by clip and tick |
+| `scenarios/*.in` | the 145 input scripts |
 | `../sfsetscen` (built with `sfplay`) | writes a copy of a save that resumes in another scenario: `build/sfsetscen IN OUT 0 0` = Remote Town. Every `.in` names its area with a `# seed ID SPAWN` line (or `scenario=` in its `# mksave:` line), so the result does not depend on where `$DIFFTEST_WORK/seed/0000.Ssv` stands |
 
-| `scenarios/*.in` | walk, fight, inventory, cast, pickup, warp, idle, idle_fast, windows (every window opened and shot), talk |
+Looking at a round (`look/`, each takes result directories, `OUT/*/results/*`):
+
+| script | shows |
+|---|---|
+| `pairs.py SFPLAY RES...` | which OpenSF function sits at each `rand()` caller of the original; a rare pair is a different order inside the tick |
+| `picrank.py MIN RES...` | every picture that differs by MIN % or more, worst first |
+| `sndsum.py RES...` | per clip: matched, missing, extra, shifted |
+| `vitals.py RES...` | the ticks where HP or MP differ |
+| `badrec.py BASE/results` | recordings that stalled (record those again) |
+| `zoom.py OUT.jpg BASE SCEN:SHOT...` | the busiest window of a difference, enlarged |
+| `phase.py`, `shift.py`, `first.py` | which frame, or which offset in pixels, a region of the picture matches best |
+
+A round is finished when nothing in these lists is unexplained. Look at the pictures: a percentage hides small
+things (a two-line name drawn as one was 0.1 %).
 
 ## Safety and what the sandbox is
 
@@ -127,19 +144,11 @@ the MEASURED paint rate: the original's `rand()` stream would depend on how fast
 (about 120 draws a tick; 60 would overflow the 128-entry slot arrays and hang the game). Checked byte by byte,
 idempotent.
 
-What is still not identical (measured with the RNG probe, `fight` scenario):
+How the two runs are lined up:
 
-* **Load and the first ticks now match** (see "The rand() stream at the start of a session" in docs/formats.md): the
-  original's 376 draws before its first logic tick are 11 of the title loop, 127 enemy phases and 238 of the save loader
-  (it builds every item of the save as a new, rolled item first). The earlier note of "3730 unidentified draws" and of
-  a "spark gate at tick 27" was an artefact: the probe only starts at tick ~28 and the sparks draw from tick 1.
-  `run_osf.sh` passes `--skip-draws 11` (the title loop's draws, because `--save` starts in the world).
-  The title constructor's 10 draws are on another thread's stream and never reach `sf_crt`.
-* **The streams then agree tick by tick for the first 27 ticks** and stay within 5..12 draws up to tick ~170
-  (`fight`); after that an enemy's AI decides a few ticks earlier or later (a gap that crosses the 5000 wake limit at a
-  slightly different tick), the first fight diverges by ~100..160 draws.
-* The companion (INACTIVE) is drawn as a lighter, sideways wolf in the original and as a darker one facing the
-  camera in OpenSF; its spot is now the original's: on the player with the player's facing, after the first load and after a warp (read from process memory).
+* **Load.** The original's 376 draws before its first logic tick are 11 of the title loop, 127 enemy phases and 238 of the save loader
+  (it builds every item of the save as a new, rolled item first). `run_osf.sh` passes `--skip-draws 11` (the title loop's draws, because
+  `--save` starts in the world). The title constructor's 10 draws are on another thread's stream and never reach `sf_crt`.
 * t = 0: the original's is the tick at which `waitscene.py` sees the HUD (T0, written to `events.log`); `compare.sh` passes it to
   `run_osf.sh --t0 T0` (`OPENSF_REPLAY_T0`), so OpenSF fires an event at tick T0 + 1 + (t + 16) / 33, the same state.
 * **Events at the original's ticks** (2026-12-14): `compare.sh` hands OpenSF `osf_events.py`'s rewrite of the script
@@ -157,7 +166,12 @@ What is still not identical (measured with the RNG probe, `fight` scenario):
   thread's stream and every later index was one short (`mage_cast3`: one bar spark "missing" at frame 130).
   `tickrun.py` now copies up to the first record whose thread field is unwritten; `trace.py` keeps an all-zero record
   of an older run in the logic stream (frame 0, so it is in no per-frame list and the score skips it).
-* Not compared: sound; the original's world state beyond what the picture and the save show.
+* **Sound** is compared by what the game asks `RKC_DSOUND::Play` for (`orig/sound.log`: frame, clip, pan, volume, caller), not by listening.
+* **The key and mouse log.** `orig/input.log` and `orig/keys.log` hold the frame each press was taken in. When the original stalls, the
+  recorder keeps the script's gaps between events (before 2026-12-22 it fired the late ones all at once, and a click could be lost).
+* **The scene as the engine holds it.** `TICKRUN_SCENE=FILE` writes every screen object: block (S = the map's, D and E = the frame's two),
+  number, position, sheet, pattern, status, height, sort box, object number, opacity and tint; every 90 ticks or at
+  `TICKRUN_SCENE_AT=T,T,..`. The quickest way to settle why a picture differs.
 
 **The trace has no lost records.** The cave claims a record slot (`lock xadd` on the count) before it writes it, the
 `_tiddata` word last; `tickrun.py` copies only records whose `_tiddata` is written. Runs made before 2026-12-14 can hold
@@ -187,7 +201,10 @@ checked on 10 scenarios). When the original's run has `orig/input.log`, compare.
 
 ## Frame pairing
 
-OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation) and each shot also writes `NAME_m1.ppm` (previous tick) and `NAME_p1.ppm` (next); `compare.py` keeps the closest of the three (shown as `frame m1/p1`). The default `opensf-video.cfg` uses click range 3, as the seed `SFlare.Cfg`.
+OpenSF's `--replay` draws at the end of the tick (no sub-tick interpolation). Each shot also writes the five ticks before and
+after (`NAME_m5.ppm` .. `NAME_p5.ppm`); `compare.py` keeps the closest (shown as `frame m1/p1`). One tick off is the normal jitter
+of the recorder's screen grab; more than two is a finding or a stalled recording. The default `opensf-video.cfg` uses click
+range 3, as the seed `SFlare.Cfg`, and the engine-fault fixes that are on by default (`fix_crowd`, `fix_props`) are off here.
 
 ## Enemy scenarios (`enemy.sh`, `enc.py`, `mkfix.py`)
 

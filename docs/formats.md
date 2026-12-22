@@ -716,7 +716,7 @@ Commands. Semantics marked ✔ were read in the engine's executor and are what
 | 30 | `CREATEOPTIONANGLE` | |
 | 31, 32 | `CHECKENEMYLIVE first last dst`, `CHECKENEMYDEAD first last dst` | ✔ the first enemy in the range that is alive / dead, or -1 |
 | 33 | `GETNEARPLAYERPOS` | |
-| 34 | `CALCMYPLAYERDIST c dst` | ✔ 0 while the player is inside `c`'s rect, else the distance to it; -1 if `c` does not exist |
+| 34 | `CALCMYPLAYERDIST c dst` | ✔ the gap between the player's box and `c`'s own (`0x4143c0`, any kind of character, where it stands now); -1 if `c` does not exist or the player is on another map |
 | 35–38 | `CALCANGLE`, `CREATEEFFECT`, `WARPGATE`, `DELETEWARPGATE` | |
 | 39 | `GETRANDAM lo hi dst` | ✔ `lo + rand() % (hi - lo + 1)` on the C runtime's `rand` stream (confirmed, `0x430f80` case 0x27; OpenSF draws from `sf_crt`, the one stream below); a span of 0 would divide by zero, OpenSF gives `lo`; a negative span takes the modulus of its magnitude |
 | 40–45 | `CREATEEFFECTCHAR`, `STORAGE`\*, `GETPLAYERLIFE`, `GETPLAYERMENTAL`, `GETPARTNERKIND`, `CHANGEPARTNER` | |

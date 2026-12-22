@@ -46,7 +46,7 @@ typedef enum {
     SF_SCR_Q_ENEMY_ALIVE,   /* a = enemy n (character 14000000 + n): 1 alive, 0 dead, -1 no such enemy */
     SF_SCR_Q_REPAIR_PRICE,  /* a = GETREPAIRPRICE's slot operand */
     SF_SCR_Q_UNIDENTIFIED,  /* 1 if the player carries an unidentified item */
-    SF_SCR_Q_PLAYER_DIST,   /* a = character: 0 inside its zone, else the distance (b = 1: box to box, 0x4143c0); -1 unknown */
+    SF_SCR_Q_PLAYER_DIST,   /* a = character: the gap between its box and the player's (0x4143c0); -1 unknown */
     SF_SCR_Q_PARTNER_KIND,  /* row of table 60 */
     SF_SCR_Q_PARTNER_LIFE,  /* a = 0 current, 1 maximum; -1 while the companion is down, SF_SCR_NO_VALUE with none */
     SF_SCR_Q_CARD_RESULT,   /* last card game: 0 draw, 1 won, 2 lost */

@@ -2,34 +2,39 @@
 
 Meta: paridade com o motor original do ShadowFlare. Depois dela, os extras.
 
-Legenda: ◐ parcial · ☐ falta. "Conferido" quer dizer comparado com o executável
-original; "visto" quer dizer que só foi visto em tela gerada (`--crop`), não
-jogado numa janela de verdade. O que já está feito fica resumido em uma linha
+Legenda: ✔ feito · ◐ parcial · ☐ falta. "Conferido" quer dizer comparado com o
+executável original, rodando os dois lado a lado; "jogado" quer dizer visto por
+uma pessoa numa janela de verdade. O que já está feito fica resumido em uma linha
 por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
-## Onde estamos (2026-12-10)
+## Onde estamos (2026-12-22)
+
+Como se confere: `tools/difftest` roda o original e o OpenSF com o mesmo roteiro de
+teclas e cliques, em 145 cenas (todos os 36 cenários, chefes, magias, golpes,
+janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
+`rand()` e quem o pediu, as imagens, os sons, o HP e o MP.
 
 | Área | Estado |
 |---|---|
-| Formatos de arquivo (mapas, sprites, animações, sons, itens, tabelas, scripts, saves, configurações, máscaras) | ✔ todos abrem |
-| Mundo: chão, objetos, sombras, ordenação, escuridão, luzes, camadas e tintas de personagens | ✔ |
-| Movimento, colisão, caminho, câmera | ✔ |
-| IA dos inimigos (`Control.aid`) | ✔ |
-| Itens: mochila, cinto, equipamento, desgaste, loja, armazém, mouse e tooltip | ✔ |
-| Scripts: 76 de 76 comandos; 36 cenários carregam; grafo de warps conferido | ✔ (falta jogar a campanha) |
-| Combate | ✔ paridade de combate, magias e virotes (falta conferir em janela) |
-| Companheiro | ✔ IA fiel ao original (`0x45f410..0x462980`); dano de tiros, magias e armadilhas |
-| Interface | ◐ falta conferir tudo numa janela |
-| Salvar e carregar (`.Ssv`) | ✔ todos os campos têm nome; confirmado que não grava o portal do Transport |
-| Áudio | ✔ como o original: alcance de 3000 unidades, 5 cópias por clipe, `BGM00..10`, mesmo volume para todo efeito |
-| Título, criar personagem, lista de saves, epílogo | ✔ feitos e "vistos" (falta conferir numa janela) |
-| Multijogador | ☐ |
+| Formatos de arquivo | ✔ todos abrem; os saves regravam byte a byte |
+| Mundo: chão, objetos, ordem de desenho, transparência, luzes | ✔ conferido imagem a imagem |
+| Movimento, colisão, caminho, câmera | ✔ conferido |
+| Inimigos e companheiro (IA, golpes, tiros, morte) | ✔ conferido: mesmos sorteios, na mesma ordem |
+| Itens, loja, armazém, desgaste, queda de itens | ✔ conferido |
+| Scripts: 76 de 76 comandos, 36 cenários, grafo de warps | ✔ conferido nas cenas; falta jogar a campanha inteira |
+| Combate, magias, estados, armadilhas, minas | ✔ conferido |
+| Interface, título, criar personagem, epílogo, créditos | ✔ conferido |
+| Áudio | ✔ mesmos clipes nos mesmos tiques |
+| Salvar e carregar (`.Ssv`) | ✔ |
+| Multijogador | ◐ anfitrião e três clientes, chat, equipamento, troca de mapa, e os dois sentidos com o jogo original; falta o marco 4 (abaixo) |
 
 ## Próximos passos, em ordem
 
-1. Conferir numa janela de verdade tudo o que está só "visto" (a tela de
-   teclas incluída)
-2. Fases 5 e 6, depois os extras
+1. Jogar a campanha de ponta a ponta numa janela de verdade
+2. Marco 4 do multijogador
+3. Os outros capítulos do ShadowFlare e o cliente de lobby da comunidade
+   ShadowFlare Brasil; os extras do OpenSF passam a ser "Mods", separados entre
+   os que servem com o jogo base e os que não
 
 ## Fase 1 — Interface e teclas
 
@@ -39,8 +44,7 @@ ordens ao companheiro (inclusive buracos e alavancas), Check Targets (vermelho s
 captura de tela e imagem do save, ícones de estado, Change Career, troca de
 cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
 
-- ◐ **Teclas configuráveis no menu ESC** (não existe no original; feito e
-  "visto", falta conferir numa janela de verdade):
+- ✔ **Teclas configuráveis no menu ESC** (não existe no original):
   - página "Teclas" no menu ESC: uma linha por ação (55 ações, 3 páginas),
     até duas entradas cada; o padrão é o teclado do original e depois os
     extras do OpenSF
@@ -72,10 +76,6 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
   `--crop-break-order T`, `--crop-lever ID T`
 - ✔ Check Targets: a caixa fica vermelha sobre cenário com `+0xec` (e sobre
   inimigos), como no original (`0x416bb0`)
-- ☐ Conferir numa janela de verdade: cliques do menu, loja, warp gate,
-  missões, ajuda, mouse e tooltip, a tela de teclas (capturar tecla, roda com
-  modificador, botões 4 e 5)
-
 ## Fase 2 — Campanha
 
 - ☐ Jogar a campanha de ponta a ponta numa janela de verdade (os 36 cenários
@@ -132,9 +132,8 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   120 / tempo`, `0x45bb20`)
 - ✔ Bloquear `Energy Shield` e `Moon` (junto com `Berserker`) no Modo de Força
   (e o Modo de Força desliga `Berserker`)
-- ☐ Buracos (`Enemy Hole`): o alcance do golpe do jogador usa a borda da caixa do
-  corpo, não o teste de caixas do motor (chute); o que o original faz ao carregar
-  um save com o buraco já destruído não foi estudado
+- ✔ Mapas visitados: ficam na memória até sair do jogo, como no original (`0x425e00`, `0x426200`): inimigo morto continua
+  morto, item no chão continua no chão. Em rede, ainda não
 - ✔ Companheiro: IA fiel ao original (`0x45f410..0x462980` em
   `src/core/partner_ai.c`), tabela `800+k` corrigida, salto em área, dash,
   busca, órbita/coleira, passivo com regeneração e reação a dano/KO
@@ -148,9 +147,7 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   gelo, nocaute de 900/600 ticks. Também corrigido: flechas inimigas usam a
   evasão física e a armadilha rola 9999 (98 %) também no jogador; o
   companheiro encara o atacante quando é empurrado. `sfplay --crop OUT
-  --test-partner-hit melee|bolt|spell:N|trap [N]` confere sem janela. Faltam
-  o efeito de erro (`20012`), a pedra de Medusa (quadro 0 e cinza) e o stagger
-  durante o dash
+  --test-partner-hit melee|bolt|spell:N|trap [N]` confere sem janela
 - ✔ Ouro no armazém: o clique direito num monte de ouro (mochila, depósito ou
   aba do armazém, mão vazia) abre a caixa de quantidade do original
   (`0x441ab0`; texto de 48 x 20 no cursor − 24, fonte 1, até 5 caracteres,
@@ -191,11 +188,6 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
   nos dados originais)
 - ✔ Portal do Transport no `.Ssv`: confirmado no executável (`FUN_0044b580`)
   que o formato `ShadowFlare0005` não grava o portal ativo no save
-- ☐ Conferir numa janela de verdade: Triple Attack, tiro do Hunter, stagger,
-  queda e espera, ritmo de golpe e conjuração, Transport, gelo e pedra, as
-  magias (só "vistas" em `--crop-spell`), e ouvir o áudio (alcance dos sons,
-  cópias por clipe, música recomeçando)
-
 ## Fase 4 — Começo e fim do jogo
 
 - ✔ Tela de título (`Title.njp`, fumaça `Smoke00..09`, `System/Title/Music/BGM00.Voc`)
@@ -203,21 +195,22 @@ efeito de impacto no corpo, regeneração e itens especiais, Identify no armazé
 - ✔ Lista de saves (6 slots) com a imagem `.Bmp` de cada um; carregar e apagar save (`--crop-title`, `--crop-saves`)
 - ✔ "Salvar e voltar ao título", "Salvar e sair" e "Sair sem salvar" com a confirmação YES/NO do original (`0x4103c0`), "Now saving the data" e a foto do save (`.Bmp` 391×114) antes de sair; voltar ao título funciona mesmo com o jogo aberto direto num save (`--crop-confirm`, `--test-flow title|exit`)
 - ✔ Epílogo e créditos finais ligados ao fim da campanha: o `STARTVISUAL 0` do Capitão (`QUEST10`/`SAVE11 = 2`) salva, tira a foto final do mundo, mostra o epílogo (`Waiting.njp` 4, entrada de 120 ticks, clique liberado no 300) e depois a foto e o `SHADOW FLARE STAFF` sobre preto, e volta ao título. Os créditos no fim são do OpenSF: no original só abrem com `ScrollLock` (`--crop-epilogue`, `--crop-endgame`, `--test-flow endgame`)
-- ☐ Conferir numa janela de verdade: criar personagem, as confirmações, voltar ao título e carregar outro save, e o fim da campanha jogado
-
 ## Fase 5 — Multijogador
 
-- ☐ Decifrar o conteúdo das mensagens (`0x0d`, `0x11`, etc.; o transporte TCP
-  já está documentado)
-- ☐ Anfitrião e até três clientes, compatível com o jogo original
-- ☐ Chat (`ENTER`) e flags/blocos de rede dos scripts (`ROUTINNET`, `*NET`)
-- ☐ Troca de itens entre jogadores; portal e nome de outros jogadores (o
-  original já tem as cores para isso)
+Descrição em `docs/net-design.md`; mensagens em `docs/re/exe-netmsg.md`.
+
+- ✔ Mensagens do jogo original decifradas; anfitrião e até três clientes
+- ✔ Chat, equipamento e aparência, nomes, portais, itens no chão, ouro, troca de mapa, janela de entrada
+- ✔ Com o jogo original: OpenSF como cliente e como anfitrião
+- ☐ Marco 4: Transport, minas e índice de magia com o original; o cliente original
+  entrando por uma porta no mapa do anfitrião OpenSF; reviver (`0x24`); scripts da cidade
+  (`0x21`/`0x22`); inimigos e saques em mapa onde o anfitrião não está; mina remota que explode
+- ☐ Fonte de versaletes nas mensagens de erro; sockets no Windows; jogo pela internet
 
 ## Fase 6 — Arrumação do código
 
 - ☐ Lógica do jogo sem SDL, em `src/game/`, reaproveitada pelo 3DS
-- ☐ Testes automáticos para os leitores de formato e para as contas de combate
+- ◐ Testes automáticos: `net_test` (241 verificações), `net_io_test`, `osx_test`, `extras_test` e os `--test-*`; faltam os leitores de formato
 - ☐ 3DS: do visualizador de mapas ao jogo (tela de baixo: barra e janelas)
 
 ## Extras (depois da paridade; todos desligáveis)
@@ -235,7 +228,7 @@ Pedidos em 2026-12-10, nesta ordem:
 6. Inventário do companheiro
 7. Modo em que não se perdem magias ao trocar de classe
 
-Feito (2026-12-14, "visto" em `--crop`, falta janela): a página "OpenSF Options"
+Feito (2026-12-14): a página "OpenSF Options"
 tem seções (Geral, Interface, Itens, Companheiro, Câmera) e os extras novos
 ficam em `opensf-extras.cfg` (`chave=valor`; uma linha de `OSF_EXTRAS` em
 `play.h` declara cada um). Seção Itens, todos desligados por padrão e sempre
@@ -251,14 +244,13 @@ diálogos, salvamento automático, mods, multijogador pela internet.
 Regra para os extras: o `.Ssv` continua abrindo no ShadowFlare original. O que
 o formato não comporta fica num arquivo ao lado do save.
 
-## Combate e áudio (2026-12-10, conferido no executável, falta janela)
+## Combate e áudio (conferido no executável)
 
 - ✔ Sons dos golpes: grunhido por golpe (combo do Warrior), som da arma no tick 6, clipe 6 quando o golpe acerta (jogador e inimigos), tabelas de sons por célula dos inimigos e grito de morte. `OPENSF_SFX_LOG=1` diz o motivo de cada som
 - ✔ Dano reconferido (0x412a40, 0x443cb0, 0x459690): fórmulas iguais às do executável; `--crop-fight N` imprime a tabela
 - ✔ Mina: desenhada (`Pattern.Njp` do 00001000, armada aos 40 ticks), bipe 0x36 e explosão 0x1d
 - ✔ Mina plantada, regra do executável (0x42bd40, objeto filho + relógio da mina): padrão 0 até o tick 40, padrão 1 (as pernas abertas) e bipe a cada 20 ticks; a caixa de gatilho ±150 só passa a valer no tick 45 e acerta o primeiro inimigo; a explosão sai um tick depois; depois dela o objeto segue até o tick 80 jogando destroços (1002/1003 de 2 em 2 ticks do 12 ao 40, cada vez 50 mais longe; 4 pedaços 1005..1008 com o rastro 1004 que sobem e quicam). A tecla da mina não toca som (só o botão da barra, 0x3a) e, segurada, planta uma a cada 10 ticks. `--crop-mine-show N [--mine-boom T]`
-- ☐ Mina: o gatilho também vale para cenário quebrável (alvo 0x10); parede para o pedaço de destroço é palpite (o original desliza); instante exato ±1 tick
-- ☐ Setor de frente do inimigo no golpe; dano fixo (palavra 0x25); sons de célula da animação de morte; sons de mísseis e magias de inimigos
+- ✔ Mina, golpe por trás, dano fixo e sons de morte e de tiro dos inimigos: conferidos nas cenas `mine`, `en_*` e `boss_*` (2026-12-22)
 
 ## Andador: velocidade (2026-12-10, interno)
 

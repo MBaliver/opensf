@@ -279,7 +279,7 @@ int inv_put(sf_inv *inv, const sf_item *it, const sf_econ_state *st, sf_cell at)
 
 /* Puts an item in the first backpack spot it fits. A special item (Item.Ibn
  * names its list and cell) goes there instead; a second one of a kind is
- * taken and not kept (the engine's SETITEMDIRECT; a guess for pickups). */
+ * taken and not kept (the engine's SETITEMDIRECT). */
 int inv_add(sf_inv *inv, const sf_item *it, const sf_econ_state *st) {
     sf_cell at = { 0, 0, 0, 0 };
     if (it && it->key_slot >= 0 && it->key_slot < NSPEC) {
@@ -830,19 +830,26 @@ void draw_dialogue_ui(sf_surface *s, const sf_dlg *d, const sf_ui_layout *ui,
 
 /* Character numbers: 0 = the player, 10000000 + object, 12000000 + NPC,
  * 14000000 + enemy (ids from Scenario.Mct). */
-static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
+static int game_char_box(const sf_game *g, int32_t ch, int32_t *x, int32_t *y, const int32_t **rect) {
+    static const int32_t none[4];
     const sf_world *w = g->w;
-    if (ch == 0) { *x = g->px; *y = g->py; return 1; }
+    *rect = none;
+    if (ch == 0) { *x = g->px; *y = g->py; *rect = PLAYER_RECT; return 1; }
     if (!w->has_mct) return 0;
     if (ch >= 14000000 && ch < 16000000) {
         for (int i = 0; i < w->mct.nenemies; i++)
             if (w->mct.enemies[i].id == ch - 14000000) {
-                *x = w->mct.enemies[i].x; *y = w->mct.enemies[i].y; return 1;
+                *x = w->mct.enemies[i].x; *y = w->mct.enemies[i].y; *rect = w->mct.enemies[i].rect;
+                for (int k = 0; k < MAX_ENEMIES; k++) { /* the object itself (0x4299e0), where it walked to */
+                    const enemy_t *e = &w->enemies[k];
+                    if (e->active && e->has_es && e->mct_idx == i) { *x = e->x; *y = e->y; *rect = e->rect; }
+                }
+                return 1;
             }
     } else if (ch >= 12000000) {
         for (int i = 0; i < w->mct.nnpcs; i++)
             if (w->mct.npcs[i].id == ch - 12000000) {
-                *x = w->mct.npcs[i].x; *y = w->mct.npcs[i].y;
+                *x = w->mct.npcs[i].x; *y = w->mct.npcs[i].y; *rect = w->mct.npcs[i].rect;
                 for (int k = 0; k < MAX_NPCS; k++) /* a wandering NPC is where it walked to */
                     if (w->npcs[k].active && w->npcs[k].mct_idx == i) { *x = w->npcs[k].x; *y = w->npcs[k].y; }
                 return 1;
@@ -850,10 +857,15 @@ static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
     } else if (ch >= 10000000) {
         for (int i = 0; i < w->mct.nobjs; i++)
             if (w->mct.objs[i].id == ch - 10000000) {
-                *x = w->mct.objs[i].x; *y = w->mct.objs[i].y; return 1;
+                *x = w->mct.objs[i].x; *y = w->mct.objs[i].y; *rect = w->mct.objs[i].rect; return 1;
             }
     }
     return 0;
+}
+
+static int game_char_pos(const sf_game *g, int32_t ch, int32_t *x, int32_t *y) {
+    const int32_t *r;
+    return game_char_box(g, ch, x, y, &r);
 }
 
 /* How high over its feet a character's balloon points: TALK's y operand when
@@ -1019,27 +1031,9 @@ int32_t game_query(void *user, sf_scr_query q, int32_t a, int32_t b) {
         case SF_CLASS_WIZARD:  return 3;
         default:               return -1;
         }
-    case SF_SCR_Q_PLAYER_DIST: {
-        if (g->w->has_mct && (a == 0 || a >= 12000000)) { /* guess: these have no box here */
-            if (!game_char_pos(g, a, &x, &y)) return -1;
-            double d = sqrt(((double)g->px - x) * ((double)g->px - x) +
-                            ((double)g->py - y) * ((double)g->py - y));
-            return d > 2000000000.0 ? 2000000000 : (int32_t)d;
-        }
-        if (!g->w->has_mct || a < 10000000 || a >= 12000000) return -1;
-        for (int i = 0; i < g->w->mct.nobjs; i++) {
-            const sf_mct_obj *o = &g->w->mct.objs[i];
-            if (o->id != a - 10000000) continue;
-            if (b == 1) return sf_ai_gap((int32_t)g->px, (int32_t)g->py, PLAYER_RECT, o->x, o->y, o->rect);
-            int64_t dx = 0, dy = 0;
-            if (g->px < o->x + o->rect[0]) dx = (int64_t)o->x + o->rect[0] - g->px;
-            else if (g->px > o->x + o->rect[2]) dx = (int64_t)g->px - o->x - o->rect[2];
-            if (g->py < o->y + o->rect[1]) dy = (int64_t)o->y + o->rect[1] - g->py;
-            else if (g->py > o->y + o->rect[3]) dy = (int64_t)g->py - o->y - o->rect[3];
-            double d = sqrt((double)dx * (double)dx + (double)dy * (double)dy);
-            return d > 2000000000.0 ? 2000000000 : (int32_t)d;
-        }
-        return -1;
+    case SF_SCR_Q_PLAYER_DIST: { /* 0x4143c0: the gap between the two boxes, whatever kind of character it is */
+        const int32_t *r;
+        return game_char_box(g, a, &x, &y, &r) ? sf_ai_gap((int32_t)g->px, (int32_t)g->py, PLAYER_RECT, x, y, r) : -1;
     }
     case SF_SCR_Q_CHAR_CHECK: { /* CCHECKn (0x4346b0 case 9): button held on object n, within reach */
         if (!g->ptr_held || g->ptr_obj < 0 || a != 10000000 + g->ptr_obj) return 0;
@@ -3427,18 +3421,6 @@ int world_enemy_slot(const sf_world *w, int32_t id) {
         if (e->active && e->state != ST_DEAD && e->has_es && e->mct_idx == mi) return i;
     }
     return -1;
-}
-
-/* How far a point is from an enemy for a blow: from its feet, but a bodiless enemy is as
- * big as its body box, so the distance is to the box's edge (guess: the engine tests the
- * blow's box against the enemy's own judgement box). */
-double enemy_blow_dist(const enemy_t *e, double px, double py) {
-    double dx = (double)e->x - px, dy = (double)e->y - py;
-    if (!e->hole) return sqrt(dx * dx + dy * dy);
-    double x0 = (double)e->x + e->rect[0], x1 = (double)e->x + e->rect[2];
-    double y0 = (double)e->y + e->rect[1], y1 = (double)e->y + e->rect[3];
-    double cx = px < x0 ? x0 : px > x1 ? x1 : px, cy = py < y0 ? y0 : py > y1 ? y1 : py;
-    return sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
 }
 
 /* A melee blow: sparks 21000..21003 (0x435e60). */

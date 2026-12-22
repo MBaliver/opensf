@@ -1093,7 +1093,6 @@ int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t
                      double speed, int *dir);
 /* Places the bodiless enemy `mi` (Mct index) in enemies[slot]. */
 int world_enemy_slot(const sf_world *w, int32_t id);
-double enemy_blow_dist(const enemy_t *e, double px, double py);
 void world_place_hole(sf_world *w, int slot, int mi);
 int get_opt_asset(sf_world *w, const char *gamedir, int32_t id);
 /* Plays effect id (20000+, the engine's numbering) once at (x, y). */

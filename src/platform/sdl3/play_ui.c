@@ -2923,7 +2923,7 @@ static int hud_belt_at(const sf_surface *s, int mx, int my) {
 /* ---- the bar's animation (0x4039f0, 0x403950) ----
  * The engine keeps these between draws: the HP and MP widths shown (both start full, 206), the
  * level counter (-1 until the first draw) and 2 x fps spark slots per bar. They move once per
- * tick (inv->tick, 30 a second); the spark's look is a guess, the rest is read from the engine. */
+ * tick (inv->tick, 30 a second); read from the engine, and equal in the pictures. */
 enum { BAR_FULL = 206, BAR_SLOTS = 60 };
 typedef struct {
     int init;
@@ -3436,7 +3436,7 @@ static void draw_sheet(sf_surface *s, const sf_inv *inv, int php, int pmax_hp) {
  * every map, the towns too, under the name tags and the windows. The sheet
  * is laid with the player at (320, 240), where the engine's scroll keeps him;
  * here it follows him when the camera lags or stops at the map's edge.
- * Guess: on a view wider than 640 part 0 is stretched sideways to span it
+ * OpenSF: on a view wider than 640 part 0 is stretched sideways to span it
  * (the lights keep their size); past its edges the edge value goes on. */
 enum { DARK_W = 640, DARK_H = 420, DARK_PX = 320, DARK_PY = 240, DARK_PLAYER = 3 };
 
@@ -3582,8 +3582,7 @@ static void draw_darkness(sf_surface *s, const sf_upd *dk, const sf_world *w, co
  * below, then the eight quick slots, 32 px apart from x 29. A usable spell
  * (flag 3) is picked up with the left button, from the list or from a slot,
  * and dropped on a slot; another slot holding it is emptied. Flag 1 shows
- * the icon at 30 %. The engine prints in fixed 6 px columns from x 60; the
- * line pitch here is a guess. */
+ * the icon at 30 %. The engine prints in fixed 6 px columns from x 60. */
 enum {
     MAGIC_PER = 6, MAGIC_PAGES = 4, MAGIC_Y0 = 59, MAGIC_ROW = 48, MAGIC_COL0 = 60,
     MAGIC_SLOT_X = 29, MAGIC_SLOT_Y = 356, MAGIC_ARROW_Y = 335,
@@ -4004,7 +4003,7 @@ void belt_press_tick(sf_inv *inv) {
  * cells are added to the screen at 400..1000 per mille of their own. Full
  * strength until tick n + 150, then gone over the next 30. Nothing after
  * that, except while the MENU is up: last frame and name at full strength.
- * Its layer is 16 and the windows' 14: drawn over them (guess: higher is later). */
+ * Its layer is 16 and the windows' 14: drawn under them (a higher layer comes first). */
 enum { COMPASS_HOLD = 150, COMPASS_FADE = 30 };
 
 compass_state g_compass = { .t = -1, .shown = -1 };
@@ -5837,7 +5836,7 @@ void draw_windows(sf_surface *s, const sf_game *g, const char_assets *pl, uint32
 
 /* A click with one of the two open. Returns 1 when the window took it: the
  * bar below stays live. Right button: closes (the engine's routines that
- * close on a click above the bar; which button is a guess). */
+ * close on a click above the bar). */
 int win_click(sf_game *g, int mx, int my, int left) {
     int x = mx - (SCREEN_W - 640) / 2;
     if (g_win.warp) {

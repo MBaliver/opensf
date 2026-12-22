@@ -2740,7 +2740,7 @@ title_session:
             long gold0 = (long)game.gold;
             for (; hits < crop_break_hits && hole->active && hole->state != ST_DEAD; hits++) {
                 double dx = (double)hole->x - px_f, dy = (double)hole->y - py_f;
-                if (enemy_blow_dist(hole, px_f, py_f) > 260.0) { fprintf(stderr, "break: out of reach\n"); break; }
+                if (sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, hole->x, hole->y, hole->rect) > PLAYER_REACH) { fprintf(stderr, "break: out of reach\n"); break; }
                 if (game_strike(&game, hole, dx, dy, sqrt(dx * dx + dy * dy))) kills++;
             }
             for (int t = 0; t < crop_break_ticks; t++) {
@@ -4298,9 +4298,9 @@ title_session:
                             } else if (hover_kind == 1 && hover_idx >= 0) {
                                 pickup_drop_idx = -1;
                                 const enemy_t *he = &world.enemies[hover_idx];
-                                int in_reach = game_has_bowgun(&game)
-                                    ? enemy_blow_dist(he, px_f, py_f) <= SF_MISSILE_RANGE
-                                    : sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
+                                /* 0x449240: a bowgun shoots from wherever the player stands */
+                                int in_reach = game_has_bowgun(&game) ||
+                                    sf_ai_gap((int32_t)px_f, (int32_t)py_f, PLAYER_RECT, he->x, he->y, he->rect) <= PLAYER_REACH;
                                 if (in_reach && !PL_BUSY()) {
                                     aim_enemy = hover_idx;
                                     if (he->x != px || he->y != py)
