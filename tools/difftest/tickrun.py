@@ -287,9 +287,9 @@ def main():
                     os.pwrite(wfd, struct.pack("<I", k), pl + 0x1550)
                     os.close(wfd)
                     print("tickrun: kill count := %d at tick %d" % (k, v), file=sys.stderr, flush=True)
-            if os.environ.get("TICKRUN_SCENE") and pl and v != last and v % 90 == 80:
-                # TICKRUN_SCENE=FILE: every 90 ticks the scene's display objects as the engine holds them: `frame block number x y slot
-                # pattern status height l t r b` of the map's own block (S, 0x482d1c -> +0x34) and of the frame's (D, +0x38, +0x3c)
+            if os.environ.get("TICKRUN_SCENE") and pl and v != last and (str(v) in os.environ.get("TICKRUN_SCENE_AT", "").split(",") or not os.environ.get("TICKRUN_SCENE_AT") and v % 90 == 80):
+                # TICKRUN_SCENE=FILE: every 90 ticks (or at TICKRUN_SCENE_AT=T,T..) the scene's display objects as the engine holds them: `frame block number x y slot
+                # pattern status height l t r b no N opacity red green blue` of the map's own block (S, 0x482d1c -> +0x34) and of the frame's (D, +0x38, +0x3c)
                 sc = rd_u32(mem, 0x482d1c); s16 = lambda x: x - 65536 if x >= 32768 else x
                 with open(os.environ["TICKRUN_SCENE"], "a") as scf:
                     for nm, bo in (("S", 0x34), ("D", 0x38), ("E", 0x3c)):
@@ -298,7 +298,7 @@ def main():
                             mem.seek(ob); r = mem.read(0x40)
                             x, y, no = struct.unpack_from("<iii", r, 4); sl, = struct.unpack_from("<h", r, 0x10); pt, = struct.unpack_from("<i", r, 0x14)
                             st, ht = struct.unpack_from("<Hh", r, 0x1c); rc = struct.unpack_from("<4i", r, 0x28)
-                            scf.write("%d %s %d %d %d %d %d %x %d %d %d %d %d no %d\n" % ((v, nm, n, x, y, sl, pt, st, ht) + rc + (no,)))
+                            scf.write("%d %s %d %d %d %d %d %x %d %d %d %d %d no %d %d %d %d %d\n" % ((v, nm, n, x, y, sl, pt, st, ht) + rc + (no,) + struct.unpack_from("<h", r, 0x1a) + struct.unpack_from("<hhh", r, 0x20)))
                             ob, = struct.unpack_from("<I", r, 0x3c); n += 1
             if os.environ.get("TICKRUN_INPUT") and pl and v != last:
                 # TICKRUN_INPUT=FILE: `frame lheld lpress rheld rpress` when they change: the mouse as the game took it (the

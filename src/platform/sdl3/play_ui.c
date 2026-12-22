@@ -4561,7 +4561,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
         /* 0x45e1e0: an object puts itself on the screen in its own tick, with the count before the step */
-        const int by_effect = b->miss || b->volley || b->chill || b->mine; /* moved by their effect: as they stand */
+        const int by_effect = b->miss || b->volley || b->chill || (b->mine && b->mine != 2); /* moved by their effect: as they stand; a mine's blast ticks itself */
         if (!(by_effect ? missile_live(b) : b->drawn) || b->asset < 0 || b->asset >= w->n_opt_cache) continue;
         const char_assets *ca = &w->opt_cache[b->asset];
         if (ca->caf.nanims < 1) continue;
