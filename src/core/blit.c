@@ -794,7 +794,7 @@ static void paint_scene_band(void *arg, int b0, int b1) {
                         const sf_pattern *pt = &u->patterns[o->pattern];
                         int ol = px + pt->rect[0], orr = ol + pt->rect[2] - 1;
                         int ot = py - dy_h + pt->rect[1], ob = ot + pt->rect[3] - 1;
-                        if (ol <= ppx + 25 && orr >= ppx - 25 && ot <= ppy && ob >= ppy - 60)
+                        if (ol < ppx + 25 && orr >= ppx - 25 && ot < ppy && ob >= ppy - 60) /* 0x10005a00: the far edges are out */
                             fade = 500; /* 0x4032c0 sets the display CELL's opacity to 500; OBJECT::SetPacket draws trunc(trans * 500 / 1000) */
                     }
                 }
@@ -812,7 +812,7 @@ static void paint_scene_band(void *arg, int b0, int b1) {
                      * 0x2000 clear) drawn after the player: its translucency is set to 500 */
                     int ol, ot, orr, ob;
                     if (actor_frame_rect(a, px, py - sf_obl_height_offset((int16_t)a->height), &ol, &ot, &orr, &ob) &&
-                        ol <= ppx + 25 && orr >= ppx - 25 && ot <= ppy && ob >= ppy - 60)
+                        ol < ppx + 25 && orr >= ppx - 25 && ot < ppy && ob >= ppy - 60)
                         fade = 500;
                 }
                 if (a->caf) {

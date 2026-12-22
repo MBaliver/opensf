@@ -4726,7 +4726,9 @@ static void game_mine_tail_one(sf_game *g, minerun_t *r) {
     }
     sf_mine_spawn sp[SF_MINE_MAX_SPAWN];
     int n = 0;
+    const sf_mine_tail was = r->tail;
     if (!sf_mine_tail_tick(&r->tail, mine_rnd, &sf_crt, sp, &n)) r->active = 0;
+    int fresh[2 * SF_MINE_CHUNKS] = { 0 };
     for (int k = 0; k < n; k++) {
         int asset = get_opt_asset(g->w, g->gamedir, sp[k].effect);
         missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sp[k].x, sp[k].y) : NULL;
@@ -4743,13 +4745,16 @@ static void game_mine_tail_one(sf_game *g, minerun_t *r) {
         if (sp[k].chunk >= 0) {
             r->slot[sp[k].chunk] = (int)(f - g->w->missiles);
             r->serial[sp[k].chunk] = f->serial;
+            fresh[sp[k].chunk] = 1;
         }
     }
     for (int k = 0; k < 2 * SF_MINE_CHUNKS; k++) {
         if (r->slot[k] < 0) continue;
         missile_t *f = &g->w->missiles[r->slot[k]];
         if (!missile_live(f) || f->serial != r->serial[k]) continue;
-        f->height = k < SF_MINE_CHUNKS ? r->tail.height[k] : r->tail.trail[k - SF_MINE_CHUNKS];
+        /* the objects were put on the screen earlier in the tick (their own pass), so the height set now is the next picture's */
+        const sf_mine_tail *t = fresh[k] ? &r->tail : &was;
+        f->height = k < SF_MINE_CHUNKS ? t->height[k] : t->trail[k - SF_MINE_CHUNKS];
     }
 }
 
