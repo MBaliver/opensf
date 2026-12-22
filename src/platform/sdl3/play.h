@@ -428,6 +428,7 @@ typedef struct {
     int model_idx;
     int is_anim;
     sf_drop_fall fall;   /* the drop's bounce (0x458930) */
+    int halo;                /* +0xe0: the ticks of a rarity 3 item's pulsing light */
     int32_t net_id;      /* network play: the host's ground-object number, 0 = none */
     int net_pending;     /* client: a pick-up request is out for this drop */
 } drop_t;
@@ -978,6 +979,7 @@ enum {
 
 typedef struct {
     int t;          /* the clock, -1 = not shown */
+    int shown;      /* its value on show: the engine draws, then counts */
     int menu;       /* the MENU is open */
     char name[128]; /* what SETCOMPASSES named; "" = the map's own area name */
 } compass_state;
@@ -1389,6 +1391,7 @@ void opt_prio_click(play_opt *o, int pos);
 void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg);
 extern int g_tip_defer;            /* set: render_frame leaves the item / STATUS tooltip to ui_draw_tooltip */
 void ui_draw_tooltip(sf_surface *s); /* the tooltip render_frame last asked for (over the game's arrow) */
+extern int g_shake_x, g_shake_y;
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind);
 
 /* Screen shots (0x423xxx in the frame routine). PrintScreen: the whole

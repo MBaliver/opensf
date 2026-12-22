@@ -470,6 +470,7 @@ int world_spawn_drop_st(sf_world *w, sf_item_bank *ib, const sf_item *it,
         .net_id = g_net_active ? -1 : 0, /* network play: the tick sends it (info 0xb) once its amount is set */
     };
     sf_drop_fall_init(&w->drops[slot].fall);
+    w->drops[slot].halo = 0;
     if (keep) w->drops[slot].st = *keep;
     else if (ib) item_roll(ib, it, &w->drops[slot].st);
     else w->drops[slot].st.identified = 1;

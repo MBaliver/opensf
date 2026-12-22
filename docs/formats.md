@@ -275,17 +275,24 @@ are drawn at `(px, py)` without the height offset.
    fall's last frame facing 0..7, the companion, some options) is drawn in the underlay pass, below everything that stands, shadows
    included; the same actor's other cells stay in the standing pass. OpenSF queues an actor once for its standing cells and once per
    underlay class it has (`blit.c` `actor_classes`, `sf_cell_class`).
-   **Sort rewritten literally (2026-12-11, `sort_obj_list`, blit.c):** the pre-order is class ascending then key ascending
-   (`InsertSort`), then `SortDisplayObject` takes for each position the first candidate no cell of the remaining list blocks
+   **The pre-order (✔ 2026-12-22, machine code of `InsertSort` `0x10006a40`):** the class it compares is word 0 of the LIST CELL
+   (`mov cx,[esi]`), which the constructor zeroes and nothing ever fills (`Set` `0x100025f0` stores only the object). So every
+   cell in the list counts as class 0: an object of an underlay class (a floor piece, a corpse) never meets its equal and goes to
+   the END of the list, in queue order (map objects in map order, then the frame's own objects, the newest first); an object of
+   class 0 goes before the first cell, of any class, with a greater key. Only standing things are ordered by the key; floor pieces
+   that no box rule separates are drawn in the order of the map file (`boss_earth`: piece 153 over the corpse pile 31;
+   `boss_gargoyles`: the whole heap). Until then OpenSF ordered the underlay by key too. The live list of the original can be read
+   with `TICKRUN_SCENE=FILE` (tickrun.py).
+   **Sort rewritten literally (2026-12-11, `sort_obj_list`, blit.c):** after the pre-order, `SortDisplayObject` takes for each position the first candidate no cell of the remaining list blocks
    (a higher class always blocks, a same-class cell by the rule below); a cycle leaves the position as it was. Before, the
    groups were sorted per class separately, which differs only in a cycle (confirmed `0x10006d00`).
-2. Within each layer, objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
+2. Standing objects are pre-ordered by `py0 = ((x + rect.l) + (y + rect.t)) * 10 / 100`
    ascending, then topologically ordered so object `b` precedes `a` whenever
    `b.x + b.l < a.x + a.r && b.y + b.t < a.y + a.b && (b.x + b.r < a.x + a.r || b.y + b.b < a.y + a.b)`.
    **An exact tie of the key** (same layer, same `py0`): the pre-order puts a new cell after every cell of the same class
    and key and the frame queues the map objects first, then the dynamic list, so the **map object is earlier (behind) and the
-   actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `obj_cmp_initial` -- it broke the tie by id, which put actors first).
-   Among map objects the map order stays; among actors the higher slot first (the engine inserts at the head; its creation order is not traced).
+   actor later (in front)** (confirmed `InsertSort` `0x10006a40`; OpenSF `insert_sort`).
+   Among map objects the map order stays; among actors the higher object number first (the engine inserts at the head of the frame's block, and the objects run in ascending number).
    **An actor's rect is its own box** (✔ 2026-12-14): the exe's `CHARANIMBLOCK::SetObject` (import `0x4733bc`) takes a `RECT*` as its
    9th argument, copied to the screen object's `+0x28` that `SetDisplayObject` (`0x10005a00`) hands to `InsertSort`: the enemy, the
    person, the companion and the option object pass their own box `+0x20` (`0x45abcc`, `0x45d6b8`, `0x4603a5`, `0x45e02b`), the player
@@ -1005,9 +1012,8 @@ with `sfinfo -v`. Scripts: `tools/difftest/scenarios/osx_*.in` (`compare.sh X.in
   save is written), walked back through the town's exit zone (`[ONJUDGE 10000000] CHANGESCENARIO 1 0`) and found
   the sword still on the ground at the same spot (seen and hovered, tooltip "Speed Short Sword"); his second death
   there added the boots beside it. The map's object blocks belong to its map slot (`0x426050`), allocated once for the game; whatever the
-  map change tears down (`docs/re/exe-netmsg.md` section 8), it is not the ground items. A ground item is never written to the `.Ssv`, so it is gone only when the game is quit. **OpenSF
-  differs:** `world_load` (play_world.c) builds a new world on every map change, so every ground item, the death
-  drop included, vanishes when the player leaves the map.
+  map change tears down (`docs/re/exe-netmsg.md` section 8), it is not the ground items. A ground item is never written to the `.Ssv`, so it is gone only when the game is quit. **OpenSF**
+  keeps every visited map the same way since 2026-12-22 (round 12), off-line; a network game still builds a map anew.
 
 ### `<save>.osx`: OpenSF's sidecar beside a save (OpenSF only; not read by the original)
 
@@ -3136,7 +3142,7 @@ same as the text boxes': R, G, B, confirmed from RKC_UPDIB's string-packet colou
   phase 2, height 0 and speed 0 from then on). The peak is 540 and the first landing comes on tick 13.
   The sound is `0x466110(item, 2)`: `0x5d` for an accessory, `0x55` for gold (misc id 0), else `0x0f`, played in the world
   (silent beyond 3000 units of the player, `0x417260`).
-- **Not done:** the **rarity 3 halo**: for rarity 3 the tick adds a second object, sheet 4 pattern `0x44` flag `0x10` at the
+- **Done 2026-12-22** (`drop_t.halo`): the **rarity 3 halo**: for rarity 3 the tick adds a second object, sheet 4 pattern `0x44` flag `0x10` at the
   drop's spot, with a strength pulsing 0, 100 .. 900, 1000, 900 .. 100 over 20 ticks (`+0xe0`), at the same height (the sheet
   is not identified: unknown which file the object table's character 4 is); the network `+0xc0` flag.
 - OpenSF: `sf_drop_fall_*` (`loot.c`), the drop's actor in `play_ui.c`, the tick and the sound in `sfplay.c`;
@@ -4198,7 +4204,7 @@ Sources: `ShadowFlare.exe` `0x4103c0` (ESC menu & confirmation state machine), `
 
 ## Fight sounds, enemy damage and the landmine (ShadowFlare.exe; confirmed unless noted)
 
-**The player's blow (0x435e60 and its three siblings 0x4364e0, 0x436c20, 0x4372b0).** On the blow frame (layer-0 cell 0x40) the player's grunt plays: man `0x60`, `0x61`, `0x62` for the first, second and third blow of the Warrior's chain (`0x60` for a single blow), woman `99`, `100`, `101` (0x63..0x65). A blow that lands on a body plays **clip 6** (`FUN_004456d0(this, 0, 6)`), once per blow, never on a miss (a miss plays effect `0x4e2c`). Tick 6 of the blow (the object's +0x30c) plays the weapon's own clip, `FUN_00466110(weapon, 4)` = 2 when the weapon weighs 60 or more, else 1; a bowgun or subtype-4 weapon (states 0x13, 0x14) plays 3; with no weapon 1. The earlier OpenSF clips (0x16 on the click, 0x13/0x17 on the hit) were guesses and are gone. No other hit sound for a melee blow exists in the executable (the blow object carries none). **Confirmed** (0x42a300, 0x45e1a0): a bolt plays clip 7 (option words 0x76/0x77); a spell plays only the sound its own option record carries (none when it has none). The old 0x13 default and 0x17 on death are gone.
+**The player's blow (0x435e60 and its three siblings 0x4364e0, 0x436c20, 0x4372b0).** On the blow frame (layer-0 cell 0x40) the player's grunt plays: man `0x60`, `0x61`, `0x62` for the first, second and third blow of the Warrior's chain (`0x60` for a single blow), woman `99`, `100`, `101` (0x63..0x65). A blow that lands on a body plays **clip 6** (`FUN_004456d0(this, 0, 6)`), once per blow, never on a miss (a miss plays effect `0x4e2c`). Tick 6 of the blow (the object's +0x30c) plays the weapon's own clip, `FUN_00466110(weapon, 4)` = 2 when the weapon weighs 60 or more, else 1; a bowgun or subtype-4 weapon (states 0x13, 0x14) plays 3; with no weapon 1. The earlier OpenSF clips (0x16 on the click, 0x13/0x17 on the hit) were guesses and are gone. No other hit sound for a melee blow exists in the executable (the blow object carries none). **Confirmed** (0x42a300, 0x45e1a0; once a tick per effect, round 12): a bolt plays clip 7 (option words 0x76/0x77); a spell plays only the sound its own option record carries (none when it has none). The old 0x13 default and 0x17 on death are gone.
 
 **An enemy's blow (0x45a2f0).** The melee state plays **clip 6** when the blow lands on the player or the companion (`FUN_00453c60(this, 0, 6)`), not 0x15. The enemy's own animation asks for sounds through its layer-0 cell flags **0x400, 0x800 and 0x1000** (`FUN_0045a2a0`): the clip is `table[char][bit][anim]` at `.data 0x480a20` (3 x 10 ints per character 0..24), falling back to the shared table at `0x4809a8`, which only has clip 86 for animation 3. `sf_sfx_enemy_cell` holds every entry that is not -1; Goblins (char 2) have none, chars 3, 4 and 24 have many. The death cry (`0x4815d8[char]`, at the dying animation's start) is `sf_sfx_enemy_death` (goblin 104). The dying animation's own cell sounds are ticked (confirmed, `0x45c0a7..0x45c142`: layer-0 cell at the counter, `0x45a2a0` with animation 3, so the shared table's clip 86; OpenSF since 2026-12-11 in `game_corpse_tick`). **Confirmed** (done 2026-12-11): enemy shots play the option's own clip (7 for kinds 0, 1, 3; the jet strips are silent), no 0x15 default.
 
@@ -4296,7 +4302,7 @@ OpenSF: `game_player_struck` in that order (damage kind = `g->hit_magic`, which 
 
 ### The companion's draw offset (`+0x228`; ✔ confirmed from the disassembly, implemented 2026-12-10)
 
-- **Every companion state** (`0x45fff0` attack, `0x461230` idle, `0x461390` walk, `0x461510` run, `0x4616d0` hurt, `0x461990` knocked out, `0x460420` leap, `0x4610b0` respawn, `0x460a00` dash, `0x461c40` explosion: twelve `SetObject` calls) draws the body at the position `+0x18/+0x1c` plus `(iVar * 10, iVar * -10)` with `iVar = ((+0x228 & 1) ? 1 : -1)`. So the companion is **always drawn 10 units left and 10 down of its spot** (`(-10, +10)`; the earlier note that only the dash, leap and explosion do it was wrong: all ten states do); sorting and every test use the spot itself.
+- **Every companion state** (`0x45fff0` attack, `0x461230` idle, `0x461390` walk, `0x461510` run, `0x4616d0` hurt, `0x461990` knocked out, `0x460420` leap, `0x4610b0` respawn, `0x460a00` dash, `0x461c40` explosion: twelve `SetObject` calls) draws the body at the position `+0x18/+0x1c` plus `(iVar * 10, iVar * -10)` with `iVar = ((+0x228 & 1) ? 1 : -1)`. So the companion is **always drawn 10 units left and 10 down of its spot** (`(-10, +10)`; the earlier note that only the dash, leap and explosion do it was wrong: all ten states do); sorting, culling and the see-through test use that drawn place too (2026-12-22: the screen object holds one position), every game rule the spot itself.
 - **The counter `+0x228`** is 0 at the reset (`0x45f4f0`), set to **4** by the last line of the hurt routine `0x45f9f0` when it is 0 (reached by every blow that lands while the companion is not in state 7, 8 or 10 and has HP above 0, a lethal one included) and counts down by one at the end of the tick (`0x45f670`). The state function draws first, so for four ticks the offset reads 4, 3, 2, 1: `(-10, +10)`, `(+10, -10)`, `(-10, +10)`, `(+10, -10)`, then `(-10, +10)` again: a flinch shake of 20 units on the diagonal, alternating each tick.
 - **OpenSF:** `sf_partner_ai.shake`, `draw_dx`, `draw_dy` (set before the state runs, the counter runs down after), `sf_partner_ai_flinch` (called from `game_partner_struck`), `sf_actor.dx/dy` (drawn there, sorted at `x, y`), `partner_t.draw_dx/dy`. `sfplay --crop OUT --test-partner leap "$SF" 00000001` prints the offset at ticks 0 and 20; with `PTFLINCH=5` the offset over the ticks around a blow.
 
@@ -4347,7 +4353,7 @@ nests' groups, ids 30000.. and 30100.., before ids 0..35, and the original ticks
 
 ### The occluder fade (`0x4032c0`; ✔ confirmed, implemented 2026-12-10 for the scenario objects too)
 
-- Only with the option **Semi-transparent Objects** on (`DAT_0048d534`, `SFlare.Cfg`). The local player's display object gives its screen position `(x, y)`; the box is `(x - 25, y - 60) .. (x + 25, y)`. Every display object that **comes after the player in the draw order**, whose displayed rectangle meets the box, and whose status bit `0x2000` is clear, has its **display cell's opacity** set to **500** (`OBJECTDISPCELL::SetTrans`; the object itself keeps its own; `OBJECT::SetPacket` draws `trunc(trans * 500 / 1000)`) when: it has no character number (a map object), or its number is 10000000 or more and the object is not found, or **is of class 0 and its `+0xe0` is not 1**, or its class is outside 1..5. Enemies, people, the companion, ground items and option objects (classes 1..5) and the players (numbers 0..3) never fade.
+- Only with the option **Semi-transparent Objects** on (`DAT_0048d534`, `SFlare.Cfg`). The local player's display object gives its screen position `(x, y)`; the box is `(x - 25, y - 60) .. (x + 25, y)`, its right and bottom edges **left out** (a sprite whose left edge is at `x + 25` or whose top is at `y` does not fade; seen on stairs and doors, 2026-12-22). Every display object that **comes after the player in the draw order**, whose displayed rectangle meets the box, and whose status bit `0x2000` is clear, has its **display cell's opacity** set to **500** (`OBJECTDISPCELL::SetTrans`; the object itself keeps its own; `OBJECT::SetPacket` draws `trunc(trans * 500 / 1000)`) when: it has no character number (a map object), or its number is 10000000 or more and the object is not found, or **is of class 0 and its `+0xe0` is not 1**, or its class is outside 1..5. Enemies, people, the companion, ground items and option objects (classes 1..5) and the players (numbers 0..3) never fade.
 - **What `+0xe0` is** (read from the class-0 object's draw tick `0x45ddd0`, which turns `+0xe0 == 1` into status `0x80`, the underlay layer): the scenario object's **floor-layer flag** (Mct `raw[10]`, OpenSF `sobj_t.floor`), so the decals and plates drawn under everything are the ones that never fade (they come before the player anyway). The status word is the Mct object's `blend` (tail[3], `+0xf0`) with `|8`, so a `blend` with bit `0x2000` stops its fade (OpenSF `sobj_t.blend`).
 - **The player's cell is the last one** (✔ 2026-12-14): the walk keeps the **last** cell in the whole list whose number is the local player's, of any class. While the player lies fallen, the last frame of the fall is all underlay (class 3, sorted first), so every standing object after it that meets the box fades (`area_01000004` `s13000`: the building over the fallen player). OpenSF: `player_pos` is the last of the player's entries, and an actor with no standing cell queues no class-0 entry.
 - **OpenSF** (`src/core/blit.c`): map objects as before; actors flagged `fadeable` (the scenario objects that are not floor-layer and have no `0x2000`) fade the same way when they are drawn after the player and the rectangle of their current frame (the pattern's, or the union of its animation cells' patterns) meets the box; the cell opacity is 500, so a layer is drawn at `trunc(own opacity * 500 / 1000)` (2026-12-11; it used to replace the own opacity by 500, the same for the shipped maps, whose objects are all at 1000). `sfplay --crop OUT --crop-occlude ID[:DY]` stands the player DY (100) behind scenery object ID (`-1` lists the candidates), `--crop-fade 0|1` forces the option; compare the two renders.
@@ -4389,19 +4395,20 @@ offset + the scroll; DLL `RKC_RPGSCRN` `SetDisplayObject` pick form `0x10006350`
   not picked), and the players (ids 0..3) last. In each round the list is ordered by the distance between the
   object's world position and `CalcWorldPos` of the cursor, **farthest first, nearest last**; the consumers
   (`0x40ee70`, the click handlers) walk the list from its end, so the last entry is the pick.
-- OpenSF (`find_hover`, `play_ui.c`; `sf_actor_pick`, `blit.c`): the same pixel test over the very sprites it draws
-  (`pick_actor_*` build the `sf_actor` for both), the Click Range box above, the priority slot per kind
-  (`g_opt.prio`) and the world-space distance (truncated, nearest wins; the first found wins a tie).
-  The companion (`partner_under`) and the CCHECK pointer (`game_set_pointer`) use the same test; Check Targets and
-  the hover tags read `find_hover`'s answer as before. Test: `sfplay --crop OUT --test-pick "$SF" 00000001`
-  (the cursor swept over the screen at range 0 and 16; each found thing's pixel count against its area),
-  `--crop-at enemy`, `--crop-range N`.
-- **Settled with caveats (2026-12-11):** the block lists are newest-first and the display insert sort is stable, so for equal keys the oldest object ends last and the consumers take the end: the lowest Mct index wins within a class, as OpenSF's first-found does (ties across two blocks and runtime drops are newer: not modelled). Formerly the open guess: the order of two objects at equal truncated distance. Read from `0x4165d0`: the bubble sort swaps
-  only on a strict `<` (confirmed, equal distances keep their order) and the consumers take the end of the list, so
-  the tie falls to the object the engine's screen-object list holds last, whose order (creation order across the
-  object blocks) OpenSF does not mirror; OpenSF keeps the first found; that CCHECK reads this very list (OpenSF applies the pixel test and
-  the box to it but keeps its "lowest on screen" rule among scenery); OpenSF's own tests of an NPC's name and a
-  scenery's name/usable/link stand in for the status-bit-31 mask (see the selection mask note above).
+- **What lies under the cursor's own point wins** (confirmed 2026-12-22, `0x4165d0`): in each round the objects with a
+  pixel exactly under the cursor come last in the list, in the draw order (the frontmost at the end); before them the ones only
+  the box touches, by distance. Equal distances keep the block's order (a strict `<` in the bubble sort).
+- **When** (`0x41e4f0`): `0x40ede0` makes the list at the start of the tick, before the player, the enemies and the
+  scroll, so over the objects of the picture on show; `0x40ee70` names and lights its end after the objects have run. It is stopped
+  only by the ESC window, the dye window and the gold amount box (`0x4663a0(0x48ce10) == 1`, and the ticks right after it): the tag and
+  the light also show with the arrow over the bar or a window, which are drawn over the tag (seen: a door lit with the arrow on the
+  HP bar, `w01050001_0`). A tag may stand partly off the screen.
+- **What** : only objects with MEAN on (`0x417070` with bit 31). An enemy whose script turned MEAN off is not picked; scenery with
+  MEAN on is, even with neither name nor script (it only lights up).
+- **CCHECK** (`0x4346b0` case 9) reads this very list and the tick's left button, whatever window lies under the arrow.
+- The target box (`0x416bb0`) also shows with an item in hand and in a dialogue; its colour comes from the list even under the ESC window.
+- OpenSF: `find_hover_list`, `hover_tick`, `hover_tick_top` (`play_ui.c`), `sf_actor_pick`, `sf_actor_order` (`blit.c`), over the
+  very sprites it draws. Test: `sfplay --crop OUT --test-pick "$SF" 00000001`, `--crop-at enemy`, `--crop-range N`.
 
 **Frame counters and choice lists (confirmed, 2026-12-10).** The idle (`0x45b600`) and walk (`0x45b7c0`) states of an enemy count `+0x1e8` up by one a tick; sounds come from the cell `counter % frames`, the drawn frame is the counter (idle) or `ftol(counter * speed)` (walk; the walk speed table is 0.2, 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3, 4, the attack table starts at 0.3). A scenery object (`0x45d620`) counts its frame by one a tick from 0 and every object starts in phase. Choice lists (`0x458080`, `0x457fa0`): up/left and down/right stop at the ends, confirm plays clip 0x39, cancel (ESC, right click) only stores the cancel item when the script gave one. The companion carries OPTION 11000040 (chart 8) while Moon is on (`0x45f550`). The follow order at a gap of 4000 or more puts it at the player spot + (200, 200) with no wall check (`0x4622b0`). Gold is spent from the emptiest pile first (`0x466da0`).
 
@@ -5351,7 +5358,7 @@ Still apart:
 - **The Mct name colour is B, G, R (✔):** the loaders copy the 4 bytes as one dword to object `+0xbc` (`0x428296`, `0x42870d`, `0x428c7d`) and the tag (`0x40f652`, `0x40f7ef`) pushes `+0xbe`, `+0xbd`, `+0xbc` as R, G, B. Shipped `80c0e0` (the Warehouse) is (224, 192, 128). OpenSF `mct_rgb` swapped.
 - **RETURN opens the chat box in single player too (✔, `0x443418` -> `0x441970`):** no network test on the way. The box is the engine text box `0x456550` (flags `0x80000041`, at most `0x320` bytes) at (120, 372), 400 x 20: a black fill at opacity 800, no frame, text (0xe0, 0xe0, 0xe0), a 6 x 12 caret cell (0x80, 0x80, 0x80) at opacity 500 that does not blink (the SHIFT channel: box (0x60, 0x20, 0x20), caret (0x40, 0x40, 0x90)). Its flag is the player's `+0x404`; the original's memory keeps it 1 through later empty RETURNs, because the text box does not answer an empty Enter. `talk` `t04`..`t07` 3.1/3.1/2.9/2.9 -> 0.2/0.2/0.0/0.0. OpenSF (`play_net.c`) drops a line typed without a session.
 - **A map change leaves the player idle (✔, `pos.log` / `ai.log`):** after the warp at tick ~249 of `warrior_road` the original's player is in state 1 for 21 ticks; OpenSF kept the Warrior blow's lunge for 4 more ticks and the chase, so it stood elsewhere and the camera (right as it was) showed a shifted view. `sfplay.c` now stops the chase and the blow at the warp; every later position matches (only tick 249 differs: OpenSF warps one tick earlier).
-- **The compass's first-shot 1 % was the harness:** `compare.sh`'s `OSF_LAG=1` delayed every event, the shot too, so OpenSF's first picture was one tick late. `osf_events.py` keeps a shot's tick (0 px at shift 0).
+- **The compass's first-shot 1 % was the harness:** `compare.sh`'s `OSF_LAG=1` delayed every event, the shot too, so OpenSF's first picture was one tick late. (The rest was real, fixed 2026-12-22: the compass draws its clock, then counts.) `osf_events.py` keeps a shot's tick (0 px at shift 0).
 
 Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original draws the hovered Warehouse building strongly whitened; `0x45ddd0` pushes constant `0x3e8` tints, `0x40ee70` makes no tint call, no script colour command was found. `area_00000004` `s10000`/`s13000` (0.7/0.8). `pickup` `p05` (16.3 %, scroll (-6, 4)) is not the camera: the player starts the walk to the dropped item two ticks earlier in OpenSF (`pos.log`, aligned original tick t against OpenSF t + 1: OpenSF moves at 161, the original at 163), with the same steps of 39 in y, and stops at (90448, 6421) against the original's (90451, 6378): the walk's goal or the drop spot differs, not traced.
 
@@ -5378,3 +5385,66 @@ Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original d
 - **STATUS, ITEM and MENU have a pressed look the original never shows:** Bar.njp 18, 16 and 17 are white masks of the three stone
   plates; `0x4039f0` draws each at opacity 300 for one draw when `+0xa080`, `+0xa084`, `+0xa07c` is set, but the only writes in the
   exe are zeros (`0x41d3f0` and the draw itself). OpenSF's switch `bar_flash` (ON by default) lights a plate for 8 ticks on a click.
+
+## Differential run, round 12 (2026-12-22): every scene again, against fresh recordings (confirmed against the original's draws, memory, pictures and sounds)
+
+All 145 scenes were recorded again and compared in four ways: the `rand()` draws with the site that asks for each, the pictures (the
+best of +-5 frames), every sound effect with its tick, the player's HP and MP. The older rounds compared the draws' indices with the last
+baseline only, which hid real differences. Fresh recordings also had a fault of ours: after a stall the recorder fired the late events
+all at once, so a click could be lost. It now keeps the script's gaps, and `keys.log` holds the frame each key was taken in.
+
+**Maps and the tick**
+- Every map loaded stays in memory until the game is quit (`0x425e00`, `0x426200`): enemies dead or hurt, items on the ground, scenery,
+  NET flags. Leaving a map takes only effects, missiles, the companion and script waits.
+- A map can hold more scenery models than 12: 00010003 and 01030000 use 13 (OpenSF's limit is 64 now), and more than 32 ground items (512).
+- The Transport portals tick after the script (`0x4201b0`); the items' bounce steps between the companion and the objects.
+- While a blow, a spell or a stagger runs (`+0x2dc`) the world's clicks, TAB's orders and the held item's drop do nothing (`0x441c00`).
+
+**Walking**
+- A walk whose step lands on the goal exactly ends on the next tick, when the walker finds nothing left to go: one more tick of the
+  walk's pose, with its footstep when it falls on the count. The end of a walk or a run changes only the state, not the facing.
+- A following companion that turns from walk to run only gets the new speed (`0x4622b0`): its walker keeps the wall it follows.
+- The companion never blocks a push nor a walk (answers walker7.md's open question); players block each other and the enemies.
+
+**Enemies**
+- The enemy's own tick is `0x458f70`. Its frame counter goes on across states: the end of a blow, a stagger or a walk changes
+  the state, that tick still draws its own animation, and the idle one counts on. An enemy with no target near sleeps: not
+  drawn, silent, its counter frozen. Cell 0 of an animation sounds once. The death cry plays on the dying state's second tick.
+- A blow, spell or bolt that misses returns before the hurt routine (`0x459690`): no stagger roll. A petrified body still rolls it.
+
+**Effects (the option object, `0x45e1a0`, `0x45e1e0`)**
+- An effect is drawn by its own tick, from the one after it was asked for; it is sorted by its record's box (words 8..0xb), in underlay
+  class 2 when the record's status is `0x80`. Blood on the ground has opacity 500 and fades by it (`0x42cba0`).
+- The strike pass plays the record's hit sound (word `0x77`) **once a tick**, at the effect, however many bodies it struck; a miss is silent.
+- The auras and shields are the player's own objects (`0x4448b0`..`0x444be0`): sorted with the scene, under the darkness, in the pick box.
+- `CREATEOPTIONANGLE`'s operand 6 is the drawn height of a jet (kind 2) as it is of a shot.
+- A mine: the blast strikes on the tick after it is made, with clip 6 on a hit (`0x42bd40`); a debris chunk takes its new height one picture later.
+- Magic Shield and Counter Burst cost what the *chosen* spell costs at the shield's level (`0x443cb0`); the companion's Leap only staggers
+  (`0x460420`); a held bowgun keeps the target it began the shot with (`0x4488c0`); Ice Blast's hit rate is Hell Fire's row (`0x43b3f0`).
+
+**Sounds**
+- The spin (`0x437910`) plays the weapon's swing every 8 ticks; its blows fall every 6. An enemy's shot that hits the player plays the shot's clip (7).
+- Dropping the held item is silent, the sound is the landing's (no caller asks `0x466110` for kind 2). The companion's Explosion
+  plays clip `0x2d` twice, as the Leap. The chat box opens with clip `0x3a`.
+
+**Texts**
+- The exit question, the title question and "Now saving the data " are centred with their trailing blanks (36, 36 and 20 characters).
+
+- An area's name keeps its line breaks: `SETCOMPASSES` copies the message whole, and the text goes down 13 px a line (12 of the cell + 1),
+  each of the two copies faded by itself ("Remains of Reincarnation," / "Big Hall Entrance"). OpenSF cut it at the first break. The map
+  window's title box counts the breaks in its width. A label's box includes both its corners, its text stands at `(0, 0)` and `(1, 1)`.
+
+**What a frame draws where**
+- **Every screen object has one position, the drawn one.** A body drawn `(-10, +10)` off its spot is sorted, culled and tested for the
+  see-through box from there (OpenSF: `scene_item_geom`, `a->x + a->dx`). The companion's note above ("sorting ... use the spot") is wrong for the drawing.
+- The world texts `0x417b10` places (labels, name tags, balloons, a portal owner's name) are measured from the player's spot, not from the
+  camera: an earthquake shakes the scene and not them.
+- The compass, the area's name and a falling item are drawn first and stepped after, so the first picture shows step 0 (`0x4121e0`, `0x458930`).
+- A dropped item of rarity 3 has a halo (`0x458ba2`): Status pattern `0x44`, added, 0..1000..100 per mille over 20 ticks, sorted at a point 20
+  units past the item.
+- The HP bar follows a negative HP down (a blow that kills leaves the bar's end where the number says). The tag of the Enemy Hole stands at its scenery.
+- The other players' name tag stands at their feet on black, with no frame, and is the last choice of the pointer.
+- The steam of a trap's jet (`0x42a300` kind 2) hurts without a burst: the record's effect word is -1; the roll for it is still made.
+
+**What is left, all of it explained**: the last draw of a run that ends in the middle of a tick (the recorder stops); the full-screen
+picture scene (`visual`), whose shots fall in ticks the recorder cannot time; the "OpenSF Options" button on the ESC window, which is OpenSF's.

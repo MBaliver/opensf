@@ -2749,6 +2749,10 @@ int save_shot_write(const char *save_name) {
  * that enemy is gone), yellow (224, 224, 0) over an item on the ground, white
  * otherwise. The caller leaves it out over the windows, the bar and a
  * full-screen picture, as the engine does. */
+/* The screen shake inside the camera given to render_frame. 0x417b10 places every text of the world (script labels, name
+ * tags, balloons) from the player's spot, which stands at the middle of the screen: they do not shake. */
+int g_shake_x, g_shake_y;
+
 int g_box_any; /* set by render_frame: some object's pixel is inside the pick box */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
@@ -4003,25 +4007,36 @@ void belt_press_tick(sf_inv *inv) {
  * Its layer is 16 and the windows' 14: drawn over them (guess: higher is later). */
 enum { COMPASS_HOLD = 150, COMPASS_FADE = 30 };
 
-compass_state g_compass = { .t = -1 };
+compass_state g_compass = { .t = -1, .shown = -1 };
+
+/* RKC_UPDIB::SetStringsPacket: a line break goes back to x and down by the 12 px cell plus the call's own extra. */
+static void draw_lines(sf_surface *s, int x, int y, int pitch, const char *txt, uint32_t col, int alpha) {
+    for (; *txt; y += pitch) {
+        char row[256];
+        const size_t n = strcspn(txt, "\n");
+        snprintf(row, sizeof row, "%.*s", (int)n, txt);
+        draw_text_alpha(s, x, y, row, col, alpha);
+        txt += n + (txt[n] == '\n');
+    }
+}
 
 /* SETCOMPASSES: `name` may be NULL (the map's area name). */
 void compass_show(const char *name) {
+    /* as the script has it: a name can take two lines ("Remains of Reincarnation,\n Big Hall Entrance") */
     snprintf(g_compass.name, sizeof g_compass.name, "%s", name ? name : "");
-    /* the scripts' names end in a line break, which ends the engine's line */
-    g_compass.name[strcspn(g_compass.name, "\r\n")] = 0;
     g_compass.t = 0;
 }
 
+/* 0x4121e0, after the tick's scripts: the clock's value is drawn, then it goes up. */
 void compass_tick(const sf_item_bank *ib) {
     int n = ib->has_compass ? caf_len(&ib->compass_caf, 0, 8) : 8;
+    g_compass.shown = g_compass.t;
     if (g_compass.t >= 0 && ++g_compass.t >= n + COMPASS_HOLD + COMPASS_FADE) g_compass.t = -1;
 }
 
 void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area) {
-    static uint32_t keep[13 * 6 * sizeof g_compass.name];
     int n = ib->has_compass ? caf_len(&ib->compass_caf, 0, 8) : 8;
-    int t = g_compass.t, frame = t < 0 || t >= n ? n - 1 : t, alpha = 1000;
+    int t = g_compass.shown, frame = t < 0 || t >= n ? n - 1 : t, alpha = 1000;
     if (t < 0 && !g_compass.menu) return;
     if (t >= n + COMPASS_HOLD) alpha = (n - t + COMPASS_HOLD + COMPASS_FADE) * 1000 / COMPASS_FADE;
     if (alpha <= 0) return;
@@ -4036,33 +4051,19 @@ void draw_compass(sf_surface *s, const sf_item_bank *ib, const char *area) {
         }
     }
     const char *txt = g_compass.name[0] ? g_compass.name : area;
-    int tw = text_px_width(txt), x0 = 108, y0 = 31, th = 13; /* letters and marks: y 31..43 */
-    if (tw > (int)(sizeof keep / sizeof *keep) / th) tw = (int)(sizeof keep / sizeof *keep) / th;
-    if (x0 + tw > s->w) tw = s->w - x0;
-    if (tw <= 0 || y0 + th > s->h) return;
-    for (int y = 0; y < th; y++)
-        memcpy(&keep[y * tw], &s->px[(long)(y0 + y) * s->pitch + x0], (size_t)tw * sizeof *keep);
-    draw_text(s, 109, 33, txt, 0xFF000000u); /* +2: the 7 px letters in the engine's 12 px line */
-    draw_text(s, 108, 32, txt, 0xFFE0E0E0u);
-    if (alpha >= 1000) return;
-    for (int y = 0; y < th; y++) /* the text packet carries the same opacity */
-        for (int x = 0; x < tw; x++) {
-            uint32_t *p = &s->px[(long)(y0 + y) * s->pitch + x0 + x], d = keep[y * tw + x], o = 0xFF000000u;
-            for (int sh = 0; sh < 24; sh += 8)
-                o |= (uint32_t)sf_blend_ch((int)((d >> sh) & 255), (int)((*p >> sh) & 255), alpha) << sh;
-            *p = o;
-        }
+    draw_lines(s, 109, 33, 13, txt, 0xFF000000u, alpha);
+    draw_lines(s, 108, 32, 13, txt, 0xFFE0E0E0u, alpha);
 }
 
 /* The title box of the map window (0x40d4d0, last packets): the area-name buffer (+0xa804, the
  * compass's text) in a black box of alpha 500 from (68, 46) to (6 n + 70, 66) and the text over its
- * shadow at (72, 50) / (73, 51), (224, 224, 224). An empty buffer still draws the empty box. */
+ * shadow at (72, 50) / (73, 51), (224, 224, 224); n counts every byte, the line breaks too. An empty buffer still draws the empty box. */
 void draw_map_title(sf_surface *s, const char *area) {
     const char *txt = g_compass.name[0] ? g_compass.name : area;
     int tw = text_px_width(txt);
     blend_rect_alpha(s, 0x44, 0x2e, tw + 0x46 - 0x44 + 1, 0x42 - 0x2e + 1, 0xFF000000u, 500);
-    draw_text(s, 0x49, 0x33, txt, 0xFF000000u);
-    draw_text(s, 0x48, 0x32, txt, 0xFFE0E0E0u);
+    draw_lines(s, 0x49, 0x33, 13, txt, 0xFF000000u, 1000);
+    draw_lines(s, 0x48, 0x32, 13, txt, 0xFFE0E0E0u, 1000);
 }
 
 const sf_game *g_hud;
@@ -4429,7 +4430,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (par) par(ws->h, view_clear_rows, ws);
     else if (!tiled) view_clear_rows(ws, 0, ws->h);
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + MAX_DROPS + 6 + 3 + 3 + 16 + 16 + 4];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + 2 * MAX_DROPS + 6 + 3 + 3 + 16 + 16 + 4];
     int nactors = 0;
     int hl = -1; /* the actor the pick names: 0x40ee70 brightens it (below) */
     int16_t portal_tint[4][3];
@@ -4704,9 +4705,16 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .layer_mask = 0, .is_player = 0,
             .tint = d->is_anim ? NULL : drop_tint[ndt][0],
             .layer_tint = d->is_anim ? drop_tint[ndt] : NULL, .nlayer_tint = d->is_anim ? 2 : 0,
-            .height = d->fall.height, .ground_item = 1,
+            .height = d->fall.shown, .ground_item = 1,
         };
         ndt++;
+        /* 0x458ba2: the light of a rarity 3 item, Status.njp 0x44 added over it, 0, 100 .. 1000 .. 100 per mille over 20 ticks */
+        int hc = d->halo > 0 ? (d->halo - 1) % 20 : 0, ha = hc < 10 ? hc * 100 : (20 - hc) * 100;
+        if (d->item->rarity == 3 && ha > 0 && ib->status.npatterns > 0x44)
+            actors[nactors++] = (sf_actor){
+                .x = d->x, .y = d->y, .rect = { 20, 20, 20, 20 }, .sprites = &ib->status, .frame = 0x44,
+                .add = 1, .alpha = ha, .height = d->fall.shown, .nopick = 1,
+            };
     }
 
     /* 0x40ee70's tail: every display cell of the object the hover tag settled on (an enemy, a person, scenery, a
@@ -4815,12 +4823,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         const label_t *l = &w->labels[i];
         int lx, ly;
         sf_obl_world_to_pixel(l->x, l->y, &lx, &ly);
-        int sx = zoom_sx(lx - wcx) + l->ox, sy = zoom_sy(ly - wcy) + l->oy;
+        int sx = zoom_sx(lx - wcx + g_shake_x) + l->ox, sy = zoom_sy(ly - wcy + g_shake_y) + l->oy;
         uint32_t col = 0xFF000000u | l->rgb;
         if (l->value) {
             int x0 = sx - ((int)strlen(l->text) * 6 >> 1);
-            draw_text(s, x0 + 1, sy - 13, l->text, 0xFF000000u);
-            draw_text(s, x0, sy - 14, l->text, col);
+            draw_text(s, x0 + 1, sy - 11, l->text, 0xFF000000u);
+            draw_text(s, x0, sy - 12, l->text, col);
             continue;
         }
         int maxw = -1, lines = 0, cur = 0;
@@ -4836,17 +4844,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             }
         }
         int x0 = sx - maxw * 6 / 2, y0 = sy - lines * 12;
-        blend_rect_alpha(s, x0 - 3, y0 - 3, maxw * 6 + 6, lines * 12 + 6, 0xFF000000u, l->alpha * 500 / 1000);
-        int ln = 0;
-        for (const char *a = l->text; *a; ln++) {
-            char row[256];
-            size_t n = strcspn(a, "\n");
-            snprintf(row, sizeof row, "%.*s", (int)n, a);
-            draw_text_alpha(s, x0 + 1, y0 + ln * 12 - 1, row, 0xFF000000u, l->alpha);
-            draw_text_alpha(s, x0, (y0 + ln * 12) - 2, row, col, l->alpha);
-            a += n;
-            if (*a == '\n') a++;
-        }
+        blend_rect_alpha(s, x0 - 3, y0 - 3, maxw * 6 + 7, lines * 12 + 7, 0xFF000000u, l->alpha * 500 / 1000); /* both corners are in */
+        draw_lines(s, x0 + 1, y0 + 1, 12, l->text, 0xFF000000u, l->alpha);
+        draw_lines(s, x0, y0, 12, l->text, col, l->alpha);
     }
 
     /* Player HP bar + Area name positioned via sf_ui_layout. */
@@ -4870,8 +4870,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (w->portal_shown && inv && inv->hero[0]) {
         int sx, sy;
         sf_obl_world_to_pixel(w->portal_x, w->portal_y, &sx, &sy);
-        sx = zoom_sx(sx - wcx);
-        sy = zoom_sy(sy - wcy);
+        sx = zoom_sx(sx - wcx + g_shake_x);
+        sy = zoom_sy(sy - wcy + g_shake_y);
         if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
             int half = text_px_width(inv->hero) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
@@ -4883,8 +4883,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         if (!w->rportal[k].active || !w->rportal[k].name[0]) continue;
         int sx, sy;
         sf_obl_world_to_pixel(w->rportal[k].x, w->rportal[k].y, &sx, &sy);
-        sx = zoom_sx(sx - wcx);
-        sy = zoom_sy(sy - wcy);
+        sx = zoom_sx(sx - wcx + g_shake_x);
+        sy = zoom_sy(sy - wcy + g_shake_y);
         if (mx >= sx - 32 && mx <= sx + 32 && my >= sy - 32 && my <= sy + 32) {
             int half = text_px_width(w->rportal[k].name) / 2;
             blend_rect_alpha(s, sx - half - 4, sy - 34, 2 * half + 5, 15, 0xFF000000u, 800);
@@ -4916,7 +4916,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int sx, sy;
             sf_obl_world_to_pixel(d->x, d->y, &sx, &sy);
             int half = text_px_width(buf) / 2, tw = 2 * half + 6, th = 16;
-            int bx = zoom_sx(sx - wcx) + 2 - half - 4, by = zoom_sy(sy - wcy) - 24 - 2; /* the view's point on the screen */
+            int bx = zoom_sx(sx - wcx + g_shake_x) + 2 - half - 4, by = zoom_sy(sy - wcy + g_shake_y) - 24 - 2; /* the view's point on the screen */
             if (bx + tw < 0 || bx >= s->w || by + th < 0 || by >= s->h) continue;
             for (int tries = 0; tries < 24; tries++) { /* up past every tag already placed that it would cover */
                 int clash = 0;
@@ -5012,8 +5012,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int half = (text_px_width(disp) + lead) / 2;
             int tw = 2 * half + 6;
             int th = 16;
-            int bx = zoom_sx(sx - wcx) + (hover_kind == 4 ? 2 : 0) - half - 4;
-            int by = zoom_sy(sy - wcy) - y_lift - 2;
+            int bx = zoom_sx(sx - wcx + g_shake_x) + (hover_kind == 4 ? 2 : 0) - half - 4;
+            int by = zoom_sy(sy - wcy + g_shake_y) - y_lift - 2;
             if (g_opt.balloon_on_screen) { /* the engine leaves a tag partly off the screen */
                 if (bx < 4) bx = 4;
                 if (bx + tw > s->w - 4) bx = s->w - 4 - tw;
@@ -5112,8 +5112,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         g_tip.sheet = 0;
     }
     if (g_hud) hudx_draw(s, g_hud, inv, i18n, php, pmax_hp, pt);
-    g_cam_x = wcx; /* the view's: balloons go through zoom_sx */
-    g_cam_y = wcy;
+    g_cam_x = wcx - g_shake_x; /* the view's: balloons go through zoom_sx */
+    g_cam_y = wcy - g_shake_y;
     draw_levelup_msg(s, g_hud);
     draw_dialogue_ui(s, dlg, ui, i18n, mx, my);
     draw_gold_prompt(s, inv);

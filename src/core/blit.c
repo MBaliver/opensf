@@ -411,63 +411,28 @@ static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
     }
 }
 
-static int obj_cmp_initial(const sf_obj *objs, const sf_actor *actors, int ia, int ib) {
-    int32_t ax, ay, bx, by;
-    const int32_t *ra, *rb;
-    int la, lb;
-    scene_item_geom(objs, actors, ia, &ax, &ay, &ra, &la);
-    scene_item_geom(objs, actors, ib, &bx, &by, &rb, &lb);
-    if (la != lb) return la < lb ? -1 : 1; /* InsertSort: class ascending (SortDisplayObject then puts 3 first) */
-    int pya = (int)(((int64_t)(ax + ra[0]) + (ay + ra[1])) * 10 / 100);
-    int pyb = (int)(((int64_t)(bx + rb[0]) + (by + rb[1])) * 10 / 100);
-    if (pya != pyb) return pya < pyb ? -1 : 1;
-    /* An exact tie: the engine's InsertSort puts a new cell after every cell of the same class and
-     * key, and the frame queues the map objects before the dynamic list, so a map object comes
-     * first (is drawn behind) and an actor later (in front). Map objects keep map order; actors
-     * keep OpenSF's order (the higher slot first, the engine's newest-first head insertion). */
-    if ((ia >= 0) != (ib >= 0)) return ia >= 0 ? -1 : 1;
-    return ia < ib ? -1 : (ia > ib ? 1 : 0);
-}
-
-static void obj_qsort(const sf_obj *objs, const sf_actor *actors, int *idx, int lo, int hi) {
-    while (lo < hi) {
-        if (hi - lo < 16) {
-            for (int i = lo + 1; i <= hi; i++) {
-                int v = idx[i], j = i - 1;
-                while (j >= lo && obj_cmp_initial(objs, actors, idx[j], v) > 0) {
-                    idx[j + 1] = idx[j];
-                    j--;
-                }
-                idx[j + 1] = v;
-            }
-            return;
-        }
-        int mid = lo + (hi - lo) / 2;
-        int pivot = idx[mid];
-        idx[mid] = idx[hi];
-        idx[hi] = pivot;
-        int i = lo, j = hi - 1;
-        for (;;) {
-            while (i <= j && obj_cmp_initial(objs, actors, idx[i], pivot) < 0) i++;
-            while (i <= j && obj_cmp_initial(objs, actors, idx[j], pivot) > 0) j--;
-            if (i >= j) break;
-            int tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
-            i++; j--;
-        }
-        idx[hi] = idx[i];
-        idx[i] = pivot;
-        if (i - lo < hi - i) {
-            obj_qsort(objs, actors, idx, lo, i - 1);
-            lo = i + 1;
-        } else {
-            obj_qsort(objs, actors, idx, i + 1, hi);
-            hi = i - 1;
-        }
+/* InsertSort (0x10006a40), literally, over the entries in the order the frame queues them. The class it compares is the
+ * list cell's own word, which nothing ever fills: every cell already in the list counts as class 0. So an entry of an
+ * underlay class (a floor piece, a corpse) never meets its equal and goes to the END of the list, in queue order; an
+ * entry of class 0 goes before the first cell, of any class, whose key is greater. Only the standing things are ordered
+ * by key here. */
+static void insert_sort(const sf_obj *objs, const sf_actor *actors, int *idx, int *key, int n) {
+    for (int i = 0; i < n; i++) {
+        int32_t x, y;
+        const int32_t *r;
+        int layer, at = i;
+        const int id = idx[i];
+        scene_item_geom(objs, actors, id, &x, &y, &r, &layer);
+        const int k = (int)(((int64_t)(x + r[0]) + (y + r[1])) * 10 / 100);
+        if (layer == 0) for (at = 0; at < i && key[at] <= k; at++) {}
+        memmove(&idx[at + 1], &idx[at], (size_t)(i - at) * sizeof *idx);
+        memmove(&key[at + 1], &key[at], (size_t)(i - at) * sizeof *key);
+        idx[at] = id;
+        key[at] = k;
     }
 }
 
-/* SortDisplayObject (0x10006d00), literally: the list arrives in InsertSort's pre-order (class
- * ascending, key ascending, ties in insertion order). For each position i, the first candidate c
+/* SortDisplayObject (0x10006d00), literally: the list arrives in InsertSort's pre-order. For each position i, the first candidate c
  * from i on that no other cell d of list[i..] blocks is moved to i. d blocks c when it is of a
  * higher class, or of the same class and d.l < c.r, d.t < c.b and (d.r < c.r or d.b < c.b). When
  * every candidate is blocked (a cycle) nothing moves and i advances, leaving at i whatever the
@@ -497,12 +462,13 @@ static int sort_free_actor(const sort_cell *c, int i, int n) {
     return -1;
 }
 
+/* idx: the entries in queue order (map objects in map order, then the frame's own, the newest first). */
 static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, int n) {
     if (n <= 1) return;
-    obj_qsort(objs, actors, idx, 0, n - 1);
-
     sort_cell *c = malloc((size_t)n * sizeof *c);
-    if (!c) return; /* keep the pre-order */
+    if (!c) return; /* keep the queue order */
+    insert_sort(objs, actors, idx, (int *)c, n);
+
     int remain[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < n; i++) {
         int32_t x, y;
@@ -540,7 +506,7 @@ static void sort_obj_list(const sf_obj *objs, const sf_actor *actors, int *idx, 
 }
 
 void sf_actor_order(const sf_actor *actors, int n, int *order) {
-    for (int i = 0; i < n; i++) order[i] = -(i + 1);
+    for (int i = 0; i < n; i++) order[i] = -(n - i);
     sort_obj_list(NULL, actors, order, n);
     for (int i = 0; i < n; i++) {
         int cls;
@@ -888,7 +854,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
         }
     }
 
-    for (int k = 0; k < nactors; k++) {
+    for (int k = nactors - 1; k >= 0; k--) { /* the frame's block takes each new object at its head */
         const sf_actor *a = &actors[k];
         if (!a->sprites) continue;
         int px, py;

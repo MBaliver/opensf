@@ -109,7 +109,7 @@ yet re-run against the original through the interop scripts of section 9.
 
 ## 8. Tests
 
-`tests/net_test.c` (236 checks: byte-exact layouts, queue semantics, handshake transcript, seats and ids, bad
+`tests/net_test.c` (241 checks: byte-exact layouts, queue semantics, handshake transcript, seats and ids, bad
 frames, full host + 2 clients, build mismatch refusal), `tests/net_io_test.c` (two sessions over real
 127.0.0.1 sockets, port argument), both in ctest. End to end: two sfplay instances (offscreen) on localhost,
 the client's walk shows on the host (netlog, screenshot). All of it also clean under ASan/UBSan.
@@ -182,6 +182,21 @@ OpenSF host's map.
 
 No loot, AI or scripts for kills/enemies on maps the host is not on; remote mines never detonate; remote
 companion following is approximate; the small-caps error-page font; Windows sockets untested; no WAN options.
+
+## 9c. The other players' walk (2026-12-22)
+
+Read from `0x443490`, `0x451f00`, `0x452da0`, `0x44e960`, `0x44e9e0`; `play_net.c` `remote_walk`.
+
+* A walk message (info 8) waits while the player is busy (a blow, a cast, a stagger). Its goal equal to the player's spot stops the walk
+  (kind 2 also turns him); otherwise the engine's walker goes there over walls and bodies: kind 0 at the walk step, kind 1 at the run step, kind 2
+  walking when nearer than 1000 units, else running. A walk already under way only gets the new goal and speed.
+* The steps come from the player's own statistics and worn items (`+0x300`, `+0x304`), so the accessories of info 0xd are read too.
+* Every tick the player's spot goes in a ring of 180. A soft position (info 7 kind 0) is ignored when it lies in the box
+  `x - 750 .. x + 1500`, `y - 750 .. y + 1500` of any of them; otherwise he is put there and the ring starts anew. A hard position
+  (kind 1, a record, a map change) always places him.
+* Players (character numbers 0 to 3) block each other, the enemies and the people (`0x4145b0`, kind bit 1).
+
+Checked with two OpenSF on localhost: the client's picture of the host ends every walk on the host's own spot.
 
 ## 10. Plan for milestone 4
 

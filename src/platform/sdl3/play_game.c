@@ -4968,7 +4968,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         f->trap_chance = chance;
         f->trap_time = time;
         f->trap_hold = hold;
-        f->hit_fx = spark;
+        f->hit_fx = 0; /* 0x42a300 case 2 puts -1 in word 0x22: the steam hurts without a burst (the effect was rolled) */
         f->extra_spark = n >= 14 && a[13] != 0;
         f->has_box = 1;
         memcpy(f->box, strip[dir], sizeof f->box);

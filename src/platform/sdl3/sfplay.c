@@ -1037,7 +1037,7 @@ title_session:
         g_win.dye_dir = 7;
         g_win.wg_shown = -1; /* 0x41d3f0: +0xa030 = -1, +0xa034 = 1 */
         g_win.wg_settled = 1;
-        g_compass.t = -1;
+        g_compass.t = g_compass.shown = -1;
         g_compass.menu = 0;
         g_compass.name[0] = '\0';
         g_kui.open = 0;
@@ -2940,7 +2940,7 @@ title_session:
             for (int i = 0; i < SF_SCR_NWARP; i++) game.globals.warp[i] = 1;
             warp_open(&game);
         }
-        g_compass.t = crop_compass;
+        g_compass.t = g_compass.shown = crop_compass;
         g_world_shot_want = crop_shots != NULL;
         g_compass.menu = crop_menu || crop_confirm;
         int chk = 0, chi = -1;
@@ -4641,7 +4641,6 @@ title_session:
         if (ticked) { /* the windows' own tick, which a menu does not stop */
             win_tick();
             bar_tab_tick(&game, menu_open);
-            compass_tick(&items);
             int imx = (int)cur_mx, imy = (int)cur_my;
             const sf_item *hit = !au.vol_open && !dlg.open
                 ? ui_hovered_item(SCREEN_W, SCREEN_H, &inv, &cfg.ui, imx, imy, NULL, NULL) : NULL;
@@ -5454,6 +5453,7 @@ title_session:
                                                      * after the enemies in the objects pass, so a kill's spoils move on that tick */
                 drop_t *dr = &world.drops[i];
                 if (!dr->active || !dr->item) continue;
+                dr->halo++;
                 if (sf_drop_fall_step(&dr->fall))
                     audio_play_sfx_at(&au, sf_drop_land_clip(dr->item->cat, dr->item->id), 0.7f, px, py,
                                       dr->x, dr->y, 0);
@@ -5616,8 +5616,8 @@ title_session:
         }
         int32_t dpx = (int32_t)llround(dpx_f), dpy = (int32_t)llround(dpy_f);
         cam_follow_px(&cam, dpx_f, dpy_f, map_pw, map_ph, dt, &game);
-        cam_x = sf_cam_ix(&cam) + game.shake_x;
-        cam_y = sf_cam_iy(&cam) + game.shake_y;
+        cam_x = sf_cam_ix(&cam) + (g_shake_x = game.shake_x);
+        cam_y = sf_cam_iy(&cam) + (g_shake_y = game.shake_y);
 
         audio_update_bgm(&au);
 
@@ -5638,6 +5638,7 @@ title_session:
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         inv.mag_none = mag_none && sel_spell < 0;
         g_compass.menu = menu_open;
+        if (ticked) compass_tick(&items);
         world.player_grey = game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         if (pnet.io) pnet_apply(&pnet, &world, 0);

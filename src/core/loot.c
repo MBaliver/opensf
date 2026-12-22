@@ -288,9 +288,11 @@ void sf_drop_fall_init(sf_drop_fall *f) {
     f->height = 0;
     f->speed = 1600;
     f->phase = 0;
+    f->shown = 0;
 }
 
 int sf_drop_fall_step(sf_drop_fall *f) {
+    f->shown = f->height;
     if (f->phase >= 2) {
         f->height = 0;
         f->speed = 0;

@@ -130,6 +130,7 @@ void sf_loot_roll_attrs(sf_item_cat cat, const int32_t *triples, int32_t *out,
 typedef struct {
     int32_t height, speed;
     int phase;   /* 0 first fall, 1 the hop, 2 settled */
+    int32_t shown; /* the height on show: the object is drawn, then it moves (0x458930) */
 } sf_drop_fall;
 
 void sf_drop_fall_init(sf_drop_fall *f);
