@@ -260,7 +260,8 @@ static void remote_walk(play_net *n, int i, const sf_ns_player *p) {
         int run = r->walking == 2, dir = r->dir, a = run ? 2 : 1;
         double x = r->x, y = r->y;
         body_walk_step(n->g, 4, i, &r->walk, &x, &y, r->gx, r->gy, (double)sf_pstat_walk_units(r->step, run, 0), &dir);
-        if (!r->walk.ended || run) { r->x = (int32_t)x; r->y = (int32_t)y; r->dir = dir & 7; } /* as the local walk's end */
+        if (!r->walk.ended || run) { r->x = (int32_t)x; r->y = (int32_t)y; } /* as the local walk's end */
+        if (!r->walk.ended) r->dir = dir & 7;
         if (r->walk.ended) r->walking = 0;
         if (r->anim != a) { r->anim = a; r->walk_k = 0; }
         else r->walk_k++;

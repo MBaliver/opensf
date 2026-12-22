@@ -5148,8 +5148,8 @@ title_session:
                 if (!running) {
                     px_f = keep_x;
                     py_f = keep_y;
-                    pdir = keep_dir; /* and the facing of the last step (seen: a wall-follow ending keeps facing 5) */
                 }
+                pdir = keep_dir; /* walking or running, the facing of the last step (seen: a wall-follow ending keeps facing 5, 1) */
                 path_n = path_i = 0;
                 pw_idx = -1;
             } else if (rc > 0 && !g_opt.path_assist) {
@@ -5629,6 +5629,8 @@ title_session:
             hover_kind = 0;
             hover_idx = -1;
         }
+        int box_kind, box_idx; /* the target box takes its colour from the pick under those windows too (0x416bb0) */
+        hover_tick_top(&world, &box_kind, &box_idx);
 
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -5732,7 +5734,7 @@ title_session:
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
             if (g_opt.range_box && g_game_ui && free_half && by < 408 && !au.vol_open && game.vis_len < 0 &&
                 !inv.gprompt.open) /* a full-screen picture and the gold amount box hide it; drawn with an item in hand, over the dye window too, and while the player lies fallen (original, 2026-12-14) */
-                draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
+                draw_target_box(&s, (int)cur_mx, (int)cur_my, box_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */
             float wx_m, wy_m, lx, ly;

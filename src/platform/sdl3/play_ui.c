@@ -4991,9 +4991,11 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             int th = 16;
             int bx = zoom_sx(sx - wcx) + (hover_kind == 4 ? 2 : 0) - half - 4;
             int by = zoom_sy(sy - wcy) - y_lift - 2;
-            if (bx < 4) bx = 4;
-            if (bx + tw > s->w - 4) bx = s->w - 4 - tw;
-            if (by < 4) by = 4;
+            if (g_opt.balloon_on_screen) { /* the engine leaves a tag partly off the screen */
+                if (bx < 4) bx = 4;
+                if (bx + tw > s->w - 4) bx = s->w - 4 - tw;
+                if (by < 4) by = 4;
+            }
             if (hover_kind == 1 && emax > 0) {
                 int fill_w = ehp > 0 ? tw * ehp / emax : 0;
                 if (fill_w > tw) fill_w = tw;
@@ -6585,14 +6587,14 @@ int confirm_walk(sf_surface *s, const sf_i18n *i18n, int mode, int mx, int my) {
     }
     if (mode == CONFIRM_SAVING) {
         if (s) {
-            const char *msg = sf_tr(i18n, "ui.saving", "Now saving the data");
+            const char *msg = sf_tr(i18n, "ui.saving", "Now saving the data ");
             win_text(s, ox + 176 + (288 - text_px_width(msg)) / 2, 170, msg, 0xFF8080E0u);
         }
         return 0;
     }
     const char *msg = mode == CONFIRM_RETURN_TITLE
-                    ? sf_tr(i18n, "ui.confirm_title", "Return to the Title Screen?")
-                    : sf_tr(i18n, "ui.confirm_exit", "Is it O.K. to exit the game?");
+                    ? sf_tr(i18n, "ui.confirm_title", "Return to the Title Screen?         ") /* the engine centres its strings with these blanks */
+                    : sf_tr(i18n, "ui.confirm_exit", "Is it O.K. to exit the game?        ");
     const char *yes_lbl = sf_tr(i18n, "ui.yes", "YES");
     const char *no_lbl = sf_tr(i18n, "ui.no", "NO");
     int yes_x = ox + 336, no_x = ox + 384, btn_y = 202;
