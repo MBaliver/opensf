@@ -3571,6 +3571,16 @@ static void game_spell_shake(sf_game *g, int32_t x, int32_t y) {
     if (sf_geom_distance(g->px, g->py, x, y) < 3001) game_shake(g, 0, 8, 6, x, y);
 }
 
+/* The sound of an effect's blow that lands (its record word 0x77): 0x45e1e0 plays it once a tick, at the effect,
+ * however many bodies it struck on that tick. */
+static void game_effect_hit_sound(sf_game *g, const missile_t *cb, sf_audio *au) {
+    missile_t *b = (missile_t *)cb;
+    if (!au || !b->hit_sfx || b->sfx_tick == g->w->obj_tick + 1) return;
+    b->sfx_tick = g->w->obj_tick + 1;
+    audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, b->kind == MS_SHOT ? sf_missile_x(&b->m) : b->x,
+                      b->kind == MS_SHOT ? sf_missile_y(&b->m) : b->y, 0);
+}
+
 /* Both hit effects of a spell's missile on a body (follow as in missile_t). */
 static void game_hit_fx(sf_game *g, const missile_t *b, int follow, int32_t x, int32_t y) {
     if (b->hit_fx) game_body_fx(g, b->hit_fx, b->hit_chart - 1, follow, x, y);
@@ -3974,8 +3984,7 @@ static int game_spell_on_enemy(sf_game *g, enemy_t *e, const missile_t *b, int *
     if (died && kills) (*kills)++;
     /* An option object's own hit sound (record words 0x76 / 0x77, -1 = none: the hurt routine 0x459690
      * plays only 0x3d and 0x77) plays when its blow lands, and nothing else does. */
-    if (au && b->hit_sfx)
-        audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
+    game_effect_hit_sound(g, b, au);
     return died;
 }
 
@@ -4087,7 +4096,7 @@ static void game_bolt_blow(sf_game *g, const missile_t *b, enemy_t *e, int32_t p
     game_extra_spark(g, e); /* before the death check in 0x459690: a killing blow rolls too */
     if (died && kills) (*kills)++;
     /* The bolt is a 0x42a300 object: its hit sound is clip 7 (record word 0x77), played when the blow lands. */
-    if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.75f, g->px, g->py, e->x, e->y, 0);
+    game_effect_hit_sound(g, b, au);
 }
 
 /* An effect's one strike: every enemy (player's spell) or the player
@@ -4160,6 +4169,7 @@ static int game_fx_strike(sf_game *g, const missile_t *f, int32_t px, int32_t py
             double ddx = (double)e->x - g->px, ddy = (double)e->y - g->py;
             int mdied = game_strike_dmg(g, e, dmg, ddx, ddy, sqrt(ddx * ddx + ddy * ddy));
             game_extra_spark(g, e);
+            game_effect_hit_sound(g, f, au);
             if (mdied && kills) (*kills)++;
             game_weapon_fx(g, e, f->hit_fx, 0); /* the blow landed: its sparks on the body */
             continue;
@@ -4273,7 +4283,7 @@ static int game_opt_shot_hits(sf_game *g, missile_t *b, int32_t x, int32_t y, in
         if (pl) {
             int dmg = game_shot_on_player(g, b);
             *hurt += dmg;
-            if (dmg && au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, x, y, 0);
+            if (dmg) game_effect_hit_sound(g, b, au);
             b->struck_player = 1;
         }
         if (pa) {
@@ -4441,8 +4451,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 int d = game_fx_strike(g, b, px, py, kills, au);
                 hurt += d;
                 if (b->strike_for-- <= 0) b->strike_in = -1; /* a jet (0x42a300 kind 2: strike all, +0x1e8 0, pierce 0) hits on every tick of its 5..30 window */
-                if (d > 0 && au && b->hit_sfx)
-                    audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, b->x, b->y, 0);
+                if (d > 0) game_effect_hit_sound(g, b, au);
             }
             if (b->fx_speed) { /* flies on a line */
                 if (b->fx_free) {
@@ -4560,7 +4569,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 landed = on_body = 1;
                 int dmg = game_shot_on_player(g, b);
                 hurt += dmg;
-                if (dmg && au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, x, y, 0); /* the shot's own clip (7), as on the companion */
+                if (dmg) game_effect_hit_sound(g, b, au); /* the shot's own clip (7), as on the companion */
             } else if (pa) {
                 landed = on_body = 1;
                 game_shot_on_partner(g, b, au);
@@ -4699,6 +4708,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
     if (f) {
         f->from_player = 1;
         f->mine = 2;
+        f->hit_sfx = 6; /* the blast's record word 0x77 (0x42bd40): clip 6 when it hurts a body */
         f->born_in_pass = 1; /* made in the effects pass of the tick the child went: it strikes on the next one */
         f->attack = attack;
         f->has_box = 1;
@@ -5449,7 +5459,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
                                                                 magic ? pt->st.m_defense : pt->st.defense,
                                                                 pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
-    if (au && b->hit_sfx) audio_play_sfx_at(au, b->hit_sfx, 0.7f, g->px, g->py, pt->x, pt->y, 0);
+    game_effect_hit_sound(g, b, au);
     game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy, b->extra_spark);
     return dmg;
 }

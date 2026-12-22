@@ -235,6 +235,7 @@ typedef struct {
     int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
     int hit_chart;       /* chart of both hit effects + 1 (words 0x23/0x4b); 0 = the shared one */
     int hit_sfx;         /* sound of a hit that lands (the object's +0x1dc), 0 = the usual */
+    uint32_t sfx_tick;   /* obj_tick + 1 of the last tick it was played on */
     /* The engine's option-object rules (tick 0x45e1e0), used by spells 12, 15
      * and 21: `opt` switches them on. */
     int opt;

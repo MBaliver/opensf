@@ -4136,7 +4136,8 @@ title_session:
                 /* 0x441c00 leaves before the carried item, the two buttons, TAB's orders and the clicks while the player is busy
                  * (+0x2dc: a blow, a spell, a stagger): the bow's request below is OpenSF's way to take the next tick's */
                 const int pl_busy = PL_BUSY() || panim == P_ANIM_CAST;
-                if (inv.held) { /* the carried item (DAT_0048ce34): a left press drops it, 200 units out in the click's octant */
+                if (inv.held) { /* the carried item (DAT_0048ce34): a left press drops it, 200 units out in the click's octant;
+                                 * silent, its sound is the one of the landing (no caller asks 0x466110 for kind 2) */
                     if (lp && !inv.held_shop && !pl_busy) {
                         static const int8_t DIR_STEP[8][2] = {
                             { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 },
@@ -4150,11 +4151,9 @@ title_session:
                         int slot = world_spawn_drop_st(&world, &items, inv.held, dx, dy, &dst);
                         if (slot >= 0 && dst.extra != inv.held_st.extra) {
                             inv.held_st.extra--;
-                            audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);
                         } else if (slot >= 0) {
                             if (inv.held->cat == SF_ITEM_MISC && inv.held->id == 0)
                                 world.drops[slot].amount = inv.held_st.amount;
-                            audio_play_sfx(&au, item_move_sfx(inv.held, 2), 0.7f);
                             inv.held = NULL;
                             inv.held_shop = NULL;
                         }
@@ -4837,7 +4836,7 @@ title_session:
                 patk_chart = pspin_chart;
                 if (f >= A && f <= A + 3 * B) {
                     int every6 = pspin_n % 6 == 0;
-                    if (every6) { /* the weapon's own sound, or clip 1 bare-handed */
+                    if (pspin_n % 8 == 0) { /* the weapon's own sound, or clip 1 bare-handed: every 8 ticks, the blows every 6 */
                         const sf_item *wp = inv.eq[SF_EQUIP_WEAPON];
                         audio_why(&au, "spin swing sound");
                         audio_play_sfx(&au, wp && (wp->subtype == 4 || wp->subtype == 5) ? SF_SFX_SHOT
@@ -5147,6 +5146,8 @@ title_session:
                 }
                 path_n = path_i = 0;
                 pw_idx = -1;
+            } else if (rc > 0 && !g_opt.path_assist) {
+                pw_repath = 0; /* on the goal exactly: the walk ends on the next tick, when the walker finds nothing left to go */
             } else if (rc > 0) {
                 path_i++;
                 pw_repath = 0;
