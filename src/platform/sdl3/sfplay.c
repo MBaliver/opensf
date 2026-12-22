@@ -4103,6 +4103,12 @@ title_session:
             zoom_mouse(&vcx, &vcy, &vmx, &vmy);
             sf_obl_pixel_to_world(vcx + vmx, vcy + vmy, &cur_wx, &cur_wy);
             hover_tick(&world, &items, vcx, vcy, vmx, vmy);
+            { /* CCHECK reads this very list and the tick's left button (0x4346b0 case 9) */
+                int pk, pi;
+                hover_tick_top(&world, &pk, &pi);
+                game.ptr_held = in_s.b[IN_LEFT].down;
+                game.ptr_obj = pk == 3 ? world.sobjs[pi].mct_id : -1;
+            }
             int over_ui = (items.has_hud && my >= SCREEN_H - HUD_H) ||
                           ((inv.sheet_open || inv.magic_open || inv.store_open || game.map_open) && mx < 320 && my < 412) ||
                           (inv.open && mx >= WIN_X && my < 412) ||
@@ -5615,25 +5621,14 @@ title_session:
 
         audio_update_bgm(&au);
 
-        int cur_on_ui = au.vol_open || dlg.open || menu_open || inv.held != NULL || g_win.dye ||
-                        (inv.open && (int)cur_mx >= WIN_X && (int)cur_my < WIN_H) ||
-                        (inv.special_open && (int)cur_mx >= WIN_X && (int)cur_my < WIN_H) ||
-                        ((inv.shop || inv.store_open || inv.sheet_open || inv.magic_open || game.map_open) &&
-                         (int)cur_mx < 320 && (int)cur_my < 416) ||
-                        (items.has_hud && (int)cur_my >= SCREEN_H - HUD_H) ||
-                        g_win.missions || g_win.help || game.card_on || /* 0x445750: these cover the whole screen */
-                        (items.has_hud && pt_in((int)cur_mx - (SCREEN_W - 640) / 2, (int)cur_my - (SCREEN_H - 480),
-                                               589, 402, 51, 12)); /* and the ESC tab above the bar */
-        int vcx = cam_x, vcy = cam_y, vmx = (int)cur_mx, vmy = (int)cur_my; /* the camera zoom's view */
-        zoom_mouse(&vcx, &vcy, &vmx, &vmy);
-        if (!cur_on_ui) {
+        /* 0x40ee70 names and lights the tick's pick whatever window or bar lies under the arrow: only the ESC window, the dye
+         * window and the gold amount box stop it (0x41e4f0; the windows are drawn over the tag) */
+        if (!au.vol_open && !menu_open && !g_win.dye && !inv.gprompt.open) {
             hover_tick_top(&world, &hover_kind, &hover_idx);
         } else {
             hover_kind = 0;
             hover_idx = -1;
         }
-        game_set_pointer(&game, vcx, vcy, vmx, vmy,
-                         (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0, cur_on_ui);
 
         sf_surface s = { fb, SCREEN_W, SCREEN_H, SCREEN_W };
         game.gold = inv.gold = inv_gold_total(&inv);
@@ -5735,8 +5730,8 @@ title_session:
              * only, 0x11: none); the ESC window and the map do not hide it from the free half */
             int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
-            if (g_opt.range_box && g_game_ui && free_half && by < 408 && !au.vol_open && !dlg.open &&
-                !inv.held) /* drawn over the dye window too, and while the player lies fallen (original, 2026-12-14) */
+            if (g_opt.range_box && g_game_ui && free_half && by < 408 && !au.vol_open && game.vis_len < 0 &&
+                !inv.gprompt.open) /* a full-screen picture and the gold amount box hide it; drawn with an item in hand, over the dye window too, and while the player lies fallen (original, 2026-12-14) */
                 draw_target_box(&s, (int)cur_mx, (int)cur_my, hover_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */

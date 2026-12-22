@@ -2747,8 +2747,8 @@ int save_shot_write(const char *save_name) {
  * one-pixel lines at opacity 300/1000 when something is inside, else 100; red
  * over an enemy or over scenery that stands in for one (+0xec, hover kind 5 when
  * that enemy is gone), yellow (224, 224, 0) over an item on the ground, white
- * otherwise. The caller leaves it out over the windows, the bar, a dialogue,
- * the menu and while an item is held, as the engine does. */
+ * otherwise. The caller leaves it out over the windows, the bar and a
+ * full-screen picture, as the engine does. */
 int g_box_any; /* set by render_frame: some object's pixel is inside the pick box */
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };

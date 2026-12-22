@@ -1339,9 +1339,6 @@ void game_script_tick(sf_game *g);
 /* The people's tick (0x45d150) in the engine's object order, before the companion's: their walker draws come first in a tick. */
 void game_npcs_early(sf_game *g);
 int game_npc_selftest(sf_game *g);
-/* Tells CCHECKn where the pointer is: `held` = left button down, (mx, my) the cursor on
- * the 640 x 480 view at camera (cam_x, cam_y), `on_ui` = it is over a window or the bar. */
-void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui);
 void game_update_scripts(sf_game *g, int ticks);
 void game_script_stop(sf_game *g);
 unsigned char next_latin1(const char **p);

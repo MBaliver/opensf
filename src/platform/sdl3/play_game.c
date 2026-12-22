@@ -8146,31 +8146,6 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     card_pat(s, u, pp, ox + 486, oy + 200, 1000);
 }
 
-/* The topmost object the cursor is on among the scenery with MEAN set: the pixel test and the
- * Click Range box the picking uses (find_hover), the lowest on screen wins as the one drawn last.
- * The engine keeps this list for the mouse every tick (0x40ede0) and CCHECKn reads its top
- * (guess: that it is the pick's list; the rank among the kinds is not applied). */
-void game_set_pointer(sf_game *g, int cam_x, int cam_y, int mx, int my, int held, int on_ui) {
-    g->ptr_held = held && !on_ui;
-    g->ptr_obj = -1;
-    if (on_ui || !g->has_vm) return;
-    int best_sy = -1000000, h = pick_half();
-    for (int i = 0; i < MAX_SOBJS; i++) {
-        const sobj_t *so = &g->w->sobjs[i];
-        if (!so->active || !so->shown || !so->mean) continue;
-        int px, py;
-        sf_obl_world_to_pixel(so->x, so->y, &px, &py);
-        int sy = py - cam_y;
-        sf_actor a;
-        if (!pick_actor_sobj(g->w, so, &a) || !sf_actor_pick(&a, cam_x, cam_y, mx - h, my - h, mx + h, my + h))
-            continue;
-        if (sy > best_sy) {
-            best_sy = sy;
-            g->ptr_obj = so->mct_id;
-        }
-    }
-}
-
 void game_npcs_early(sf_game *g) {
     if (!g->has_vm) return;
     game_npcs_tick(g);
