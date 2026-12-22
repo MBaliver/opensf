@@ -881,7 +881,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
 
     for (int k = 0; k < nactors; k++) {
         const sf_actor *a = &actors[k];
-        if (!a->sprites || a->top) continue;
+        if (!a->sprites) continue;
         int px, py;
         sf_obl_world_to_pixel(a->x, a->y, &px, &py);
         int body = 0, shade = 0;
@@ -916,7 +916,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
         if (objs_idx[i] < 0) {
             int pc;
             const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
-            if (a == &actors[local]) {
+            if (a == &actors[local] || a->is_player == 2) {
                 player_pos = i;
                 sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
             }
@@ -1059,7 +1059,7 @@ static uint64_t actor_hash(const sf_actor *a) {
     uint64_t h = 0xCBF29CE484222325u;
     const int64_t v[] = { a->x, a->y, a->dx, a->dy, a->rect[0], a->rect[1], a->rect[2], a->rect[3], (intptr_t)a->caf,
                           (intptr_t)a->sprites, (intptr_t)a->shadow, a->anim, a->dir, a->frame, a->layer_mask, a->is_player,
-                          a->fadeable, a->floor, a->top, a->ground_item, a->add, a->height, a->grey, a->alpha, a->nlayer_tint };
+                          a->fadeable, a->floor, a->ground_item, a->add, a->height, a->grey, a->alpha, a->nlayer_tint };
     h = hash_in(h, v, sizeof v);
     if (a->tint) h = hash_in(h, a->tint, 3 * sizeof *a->tint);
     if (a->layer_tint && a->nlayer_tint > 0) h = hash_in(h, a->layer_tint, (size_t)a->nlayer_tint * sizeof *a->layer_tint);
@@ -1140,13 +1140,6 @@ static void zt_draw(void *arg, int i0, int i1) {
         one.nobjs = zt_pick(one.objs_idx, sc->objs_idx, j->obox, sc->nobjs, cx, cy);
         one.nshd = zt_pick(one.shd_idx, sc->shd_idx, j->sbox, sc->nshd, cx, cy);
         paint_scene_band(&one, 0, TILE);
-        for (int k = 0; k < j->nactors; k++) {
-            const sf_actor *a = &j->actors[k];
-            if (!a->top || !a->caf) continue;
-            int px, py;
-            sf_obl_world_to_pixel(a->x, a->y, &px, &py);
-            sf_draw_caf_frame_tinted(&t, a->caf, a->sprites, NULL, a->anim, a->dir, a->frame, px - cx, py - cy, 0, -1, a->tint);
-        }
         const int slot = wrap(ty, g_zt.gh) * g_zt.gw + wrap(tx, g_zt.gw), sh = n == 2 ? 2 : n == 4 ? 4 : 6; /* log2(n * n) */
         uint32_t *out = g_zt.px + (long)slot * s * s;
         for (int y = 0; y < s; y++)

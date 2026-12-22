@@ -718,6 +718,7 @@ typedef struct sf_game {
     int mine_cooldown;    /* ticks before another mine can be laid */
     /* Increased-Power Mode: kills charge it, P spends the charge. */
     int aura_t[5];            /* the player's aura frame counters (+0x1558, +0x15f4, +0x15f8): count only while the aura is drawn */
+    int aura_show[5];         /* what the last player tick drew of them: the frame + 1, 0 = not drawn */
     int power_charge, power_ticks, power_flash;
     int bolt_aim_set;         /* +0x1268: the attack's stored aim angle toward a click point, set by the input (else the facing) */
     int32_t bolt_aim_x, bolt_aim_y;

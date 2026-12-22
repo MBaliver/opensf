@@ -3890,12 +3890,10 @@ int game_power_on(sf_game *g) {
 
 void game_power_tick(sf_game *g, sf_audio *au) {
     if (g->power_flash) g->power_flash--;
-    /* The aura drawers run once per player tick and step their own counter after the draw. */
-    if (g->power_ticks) g->aura_t[0]++;
-    if (g->buff_berserk) g->aura_t[1]++;
-    if (g->buff_eshield) g->aura_t[2]++;
-    if (g->buff_mshield) g->aura_t[3]++;
-    if (g->buff_counter) g->aura_t[4]++;
+    /* The aura drawers run once per player tick, before the effects of that tick can switch one on or off, and
+     * step their own counter after the draw. */
+    const int on[5] = { g->power_ticks, g->buff_berserk, g->buff_eshield, g->buff_mshield, g->buff_counter };
+    for (int i = 0; i < 5; i++) g->aura_show[i] = on[i] ? ++g->aura_t[i] : 0;
     if (!g->power_ticks) return;
     if (g->power_ticks % 15 == 0 && au) audio_play_sfx(au, 0x4c, 0.5f);
     g->power_ticks--;
@@ -3911,14 +3909,13 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
     inv->unlock_on = g->unlock_sw != 0 && idle;
-    inv->aura_on[0] = g->power_ticks > 0;
-    inv->aura_on[1] = g->buff_berserk != 0;
-    inv->aura_on[2] = g->buff_eshield != 0;
-    for (int i = 0; i < 3; i++) inv->aura_t[i] = g->aura_t[i];
-    inv->shield_on[0] = g->buff_mshield != 0;
-    inv->shield_on[1] = g->buff_counter != 0;
+    for (int i = 0; i < 3; i++) {
+        inv->aura_on[i] = g->aura_show[i] > 0;
+        inv->aura_t[i] = g->aura_show[i] - 1;
+    }
     for (int i = 0; i < 2; i++) {
-        inv->shield_t[i] = g->aura_t[3 + i];
+        inv->shield_on[i] = g->aura_show[3 + i] > 0;
+        inv->shield_t[i] = g->aura_show[3 + i] - 1;
         inv->shield_asset[i] = inv->shield_on[i] && g->w ? get_opt_asset(g->w, g->gamedir, 11000240 + 10 * i) : -1;
     }
 }
@@ -4477,8 +4474,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
-    /* Magic Shield and Counter Burst: their option object stands on the player's spot, chart 8,
-     * a frame a tick, while the state is on (0x444a20, 0x444b00). */
+    /* Magic Shield and Counter Burst: their option object stands on the player's spot, chart 8, a frame a tick,
+     * while the state is on, sorted just behind the player and with the player's number (0x444a20, 0x444b00). */
     for (int k = 0; k < 2; k++) {
         int a = inv->shield_asset[k];
         if (!inv->shield_on[k] || a < 0 || a >= w->n_opt_cache) continue;
@@ -4487,13 +4484,32 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int len = caf_len(&ca->caf, 0, 8);
         actors[nactors++] = (sf_actor){
             .x = px, .y = py,
-            .rect = { -80, -80, 79, 79 },
+            .rect = { -81, -81, -81, -81 },
             .caf = &ca->caf, .sprites = &ca->sprites,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = 0, .dir = 8,
             .frame = len > 0 ? ((ca->caf.anims[0].status & 1) ? inv->shield_t[k] % len
                                 : inv->shield_t[k] < len ? inv->shield_t[k] : len - 1) : 0,
-            .layer_mask = 0, .is_player = 0,
+            .layer_mask = 0, .is_player = 2,
+        };
+    }
+
+    /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
+     * for Increased Power (0x4448b0), tinted (1000, 200, 200) for Berserker (0x444960) and
+     * (1000, 1000, 300) for Energy Shield (0x444be0), each on its own frame counter; and the lock
+     * animation 502 (SETUNLOCKSW). They carry the player's number and stand just before the player in the sort
+     * (a box one past the player's right and bottom edge), so what covers the player's front covers them, and
+     * they count for the pick box and as the player's last cell (0x4032c0). */
+    static const int16_t AURA_TINT[4][3] = { { 1000, 1000, 1000 }, { 1000, 200, 200 }, { 1000, 1000, 300 }, { 1000, 1000, 1000 } };
+    for (int k = 0; k < 4; k++) {
+        const char_assets *fx = k == 3 ? &ib->unlock : &ib->powerup;
+        if (!fx->loaded || !(k == 3 ? inv->unlock_on : inv->aura_on[k]) || fx->caf.nanims < 1) continue;
+        int len = caf_len(&fx->caf, 0, 8);
+        actors[nactors++] = (sf_actor){
+            .x = px, .y = py, .caf = &fx->caf, .sprites = &fx->sprites, .dir = 8,
+            .rect = { 80, 80, 80, 80 }, .is_player = 2,
+            .frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len,
+            .tint = k == 0 || k == 3 ? NULL : AURA_TINT[k],
         };
     }
 
@@ -4680,27 +4696,8 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], wcx, wcy, wmx - h, wmy - h, wmx + h, wmy + h)) g_box_any = 1;
     }
 
-    /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
-     * for Increased Power (0x4448b0), tinted (1000, 200, 200) for Berserker (0x444960) and
-     * (1000, 1000, 300) for Energy Shield (0x444be0), each on its own frame counter; and the lock
-     * animation 502 (SETUNLOCKSW). */
-    static const int16_t AURA_TINT[4][3] = { { 1000, 1000, 1000 }, { 1000, 200, 200 }, { 1000, 1000, 300 }, { 1000, 1000, 1000 } };
-    sf_actor aura[4];
-    int naura = 0;
-    for (int k = 0; k < 4; k++) {
-        const char_assets *fx = k == 3 ? &ib->unlock : &ib->powerup;
-        if (!fx->loaded || !(k == 3 ? inv->unlock_on : inv->aura_on[k]) || fx->caf.nanims < 1) continue;
-        int len = caf_len(&fx->caf, 0, 8);
-        aura[naura++] = (sf_actor){
-            .x = px, .y = py, .caf = &fx->caf, .sprites = &fx->sprites, .dir = 8, .top = 1,
-            .frame = k == 3 ? inv->tick % len : inv->aura_t[k] % len,
-            .tint = k == 0 || k == 3 ? NULL : AURA_TINT[k],
-        };
-    }
-
     if (tiled) {
         const sf_map *land = OSF_X(zoom_region) ? region_land(g_game_dir, w->map_name) : NULL;
-        for (int k = 0; k < naura; k++) actors[nactors++] = aura[k];
         if (sf_draw_zoomed(ws, tiled, &w->map, land, actors, nactors, wcx, wcy, par_tiles) != 0) view_clear_rows(ws, 0, ws->h);
     } else if (show_objs) {
         const sf_map *land = par && OSF_X(zoom_region) ? region_land(g_game_dir, w->map_name) : NULL;
@@ -4747,12 +4744,6 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             }
         g_world_shot_want = 0;
         g_world_shot_ok = 1;
-    }
-
-    for (int k = 0; k < naura && !tiled; k++) { /* over the darkness */
-        int ax, ay;
-        sf_obl_world_to_pixel(px, py, &ax, &ay);
-        sf_draw_caf_frame_tinted(ws, aura[k].caf, aura[k].sprites, NULL, 0, 8, aura[k].frame, ax - wcx, ay - wcy, 0, -1, aura[k].tint);
     }
 
     if (show_judge) {
