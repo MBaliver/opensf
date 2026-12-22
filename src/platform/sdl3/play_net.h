@@ -24,6 +24,21 @@ extern int g_net_error_ticks;
 typedef struct { int age; uint8_t col[3]; char text[200]; } nlog_line;
 typedef struct { int max, fade, n; nlog_line l[29]; } nlog;
 
+/* Another human's player, simulated here (play_actor.c). */
+typedef struct net_actor net_actor;
+net_actor *actor_new(sf_game *home, int slot, sf_inv *inv, const sf_np_player *rec, int32_t x, int32_t y, int dir);
+void actor_free(net_actor *a);
+sf_game *actor_game(net_actor *a);
+void actor_tick(net_actor *a, sf_game *home, const sf_np_player *rec, const sf_caf *caf);
+void actor_order(net_actor *a, const int32_t act[14]); /* a state code of info 0x10 */
+void actor_stand(net_actor *a);
+void actor_fall(net_actor *a);
+int actor_busy(const net_actor *a);
+int actor_fallen(const net_actor *a);
+int actor_petrified(const net_actor *a);
+void actor_draw(const net_actor *a, int *anim, int *dir, int *frame);
+void actor_companion_at(net_actor *a, int32_t x, int32_t y, int dir, int passive); /* info 0xa */
+
 /* The running session as the game loop sees it. */
 typedef struct play_net {
     sf_netio *io;
@@ -37,7 +52,8 @@ typedef struct play_net {
     struct {
         int active;
         int map;                /* the map it was last placed on */
-        int32_t evade, m_evade; /* of its statistics and worn items, for the enemies' hit rolls */
+        net_actor *actor;       /* the player simulated on this machine (play_actor.c) */
+        const char_assets *ca;
         int32_t x, y;
         int dir, anim;
         float t;
@@ -48,12 +64,8 @@ typedef struct play_net {
         int32_t gx, gy;         /* its goal */
         int walk_k;             /* ticks since the walk state began */
         sf_walk walk;
-        int step;               /* the walking-speed step 0..9 of its statistics and worn items */
         int32_t trail[180][2];  /* its spots of the last 180 ticks (0x44e960) */
         unsigned trail_n;
-        int act;                /* a blow, cast, stagger or fall is playing (0x10) */
-        int act_code;
-        int sex;                /* 1 male, 0 female */
         int two_hand;           /* the weapon's stance charts (subtype 1 or 3) */
         sf_inv *inv;            /* the worn items, for the equipment layers (only eq[] and eq_st[] are used) */
     } rp[SF_NET_MAX_PLAYERS];
@@ -80,15 +92,12 @@ typedef struct play_net {
     struct { int map; unsigned next; } drop_ctr[16]; /* host: per scenario, the next ground-object number (from 40000000) */
     int ndrop_ctr;
     struct { int on, map, town; int32_t x, y; int age; } rpo[4]; /* the other players' portals (info 6, 0x10 code 0x16) */
-    struct { int on, owner, serial, map; int32_t x, y; int age; } rm[16]; /* their laid mines (0x10 codes 0x2c, 0x2d) */
     int nparent; int parent[8][2]; /* map -> its town, cached */
     int xport_wait;             /* ticks to wait for the portal our own Transport opens before the cast goes out */
     int cs_have, cs_map, cs_dir; int32_t cs_x, cs_y; /* client: the companion position last sent (info 0xa) */
     struct { int map; sf_game *g; } fg[4]; /* host: the games of the maps only clients stand on (foreign_game) */
     int nfg;
-    /* the other players' companions (id 16000000 + slot): a position from info 0xa or the snapshot, drawn when known */
-    struct { int known, present, passive; int32_t evade, m_evade; int32_t x, y, cx, cy; int dir, anim; float t; sf_partner_look look; } rc[SF_NET_MAX_PLAYERS];
-    char_assets rca[SF_NET_MAX_PLAYERS]; int rca_kind[SF_NET_MAX_PLAYERS];
+    struct { int set; int32_t x, y; int dir, passive; } rc[SF_NET_MAX_PLAYERS]; /* the other players' companions (id 16000000 + slot): the last place told, info 0xa or the snapshot (passive -1: not told) */
     int granting;               /* the game_pickup of a pick-up the host granted */
     int error;                  /* the page to show on the way back to the title (g_net_error) */
     sf_game *g;
@@ -151,6 +160,13 @@ void pnet_script_request(int kind, int id);
 void pnet_net_flag(sf_game *g, int32_t id, int32_t value);  /* host: the script stored a NET flag (info 0x21) */
 void pnet_enemy_revived(sf_game *g, enemy_t *e, int32_t x, int32_t y, int32_t dir); /* host: RESSURECT (info 0x24) */
 enemy_t *pnet_find_enemy(sf_game *g, int32_t id);
+/* What the local player does, told to the other machines (info 0x10): the state begun, his mines (0x2c, 0x2d), his companion's
+ * orders (0x2e), Increased-Power (0x30); and his companion knocked out (info 0x13). */
+void pnet_state(const sf_game *g, int code, int dir, double aim, int enemy, int32_t cx, int32_t cy, int32_t x, int32_t y);
+void pnet_mine(const sf_game *g, int code, int serial, int32_t x, int32_t y);
+void pnet_companion_order(const sf_game *g, int code);
+void pnet_power(void);
+void pnet_companion_down(const sf_game *g);
 void pnet_chat_send(play_net *n, const char *text, int channel); /* the chat box's line: 0 say, 1 log */             /* client: ROUTINNET (kind 6) or a [CHECKNET] click (0) */
 
 #endif

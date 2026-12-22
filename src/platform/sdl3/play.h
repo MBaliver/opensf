@@ -190,7 +190,7 @@ typedef struct {
 enum { MS_SHOT, MS_FX };
 #define STRUCK_GET(b, k) (((b)->struck[(k) >> 5] >> ((k) & 31)) & 1u)
 #define STRUCK_SET(b, k) ((b)->struck[(k) >> 5] |= 1u << ((k) & 31))
-enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES, FOLLOW_REMOTE /* + who - 3 (body_t): another human's player or companion */ }; /* missile_t.follow of an effect riding the companion */
+enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
  * (MS_FX), which may hurt what stands within `half` of it once. */
@@ -229,7 +229,7 @@ typedef struct {
     double fx_ang;       /* radians, (cos, -sin) */
     int32_t box[4];
     int follow;          /* MS_FX: 0 = stays, 1 = on the player, 2 + k = on enemies[k],
-                          * FOLLOW_PARTNER = on the companion, FOLLOW_REMOTE + n = on another human's body */
+                          * FOLLOW_PARTNER = on the companion (of the `owner`) */
     int end_asset;       /* MS_FX: opt_cache entry + 1 played where it ends, 0 = none */
     int32_t hit_fx;      /* a spell's: effect id (20000+) played on each body it touches, 0 = none */
     int32_t hit_fx2;     /* a second effect on the body (the attack's word 0x4a), 0 = none */
@@ -274,6 +274,8 @@ typedef struct {
     int mark;            /* SF_MARK_* the attack leaves on the body it staggers (an enemy missile's word 3) */
     int pool;            /* effects 21010..21012 (0x42cba0): opacity 500, falling to 0 over the last 30 of 120 ticks */
     int16_t tint[3];     /* record words 0x19..0x1b, R G B per mille (0, 0, 0 = none): the companion's Explosion, 500 500 1200 */
+    int owner;           /* network play: 0 = this machine's (or an enemy's), 1 + slot = another human's (sf_world.maker as it was made) */
+    int mine_serial;     /* a mine's number in the messages 0x2c / 0x2d (+0x154c of its owner) */
     int fx_free;         /* MS_FX flying: no wall stops it (the option's collision flag +0x110 is 0) */
     /* The Hunter's falling arrow (effect 9000, 0x42b9e0): the effect (a wait of rand % 15, then ten ticks that
      * bring the option down on its target) and the option itself in one record. */
@@ -294,6 +296,7 @@ typedef struct {
  * cast: its own clock, then what it spawns. */
 typedef struct {
     int active;
+    int owner;           /* as missile_t.owner */
     uint32_t eff_serial; /* its place in the effect list: newest ticks first (0x42fbb0 inserts at the head) */
     int spell;
     int age;             /* ticks since the cast (int 0x18) */
@@ -318,6 +321,7 @@ typedef struct {
 /* A blasted mine keeps its clock and throws debris (src/core/mine.c). */
 typedef struct {
     int active;
+    int owner;           /* as missile_t.owner */
     uint32_t eff_serial; /* its place in the effect list */
     int wait;            /* the blast was made in this frame's objects pass: the tail's first tick is the next frame's */
     sf_mine_tail tail;
@@ -617,14 +621,15 @@ typedef struct {
     int32_t portal_x, portal_y;
     int portal_age;      /* its tportal_t age when this end was last set */
     struct { int active; int32_t x, y; int age; char name[25]; } rportal[4]; /* the other players' portals, an end on this map */
-    struct { int active; int32_t x, y; int age; } rmine[16];               /* and their laid mines (network play) */
+    int maker;           /* whose turn it is: what is made now belongs to 0 = this machine, 1 + slot = another human (missile_t.owner) */
+    struct sf_game *actor[4]; /* network play: the other humans on this map by slot, each a game of its own (play_actor.c) */
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
     struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; char name[25];
-             int alive; int32_t evade, m_evade; /* for the enemies: a target while alive, its evasion in their hit rolls */ } remote[3];
-    struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3];
-             int alive; int32_t evade, m_evade; } rpartner[3]; /* their companions */
+             int dx, grey; int aura[5]; /* as player_dx, player_grey, sf_game.aura_show */
+             int alive; /* a target for the enemies */ } remote[3];
+    struct { int active, slot; int alive; } rpartner[3]; /* their companions: actor[slot]->partner */
 } sf_world;
 
 enum {
@@ -683,6 +688,9 @@ enum { MAX_RAIN = 2048 };
 
 typedef struct sf_game {
     sf_world *w;
+    struct sf_game *home;     /* network play: this is another human's player (1 + slot = `actor`) simulated on this machine; */
+    int actor;                /* `home` is the game of the map he is on. His blows stagger and spark here, but take no HP */
+    int mine_serial;          /* +0x154c: the number of the next mine laid */
     sf_item_bank *items;
     sf_inv *inv;
     sf_dlg *dlg;
@@ -1066,6 +1074,7 @@ int audio_play_sfx(sf_audio *au, int id, float gain);
 void audio_why(sf_audio *au, const char *why);
 /* A sound placed in the world at (x, y), heard by a listener (the player)
  * at (lx, ly): dropped beyond SF_SFX_RANGE units unless `global`. */
+void audio_ear(int on, int32_t lx, int32_t ly, int32_t x, int32_t y);
 int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
                       int32_t x, int32_t y, int global);
 /* F11: the next BGMnn.Voc (00..10) that exists. */
@@ -1273,6 +1282,11 @@ int game_nav_diff_test(const char *gamedir); /* --test-nav-diff: wall index vs p
 int game_reach_test(sf_game *g, int32_t sx, int32_t sy); /* --test-reach: places reached the old way and with the walker */
 int game_nav_test(void);          /* --test-nav: 0x4145b0 / 0x414990 on a made-up grid, returns the wrong answers */
 int game_lay_mine(sf_game *g);
+sf_game *game_turn(sf_game *g, int owner);
+void game_actor_mine(sf_game *a, int serial, int32_t x, int32_t y, int age);
+void game_actor_mine_blast(sf_game *a, int serial);
+void partner_net_order(sf_game *g, int code, int target, int32_t x, int32_t y);
+void partner_knock_out(sf_game *g);
 void partner_setup(sf_game *g);
 void partner_sync_fields(partner_t *pt);
 void load_state(sf_econ_state *st, const sf_item *it, const sf_econ_kind *k, const sf_ssv_item *e);

@@ -216,10 +216,33 @@ Not kept: the shots in flight on a map at the very tick the host leaves it to it
 Checked with two OpenSF on localhost: host in Remote Town and a client fighting in 00000001 (the enemies' walks agree on both sides, the kill
 comes back as info 0x13 and two 0xb), both on one map (each enemy takes the nearer of the two), and the host leaving that map and coming back.
 
+## 9e. The other players act on every machine (2026-12-22)
+
+* The original runs every player's states on every machine (`0x443490`, `0x443a80`); info 0x10 only names the state his own machine began,
+  and it starts when he is free (`+0x4a4`, `+0x2dc`). `play_actor.c` does the same: each human on a map of ours is an `sf_game` of his own
+  (`sf_game.home` = the map's game, `actor` = 1 + slot) with his sheet, worn items and companion on the shared world, so his blows, bolts,
+  spells, lasting spells, staggers and companion run through the rules of `play_game.c`.
+* No HP changes there: `game_strike_dmg_ex` rolls the stagger and shows the sparks of his blow, but the HP comes in info 0x12 (`0x459690`); an
+  enemy's blow on him is rolled whole (miss, wear, shields, stagger), its damage counts on his machine only (`0x443cb0`, `0x45f9f0`).
+* What is made during his turn (`game_turn`, `sf_world.maker`) carries his number (`missile_t.owner`, runs, mine tails), acts for him and
+  goes when he leaves the map (`0x42fef0`). Sounds are heard from where this machine's player stands (`audio_ear`).
+* Sent, each on the first tick of the state (`0x452bc0`): 7 bare hand, 8 / 9 / 0xa a swing (weapon subtype 0 / 3 / 1), 0xb 0xe 0x11 and 0xc 0xf
+  0x12 the Warrior's three blows (subtype 0, 3), 0xd the spin, 0x13 bow, 0x14 bowgun, 0x15 the Hunter's volley, 0x16 + the spell; with the
+  facing, the aim angle, the target's id, the cast's point and the spot. A stagger and a fall are not told as states: the stagger is
+  rolled on each machine, the fall is info 0x13 kind 0, a companion's knock-out 0x13 kind 1 with id 16000000 + slot.
+* The Warrior's first two blows go on into the next by themselves on every machine (`0x4364e0`), and every machine rolls the Hunter's special for
+  itself (`0x437fe0`), as in the original. OpenSF only drops the word for a chained blow that has just begun here (it would play twice).
+* 0x2c a mine laid, 0x2d blown (another human's mine lies and beeps, and blows only on his word), 0x2e an order to the companion
+  (`[4]` = 1 fetch, 3 leap, 5 dash, 6 explosion; 0 and 2 the INACTIVE key), 0x30 Increased-Power.
+* A companion of another human plays its own AI here; the place told in info 0xa moves it only when it is 300 or more away (`0x45f670`).
+
+Checked with two OpenSF on localhost (also under the address and undefined-behaviour sanitizers): mage with eight spells, Elemental Strike and
+Mud Javelin, bowgun, mines, Explosion, Warrior's chain, companion orders, and a change of maps.
+
 ## 10. Plan for milestone 4
 
 1. Interop for what the save did not allow: a mage save for Transport, mines (0x2c/0x2d) and the spell index; the
    original client taking a door into the OpenSF host's map; 0x24 revive; town scripts with 0x21/0x22.
-2. (Foreign maps: done, section 9d.) What the other players do, simulated on every machine as in the original: blows, shots, spells, mines.
+2. (Foreign maps: done, section 9d. What the other players do, on every machine: done, section 9e.)
 3. The small-caps font of the original's system strings on the error page.
 4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).

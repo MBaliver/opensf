@@ -1023,7 +1023,7 @@ static int stash_put(sf_game *g) {
     memset(w->remote, 0, sizeof w->remote);
     memset(w->rpartner, 0, sizeof w->rpartner);
     memset(w->rportal, 0, sizeof w->rportal);
-    memset(w->rmine, 0, sizeof w->rmine);
+    memset(w->actor, 0, sizeof w->actor);
     w->nlabels = w->portal_shown = w->player_grey = 0;
     k->w = *w;
     memset(w, 0, sizeof *w);
@@ -1135,7 +1135,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
     }
     /* The map stays in memory. A network client takes its maps from the host's snapshot instead. */
-    if (g->net_mode == 1) pnet_release_map(target); /* the host joins its clients there: their map becomes its own */
+    if (g->net_mode) pnet_release_map(target); /* the host joins its clients there: their map becomes its own */
     hover_tick_clear();
     int back = 0;
     char left[sizeof g->w->scenario_id] = "";

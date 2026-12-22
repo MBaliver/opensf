@@ -4775,6 +4775,8 @@ title_session:
                 panim_t = 0.0f;
                 /* 0x43f8d0, the state's first tick: Identify raises effect 21028 (OPTION 11000230, height 0) on the caster */
                 if (pcast_spell == SF_SPELL_IDENTIFY) game_fx_at(&game, 21028, px, py);
+                if (game.net_mode && pcast_spell != SF_SPELL_TRANSPORT) /* Transport's goes with its portal's spot (pnet_tick) */
+                    pnet_state(&game, 0x16 + pcast_spell, pdir, -1.0, -1, cast_tx, cast_ty, px, py);
                 /* 0x43a260, the state's first tick: Transport probes and opens the portal here */
                 if (pcast_spell == SF_SPELL_TRANSPORT) {
                     game.px = px;
@@ -4810,6 +4812,7 @@ title_session:
                          : game.bolt_aim_set ? sf_geom_angle_of_delta(game.bolt_aim_x - px, game.bolt_aim_y - py)
                                              : sf_geom_facing_angle(pdir); /* the target of the click: the enemy under it, else the ground */
             }
+            if (pspin_n < 0 && game.net_mode) pnet_state(&game, 0xd, pdir, patk_ang, aim_enemy, 0, 0, px, py);
             if (pspin_done) {
                 patk_spin = 0;
                 panim = P_ANIM_IDLE;
@@ -4937,6 +4940,11 @@ title_session:
                     patk_c2 = 6;
                     game.blow_staff = sub == 8 || sub == 9;
                 }
+                if (game.net_mode) /* 0x452bc0: the state begun */
+                    pnet_state(&game, patk_sonic ? 0x16 + SF_SPELL_SONIC_BLADE : patk_kind == AK_VOLLEY ? 0x15 : patk_bow ? 0x13
+                                      : patk_kind == AK_BOLT ? 0x14 : patk_kind == AK_WARRIOR ? (sub == 3 ? 0xc : 0xb)
+                                      : patk_kind == AK_UNARMED ? 7 : sub == 3 ? 9 : sub == 1 ? 0xa : 8,
+                               pdir, patk_ang, aim_enemy, cast_tx, cast_ty, px, py);
             }
             if (patk_chain) { /* the next blow of the Warrior's chain begins (the state's first tick, n = 0) */
                 patk_chain = 0;
@@ -4948,6 +4956,8 @@ title_session:
                 patk_flag = 0;
                 patk_lunge = 0;
                 patk_hit = 0;
+                if (game.net_mode)
+                    pnet_state(&game, (patk_c1 >= 15 ? 0xc : 0xb) + 3 * patk_step, pdir, patk_ang, aim_enemy, 0, 0, (int32_t)px_f, (int32_t)py_f);
             }
             const int warrior = patk_kind == AK_WARRIOR;
             const double rate = (double)sf_pstat_step_permille(warrior ? 3 : patk_kind == AK_VOLLEY ? 4 : patk_kind == AK_BOLT ? 5 : 1,

@@ -145,15 +145,19 @@ int pnet_start(play_net *n, const net_request *rq, const char *gamedir, const sf
 
 static void foreign_drop(play_net *n, int i, int keep);
 static sf_game *game_of_map(play_net *n, int map);
+static void drop_actor(play_net *n, int i) { /* he is not on a map of ours any more */
+    n->rp[i].active = 0;
+    actor_free(n->rp[i].actor);
+    n->rp[i].actor = NULL;
+}
 void pnet_stop(play_net *n) {
     if (n->io) netio_stop(n->io);
     n->io = NULL;
     for (int i = 0; i < 2; i++)
         if (n->ca_loaded[i]) free_char(&n->ca[i]);
     memset(n->ca_loaded, 0, sizeof n->ca_loaded);
-    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) { free(n->rp[i].inv); n->rp[i].inv = NULL; }
+    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) { drop_actor(n, i); free(n->rp[i].inv); n->rp[i].inv = NULL; }
     while (n->nfg > 0) foreign_drop(n, n->nfg - 1, 0);
-    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) if (n->rca[i].loaded) free_char(&n->rca[i]);
     if (n->g) n->g->net_mode = 0;
     g_net_active = 0;
     g_spawn_slot = 0;
@@ -179,11 +183,6 @@ static sf_econ_kind kind_of(const sf_item *it) {
     return (sf_econ_kind){ (int32_t)it->cat, it->id, it->rarity, it->price, it->price_fixed, it->durability };
 }
 
-static int32_t stat_i32(const sf_np_player *rec, int idx) {
-    const uint8_t *p = rec->stat + 24 + 4 * idx;
-    return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
-}
-
 static void rebuild_inv(play_net *n, int i, const sf_np_equip *eq) {
     if (!n->rp[i].inv) n->rp[i].inv = calloc(1, sizeof(sf_inv));
     sf_inv *inv = n->rp[i].inv;
@@ -207,30 +206,7 @@ static void rebuild_inv(play_net *n, int i, const sf_np_equip *eq) {
     n->rp[i].two_hand = w && w->subtype == 1 ? 1 : w && w->subtype == 3 ? 2 : 0;
 }
 
-/* The other players' walk (0x443490). Their steps come from their own statistics and worn items (+0x300, +0x304). */
-static int remote_stats(play_net *n, int i, const sf_np_player *rec) {
-    const sf_inv *inv = n->rp[i].inv;
-    int32_t base[SF_PSTAT_NSTATS], eff[SF_PSTAT_NSTATS];
-    sf_pstat_item eq[SF_PSTAT_NEQUIP];
-    memset(eff, 0, sizeof eff);
-    memset(eq, 0, sizeof eq);
-    for (int k = 0; k < SF_PSTAT_NSTATS; k++) base[k] = stat_i32(rec, k);
-    for (int k = 0; inv && k < SF_NE_N; k++)
-        if (inv->eq[k]) pstat_item(&eq[k], inv->eq[k], &inv->eq_st[k]);
-    sf_pstat_derive(eff, base, eq, NULL, n->g->items->has_tbd ? &n->g->items->tbd : NULL);
-    n->rp[i].evade = eff[SF_PS_EVASION];
-    n->rp[i].m_evade = eff[SF_PS_M_EVASION];
-    sf_partner_stats ps; /* its companion's: table 800 at its level, plus the worn items' options */
-    int32_t gear[9];
-    n->rc[i].evade = n->rc[i].m_evade = 1;
-    if (n->g->items->has_tbd && base[74] >= 0 &&
-        sf_partner_stats_get(&n->g->items->tbd, base[74], base[SF_PS_COMPANION_LEVEL], &ps) == 0) {
-        sf_pstat_companion_gear(gear, eq);
-        n->rc[i].evade = ps.evasion + gear[4] > 1 ? ps.evasion + gear[4] : 1;
-        n->rc[i].m_evade = ps.m_evasion + gear[8] > 1 ? ps.m_evasion + gear[8] : 1;
-    }
-    return sf_pstat_walk_step(eff, eq);
-}
+/* The other players' walk (0x443490). */
 static void remote_place(play_net *n, int i, int32_t x, int32_t y, int dir) { /* stand there, a new trail, no walk */
     typeof(n->rp[0]) *r = &n->rp[i];
     r->x = x; r->y = y;
@@ -252,7 +228,7 @@ static void remote_walk(play_net *n, const sf_game *g, int i, const sf_ns_player
         r->soft_seen = p->soft_updates;
         if (!remote_on_trail(n, i, p->sx, p->sy)) remote_place(n, i, p->sx, p->sy, p->sfacing);
     }
-    if (r->walk_seen != p->walk_updates && !r->act) { /* the walk message waits while a blow or a cast plays */
+    if (r->walk_seen != p->walk_updates && !actor_busy(r->actor)) { /* the walk message waits while a blow or a cast plays */
         r->walk_seen = p->walk_updates;
         if (p->tx == r->x && p->ty == r->y) {
             r->walking = 0;
@@ -265,19 +241,21 @@ static void remote_walk(play_net *n, const sf_game *g, int i, const sf_ns_player
             r->gx = p->tx; r->gy = p->ty;
         }
     }
-    if (r->act) {
-        r->walking = 0;
-        r->t += 1.0f; /* the state plays out in pnet_apply */
+    if (actor_busy(r->actor)) {
+        r->walking = 0; /* the state plays out in play_actor.c */
     } else if (r->walking) {
-        int run = r->walking == 2, dir = r->dir, a = run ? 2 : 1;
+        int run = r->walking == 2, dir = r->dir, anim = run ? 2 : 1;
+        const sf_game *a = actor_game(r->actor);
+        const int power = a->power_ticks != 0;
         double x = r->x, y = r->y;
-        body_walk_step(g, 4, i, &r->walk, &x, &y, r->gx, r->gy, (double)sf_pstat_walk_units(r->step, run, 0), &dir);
+        body_walk_step(g, 4, i, &r->walk, &x, &y, r->gx, r->gy, (double)sf_pstat_walk_units(a->walk_step, run, power), &dir);
         if (!r->walk.ended || run) { r->x = (int32_t)x; r->y = (int32_t)y; } /* as the local walk's end */
         if (!r->walk.ended) r->dir = dir & 7;
         if (r->walk.ended) r->walking = 0;
-        if (r->anim != a) { r->anim = a; r->walk_k = 0; }
+        if (r->anim != anim) { r->anim = anim; r->walk_k = 0; }
         else r->walk_k++;
-        r->t = (float)sf_pstat_walk_frame(r->step, r->walk_k);
+        r->t = (float)sf_pstat_walk_frame(power ? SF_POWER_STEP : a->walk_step, r->walk_k);
+        if (g->au && r->walk_k % (run ? 8 : 12) == 0) audio_play_sfx_at(g->au, 0, 0.7f, g->px, g->py, r->x, r->y, 0); /* the footstep */
     } else {
         if (r->anim != 0) { r->anim = 0; r->t = 0; }
         r->t += 1.0f;
@@ -302,24 +280,6 @@ static int local_equip(const pnet_in *in, sf_np_equip *eq, int slot) {
         memcpy(eq->data[k], tmp, (size_t)want);
     }
     return 1;
-}
-
-/* ---------------------------------------------------------------------------------------------------
- * The animations a remote player plays for an info 0x10 state code (0x443a80's table, docs/re/r1-player-items.md)
- * ------------------------------------------------------------------------------------------------- */
-static int anim_of_state(int code, const char_assets *ca, int *dir8) {
-    int a = -1;
-    *dir8 = 0;
-    if (code == 4) a = P_ANIM_HURT;
-    else if (code == 5) { a = P_ANIM_DIE; *dir8 = 1; }
-    else if (code == 7 || code == 8 || code == 0xb || code == 0xc || code == 0xd || code == 0xe || code == 0xf ||
-             code == 0x11 || code == 0x12 || code == 0x13 || code == 0x14 || code == 0x15 || code == 0x25)
-        a = P_ANIM_ATK;
-    else if (code == 9) a = 15;
-    else if (code == 10) a = 19;
-    else if (code >= 0x16 && code <= 0x2b) a = P_ANIM_CAST;
-    if (a >= ca->caf.nanims) a = a == P_ANIM_CAST ? (P_ANIM_ATK < ca->caf.nanims ? P_ANIM_ATK : -1) : -1;
-    return a;
 }
 
 /* The place 0x426200 puts a player entering `to_map` at entry `entry`: the spawn of id base + 4 * entry. */
@@ -422,6 +382,7 @@ static int map_of_game(const play_net *n, const sf_game *g) {
 void pnet_release_map(const char *target) {
     play_net *n = g_pnet;
     int map = (int)strtol(target, NULL, 10);
+    for (int i = 0; n && i < SF_NET_MAX_PLAYERS; i++) drop_actor(n, i); /* their worlds change places: made anew on the next tick */
     for (int i = 0; n && i < n->nfg; i++)
         if (n->fg[i].map == map) { foreign_drop(n, i, 1); return; }
 }
@@ -524,6 +485,78 @@ void pnet_picked_up(sf_game *g, drop_t *d) { /* the host took it itself: everyon
     sf_np_enc_pickup(b, sizeof b, &m);
     send_to(n, -1, 0, SF_NI_ITEM_PICKUP, b, sizeof b, -1, 0);
     (void)g;
+}
+
+/* What the local player does, told to the others (info 0x10, 0x452bc0). */
+static void send_action(play_net *n, sf_np_action *a, int replace) {
+    sf_nsess *s = netio_lock(n->io);
+    a->d[0] = n->lmap;
+    a->d[1] = s->pl[n->local_slot].serial;
+    a->d[2] = n->local_slot;
+    sf_nsess_send_action(s, a, replace);
+    netio_unlock(n->io);
+}
+static int may_tell(const play_net *n) { return n && n->io && n->running && !n->waiting && n->local_slot >= 0; }
+static void put_aim(sf_np_action *a, double aim) {
+    uint64_t bits;
+    memcpy(&bits, &aim, sizeof bits);
+    a->d[6] = (int32_t)(uint32_t)bits;
+    a->d[7] = (int32_t)(uint32_t)(bits >> 32);
+}
+void pnet_state(const sf_game *g, int code, int dir, double aim, int enemy, int32_t cx, int32_t cy, int32_t x, int32_t y) {
+    play_net *n = g_pnet;
+    if (!may_tell(n)) return;
+    sf_np_action a = { 0 };
+    a.d[3] = code;
+    a.d[5] = dir & 7;
+    put_aim(&a, aim);
+    a.d[8] = enemy >= 0 && enemy < MAX_ENEMIES && g->w->enemies[enemy].active ? pnet_enemy_id(g, &g->w->enemies[enemy]) : -1;
+    if (a.d[8] == 0) a.d[8] = -1;
+    a.d[9] = cx; a.d[10] = cy;
+    a.d[11] = x; a.d[12] = y;
+    send_action(n, &a, 1);
+}
+void pnet_mine(const sf_game *g, int code, int serial, int32_t x, int32_t y) {
+    play_net *n = g_pnet;
+    if (!may_tell(n) || g->home || g->foreign) return;
+    sf_np_action a = { 0 };
+    a.d[3] = code;
+    put_aim(&a, -1.0);
+    a.d[8] = serial;
+    a.d[9] = x; a.d[10] = y;
+    send_action(n, &a, 0);
+}
+void pnet_companion_order(const sf_game *g, int code) {
+    play_net *n = g_pnet;
+    const partner_t *pt = &g->partner;
+    if (!may_tell(n) || g->home || g->foreign) return;
+    sf_np_action a = { 0 };
+    a.d[3] = 0x2e;
+    a.d[4] = code;
+    put_aim(&a, -1.0);
+    a.d[8] = -1;
+    if (code == SF_PT_ORD_FETCH && pt->ai.fetch_idx >= 0) a.d[8] = g->w->drops[pt->ai.fetch_idx].net_id;
+    else if (code == SF_PT_ORD_LEAP && pt->ai.target >= 0) a.d[8] = pnet_enemy_id(g, &g->w->enemies[pt->ai.target]);
+    a.d[9] = pt->ai.order_x; a.d[10] = pt->ai.order_y;
+    send_action(n, &a, 0);
+}
+void pnet_power(void) {
+    play_net *n = g_pnet;
+    if (!may_tell(n)) return;
+    sf_np_action a = { 0 };
+    a.d[3] = 0x30;
+    put_aim(&a, -1.0);
+    a.d[8] = -1;
+    send_action(n, &a, 0);
+}
+void pnet_companion_down(const sf_game *g) { /* 0x45f9f0: the owner's machine tells of it (info 0x13) */
+    play_net *n = g_pnet;
+    if (!may_tell(n) || g->home || g->foreign) return;
+    sf_np_death m = { { 0 } };
+    m.d[0] = n->lmap; m.d[1] = 1; m.d[2] = 16000000 + n->local_slot;
+    m.d[10] = g->partner.x; m.d[11] = g->partner.y;
+    uint8_t b[SF_NP_DEATH_SZ];
+    if (sf_np_enc_death(b, sizeof b, &m) >= 0) send_to(n, -1, 0, SF_NI_DEATH, b, sizeof b, -1, 0);
 }
 
 void pnet_script_request(int kind, int id) {
@@ -754,7 +787,7 @@ static void apply_snapshot(play_net *n, int info, const uint8_t *d, uint32_t len
         for (int i = 0; i < cnt; i++) {
             int owner = r[i].a % 10;
             if (r[i].a >= 16000000 && owner >= 0 && owner < SF_NET_MAX_PLAYERS && owner != n->local_slot) {
-                n->rc[owner].known = 1; n->rc[owner].x = r[i].b; n->rc[owner].y = r[i].c;
+                n->rc[owner].set = 1; n->rc[owner].x = r[i].b; n->rc[owner].y = r[i].c; n->rc[owner].passive = -1;
             }
         }
         free(r);
@@ -807,9 +840,8 @@ static void apply_companion_pos(play_net *n, const sf_np_companion *m) {
     } else if (m->id >= 16000000 && m->id < 17000000) {
         int owner = m->id % 10;
         if (owner >= 0 && owner < SF_NET_MAX_PLAYERS && owner != n->local_slot) {
-            n->rc[owner].known = 1;
-            n->rc[owner].x = m->x; n->rc[owner].y = m->y;
-            n->rc[owner].dir = m->facing & 7;
+            n->rc[owner].set = 1;
+            n->rc[owner].x = m->x; n->rc[owner].y = m->y; n->rc[owner].dir = m->facing & 7;
             n->rc[owner].passive = m->toggle != 0;
         }
     }
@@ -821,6 +853,13 @@ static int nlog_on(void) {
     return on;
 }
 #define NETLOG(...) do { if (nlog_on()) { fprintf(stderr, "netlog: " __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
+static void fallen(play_net *n, const sf_np_death *m) { /* another player's fall, or his companion's */
+    const int who = m->d[1] == 0 ? m->d[2] : m->d[2] - 16000000;
+    if (who < 0 || who >= SF_NET_MAX_PLAYERS || !n->rp[who].actor || n->rp[who].map != m->d[0]) return;
+    if (m->d[1] == 0) actor_fall(n->rp[who].actor);
+    else partner_knock_out(actor_game(n->rp[who].actor));
+}
 
 static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
     sf_game *g = n->g;
@@ -940,7 +979,8 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         sf_np_death m;
         if (sf_np_dec_death(ev->data, ev->len, &m) != 0) break;
         if (host) { /* 0x41c300: relayed (an enemy or companion to everyone, a player's fall to the others) */
-            if (m.d[1] == 0 && m.d[2] != from) break; /* OpenSF: a client falls as itself */
+            if (m.d[2] != (m.d[1] == 0 ? from : 16000000 + from)) break; /* OpenSF: a client falls as itself, and its own companion */
+            fallen(n, &m);
             uint8_t b[SF_NP_DEATH_SZ];
             sf_np_enc_death(b, sizeof b, &m);
             sf_nsess *s = netio_lock(n->io);
@@ -948,6 +988,8 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
                 if (pl[i].in_use && !(m.d[1] == 0 && i == m.d[2]))
                     sf_nsess_send(s, i, 0, SF_NI_DEATH, b, sizeof b, -1, 0);
             netio_unlock(n->io);
+        } else if (m.d[1] == 0 || m.d[2] >= 16000000) {
+            fallen(n, &m);
         } else if (m.d[0] == n->lmap && m.d[1] == 1) { /* 0x419bb0 */
             enemy_t *e = pnet_find_enemy(g, m.d[2]);
             if (!e || e->hp <= 0) NETLOG("death: enemy %d not found or dead", m.d[2]);
@@ -996,21 +1038,32 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         else if (m.kind == 6) sf_scr_run(&sg->vm, SF_SCS_ST_ROUTIN, m.id);
         break;
     }
-    case SF_NI_ACTION: { /* 0x41cbe0's explicit blocks: another player's mine (0x2c lay, 0x2d detonate); the portal is read from the session */
-        sf_np_action a;
-        if (sf_np_dec_action(ev->data, ev->len, &a) != 0) break;
-        int owner = a.d[2], code = a.d[3];
+    case SF_NI_ACTION: { /* 0x41cbe0's explicit blocks: another player's mine (0x2c lay, 0x2d detonate), companion order, Increased-Power; the portal is read from the session */
+        sf_np_action m;
+        if (sf_np_dec_action(ev->data, ev->len, &m) != 0) break;
+        int owner = m.d[2], code = m.d[3];
         if (owner < 0 || owner >= SF_NET_MAX_PLAYERS || owner == n->local_slot) break;
-        if (code == 0x2c) {
-            for (int k = 0; k < 16; k++) /* "unless a mine with that owner and serial exists" */
-                if (n->rm[k].on && n->rm[k].owner == owner && n->rm[k].serial == a.d[8]) goto have;
-            for (int k = 0; k < 16; k++)
-                if (!n->rm[k].on) { n->rm[k].on = 1; n->rm[k].owner = owner; n->rm[k].serial = a.d[8]; n->rm[k].map = a.d[0];
-                                    n->rm[k].x = a.d[9]; n->rm[k].y = a.d[10]; n->rm[k].age = 0; break; }
-        have:;
-        } else if (code == 0x2d) {
-            for (int k = 0; k < 16; k++)
-                if (n->rm[k].on && n->rm[k].owner == owner && n->rm[k].serial == a.d[8]) n->rm[k].on = 0;
+        net_actor *a = n->rp[owner].actor;
+        sf_game *ag = actor_game(a);
+        if (!a || n->rp[owner].map != m.d[0]) break;
+        if (code == 0x2c) game_actor_mine(ag, m.d[8], m.d[9], m.d[10], 0);
+        else if (code == 0x2d) game_actor_mine_blast(ag, m.d[8]);
+        else if (code == 0x2e) { /* [4]: 0 and 2 come from the INACTIVE key, the rest are the orders */
+            int target = -1;
+            if (m.d[4] == SF_PT_ORD_FETCH) {
+                const drop_t *d = find_drop(ag->w, m.d[8]);
+                if (d) target = (int)(d - ag->w->drops);
+            } else if (m.d[8] > 0) {
+                const enemy_t *e = pnet_find_enemy(ag->home, m.d[8]);
+                if (e) target = (int)(e - ag->w->enemies);
+            }
+            if (m.d[4] == SF_PT_ORD_NONE || m.d[4] == SF_PT_ORD_COMBAT) {
+                if (ag->partner.passive != (m.d[4] == SF_PT_ORD_NONE)) partner_toggle_passive(ag);
+            }
+            partner_net_order(ag, m.d[4], target, m.d[9], m.d[10]);
+        } else if (code == 0x30) {
+            ag->power_charge = 0;
+            ag->power_ticks = SF_POWER_TICKS;
         }
         break;
     }
@@ -1072,8 +1125,8 @@ static int map_parent(play_net *n, int map) {
     return town;
 }
 
-/* The other players' portals and mines for this tick: ends on this map, and their ages. */
-static void portals_update(play_net *n, const sf_ns_player *pl) {
+/* The other players' portals for this tick: ends on this map, and their ages. */
+static void portals_update(play_net *n) {
     sf_np_portal po[4];
     sf_nsess *s = netio_lock(n->io);
     memcpy(po, s->portals, sizeof po);
@@ -1085,11 +1138,6 @@ static void portals_update(play_net *n, const sf_ns_player *pl) {
             n->rpo[k].town = map_parent(n, po[k].map);
         }
         n->rpo[k].age++;
-    }
-    for (int k = 0; k < 16; k++) { /* a mine goes with its owner leaving the map (0x42fef0) */
-        if (!n->rm[k].on) continue;
-        if (!pl[n->rm[k].owner].in_use || pl[n->rm[k].owner].map != n->rm[k].map || (n->mode != 1 && n->rm[k].map != n->lmap)) n->rm[k].on = 0;
-        else n->rm[k].age++;
     }
 }
 
@@ -1116,55 +1164,6 @@ static void companion_send(play_net *n, int running) {
             if (sf_np_enc_companion(b, sizeof b, &m) < 0) continue;
             send_map(n, -1, n->lmap, 2, SF_NI_COMPANION, b, sizeof b);
         }
-    }
-}
-
-/* The other players' companions on this machine: from the record (kind, knocked out), a position from info 0xa or the
- * snapshot, else it follows its owner like the original's own does (the host does not stream its companion). */
-static void rcomp_tick(play_net *n, int i, const sf_ns_player *v) {
-    sf_game *g = n->g;
-    typeof(n->rc[0]) *r = &n->rc[i];
-    int kind = stat_i32(&v->rec, 74), down = stat_i32(&v->rec, 77);
-    if (n->tick % 90 == 0) NETLOG("companion of %d: kind %d down %d tbd %d known %d at %d,%d", i, kind, down, g->items->has_tbd, n->rc[i].known, (int)n->rc[i].x, (int)n->rc[i].y);
-    sf_partner_look look;
-    if (!g->items->has_tbd || kind < 0 || kind >= SF_PARTNER_COUNT || down > 0 || sf_partner_look_get(&g->items->tbd, kind, &look) != 0) {
-        r->present = 0;
-        return;
-    }
-    if (!n->rca[i].loaded || n->rca_kind[i] != look.folder) {
-        char dir[1600];
-        if (n->rca[i].loaded) free_char(&n->rca[i]);
-        snprintf(dir, sizeof dir, "%.1536s/Character/PARTNER/%08d", n->gamedir, (int)look.folder);
-        if (load_char(dir, "Animation", &n->rca[i]) != 0) { r->present = 0; return; }
-        n->rca_kind[i] = look.folder;
-    }
-    r->look = look;
-    if (!r->present) NETLOG("companion of %d appears (folder %d)", i, look.folder);
-    if (!r->present) { /* first seen: beside the owner (0x10's byte 0x15: the companion goes to x + 200, y + 200) */
-        r->present = 1;
-        r->cx = r->known ? r->x : v->x + 200;
-        r->cy = r->known ? r->y : v->y + 200;
-    }
-    int32_t tx = r->x, ty = r->y;
-    if (!r->known) { /* nothing was said: it stays within reach of the owner */
-        double dx = v->x - r->cx, dy = v->y - r->cy;
-        double d = sqrt(dx * dx + dy * dy);
-        if (d > 350.0) { tx = v->x - (int32_t)(dx / d * 150.0); ty = v->y - (int32_t)(dy / d * 150.0); }
-        else { tx = r->cx; ty = r->cy; }
-    }
-    double dx = tx - r->cx, dy = ty - r->cy, d = sqrt(dx * dx + dy * dy);
-    double step = 600.0 * SF_TICK_S;
-    if (d > 4000.0) { r->cx = tx; r->cy = ty; d = 0; }
-    if (d > step) {
-        r->cx += (int32_t)(dx / d * step);
-        r->cy += (int32_t)(dy / d * step);
-        r->dir = sf_world_dir8((int32_t)dx, (int32_t)dy);
-        r->anim = SF_PT_ANIM_RUN;
-        r->t += 1.0f;
-    } else {
-        r->cx = tx; r->cy = ty;
-        r->anim = SF_PT_ANIM_IDLE;
-        r->t += 0.5f;
     }
 }
 
@@ -1220,24 +1219,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
         n->have_eq = 1;
     }
     if (n->local_slot >= 0 && running && in->panim != n->last_panim && !n->waiting) {
-        int code = 0;
-        if (in->panim == P_ANIM_ATK) code = in->inv && in->inv->eq[SF_EQUIP_WEAPON] ? 8 : 7;
-        else if (in->panim == P_ANIM_HURT) code = 4;
-        else if (in->panim == P_ANIM_DIE) code = 5;
-        else if (in->panim == P_ANIM_CAST && in->spell >= 0) { /* the state code is 0x16 + the spell's index, Transport is 0x16 */
-            code = 0x16 + in->spell;
-            if (in->spell == 0) { n->xport_wait = 4; code = 0; } /* its portal opens on the state's first tick: sent with the spot */
-        }
-        if (code) { /* 0x452bc0, the automatic shape: map, serial, slot, state, facing, the spot */
-            sf_np_action a;
-            memset(&a, 0, sizeof a);
-            a.d[0] = in->map; a.d[1] = pl[n->local_slot].serial; a.d[2] = n->local_slot; a.d[3] = code;
-            a.d[5] = in->pdir; a.d[8] = -1; a.d[11] = in->px; a.d[12] = in->py;
-            if (in->panim == P_ANIM_CAST) { a.d[9] = in->cast_x; a.d[10] = in->cast_y; } /* the cast states' target point */
-            sf_nsess *s = netio_lock(n->io);
-            sf_nsess_send_action(s, &a, 1);
-            netio_unlock(n->io);
-        }
+        if (in->panim == P_ANIM_CAST && in->spell == 0) n->xport_wait = 4; /* its portal opens on the state's first tick: sent with the spot */
         if (in->panim == P_ANIM_DIE) { /* 0x13 kind 0: the fall, sent by the dying player's machine */
             sf_np_death d;
             memset(&d, 0, sizeof d);
@@ -1284,7 +1266,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
                 char t[96];
                 snprintf(t, sizeof t, "Player [%s] logout from this world.", n->names[ev.slot]);
                 top_add(n, t, 0xe0, 0xe0, 0x40);
-                n->rp[ev.slot].active = 0;
+                drop_actor(n, ev.slot);
                 memset(&n->say[ev.slot], 0, sizeof n->say[0]);
                 nlog_init(&n->say[ev.slot], 4, 50);
             }
@@ -1332,7 +1314,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++)
         if (pl[i].in_use) snprintf(n->names[i], sizeof n->names[0], "%s", pl[i].name);
     players_text(n, pl, g, in->map);
-    if (n->local_slot >= 0 && running) portals_update(n, pl);
+    if (n->local_slot >= 0 && running) portals_update(n);
     nlog_tick(&n->top);
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) nlog_tick(&n->say[i]);
     if (n->banner > 0) n->banner--;
@@ -1344,43 +1326,49 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     }
     for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) {
         sf_game *rg = pl[i].in_use && running && i != n->local_slot ? pl[i].map == in->map ? g : n->mode == 1 ? foreign_game(n, pl[i].map) : NULL : NULL;
-        if (rg && n->rp[i].active && n->rp[i].map != pl[i].map) { n->rp[i].active = 0; n->rc[i].present = 0; n->rc[i].known = 0; }
-        if (!rg) { n->rp[i].active = 0; n->rc[i].present = 0; n->rc[i].known = 0; continue; }
         typeof(n->rp[0]) *r = &n->rp[i];
-        if (!r->active || pl[i].hard_updates != r->hard_seen) { /* a hard position: stand there */
-            if (!r->active) { r->anim = 0; r->t = 0; r->act = 0; r->soft_seen = pl[i].soft_updates; }
-            r->active = 1;
-            r->map = pl[i].map;
-            r->act = 0; r->anim = 0; /* state 1: a fallen player who came back stands again */
-            r->hard_seen = pl[i].hard_updates;
-            remote_place(n, i, pl[i].x, pl[i].y, pl[i].facing);
-        }
-        r->sex = pl[i].rec.stat[24] != 0; /* stats[0] is the sex */
-        rcomp_tick(n, i, &pl[i]);
+        if (r->actor && (!rg || r->map != pl[i].map || actor_game(r->actor)->home != rg)) drop_actor(n, i);
+        const char_assets *ca = rg ? ca_for(n, pl[i].rec.stat[24] != 0) : NULL; /* stats[0] is the sex */
+        if (!ca) { r->active = 0; continue; }
         if (r->eq_seen != pl[i].eq_updates || !r->inv) {
             r->eq_seen = pl[i].eq_updates;
             rebuild_inv(n, i, &pl[i].eq);
+            if (!r->inv) continue;
         }
-        r->step = remote_stats(n, i, &pl[i].rec);
-        if (r->act_seen != pl[i].act_updates) { /* 0x41cbe0: a state code below 0x2c: play it, standing on the spot */
+        if (!r->active || !r->actor || pl[i].hard_updates != r->hard_seen) { /* a hard position: stand there */
+            if (!r->active) { r->soft_seen = pl[i].soft_updates; r->act_seen = pl[i].act_updates; }
+            if (!r->actor) r->actor = actor_new(rg, i, r->inv, &pl[i].rec, pl[i].x, pl[i].y, pl[i].facing);
+            if (!r->actor) continue;
+            actor_stand(r->actor);
+            r->active = 1;
+            r->map = pl[i].map;
+            r->ca = ca;
+            r->anim = 0; r->t = 0;
+            r->hard_seen = pl[i].hard_updates;
+            remote_place(n, i, pl[i].x, pl[i].y, pl[i].facing);
+        }
+        if (r->act_seen != pl[i].act_updates) { /* 0x41cbe0: a state code below 0x2c: the body stands on its spot, the state starts when he is free */
             r->act_seen = pl[i].act_updates;
-            int code = pl[i].act[3];
-            const char_assets *ca = ca_for(n, r->sex);
-            int d8;
-            int a = ca ? anim_of_state(code, ca, &d8) : -1;
-            if (a >= 0) {
-                r->act = 1; r->act_code = code; r->anim = a; r->t = 0;
-                r->dir = d8 ? 8 : (pl[i].act[5] & 7);
-            } else if (code == 1 || code == 2 || code == 3) {
-                r->act = 0;
-            }
-            r->x = pl[i].act[11]; r->y = pl[i].act[12]; /* the packet snaps the body to its spot */
+            actor_order(r->actor, pl[i].act);
+            r->x = pl[i].act[11]; r->y = pl[i].act[12];
             r->walking = 0;
         }
+        if (n->rc[i].set) { /* his companion's place, told since the last tick */
+            n->rc[i].set = 0;
+            actor_companion_at(r->actor, n->rc[i].x, n->rc[i].y, n->rc[i].dir, n->rc[i].passive);
+        }
+        sf_game *ag = actor_game(r->actor);
+        ag->px = r->x; ag->py = r->y;
+        ag->pdir = r->dir & 7;
+        actor_tick(r->actor, rg, &pl[i].rec, &ca->caf);
+        r->x = ag->px; r->y = ag->py;
+        r->dir = ag->pdir;
         if (net_log && n->tick % (unsigned)net_log == 0)
             fprintf(stderr, "netlog: tick %u remote %d [%s] at %d,%d dir %d anim %d act %d (target %d,%d move %d)\n", n->tick, i,
-                    pl[i].name, (int)r->x, (int)r->y, r->dir, r->anim, r->act, (int)pl[i].tx, (int)pl[i].ty, (int)pl[i].move);
+                    pl[i].name, (int)r->x, (int)r->y, r->dir, r->anim, actor_busy(r->actor), (int)pl[i].tx, (int)pl[i].ty, (int)pl[i].move);
         remote_walk(n, rg, i, &pl[i]);
+        ag->px = r->x; ag->py = r->y;
+        ag->pdir = r->dir;
     }
     if (n->mode == 1 && running) foreign_tick(n, pl);
     return err;
@@ -1399,14 +1387,14 @@ void pnet_map_changed(play_net *n, int from_map, int to_map, int entry, int rese
     n->lmap = to_map;
     if (n->waiting) n->entry_pending = 1;
     else if (n->mode == 2 && n->g->has_vm) sf_scr_run(&n->g->vm, SF_SCS_ST_ENTRYSCENARIO, -1); /* the load held them back */
-    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) n->rp[i].active = 0;
+    for (int i = 0; i < SF_NET_MAX_PLAYERS; i++) drop_actor(n, i);
 }
 
 void pnet_apply(play_net *n, sf_world *w, int map) {
     memset(w->remote, 0, sizeof w->remote);
     memset(w->rpartner, 0, sizeof w->rpartner);
     memset(w->rportal, 0, sizeof w->rportal);
-    memset(w->rmine, 0, sizeof w->rmine);
+    memset(w->actor, 0, sizeof w->actor);
     if (!n->io) return;
     for (int k = 0; k < 4; k++) { /* an end of another player's portal on this map: the field spot, or the town's entry 100 */
         if (!n->rpo[k].on) continue;
@@ -1421,60 +1409,43 @@ void pnet_apply(play_net *n, sf_world *w, int map) {
         w->rportal[k].active = 1; w->rportal[k].x = x; w->rportal[k].y = y; w->rportal[k].age = n->rpo[k].age;
         snprintf(w->rportal[k].name, sizeof w->rportal[k].name, "%s", n->names[k]);
     }
-    for (int k = 0; k < 16; k++)
-        if (n->rm[k].on && n->rm[k].map == map) { w->rmine[k].active = 1; w->rmine[k].x = n->rm[k].x; w->rmine[k].y = n->rm[k].y; w->rmine[k].age = n->rm[k].age; }
-    for (int i = 0, q = 0; i < SF_NET_MAX_PLAYERS && q < 3; i++) { /* the companions of the other players */
-        if (!n->rp[i].active || n->rp[i].map != map || !n->rc[i].present || !n->rca[i].loaded || n->rca[i].caf.nanims <= 0) continue;
-        int anim = n->rc[i].anim < n->rca[i].caf.nanims ? n->rc[i].anim : 0;
-        int len = caf_len(&n->rca[i].caf, anim, n->rc[i].dir);
-        w->rpartner[q].active = 1;
-        w->rpartner[q].x = n->rc[i].cx; w->rpartner[q].y = n->rc[i].cy;
-        w->rpartner[q].dir = n->rc[i].dir; w->rpartner[q].anim = anim;
-        w->rpartner[q].frame = len > 0 ? (int)n->rc[i].t % len : 0;
-        w->rpartner[q].ca = &n->rca[i];
-        w->rpartner[q].alive = !n->rc[i].passive; /* a knocked-out one is not present */
-        w->rpartner[q].evade = n->rc[i].evade; w->rpartner[q].m_evade = n->rc[i].m_evade;
-        memcpy(w->rpartner[q].tint, n->rc[i].look.tint, sizeof w->rpartner[q].tint);
-        q++;
-    }
-    int k = 0;
-    for (int i = 0; i < SF_NET_MAX_PLAYERS && k < 3; i++) {
-        if (!n->rp[i].active || n->rp[i].map != map) continue;
-        const char_assets *ca = ca_for(n, n->rp[i].sex);
-        if (!ca) continue;
-        int anim = n->rp[i].anim < ca->caf.nanims ? n->rp[i].anim : 0;
-        int dir = n->rp[i].dir;
-        int len = caf_len(&ca->caf, anim, dir);
-        if (len <= 0) { n->rp[i].act = 0; continue; }
-        int frame;
-        if (n->rp[i].act) {
-            frame = (int)n->rp[i].t;
-            if (frame >= len) { /* the state is over: the fall holds its last frame, the rest go back to the walker */
-                if (n->rp[i].act_code == 5) frame = len - 1;
-                else { n->rp[i].act = 0; n->rp[i].anim = 0; n->rp[i].t = 0; anim = 0; dir = n->rp[i].dir & 7; len = caf_len(&ca->caf, 0, dir); frame = 0; }
-            }
+    for (int i = 0, k = 0; i < SF_NET_MAX_PLAYERS && k < 3; i++) {
+        typeof(n->rp[0]) *r = &n->rp[i];
+        if (!r->active || !r->actor || r->map != map) continue;
+        sf_game *a = actor_game(r->actor);
+        const partner_t *pt = &a->partner;
+        w->actor[i] = a;
+        w->rpartner[k].active = pt->active;
+        w->rpartner[k].slot = i;
+        w->rpartner[k].alive = pt->active && !pt->passive && pt->hp > 0 && !actor_fallen(r->actor);
+        const sf_caf *caf = &r->ca->caf;
+        int anim = r->anim < caf->nanims ? r->anim : 0, dir = r->dir, frame = (int)r->t;
+        const int busy = actor_busy(r->actor);
+        if (busy) actor_draw(r->actor, &anim, &dir, &frame);
+        int len = caf_len(caf, anim, dir);
+        if (busy) {
+            if (frame >= len) frame = len - 1;
         } else {
-            frame = (int)n->rp[i].t % (len > 0 ? len : 1);
             /* the two-handed and bow stance charts (0x434ef0, 0x4351f0, 0x435530) */
-            int th = n->rp[i].two_hand;
-            if (th) {
-                int c = anim == 0 ? 23 + th : anim == 1 ? 26 : anim == 2 ? 26 + th : -1;
-                if (c >= 0 && c < ca->caf.nanims && caf_len(&ca->caf, c, dir) > 0) { anim = c; len = caf_len(&ca->caf, c, dir); frame %= len; }
-            }
+            const int c = !r->two_hand ? -1 : anim == 0 ? 23 + r->two_hand : anim == 1 ? 26 : 26 + r->two_hand;
+            if (c >= 0 && c < caf->nanims && caf_len(caf, c, dir) > 0) { anim = c; len = caf_len(caf, c, dir); }
+            frame = len > 0 ? frame % len : 0;
         }
-        w->remote[k].active = 1;
-        w->remote[k].slot = i;
-        w->remote[k].alive = !(n->rp[i].act && n->rp[i].act_code == 5);
-        w->remote[k].evade = n->rp[i].evade; w->remote[k].m_evade = n->rp[i].m_evade;
-        w->remote[k].x = n->rp[i].x;
-        w->remote[k].y = n->rp[i].y;
-        w->remote[k].dir = dir;
-        w->remote[k].anim = anim;
-        w->remote[k].frame = frame;
-        w->remote[k].ca = ca;
-        w->remote[k].inv = n->rp[i].inv;
-        snprintf(w->remote[k].name, sizeof w->remote[k].name, "%s", n->names[i]);
-        k++;
+        typeof(w->remote[0]) *o = &w->remote[k++];
+        o->active = 1;
+        o->slot = i;
+        o->alive = !actor_fallen(r->actor);
+        o->x = r->x;
+        o->y = r->y;
+        o->dir = dir;
+        o->anim = anim;
+        o->frame = frame > 0 ? frame : 0;
+        o->ca = r->ca;
+        o->inv = r->inv;
+        o->dx = (a->pshake_draw & 1) ? 10 : -10;
+        o->grey = actor_petrified(r->actor);
+        memcpy(o->aura, a->aura_show, sizeof o->aura);
+        snprintf(o->name, sizeof o->name, "%s", n->names[i]);
     }
 }
 

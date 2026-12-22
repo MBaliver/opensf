@@ -113,6 +113,7 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_scrtest.c
     src/platform/sdl3/play_replay.c
     src/platform/sdl3/net_io.c
+    src/platform/sdl3/play_actor.c
     src/platform/sdl3/play_net.c
     src/platform/sdl3/play_netpage.c
   )

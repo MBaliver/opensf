@@ -181,7 +181,16 @@ void audio_why(sf_audio *au, const char *why) {
 
 long audio_log_tick; /* the replay's tick, for OPENSF_SOUND_LOG */
 
+/* While another human's things run (game_turn) the listener is this machine's player, and a clip with no place of its own is
+ * played where that human stands. */
+static struct { int on; int32_t lx, ly, x, y; } g_ear;
+void audio_ear(int on, int32_t lx, int32_t ly, int32_t x, int32_t y) {
+    g_ear.on = on;
+    g_ear.lx = lx; g_ear.ly = ly; g_ear.x = x; g_ear.y = y;
+}
+
 int audio_play_sfx(sf_audio *au, int id, float gain) {
+    if (g_ear.on && !sf_sfx_audible(g_ear.lx, g_ear.ly, g_ear.x, g_ear.y, 0)) return -1;
     static FILE *log; /* OPENSF_SOUND_LOG=FILE: `tick clip` of every effect asked for (tools/difftest/sounds.py) */
     static int log_init;
     if (!log_init) { log_init = 1; const char *f = getenv("OPENSF_SOUND_LOG"); if (f) log = fopen(f, "w"); }
@@ -224,6 +233,8 @@ int audio_play_sfx(sf_audio *au, int id, float gain) {
 
 int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
                       int32_t x, int32_t y, int global) {
+    const int ear = g_ear.on;
+    if (ear) { lx = g_ear.lx; ly = g_ear.ly; }
     if (!sf_sfx_audible(lx, ly, x, y, global)) {
         if (au->sfx_log)
             fprintf(stderr, "sfx 0x%02x (%d): dropped, %.0f units away  %s\n", id, id,
@@ -231,7 +242,10 @@ int audio_play_sfx_at(sf_audio *au, int id, float gain, int32_t lx, int32_t ly,
         au->why = NULL;
         return -1;
     }
-    return audio_play_sfx(au, id, gain);
+    g_ear.on = 0; /* the place has been looked at */
+    int r = audio_play_sfx(au, id, gain);
+    g_ear.on = ear;
+    return r;
 }
 
 static void audio_stop_sfx(sf_audio *au) {

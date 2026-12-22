@@ -1,4 +1,5 @@
 #include "play.h"
+#include "play_net.h"
 #include <stddef.h>
 
 /* ---- Tiny 5x7 bitmap font for HUD and Volume Menu ---- */
@@ -2780,7 +2781,7 @@ static int pick_actor_remote(const sf_world *w, int i, sf_actor *a) {
     const char_assets *rc = w->remote[i].ca;
     if (!w->remote[i].active || !rc) return 0;
     int16_t tint[PLAYER_NLAYERS][3];
-    *a = (sf_actor){ .x = w->remote[i].x, .y = w->remote[i].y, .dx = -10, .dy = 10, .rect = { -80, -80, 79, 79 },
+    *a = (sf_actor){ .x = w->remote[i].x, .y = w->remote[i].y, .dx = w->remote[i].dx, .dy = -w->remote[i].dx, .rect = { -80, -80, 79, 79 },
                      .caf = &rc->caf, .sprites = &rc->sprites, .anim = w->remote[i].anim, .dir = w->remote[i].dir,
                      .frame = w->remote[i].frame, .layer_mask = player_layers(w->remote[i].inv, w->remote[i].anim, 0, tint) };
     return 1;
@@ -3930,6 +3931,7 @@ int game_power_on(sf_game *g) {
     }
     g->power_charge = 0;
     g->power_ticks = SF_POWER_TICKS;
+    if (g->net_mode) pnet_power();
     g->power_flash = 5;
     return 1;
 }
@@ -4149,6 +4151,28 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
         }
     }
     return NULL;
+}
+
+static int find_opt_asset(const sf_world *w, int32_t id) {
+    for (int i = 0; i < w->n_opt_cache; i++)
+        if (w->opt_cache[i].char_id == id) return i;
+    return -1;
+}
+
+/* Magic Shield's or Counter Burst's option object on a player's spot, `t` ticks old. */
+static int shield_actor(const sf_world *w, int asset, int t, int32_t x, int32_t y, sf_actor *out) {
+    if (asset < 0 || asset >= w->n_opt_cache || w->opt_cache[asset].caf.nanims < 1) return 0;
+    const char_assets *ca = &w->opt_cache[asset];
+    const int len = caf_len(&ca->caf, 0, 8);
+    *out = (sf_actor){
+        .x = x, .y = y,
+        .rect = { -81, -81, -81, -81 },
+        .caf = &ca->caf, .sprites = &ca->sprites,
+        .shadow = ca->has_shadow ? &ca->shadow : NULL,
+        .anim = 0, .dir = 8,
+        .frame = len > 0 ? ((ca->caf.anims[0].status & 1) ? t % len : t < len ? t : len - 1) : 0,
+    };
+    return 1;
 }
 
 /* The sf_actor each kind of thing the cursor can pick is drawn with: render_frame draws these and
@@ -4429,7 +4453,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     if (par) par(ws->h, view_clear_rows, ws);
     else if (!tiled) view_clear_rows(ws, 0, ws->h);
 
-    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + 2 * MAX_DROPS + 6 + 3 + 3 + 16 + 16 + 4];
+    sf_actor actors[2 + MAX_NPCS + MAX_ENEMIES + MAX_MISSILES + MAX_SOBJS + 2 * MAX_DROPS + 6 + 3 + 6 + 15 + 16 + 4];
     int nactors = 0;
     int hl = -1; /* the actor the pick names: 0x40ee70 brightens it (below) */
     int16_t portal_tint[4][3];
@@ -4461,26 +4485,13 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         if (hover_kind == 6 && hover_idx == i) hl = nactors;
         actors[nactors++] = (sf_actor){
             .x = w->remote[i].x, .y = w->remote[i].y,
-            .dx = -10, .dy = 10,
+            .dx = w->remote[i].dx, .dy = -w->remote[i].dx, .grey = w->remote[i].grey,
             .rect = { -80, -80, 79, 79 },
             .caf = &rc->caf, .sprites = &rc->sprites,
             .shadow = rc->has_shadow ? &rc->shadow : NULL,
             .anim = w->remote[i].anim, .dir = w->remote[i].dir, .frame = w->remote[i].frame,
             .layer_mask = rmask, .is_player = 1,
             .layer_tint = rtint_keep[i], .nlayer_tint = PLAYER_NLAYERS,
-        };
-    }
-
-    for (int i = 0; i < 3; i++) { /* the other players' companions */
-        if (!w->rpartner[i].active || !w->rpartner[i].ca) continue;
-        const char_assets *rc = w->rpartner[i].ca;
-        actors[nactors++] = (sf_actor){
-            .x = w->rpartner[i].x, .y = w->rpartner[i].y, .dx = -10, .dy = 10,
-            .rect = { SF_PT_RECT[0], SF_PT_RECT[1], SF_PT_RECT[2], SF_PT_RECT[3] },
-            .caf = &rc->caf, .sprites = &rc->sprites,
-            .shadow = rc->has_shadow ? &rc->shadow : NULL,
-            .anim = w->rpartner[i].anim, .dir = w->rpartner[i].dir, .frame = w->rpartner[i].frame,
-            .layer_mask = 0x3u, .is_player = 0, .tint = w->rpartner[i].tint, /* no streak: only a dash shows it */
         };
     }
 
@@ -4500,21 +4511,27 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
-    if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
-    if (pt && pt->active && pt->bar_show && pt->bar_asset >= 0 && pt->bar_asset < w->n_opt_cache) {
-        /* the companion's bar (0x45f550): option 11000040, animation 0, chart 8, on its spot, sorted by
-         * the point just past its box's lower right corner */
-        const char_assets *ca = &w->opt_cache[pt->bar_asset];
-        if (ca->caf.nanims > 0) {
-            int len = caf_len(&ca->caf, 0, 8);
-            int frame = (ca->caf.anims[0].status & 1) ? (pt->bar_t - 1) % len
-                                                      : (pt->bar_t - 1 < len ? pt->bar_t - 1 : len - 1);
-            actors[nactors++] = (sf_actor){
-                .x = pt->x, .y = pt->y, .rect = { 80, 80, 80, 80 },
-                .caf = &ca->caf, .sprites = &ca->sprites,
-                .shadow = ca->has_shadow ? &ca->shadow : NULL,
-                .anim = 0, .dir = 8, .frame = frame, .is_player = 0,
-            };
+    for (int o = 0; o < 4; o++) { /* the companion, then those of the other players of a network game */
+        if (o) {
+            if (!w->rpartner[o - 1].active || !w->actor[w->rpartner[o - 1].slot]) continue;
+            pt = &w->actor[w->rpartner[o - 1].slot]->partner;
+        }
+        if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
+        if (pt && pt->active && pt->bar_show && pt->bar_asset >= 0 && pt->bar_asset < w->n_opt_cache) {
+            /* the companion's bar (0x45f550): option 11000040, animation 0, chart 8, on its spot, sorted by
+             * the point just past its box's lower right corner */
+            const char_assets *ca = &w->opt_cache[pt->bar_asset];
+            if (ca->caf.nanims > 0) {
+                int len = caf_len(&ca->caf, 0, 8);
+                int frame = (ca->caf.anims[0].status & 1) ? (pt->bar_t - 1) % len
+                                                          : (pt->bar_t - 1 < len ? pt->bar_t - 1 : len - 1);
+                actors[nactors++] = (sf_actor){
+                    .x = pt->x, .y = pt->y, .rect = { 80, 80, 80, 80 },
+                    .caf = &ca->caf, .sprites = &ca->sprites,
+                    .shadow = ca->has_shadow ? &ca->shadow : NULL,
+                    .anim = 0, .dir = 8, .frame = frame, .is_player = 0,
+                };
+            }
         }
     }
 
@@ -4523,19 +4540,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     for (int k = 0; k < 2; k++) {
         int a = inv->shield_asset[k];
         if (!inv->shield_on[k] || a < 0 || a >= w->n_opt_cache) continue;
-        const char_assets *ca = &w->opt_cache[a];
-        if (ca->caf.nanims < 1) continue;
-        int len = caf_len(&ca->caf, 0, 8);
-        actors[nactors++] = (sf_actor){
-            .x = px, .y = py,
-            .rect = { -81, -81, -81, -81 },
-            .caf = &ca->caf, .sprites = &ca->sprites,
-            .shadow = ca->has_shadow ? &ca->shadow : NULL,
-            .anim = 0, .dir = 8,
-            .frame = len > 0 ? ((ca->caf.anims[0].status & 1) ? inv->shield_t[k] % len
-                                : inv->shield_t[k] < len ? inv->shield_t[k] : len - 1) : 0,
-            .layer_mask = 0, .is_player = 2,
-        };
+        if (shield_actor(w, a, inv->shield_t[k], px, py, &actors[nactors])) actors[nactors++].is_player = 2;
     }
 
     /* Engine animation 500 (the Powerup sheet, +0x358) on the player's spot, chart 0 facing 8, once
@@ -4556,6 +4561,19 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .tint = k == 0 || k == 3 ? NULL : AURA_TINT[k],
         };
     }
+    for (int i = 0; i < 3; i++) /* the same on the other players of a network game */
+        for (int k = 0; k < 5 && w->remote[i].active; k++) {
+            const int t = w->remote[i].aura[k] - 1;
+            if (t < 0) continue;
+            if (k >= 3) {
+                nactors += shield_actor(w, find_opt_asset(w, 11000240 + 10 * (k - 3)), t, w->remote[i].x, w->remote[i].y, &actors[nactors]);
+            } else if (ib->powerup.loaded && ib->powerup.caf.nanims > 0) {
+                actors[nactors++] = (sf_actor){
+                    .x = w->remote[i].x, .y = w->remote[i].y, .caf = &ib->powerup.caf, .sprites = &ib->powerup.sprites, .dir = 8,
+                    .rect = { 80, 80, 80, 80 }, .frame = t % caf_len(&ib->powerup.caf, 0, 8), .tint = k ? AURA_TINT[k] : NULL,
+                };
+            }
+        }
 
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
@@ -4618,7 +4636,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         }
     }
 
-    /* The other players' portals (the same pieces) and mines (network play). */
+    /* The other players' portals (the same pieces). */
     static int16_t rportal_tint[4][4][3];
     for (int k = 0; k < 4 && ib && ib->has_portal_pat; k++) {
         if (!w->rportal[k].active) continue;
@@ -4636,15 +4654,6 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             };
         }
     }
-    for (int k = 0; k < 16 && ib && ib->has_mine_pat; k++) {
-        if (!w->rmine[k].active) continue;
-        actors[nactors++] = (sf_actor){
-            .x = w->rmine[k].x, .y = w->rmine[k].y, .rect = { -SF_MINE_TRIGGER, -SF_MINE_TRIGGER, SF_MINE_TRIGGER, SF_MINE_TRIGGER },
-            .sprites = &ib->mine_pat, .frame = sf_mine_pattern(w->rmine[k].age),
-            .floor = 1,
-        };
-    }
-
     /* Laid mines (0x42bd40): the child object is a static pattern (status
      * 0x100: floor layer, opaque, no shadow) sorted by its -150..150 trigger
      * box; pattern 0 until the mine arms at tick 40, then pattern 1 (the

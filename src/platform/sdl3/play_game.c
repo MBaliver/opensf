@@ -2711,6 +2711,10 @@ static void enemy_cycle(sf_game *g, enemy_t *e, const sf_caf *caf, sf_audio *au,
  * The bodiless "hole" never blocks (its EXST entry is 0). */
 int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect *out, int max) {
     int n = 0;
+    if (g->home) { /* another human's: the bodies of the map he is on, without his own */
+        if (self_kind == 0) { self_kind = 4; self = g->actor - 1; }
+        g = g->home;
+    }
 #define PUT(X, Y, R) do { if (n < max) { out[n].l = (X) + (R)[0]; out[n].t = (Y) + (R)[1]; \
                                             out[n].r = (X) + (R)[2]; out[n].b = (Y) + (R)[3]; \
                                             out[n].passable = 0; n++; } } while (0)
@@ -2891,37 +2895,46 @@ static int remote_body(const sf_game *g, int who, int32_t *x, int32_t *y, const 
     }
     if (who >= WHO_RPARTNER && who < WHO_END) {
         int i = who - WHO_RPARTNER;
-        *x = w->rpartner[i].x; *y = w->rpartner[i].y; *rect = SF_PT_RECT;
-        return w->rpartner[i].active && w->rpartner[i].alive;
+        const sf_game *a = w->rpartner[i].active ? w->actor[w->rpartner[i].slot] : NULL;
+        if (!a) return 0;
+        *x = a->partner.x; *y = a->partner.y; *rect = SF_PT_RECT;
+        return w->rpartner[i].alive;
     }
     return 0;
 }
-static int remote_struck(sf_game *g, int who, int hit, int magic, int32_t spark, int32_t spark2, int clip, sf_audio *au) {
-    int32_t x, y;
-    const int32_t *rect;
-    if (!remote_body(g, who, &x, &y, &rect)) return 0;
-    const int pl = who < WHO_RPARTNER, i = who - (pl ? WHO_REMOTE : WHO_RPARTNER);
-    const int32_t ev = pl ? (magic ? g->w->remote[i].m_evade : g->w->remote[i].evade)
-                          : (magic ? g->w->rpartner[i].m_evade : g->w->rpartner[i].evade);
-    if (!sf_combat_roll_hit(&sf_crt, hit, ev)) {
-        game_miss_fx(g, x, y, rect);
-        return 0;
-    }
-    if (spark > 0) game_body_fx(g, spark, -1, FOLLOW_REMOTE + who - WHO_REMOTE, x, y);
-    if (spark2 > 0) game_body_fx(g, spark2, -1, FOLLOW_REMOTE + who - WHO_REMOTE, x, y);
-    if (au && clip >= 0) audio_play_sfx_at(au, clip, 0.7f, g->px, g->py, x, y, 0);
-    return 1;
-}
-/* An enemy's shot, spell or a trap's strike on one of them. */
+/* An enemy's blow on one of them, or its shot, spell or a trap's strike: what the hurt routine does on every machine
+ * (0x443cb0, 0x45f9f0), run by his own game. */
 static void game_effect_hit_sound(sf_game *g, const missile_t *cb, sf_audio *au);
-static int remote_shot(sf_game *g, const missile_t *b, int who, sf_audio *au) {
-    const enemy_t *e = b->shooter >= 0 && b->shooter < MAX_ENEMIES ? &g->w->enemies[b->shooter] : NULL;
-    const int magic = !b->trap && b->spell >= 0;
-    if (!b->trap && !magic && (!e || !e->has_es || b->slot < 0 || b->slot >= SF_ENEMY_NATTACKS)) return 0;
-    const int hit = b->trap ? 9999 : magic ? b->hit : e->es.hit[b->slot];
-    if (!remote_struck(g, who, hit, magic, b->trap ? 0 : b->hit_fx, b->trap ? 0 : b->hit_fx2, -1, NULL)) return 0;
-    game_effect_hit_sound(g, b, au);
-    return 1;
+static int game_shot_on_player(sf_game *g, const missile_t *b);
+static int remote_slot(const sf_game *g, int who) {
+    return who < WHO_RPARTNER ? g->w->remote[who - WHO_REMOTE].slot : g->w->rpartner[who - WHO_RPARTNER].slot;
+}
+static int remote_struck(sf_game *g, int who, enemy_t *e, sf_audio *au) {
+    sf_game *a = game_turn(g, 1 + remote_slot(g, who));
+    int landed = 0;
+    if (a) {
+        a->enemy_landed = 0;
+        if (who < WHO_RPARTNER) {
+            game_enemy_hits(a, e, e->slot);
+            if (au && a->enemy_landed) audio_play_sfx_at(au, SF_SFX_BLOW_LANDS, 0.7f, g->px, g->py, e->x, e->y, 0);
+        } else {
+            game_enemy_hits_partner(a, e, e->slot, au);
+        }
+        landed = a->enemy_landed;
+    }
+    game_turn(g, 0);
+    return landed;
+}
+static void remote_shot(sf_game *g, const missile_t *b, int who, sf_audio *au) {
+    sf_game *a = game_turn(g, 1 + remote_slot(g, who));
+    if (a) {
+        if (who < WHO_RPARTNER) {
+            if (game_shot_on_player(a, b)) game_effect_hit_sound(a, b, au);
+        } else {
+            game_shot_on_partner(a, b, au);
+        }
+    }
+    game_turn(g, 0);
 }
 /* The nearest of them that the box (l, t, r, b) in world units overlaps, 0 for none. */
 static int remote_in_box(const sf_game *g, int32_t l, int32_t t, int32_t r, int32_t b, int32_t cx, int32_t cy, int64_t *dist) {
@@ -3141,9 +3154,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
                 game_enemy_hits_partner(g, e, e->slot, au);
                 if (g->enemy_landed) sf_ai_attack_landed(&e->ai);
             } else if (sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py) >= WHO_REMOTE) { /* another human's */
-                const int32_t spark = 21000 + (int32_t)(sf_rng_next(&sf_crt) % 4u);
-                if (remote_struck(g, sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py), e->es.hit[e->slot], 0, spark, 0,
-                                  SF_SFX_BLOW_LANDS, au))
+                if (remote_struck(g, sf_enemy_blow_target(g, e, e->es.range[e->slot], px, py), e, au))
                     sf_ai_attack_landed(&e->ai);
             } else {
                 /* nobody in reach: 0x45ac90 has rolled the blow object's spark (rand() & 3, 0x45a9a1) before it looks
@@ -3443,7 +3454,7 @@ int game_corpse_tick(sf_game *g, enemy_t *e, const sf_caf *caf) {
  * stagger, then death and spoils. Returns 1 if it died. */
 static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double dy, double d,
                               const sf_stagger_attack *a, int elem_level) {
-    int mark = g->hit_mark;
+    int mark = g->hit_mark, full = dmg;
     g->hit_mark = 0;
     if (e->shake == 0) e->shake = 4; /* the tail of 0x459690 (0x459f44), also on a killing blow */
     /* A petrified enemy takes the damage but its stagger runs on (0x459690). */
@@ -3454,6 +3465,7 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
         e->hit_t = 0;
         e->hit_time = 1;
     }
+    if (g->home) dmg = 0; /* another human's blow: its HP comes in his machine's message (0x459690) */
     if (e->has_es && !g->kill_by_partner) /* the player earns by its own share only */
         e->dealt += dmg < e->hp ? dmg : e->hp;
     e->hp -= dmg;
@@ -3464,13 +3476,13 @@ static int game_strike_dmg_ex(sf_game *g, enemy_t *e, int dmg, double dx, double
     /* Scenario enemies flinch only when the stagger roll says so; the stray
      * bats always do. */
     sf_stagger st = { 0, 0, 0, 0 };
-    if (!e->hole) { /* a bodiless enemy has no stagger to play */
+    if (!e->hole && (e->hp > 0 || !g->home)) { /* a bodiless enemy has no stagger to play */
         /* rolled for a blow of no damage too (the Leap), and on a petrified body, where nothing comes of it (0x459690) */
-        if (e->brain) st = sf_combat_stagger_enemy(&g->ct, &sf_crt, &e->es, dmg, a, elem_level);
+        if (e->brain) st = sf_combat_stagger_enemy(&g->ct, &sf_crt, &e->es, full, a, elem_level);
         else st = (sf_stagger){ 1, 1, 1, 0 };
         if (frozen) st = (sf_stagger){ 0, 0, 0, 0 };
     }
-    if (e->hp <= 0) {
+    if (e->hp <= 0 && !g->home) {
         e->hp = 0;
         e->state = ST_DEAD;
         e->anim = E_ANIM_DIE;
@@ -3644,6 +3656,16 @@ static void fx_half(missile_t *f, int32_t h) { fx_box(f, -h, -h, h, h); }
 /* The point past a body box's lower right corner: right in front of that body. */
 static void fx_corner(missile_t *f, const int32_t rc[4]) { fx_box(f, rc[2] + 1, rc[3] + 1, rc[2] + 1, rc[3] + 1); }
 
+/* The turn of another human's things (missile_t.owner) in a pass of `g`'s map: his game does what they do, what they make is
+ * his, and the sounds are heard from where this machine's player stands. NULL when he has left the map. */
+sf_game *game_turn(sf_game *g, int owner) {
+    g->w->maker = owner;
+    if (!owner) { audio_ear(0, 0, 0, 0, 0); return g; }
+    sf_game *a = g->w->actor[owner - 1];
+    if (a) audio_ear(1, g->px, g->py, a->px, a->py);
+    return a;
+}
+
 static missile_t *world_new_missile(sf_world *w) {
     for (int i = 0; i < 2 * MAX_MISSILES; i++) /* first the slots with nothing left on the screen */
         if (!missile_live(&w->missiles[i % MAX_MISSILES]) && (i >= MAX_MISSILES || !w->missiles[i].drawn)) {
@@ -3653,6 +3675,7 @@ static missile_t *world_new_missile(sf_world *w) {
             w->missiles[i].light = -1;
             w->missiles[i].serial = ++w->missile_serial;
             w->missiles[i].born = w->obj_tick;
+            w->missiles[i].owner = w->maker;
             fx_half(&w->missiles[i], SF_MISSILE_HALF);
             return &w->missiles[i];
         }
@@ -3660,6 +3683,7 @@ static missile_t *world_new_missile(sf_world *w) {
 }
 
 static void game_shake(sf_game *g, int axis, int dur, int amp, int32_t x, int32_t y) {
+    if (g->home) g = g->home; /* the screen that shakes is this machine's player's */
     /* 0x412690: nothing starts when the source is farther than 4000 (the truncated hypot, 0x414310) */
     if (sf_geom_distance(g->px, g->py, x, y) > 4000) return;
     g->shake_t = 0;
@@ -3672,6 +3696,7 @@ static void game_shake(sf_game *g, int axis, int dur, int amp, int32_t x, int32_
 /* The spell handlers ask for the shake only when the source is within 3000 of the local player
  * (every handler tests `< 0xbb9` before 0x412690, which itself allows 4000). */
 static void game_spell_shake(sf_game *g, int32_t x, int32_t y) {
+    if (g->home) g = g->home;
     if (sf_geom_distance(g->px, g->py, x, y) < 3001) game_shake(g, 0, 8, 6, x, y);
 }
 
@@ -4511,10 +4536,13 @@ void game_tick_begin(sf_game *g) {
  * player. The effects (the spell objects, the mines' tails, the miss texts) come after, in
  * game_tick_effects. */
 int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) {
+    sf_game *const g0 = g;
+    const int32_t px0 = px, py0 = py;
     int hurt = 0;
     for (int i = 0; i < MAX_MISSILES; i++) g->w->missiles[i].drawn = 0;
     for (uint32_t last = 0;;) {
         missile_t *b = NULL;
+        if (g0->w->maker) { g = game_turn(g0, 0); px = px0; py = py0; }
         for (int i = 0; i < MAX_MISSILES; i++) {
             missile_t *c = &g->w->missiles[i];
             if (missile_live(c) && c->serial > last && (!b || c->serial < b->serial)) b = c;
@@ -4525,6 +4553,10 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
         if (b->born_in_pass) { b->born_in_pass = 0; continue; }
         /* a picture only (sparks, blood, flashes, blasts): asked for in this tick, made in its effects pass */
         if (b->kind == MS_FX && b->strike_in < 0 && !b->mine && !b->volley && !b->chill && b->born == g->w->obj_tick) continue;
+        if (b->owner) { /* another human's */
+            if (!(g = game_turn(g0, b->owner))) { g = g0; b->life = b->m.active = 0; continue; }
+            px = g->px; py = g->py;
+        }
         b->drawn = 1;
         b->draw_t = b->anim_t;
         b->anim_t += (float)(b->cadence_pm > 0 ? b->cadence_pm : 1000) / 1000.0f;
@@ -4533,6 +4565,7 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             if (b->mine_gone) { /* the mine sees its child gone: the blast */
                 int32_t x = b->x, y = b->y, attack = b->attack;
                 b->life = 0;
+                if (g->net_mode) pnet_mine(g, 0x2d, b->mine_serial, x, y);
                 game_mine_blast(g, x, y, attack, au);
                 continue;
             }
@@ -4552,9 +4585,11 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
                 touched = e->x + e->rect[2] >= b->x - SF_MINE_TRIGGER && e->x + e->rect[0] <= b->x + SF_MINE_TRIGGER &&
                           e->y + e->rect[3] >= b->y - SF_MINE_TRIGGER && e->y + e->rect[1] <= b->y + SF_MINE_TRIGGER;
             }
+            if (g->home) continue; /* another human's: it waits for his word (0x2d) */
             if (touched) {
                 int32_t x = b->x, y = b->y, attack = b->attack;
                 b->life = 0;
+                if (g->net_mode) pnet_mine(g, 0x2d, b->mine_serial, x, y);
                 game_mine_blast(g, x, y, attack, au);
             } else if (age + 1 >= SF_MINE_LIFE) {
                 b->mine_gone = 1;
@@ -4603,10 +4638,6 @@ int game_tick_objects(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *
             } else if (b->follow == FOLLOW_PARTNER) {
                 b->x = g->partner.x;
                 b->y = g->partner.y;
-            } else if (b->follow >= FOLLOW_REMOTE) {
-                const int32_t *rc;
-                int32_t rx, ry;
-                if (remote_body(g, b->follow - FOLLOW_REMOTE + WHO_REMOTE, &rx, &ry, &rc)) { b->x = rx; b->y = ry; }
             } else if (b->follow >= 2 && b->follow - 2 < MAX_ENEMIES) {
                 const enemy_t *t = &g->w->enemies[b->follow - 2];
                 if (t->active && t->state != ST_DEAD) {
@@ -4815,7 +4846,18 @@ void game_tick_effects(sf_game *g) {
         while (j >= 0 && e[j].serial < k.serial) { e[j + 1] = e[j]; j--; }
         e[j + 1] = k;
     }
+    sf_game *const g0 = g;
     for (int i = 0; i < n; i++) {
+        const int owner = e[i].kind == 0 ? w->runs[e[i].idx].owner : e[i].kind == 1 ? w->mruns[e[i].idx].owner : w->missiles[e[i].idx].owner;
+        if (owner || w->maker) {
+            g = game_turn(g0, owner);
+            if (!g) { /* he left the map: his effects go with him (0x42fef0) */
+                if (e[i].kind == 0) w->runs[e[i].idx].active = 0;
+                else if (e[i].kind == 1) w->mruns[e[i].idx].active = 0;
+                else w->missiles[e[i].idx].life = 0;
+                continue;
+            }
+        }
         if (g_effect_trace) g_effect_trace(e[i].serial);
         if (e[i].kind == 0) {
             if (w->runs[e[i].idx].active) run_step(g, &w->runs[e[i].idx]);
@@ -4827,6 +4869,7 @@ void game_tick_effects(sf_game *g) {
             else game_miss_tick(&w->missiles[e[i].idx]);
         }
     }
+    if (w->maker) game_turn(g0, 0);
     w->obj_tick++;
 }
 
@@ -4866,6 +4909,7 @@ static void game_mine_blast(sf_game *g, int32_t x, int32_t y, int32_t attack, sf
         if (r->active) continue;
         memset(r, 0, sizeof *r);
         r->active = 1;
+        r->owner = g->w->maker;
         r->eff_serial = ++g->w->effect_serial;
         r->wait = 1;
         sf_mine_tail_init(&r->tail, x, y);
@@ -4932,9 +4976,40 @@ int game_lay_mine(sf_game *g) {
     m->from_player = 1;
     m->life = SF_MINE_LIFE + 1; /* alive until the mine's own clock ends it */
     m->attack = sf_pstat_mine_power(g->eff, g->items->has_tbd ? &g->items->tbd : NULL);
+    m->mine_serial = g->mine_serial++;
+    if (g->net_mode) pnet_mine(g, 0x2c, m->mine_serial, g->px, g->py);
     g->ps.mines--;
     g->mine_cooldown = 10;
     return 1;
+}
+
+/* Another human's mine (info 0x10, 0x2c): it lies and beeps, but only his word 0x2d makes it blow. */
+void game_actor_mine(sf_game *a, int serial, int32_t x, int32_t y, int age) {
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        const missile_t *b = &a->w->missiles[i];
+        if (missile_live(b) && b->mine == 1 && b->owner == a->actor && b->mine_serial == serial) return;
+    }
+    game_turn(a->home, a->actor);
+    missile_t *m = world_new_fx(a->w, get_opt_asset(a->w, a->gamedir, 1000), x, y);
+    game_turn(a->home, 0);
+    if (!m) return;
+    m->mine = 1;
+    m->mine_age = age;
+    m->mine_serial = serial;
+    m->from_player = 1;
+    m->life = SF_MINE_LIFE + 1;
+    m->attack = sf_pstat_mine_power(a->eff, a->items->has_tbd ? &a->items->tbd : NULL);
+}
+void game_actor_mine_blast(sf_game *a, int serial) {
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        missile_t *b = &a->w->missiles[i];
+        if (!missile_live(b) || b->mine != 1 || b->owner != a->actor || b->mine_serial != serial) continue;
+        b->life = 0;
+        game_turn(a->home, a->actor);
+        game_mine_blast(a, b->x, b->y, b->attack, a->au);
+        game_turn(a->home, 0);
+        return;
+    }
 }
 
 /* ---- scenario effects and traps ---- */
@@ -5028,8 +5103,6 @@ static void game_fx_sort_body(const sf_game *g, missile_t *f, int follow, int32_
             bx = g->partner.x;
             by = g->partner.y;
         }
-    } else if (follow >= FOLLOW_REMOTE) {
-        if (!remote_body(g, follow - FOLLOW_REMOTE + WHO_REMOTE, &bx, &by, &rc)) rc = NULL;
     } else {
         int k = follow >= 2 ? follow - 2 : -1;
         if (k < 0)
@@ -5241,6 +5314,7 @@ static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {
 /* The scenario's SHOW (index 0), MEAN (index 1) or EXST (index 2) flag of an enemy as 0x4541c0 reads
  * it: its entry's value, -1 when there is none (and callers test != 0, so none passes). */
 int enemy_flag(const sf_game *g, const enemy_t *e, int index) {
+    if (g->home) g = g->home; /* the map's script holds them */
     if (!g->has_vm || e->mct_idx < 0 || e->mct_idx >= g->w->mct.nenemies) return -1;
     const sf_mct_char *c = &g->w->mct.enemies[e->mct_idx];
     int32_t ch = 14000000 + c->id;
@@ -5295,6 +5369,11 @@ static int pt_host_get_drop(void *user, int idx, sf_pt_target_info *out) {
     return 1;
 }
 
+static int enemy_is_down(const sf_game *g, const enemy_t *e) { /* its ELIV entry is 0 */
+    if (g->home) g = g->home;
+    return e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx];
+}
+
 /* The enemy the companion's blow reaches at its strike cell (0x453fa0 with kind 2): the nearest
  * within SF_PT_ATK_REACH whose octant from the companion is exactly its facing, alive, passing
  * the SHOW/MEAN filter, and targetable (bit 31: MEAN not 0 and its ELIV entry not 0). */
@@ -5306,8 +5385,7 @@ int partner_blow_target(const sf_game *g) {
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!enemy_shown_or_mean(g, e) || enemy_flag(g, e, 1) == 0) continue;
-        if (e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx])
-            continue;
+        if (enemy_is_down(g, e)) continue;
         int32_t gap = sf_ai_gap(pt->ai.x, pt->ai.y, SF_PT_RECT, e->x, e->y, e->rect);
         if (gap > SF_PT_ATK_REACH ||
             !sf_blow_sector(pt->ai.facing, sf_world_dir8(e->x - pt->ai.x, e->y - pt->ai.y), 0))
@@ -5345,8 +5423,7 @@ int game_blow_targets(const sf_game *g, int32_t px, int32_t py, int facing, int 
         const enemy_t *e = &g->w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hp <= 0) continue;
         if (!enemy_shown_or_mean(g, e) || enemy_flag(g, e, 1) == 0) continue;
-        if (e->mct_idx >= 0 && g->enemy_dead && e->mct_idx < g->nenemy_dead && g->enemy_dead[e->mct_idx])
-            continue;
+        if (enemy_is_down(g, e)) continue;
         int32_t gap = sf_ai_gap(px, py, PLAYER_RECT, e->x, e->y, e->rect);
         if (gap > PLAYER_REACH) continue;
         int oct = sf_world_dir8(e->x - px, e->y - py);
@@ -5489,10 +5566,23 @@ static void game_partner_extra_spark(sf_game *g) {
  * player's side; else a stagger from table 25 (or the attack's own numbers),
  * whose chance and time rise when the attack's element opposes its own, and
  * which a chilling spell turns to ice. (ax, ay) is where the blow came from. */
+void partner_knock_out(sf_game *g) {
+    partner_t *pt = &g->partner;
+    pt->hp = 0;
+    pt->hp_rem = 0;
+    pt->active = 0;
+    pt->target = -1;
+    pt->order = PT_ORD_NONE;
+    sf_partner_ai_ko(&pt->ai);
+    if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0)
+        g->ps.stats[SF_PS_COMPANION_DOWN] =
+            game_has_item(g, SF_ITEM_MISC, 98000002) ? SF_PT_DOWN_FAST_TICKS : SF_PT_DOWN_TICKS;
+}
+
 static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a, int opposing,
                                 int mark, int32_t ax, int32_t ay, int extra) {
     partner_t *pt = &g->partner;
-    pt->hp -= dmg;
+    if (!g->home) pt->hp -= dmg; /* another human's companion loses HP on his machine */
     g->partner_struck = 1;
     sf_partner_ai_flinch(&pt->ai); /* +0x228 = 4 (0x45f9f0's last line, reached by every landed blow) */
     /* 0x45f9f0 ends with the attack's body effects and then, with its word 0x48 set, the 20 % extra spark on the
@@ -5500,15 +5590,8 @@ static void game_partner_struck(sf_game *g, int dmg, const sf_stagger_attack *a,
      * knock-out state (confirmed against the original's trace) */
     if (pt->hp <= 0) {
         if (extra) game_partner_extra_spark(g);
-        pt->hp = 0;
-        pt->hp_rem = 0;
-        pt->active = 0;
-        pt->target = -1;
-        pt->order = PT_ORD_NONE;
-        sf_partner_ai_ko(&pt->ai);
-        if (g->ps.stats[SF_PS_COMPANION_DOWN] <= 0)
-            g->ps.stats[SF_PS_COMPANION_DOWN] =
-                game_has_item(g, SF_ITEM_MISC, 98000002) ? SF_PT_DOWN_FAST_TICKS : SF_PT_DOWN_TICKS;
+        partner_knock_out(g);
+        if (g->net_mode) pnet_companion_down(g);
         return;
     }
     sf_stagger st = sf_combat_stagger_partner(&g->ct, &sf_crt, pt->st.hp_max, dmg, a, opposing);
@@ -5704,6 +5787,7 @@ void partner_toggle_passive(sf_game *g) {
     pt->passive ^= 1;
     sf_partner_ai_set_passive(&pt->ai, pt->passive);
     partner_sync_fields(pt);
+    if (g->net_mode) pnet_companion_order(g, pt->passive ? SF_PT_ORD_NONE : SF_PT_ORD_COMBAT);
 }
 
 /* The engine's state 2 for the companion: following, no order, no target.
@@ -5752,15 +5836,19 @@ void partner_order_attack(sf_game *g, int enemy_idx) {
     if (enemy_idx < 0 || enemy_idx >= MAX_ENEMIES) return;
     const enemy_t *e = &g->w->enemies[enemy_idx];
     if (!e->active || e->state == ST_DEAD) return;
-    if (sf_partner_ai_order_leap(&pt->ai, enemy_idx, e->x, e->y, NULL))
+    if (sf_partner_ai_order_leap(&pt->ai, enemy_idx, e->x, e->y, NULL)) {
         partner_sync_fields(pt);
+        if (g->net_mode) pnet_companion_order(g, SF_PT_ORD_LEAP);
+    }
 }
 
 void partner_order_move(sf_game *g, int32_t gx, int32_t gy) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp <= 0) return;
-    if (sf_partner_ai_order_leap(&pt->ai, -1, gx, gy, &g->w->nav))
+    if (sf_partner_ai_order_leap(&pt->ai, -1, gx, gy, &g->w->nav)) {
         partner_sync_fields(pt);
+        if (g->net_mode) pnet_companion_order(g, SF_PT_ORD_LEAP);
+    }
 }
 
 void partner_order_fetch(sf_game *g, int drop_idx) {
@@ -5768,8 +5856,10 @@ void partner_order_fetch(sf_game *g, int drop_idx) {
     if (!pt->active || pt->hp <= 0) return;
     if (drop_idx < 0 || drop_idx >= MAX_DROPS || !g->w->drops[drop_idx].active) return;
     const drop_t *d = &g->w->drops[drop_idx];
-    if (sf_partner_ai_order_fetch(&pt->ai, drop_idx, d->x, d->y))
+    if (sf_partner_ai_order_fetch(&pt->ai, drop_idx, d->x, d->y)) {
         partner_sync_fields(pt);
+        if (g->net_mode) pnet_companion_order(g, SF_PT_ORD_FETCH);
+    }
 }
 
 void partner_order_dash(sf_game *g, int32_t gx, int32_t gy) {
@@ -5778,7 +5868,22 @@ void partner_order_dash(sf_game *g, int32_t gx, int32_t gy) {
     if (sf_partner_ai_order_dash(&pt->ai, g->px, g->py, gx, gy)) {
         pt->dash_ticks = SF_PT_DASH_TICKS;
         partner_sync_fields(pt);
+        if (g->net_mode) pnet_companion_order(g, SF_PT_ORD_DASH);
     }
+}
+
+/* Another human's order to his companion (info 0x10, 0x2e): the order as he gave it, and state 2. */
+void partner_net_order(sf_game *g, int code, int target, int32_t x, int32_t y) {
+    partner_t *pt = &g->partner;
+    if (!pt->active || pt->hp <= 0) return;
+    pt->ai.order = code;
+    pt->ai.target = code == SF_PT_ORD_FETCH ? -1 : target;
+    pt->ai.fetch_idx = code == SF_PT_ORD_FETCH ? target : -1;
+    pt->ai.order_x = x;
+    pt->ai.order_y = y;
+    pt->ai.state = SF_PT_ST_IDLE;
+    pt->ai.busy = pt->ai.pending_state = 0;
+    partner_sync_fields(pt);
 }
 
 /* One 33 ms tick: drives the core companion AI state machine (follow orbit,
@@ -5865,7 +5970,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
     }
     if (out.sfx_post_id >= 0 && au) /* and the second, once it has landed */
         audio_play_sfx_at(au, out.sfx_post_id, 0.6f, g->px, g->py, pt->ai.x, pt->ai.y, 0);
-    if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS) {
+    if (out.pickup_drop >= 0 && out.pickup_drop < MAX_DROPS && !g->home) { /* another human's machine asks for it itself */
         drop_t *d = &g->w->drops[out.pickup_drop];
         if (d->active && !pet_fetch(g, d, au)) game_pickup(g, d, au);
     }
@@ -5889,7 +5994,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             if (so->link >= 0) {
                 int slot = world_enemy_slot(g->w, so->link);
                 if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
-            } else if (so->partner_use && so->usable) {
+            } else if (so->partner_use && so->usable && !g->home) {
                 game_check_obj(g, i);
             }
         }
@@ -5926,7 +6031,7 @@ void partner_tick(sf_game *g, int32_t px, int32_t py, int *kills, sf_audio *au) 
             if (so->link >= 0) {
                 int slot = world_enemy_slot(g->w, so->link);
                 if (slot >= 0 && slot < MAX_ENEMIES) struck[slot] = 1;
-            } else if (so->partner_use && so->usable) {
+            } else if (so->partner_use && so->usable && !g->home) {
                 int r = game_check_obj(g, i);
                 if (getenv("PTCHECK")) fprintf(stderr, "dash: [CHECK] of scenery %d (id %d) ran: %d\n", i, (int)so->mct_id, r);
             }
@@ -6668,6 +6773,7 @@ static int game_cast_own(sf_game *g, const spellrun_t *c, int32_t tx, int32_t ty
     if (!r) return -1;
     *r = *c;
     r->active = 1;
+    r->owner = w->maker;
     r->eff_serial = ++w->effect_serial;
     r->n = sf_spell_count(tbd, c->spell, c->level);
     if (r->n > MAX_ORBS) r->n = MAX_ORBS;
@@ -6797,7 +6903,10 @@ static void game_blast_fx(sf_game *g, int32_t x, int32_t y) {
 static int game_explosion(sf_game *g, int32_t tx, int32_t ty) {
     partner_t *pt = &g->partner;
     if (!pt->active || pt->hp < 0) return 0; /* 0x43ff48: the original refuses only HP < 0 */
-    if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) partner_sync_fields(pt);
+    if (sf_partner_ai_order_explosion(&pt->ai, tx, ty, &g->w->nav)) {
+        partner_sync_fields(pt);
+        if (g->net_mode) pnet_companion_order(g, SF_PT_ORD_EXPLOSION);
+    }
     return 1;
 }
 
