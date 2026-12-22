@@ -2772,6 +2772,16 @@ int pick_half(void) {
  * boxes). The list is ordered by the kinds' priority, and within a kind by the distance from the
  * object's world position to the world point under the cursor (nearest last = picked, as the
  * consumers 0x40ee70 and 0x4165d0 take the end of the list). */
+static int pick_actor_remote(const sf_world *w, int i, sf_actor *a) {
+    const char_assets *rc = w->remote[i].ca;
+    if (!w->remote[i].active || !rc) return 0;
+    int16_t tint[PLAYER_NLAYERS][3];
+    *a = (sf_actor){ .x = w->remote[i].x, .y = w->remote[i].y, .dx = -10, .dy = 10, .rect = { -80, -80, 79, 79 },
+                     .caf = &rc->caf, .sprites = &rc->sprites, .anim = w->remote[i].anim, .dir = w->remote[i].dir,
+                     .frame = w->remote[i].frame, .layer_mask = player_layers(w->remote[i].inv, w->remote[i].anim, 0, tint) };
+    return 1;
+}
+
 static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my) {
     int h = pick_half();
     int x0 = mx - h, y0 = my - h, x1 = mx + h, y1 = my + h;
@@ -2815,6 +2825,9 @@ static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, 
         else
             hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &a, PICK_UNDER());
     }
+    for (int i = 0; i < 3; i++) /* the other players of a network game: the bottom of the list */
+        if (pick_actor_remote(w, i, &a) && sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
+            hover_try(-1, PICK_D2(w->remote[i].x, w->remote[i].y), 6, i, &a, 0);
 #undef PICK_D2
 #undef PICK_UNDER
 }
@@ -2867,6 +2880,7 @@ void hover_tick_top(const sf_world *w, int *out_kind, int *out_idx) {
         if (k == 2 && !(w->npcs[i].active && w->npcs[i].mean)) continue;
         if (k == 3 && !(w->sobjs[i].active && w->sobjs[i].mean)) continue;
         if (k == 4 && !w->drops[i].active) continue;
+        if (k == 6 && !w->remote[i].active) continue;
         *out_kind = k;
         *out_idx = i;
         return;
@@ -2924,8 +2938,7 @@ static int bar_target(int cur, int max) {
     if (max <= 0) return 0;
     int w = (int)((int64_t)cur * BAR_FULL / max);
     if (cur > 0 && w == 0) w = 1;
-    if (w > BAR_FULL) w = BAR_FULL;
-    return w < 0 ? 0 : w;
+    return w > BAR_FULL ? BAR_FULL : w; /* below 0 for a fallen player, as in the engine */
 }
 
 /* One tick of a bar's sparks (HP: any non-zero draw starts one, MP: exactly 1; both 1 in 16). */
@@ -4445,6 +4458,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         static int16_t rtint_keep[3][PLAYER_NLAYERS][3];
         uint32_t rmask = player_layers(w->remote[i].inv, w->remote[i].anim, 0, rtint); /* the worn items of info 0xd */
         memcpy(rtint_keep[i], rtint, sizeof rtint);
+        if (hover_kind == 6 && hover_idx == i) hl = nactors;
         actors[nactors++] = (sf_actor){
             .x = w->remote[i].x, .y = w->remote[i].y,
             .dx = -10, .dy = 10,
@@ -4938,6 +4952,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 y_lift = w->mct.enemies[e->mct_idx].label_y; /* 0x40ee70: the chart entry's +0x34 */
             }
             if (e->has_es && e->es.element >= 0 && e->es.element < 8) elem = e->es.element;
+            for (int i = 0; e->hole && i < MAX_SOBJS; i++) { /* a hole's tag stands at the scenery the arrow is on */
+                const sobj_t *so = &w->sobjs[i];
+                if (!so->active || !so->shown || so->link < 0 || world_enemy_slot(w, so->link) != hover_idx) continue;
+                hx = so->x; hy = so->y;
+                break;
+            }
         } else if (hover_kind == 2 && hover_idx >= 0 && hover_idx < MAX_NPCS) {
             const npc_t *n = &w->npcs[hover_idx];
             hx = n->x; hy = n->y; raw_name = n->name; prefix = "npc";
@@ -4967,6 +4987,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 fg = 0xFFE0E0E0u;
             }
             y_lift = 24;
+        } else if (hover_kind == 6 && hover_idx >= 0 && hover_idx < 3) {
+            hx = w->remote[hover_idx].x; hy = w->remote[hover_idx].y; /* a player's name stands at his feet, on black, with no frame */
+            snprintf(gold_buf, sizeof gold_buf, "%s", w->remote[hover_idx].name);
         }
         const char *disp = gold_buf;
         char key[96];
@@ -5002,9 +5025,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                 if (fill_w > 0) blend_rect_alpha(s, bx, by, fill_w, th, 0xFF802020u, 500);
                 if (fill_w < tw) blend_rect_alpha(s, bx + fill_w, by, tw - fill_w, th, 0xFF000000u, 500);
             } else {
-                blend_rect_alpha(s, bx, by, tw, th, 0xFF000060u, 500);
+                blend_rect_alpha(s, bx, by, tw, th, hover_kind == 6 ? 0xFF000000u : 0xFF000060u, 500);
             }
-            blend_frame(s, bx - 1, by - 1, tw + 2, th + 2, 0xFF000000u, 800);
+            if (hover_kind != 6) blend_frame(s, bx - 1, by - 1, tw + 2, th + 2, 0xFF000000u, 800);
             draw_shadow_text(s, bx + 4 + lead, by + 2, disp, fg);
             if (elem >= 0 && ib->has_status_icon && ib->status_icon.npatterns > 3 + elem)
                 sf_draw_pattern(s, &ib->status_icon, 3 + elem, bx + 2, by + 3, -1);

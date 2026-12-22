@@ -2646,6 +2646,7 @@ int game_player_damage(sf_game *g, int *php, int pmax_hp, int hurt, sf_audio *au
         if (au) audio_play_sfx(au, 0x11, 0.8f);
         return 0;
     }
+    g->hp_fallen = *php;
     *php = 0;
     g->eff[SF_PS_HP] = 0;
     return 1; /* the hurt routine set state 5; what the fall does runs on the next tick (game_death_begin) */

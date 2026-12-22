@@ -1439,6 +1439,7 @@ void pnet_apply(play_net *n, sf_world *w, int map) {
         w->remote[k].frame = frame;
         w->remote[k].ca = ca;
         w->remote[k].inv = n->rp[i].inv;
+        snprintf(w->remote[k].name, sizeof w->remote[k].name, "%s", n->names[i]);
         k++;
     }
 }

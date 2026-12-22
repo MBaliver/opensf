@@ -619,7 +619,7 @@ typedef struct {
     int player_grey;     /* the player is drawn petrified */
     int player_dx;       /* the body is drawn (dx, -dx) off its spot: -10 at rest, +-10 for 4 ticks after a hit (+0x1588) */
     /* the other human players of a network game (play_net.c fills it every frame; empty in single player) */
-    struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; } remote[3];
+    struct { int active, slot; int32_t x, y; int dir, anim, frame; const char_assets *ca; const sf_inv *inv; char name[25]; } remote[3];
     struct { int active; int32_t x, y; int dir, anim, frame; const char_assets *ca; int16_t tint[3]; } rpartner[3]; /* their companions */
 } sf_world;
 
@@ -793,6 +793,7 @@ typedef struct sf_game {
     int hurt_mode, hurt_new, hurt_time, hit_magic;
     int death_begun;    /* the fall's first state tick has run (0x435b60 at counter 0: drop, gold, sound, effect) */
     int hp_unapplied;   /* HP the hurt routine has taken this tick that the caller has not subtracted yet (0x443cb0 subtracts per hit) */
+    int hp_fallen;      /* the HP the last blow left, below 0: the original keeps it, and its bar sinks past the end before it rises again */
     /* The hit counter +0x1588: 4 once a hit's tail ran (when it was 0), counting down a tick; the body
      * is drawn at (+10, -10) on an odd value, (-10, +10) on an even one, in every state. pshake_draw
      * is the value the tick's state draw read. */

@@ -5569,7 +5569,7 @@ title_session:
          * bars' (difftest mage_cast6 frame 457: after the trap's shot) */
         for (int t = 0; t < wtick; t++) game_portal_tick(&game, &au);
         if (wtick) { /* the HUD bars' logic tick, then the rain objects (the original's order in the frame, difftest 01000004) */
-            hud_bar_advance(&inv, php, pmax_hp);
+            hud_bar_advance(&inv, php > 0 ? php : game.hp_fallen, pmax_hp);
             game_rain_after(&game, wtick);
         }
         if (dlg_late_set && dlg.open) { /* the talk box's click (see above), after the world tick */

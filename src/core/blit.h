@@ -126,7 +126,8 @@ void sf_draw_caf_frame_fx(sf_surface *dst, const sf_caf *caf, const sf_upd *spri
 
 typedef struct {
     int32_t x, y;          /* world position */
-    int32_t dx, dy;        /* where it is drawn relative to (x, y): the companion's (-10, +10) (sorting stays at x, y) */
+    int32_t dx, dy;        /* where it is drawn relative to (x, y): (-+10, +-10) for a body, whose screen object has that one
+                            * position: the sort, the view test and the see-through box use it too */
     int32_t rect[4];       /* world sort rect relative to (x, y) */
     const sf_caf *caf;     /* NULL = draw static pattern `frame` from sprites/shadow */
     const sf_upd *sprites;

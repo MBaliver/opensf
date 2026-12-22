@@ -404,8 +404,8 @@ static void scene_item_geom(const sf_obj *objs, const sf_actor *actors, int id,
     } else {
         int cls;
         const sf_actor *a = &actors[entry_actor(id, &cls)];
-        *x = a->x;
-        *y = a->y;
+        *x = a->x + a->dx; /* the screen object's only position is where it is drawn */
+        *y = a->y + a->dy;
         *rect = a->rect;
         *layer = a->floor ? a->floor : cls;
     }
@@ -892,7 +892,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
         const sf_actor *a = &actors[k];
         if (!a->sprites) continue;
         int px, py;
-        sf_obl_world_to_pixel(a->x, a->y, &px, &py);
+        sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
         int body = 0, shade = 0;
         actor_in_view(a, px, py, cam_x, cam_y, dst->w, dst->h, &body, &shade);
         int id = -(k + 1);
@@ -927,7 +927,7 @@ static int scene_collect(scene_lists *out, sf_surface *dst, const sf_map *map, c
             const sf_actor *a = &actors[entry_actor(objs_idx[i], &pc)];
             if (a == &actors[local] || a->is_player == 2) {
                 player_pos = i;
-                sf_obl_world_to_pixel(a->x, a->y, &ppx, &ppy);
+                sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &ppx, &ppy);
             }
         }
     }
