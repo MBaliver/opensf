@@ -4935,6 +4935,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
         if (!f) return;
         f->chart = dir;
         f->life = caf_len(&g->w->opt_cache[asset].caf, 0, dir);
+        f->height = height; /* as a shot: the pipe's mouth, above the floor the jet strikes on */
         f->born_in_pass = 1; /* queued by 0x42fdc0 like a shot: first ticked next tick */
         f->trap = 1;
         f->attack = attack;

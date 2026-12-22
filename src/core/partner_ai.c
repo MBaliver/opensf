@@ -369,10 +369,14 @@ static void exec_idle(sf_partner_ai *ai, const sf_pt_host *host,
 static void exec_move(sf_partner_ai *ai, const sf_pt_host *host,
                       const sf_pt_tick_in *in, int target_state) {
     if (ai->state != target_state) {
+        /* 0x4622b0: a follower that walks and has to run only gets the new speed: the walk goes on, with the wall
+         * it was following. Every other start sets the walker up anew (0x454210, mode 1 / 4). */
+        const int goes_on = ai->state == SF_PT_ST_WALK && target_state == SF_PT_ST_RUN &&
+                            ai->order == SF_PT_ORD_NONE;
         ai->state = target_state;
         ai->state_ticks = 0;
         ai->anim_t = 0.0f;
-        sf_walk_start(&ai->walk, ai->x, ai->y); /* 0x454210, mode 1 / 4 */
+        if (!goes_on) sf_walk_start(&ai->walk, ai->x, ai->y);
     }
 
     int32_t tx = in->px, ty = in->py;
@@ -758,7 +762,7 @@ void sf_partner_ai_tick(sf_partner_ai *ai, const sf_pt_host *host,
     if (!ai->busy && ai->pending_state != 0) {
         run_st = ai->pending_state;
         ai->pending_state = 0;
-        ai->state = 0;
+        if (!(ai->order == SF_PT_ORD_NONE && ai->state == SF_PT_ST_WALK && run_st == SF_PT_ST_RUN)) ai->state = 0; /* exec_move */
     }
     /* every state draws the body (-10, +10) off its spot, mirrored on an odd shake counter (the
      * state functions' SetObject calls); the counter runs down at the end of the tick (0x45f670) */
