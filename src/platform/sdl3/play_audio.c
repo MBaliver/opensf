@@ -179,7 +179,13 @@ void audio_why(sf_audio *au, const char *why) {
     if (au && au->sfx_log) au->why = why;
 }
 
+long audio_log_tick; /* the replay's tick, for OPENSF_SOUND_LOG */
+
 int audio_play_sfx(sf_audio *au, int id, float gain) {
+    static FILE *log; /* OPENSF_SOUND_LOG=FILE: `tick clip` of every effect asked for (tools/difftest/sounds.py) */
+    static int log_init;
+    if (!log_init) { log_init = 1; const char *f = getenv("OPENSF_SOUND_LOG"); if (f) log = fopen(f, "w"); }
+    if (log) { fprintf(log, "%ld %d\n", audio_log_tick, id); fflush(log); }
     const char *why = au->why ? au->why : "";
     au->why = NULL;
     if (!au->dev && au->sfx_log) { /* headless: still say what the game asked for */

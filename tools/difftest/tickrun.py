@@ -205,6 +205,7 @@ def main():
     # draw trace (patch_trace.py): copy the records of every rand() call out of the process as they appear
     trace = open(os.environ["TICKRUN_TRACE"], "wb") if os.environ.get("TICKRUN_TRACE") else None
     done = 0
+    snd, sdone = open(os.environ["TICKRUN_SOUND"], "w") if os.environ.get("TICKRUN_SOUND") else None, 0
     watch, wlast = None, None
     if os.environ.get("TICKRUN_WATCH") and os.environ.get("TICKRUN_WATCHLOG"):
         waddrs = [(int(w[1:w.index("]")], 0), int(w[w.index("]") + 2:] or "0", 0)) if w.startswith("[") else (None, int(w, 0))
@@ -420,6 +421,16 @@ def main():
                         itf.write("%d %d %d %s\n" % (v, cat, len(out), " ".join(out)))
             if os.environ.get("TICKRUN_RNG") and v >= 1:
                 rng_addr, cands = rng_step(gp, mem, v, rng_addr, cands, tabs, os.environ["TICKRUN_RNG"])
+        if snd is not None:
+            # TICKRUN_SOUND=FILE: `frame slot clip loop volume caller` of every RKC_DSOUND::Play the game asks for (patch_trace.py)
+            n = min(rd_u32(mem, 0xd12000) or 0, 0x3bfe)
+            while sdone < n:
+                try:
+                    mem.seek(0xd12020 + 32 * sdone); w = struct.unpack("<IiiiiiiI", mem.read(32))
+                except (OSError, ValueError, struct.error): break
+                if not w[7]: break
+                snd.write("%d %d %d %d %d %x\n" % (w[1], w[2], w[3], w[4], w[6], w[0])); snd.flush()
+                sdone += 1
         if trace is not None:
             try:
                 mem.seek(0x492000)

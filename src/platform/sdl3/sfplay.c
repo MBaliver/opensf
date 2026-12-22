@@ -3345,7 +3345,7 @@ title_session:
                     }
                     fputc('\n', ai_log);
                 }
-                rng_trace_tick = replay_ticks;
+                rng_trace_tick = audio_log_tick = replay_ticks;
                 if (!sf_crt_trace_hook && getenv("OPENSF_RNG_TRACE")) {
                     rng_trace_file = fopen(getenv("OPENSF_RNG_TRACE"), "w");
                     if (rng_trace_file) sf_crt_trace_hook = rng_trace_hook;
