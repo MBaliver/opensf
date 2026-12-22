@@ -3550,9 +3550,12 @@ title_session:
                 want_shot = 1; /* in any state */
             if (ev.type == SDL_EVENT_KEY_UP) nhit = 0;
             /* RETURN opens the chat box (0x441970, single player too) unless something else holds the keys */
+            const int chat_was = pnet.chat_open;
             if (pnet_event(&pnet, &ev, win, !menu_open && !dlg.open && !inv.gprompt.open && game.vis_len < 0 &&
-                                      !game.card_on && !game.map_open && !g_win.missions && !g_win.help))
+                                      !game.card_on && !game.map_open && !g_win.missions && !g_win.help)) {
+                if (!chat_was && pnet.chat_open) audio_play_sfx(&au, 0x3a, 1.0f); /* 0x441970 */
                 continue;
+            }
             if (inv.gprompt.open) { /* the gold amount box takes the keys; clicks do nothing */
                 if (ev.type == SDL_EVENT_KEY_DOWN) gold_prompt_key(&inv, &au, ev.key.key);
                 else if (ev.type == SDL_EVENT_TEXT_INPUT) gold_prompt_text(&inv, ev.text.text);
@@ -4129,8 +4132,11 @@ title_session:
                 /* 0x441c00 runs the hold-fire only while the state is free (+0x2dc) and the button is held: a request
                  * kept from an earlier tick does not outlive the button (confirmed: a bowgun click fires once) */
                 if (!in_hold_fire(&ins, &in_s, tab, wstate)) hold_req = 0;
+                /* 0x441c00 leaves before the carried item, the two buttons, TAB's orders and the clicks while the player is busy
+                 * (+0x2dc: a blow, a spell, a stagger): the bow's request below is OpenSF's way to take the next tick's */
+                const int pl_busy = PL_BUSY() || panim == P_ANIM_CAST;
                 if (inv.held) { /* the carried item (DAT_0048ce34): a left press drops it, 200 units out in the click's octant */
-                    if (lp && !inv.held_shop) {
+                    if (lp && !inv.held_shop && !pl_busy) {
                         static const int8_t DIR_STEP[8][2] = {
                             { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 },
                             { -1, -1 }, { -1, 0 }, { -1, 1 }, { 0, 1 },
@@ -4173,7 +4179,7 @@ title_session:
                         hold_en = en;
                         hold_dir = hdir;
                     }
-                } else {
+                } else if (!pl_busy) {
                     ins.hold_flag = 0; /* param_1[0x588] = 0 */
                     int wblow = in_warrior_blow(&in_s, class6, wstate);
                     if (wblow) {
@@ -4182,7 +4188,7 @@ title_session:
                         if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                         aim_enemy = nh > 0 && hl[0].kind == 1 ? hl[0].idx : -1;
                         chain_next = 1;
-                        if (!PL_BUSY() && panim != P_ANIM_CAST) PL_ATK_BEGIN();
+                        PL_ATK_BEGIN();
                         chain_next = 0;
                     } else if (tab) {
                         /* TAB held: the companion's orders (0x448aa0 walks the list: 0x448b50 left, 0x4490b0 right) */
@@ -5785,6 +5791,7 @@ done:
     if (game.has_wait_icon) { sf_upd_free(&game.wait_icon); game.has_wait_icon = 0; }
     if (game.card_loaded) { sf_upd_free(&game.card_upd); game.card_loaded = 0; }
     free_char(&game.partner.ca);
+    game_stash_clear();
     world_free(&world);
     free_char(&pl);
     g_hud = NULL;

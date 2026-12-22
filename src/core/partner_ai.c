@@ -488,15 +488,11 @@ static void exec_leap(sf_partner_ai *ai, const sf_pt_host *host,
     int in_len = caf_chart_len(host->caf, SF_PT_ANIM_LEAP_IN, 8);
 
     if (ai->state_ticks == out_len) {
-        if (target_state == SF_PT_ST_LEAP) { /* clip 0x2d twice on this tick (0x460420): before the move and after the block */
-            out->sfx_pre_id = 0x2d;
-            out->sfx_pre_x = ai->x;
-            out->sfx_pre_y = ai->y;
-            out->sfx_post_id = 0x2d;
-        } else {
-            out->sfx_id = 0x2d;
-            out->sfx_positional = 1;
-        }
+        /* clip 0x2d twice on this tick, in both leaps (0x460420, 0x461c40): before the move and after the block */
+        out->sfx_pre_id = 0x2d;
+        out->sfx_pre_x = ai->x;
+        out->sfx_pre_y = ai->y;
+        out->sfx_post_id = 0x2d;
         int32_t lx = ai->order_x, ly = ai->order_y;
         sf_pt_target_info tg;
         if (ai->target >= 0 && host->get_enemy && host->get_enemy(host->user, ai->target, &tg) &&

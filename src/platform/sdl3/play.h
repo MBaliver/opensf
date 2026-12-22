@@ -1127,6 +1127,7 @@ void game_map_leave(sf_game *g);
 int game_autosave(sf_game *g);
 void game_map_reveal(sf_game *g, int32_t px, int32_t py);
 void draw_automap(sf_surface *s, sf_game *g, int32_t px, int32_t py);
+void game_stash_clear(void); /* forgets the maps visited: the session ends */
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm);
 void item_roll(sf_item_bank *b, const sf_item *it, sf_econ_state *st);

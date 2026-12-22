@@ -2734,8 +2734,8 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
             if (!c->active || !c->shown || (self_kind == 3 && self == i)) continue;
             PUT(c->x, c->y, c->rect);
         }
-    if ((mask & 0x40) && self_kind != 2 && g->partner.active && g->partner.hp > 0 && !g->partner.passive)
-        PUT(g->partner.x, g->partner.y, SF_PT_RECT);
+    /* the companion (0x40) never blocks: neither a walker (the walk round a wall passes through the box where it
+     * stands) nor a push with the full mask (0x435994; mage_cast9: the player is pushed right through it) */
 #undef PUT
     return n;
 }
@@ -2743,9 +2743,7 @@ int game_bodies(const sf_game *g, int self_kind, int self, int mask, sf_nav_rect
 int player_walk_step(const sf_game *g, sf_walk *w, double *x, double *y, int32_t gx, int32_t gy,
                      double speed, int *dir) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    /* the companion does not block the player's walker (confirmed against the original's positions: the walk
-     * round a wall passes through the box where the companion stands) */
-    int nb = game_bodies(g, 0, 0, 0xff & ~0x40, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int nb = game_bodies(g, 0, 0, 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { (int32_t)llround(*x), (int32_t)llround(*y) }, goal[2] = { gx, gy };
     int32_t out[2];
@@ -2798,7 +2796,7 @@ void player_step_free(const sf_game *g, double *x, double *y, double tx, double 
 static int enemy_step(sf_game *g, enemy_t *e, int32_t gx, int32_t gy, int32_t ax, int32_t ay,
                       int speed, int stop_at_pass /* the walker's flag +0x6c: 0 = a pass of the goal ends the walk */) {
     sf_nav_rect bodies[MAX_ENEMIES + MAX_NPCS + 4];
-    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff & ~0x40, bodies, (int)(sizeof bodies / sizeof *bodies));
+    int nb = game_bodies(g, 1, (int)(e - g->w->enemies), 0xff, bodies, (int)(sizeof bodies / sizeof *bodies));
     const sf_walk_env env = { &g->w->nav, bodies, nb, bodies, nb, 0, 0 };
     const int32_t cur[2] = { e->x, e->y }, goal[2] = { gx, gy }, aim[2] = { ax, ay };
     int32_t out[2];
@@ -5051,7 +5049,7 @@ void partner_sync_fields(partner_t *pt) {
 }
 
 static int pt_host_get_bodies(void *user, sf_nav_rect *out, int max) {
-    return game_bodies((const sf_game *)user, 2, 0, 0xff & ~0x40, out, max);
+    return game_bodies((const sf_game *)user, 2, 0, 0xff, out, max);
 }
 
 static int pt_host_get_enemy(void *user, int idx, sf_pt_target_info *out) {

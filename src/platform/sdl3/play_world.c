@@ -481,6 +481,45 @@ int world_spawn_drop(sf_world *w, sf_item_bank *ib, const sf_item *it,
     return world_spawn_drop_st(w, ib, it, x, y, NULL);
 }
 
+static int world_bgm(const sf_world *w) {
+    return w->mct.bgm_id >= 0 && w->mct.bgm_id <= 10 ? w->mct.bgm_id : 1;
+}
+
+/* Where entry `spawn_id` puts the player, and which way he faces. */
+static void world_spawn_spot(const sf_world *w, int32_t spawn_id, int32_t *out_px, int32_t *out_py, int *out_pdir) {
+    int spawned = 0;
+    *out_pdir = 0;
+    if (w->has_mct && w->mct.nspawns > 0) {
+        /* Each entry has four points, one per player: the engine looks up
+         * id = entry * 4 + player (0x426200). We are player 0. */
+        int pick = 0;
+        for (int i = 0; i < w->mct.nspawns; i++) {
+            if (w->mct.spawns[i].id == spawn_id * 4 + g_spawn_slot) { pick = i; break; }
+        }
+        /* 0x426200 puts the player on the spawn's own x, y (+0x2e0, +0x2e4) and its direction
+         * (+0x31c): no snapping to a walkable cell (confirmed by the differential harness: the
+         * snap moved the whole scene by (-1, 14) px against the original) */
+        *out_px = w->mct.spawns[pick].x;
+        *out_py = w->mct.spawns[pick].y;
+        *out_pdir = w->mct.spawns[pick].dir & 7;
+        spawned = 1;
+    }
+    if (!spawned) {
+        int px_hint = w->map.gnd.w * w->map.gnd.chip_w / 2;
+        int py_hint = w->map.gnd.h * w->map.gnd.chip_h / 2;
+        if (ci_eq(w->map_name, "3rd_1-1")) { px_hint = 2520; py_hint = 5840; }
+        int32_t wx, wy;
+        sf_obl_pixel_to_world(px_hint, py_hint, &wx, &wy);
+        int jx, jy;
+        sf_nav_world_to_cell(&w->nav, wx, wy, &jx, &jy);
+        if (sf_nav_nearest_walkable(&w->nav, jx, jy, 150, &jx, &jy)) {
+            sf_nav_cell_center(&w->nav, jx, jy, out_px, out_py);
+        } else {
+            *out_px = wx; *out_py = wy;
+        }
+    }
+}
+
 static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target,
                       int32_t spawn_id, int32_t *out_px, int32_t *out_py, int *out_pdir,
                       int *out_bgm) {
@@ -533,38 +572,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         return -1;
     }
 
-    /* Choose player spawn. */
-    int spawned = 0;
-    *out_pdir = 0;
-    if (nw.has_mct && nw.mct.nspawns > 0) {
-        /* Each entry has four points, one per player: the engine looks up
-         * id = entry * 4 + player (0x426200). We are player 0. */
-        int pick = 0;
-        for (int i = 0; i < nw.mct.nspawns; i++) {
-            if (nw.mct.spawns[i].id == spawn_id * 4 + g_spawn_slot) { pick = i; break; }
-        }
-        /* 0x426200 puts the player on the spawn's own x, y (+0x2e0, +0x2e4) and its direction
-         * (+0x31c): no snapping to a walkable cell (confirmed by the differential harness: the
-         * snap moved the whole scene by (-1, 14) px against the original) */
-        *out_px = nw.mct.spawns[pick].x;
-        *out_py = nw.mct.spawns[pick].y;
-        *out_pdir = nw.mct.spawns[pick].dir & 7;
-        spawned = 1;
-    }
-    if (!spawned) {
-        int px_hint = nw.map.gnd.w * nw.map.gnd.chip_w / 2;
-        int py_hint = nw.map.gnd.h * nw.map.gnd.chip_h / 2;
-        if (ci_eq(nw.map_name, "3rd_1-1")) { px_hint = 2520; py_hint = 5840; }
-        int32_t wx, wy;
-        sf_obl_pixel_to_world(px_hint, py_hint, &wx, &wy);
-        int jx, jy;
-        sf_nav_world_to_cell(&nw.nav, wx, wy, &jx, &jy);
-        if (sf_nav_nearest_walkable(&nw.nav, jx, jy, 150, &jx, &jy)) {
-            sf_nav_cell_center(&nw.nav, jx, jy, out_px, out_py);
-        } else {
-            *out_px = wx; *out_py = wy;
-        }
-    }
+    world_spawn_spot(&nw, spawn_id, out_px, out_py, out_pdir);
 
     /* Load Scenario Objects, NPCs, and Enemies. */
     if (nw.has_mct) {
@@ -693,7 +701,7 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         }
         fprintf(stderr, "enemies: %d of %d placed (%d bodiless)\n", n_pick + n_hole, nw.mct.nenemies, n_hole);
 
-        *out_bgm = (nw.mct.bgm_id >= 0 && nw.mct.bgm_id <= 10) ? nw.mct.bgm_id : 1;
+        *out_bgm = world_bgm(&nw);
     } else {
         if (get_enemy_asset(&nw, gamedir, 0) >= 0) {
             for (int i = 0; i < 8; i++) {
@@ -955,11 +963,119 @@ int world_load_scratch(sf_world *w, sf_item_bank *ib, const char *gamedir, const
     return world_load(w, ib, gamedir, target, 0, &px, &py, &pdir, &bgm);
 }
 
+/* The maps already visited in this session (0x425e00: one slot a map, filled once, 0x426000, and kept until the game is
+ * quit). Leaving a map takes away only its effects and missiles (0x429d30 with 4), the companion and the scripts'
+ * waits (0x42fb00): enemies, dead or hurt, items on the ground, people, scenery and NET flags stay as they are and stand
+ * still until the player is back (osx_deathdrop). The pictures are let go here and read again, in the same order, so
+ * every asset index holds. */
+typedef struct stash {
+    struct stash *next;
+    sf_world w;
+    int32_t enemy_ids[MAX_CACHE], npc_ids[MAX_CACHE], obj_ids[MAX_CACHE], opt_ids[MAX_OPT_CACHE];
+    int obj_anim[MAX_CACHE];
+    sf_scr vm;
+    int has_vm;
+    uint8_t *enemy_dead;
+    int nenemy_dead;
+    int *enemy_phase;
+    int nenemy_phase;
+} stash;
+static stash *g_stash;
+
+static void stash_free(stash *k) {
+    world_free(&k->w);
+    if (k->has_vm) sf_scr_free(&k->vm);
+    free(k->enemy_dead);
+    free(k->enemy_phase);
+    free(k);
+}
+
+void game_stash_clear(void) {
+    while (g_stash) {
+        stash *k = g_stash;
+        g_stash = k->next;
+        stash_free(k);
+    }
+}
+
+/* Takes the current map out of the game and keeps it. Returns 0, or -1 with the game untouched. */
+static int stash_put(sf_game *g) {
+    stash *k = calloc(1, sizeof *k);
+    if (!k) return -1;
+    sf_world *w = g->w;
+    k->has_vm = g->has_vm;
+    k->vm = g->vm;
+    k->vm.talk_pending = 0;
+    k->enemy_dead = g->enemy_dead;
+    k->nenemy_dead = g->nenemy_dead;
+    k->enemy_phase = g->enemy_phase;
+    k->nenemy_phase = g->nenemy_phase;
+    g->has_vm = 0;
+    g->enemy_dead = NULL;
+    g->enemy_phase = NULL;
+    g->nenemy_dead = g->nenemy_phase = 0;
+#define DROP(CACHE, N, IDS) do { for (int i = 0; i < w->N; i++) { k->IDS[i] = w->CACHE[i].char_id; free_char(&w->CACHE[i]); } } while (0)
+    for (int i = 0; i < w->n_obj_cache; i++) k->obj_anim[i] = w->obj_cache[i].is_partner;
+    DROP(enemy_cache, n_enemy_cache, enemy_ids);
+    DROP(npc_cache, n_npc_cache, npc_ids);
+    DROP(obj_cache, n_obj_cache, obj_ids);
+    DROP(opt_cache, n_opt_cache, opt_ids);
+#undef DROP
+    sf_zoomed_reset(); /* it keeps pictures of the map */
+    sf_map_free(&w->map);
+    memset(&w->map, 0, sizeof w->map);
+    memset(w->missiles, 0, sizeof w->missiles);
+    memset(w->runs, 0, sizeof w->runs);
+    memset(w->mruns, 0, sizeof w->mruns);
+    memset(w->remote, 0, sizeof w->remote);
+    memset(w->rpartner, 0, sizeof w->rpartner);
+    memset(w->rportal, 0, sizeof w->rportal);
+    memset(w->rmine, 0, sizeof w->rmine);
+    w->nlabels = w->portal_shown = w->player_grey = 0;
+    k->w = *w;
+    memset(w, 0, sizeof *w);
+    k->next = g_stash;
+    g_stash = k;
+    return 0;
+}
+
+/* Brings a visited map back. Returns 1, 0 when it was not visited, -1 when its pictures cannot be read again (it is
+ * dropped then, and a fresh one can be loaded). */
+static int stash_get(sf_game *g, const char *gamedir, const char *target) {
+    stash **at = &g_stash;
+    while (*at && !ci_eq((*at)->w.scenario_id, target)) at = &(*at)->next;
+    stash *k = *at;
+    if (!k) return 0;
+    *at = k->next;
+    sf_world *w = &k->w;
+    int ne = w->n_enemy_cache, nn = w->n_npc_cache, no = w->n_obj_cache, np = w->n_opt_cache, ok = 1;
+    w->n_enemy_cache = w->n_npc_cache = w->n_obj_cache = w->n_opt_cache = 0;
+    if (sf_map_load(&w->map, gamedir, w->map_name) != 0 || !w->map.has_gnd) ok = 0;
+    for (int i = 0; ok && i < ne; i++) ok = get_enemy_asset(w, gamedir, k->enemy_ids[i]) == i;
+    for (int i = 0; ok && i < nn; i++) ok = get_npc_asset(w, gamedir, k->npc_ids[i]) == i;
+    for (int i = 0; ok && i < no; i++) ok = get_obj_asset(w, gamedir, k->obj_ids[i], k->obj_anim[i]) == i;
+    for (int i = 0; ok && i < np; i++) ok = get_opt_asset(w, gamedir, k->opt_ids[i]) == i;
+    if (!ok) {
+        fprintf(stderr, "map %s: cannot be read again, it starts anew\n", target);
+        stash_free(k);
+        return -1;
+    }
+    world_free(g->w);
+    *g->w = *w;
+    g->vm = k->vm; /* its script pointer is &g->w->scs, which holds this map's script again */
+    g->has_vm = k->has_vm;
+    g->enemy_dead = k->enemy_dead;
+    g->nenemy_dead = k->nenemy_dead;
+    g->enemy_phase = k->enemy_phase;
+    g->nenemy_phase = k->nenemy_phase;
+    free(k);
+    return 1;
+}
+
 char g_game_dir[1024];
 int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t spawn_id,
                            int32_t *px, int32_t *py, int *pdir, int *bgm) {
     snprintf(g_game_dir, sizeof g_game_dir, "%s", gamedir);
-    game_script_stop(g); /* the interpreter points into the world being replaced */
     game_map_leave(g); /* the explored mask of the map being left (0x4181d0) */
     /* 0x426200: moving to another map, with one loaded, rewrites the character's save, which
      * still describes the map being left; the first load and a jump to the same map do not */
@@ -968,10 +1084,33 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         if (rc == 0) fprintf(stderr, "map change: saved\n");
         else if (rc > 0) fprintf(stderr, "map change: cannot write the save\n");
     }
-    int rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm);
+    /* Off-line the map stays in memory. A network game still builds its maps anew (docs/net-design.md). */
+    int back = 0;
+    char left[sizeof g->w->scenario_id] = "";
+    if (!g_net_active) {
+        if (g->w->has_mct) {
+            snprintf(left, sizeof left, "%s", g->w->scenario_id);
+            if (stash_put(g) != 0) left[0] = 0;
+        }
+        back = stash_get(g, gamedir, target) > 0;
+    }
+    int rc = 0;
+    if (back) {
+        world_spawn_spot(g->w, spawn_id, px, py, pdir);
+        *bgm = world_bgm(g->w);
+    } else {
+        game_script_stop(g); /* the interpreter points into the world being replaced */
+        rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm);
+        if (rc != 0 && left[0] && stash_get(g, gamedir, left) > 0) { /* stay where we were */
+            g->dlg->open = 0;
+            g->warp_pending = 0;
+            game_map_enter(g);
+            return rc;
+        }
+    }
     g->dlg->open = 0;
     g->warp_pending = 0;
-    if (rc == 0) {
+    if (rc == 0 && !back) {
         /* 0x458de0: every enemy object the map holds draws `rand() % 120` as it is built, in
          * Scenario.Mct order, bodiless or far away or not */
         free(g->enemy_phase);
@@ -982,6 +1121,8 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
             enemy_t *e = &g->w->enemies[i];
             if (e->active && e->mct_idx >= 0 && e->mct_idx < g->nenemy_phase) e->phase = g->enemy_phase[e->mct_idx];
         }
+    }
+    if (rc == 0) {
         compass_show(NULL); /* stand-in for the entry script's SETCOMPASSES, which names it */
         g->entry_spawn = spawn_id;
         g->px = *px;
@@ -993,7 +1134,10 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
          * the first load and after a warp alike (read from its memory, warp scenario) */
         if (g->partner.active) partner_place_on_player(g, g->px, g->py, *pdir);
     }
-    if (g->w->has_scs) { /* on failure this is still the old world */
+    if (back) {
+        if (g->has_vm) sf_scr_run(&g->vm, SF_SCS_ST_ENTRYSCENARIO, -1);
+        game_sync_objects(g);
+    } else if (g->w->has_scs) {
         sf_scr_host host = { g, game_query, game_talk, game_command, game_script_rand, game_net_store };
         if (sf_scr_init(&g->vm, &g->w->scs, &g->globals, &host, 1u) == 0) { /* host.rand is the one stream */
             const sf_mct *m = &g->w->mct;
