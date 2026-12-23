@@ -4230,6 +4230,7 @@ title_session:
                                     } else if (!PL_BUSY()) {
                                         talk_partner = 1;
                                         walk_chase = 1; chase_walk = 1; chase_enemy = -1;
+                                        ins.walk_hold = 0;
                                         path_n = player_path(&world.nav, px, py, game.partner.x,
                                                              game.partner.y, path, MAX_PATH);
                                         path_i = 0;
@@ -4262,6 +4263,7 @@ title_session:
                             talk_npc_idx = -1; talk_partner = 0;
                             use_obj_idx = -1;
                             walk_chase = 0; chase_walk = 0; chase_enemy = -1;
+                            ins.walk_hold = 0; /* 0x449240: a walk to something starts with +0x370 = 0 too */
                             if (hover_kind == 3 && hover_idx >= 0 && world.sobjs[hover_idx].usable) {
                                 pickup_drop_idx = -1;
                                 const sobj_t *ho = &world.sobjs[hover_idx];
@@ -4350,16 +4352,20 @@ title_session:
                         }
                     } else if (!rp) {
                         if (!in_s.b[IN_LEFT].down) {
-                            /* the button is up: a walk that followed the mouse for 10 ticks stops (state 1) */
+                            /* the button is up: a walk it was held 10 ticks for stops (state 1), one to an enemy, a person or an
+                             * item too (0x441c00 looks at the state, not at the walker's mode) */
                             if (ins.walk_hold && path_i < path_n && !PL_BUSY()) {
                                 path_n = path_i = 0;
+                                pickup_drop_idx = talk_npc_idx = use_obj_idx = -1; talk_partner = 0;
                                 walk_chase = 0; chase_walk = 0; chase_enemy = -1;
                             }
                             ins.walk_hold = 0;
-                        } else if (!walk_chase && path_i < path_n && !PL_BUSY()) {
+                        } else if (path_i < path_n && !PL_BUSY()) {
                             /* held: a walk to a point re-aims at the cursor every tick; ten ticks of it and the walk
                              * follows the mouse (+0x370 = 1) */
-                            if (!g_opt.path_assist && pw_idx == path_i && path_n == 1) {
+                            if (walk_chase) {
+                                /* a walk to something (modes 1..4) keeps its target */
+                            } else if (!g_opt.path_assist && pw_idx == path_i && path_n == 1) {
                                 /* 0x442523 (the held button in the walk or run state, walker mode 0): the walker is not
                                  * restarted. If the new goal lies across the old one on either axis (old goal - old start,
                                  * times new goal - position) the wall-follow is dropped (+0x3c0, +0x3c4 = 0); then the goal

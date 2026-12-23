@@ -4555,7 +4555,8 @@ Coordinates are the 640 x 480 frame (a wider screen centres it; `ui_bar_click`, 
   (`chain_next` before `PL_ATK_BEGIN`; confirmed 2026-12-11, was open).
 - **Walk** (`0x441c00`, walker `+0x378`): a left press that nothing takes walks to the cursor (mode 0, `+0x370 = 0`); while
   the button stays down and the player walks to a point the target is the cursor again every tick (a walk to an object, modes
-  1..4, is not re-aimed); held past 10 ticks (`+0x18 > 9`) sets `+0x370`, and letting go while it is set stops the walk (state 1).
+  1..4, is not re-aimed); held past 10 ticks (`+0x18 > 9`) sets `+0x370`, and letting go while it is set stops the walk (state 1), whatever its mode: a
+  walk to an enemy, a person or an item too (confirmed, c03000407 and c04000004, 2026-12-22). Every walk's start clears it.
   A tap keeps walking to the click. A walk that has ended is not restarted by the held button. SHIFT held with no press: the player stands.
   SHIFT + left: the list's walk first, else a blow in place; SHIFT + right in plain-attack mode does nothing.
   (The A* path to each target is OpenSF's own: the engine's walker slides along the walls.)
