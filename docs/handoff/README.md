@@ -1,4 +1,6 @@
-# Handoff index (paused 2026-12-11)
+# Handoff index
+
+**Current state: [parity-2026-12-22.md](parity-2026-12-22.md).** The rest of this page is history, from the pause of 2026-12-11.
 
 Work on OpenSF was paused with eight parallel agents stopped mid-round. This page says what is in
 master, what waits on the agent branches, and how to pick each area up again.

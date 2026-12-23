@@ -38,6 +38,9 @@ def load_osf(path, syms):
 
 def main():
     res, sfplay = sys.argv[1], sys.argv[2]
+    if not all(os.path.exists(os.path.join(res, *f)) for f in (("orig", "draws.bin"), ("osf", "draws.txt"))):
+        print("no draws recorded (a title scene: pictures and sounds only)")
+        return
     recs = tr.load(os.path.join(res, "orig", "draws.bin"))
     tid = tr.logic(recs)
     if sys.argv[3] == "--title":
@@ -71,7 +74,8 @@ def main():
                     if k < len(o) and k < len(s): print("   ", k, o[k], s[k])
                 return
             n += 1
-        print("all %d/%d non-spark draws at the same index" % (n, len(o)))
+        print("all %d/%d non-spark draws at the same index" % (n, len(o))
+              + ("" if n == len(o) else " (OpenSF stopped at tick %d, the next one is in frame %d)" % (max(osf), o[n][2])))
         return
     if sys.argv[3] == "--cnt":
         # per frame, the non-spark draws without the walker goal roll (0x4546e8 / exec_move, sf_walker_goal: the companion follow and the enemies jitter roll, whose

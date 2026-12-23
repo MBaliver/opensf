@@ -5388,7 +5388,7 @@ Not explained / still apart: `warehouse` `w00`/`w01` (4.6/7.7 %): the original d
 
 ## Differential run, round 12 (2026-12-22): every scene again, against fresh recordings (confirmed against the original's draws, memory, pictures and sounds)
 
-All 145 scenes were recorded again and compared in four ways: the `rand()` draws with the site that asks for each, the pictures (the
+All 146 scenes were recorded again and compared in four ways: the `rand()` draws with the site that asks for each, the pictures (the
 best of +-5 frames), every sound effect with its tick, the player's HP and MP. The older rounds compared the draws' indices with the last
 baseline only, which hid real differences. Fresh recordings also had a fault of ours: after a stall the recorder fired the late events
 all at once, so a click could be lost. It now keeps the script's gaps, and `keys.log` holds the frame each key was taken in.

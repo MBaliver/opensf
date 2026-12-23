@@ -16,6 +16,11 @@ desligadas, o jogo é o original.
   nomes e os resumos do catálogo ao projeto do Ghidra. Depois, o
   `ExportDecomp.java` gera de novo o decomp, já com os nomes legíveis.
 
+## Estado (2026-12-22)
+
+3626 linhas: 1518 funções do jogo, todas `implemented` ou `verified`, e 2108 de `library`. A lista do Ghidra não trazia
+funções alcançadas só por tabelas virtuais; o executável inteiro foi varrido e 30 delas entraram no catálogo.
+
 ## Como ler uma função
 
 1. Escolha a próxima função `unread` pela ordem: subsistema da rodada, depois

@@ -9,7 +9,7 @@ if [ "$1" = --one ]; then
   for d in game pfx seed; do cp -r --reflink=auto "$B/$d" "$D/"; done
   cp -r --reflink=auto "$B/results/$s/orig" "$D/results/$s/"
   run=compare.sh; grep -q '^# fixture:' "$IN" && run=enemy.sh
-  OSF_END_EXTRA=4500 OSF_SECONDS=400 DIFFTEST_WORK=$D "$T/$run" "$IN" --only osf >"$D/compare.log" 2>&1
+  OSF_END_EXTRA=${OSF_END_EXTRA:-6500} OSF_SECONDS=400 DIFFTEST_WORK=$D "$T/$run" "$IN" --only osf >"$D/compare.log" 2>&1
   echo "$s $(python3 -I "$T/sites.py" "$D/results/$s" "$SFPLAY" --seq 2>&1 | head -1)"
   rm -rf "$D/game" "$D/pfx"; exit
 fi

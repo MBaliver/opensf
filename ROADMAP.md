@@ -10,7 +10,7 @@ por área; os detalhes estão no `git log` e em `docs/formats.md`.
 ## Onde estamos (2026-12-22)
 
 Como se confere: `tools/difftest` roda o original e o OpenSF com o mesmo roteiro de
-teclas e cliques, em 145 cenas (todos os 36 cenários, chefes, magias, golpes,
+teclas e cliques, em 146 cenas (todos os 36 cenários, chefes, magias, golpes,
 janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
 `rand()` e quem o pediu, as imagens, os sons, o HP e o MP.
 
@@ -26,13 +26,13 @@ janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
 | Interface, título, criar personagem, epílogo, créditos | ✔ conferido |
 | Áudio | ✔ mesmos clipes nos mesmos tiques |
 | Salvar e carregar (`.Ssv`) | ✔ |
-| Multijogador | ◐ anfitrião e três clientes, chat, equipamento, troca de mapa, e os dois sentidos com o jogo original; falta o marco 4 (abaixo) |
+| Multijogador | ✔ anfitrião e até três clientes, nos dois sentidos com o jogo original: golpes, magias, minas, portais, companheiros, lugares dos inimigos, saques, quedas, renascimento e mapas sem o anfitrião; sem conferir com o original: `0x30` (Increased-Power) e scripts da cidade (`0x21`/`0x22`) |
+| Funções do executável e das DLLs | ✔ 3626 no catálogo: 1518 do jogo, todas lidas e feitas; 2108 de biblioteca |
 
 ## Próximos passos, em ordem
 
 1. Jogar a campanha de ponta a ponta numa janela de verdade
-2. Marco 4 do multijogador
-3. Os outros capítulos do ShadowFlare e o cliente de lobby da comunidade
+2. Os outros capítulos do ShadowFlare e o cliente de lobby da comunidade
    ShadowFlare Brasil; os extras do OpenSF passam a ser "Mods", separados entre
    os que servem com o jogo base e os que não
 
@@ -202,10 +202,10 @@ Descrição em `docs/net-design.md`; mensagens em `docs/re/exe-netmsg.md`.
 - ✔ Mensagens do jogo original decifradas; anfitrião e até três clientes
 - ✔ Chat, equipamento e aparência, nomes, portais, itens no chão, ouro, troca de mapa, janela de entrada
 - ✔ Com o jogo original: OpenSF como cliente e como anfitrião
-- ☐ Marco 4: Transport, minas e índice de magia com o original; o cliente original
-  entrando por uma porta no mapa do anfitrião OpenSF; reviver (`0x24`); scripts da cidade
-  (`0x21`/`0x22`); inimigos e saques em mapa onde o anfitrião não está; mina remota que explode
-- ☐ Fonte de versaletes nas mensagens de erro; sockets no Windows; jogo pela internet
+- ✔ Marco 4: cada mapa com um jogador vive no anfitrião; inimigos perseguem todos; golpes, magias, minas e companheiros dos
+  outros em cada máquina; Transport, reviver (`0x24`), quedas, portas nos dois sentidos com o original; a página de erro igual pixel a pixel
+- ☐ Conferir com o original: Increased-Power (`0x30`) e scripts da cidade (`0x21`/`0x22`)
+- ☐ Sockets no Windows; jogo pela internet
 
 ## Fase 6 — Arrumação do código
 
