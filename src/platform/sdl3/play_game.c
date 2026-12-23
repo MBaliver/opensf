@@ -1318,7 +1318,7 @@ void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     memcpy(e->rect, src->rect, sizeof src->rect);
     e->brain = sf_aid_find(&g->items->aid, e->es.ai_name);
     if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
-    trim_name(e->name, sizeof e->name, src->name);
+    snprintf(e->name, sizeof e->name, "%s", src->name);
     e->missile_asset = e->es.missile_id >= 0 ? get_opt_asset(w, g->gamedir, enemy_missile_folder(e->es.missile_id)) : -1;
     if (g->enemy_phase && mi < g->nenemy_phase) e->phase = g->enemy_phase[mi]; /* the object is the map's */
     if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */

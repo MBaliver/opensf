@@ -3461,7 +3461,8 @@ pixels wider and 1 shorter, and an item's 2 pixels to the left (`chest`: the "Me
 
 **The Check Targets square's "something is in it" (2026-12-14).** The objects of the pick list count; a piece of
 scenery whose MEAN flag is 0 is not in it (seen in `trap`: the jet nozzle 58000 of 00010002 under the cursor leaves
-the square at opacity 100; OpenSF counted every drawn actor, `sf_actor.nopick`). `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
+the square at opacity 100; OpenSF counted every drawn actor, `sf_actor.nopick`). Neither is an option object, a missile or an
+effect (numbers from 50000000, kind 4: its place in `0x4165d0`'s order of kinds is -1; an arrow through the square leaves it at 100). `sfplay --crop OUT --crop-obj ID` (with `--crop-orig`
 for the original's look) stands by scenery object ID with the cursor on it.
 
 **Belt press (OpenSF extra, 2026-12-10).** The original shows nothing when a belt item is used (the item just

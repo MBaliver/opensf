@@ -67,7 +67,7 @@ void world_place_hole(sf_world *w, int slot, int mi) {
     sf_enemy_decode(&e->es, w->mct.enemy_tails[mi]);
     memcpy(e->rect, src->rect, sizeof src->rect);
     if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
-    trim_name(e->name, sizeof e->name, src->name);
+    snprintf(e->name, sizeof e->name, "%s", src->name);
 }
 
 static int get_npc_asset(sf_world *w, const char *gamedir, int32_t char_id) {
@@ -607,7 +607,7 @@ static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *g
                 so->rect[0] = -40; so->rect[1] = -40;
                 so->rect[2] = 39;  so->rect[3] = 39;
             }
-            trim_name(so->name, sizeof so->name, src->name);
+            snprintf(so->name, sizeof so->name, "%s", src->name);
             so->is_anim = want_anim;
             so->anim_or_pat = idx;
             so->anim_t = 0.0f; /* every scenery object starts at frame 0 (0x45d5d0) */
@@ -657,7 +657,7 @@ static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *g
                 nw.npcs[nc].widle = tl.t3;
                 for (int k = 0; k < 4; k++) nw.npcs[nc].warea[k] = tl.box[k] + (k & 1 ? src->y : src->x);
             }
-            trim_name(nw.npcs[nc].name, sizeof nw.npcs[nc].name, src->name);
+            snprintf(nw.npcs[nc].name, sizeof nw.npcs[nc].name, "%s", src->name);
             nc++;
         }
 
@@ -706,7 +706,7 @@ static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *g
             if (ib) nw.enemies[k].brain = sf_aid_find(&ib->aid, nw.enemies[k].es.ai_name);
             if (nw.enemies[k].es.hp_max > 0)
                 nw.enemies[k].hp = nw.enemies[k].max_hp = nw.enemies[k].es.hp_max;
-            trim_name(nw.enemies[k].name, sizeof nw.enemies[k].name, src->name);
+            snprintf(nw.enemies[k].name, sizeof nw.enemies[k].name, "%s", src->name);
             nw.enemies[k].missile_asset = nw.enemies[k].es.missile_id >= 0
                 ? get_opt_asset(&nw, gamedir, enemy_missile_folder(nw.enemies[k].es.missile_id)) : -1;
         }

@@ -4631,6 +4631,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = manim, .dir = dir, .frame = frame,
             .layer_mask = b->layer_mask, .height = b->height, .is_player = 0,
+            .nopick = 1, /* option objects (numbers 50000000 up, kind 4) never enter the pick list: -1 in 0x4165d0's order of kinds */
         };
         /* a kind-2 jet's option sorts by its strike strip (0x42a300 sets the option's box to it) */
         if (b->kind == MS_FX && b->trap && b->has_box) memcpy(actors[nactors - 1].rect, b->box, sizeof b->box);
@@ -4704,7 +4705,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         actors[nactors++] = (sf_actor){
             .x = b->x, .y = b->y, .rect = { b->srect[0], b->srect[1], b->srect[2], b->srect[3] },
             .sprites = &ib->miss_pat, .frame = 0,
-            .height = b->height, .alpha = b->miss_shown,
+            .height = b->height, .alpha = b->miss_shown, .nopick = 1,
         };
     }
 
@@ -4977,7 +4978,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         int32_t hx = 0, hy = 0;
         const char *raw_name = "";
         const char *prefix = "obj";
-        char gold_buf[48] = "";
+        char gold_buf[96] = "";
         uint32_t fg = 0xFFE0E0E0u;
         int ehp = 0, emax = 0, y_lift = 0, elem = -1, use_tag = 0;
         if (hover_kind == 1 && hover_idx >= 0 && hover_idx < MAX_ENEMIES) {
@@ -5032,8 +5033,12 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
         char key[96];
         if (use_tag) disp = sf_tr(i18n, "ui.usable", "Use"); /* OpenSF: an unnamed usable object */
         else if (!gold_buf[0] && raw_name[0]) {
-            snprintf(key, sizeof key, "%s.%s", prefix, raw_name);
-            disp = sf_tr(i18n, key, raw_name);
+            /* the plate is as wide as the name with its blanks ("  Warehouse  "); the translation's key and text go without */
+            char bare[64];
+            trim_name(bare, sizeof bare, raw_name);
+            snprintf(key, sizeof key, "%s.%s", prefix, bare);
+            int blanks = (int)strspn(raw_name, " "), tail = (int)strlen(raw_name) - blanks - (int)strlen(bare);
+            snprintf(gold_buf, sizeof gold_buf, "%*s%s%*s", blanks, "", sf_tr(i18n, key, bare), tail > 0 ? tail : 0, "");
         }
         if (disp[0]) {
             int sx, sy;
