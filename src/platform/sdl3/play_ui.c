@@ -185,13 +185,13 @@ int text_face(int face) {
 }
 
 /* One 6 x 12 cell of the sheet at (x, y) = the cell's top left, copied the way the engine's transfer
- * does it (RKC_DIB 7.1): a cell that starts left of the surface (or above it) moves the source start
- * instead of shortening the copy, so the columns (rows) after the cell's own are drawn at its far
- * side: the neighbouring glyph smears in, as in the original. Right and bottom edges clip exactly. */
+ * does it (RKC_DIB 7.1): a cell that starts left of the surface moves the source start instead of
+ * shortening the copy, so the columns after the cell's own are drawn at its far side: the neighbouring
+ * glyph smears in, as in the original. The other edges clip exactly (top: difftest c02210002). */
 static void font_blit(sf_surface *s, int x, int y, const sf_part *pt, int sx, int sy, int cw, uint32_t col) {
     int dx = x, dy = y, w = cw, h = 12;
     if (dx < 0) { sx -= dx; dx = 0; }
-    if (dy < 0) { sy -= dy; dy = 0; }
+    if (dy < 0) { sy -= dy; h += dy; dy = 0; }
     if (dx >= s->w || sx >= pt->w) return;
     if (w > s->w - dx) w = s->w - dx;
     if (w > pt->w - sx) w = pt->w - sx;
@@ -4255,7 +4255,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         int len = caf_len(&ca->caf, anim, 8);
         int m = anim >= 0 && anim < ca->caf.nanims && ca->caf.anims[anim].charts[8].frames > 0
                     ? ca->caf.anims[anim].charts[8].frames : len;
-        fr = (int)so->anim_t;
+        fr = so->anim_t < 1.0f ? 0 : (int)so->anim_t - 1; /* drawn, then counted (0x45ddd0) */
         if (anim >= 0 && anim < ca->caf.nanims && !(ca->caf.anims[anim].status & 1))
             fr = fr >= m ? m - 1 : fr;
         else
@@ -4271,6 +4271,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .anim = anim, .dir = so->is_anim ? 8 : 0, .frame = fr,
         .layer_mask = 0, .is_player = 0, .floor = so->floor, .nopick = !so->mean,
         .alpha = so->trans > 1000 ? 1000 : so->trans, /* the object's opacity, 1..999 translucent (0 draws nothing) */
+        .height = so->height, /* SetHeight(+0xe4) */
         .add = (so->blend & 0x10) != 0,    /* status 0x10: added to the screen (the glow sprites) */
         .fadeable = !so->floor && !(so->blend & 0x2000), /* 0x4032c0: class 0 with +0xe0 != 1 */
     };

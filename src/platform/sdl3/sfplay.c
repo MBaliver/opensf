@@ -5318,7 +5318,9 @@ title_session:
          * 10 units left and 10 down of its spot and shakes only after a hit, not in the blows
          * (0x4351f0, 0x435870, 0x435b60, 0x4364e0 .. 0x439140 all read the one counter; nothing
          * else writes it). */
-        int pframe = pidle_msg ? 0 : ((int)panim_t) % plen;
+        /* the idle state draws its counter, then counts (0x434ef0): the picture is the count before this tick's */
+        const float pidle_step = panim == P_ANIM_IDLE ? (g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f) : 0.0f;
+        int pframe = pidle_msg || panim_t < pidle_step ? 0 : ((int)(panim_t - pidle_step)) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
             int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0
                            ? pcast_chart + 1 : pcast_chart;

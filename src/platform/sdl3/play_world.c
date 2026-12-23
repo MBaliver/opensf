@@ -622,6 +622,7 @@ static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *g
             so->blend = src->blend;
             so->floor = src->hidden != 0;
             so->light = src->light;
+            so->height = src->height;
             if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])
                 sf_nav_block_rect(&nw.nav, so->x + so->rect[0], so->y + so->rect[1],
                                   so->x + so->rect[2], so->y + so->rect[3]);

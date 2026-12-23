@@ -421,6 +421,7 @@ typedef struct {
     int32_t blend;       /* Mct tail[3]: the display object's extra status bits (0x2000 = never fades as an occluder) */
     int floor;           /* floor-layer object: drawn under everything else */
     int light;           /* Dark.njp part light + 1 lit around it, -1 = none */
+    int32_t height;      /* Mct tail[0]: drawn this high above its spot (flames, gate rings of chapters 2 to 4) */
     int forced;          /* ABSOLUTEOBJECTFLAG: f_show / f_mean / f_exst replace the net flags */
     int f_show, f_mean, f_exst;
 } sobj_t;
