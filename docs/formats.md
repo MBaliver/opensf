@@ -5446,5 +5446,14 @@ all at once, so a click could be lost. It now keeps the script's gaps, and `keys
 - The other players' name tag stands at their feet on black, with no frame, and is the last choice of the pointer.
 - The steam of a trap's jet (`0x42a300` kind 2) hurts without a burst: the record's effect word is -1; the roll for it is still made.
 
+**Found by comparing the player's pose tick by tick** (`look/pose.py`, and shots searched over 120 frames)
+- A stagger (`0x435870`) draws `t * length / time` and then counts, and its last tick draws the chart's last frame. OpenSF counted first, so
+  the whole pose ran one tick ahead and the last frame never showed. The companion's was right.
+- The use of a scenery object (`0x44943f`) writes the idle state as the last state, so a walk that ends in it does not restart the counter: the
+  idle pose goes on from the walk's count (`0x434ef0`). Talks, pick-ups and plain walks restart it.
+- The mouse pick keeps **one screen object an actor**, the first of the block with a pixel in the box (`SetDisplayObject` `0x10006350`). The layers
+  of a character stand there hindmost first, so it is the hindmost layer that touches the box, and "under the cursor's own point"
+  (`CheckDisplayObject` `0x100050f0`) is asked of that layer alone. OpenSF asked all of them, and of two bodies the other one could light up.
+
 **What is left, all of it explained**: the last draw of a run that ends in the middle of a tick (the recorder stops); the full-screen
-picture scene (`visual`), whose shots fall in ticks the recorder cannot time; the "OpenSF Options" button on the ESC window, which is OpenSF's.
+picture scene (`visual`) and three shots taken late (`idle_fast` q01, `osx_consdata` c00, `w01040000_0` a02, equal to OpenSF's picture 15 ticks on); the "OpenSF Options" button on the ESC window, which is OpenSF's.

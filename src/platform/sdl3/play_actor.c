@@ -393,7 +393,8 @@ void actor_tick(net_actor *a, sf_game *home, const sf_np_player *rec, const sf_c
         if (a->hdelay > 0) a->hdelay--;
         a->anim = P_ANIM_HURT;
         a->dir = g->pdir;
-        a->frame = g->frozen ? 0 : a->ht * caf_len(caf, P_ANIM_HURT, g->pdir) / a->htime;
+        a->frame = g->frozen ? 0 : a->ht == a->htime - 1 ? caf_len(caf, P_ANIM_HURT, g->pdir) - 1
+                   : a->ht * caf_len(caf, P_ANIM_HURT, g->pdir) / a->htime;
         if (++a->ht >= a->htime) { g->frozen = 0; a->code = 0; }
     } else if (a->code == ST_FALL) { /* 0x435b60: the item and the gold are his machine's */
         if (a->n == 0) {

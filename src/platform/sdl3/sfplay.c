@@ -2568,6 +2568,8 @@ title_session:
     int chain_next = 0, patk_chainmode = 0;
     int patk_flag = 0, patk_done = 0, patk_chain = 0, patk_vol_n = 0, patk_vol_ids[100], patk_hold_prev = 0;
     int phurt_t = 0, phurt_time = 0, phurt_push = 0, phurt_delay = 0; /* the stagger's tick, length, push, delay */
+    int pidle_from = -1; /* a walk that ended in the use of an object: the idle state goes on from its count */
+    int phurt_show = -1, phurt_show_dir = 0, phurt_show_grey = 0; /* the frame the last tick drew: 0x435870 draws, then counts */
     double phurt_ang = 0.0; /* the push's angle (0x443cb0 stores 0x414080 of the player minus the blow's point at +0x1580) */
     double patk_lx = 0.0, patk_ly = 0.0;
     double patk_ang = 0.0; /* the blow's aim angle (+0x1268, 0x414080 of the click's delta), used by the Warrior's lunge */
@@ -4738,6 +4740,14 @@ title_session:
             game.pshake_draw = game.pshake; /* this tick's state draws with it, then it runs down (0x443490) */
             if (game.pshake) game.pshake--;
         }
+        if (wtick) phurt_show = -1;
+        if (wtick && pidle_from >= 0) { /* 0x44943f: the use writes "last state = idle", so 0x434ef0 does not start its counter anew */
+            if (!dead && (panim == P_ANIM_WALK || panim == P_ANIM_RUN)) {
+                panim = P_ANIM_IDLE;
+                panim_t = (float)pidle_from;
+            }
+            pidle_from = -1;
+        }
         if (!wtick) {
             /* between ticks the player stands as the last one left it */
         } else if (dead) {
@@ -4761,13 +4771,20 @@ title_session:
                     py_f = out[1];
                 }
             }
+            /* the chart stretched over the time, its last frame on the last tick; petrified, frame 0 */
+            int hlen = caf_len(&pl.caf, P_ANIM_HURT, pdir);
+            phurt_show_grey = game.frozen;
+            phurt_show = game.hurt_mark == SF_MARK_FREEZE ? 0
+                         : phurt_t == phurt_time - 1 ? hlen - 1 : phurt_t * hlen / phurt_time;
+            if (phurt_show < 0) phurt_show = 0;
+            phurt_show_dir = pdir;
             if (++phurt_t >= phurt_time) {
                 game.frozen = 0;
                 panim = P_ANIM_IDLE;
                 panim_t = 0.0f;
             }
             if (phurt_delay > 0) phurt_delay--;
-            if (panim == P_ANIM_HURT) /* the chart stretched over the time; petrified, frame 0 */
+            if (panim == P_ANIM_HURT) /* the count, for the log; the picture is phurt_show */
                 panim_t = game.hurt_mark == SF_MARK_FREEZE ? 0.0f
                         : (float)phurt_t * (float)caf_len(&pl.caf, P_ANIM_HURT, pdir) / (float)phurt_time;
         } else if (panim == P_ANIM_CAST) {
@@ -5268,6 +5285,7 @@ title_session:
             int arrived = path_i >= path_n;
             if ((click_in_reach(px_f, py_f, to->x, to->y, to->rect) && (g_opt.path_assist || chase_end)) ||
                 (g_opt.path_assist && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
+                if (!g_opt.fixed_walk && (panim == P_ANIM_WALK || panim == P_ANIM_RUN)) pidle_from = pwalk_k;
                 if (game_check_obj(&game, use_obj_idx)) {
                     if (to->x != px || to->y != py)
                         pdir = sf_world_dir8(to->x - px, to->y - py);
@@ -5307,6 +5325,11 @@ title_session:
                            ? pcast_chart + 1 : pcast_chart;
             pframe = next == pcast_chart ? plen - 1 : 0;
             pchart = next;
+        }
+        if (phurt_show >= 0 && !dead) { /* a stagger's tick, its last one included (the state is 0 by then) */
+            pchart = P_ANIM_HURT;
+            pframe = phurt_show;
+            pdraw_dir = phurt_show_dir;
         }
 
         /* Scripts: zones the player walked into, then any scenario change they
@@ -5654,7 +5677,7 @@ title_session:
         inv.mag_none = mag_none && sel_spell < 0;
         g_compass.menu = menu_open;
         if (ticked) compass_tick(&items);
-        world.player_grey = game.frozen && panim == P_ANIM_HURT;
+        world.player_grey = phurt_show >= 0 && !dead ? phurt_show_grey : game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         if (pnet.io) pnet_apply(&pnet, &world, pnet.lmap);
         {

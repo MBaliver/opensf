@@ -2794,27 +2794,28 @@ static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, 
     sf_obl_pixel_to_world(cam_x + mx, cam_y + my, &gx, &gy);
     sf_actor a;
 #define PICK_D2(ox, oy) ((int)hypot((double)((ox) - gx), (double)((oy) - gy)))
-#define PICK_UNDER() (sf_actor_pick(&a, cam_x, cam_y, mx, my, mx, my) != 0)
+#define PICK_BOX() (hit = sf_actor_pick_at(&a, cam_x, cam_y, x0, y0, x1, y1, mx, my))
+    int hit; /* 2 = under the cursor's point too */
 
     for (int i = 0; i < MAX_DROPS; i++) {
         const drop_t *d = &w->drops[i];
         /* 0x458da0: a dropped item can be picked only once it has settled (+0xc8 = 1, after its second landing) */
         if (!d->active || d->fall.phase != 2 || !pick_actor_drop(ib, d, &a) ||
-            !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
+            !PICK_BOX())
             continue;
-        hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &a, PICK_UNDER());
+        hover_try(g_opt.prio[PK_ITEM], PICK_D2(d->x, d->y), 4, i, &a, hit == 2);
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const enemy_t *e = &w->enemies[i];
         if (!e->active || e->state == ST_DEAD || e->hole || e->mean_off) continue; /* a hole is picked through its scenery */
-        if (!pick_actor_enemy(w, e, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
-        hover_try(g_opt.prio[PK_ENEMY], PICK_D2(e->x, e->y), 1, i, &a, PICK_UNDER());
+        if (!pick_actor_enemy(w, e, &a) || !PICK_BOX()) continue;
+        hover_try(g_opt.prio[PK_ENEMY], PICK_D2(e->x, e->y), 1, i, &a, hit == 2);
     }
     for (int i = 0; i < MAX_NPCS; i++) {
         const npc_t *n = &w->npcs[i];
         if (!n->active || !n->shown || !n->mean || !n->name[0]) continue;
-        if (!pick_actor_npc(w, n, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
-        hover_try(g_opt.prio[PK_PEOPLE], PICK_D2(n->x, n->y), 2, i, &a, PICK_UNDER());
+        if (!pick_actor_npc(w, n, &a) || !PICK_BOX()) continue;
+        hover_try(g_opt.prio[PK_PEOPLE], PICK_D2(n->x, n->y), 2, i, &a, hit == 2);
     }
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &w->sobjs[i];
@@ -2823,18 +2824,18 @@ static void hover_collect(const sf_world *w, const sf_item_bank *ib, int cam_x, 
         int linked = so->link >= 0 && so->mean;
         int stand_in = linked ? world_enemy_slot(w, so->link) : -1;
         if (!so->active || !so->shown || !so->mean) continue; /* one with no name and no script is picked too: it only lights up */
-        if (!pick_actor_sobj(w, so, &a) || !sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1)) continue;
+        if (!pick_actor_sobj(w, so, &a) || !PICK_BOX()) continue;
         int d2 = PICK_D2(so->x, so->y);
         if (linked) /* kind 5: its enemy is gone, nothing to act on, still drawn red */
-            hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &a, PICK_UNDER());
+            hover_try(g_opt.prio[PK_OBJ], d2, stand_in >= 0 ? 1 : 5, stand_in, &a, hit == 2);
         else
-            hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &a, PICK_UNDER());
+            hover_try(g_opt.prio[PK_OBJ], d2, 3, i, &a, hit == 2);
     }
     for (int i = 0; i < 3; i++) /* the other players of a network game: the bottom of the list */
-        if (pick_actor_remote(w, i, &a) && sf_actor_pick(&a, cam_x, cam_y, x0, y0, x1, y1))
+        if (pick_actor_remote(w, i, &a) && PICK_BOX())
             hover_try(-1, PICK_D2(w->remote[i].x, w->remote[i].y), 6, i, &a, 0);
 #undef PICK_D2
-#undef PICK_UNDER
+#undef PICK_BOX
 }
 
 int find_hover_list(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my,

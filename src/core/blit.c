@@ -627,23 +627,38 @@ static int pattern_pick(const sf_upd *u, int index, int ax, int ay, int x0, int 
     return 0;
 }
 
-int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1) {
-    if (!a->sprites) return 0;
-    int px, py;
-    sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
-    int ax = px - cam_x, ay = py - sf_obl_height_offset((int16_t)a->height) - cam_y;
-    if (!a->caf) return pattern_pick(a->sprites, a->frame, ax, ay, x0, y0, x1, y1);
-    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return 0;
+/* The pattern that stands for the actor in the engine's pick list: SetDisplayObject (0x10006350) keeps one screen object an
+ * id, the first of the block with a pixel in the box, and CHARANIMBLOCK::SetObject puts the layers at the head in the order
+ * of their priority: so the hindmost layer that touches the box. -1 = none does. */
+static int pick_pattern(const sf_actor *a, int ax, int ay, int x0, int y0, int x1, int y1) {
+    if (!a->caf) return pattern_pick(a->sprites, a->frame, ax, ay, x0, y0, x1, y1) ? a->frame : -1;
+    if (a->anim < 0 || a->anim >= a->caf->nanims || a->dir < 0 || a->dir >= SF_CAF_CHARTS) return -1;
     const sf_caf_chart *ch = &a->caf->anims[a->anim].charts[a->dir];
-    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame);
+    int frame = sf_caf_wrap_frame(a->caf, a->anim, a->dir, a->frame), best = -1, prio = 0;
     for (int l = 0; l < ch->nlayers; l++) {
         if (a->layer_mask && (l >= 32 || !((a->layer_mask >> l) & 1u))) continue;
         if (frame < 0 || frame >= ch->layers[l].ncells) continue;
         const sf_caf_cell *c = &ch->layers[l].cells[frame];
-        if (c->status & SF_CELL_SHADOW) continue;
-        if (pattern_pick(a->sprites, c->object, ax, ay, x0, y0, x1, y1)) return 1;
+        if ((c->status & SF_CELL_SHADOW) || (best >= 0 && c->priority <= prio)) continue;
+        if (!pattern_pick(a->sprites, c->object, ax, ay, x0, y0, x1, y1)) continue;
+        best = c->object;
+        prio = c->priority;
     }
-    return 0;
+    return best;
+}
+
+int sf_actor_pick_at(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1, int mx, int my) {
+    if (!a->sprites) return 0;
+    int px, py;
+    sf_obl_world_to_pixel(a->x + a->dx, a->y + a->dy, &px, &py);
+    int ax = px - cam_x, ay = py - sf_obl_height_offset((int16_t)a->height) - cam_y;
+    int pat = pick_pattern(a, ax, ay, x0, y0, x1, y1);
+    if (pat < 0) return 0;
+    return pattern_pick(a->sprites, pat, ax, ay, mx, my, mx, my) ? 2 : 1; /* CheckDisplayObject (0x100050f0): that one object */
+}
+
+int sf_actor_pick(const sf_actor *a, int cam_x, int cam_y, int x0, int y0, int x1, int y1) {
+    return sf_actor_pick_at(a, cam_x, cam_y, x0, y0, x1, y1, x0, y0) != 0;
 }
 
 /* OpenSF ("Ground Items Behind Gate Winches"; 0 = the engine's order). A town gate's picture holds its winch, a long
