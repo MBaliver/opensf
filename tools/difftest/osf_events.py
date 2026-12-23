@@ -49,8 +49,9 @@ def main():
         if op in ("down", "up") and p[4] in ("1", "3"):
             b = int(p[4])
             want = 1 if op == "down" else 0
-            # the first change of the held word to `want` at or after the firing frame (within 10 frames)
-            hit = [f for f, h in taken[b] if h == want and t0 + n <= f <= t0 + n + 10]
+            # the first change of the held word to `want` at or after the firing frame (a press within 10 frames, a release within 30:
+            # a starved machine shows the game the button held for longer)
+            hit = [f for f, h in taken[b] if h == want and t0 + n <= f <= t0 + n + (10 if want else 30)]
             if hit: n = hit[0] - t0 - 1
             p[4] = "r" if b == 3 else "l"
         if op in ("key", "keydown", "keyup"):
