@@ -714,7 +714,10 @@ done:
 }
 
 static void title_tick_step(title_state *st, sf_audio *au) {
-    if (g_net_error_ticks > 0 && --g_net_error_ticks == 0) g_net_error = 0;
+    if (st->screen == TS_MAIN && g_net_error_ticks > 0) { /* 0x420f75: the page is the whole tick, the title stands still */
+        if (--g_net_error_ticks == 0) g_net_error = 0;
+        return;
+    }
     if (st->screen == TS_MAIN) {
         if (st->fade_in > 0) {
             st->fade_in--;
@@ -781,6 +784,28 @@ static uint32_t scale_rgb(uint8_t r, uint8_t g, uint8_t b, int bright) {
 }
 
 static void render_title_main(sf_surface *view, const title_state *st) {
+    if (g_net_error > 0 && g_net_error_ticks > 0) { /* the network error page (0x420e60), white over a black shadow */
+        static const char *const l1[4] = { "", "Network Connection Error!", "Network Communication Error!",
+                                           "Network Errors have occurred." };
+        static const char *const l2[4] = { "", "Please check if your IP Address and", "Please verify that you are properly",
+                                           "Please check your Network Settings" };
+        static const char *const l3[4] = { "", "version of the game are correct.", "connected.", "configuration." };
+        int e = g_net_error > 3 ? 3 : g_net_error;
+        /* nothing else of the title is drawn: Title.njp pattern 5 keyed (flags 4) over the cleared screen */
+        fill_rect(view, 0, 0, view->w, view->h, 0xFF000000u);
+        if (st->has_title) sf_draw_pattern(view, &st->title_njp, 5, 0, 0, -1);
+        int face = text_face(0); /* Font00, line pitch 12 + 1 */
+        const char *rows[5] = { l1[e], l2[e], l3[e], "",
+                                "Please contact our Support Center if you continue to have problems." };
+        for (int i = 0; i < 5; i++) {
+            if (!rows[i][0]) continue;
+            draw_text(view, 0x41, 0x61 + 13 * i, rows[i], 0xFF000000u);
+            draw_text(view, 0x40, 0x60 + 13 * i, rows[i], 0xFFE0E0E0u);
+        }
+        text_face(face);
+        return;
+    }
+
     int bg_bright = 1000, ui_alpha = 1000;
     if (st->fade_in > 0) {
         bg_bright = ui_alpha = (FADE_TICKS - st->fade_in) * 50;
@@ -824,23 +849,6 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     draw_text(view, 40, 460, "-----------------------------", ver_col);
     draw_text(view, 530, 460, "Version 2.001.000", ver_col);
 
-    if (g_net_error > 0 && g_net_error_ticks > 0) { /* the network error page (0x420e60), white over a black shadow */
-        static const char *const l1[4] = { "", "Network Connection Error!", "Network Communication Error!",
-                                           "Network Errors have occurred." };
-        static const char *const l2[4] = { "", "Please check if your IP Address and", "Please verify that you are properly",
-                                           "Please check your Network Settings" };
-        static const char *const l3[4] = { "", "version of the game are correct.", "connected.", "configuration." };
-        int e = g_net_error > 3 ? 3 : g_net_error;
-        /* the page's background: Title.njp pattern 5, the stone frame over the (41,4,0) fill, opaque (alpha 1000) */
-        if (st->has_title) sf_draw_pattern_nokey(view, &st->title_njp, 5, 0, 0, -1, 1000, NULL);
-        const char *rows[5] = { l1[e], l2[e], l3[e], "",
-                                "Please contact our Support Center if you continue to have problems." };
-        for (int i = 0; i < 5; i++) {
-            if (!rows[i][0]) continue;
-            draw_text(view, 0x41, 0x61 + 14 * i, rows[i], 0xFF000000u);
-            draw_text(view, 0x40, 0x60 + 14 * i, rows[i], 0xFFE0E0E0u);
-        }
-    }
 }
 
 /* Text with the engine's +1,+1 black shadow at one alpha (SetStringsPacket's last argument). */
@@ -979,7 +987,7 @@ static void render_title_frame(sf_surface *s, const title_state *st, const sf_it
 
 static void handle_mouse_hover(title_state *st) {
     if (st->screen == TS_SAVES) return;
-    if (st->fade_in > 0 || st->trans > 0) return;
+    if (st->fade_in > 0 || st->trans > 0 || g_net_error_ticks > 0) return;
 
     if (st->screen == TS_MAIN) {
         int over = -1;
@@ -1001,7 +1009,7 @@ static void handle_mouse_click(title_state *st, sf_audio *au) {
         st->in_click = 1;
         return;
     }
-    if (st->fade_in > 0 || st->trans > 0) return;
+    if (st->fade_in > 0 || st->trans > 0 || g_net_error_ticks > 0) return;
 
     if (st->screen == TS_MAIN) {
         if (st->has_free_slot && pt_in(st->mx, st->my, 215, 366, 204, 22))
@@ -1027,7 +1035,7 @@ static void handle_key_down(title_state *st, SDL_Keycode key, sf_audio *au) {
         else if (key == SDLK_DELETE) st->in_keys |= ST_K_DEL;
         return;
     }
-    if (st->fade_in > 0 || st->trans > 0) return;
+    if (st->fade_in > 0 || st->trans > 0 || g_net_error_ticks > 0) return;
 
     if (key == SDLK_UP || key == SDLK_W) {
         title_step_sel(st, -1, au);

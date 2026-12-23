@@ -159,8 +159,8 @@ Verified byte for byte on the wire against the original:
   host sends its wandering NPCs (12000000 + n) every 150 ticks. OpenSF applies both (NPC position and direction,
   remote companions drawn with their own partner assets) and sends the same.
 * Error page: the original draws Title.njp pattern 5 (stone frame over the (41,4,0) fill, opaque, alpha 1000 all
-  along) and the text in E0E0E0 over a black +1,+1 shadow; OpenSF now draws the same frame. Remaining
-  difference: the original's string font is the small-caps system face, OpenSF's title text face differs.
+  along) and the text in E0E0E0 over a black +1,+1 shadow; OpenSF now draws the same page (the last differences,
+  font and line pitch, went on 2026-12-22, section 9f).
 * Quest jingle: a 0x21 with who < 0 (host script SETQUESTFLAG 2 with net != 0, first time) makes the client
   turn its quest state 1 into 2 and play clip 0x42 (global); OpenSF sends and receives it.
 
@@ -180,7 +180,7 @@ OpenSF host's map.
 
 ### Limits after milestone 3
 
-(The first three limits of that milestone are gone: sections 9d, 9e.) The small-caps error-page font; Windows sockets untested; no WAN
+(The first three limits of that milestone are gone: sections 9d, 9e; the error page's font: 9f.) Windows sockets untested; no WAN
 options.
 
 ## 9c. The other players' walk (2026-12-22)
@@ -256,10 +256,18 @@ Method of section 9, now kept as `tools/difftest/interop.sh` (and `interop_proxy
 * SPACE sends the companion's order in hand (0); the INACTIVE flag itself rides on info 0xa. Every player's companion starts INACTIVE.
 * These senders and receivers are reached through object vtables only, so the decompiler's function list missed them, with 27 others; the
   whole executable was searched for code outside the list and `catalog.csv` now has them.
+* **Revive, falls, knock-outs**, both ways: 0x24 with the count and the same place; a player's fall (0x13 kind 0) and his return in the tower
+  town; a companion's knock-out (0x13 kind 1, relayed by the host; seen with OpenSF as the client only).
+* **The error page** (`0x420f75`) is the whole tick: nothing else is drawn or counted for its 150 ticks and no key or click is read. Pattern 5
+  is keyed (flag 4) over the cleared screen, the text is `Font00` at a pitch of 13. OpenSF's picture is now equal to the original's, pixel by
+  pixel (error 2; the texts of 1 and 3 come from the exe's table).
+* Three OpenSF players on localhost, in and out of each other's maps, under the address and undefined-behaviour sanitizers: no reports.
+
+Not seen against the original: info 0x30 (Increased-Power) and the town scripts' 0x21 / 0x22 (OpenSF-to-OpenSF and by layout only).
 
 ## 10. Plan for milestone 4
 
 1. Interop for what the save did not allow: done (section 9f), except town scripts with 0x21/0x22.
 2. (Foreign maps: done, section 9d. What the other players do, on every machine: done, section 9e.)
-3. The small-caps font of the original's system strings on the error page.
+3. (The error page's font: done, section 9f.)
 4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).

@@ -889,5 +889,5 @@ Seen on the wire in both directions: enemy ids are 14000000 + the Scenario.Mct i
 scenario and the 0xb length is 0x20 + the export (4 bytes of slack after it); the host sends NPC 0xa
 (12000000 + n) every 150 ticks and the client one 0xa for its companion (16000000 + slot, toggle 1) at join; the
 snapshot enemy/NPC/ELIV lists are ordered by object id ascending; the NET flag table (0x1f) can hold 529 entries.
-The error page (0x420e60) draws Title.njp pattern 5 at alpha 1000 (ebp = 0x3e8 throughout) and the text at
-(0x40, 0x60 + 14 i) in E0E0E0 over a black +1,+1 shadow.
+The error page (0x420e60) draws Title.njp pattern 5 at alpha 1000 (ebp = 0x3e8 throughout), keyed (flag 4) over the cleared screen, and the text in Font00 at
+(0x40, 0x60 + 13 i) in E0E0E0 over a black +1,+1 shadow.
