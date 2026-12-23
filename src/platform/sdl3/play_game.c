@@ -6769,7 +6769,7 @@ static void run_step(sf_game *g, spellrun_t *r) {
                 missile_t *f = opt_fx(g, DS_SCYTHE, x, y, d, r->delay);
                 if (f) {
                     fx_half(f, 50);
-                    f->height = SF_MISSILE_SPELL_HEIGHT; /* the record takes the spell object's own height */
+                    f->height = r->from_player ? SF_MISSILE_SPELL_HEIGHT : 0; /* the cast's own height (record +0x24): 0x45ac90 gives an enemy's 0 */
                 }
             }
             if (since != 0) continue;
