@@ -5691,7 +5691,7 @@ title_session:
         game_show(&game, sel_spell, panim == P_ANIM_IDLE);
         inv.mag_none = mag_none && sel_spell < 0;
         g_compass.menu = menu_open;
-        if (ticked) compass_tick(&items);
+        if (ticked && !load_tick) compass_tick(&items); /* the tick that loads a map does not step the name's clock (seen in its fade: c03070000 w2) */
         world.player_grey = phurt_show >= 0 && !dead ? phurt_show_grey : game.frozen && panim == P_ANIM_HURT;
         world.player_dx = (game.pshake_draw & 1) ? 10 : -10;
         if (pnet.io) pnet_apply(&pnet, &world, pnet.lmap);
