@@ -4631,6 +4631,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             .shadow = ca->has_shadow ? &ca->shadow : NULL,
             .anim = manim, .dir = dir, .frame = frame,
             .layer_mask = b->layer_mask, .height = b->height, .is_player = 0,
+            .fadeable = !by_effect && !missile_live(b), /* its last tick: its record is gone when 0x4032c0 looks it up, which it takes for scenery */
             .nopick = 1, /* option objects (numbers 50000000 up, kind 4) never enter the pick list: -1 in 0x4165d0's order of kinds */
         };
         /* a kind-2 jet's option sorts by its strike strip (0x42a300 sets the option's box to it) */
