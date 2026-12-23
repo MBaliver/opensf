@@ -5456,4 +5456,4 @@ all at once, so a click could be lost. It now keeps the script's gaps, and `keys
   (`CheckDisplayObject` `0x100050f0`) is asked of that layer alone. OpenSF asked all of them, and of two bodies the other one could light up.
 
 **What is left, all of it explained**: the last draw of a run that ends in the middle of a tick (the recorder stops); the full-screen
-picture scene (`visual`) and three shots taken late (`idle_fast` q01, `osx_consdata` c00, `w01040000_0` a02, equal to OpenSF's picture 15 ticks on); the "OpenSF Options" button on the ESC window, which is OpenSF's.
+picture scene (`visual`) and three shots taken late (`idle_fast` q01, `osx_consdata` c00, `w01040000_0` a02, equal to OpenSF's pictures 10, 12 and 15 ticks on); the "OpenSF Options" button on the ESC window, which is OpenSF's.
