@@ -3953,7 +3953,7 @@ void game_show(sf_game *g, int sel_spell, int idle) {
     sf_inv *inv = g->inv;
     inv->sel_spell = sel_spell;
     inv->full_window = g_win.missions || g_win.help || g->card_on;
-    inv->map_open = g->map_open;
+    inv->map_open = g->map_open || g_win.warp; /* what covers the left half */
     inv->power_ready = game_power_ready(g);
     inv->power_on = g->power_ticks > 0;
     inv->power_flash = g->power_flash;
@@ -5564,10 +5564,13 @@ static void draw_warp(sf_surface *s, const sf_game *g) {
     if (g_win.warp_page < pages - 1 && pages > 1) sf_draw_pattern(s, &ib->status, 12, ox, 0, -1);
     if (pages != 0) {
         char txt[32];
-        snprintf(txt, sizeof txt, g_opt.latin1_accents ? "%2d  / %2d" : "%2d \x81^ %2d", g_win.warp_page + 1, pages);
+        int la = g_opt.latin1_accents;
+        if (g_font) g_opt.latin1_accents = 0; /* digits and the game's own full-width stroke: nothing to accent */
+        snprintf(txt, sizeof txt, g_font ? "%2d \x81^ %2d" : "%2d  / %2d", g_win.warp_page + 1, pages);
         int x = ((0x99 - 6 * 8) >> 1) + 0x55; /* the string is 8 bytes long either way */
         draw_text(s, ox + x + 1, 0x173, txt, 0xFF000000u);
         draw_text(s, ox + x, 0x172, txt, 0xFFE0E0E0u);
+        g_opt.latin1_accents = la;
     }
 }
 
@@ -5598,6 +5601,12 @@ static void warp_click(sf_game *g, int x, int y) {
         g_win.warp_page++;
         if (g->au) audio_play_sfx(g->au, 0x3a, 0.6f);
     }
+}
+
+/* The press waits for the list's drawing pass, after the world's tick: a warp loads in the frame after the click's. */
+void win_draw_tick(sf_game *g) {
+    if (g_win.warp_press && g_win.warp) warp_click(g, g_win.warp_px, g_win.warp_py);
+    g_win.warp_press = 0;
 }
 
 /* The help (0x40e710): the engine's one page, in its own words. The mouse over the keyboard, the player and the
@@ -5772,6 +5781,22 @@ static int in_box(int x, int y, int x0, int y0, int x1, int y1) { /* the engine'
     return x > x0 && x < x1 && y > y0 && y < y1;
 }
 
+/* The player (animation 9, facing 5) and the companion at the card table (0x40da90). */
+void draw_card_figures(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer, int ox, int oy) {
+    if (pl && pl->loaded && pl->caf.nanims > 9) {
+        int16_t ptint[PLAYER_NLAYERS][3];
+        uint32_t pmask = player_layers(g->inv, 9, weapon_layer, ptint);
+        sf_draw_caf_frame_layers(s, &pl->caf, &pl->sprites, pl->has_shadow ? &pl->shadow : NULL, 9, 5,
+                                 g_win.tick % caf_len(&pl->caf, 9, 5), ox + 504, oy + 320, pmask, -1, NULL, ptint,
+                                 PLAYER_NLAYERS);
+    }
+    const partner_t *pt = &g->partner;
+    if (pt->active && pt->ca.caf.nanims > 0)
+        sf_draw_caf_frame_tinted(s, &pt->ca.caf, &pt->ca.sprites, pt->ca.has_shadow ? &pt->ca.shadow : NULL,
+                                 0, 5, g_win.tick % caf_len(&pt->ca.caf, 0, 5), ox + 564, oy + 340, 0, -1,
+                                 pt->look.tint);
+}
+
 static void draw_dye(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
     const sf_item_bank *ib = g->items;
     const sf_inv *inv = g->inv;
@@ -5853,7 +5878,7 @@ int win_click(sf_game *g, int mx, int my, int left) {
     if (g_win.warp) {
         if (x >= 320 || my >= WIN_BOTTOM) return 0; /* 0x44acd0, 0x448490: the left half above the bar */
         if (!left) g_win.warp = 0;                  /* a right click closes it, silently */
-        else warp_click(g, x, my);
+        else { g_win.warp_press = 1; g_win.warp_px = x; g_win.warp_py = my; }
         return 1;
     }
     if (g_win.dye) {

@@ -2059,8 +2059,9 @@ set not identified yet, OpenSF draws a plain arrow.
 `STARTCARDGAME` opens a blackjack table against the house (a second call
 while it is open only closes it), `GETCARDGAMERESULT v` stores the last
 outcome (0 draw, 1 the player won, 2 the house won; it is not reset when a
-new game starts) and `[ENDCARDGAME]` runs when the table closes. No script
-of the shipped game uses any of them, and no key opens the table.
+new game starts) and `[ENDCARDGAME]` runs when the table closes. Chapter 1
+never uses them; map 99000018 of the full game does (10000 gold a hand).
+Checked against the original with difftest: the deal, HIT, a bust, the outcome.
 
 - **Deck:** 52 cards, none dealt twice. A card is suit·65536 + rank (ace 1
   … king 13). A 53rd card (a joker that counts like an ace) exists in the
@@ -2071,7 +2072,12 @@ of the shipped game uses any of them, and no key opens the table.
   face down, player (ticks 15/30/45/60). HIT adds a card and a bust ends the
   game. STAND reveals the house, which draws until it reaches 17 or more.
   Clicks count only on the player's turn and between card flights.
-- **Outcome:** shown for 200 ticks. The higher total wins (a bust counts
+- **Order:** the table is a window: it ticks when it is drawn, after the bar's
+  sparks took their rand(). It lies under the bar. Table (65) and deck come
+  first, then the frame (Status 119) over the deck's edge, the cards, the dealer
+  (55, 56), the player (animation 9, facing 5, at 504, 320) and the companion
+  (animation 0, facing 5, at 564, 340).
+- **Outcome:** shown for 200 ticks; any left press shuts it. The higher total wins (a bust counts
   −1). On equal 21s, a two-card 21 beats a longer one.
 - **Card.Njp patterns:** 0–51 faces (suit·13 + rank − 1), 53 back, 54 shadow,
   57 BLACKJACK, 58 BUST, 59/60 HIT/STAY, 61 WINNER, 62 LOSER, 66 the draw

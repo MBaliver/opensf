@@ -1019,6 +1019,7 @@ enum {
 typedef struct {
     int missions, mis_page, mis_sel; /* mis_sel: the mission whose text is up, -1 = the list */
     int help, help_page, tick;
+    int warp_press, warp_px, warp_py; /* a left press on the warp list, for win_draw_tick */
     int warp, warp_page, mdown; /* the warp list (0x40c950) and its page (+0xa934, kept between openings); the left button is held */
     /* The dye window (CHANGECOLOR): tab 0 weapon, 1 shield, 2 body armor,
      * -1 none; the preview's facing; the colours to put back on Cancel. */
@@ -1369,7 +1370,9 @@ void game_visual_tick(sf_game *g);
 void draw_visual(sf_surface *s, const sf_game *g);
 void game_trigger_endgame(sf_game *g, int vis_id);
 void game_card_tick(sf_game *g);
-void draw_card_game(sf_surface *s, sf_game *g);
+void win_draw_tick(sf_game *g);
+void draw_card_game(sf_surface *s, sf_game *g, const char_assets *pl, uint32_t weapon_layer);
+void draw_card_figures(sf_surface *s, const sf_game *g, const char_assets *pl, uint32_t weapon_layer, int ox, int oy);
 void game_script_tick(sf_game *g);
 /* The people's tick (0x45d150) in the engine's object order, before the companion's: their walker draws come first in a tick. */
 void game_npcs_early(sf_game *g);

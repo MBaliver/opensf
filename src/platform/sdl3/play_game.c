@@ -3347,8 +3347,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (e->wcount == pause + walk) {
             const int32_t *r = e->es.roam;
             int32_t w = r[2] - r[0] + 1, h = r[3] - r[1] + 1;
-            e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&sf_crt) % w : 0);
-            e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&sf_crt) % h : 0);
+            if (walk != 0) { /* 0x454310: a limit of 0 ticks ends the walk before the goal is picked */
+                e->goal_x = e->wander_x + r[0] + (w > 0 ? sf_rng_next(&sf_crt) % w : 0);
+                e->goal_y = e->wander_y + r[1] + (h > 0 ? sf_rng_next(&sf_crt) % h : 0);
+            }
             e->has_goal = 1;
             e->wsteps = 0;
             sf_walk_start(&e->walk, e->x, e->y); /* the walk is started again (0x45c3c0) */
@@ -8322,7 +8324,7 @@ static void card_deal(sf_game *g, sf_card_hand *h, int down) {
 /* One 33 ms tick of the table: the deal (house, player, house face down,
  * player), the player's hits, then the house draws to 17; 200 ticks show the
  * outcome before [ENDCARDGAME] runs. */
-/* The table's sounds (0x40da90): clip 0x2c on each of the four first deals and on the player's hit, 0x40 when
+/* The table's sounds (0x40da90): clip 0x2c on every card dealt, 0x40 when
  * the result is the player's win and 0x41 when it is the house's. */
 static void card_clip(sf_game *g, int clip) {
     if (g->au) audio_play_sfx(g->au, clip, 0.7f);
@@ -8333,6 +8335,7 @@ void game_card_tick(sf_game *g) {
     int click = g->card_click;
     g->card_click = 0;
     if (g->card_end > 0) {
+        if (click && g->card_end < 200) g->card_end = 1; /* a press anywhere shuts the outcome */
         if (g->card_end == 200) {
             g->card_result = sf_card_result(&g->card);
             if (g->card_result == 1) card_clip(g, 0x40);
@@ -8358,18 +8361,22 @@ void game_card_tick(sf_game *g) {
         }
         return;
     }
+    /* the buttons, and the same tick goes on with the flight they start */
     if (click && g->card_fly == 0 && g->card_t % 15 == 0) {
         if (click == 1) {
             g->card_pending = 1;
             g->card_t++;
-        } else {
+        } else if (click == 2) {
             g->card_fly = 1;
             g->card_stood = 1;
             if (g->card_house_done) g->card_end = 200;
             g->card_t = 1;
             sf_card_reveal(&g->card.house);
+            if (g->card_end) { /* settled at once: the outcome's own tick runs now */
+                game_card_tick(g);
+                return;
+            }
         }
-        return;
     }
     if (g->card_t % 15) g->card_t++;
     if (g->card_t % 15 == 0 && g->card_fly == 1) { /* the house's turn */
@@ -8390,6 +8397,7 @@ void game_card_tick(sf_game *g) {
             }
         } else if (!g->card_house_done) {
             card_deal(g, &g->card.house, 0);
+            card_clip(g, 0x2c);
             g->card_pending = 0;
             g->card_t++;
         }
@@ -8412,14 +8420,13 @@ static void card_pat(sf_surface *s, const sf_upd *u, int idx, int x, int y, int 
     if (idx < 0 || idx >= u->npatterns) return;
     /* the table (65) and the BLACKJACK / BUST labels (57, 58) are the engine's flag 5, no key */
     if (idx == 65 || idx == 57 || idx == 58)
-        sf_draw_pattern_nokey(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
-                              -1, alpha, NULL);
+        sf_draw_pattern_nokey(s, u, idx, x, y, -1, alpha, NULL);
     else
-        sf_draw_pattern_alpha(s, u, idx, x - u->patterns[idx].rect[0], y - u->patterns[idx].rect[1],
-                              -1, alpha);
+        sf_draw_pattern_alpha(s, u, idx, x, y, -1, alpha);
 }
 
-void draw_card_game(sf_surface *s, sf_game *g) {
+/* 0x40da90's drawing, in its order (layer 14, the windows' own: under the bar). */
+void draw_card_game(sf_surface *s, sf_game *g, const char_assets *pl, uint32_t weapon_layer) {
     if (!g->card_on) return;
     if (!g->card_loaded) {
         char dir[1600], path[1800];
@@ -8430,12 +8437,10 @@ void draw_card_game(sf_surface *s, sf_game *g) {
     if (g->card_loaded < 0) return;
     const sf_upd *u = &g->card_upd;
     int ox = (SCREEN_W - 640) / 2, oy = (SCREEN_H - 480) / 2;
-    if (g->items->has_status && g->items->status.npatterns > 119) /* the backdrop */
-        sf_draw_pattern_nokey(s, &g->items->status, 119, ox, oy, -1, 1000, NULL);
     card_pat(s, u, 65, ox + 32, oy + 40, 1000);                      /* the table */
     for (int x = 562; x > 492; x -= 10) card_pat(s, u, 53, ox + x, oy + 60, 1000); /* the deck */
-    card_pat(s, u, 55, ox + 80, oy + 120, 1000);
-    card_pat(s, u, 56, ox + 80, oy + 120, 500);
+    if (g->items->has_status && g->items->status.npatterns > 119) /* the frame, over the deck's edge */
+        sf_draw_pattern_nokey(s, &g->items->status, 119, ox, oy, -1, 1000, NULL);
     for (int row = 0; row < 2; row++) { /* 0 the house, 1 the player */
         const sf_card_hand *h = row ? &g->card.player : &g->card.house;
         int x0 = ox + 182 - 24 * row, y = oy + 70 + 140 * row;
@@ -8446,6 +8451,9 @@ void draw_card_game(sf_surface *s, sf_game *g) {
             card_pat(s, u, sf_card_pattern(h->c[i]), x, y, 1000);
         }
     }
+    card_pat(s, u, 55, ox + 80, oy + 120, 1000); /* the dealer and the shadow */
+    card_pat(s, u, 56, ox + 80, oy + 120, 500);
+    draw_card_figures(s, g, pl, weapon_layer, ox, oy);
     if (!g->card_stood) {
         card_pat(s, u, 63, ox + CARD_HIT_X - 3, oy + CARD_BTN_Y + 3, 500);
         card_pat(s, u, 59, ox + CARD_HIT_X, oy + CARD_BTN_Y, 1000);

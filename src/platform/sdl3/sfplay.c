@@ -320,6 +320,7 @@ static void prehud_draw(sf_surface *s, void *arg) {
     g_win.my = c->my;
     g_win.mdown = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0;
     draw_windows(s, c->game, c->pl, c->weapon_layer);
+    draw_card_game(s, c->game, c->pl, c->weapon_layer);
 }
 
 /* The camera. Default: the engine's scroll, the player's pixel minus the screen point he stands on (cam.h),
@@ -335,7 +336,7 @@ static void cam_snap_px(sf_camera *c, double px_f, double py_f, int map_w, int m
 static int cam_view_mode(const sf_game *g) {
     int right = g->inv && (g->inv->open || g->inv->special_open);
     int left = g->inv && (g->inv->shop || g->inv->store_open || g->inv->sheet_open || g->inv->magic_open);
-    left |= g->map_open != 0;
+    left |= g->map_open || g_win.warp; /* 0x48ce64, 0x48ce50 */
     if ((right && left) || g_win.missions || g_win.help || g->card_on) return SF_VIEW_NONE;
     return right ? SF_VIEW_LEFT : left ? SF_VIEW_RIGHT : SF_VIEW_FULL;
 }
@@ -3044,6 +3045,7 @@ title_session:
         if (crop_gate && crop_mx >= 0) { /* --crop-mx / --crop-my: left-press there afterwards and report */
             int page0 = g_win.warp_page;
             int took = win_click(&game, crop_mx, crop_my, 1);
+            win_draw_tick(&game);
             fprintf(stderr, "gate click at %d,%d: took %d, page %d -> %d, open %d, warp %d to %d spawn %d\n", crop_mx, crop_my,
                     took, page0, g_win.warp_page, g_win.warp, game.warp_pending, (int)game.warp_scen, (int)game.warp_spawn);
         }
@@ -3061,7 +3063,7 @@ title_session:
                 }
             } else fprintf(stderr, "icon: no such weapon\n");
         }
-        draw_card_game(&s, &game);
+        draw_card_game(&s, &game, &pl, weapon_layer);
         draw_visual(&s, &game);
         if (crop_shots) {
             char shot[1100];
@@ -4089,9 +4091,10 @@ title_session:
                 if (game.card_on) { /* 0x4484f0: the card table takes the clicks above y 412 (HIT, STAND) */
                     if (my < WIN_BOTTOM && button == SDL_BUTTON_LEFT) {
                         int cx = mx - (SCREEN_W - 640) / 2, cy = my - (SCREEN_H - 480) / 2;
-                        if (cy > CARD_BTN_Y && cy < CARD_BTN_Y + CARD_BTN_H) {
-                            if (cx > CARD_HIT_X && cx < CARD_HIT_X + CARD_BTN_W) game.card_click = 1;
-                            if (cx > CARD_STAND_X && cx < CARD_STAND_X + CARD_BTN_W) game.card_click = 2;
+                        game.card_click = 3; /* nowhere: only shuts the outcome */
+                        if (cy >= CARD_BTN_Y && cy < CARD_BTN_Y + CARD_BTN_H) {
+                            if (cx >= CARD_HIT_X && cx < CARD_HIT_X + CARD_BTN_W) game.card_click = 1;
+                            if (cx >= CARD_STAND_X && cx < CARD_STAND_X + CARD_BTN_W) game.card_click = 2;
                         }
                     }
                     chain_took = 1;
@@ -4572,12 +4575,7 @@ title_session:
         }
 
         /* The pictures and cards, and the world waiting behind them. */
-        if (game.vis_len >= 0 || game.card_on) { /* the world keeps running (0x41e4f0 has no gate) */
-            if (ticked) {
-                if (game.vis_len >= 0) game_visual_tick(&game);
-                else game_card_tick(&game);
-            }
-        }
+        if (ticked && game.vis_len >= 0) game_visual_tick(&game); /* the world keeps running (0x41e4f0 has no gate) */
         /* The original's ESC window (0x48ce5c) is a window like the status window: the object tick 0x4274f0 and the frame
          * 0x41e4f0 have no gate on it, so the world keeps running under it (only the input is gated). Only OpenSF's own
          * pages (Options, Key Bindings), which the engine does not have, hold the world. */
@@ -5609,6 +5607,8 @@ title_session:
         for (int t = 0; t < wtick; t++) game_portal_tick(&game, &au);
         if (wtick) { /* the HUD bars' logic tick, then the rain objects (the original's order in the frame, difftest 01000004) */
             hud_bar_advance(&inv, php > 0 ? php : game.hp_fallen, pmax_hp);
+            win_draw_tick(&game);
+            game_card_tick(&game); /* the card table is a window: its tick is its drawing's, after the bar's sparks */
             game_rain_after(&game, wtick);
         }
         if (dlg_late_set && dlg.open) { /* the talk box's click (see above), after the world tick */
@@ -5696,7 +5696,6 @@ title_session:
             g_tip_defer = 0;
         }
         pnet_draw(&pnet, &s, cam_x, cam_y);
-        draw_card_game(&s, &game);
         draw_visual(&s, &game);
         if (saved_t > 0.0f) {
             char msg[1100];
