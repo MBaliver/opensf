@@ -451,7 +451,12 @@ npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; t1..
 i32 nenemies                   enemies
 enemy[nenemies]: char_header + u8[320]
 
-i32 n_extra                    placed items (class 30000000): the count, then item records (confirmed, `0x427b50` / `0x462d30`); 0 in all 36
+i32 nitems                     items lying on the ground from the start (class 30000000, object number 18000000 + id); 0 in chapter 1, 84 in twelve maps of chapters 2 to 4
+item[nitems]:  char_header (char_id 0) + 5 x i32 (confirmed, `0x4292d0..0x4293da`):
+    t0       read and dropped (-1 or 0)
+    t1, t2   Item.Ibn category and number: the item factory `0x462d30` makes a new one (weapons, armor and accessories roll as any drop)
+    t3, t4   min and max gold, only for category 4 number 0: rand() % (max - min + 1) + min (`0x429390`); 0, 0 in all shipped records
+             A network client (`0x482db0` == 2) makes none of them: they come with the host's snapshot.
 i32 nspawns
 spawn[nspawns]:
     i32 id, x, y, dir          player entry/spawn points: id = entry * 4 + player

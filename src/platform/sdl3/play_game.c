@@ -4069,8 +4069,9 @@ int game_volley_roll(sf_game *g) {
  * the same order (their numbers). */
 void world_enemy_order(const sf_world *w, int ord[MAX_ENEMIES]) {
     /* by character number 14000000 + the record's id (walker10: the map loader 0x4299e0 walks the characters sorted by
-     * number, 01000002 lists its nests' ids 30000.. first); enemies with no record (-1) last, in slot order */
-#define EKEY(I) (w->enemies[I].mct_idx >= 0 && w->enemies[I].mct_idx < w->mct.nenemies ? (int64_t)w->mct.enemies[w->enemies[I].mct_idx].id : INT64_MAX)
+     * number, 01000002 lists its nests' ids 30000.. first); enemies with no record (-1) last, in slot order,
+     * with the empty slots (nobody reads those; sorting them first cost a shift of the whole list each) */
+#define EKEY(I) (w->enemies[I].active && w->enemies[I].mct_idx >= 0 && w->enemies[I].mct_idx < w->mct.nenemies ? (int64_t)w->mct.enemies[w->enemies[I].mct_idx].id : INT64_MAX)
     for (int i = 0; i < MAX_ENEMIES; i++) {
         int64_t key = EKEY(i);
         int j = i;

@@ -139,8 +139,8 @@ static int info_mct(const char *path, const uint8_t *data, long len, int verbose
     int used = sf_mct_parse(&m, data, len);
     if (used < 0) return -1;
     int trailing = used != len;
-    printf("ok   %s mct map=%s bgm=%d objs=%d npcs=%d enemies=%d spawns=%d area=\"%s\"%s\n",
-           path, m.map_name, m.bgm_id, m.nobjs, m.nnpcs, m.nenemies, m.nspawns,
+    printf("ok   %s mct map=%s bgm=%d objs=%d npcs=%d enemies=%d items=%d spawns=%d area=\"%s\"%s\n",
+           path, m.map_name, m.bgm_id, m.nobjs, m.nnpcs, m.nenemies, m.nitems, m.nspawns,
            m.area_name, trailing ? "  TRAILING BYTES" : "");
     if (verbose) {
         for (int i = 0; i < m.nspawns; i++)
@@ -165,6 +165,10 @@ static int info_mct(const char *path, const uint8_t *data, long len, int verbose
             printf("  enemy %d id=%d char=%d \"%s\" pos=(%d,%d) dir=%d\n",
                    i, m.enemies[i].id, m.enemies[i].char_id, m.enemies[i].name,
                    m.enemies[i].x, m.enemies[i].y, m.enemies[i].dir);
+        for (int i = 0; i < m.nitems; i++)
+            printf("  item %d id=%d %d:%d gold=%d..%d pos=(%d,%d) show=%d mean=%d exst=%d\n",
+                   i, m.items[i].id, m.items[i].kind, m.items[i].item, m.items[i].gold_min,
+                   m.items[i].gold_max, m.items[i].x, m.items[i].y, m.items[i].show, m.items[i].mean, m.items[i].exst);
     }
     sf_mct_free(&m);
     return trailing ? -1 : 0;

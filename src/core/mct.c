@@ -194,8 +194,25 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
     for (int32_t i = 0; i < nenemies; i++)
         if (read_char_entry(&r, &m->enemies[i], 320, m->enemy_tails[i]) < 0) goto fail;
 
-    int32_t n_extra = sf_rd_i32(&r);
-    if (r.err || n_extra != 0) goto fail;
+    int32_t nitems = sf_rd_i32(&r);
+    if (r.err || nitems < 0 || nitems > 10000) goto fail;
+    m->items = calloc((size_t)nitems + 1, sizeof *m->items);
+    if (!m->items) goto fail;
+    m->nitems = (int)nitems;
+    for (int32_t i = 0; i < nitems; i++) {
+        /* the characters' header, then a word the loader reads and drops and four of its own */
+        sf_mct_char c;
+        uint8_t raw[20];
+        if (read_char_entry(&r, &c, sizeof raw, raw) < 0) goto fail;
+        sf_rd t;
+        sf_rd_init(&t, raw + 4, 16);
+        sf_mct_item *it = &m->items[i];
+        *it = (sf_mct_item){ .id = c.id, .x = c.x, .y = c.y, .show = c.show, .mean = c.mean, .exst = c.exst };
+        it->kind = sf_rd_i32(&t);
+        it->item = sf_rd_i32(&t);
+        it->gold_min = sf_rd_i32(&t);
+        it->gold_max = sf_rd_i32(&t);
+    }
 
     int32_t nspawns = sf_rd_i32(&r);
     if (r.err || nspawns < 0 || nspawns > 10000) goto fail;
@@ -248,6 +265,7 @@ void sf_mct_free(sf_mct *m) {
     free(m->objs);
     free(m->npcs);
     free(m->enemies);
+    free(m->items);
     free(m->spawns);
     memset(m, 0, sizeof *m);
 }

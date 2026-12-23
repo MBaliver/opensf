@@ -438,6 +438,16 @@ void scenario_list_scan(const char *gamedir) {
     for (int i = 0; i < n; i++) SCENARIO_LIST[i] = scen_names[i];
     qsort(SCENARIO_LIST, (size_t)n, sizeof *SCENARIO_LIST, scen_cmp);
     NUM_SCENARIOS = n;
+
+    /* Which game this is: from its exe, or by the chapters the folder holds (scenarios 0N000000). */
+    char exe[1600];
+    long len = 0;
+    uint8_t *d = sf_path_ci(exe, sizeof exe, gamedir, "ShadowFlare.exe") ? sf_read_file(exe, &len) : NULL;
+    int b = sf_net_build_scan(d, len);
+    free(d);
+    for (int i = 0; b < 0 && i < n; i++)
+        if (SCENARIO_LIST[i][0] == '0' && SCENARIO_LIST[i][1] > '1' && SCENARIO_LIST[i][1] <= '4') b = 4;
+    sf_net_build_b = b < 0 ? 1 : b;
 }
 
 void world_free(sf_world *w) {
@@ -521,7 +531,7 @@ static void world_spawn_spot(const sf_world *w, int32_t spawn_id, int32_t *out_p
     }
 }
 
-static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const char *target,
+static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *gamedir, const char *target,
                       int32_t spawn_id, int32_t *out_px, int32_t *out_py, int *out_pdir,
                       int *out_bgm) {
     sf_world nw;
@@ -718,8 +728,20 @@ static int world_load(sf_world *w, sf_item_bank *ib, const char *gamedir, const 
         *out_bgm = bgm_idx;
     }
 
-    /* The original places nothing on the ground at a map's start (confirmed by the differential harness:
-     * an early OpenSF demo dropped a Bastard Sword and a potion near the spawn; removed). */
+    /* The items the file lays on the ground (0x4292c8; none in chapter 1). A network client makes none
+     * (0x482db0 == 2): the host sends them. */
+    for (int i = 0; nw.has_mct && ib && ib->has_ibn && net_mode != 2 && i < nw.mct.nitems; i++) {
+        const sf_mct_item *mi = &nw.mct.items[i];
+        int slot = world_spawn_drop(&nw, ib, sf_ibn_find(&ib->ibn, mi->kind, mi->item), mi->x, mi->y);
+        if (slot < 0) {
+            fprintf(stderr, "ground item %d (%d:%d) not placed\n", (int)mi->id, (int)mi->kind, (int)mi->item);
+            continue;
+        }
+        int32_t span = mi->gold_max - mi->gold_min + 1;
+        if (mi->kind == SF_ITEM_MISC && mi->item == 0) /* gold: 0x429390 */
+            nw.drops[slot].amount = mi->gold_min + (span > 0 ? sf_crt_rand() % span : 0);
+        if (g_net_active) nw.drops[slot].net_id = 18000000 + mi->id; /* a client gets it with the map's snapshot */
+    }
 
     nw.arrow_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_ARROW);
     nw.bolt_asset = get_opt_asset(&nw, gamedir, SF_MISSILE_OPT_BOLT);
@@ -1113,7 +1135,7 @@ int game_load_foreign(sf_game *g, const char *gamedir, const char *target) {
     int32_t px = 0, py = 0;
     int pdir = 0, bgm = 0;
     if (stash_get(g, gamedir, target) <= 0) {
-        if (world_load(g->w, g->items, gamedir, target, 0, &px, &py, &pdir, &bgm) != 0 || !g->w->has_mct) return -1;
+        if (world_load(g->w, g->net_mode, g->items, gamedir, target, 0, &px, &py, &pdir, &bgm) != 0 || !g->w->has_mct) return -1;
         draw_enemy_phases(g);
         if (g->w->has_scs) bind_script(g);
     }
@@ -1152,7 +1174,7 @@ int game_load_world(sf_game *g, const char *gamedir, const char *target, int32_t
         *bgm = world_bgm(g->w);
     } else {
         game_script_stop(g); /* the interpreter points into the world being replaced */
-        rc = world_load(g->w, g->items, gamedir, target, spawn_id, px, py, pdir, bgm);
+        rc = world_load(g->w, g->net_mode, g->items, gamedir, target, spawn_id, px, py, pdir, bgm);
         if (rc != 0 && left[0] && stash_get(g, gamedir, left) > 0) { /* stay where we were */
             g->dlg->open = 0;
             g->warp_pending = 0;

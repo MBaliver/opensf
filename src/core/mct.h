@@ -61,6 +61,17 @@ typedef struct {
     int32_t dir;
 } sf_mct_spawn;
 
+/* An item lying on the ground from the start (object 18000000 + id; chapters 2 to 4 only).
+ * The loader 0x427b50 makes it with the item factory, so it rolls its attributes like any
+ * new item, and never on a network client. */
+typedef struct {
+    int32_t id;
+    int32_t x, y;
+    int32_t kind, item;      /* Item.Ibn category and number */
+    int32_t gold_min, gold_max; /* kind 4, item 0: rand() % (max - min + 1) + min pieces */
+    int32_t show, mean, exst;
+} sf_mct_item;
+
 typedef struct {
     char map_name[64];  /* base name extracted from Map\<name>.map, e.g. "f00_02" */
     char area_name[128];
@@ -77,6 +88,8 @@ typedef struct {
     sf_mct_char *npcs;
     int nenemies;
     sf_mct_char *enemies;
+    int nitems;
+    sf_mct_item *items;
     uint8_t (*npc_tails)[48];    /* per NPC: the 12 words after its header, decoded by sf_mct_npc_tail */
     uint8_t (*enemy_tails)[320]; /* per enemy: its stat block, see sf_enemy_decode (combat.h) */
     int nspawns;

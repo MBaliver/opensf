@@ -129,7 +129,7 @@ static void test_layouts(void) {
 
     /* info 1: the build triple (2, 1, 0) then the record */
     static uint8_t jb[SF_NP_JOIN_SZ];
-    sf_np_join jn = { SF_NET_BUILD_A, SF_NET_BUILD_B, SF_NET_BUILD_C, pl };
+    sf_np_join jn = { SF_NET_BUILD_A, (uint32_t)sf_net_build_b, SF_NET_BUILD_C, pl };
     CHECK(sf_np_enc_join(jb, sizeof jb, &jn) == SF_NP_JOIN_SZ);
     CHECK(jb[0] == 2 && jb[4] == 1 && jb[8] == 0 && !memcmp(jb + 12, pb, SF_NP_PLAYER_SZ));
     sf_np_join jn2;

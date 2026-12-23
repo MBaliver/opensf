@@ -31,8 +31,12 @@ enum {
     SF_NI_SNAP_ELIV = 0x23, SF_NI_REVIVE = 0x24,
 };
 
-/* The build triple the host compares in the join request (set by 0x420c10: 2, 1, 0). */
-enum { SF_NET_BUILD_A = 2, SF_NET_BUILD_B = 1, SF_NET_BUILD_C = 0 };
+/* The build triple the host compares in the join request (set by 0x420c10): 2, 1, 0 in chapter 1's
+ * game and 2, 4, 0 in the one with chapters 1 to 4. The middle number is the running game's. */
+enum { SF_NET_BUILD_A = 2, SF_NET_BUILD_C = 0 };
+extern int sf_net_build_b;
+/* The middle number out of ShadowFlare.exe: the operand of 0x420c21's mov [0x48e2bc], imm32. -1 = not found. */
+int sf_net_build_scan(const uint8_t *exe, long len);
 
 /* ---- sizes ---- */
 enum {

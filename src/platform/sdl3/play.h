@@ -51,7 +51,7 @@ extern int SCREEN_W;
 enum {
     SCREEN_H = 480,
     MAX_PATH = 128,
-    MAX_ENEMIES = 160, /* the biggest scenario places 127 enemies (00000001); all of them exist from the start */
+    MAX_ENEMIES = 640, /* the biggest scenario places 587 enemies (chapter 1: 127, in 00000001); all of them exist from the start */
     ICON_FILES = 14,
     HUD_H = 68,
     MAX_NPCS = 16,
@@ -1031,7 +1031,7 @@ extern win_state g_win;
 
 /* The scenarios PageUp / PageDown step through: every Scenario/<8 hex digits>
  * folder of the game with a Scenario.Mct, in order (scenario_list_scan). */
-enum { MAX_SCENARIOS = 64 };
+enum { MAX_SCENARIOS = 512 }; /* 36 in chapter 1, 209 with all four */
 extern const char *SCENARIO_LIST[MAX_SCENARIOS];
 extern int NUM_SCENARIOS;
 void scenario_list_scan(const char *gamedir);

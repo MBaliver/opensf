@@ -847,7 +847,9 @@ static void render_title_main(sf_surface *view, const title_state *st) {
     draw_text(view, 8, 460, "User:", ver_col);
     /* the name is HKLM\\SOFTWARE\\Missinglink\\ShadowFlare "User" (0x401282..0x401368); a machine without that key shows the default, 29 dashes */
     draw_text(view, 40, 460, "-----------------------------", ver_col);
-    draw_text(view, 530, 460, "Version 2.001.000", ver_col);
+    char ver[32];
+    snprintf(ver, sizeof ver, "Version %d.%03d.%03d", SF_NET_BUILD_A, sf_net_build_b, SF_NET_BUILD_C);
+    draw_text(view, 530, 460, ver, ver_col);
 
 }
 

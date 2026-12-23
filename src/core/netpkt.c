@@ -428,3 +428,13 @@ int sf_np_line(int info) {
         return (info >= SF_NI_SNAP_PLAYERS && info <= SF_NI_SNAP_NETFLAGS) || info == SF_NI_SNAP_ELIV ? 0 : -1;
     }
 }
+
+int sf_net_build_b = 1;
+
+int sf_net_build_scan(const uint8_t *exe, long len) {
+    static const uint8_t MOV[6] = { 0xC7, 0x05, 0xBC, 0xE2, 0x48, 0x00 };
+    for (long i = 0; exe && i + 10 <= len; i++)
+        if (exe[i] == MOV[0] && !memcmp(exe + i, MOV, sizeof MOV))
+            return exe[i + 6] < 100 && !exe[i + 7] && !exe[i + 8] && !exe[i + 9] ? exe[i + 6] : -1;
+    return -1;
+}
