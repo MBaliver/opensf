@@ -1,4 +1,5 @@
 # blocks.py RESDIR...: 32x32 blocks of each shot against OpenSF's frames around it: one frame must match all of them, pixel for pixel.
+# (OPENSF_REPLAY_NEAR=N, up to 40, makes the round keep more than 5 of them on each side.)
 # Prints the shots where it does not: the frame that fits most blocks, how many blocks are off it and by how much, and the first few
 # (x, y, the frames that would fit). Off by one everywhere for one kind of object = its counter is counted before it is drawn.
 import sys,os,collections
@@ -9,7 +10,7 @@ for r in sys.argv[1:]:
     for n in sorted(os.listdir(r+'/orig')):
         if not n.endswith('.png'): continue
         k=n[:-4]; o=Image.open(f'{r}/orig/{n}').convert('RGB'); F={}
-        for d in range(-5,6):
+        for d in range(-40,41):
             f=f'{r}/osf/{k}{"" if d==0 else "_"+("m" if d<0 else "p")+str(abs(d))}.png'
             if os.path.exists(f): F[d]=ImageChops.difference(o,Image.open(f).convert('RGB')).convert('L')
         if not F: continue

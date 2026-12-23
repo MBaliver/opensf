@@ -180,18 +180,23 @@ static void write_ppm(const char *dir, const char *name, const uint32_t *fb, int
     fprintf(stderr, "replay: shot %s\n", path);
 }
 
-/* A shot also writes the REPLAY_NEAR frames before (NAME_m1..) and after (NAME_p1..): the original's picture is taken
+/* A shot also writes the 5 frames before (NAME_m1..) and after (NAME_p1..): the original's picture is taken
  * from the outside, on the event's tick or a few later, so the comparison picks the closest of them. */
-enum { REPLAY_NEAR = 5 };
+enum { REPLAY_NEAR_MAX = 40 }; /* OPENSF_REPLAY_NEAR=N: more of them, for a picture taken late on a busy machine */
 int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
-    static uint32_t *ring[REPLAY_NEAR]; /* the last frames' 640 x 480 windows */
+    static uint32_t *ring[REPLAY_NEAR_MAX]; /* the last frames' 640 x 480 windows */
     static int nring;                   /* frames seen */
     static char post[48];
     static int post_k;
+    static int near;
+    if (!near) {
+        near = getenv("OPENSF_REPLAY_NEAR") ? atoi(getenv("OPENSF_REPLAY_NEAR")) : 5;
+        near = near < 1 ? 1 : near > REPLAY_NEAR_MAX ? REPLAY_NEAR_MAX : near;
+    }
     char nm[64];
     int hit = 0, same = 0;
-    if (post[0] && nring && ring[(nring - 1) % REPLAY_NEAR]) {
-        const uint32_t *p = ring[(nring - 1) % REPLAY_NEAR];
+    if (post[0] && nring && ring[(nring - 1) % near]) {
+        const uint32_t *p = ring[(nring - 1) % near];
         int y = 0;
         while (y < 480 && !memcmp(p + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *p)) y++;
         same = y == 480;
@@ -199,12 +204,12 @@ int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
     if (post[0] && !same) {
         snprintf(nm, sizeof nm, "%s_p%d", post, ++post_k);
         write_ppm(r->dir, nm, fb, fb_w, ox, oy);
-        if (post_k == REPLAY_NEAR) post[0] = 0;
+        if (post_k == near) post[0] = 0;
     }
     if (r->shot[0]) {
         write_ppm(r->dir, r->shot, fb, fb_w, ox, oy);
-        for (int k = 1; k <= REPLAY_NEAR && k <= nring; k++) {
-            const uint32_t *p = ring[(nring - k) % REPLAY_NEAR];
+        for (int k = 1; k <= near && k <= nring; k++) {
+            const uint32_t *p = ring[(nring - k) % near];
             if (!p) continue;
             snprintf(nm, sizeof nm, "%s_m%d", r->shot, k);
             write_ppm(r->dir, nm, p, 640, 0, 0);
@@ -215,13 +220,13 @@ int replay_shot(sf_replay *r, const uint32_t *fb, int fb_w, int ox, int oy) {
         hit = 1;
     }
     /* two frames a tick: one alike the last is not a neighbour */
-    if (nring && ring[(nring - 1) % REPLAY_NEAR]) {
-        const uint32_t *p = ring[(nring - 1) % REPLAY_NEAR];
+    if (nring && ring[(nring - 1) % near]) {
+        const uint32_t *p = ring[(nring - 1) % near];
         int y = 0;
         while (y < 480 && !memcmp(p + (size_t)y * 640, fb + (size_t)(y + oy) * (size_t)fb_w + (size_t)ox, 640 * sizeof *p)) y++;
         if (y == 480) return hit;
     }
-    uint32_t **slot = &ring[nring % REPLAY_NEAR];
+    uint32_t **slot = &ring[nring % near];
     if (!*slot) *slot = malloc(640 * 480 * sizeof **slot);
     if (*slot)
         for (int y = 0; y < 480; y++)
