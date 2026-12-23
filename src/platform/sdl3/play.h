@@ -962,6 +962,7 @@ enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF
     X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS, 0) \
     X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0) \
     X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0) \
+    X(belt_tip, "Tooltips of the Belt's Items", OSF_SEC_ITEMS, 0) \
     X(stack_items, "Stack Potions and Food", OSF_SEC_ITEMS, 1) \
     /* Companion */ \
     X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1) \

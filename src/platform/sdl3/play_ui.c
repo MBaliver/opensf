@@ -4114,7 +4114,7 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
     if (out_shop) *out_shop = 0;
     if (!inv || mx < 0 || my < 0) return NULL;
     /* the item window's and the shop's tooltips are asked with an item in the hand too (0x408cf0, 0x408f50); the
-     * storage lists' (0x409000, 0x4090b0) and the belt's are not */
+     * storage lists' (0x409000, 0x4090b0) are not */
     if (inv->shop) {
         int r = shop_row_at(inv, ui, mx, my);
         if (r >= 0) {
@@ -4146,7 +4146,9 @@ const sf_item *ui_hovered_item(int sw, int sh, const sf_inv *inv, const sf_ui_la
         int n = special_item_at(inv, mx, my);
         if (n >= 0) { if (out_st) *out_st = &inv->bag_st[n]; return inv->bag[n]; }
     }
-    if (inv->bank && inv->bank->has_hud && !inv->held) {
+    /* The original has no tooltip for the belt: 0x409160 is asked by the item window, the special items, the shop and
+     * the two storage lists only (confirmed 2026-12-22, c03020002). */
+    if (OSF_X(belt_tip) && inv->bank && inv->bank->has_hud && !inv->held) {
         for (int i = 0; i < BELT_W * BELT_H; i++) {
             int bx, by;
             hud_belt_slot(i, &bx, &by);
