@@ -2754,7 +2754,10 @@ int save_shot_write(const char *save_name) {
  * tags, balloons) from the player's spot, which stands at the middle of the screen: they do not shake. */
 int g_shake_x, g_shake_y;
 
-int g_box_any; /* set by render_frame: some object's pixel is inside the pick box */
+/* Some object's pixel is inside the pick box: _now of the frame just drawn (render_frame), g_box_any of the tick's pick list. The
+ * engine takes the brightness and the colour from the one list, so an enemy that steps out of the box never leaves it bright and
+ * white for a tick. */
+int g_box_any, g_box_now;
 void draw_target_box(sf_surface *s, int mx, int my, int hover_kind) {
     static const int PICK[5] = { 0, 12, 16, 24, 48 };
     int h = PICK[g_opt.range < 0 || g_opt.range > 4 ? 2 : g_opt.range];
@@ -2872,6 +2875,7 @@ static int g_tick_nhv;
 
 void hover_tick(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my) {
     g_tick_nhv = find_hover_list(w, ib, cam_x, cam_y, mx, my, g_tick_hv, HV_MAX);
+    g_box_any = g_box_now;
 }
 
 void hover_tick_clear(void) { g_tick_nhv = 0; }
@@ -2956,6 +2960,7 @@ static void bar_sparks(int bar, int w) {
             if (*n != 0 && (bar == 0 || *n == 1)) {
                 g_bar.sp[bar][i].s = (bar_rand() & 7) + 5;
                 g_bar.sp[bar][i].off = bar_rand() & 7;
+                g_bar.sp[bar][i].x = -1; /* first drawn on the next tick */
             } else {
                 *n = 0;
             }
@@ -3129,7 +3134,7 @@ static void draw_hud(sf_surface *s, const sf_item_bank *ib, const sf_inv *inv,
         /* sparks over the filled parts (Bar pattern 6, a dot; the look is the engine's, the motion is read) */
         for (int bar = 0; bar < 2 && ib->hud.npatterns > 6; bar++)
             for (int k = 0; k < BAR_SLOTS; k++) {
-                if (g_bar.sp[bar][k].n == 0) continue;
+                if (g_bar.sp[bar][k].n == 0 || g_bar.sp[bar][k].x < 0) continue;
                 /* 0x4039f0: Bar 6, flags 7 (no key, added, no clip), scale 1000 or 2000, opacity
                  * (22 - 7 * (s & 1)) * s */
                 int sp = g_bar.sp[bar][k].s, big = sp & 1;
@@ -4250,7 +4255,7 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
     int anim = 0;
     if (so->is_anim) {
         anim = so->anim_or_pat;
-        /* 0x45ddd0: the scenery's facing (+0x10) is 8 and its animation sits on chart 8; a chart that
+        /* 0x45ddd0: drawn with the scenery's facing (+0x10), counted by chart 8's length; a chart that
          * does not loop (animation status bit 0) holds its last frame */
         int len = caf_len(&ca->caf, anim, 8);
         int m = anim >= 0 && anim < ca->caf.nanims && ca->caf.anims[anim].charts[8].frames > 0
@@ -4268,7 +4273,8 @@ int pick_actor_sobj(const sf_world *w, const sobj_t *so, sf_actor *out) {
         .caf = so->is_anim ? &ca->caf : NULL,
         .sprites = &ca->sprites,
         .shadow = ca->has_shadow ? &ca->shadow : NULL,
-        .anim = anim, .dir = so->is_anim ? 8 : 0, .frame = fr,
+        .anim = anim, .dir = so->is_anim ? so->dir : 0, .frame = fr,
+        .tint = so->tint[0] != 1000 || so->tint[1] != 1000 || so->tint[2] != 1000 ? so->tint : NULL,
         .layer_mask = 0, .is_player = 0, .floor = so->floor, .nopick = !so->mean,
         .alpha = so->trans > 1000 ? 1000 : so->trans, /* the object's opacity, 1..999 translucent (0 draws nothing) */
         .height = so->height, /* SetHeight(+0xe4) */
@@ -4754,9 +4760,9 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
          * player and the companion included, not only what a click would act on; scenery whose MEAN is 0 is not
          * in it (seen: the jet nozzle 58000 of 00010002 under the cursor leaves the box at 100) */
         int h = pick_half();
-        g_box_any = 0;
-        for (int i = 0; h > 0 && i < nactors && !g_box_any; i++)
-            if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], wcx, wcy, wmx - h, wmy - h, wmx + h, wmy + h)) g_box_any = 1;
+        g_box_now = 0;
+        for (int i = 0; h > 0 && i < nactors && !g_box_now; i++)
+            if (!actors[i].floor && !actors[i].nopick && sf_actor_pick(&actors[i], wcx, wcy, wmx - h, wmy - h, wmx + h, wmy + h)) g_box_now = 1;
     }
 
     if (tiled) {
@@ -4777,7 +4783,7 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                                          a->frame, ax - wcx, ay - wcy, a->layer_mask, -1,
                                          a->tint, a->layer_tint, a->nlayer_tint);
             } else {
-                if (a->shadow) sf_draw_pattern(ws, a->shadow, a->frame, ax - wcx, ay - wcy, 0);
+                if (a->shadow) sf_draw_pattern(ws, a->shadow, a->frame, ax - wcx, ay - wcy, -1);
                 sf_draw_pattern_tinted(ws, a->sprites, a->frame, ax - wcx, ay - wcy,
                                        -1, 1000, a->tint);
             }
@@ -5568,7 +5574,7 @@ static void draw_warp(sf_surface *s, const sf_game *g) {
         int la = g_opt.latin1_accents;
         if (g_font) g_opt.latin1_accents = 0; /* digits and the game's own full-width stroke: nothing to accent */
         snprintf(txt, sizeof txt, g_font ? "%2d \x81^ %2d" : "%2d  / %2d", g_win.warp_page + 1, pages);
-        int x = ((0x99 - 6 * 8) >> 1) + 0x55; /* the string is 8 bytes long either way */
+        int x = ((0x99 - 6 * 8) >> 1) + 0x54; /* the string is 8 bytes long either way */
         draw_text(s, ox + x + 1, 0x173, txt, 0xFF000000u);
         draw_text(s, ox + x, 0x172, txt, 0xFFE0E0E0u);
         g_opt.latin1_accents = la;

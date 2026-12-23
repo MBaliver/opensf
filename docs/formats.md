@@ -435,8 +435,11 @@ obj[nobjs]:
                                0x2000 = does not fade when it occludes the player
     i32 opacity                initial SETCHARTRANS value, 0..1000: 0 draws nothing, 1..999 is drawn at that opacity
                                (OpenSF: the sprite's alpha, or the level of an additive one), 1000 opaque
-    i32 unused                 0
-    i32 strength[3]            R, G, B, 1000 everywhere
+    i32 pass_shots             the engine's +0xf8: 1 = missiles (`0x45e1e0`) and the mode-1 area and sweep tests
+                               (`0x4145b0`, `0x414990`) go through it although it is solid for walkers
+                               (24 objects, chapter 4 only); 0 everywhere else
+    i32 strength[3]            R, G, B per mille (+0x10c, +0x110, +0x114), 1000 = as painted; other values only in
+                               03000404, 04000006, 04060003, 04060005 and 04900002
 
 i32 nnpcs                      NPCs / partners
 npc[nnpcs]:  char_header + tail, 12 x i32 (confirmed structure, `0x427b50`; t1..t3, t9 and `1 - t10` land in the object's `+0xc4`, `+0xc8`, `+0xcc`, `+0xd4`, `+0xd0` (`0x45d120` copies the ten block words; t1 = the pace of the walk, t2 = its tick limit, t3 = the idle ticks, `1 - t10` = wanders, t9 only for C_SETANGLETO, see "The people's state machine": the wander, confirmed 2026-12-11):
@@ -2219,6 +2222,9 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   non-neutral tint the engine would colour the entry with a bug: `R = tintR >= 1000 ? (tintR - 1000) * 255 / 1000 : 0`,
   and G and B use the **R** tint's value too (when their own tint is >= 1000); no packet of the game does that.
   OpenSF: `put_px` in `blit.c` (the bug is reproduced for a caller that passes a tint on a shadow).
+  The shadow packet asks for palette -1, the pattern's own. All 19 patterns of `Map/Pattern/Sstone.sdw` have -1 there
+  too, so the stones of `stone.njp` have no shadow in the game although the file holds one (confirmed against the
+  original, 2026-12-22; the only such file).
 - **Objects.** With the option on, objects sorted in front of the player
   are faded.
 - **Click range.** The pick collects the objects inside a box around the

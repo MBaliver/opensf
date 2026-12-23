@@ -172,7 +172,9 @@ int sf_mct_parse(sf_mct *m, const uint8_t *data, long len) {
         o->linked_enemy = sf_rd_i32(&r);
         o->blend = sf_rd_i32(&r);
         o->opacity = sf_rd_i32(&r);
-        if (!sf_rd_take(&r, 16) || r.err) goto fail;
+        o->pass_shots = sf_rd_i32(&r) == 1;
+        for (int k = 0; k < 3; k++) o->tint[k] = sf_rd_i32(&r);
+        if (r.err) goto fail;
     }
 
     int32_t nnpcs = sf_rd_i32(&r);

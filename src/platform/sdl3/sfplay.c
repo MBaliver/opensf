@@ -3072,8 +3072,10 @@ title_session:
             if (screenshot_write(crop_shots, &s, shot, sizeof shot) == 0) fprintf(stderr, "screenshot: %s\n", shot);
         }
         if (g_opt.range_box && g_game_ui && !crop_inv && !crop_menu && !crop_confirm && crop_keys < 0 && !g_win.dye && crop_mx >= 0 && crop_my >= 0 &&
-            crop_my < SCREEN_H - HUD_H)
+            crop_my < SCREEN_H - HUD_H) {
+            g_box_any = g_box_now; /* one frame, no ticks */
             draw_target_box(&s, crop_mx, crop_my, chk);
+        }
         if (crop_confirm) {
             confirm_walk(&s, &i18n, CONFIRM_RETURN_TITLE, crop_mx, crop_my);
         } else if (crop_osf) {
@@ -3953,6 +3955,8 @@ title_session:
         if (ticked) {
             chase_end = 0;
             in_poll(&in_s, SCREEN_W, SCREEN_H);
+            if (warp_rest || warp_waiting) /* the tick that loads a map reads the buttons and does nothing with them: its click is lost */
+                for (int bi = 0; bi < 2; bi++) in_s.b[bi].pressed = in_s.b[bi].released = 0;
             int mx = in_s.cx, my = in_s.cy;
             int bar_x = mx - (SCREEN_W - 640) / 2, bar_y = my - (SCREEN_H - 480); /* the 640 x 480 frame of 0x445bd0 */
             int chain_took = 0;

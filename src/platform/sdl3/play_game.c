@@ -2197,8 +2197,8 @@ void game_sync_objects(sf_game *g) {
         so->mean = mean;
         so->usable = mean && sf_scr_has_block(&g->vm, SF_SCS_ST_CHECK, ch);
         if (so->solid && so->rect[2] > so->rect[0] && so->rect[3] > so->rect[1])
-            sf_nav_block_rect(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
-                              so->x + so->rect[2], so->y + so->rect[3]);
+            sf_nav_block_rect_shots(&g->w->nav, so->x + so->rect[0], so->y + so->rect[1],
+                                    so->x + so->rect[2], so->y + so->rect[3], so->pass_shots);
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         enemy_t *e = &g->w->enemies[i];
@@ -4458,7 +4458,7 @@ static int scenery_nearest(const sf_game *g, int32_t x, int32_t y, int half, int
     int found = 0;
     for (int i = 0; i < MAX_SOBJS; i++) {
         const sobj_t *so = &g->w->sobjs[i];
-        if (!so->active || !so->solid || so->rect[2] <= so->rect[0] || so->rect[3] <= so->rect[1]) continue;
+        if (!so->active || !so->solid || so->pass_shots || so->rect[2] <= so->rect[0] || so->rect[3] <= so->rect[1]) continue;
         if (x + half < so->x + so->rect[0] || x - half > so->x + so->rect[2] ||
             y + half < so->y + so->rect[1] || y - half > so->y + so->rect[3])
             continue;

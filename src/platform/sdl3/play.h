@@ -421,7 +421,10 @@ typedef struct {
     int32_t blend;       /* Mct tail[3]: the display object's extra status bits (0x2000 = never fades as an occluder) */
     int floor;           /* floor-layer object: drawn under everything else */
     int light;           /* Dark.njp part light + 1 lit around it, -1 = none */
-    int32_t height;      /* Mct tail[0]: drawn this high above its spot (flames, gate rings of chapters 2 to 4) */
+    int32_t height;      /* Mct tail[0]: drawn this high above its spot (flames, gate rings) */
+    int dir;             /* the animation's chart (Mct raw[0]): 8, two objects of chapter 2 have 5 */
+    int pass_shots;      /* solid, but missiles fly through it (+0xf8) */
+    int16_t tint[3];     /* R, G, B strength per mille (+0x10c..) */
     int forced;          /* ABSOLUTEOBJECTFLAG: f_show / f_mean / f_exst replace the net flags */
     int f_show, f_mean, f_exst;
 } sobj_t;
@@ -1444,6 +1447,7 @@ void find_hover(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y,
                 int *out_kind, int *out_idx);
 void hover_tick(const sf_world *w, const sf_item_bank *ib, int cam_x, int cam_y, int mx, int my);
 void hover_tick_clear(void);
+extern int g_box_any, g_box_now; /* play_ui.c: is anything in the pick box (the tick's, the frame's) */
 void hover_tick_top(const sf_world *w, int *out_kind, int *out_idx);
 /* The whole hover list (the engine's RKC_RPGSCRN_OBJECTDISP of 0x4165d0): everything the pick box
  * touches, the one find_hover returns LAST. Returns the count (at most `max`). */

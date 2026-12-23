@@ -262,7 +262,7 @@ static void draw_caf_frame_cell(sf_surface *dst, const sf_caf *caf, const sf_upd
         for (int i = 0; i < n; i++) {
             const sf_caf_cell *c = &chart->layers[order[i]].cells[frame];
             if (!(c->status & SF_CELL_SHADOW)) continue;
-            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, 0, 1000); /* the cell's own opacity is not passed on */
+            sf_draw_pattern_alpha(dst, shadow, c->object, ax, ay, -1, 1000); /* the cell's own opacity is not passed on */
         }
     }
     if (shadow_pass == 1 || !sprites) return;
@@ -745,7 +745,7 @@ static void paint_scene_band(void *arg, int b0, int b1) {
                 int px, py;
                 sf_obl_world_to_pixel(o->x, o->y, &px, &py);
                 sf_draw_pattern(dst, sf_map_slot(map, o->slot + 1), o->pattern,
-                                px - cam_x, py - cam_y, 0);
+                                px - cam_x, py - cam_y, -1); /* the pattern's own palette: Sstone.sdw has none, so no shadow */
             } else if ((a_floor_or_cls(actors, id, &cls) != 0) == underlay) {
                 const sf_actor *a = &actors[entry_actor(id, &cls)];
                 int px, py;
@@ -755,7 +755,7 @@ static void paint_scene_band(void *arg, int b0, int b1) {
                     sf_draw_caf_frame_fx(dst, a->caf, a->sprites, a->shadow, a->anim, a->dir, a->frame,
                                          px - cam_x, py - cam_y, a->layer_mask, 1, NULL, NULL, 0, fl, 1000);
                 } else if (a->shadow) {
-                    sf_draw_pattern(dst, a->shadow, a->frame, px - cam_x, py - cam_y, 0);
+                    sf_draw_pattern(dst, a->shadow, a->frame, px - cam_x, py - cam_y, -1);
                 }
             }
         }

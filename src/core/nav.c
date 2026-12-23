@@ -83,9 +83,13 @@ int sf_nav_proj_box_walkable(const sf_nav *nav, int32_t x0, int32_t y0, int32_t 
 }
 
 void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+    sf_nav_block_rect_shots(nav, x0, y0, x1, y1, 0);
+}
+
+void sf_nav_block_rect_shots(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int pass_shots) {
     if (!nav) return;
     block_rect_grid(nav, nav->blocked, x0, y0, x1, y1);
-    block_rect_grid(nav, nav->proj_blocked, x0, y0, x1, y1);
+    if (!pass_shots) block_rect_grid(nav, nav->proj_blocked, x0, y0, x1, y1);
     if (nav->ndyn == nav->dyn_cap) {
         int cap = nav->dyn_cap ? nav->dyn_cap * 2 : 64;
         sf_nav_rect *n = realloc(nav->dyn, (size_t)cap * sizeof *n);
@@ -93,7 +97,7 @@ void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t 
         nav->dyn = n;
         nav->dyn_cap = cap;
     }
-    nav->dyn[nav->ndyn++] = (sf_nav_rect){ x0, y0, x1, y1, 0 };
+    nav->dyn[nav->ndyn++] = (sf_nav_rect){ x0, y0, x1, y1, pass_shots };
 }
 
 void sf_nav_reset_dynamic(sf_nav *nav) {
@@ -605,7 +609,7 @@ static int area_free_impl(const sf_nav *nav, const int32_t pos[2], const int32_t
         if (!(mode == 1 && nav->walls[i].passable) && rect_hits(l, t, r, b, &nav->walls[i])) return 0;
     }
     for (int i = 0; i < nav->ndyn; i++)
-        if (rect_hits(l, t, r, b, &nav->dyn[i])) return 0;
+        if (!(mode == 1 && nav->dyn[i].passable) && rect_hits(l, t, r, b, &nav->dyn[i])) return 0;
     if (!walls_only)
         for (int i = 0; i < nchars; i++)
             if (rect_hits(l, t, r, b, &chars[i])) return 0;
@@ -763,7 +767,7 @@ static int move_slide_impl(const sf_nav *nav, const int32_t from[2], const int32
             sweep_one(from, box, to, xdom, &nav->walls[i], out, slide, marks, !brute);
     }
     for (int i = 0; i < nav->ndyn; i++)
-        if (rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out, slide, marks, !brute);
+        if (!(mode == 1 && nav->dyn[i].passable) && rect_hits(l, t, r, b, &nav->dyn[i])) sweep_one(from, box, to, xdom, &nav->dyn[i], out, slide, marks, !brute);
     if (!walls_only)
         for (int i = 0; i < nchars; i++)
             if (rect_hits(l, t, r, b, &chars[i])) sweep_one(from, box, to, xdom, &chars[i], out, slide, marks, !brute);

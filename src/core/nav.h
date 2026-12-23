@@ -40,6 +40,8 @@ int sf_nav_build(sf_nav *nav, const sf_map *map);
 void sf_nav_free(sf_nav *nav);
 void sf_nav_reset_dynamic(sf_nav *nav);
 void sf_nav_block_rect(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
+/* The same for scenery that shots fly through (Mct +0xf8 = 1): it stops only what walks. */
+void sf_nav_block_rect_shots(sf_nav *nav, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int pass_shots);
 
 /* World <-> judge cell conversion (floor division by mag_x / mag_y). */
 void sf_nav_world_to_cell(const sf_nav *nav, int32_t wx, int32_t wy, int *jx, int *jy);

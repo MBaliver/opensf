@@ -30,6 +30,8 @@ typedef struct {
                           * 14000000 + this (a bodiless "Enemy Hole" stands behind it), -1 = none */
     int32_t blend;       /* tail[3]: extra screen-object status bits */
     int32_t opacity;     /* tail[4]: initial SETCHARTRANS value, 0..1000 */
+    int32_t pass_shots;  /* tail[5] = the engine's +0xf8: 1 = a missile flies through it although it is solid */
+    int32_t tint[3];     /* tail[6..8]: R, G, B strength per mille, 1000 = as painted */
     int32_t raw[11];     /* the eleven ints after the rect, as stored */
     uint8_t rgba[4];     /* the name's colour (B, G, R; the 4th byte is unused), e0e0e0 when there is no name */
     int32_t label_y;     /* after the name: the hover tag's height above the object's spot (0x40ee70) */
