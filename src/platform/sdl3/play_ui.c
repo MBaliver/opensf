@@ -4425,6 +4425,13 @@ void render_set_prehud(void (*fn)(sf_surface *, void *), void *arg) {
     g_prehud_arg = arg;
 }
 
+/* Does option object `a` have a higher number than `b`? (see render_frame) */
+static int missile_after(const missile_t *a, const missile_t *b) {
+    if (a->born != b->born) return a->born > b->born;
+    if (a->kind == MS_FX && b->kind == MS_FX && !a->by_pass && !b->by_pass && a->record != b->record) return a->record < b->record;
+    return a->serial > b->serial;
+}
+
 void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
                          const char_assets *pl, const sf_inv *inv,
                          int32_t px, int32_t py, int pdir, int panim, int pframe,
@@ -4584,8 +4591,19 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
             }
         }
 
+    /* In the order of their numbers, which decides who is over whom on one spot: the engine makes a tick's effects in the pass that
+     * walks its list from the newest, so of two pictures asked for in one tick the later one has the lower number;
+     * the parts of one effect keep their order. */
+    int ms_order[MAX_MISSILES], nms = 0;
     for (int i = 0; i < MAX_MISSILES; i++) {
         const missile_t *b = &w->missiles[i];
+        if (!missile_live(b) && !b->drawn) continue;
+        int at = nms++;
+        for (; at > 0 && missile_after(&w->missiles[ms_order[at - 1]], b); at--) ms_order[at] = ms_order[at - 1];
+        ms_order[at] = i;
+    }
+    for (int m = 0; m < nms; m++) {
+        const missile_t *b = &w->missiles[ms_order[m]];
         /* 0x45e1e0: an object puts itself on the screen in its own tick, with the count before the step */
         const int by_effect = b->miss || b->volley || b->chill || (b->mine && b->mine != 2); /* moved by their effect: as they stand; a mine's blast ticks itself */
         if (!(by_effect ? missile_live(b) : b->drawn) || b->asset < 0 || b->asset >= w->n_opt_cache) continue;

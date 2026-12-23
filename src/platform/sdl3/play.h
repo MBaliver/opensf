@@ -232,6 +232,8 @@ typedef struct {
     int drawn;           /* it ran in the last objects pass: an object is drawn by its own tick only (0x45e1e0), its last one included */
     float draw_t;        /* the frame counter it drew with: the count before that tick's step */
     uint32_t serial;     /* unique per object made, so a slot reused is not mistaken for it */
+    uint32_t record;     /* the serial of the first object of the same effect record */
+    int by_pass;         /* made by a record already running (the effects pass), not asked for in the tick's objects part */
     int light;           /* the object's +0xc0: Dark.njp part light + 1 lit around it, -1 = none */
     int fx_speed;        /* MS_FX: units a tick along fx_ang from (fx_x0, fx_y0), 0 = stands */
     int32_t fx_x0, fx_y0;
@@ -621,6 +623,7 @@ typedef struct {
     spellrun_t runs[MAX_RUNS];
     minerun_t mruns[MAX_MINE_RUNS];
     uint32_t missile_serial;
+    int in_effects;      /* game_tick_effects is running */
     uint32_t obj_tick;      /* world ticks done (game_tick_effects ends one) */
     uint32_t effect_serial; /* counts the effects made, for the list's newest-first order */
     int arrow_asset;     /* opt_cache entry of the Hunter volley arrow (00000003), -1 = none */

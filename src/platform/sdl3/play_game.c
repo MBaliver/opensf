@@ -3746,7 +3746,8 @@ static missile_t *world_new_missile(sf_world *w) {
             memset(&w->missiles[i], 0, sizeof w->missiles[i]);
             w->missiles[i].cadence_pm = 1000;
             w->missiles[i].light = -1;
-            w->missiles[i].serial = ++w->missile_serial;
+            w->missiles[i].serial = w->missiles[i].record = ++w->missile_serial;
+            w->missiles[i].by_pass = w->in_effects;
             w->missiles[i].born = w->obj_tick;
             w->missiles[i].owner = w->maker;
             fx_half(&w->missiles[i], SF_MISSILE_HALF);
@@ -3886,6 +3887,7 @@ static void game_fx_sort_body(const sf_game *g, missile_t *f, int follow, int32_
 static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
     int a = get_opt_asset(g->w, g->gamedir, 11000028);
     missile_t *f = a >= 0 ? world_new_fx(g->w, a, x, y) : NULL;
+    const uint32_t record = f ? f->serial : 0;
     if (f) {
         f->follow = follow;
         game_fx_sort_body(g, f, follow, x, y);
@@ -3897,6 +3899,7 @@ static void game_chill(sf_game *g, int follow, int32_t x, int32_t y, int time) {
         if (f) {
             f->follow = follow;
             f->life = time;
+            if (record) f->record = record;
             game_fx_sort_body(g, f, follow, x, y);
         }
     }
@@ -3929,6 +3932,12 @@ static void game_chill_tick(sf_game *g, missile_t *b) {
         game_fx_sort_body(g, e, b->follow, b->x, b->y);
     }
     b->life = 0;
+}
+
+/* What of folder 0's arrow (layers: shadow, arrow, flame, ice) a missile kind shows: 0x42a300 writes the flags of layers 2 and 3 in
+ * the object's +0x3c list, both off for kinds 0 and 7, the flame for 4, the ice for 5. 0 = all there is (the other folders). */
+static uint32_t arrow_layers(int kind) {
+    return kind == 0 || kind == 7 ? 0x3u : kind == 4 ? 0x7u : kind == 5 ? 0xBu : 0u;
 }
 
 /* Launches one player bowgun bolt from (sx, sy) along angle `ang` (y down).
@@ -4926,6 +4935,7 @@ void game_tick_effects(sf_game *g) {
         e[j + 1] = k;
     }
     sf_game *const g0 = g;
+    w->in_effects = 1;
     for (int i = 0; i < n; i++) {
         const int owner = e[i].kind == 0 ? w->runs[e[i].idx].owner : e[i].kind == 1 ? w->mruns[e[i].idx].owner : w->missiles[e[i].idx].owner;
         if (owner || w->maker) {
@@ -4949,6 +4959,7 @@ void game_tick_effects(sf_game *g) {
         }
     }
     if (w->maker) game_turn(g0, 0);
+    w->in_effects = 0;
     w->obj_tick++;
 }
 
@@ -5298,7 +5309,7 @@ static void game_trap(sf_game *g, const int32_t *a, int n) {
     b->half = SF_MISSILE_HALF;
     b->impact_asset = -1;
     b->height = height;
-    if (kind == 0 || kind == 7) b->layer_mask = 0x3u; /* 0x42a818: layers 2 and 3 (flame, ice) hidden, the arrow */
+    b->layer_mask = arrow_layers(kind);
 }
 
 /* ---- the companion ---- */
@@ -6284,8 +6295,8 @@ static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32
  * 0..7. The shot stands `missile_arg[2]` (the record's w48: 200, Phantoms 200) ahead of the enemy along the angle found
  * when the attack began and flies `missile_arg[1]` (w47: 50, Phantoms 60) a tick, drawn `missile_arg[0]` (w46: 250) high, until a wall
  * or a body, in a box of -30..30 (kind 6: -160..159); a landed blow plays clip 7 (kind 6: clip 20);
- * kinds 3 and 6 glow (light 0). Not done: kind 2's strip, kind 4's body effect 20000, kind 5's ice
- * (element 1, chill 0x5215) and kind 7's stone mark (no shipped enemy uses them; all use kind 1). */
+ * kinds 3 to 6 glow (light 0); kind 4 also sets off effect 20000 on the body, 5 the ice one and the
+ * chill, 6 effect 21023, 7 the stone mark. Chapter 1's enemies all use kind 1. */
 static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     (void)px;
     (void)py;
@@ -6331,6 +6342,7 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
     b->hit_fx2 = kind == 4 ? 20000 : kind == 5 ? 21013 : kind == 6 ? 21023 : 0; /* word 0x4a: a second effect on the body */
     b->mark = kind == 5 ? SF_MARK_CHILL : kind == 7 ? SF_MARK_FREEZE : SF_MARK_NONE; /* word 3 */
     if (kind >= 3 && kind <= 6) b->light = 0; /* 0x42a300 sets the object's +0xc0 to 0 */
+    b->layer_mask = arrow_layers(kind);
 }
 /* --test-foes: with the player fallen far away and the companion 250 units off, an enemy goes for the
  * companion (approach or blow); with no companion either it does not. Returns the enemies that did

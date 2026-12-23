@@ -323,6 +323,8 @@ are drawn at `(px, py)` without the height offset.
    (it was "anchor within 200 px of the view", which dropped big sprites early and kept small ones that were far off).
 3. Per-channel RGB tinting (`s = tint[c]`, `d = s - 1000`):
    `c + c * d / 1000` for `d <= 0`, `c + (255 - c) * d / 1000` for `d > 0`.
+   The result is kept as a byte: a strength past 2000 wraps round instead of stopping at 255 (confirmed, `RKC_UPDIB`
+   `Render` `0x10003550`: a Wisp, blue 2000, plus the cursor's highlight of 300 is orange).
 
 ## Audio banks, `.Voc` (confirmed)
 
@@ -1458,8 +1460,8 @@ kind 2 a strip, chart-length life), landed-blow sound clip 7 (kind 6: 20), body 
 `21007 + rand % 3` (kinds 0, 4, 5, 7), else `21000 + rand % 4`; the record's second body effect (word `0x4a`) is
 20000 for kind 4 and 21013 for kind 5, and its word 3 (the mark) is 1 (ice) for kind 5 and 2 (stone) for kind 7.
 `0x42a300` sets the object's light (`+0xc0`) to 0 for kinds 3, 4, 5 and 6 (kinds 0, 1, 2, 7 get none). It also
-writes two words of the object's `+0x3c` record, `(+8, +0xc)` = `(1, 0)` for kind 4 and `(0, 1)` for kind 5
-(0, 0 for kinds 0 and 7): **their use is unknown (not modelled)**. Kind 2: the strip's box is set only for the
+writes two words of the object's `+0x3c` list, `(+8, +0xc)` = `(1, 0)` for kind 4, `(0, 1)` for kind 5 and `(0, 0)` for kinds 0
+and 7: which of the arrow's layers 2 (flame) and 3 (ice) show (confirmed, k0010_1, 2026-12-22; OpenSF: `arrow_layers`). Kind 2: the strip's box is set only for the
 directions 1, 3, 5, 7 and the enemy's record passes direction 8 (`0x45a2f0` -> `0x42fdc0`, the `+0x40` word), so the
 strip **stands and draws its chart but** its four box words are never written on that path (`0x42a300`
 leaves them as uninitialised stack), so what it strikes is indeterminate in the original and cannot be reproduced;

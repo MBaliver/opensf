@@ -5,8 +5,9 @@
 
 static int apply_tint(int c, int s) {
     int d = s - 1000;
-    int v = d <= 0 ? c + c * d / 1000 : c + (255 - c) * d / 1000;
-    return v < 0 ? 0 : (v > 255 ? 255 : v);
+    /* RKC_UPDIB's Render (0x10003550) adds bytes: past 2000 the sum wraps round, it does not stop at 255 (a Wisp, blue 2000,
+     * is orange under the cursor, whose + 300 makes it 2300) */
+    return (uint8_t)(d <= 0 ? c + c * d / 1000 : c + (255 - c) * d / 1000);
 }
 
 static uint32_t mix(uint32_t dst, uint32_t src, int alpha) {
