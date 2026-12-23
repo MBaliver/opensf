@@ -4411,7 +4411,10 @@ offset + the scroll; DLL `RKC_RPGSCRN` `SetDisplayObject` pick form `0x10006350`
 - **What** : only objects with MEAN on (`0x417070` with bit 31). An enemy whose script turned MEAN off is not picked; scenery with
   MEAN on is, even with neither name nor script (it only lights up).
 - **CCHECK** (`0x4346b0` case 9) reads this very list and the tick's left button, whatever window lies under the arrow.
-- The target box (`0x416bb0`) also shows with an item in hand and in a dialogue; its colour comes from the list even under the ESC window.
+- **A talk hides the tag, the light and the target box** (confirmed 2026-12-22): `0x443a58` sets `0x48d7e8` = 2 in every tick the
+  player has a talk up (`+0x410`, set by TALK at `0x453201`), the frame's end counts it down (`0x41f42f`), and both routines ask for 0:
+  they come back on the second tick after the talk. (Missed before: the box is thin, 0.1 % of the picture.)
+- The target box (`0x416bb0`) also shows with an item in hand; its colour comes from the list even under the ESC window.
 - OpenSF: `find_hover_list`, `hover_tick`, `hover_tick_top` (`play_ui.c`), `sf_actor_pick`, `sf_actor_order` (`blit.c`), over the
   very sprites it draws. Test: `sfplay --crop OUT --test-pick "$SF" 00000001`, `--crop-at enemy`, `--crop-range N`.
 

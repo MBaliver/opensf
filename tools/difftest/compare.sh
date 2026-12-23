@@ -27,7 +27,7 @@ if [ -n "$SA" ]; then
   # shellcheck disable=SC2086
   set -- $SA; python3 -I "$HERE/mctpatch.py" "$WORK/game/Scenario/$1/Scenario.Mct" --spawn "$2" "$3" ${BP:+--boss $BP} ${PK:+--park $PK}
   # the original's memory probe waits for this many enemy objects (default 20): a boss map has fewer
-  TICKRUN_MINENEMIES=${TICKRUN_MINENEMIES:-$(python3 -I "$HERE/mctpatch.py" "$WORK/game/Scenario/$1/Scenario.Mct" --list | grep -c '^enemy')}
+  TICKRUN_MINENEMIES=${TICKRUN_MINENEMIES:-$(python3 -I "$HERE/mctpatch.py" "$WORK/game/Scenario/$1/Scenario.Mct" --list | grep -c '^enemy' || true)}
   export TICKRUN_MINENEMIES
 fi
 RES=$WORK/results/$NAME

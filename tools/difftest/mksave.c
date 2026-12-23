@@ -19,6 +19,7 @@
  *                  beside TABLE.Tbd; fillbag runs after gold=
  *   save=N:V       the scripts' SAVEn = V (e.g. save=102:1: Coloch dyes in 01000000)
  *   quest=N:V      the scripts' QUESTn = V (0 not started, 1 taken, 2 done; e.g. quest=10:2 with save=11:1: the finale)
+ *   warps=N        the first N places of the warp list are known
  * Loader probes (records the game itself never writes; docs/formats.md "What the loader accepts"):
  *   consdata=N     the bag's first consumable record gets N data bytes (1, 2, .., N) instead of 0
  *   additem=CAT:ID:X:Y  one more bag record at cell X,Y, free or not (repeatable; misc/gold get a 4-byte 0)
@@ -94,6 +95,9 @@ int main(int argc, char **argv) {
             int n = -1, v = 0, k = argv[i][0] == 's' ? 2 : 0;
             if (sscanf(strchr(argv[i], '=') + 1, "%d:%d", &n, &v) != 2 || n < 0 || n >= s.nvars[k]) { fprintf(stderr, "bad %s\n", argv[i]); return 2; }
             s.vars[k][n] = v;
+        }
+        else if (!strncmp(argv[i], "warps=", 6)) {
+            for (int n = 0; n < s.nvars[1] && n < atoi(argv[i] + 6); n++) s.vars[1][n] = 1;
         }
         else if (!strncmp(argv[i], "fillbag=", 8)) fill = atol(argv[i] + 8);
         else if (!strncmp(argv[i], "noshield=", 9)) noshield = atoi(argv[i] + 9);

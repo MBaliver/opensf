@@ -3146,6 +3146,7 @@ title_session:
     int pw_idx = -1, pw_stuck = 0, pw_repath = 0, pwalk_k = 0;
     int32_t pw_gx = 0, pw_gy = 0;
     int run_toggle = inv.run_mode, show_objs = 1, show_judge = 0;
+    int talk_hide = 0; /* ticks the tag, the light and the target box stay away: a talk is up, or was a tick ago */
     int hover_kind = 0, hover_idx = -1, pickup_drop_idx = -1;
     sf_input in_s; /* the mouse as the tick reads it (0x4562f0): the events only feed it */
     sf_in_state ins = { 0 };
@@ -5661,7 +5662,9 @@ title_session:
 
         /* 0x40ee70 names and lights the tick's pick whatever window or bar lies under the arrow: only the ESC window, the dye
          * window and the gold amount box stop it (0x41e4f0; the windows are drawn over the tag) */
-        if (!au.vol_open && !menu_open && !g_win.dye && !inv.gprompt.open) {
+        /* a talk stops them too, and the target box: 0x443a58 sets 0x48d7e8 = 2 every tick of it, 0x41f42f counts it down */
+        if (ticked) talk_hide = dlg.open ? 2 : talk_hide > 0 ? talk_hide - 1 : 0;
+        if (!au.vol_open && !menu_open && !g_win.dye && !inv.gprompt.open && !talk_hide) {
             hover_tick_top(&world, &hover_kind, &hover_idx);
         } else {
             hover_kind = 0;
@@ -5772,7 +5775,7 @@ title_session:
             int vm = cam_view_mode(&game), bx = (int)cur_mx - (SCREEN_W - 640) / 2, by = (int)cur_my - (SCREEN_H - 480);
             int free_half = vm == SF_VIEW_FULL || (vm == SF_VIEW_LEFT && bx < 320) || (vm == SF_VIEW_RIGHT && bx >= 320);
             if (g_opt.range_box && g_game_ui && free_half && by < 408 && !au.vol_open && game.vis_len < 0 &&
-                !inv.gprompt.open) /* a full-screen picture and the gold amount box hide it; drawn with an item in hand, over the dye window too, and while the player lies fallen (original, 2026-12-14) */
+                !inv.gprompt.open && !talk_hide) /* a full-screen picture and the gold amount box hide it; drawn with an item in hand, over the dye window too, and while the player lies fallen (original, 2026-12-14) */
                 draw_target_box(&s, (int)cur_mx, (int)cur_my, box_kind);
         }
         if (items.has_cursor) { /* the game's own arrow, over everything */
