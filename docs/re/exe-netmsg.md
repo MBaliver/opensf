@@ -341,19 +341,19 @@ the local player (`id % 10 == local slot`), mode 2. `disc = companion id`, `repl
 |---|---|---|
 | 0x00 | 4 | map number (`companion+0x5c`) |
 | 0x04 | 4 | companion object id |
-| 0x08 | 4 | unset |
+| 0x08 | 4 | an enemy's revive count (`+0x1e4`), else unset |
 | 0x0c | 4 | x |
 | 0x10 | 4 | y |
 | 0x14 | 4 | facing |
-| 0x18 | 4 | unset |
+| 0x18 | 4 | an enemy's HP (`+0xd4`), else unset |
 | 0x1c | 4 | the owner's companion toggle `player+0x15a0` |
 
 Receiver H `0x41c6b0`: finds the scenario by `[0]`, the object `[1]` must be class 5; runs the object's
-vtable `+0x1c` (`0x462810`: copies the 8 dwords to `companion+0x64`, sets `+0x60 = 1`, and if the id's
+vtable `+0x1c` (enemy `0x45cd20`, person `0x45db90`, companion `0x462810`: copies the 8 dwords to `companion+0x64`, sets `+0x60 = 1`, and if the id's
 `% 10` is not the local slot, stores `[7]` in that owner's `+0x15a0`), then relays to every human whose slot is
 not `id % 10` (line 2). Receiver C `0x418940`: map must equal the local map, runs vtable `+0x1c` of the object
-`[1]` whatever its class. The host's own companion position is not streamed in what was read (guess: the
-clients simulate it by following the host's player).
+`[1]` whatever its class. The host sends the same message for its own companion (`0x462870`), for people (`0x45dbc0`, every 150 ticks)
+and for living enemies (`0x45cd80`, every 120 ticks each; `[2]` = revive count, `[6]` = HP). See `docs/net-design.md` section 9f.
 
 ### 5.4 Items (line 0)
 

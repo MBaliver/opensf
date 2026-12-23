@@ -521,6 +521,7 @@ void pnet_mine(const sf_game *g, int code, int serial, int32_t x, int32_t y) {
     if (!may_tell(n) || g->home || g->foreign) return;
     sf_np_action a = { 0 };
     a.d[3] = code;
+    a.d[5] = -1;
     put_aim(&a, -1.0);
     a.d[8] = serial;
     a.d[9] = x; a.d[10] = y;
@@ -533,11 +534,13 @@ void pnet_companion_order(const sf_game *g, int code) {
     sf_np_action a = { 0 };
     a.d[3] = 0x2e;
     a.d[4] = code;
+    a.d[5] = -1;
     put_aim(&a, -1.0);
     a.d[8] = -1;
     if (code == SF_PT_ORD_FETCH && pt->ai.fetch_idx >= 0) a.d[8] = g->w->drops[pt->ai.fetch_idx].net_id;
     else if (code == SF_PT_ORD_LEAP && pt->ai.target >= 0) a.d[8] = pnet_enemy_id(g, &g->w->enemies[pt->ai.target]);
-    a.d[9] = pt->ai.order_x; a.d[10] = pt->ai.order_y;
+    a.d[9] = code == SF_PT_ORD_NONE || code == SF_PT_ORD_COMBAT ? pt->x : pt->ai.order_x;
+    a.d[10] = code == SF_PT_ORD_NONE || code == SF_PT_ORD_COMBAT ? pt->y : pt->ai.order_y;
     send_action(n, &a, 0);
 }
 void pnet_power(void) {
@@ -835,8 +838,13 @@ static void apply_companion_pos(play_net *n, const sf_np_companion *m) {
     if (m->id >= 12000000 && m->id < 14000000) {
         for (int k = 0; k < MAX_NPCS; k++) {
             npc_t *p = &g->w->npcs[k];
-            if (p->active && 12000000 + p->mct_id == m->id) { p->x = m->x; p->y = m->y; p->dir = m->facing & 7; }
+            if (p->active && 12000000 + p->mct_id == m->id) { p->net_pend = 1; p->net_x = m->x; p->net_y = m->y; p->net_dir = m->facing & 7; } /* 0x45db90 */
         }
+    } else if (m->id >= 14000000 && m->id < 16000000) { /* 0x45cd20 */
+        enemy_t *e = pnet_find_enemy(g, m->id);
+        if (!e || m->count != e->net_revive) return; /* told before it was revived */
+        e->net_pend = 1; e->net_x = m->x; e->net_y = m->y; e->net_dir = m->facing & 7;
+        if (e->hp > 0 && m->hp > 0) e->hp = m->hp;
     } else if (m->id >= 16000000 && m->id < 17000000) {
         int owner = m->id % 10;
         if (owner >= 0 && owner < SF_NET_MAX_PLAYERS && owner != n->local_slot) {
@@ -1048,7 +1056,7 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
         if (!a || n->rp[owner].map != m.d[0]) break;
         if (code == 0x2c) game_actor_mine(ag, m.d[8], m.d[9], m.d[10], 0);
         else if (code == 0x2d) game_actor_mine_blast(ag, m.d[8]);
-        else if (code == 0x2e) { /* [4]: 0 and 2 come from the INACTIVE key, the rest are the orders */
+        else if (code == 0x2e) { /* [4]: the order in hand when SPACE is pressed (0; the flag itself rides on info 0xa), else a new one */
             int target = -1;
             if (m.d[4] == SF_PT_ORD_FETCH) {
                 const drop_t *d = find_drop(ag->w, m.d[8]);
@@ -1056,9 +1064,6 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
             } else if (m.d[8] > 0) {
                 const enemy_t *e = pnet_find_enemy(ag->home, m.d[8]);
                 if (e) target = (int)(e - ag->w->enemies);
-            }
-            if (m.d[4] == SF_PT_ORD_NONE || m.d[4] == SF_PT_ORD_COMBAT) {
-                if (ag->partner.passive != (m.d[4] == SF_PT_ORD_NONE)) partner_toggle_passive(ag);
             }
             partner_net_order(ag, m.d[4], target, m.d[9], m.d[10]);
         } else if (code == 0x30) {
@@ -1070,7 +1075,7 @@ static void handle_msg(play_net *n, const sf_nsev *ev, const sf_ns_player *pl) {
     case SF_NI_COMPANION: { /* 0x41c6b0 (host: relays) / 0x418940 (client): a companion or a person moved */
         sf_np_companion m;
         if (sf_np_dec_companion(ev->data, ev->len, &m) != 0) break;
-        if (host && m.id % 10 != from) break; /* OpenSF: a client streams its own companion only */
+        if (host && (m.id < 16000000 || m.id % 10 != from)) break; /* OpenSF: a client streams its own companion only */
         if (m.map == n->lmap || (host && m.id >= 16000000)) apply_companion_pos(n, &m);
         if (!host) break;
         sf_nsess *s = netio_lock(n->io);
@@ -1141,29 +1146,41 @@ static void portals_update(play_net *n) {
     }
 }
 
-/* What the local machine sends: a client its own companion whenever it moved (0x462980, `disc` = the companion id, replace),
- * the host the people that wander, every 150 ticks (what the original host sends, captured). */
-static void companion_send(play_net *n, int running) {
-    sf_game *g = n->g;
+/* One place of a person, an enemy or a companion, to the humans on that map (info 0xa, `disc` = the object's number, replace). */
+static void place_send(play_net *n, const sf_ns_player *pl, const sf_np_companion *m) {
+    uint8_t b[SF_NP_COMPANION_SZ];
+    if (sf_np_enc_companion(b, sizeof b, m) < 0) return;
+    if (n->mode == 2) { send_to(n, -1, 2, SF_NI_COMPANION, b, sizeof b, m->id, 1); return; }
+    for (int i = 1; i < SF_NET_MAX_PLAYERS; i++)
+        if (pl[i].in_use && pl[i].map == m->map) send_to(n, i, 2, SF_NI_COMPANION, b, sizeof b, m->id, 1);
+}
+
+/* The local companion whenever it moved or was told ACTIVE / INACTIVE (0x462980 a client, 0x462870 the host). */
+static void companion_send(play_net *n, const sf_ns_player *pl, int running) {
     if (!running || n->waiting || n->local_slot < 0) return;
-    if (n->mode == 2) {
-        const partner_t *pt = &g->partner;
-        if (!pt->active) { n->cs_have = 0; return; }
-        if (n->cs_have && n->cs_x == pt->x && n->cs_y == pt->y && n->cs_dir == pt->dir && n->cs_map == n->lmap) return;
-        n->cs_have = 1; n->cs_x = pt->x; n->cs_y = pt->y; n->cs_dir = pt->dir; n->cs_map = n->lmap;
-        sf_np_companion m = { n->lmap, 16000000 + n->local_slot, 0, pt->x, pt->y, pt->dir & 7, 0, pt->passive };
-        uint8_t b[SF_NP_COMPANION_SZ];
-        if (sf_np_enc_companion(b, sizeof b, &m) < 0) return;
-        send_to(n, -1, 2, SF_NI_COMPANION, b, sizeof b, m.id, 1);
-    } else if (n->mode == 1 && n->tick % 150 == 5) {
-        for (int k = 0; k < MAX_NPCS; k++) {
-            const npc_t *p = &g->w->npcs[k];
-            if (!p->active || !p->wander) continue;
-            sf_np_companion m = { n->lmap, 12000000 + p->mct_id, 100000000, p->x, p->y, p->dir & 7, 0, 0 };
-            uint8_t b[SF_NP_COMPANION_SZ];
-            if (sf_np_enc_companion(b, sizeof b, &m) < 0) continue;
-            send_map(n, -1, n->lmap, 2, SF_NI_COMPANION, b, sizeof b);
-        }
+    const partner_t *pt = &n->g->partner;
+    if (!pt->active) { n->cs_have = 0; return; }
+    if (n->cs_have && n->cs_x == pt->x && n->cs_y == pt->y && n->cs_dir == pt->dir && n->cs_map == n->lmap && n->cs_passive == pt->passive) return;
+    n->cs_have = 1; n->cs_x = pt->x; n->cs_y = pt->y; n->cs_dir = pt->dir; n->cs_map = n->lmap; n->cs_passive = pt->passive;
+    sf_np_companion m = { n->lmap, 16000000 + n->local_slot, 0, pt->x, pt->y, pt->dir & 7, 0, pt->passive };
+    place_send(n, pl, &m);
+}
+
+/* The host tells where everybody of a map is: each living enemy on its own tick of every 120, with its HP and how often it was
+ * revived (0x45cd80), the people together every 150 (0x45dbc0). */
+static void places_send(play_net *n, const sf_ns_player *pl, const sf_world *w, int map) {
+    if (n->mode != 1 || !w->has_mct) return;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        const enemy_t *e = &w->enemies[i];
+        if (!e->active || !e->has_es || e->hp <= 0 || e->mct_idx < 0 || e->mct_idx >= w->mct.nenemies || (int)(n->tick % 120) != e->phase) continue;
+        sf_np_companion m = { map, 14000000 + w->mct.enemies[e->mct_idx].id, e->net_revive, e->x, e->y, e->dir & 7, e->hp, 0 };
+        place_send(n, pl, &m);
+    }
+    for (int k = 0; n->tick % 150 == 0 && k < MAX_NPCS; k++) {
+        const npc_t *p = &w->npcs[k];
+        if (!p->active || p->mct_idx < 0) continue;
+        sf_np_companion m = { map, 12000000 + p->mct_id, 0, p->x, p->y, p->dir & 7, 0, 0 };
+        place_send(n, pl, &m);
     }
 }
 
@@ -1177,6 +1194,7 @@ static void foreign_tick(play_net *n, const sf_ns_player *pl) {
         pnet_apply(n, f->w, n->fg[k].map);
         game_foreign_tick(f);
         flush_drops(n, n->fg[k].map, f->w);
+        places_send(n, pl, f->w, n->fg[k].map);
         if (nlog_on() && n->tick % 30 == 0) {
             char t[400];
             int at = 0, drops = 0;
@@ -1235,7 +1253,7 @@ int pnet_tick(play_net *n, const pnet_in *in) {
             sf_np_action a;
             memset(&a, 0, sizeof a);
             a.d[0] = in->map; a.d[1] = pl[n->local_slot].serial; a.d[2] = n->local_slot; a.d[3] = 0x16;
-            a.d[5] = in->pdir; a.d[8] = -1; a.d[9] = g->tportal.x; a.d[10] = g->tportal.y; a.d[11] = in->px; a.d[12] = in->py;
+            a.d[5] = in->pdir; put_aim(&a, sf_geom_angle_of_delta(g->tportal.x - in->px, g->tportal.y - in->py)); a.d[8] = -1; a.d[9] = g->tportal.x; a.d[10] = g->tportal.y; a.d[11] = in->px; a.d[12] = in->py;
             sf_nsess *s = netio_lock(n->io);
             sf_nsess_send_action(s, &a, 1);
             netio_unlock(n->io);
@@ -1244,7 +1262,8 @@ int pnet_tick(play_net *n, const pnet_in *in) {
     }
     n->last_panim = in->panim;
     flush_drops(n, n->lmap, g->w);
-    companion_send(n, running);
+    companion_send(n, pl, running);
+    if (running && !n->waiting) places_send(n, pl, g->w, n->lmap);
 
     /* events */
     sf_nsev ev;

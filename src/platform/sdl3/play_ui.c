@@ -4512,21 +4512,22 @@ void render_frame(sf_surface *s, const sf_world *w, const sf_item_bank *ib,
     }
 
     for (int o = 0; o < 4; o++) { /* the companion, then those of the other players of a network game */
+        const partner_t *pc = pt;
         if (o) {
             if (!w->rpartner[o - 1].active || !w->actor[w->rpartner[o - 1].slot]) continue;
-            pt = &w->actor[w->rpartner[o - 1].slot]->partner;
+            pc = &w->actor[w->rpartner[o - 1].slot]->partner;
         }
-        if (pt && pick_actor_partner(pt, &actors[nactors])) nactors++;
-        if (pt && pt->active && pt->bar_show && pt->bar_asset >= 0 && pt->bar_asset < w->n_opt_cache) {
+        if (pc && pick_actor_partner(pc, &actors[nactors])) nactors++;
+        if (pc && pc->active && pc->bar_show && pc->bar_asset >= 0 && pc->bar_asset < w->n_opt_cache) {
             /* the companion's bar (0x45f550): option 11000040, animation 0, chart 8, on its spot, sorted by
              * the point just past its box's lower right corner */
-            const char_assets *ca = &w->opt_cache[pt->bar_asset];
+            const char_assets *ca = &w->opt_cache[pc->bar_asset];
             if (ca->caf.nanims > 0) {
                 int len = caf_len(&ca->caf, 0, 8);
-                int frame = (ca->caf.anims[0].status & 1) ? (pt->bar_t - 1) % len
-                                                          : (pt->bar_t - 1 < len ? pt->bar_t - 1 : len - 1);
+                int frame = (ca->caf.anims[0].status & 1) ? (pc->bar_t - 1) % len
+                                                          : (pc->bar_t - 1 < len ? pc->bar_t - 1 : len - 1);
                 actors[nactors++] = (sf_actor){
-                    .x = pt->x, .y = pt->y, .rect = { 80, 80, 80, 80 },
+                    .x = pc->x, .y = pc->y, .rect = { 80, 80, 80, 80 },
                     .caf = &ca->caf, .sprites = &ca->sprites,
                     .shadow = ca->has_shadow ? &ca->shadow : NULL,
                     .anim = 0, .dir = 8, .frame = frame, .is_player = 0,

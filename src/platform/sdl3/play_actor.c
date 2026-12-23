@@ -67,6 +67,7 @@ net_actor *actor_new(sf_game *home, int slot, sf_inv *inv, const sf_np_player *r
     if (!a) return NULL;
     sf_game *g = &a->g;
     g->actor = 1 + slot;
+    g->partner.passive = 1; /* as the constructor leaves every player: INACTIVE until his SPACE */
     g->inv = inv;
     inv->sel_spell = -1;
     g->items = home->items;

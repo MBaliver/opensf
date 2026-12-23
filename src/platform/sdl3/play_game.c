@@ -1292,12 +1292,14 @@ void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     }
     if (slot >= 0 && w->enemies[slot].active && w->enemies[slot].state != ST_DEAD) return;
     if (slot < 0 && !(g->enemy_dead && mi < g->nenemy_dead && g->enemy_dead[mi])) return;
+    const int revived = slot >= 0 ? w->enemies[slot].net_revive : 0; /* +0x1e4 counts on */
     for (int i = 0; slot < 0 && i < MAX_ENEMIES; i++)
         if (!w->enemies[i].active) slot = i;
     if (slot < 0) return; /* OpenSF keeps MAX_ENEMIES at once */
     const sf_mct_char *src = &w->mct.enemies[mi];
     if (sf_mct_char_bodiless(src)) {
         world_place_hole(w, slot, mi);
+        w->enemies[slot].net_revive = revived;
         w->enemies[slot].x = w->enemies[slot].home_x = x;
         w->enemies[slot].y = w->enemies[slot].home_y = y;
         if (g->enemy_phase && mi < g->nenemy_phase) w->enemies[slot].phase = g->enemy_phase[mi];
@@ -1310,7 +1312,7 @@ void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     *e = (enemy_t){
         .active = 1, .state = ST_IDLE, .x = x, .y = y, .dir = dir & 7, .anim = E_ANIM_IDLE,
         .hp = 35, .max_hp = 35, .home_x = x, .home_y = y, .asset_idx = ai, .mct_idx = mi,
-        .has_es = 1,
+        .has_es = 1, .net_revive = revived,
     };
     sf_enemy_decode(&e->es, w->mct.enemy_tails[mi]);
     memcpy(e->rect, src->rect, sizeof src->rect);
@@ -1331,8 +1333,9 @@ void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
 static int npc_walk_step(const sf_game *g, npc_t *n, int32_t out[2]) {
     out[0] = n->x;
     out[1] = n->y;
-    if (n->wtick == n->wlimit) return 0;
-    if (n->wtick == 0) {
+    const int told = g->net_mode == 2; /* a network client's people only go where the host says: the walker's mode 0 */
+    if (!told && n->wtick == n->wlimit) return 0;
+    if (!told && n->wtick == 0) {
         int32_t w = n->warea[2] - n->warea[0] + 1, h = n->warea[3] - n->warea[1] + 1;
         int rx = sf_rng_next(&sf_crt);
         n->wgoal[0] = (w ? rx % w : 0) + n->warea[0];
@@ -1411,7 +1414,24 @@ static void game_npcs_tick(sf_game *g) {
         npc_t *n = &g->w->npcs[i];
         if (!n->active) continue;
         if (!n->busy) {
-            if (n->movable && n->wander) {
+            if (n->movable && n->wander && g->net_mode == 2) { /* 0x45d27f: no wander of its own, it walks to where the host has it */
+                if (n->net_pend == 1) {
+                    if (n->net_x == n->x && n->net_y == n->y) {
+                        n->dir = n->net_dir;
+                        n->net_pend = 0;
+                    } else {
+                        if (n->state != 2) sf_walk_start(&n->walk, n->x, n->y);
+                        n->wgoal[0] = n->net_x;
+                        n->wgoal[1] = n->net_y;
+                        n->req = 2;
+                        n->net_pend = 2;
+                    }
+                }
+                if (n->net_pend == 2 && n->net_x == n->x && n->net_y == n->y) {
+                    n->dir = n->net_dir;
+                    n->net_pend = 0;
+                }
+            } else if (n->movable && n->wander) {
                 if (n->timer == n->widle && (n->warea[0] != n->warea[2] || n->warea[1] != n->warea[3])) {
                     sf_walk_start(&n->walk, n->x, n->y);
                     n->wtick = 0;
@@ -3036,6 +3056,41 @@ static double octant_angle(int dir) {
 
 static int enemy_shown_or_mean(const sf_game *g, const enemy_t *e);
 
+/* A network client puts an enemy where the host has it (0x45907b): nearer than 300 it lets it be, nearer than 1800 the enemy
+ * drops what it does and walks there (action 11), further off it is put there. */
+enum { ACT_HOME = 11, HOME_TICKS = 90 };
+static void enemy_net_place(enemy_t *e) {
+    if (!e->net_pend) return;
+    e->net_pend = 0;
+    const int d = sf_geom_distance(e->net_x, e->net_y, e->x, e->y), home = e->cur_action == ACT_HOME;
+    if (d >= 1800) {
+        e->x = e->net_x;
+        e->y = e->net_y;
+        e->dir = e->net_dir;
+        e->moving = e->has_goal = 0;
+        if (home && e->state == ST_MOVE) e->state = ST_IDLE;
+        return;
+    }
+    if ((d < 300) != home) { /* a walk home that is over, or one that begins */
+        if (home) {
+            e->cur_action = 0;
+            e->ai.event = SF_AI_WAIT;
+        } else {
+            e->cur_action = ACT_HOME;
+            e->ai.event = SF_AI_EV_NONE;
+            e->ai.ticks = 0;
+            e->net_walk = 1;
+        }
+        e->state = ST_IDLE;
+        e->moving = e->has_goal = 0;
+    }
+    if (d >= 300) {
+        e->home_x = e->net_x;
+        e->home_y = e->net_y;
+        sf_walk_start(&e->walk, e->x, e->y);
+    }
+}
+
 int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py,
                       sf_audio *au) {
     /* Every "who is my target" search takes the nearest living player at any distance and looks
@@ -3069,6 +3124,10 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
      * and idles with cur 0, event 0; the timer +0x208 and the wander counter +0x278 still go up). */
     int32_t wx, wy;
     e->asleep = !enemy_pick(g, e, px, py, 0, SF_ENEMY_WAKE_DISTANCE, &wx, &wy) || !enemy_shown_or_mean(g, e);
+    if (g->net_mode == 2) { /* 0x459008: on a client a word of the host, and the walk it asked for, go on with nobody near */
+        if (e->net_pend || e->cur_action == ACT_HOME) e->asleep = 0;
+        enemy_net_place(e);
+    }
     if (e->asleep) {
         e->ai.event = 0;
         e->ai.ticks++;
@@ -3183,16 +3242,28 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         if (who < WHO_RPARTNER) sight.gap[sight.n++] = rg;
         else sight.cgap[sight.cn++] = rg;
     }
-    int fresh;
+    int fresh = 0, home = e->cur_action == ACT_HOME; /* the walk to the host's spot (a network client only) */
     int hp = e->max_hp > 0 ? (int)((int64_t)e->hp * 100 / e->max_hp) : 100;
-    const sf_aid_entry *a = sf_ai_think_sight(&e->ai, e->brain, hp, &sight, e->moving,
-                                              &sf_crt, &fresh);
+    const sf_aid_entry *a = e->ai.act;
+    if (!home || e->ai.event != SF_AI_EV_NONE) {
+        int32_t ticks0 = e->ai.ticks;
+        a = sf_ai_think_sight(&e->ai, e->brain, hp, &sight, e->moving, &sf_crt, &fresh);
+        if (home && !fresh) e->ai.ticks = ticks0;
+        else home = 0;
+    }
     int speed = a ? (int)((int64_t)a->param[SF_AIP_SPEED] * e->es.move_speed / 1000) : 0;
     int walking = 0, walk_state = 0; /* walk_state: the walk state ran, also on the tick that ends the walk (0x45b7c0) */
     int prev_action = e->cur_action;
     if (a && fresh) e->cur_action = a->action;
 
-    if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
+    if (home) { /* 0x45c900: the list's own walking speed; after 90 ticks, or when the walk is over, it thinks again */
+        walk_state = e->net_walk || e->state == ST_MOVE;
+        e->ai.event = walk_state && e->ai.ticks <= HOME_TICKS ? SF_AI_EV_NONE : SF_AI_WAIT;
+        e->ai.ticks++;
+        e->net_walk = 0;
+        speed = (int)((int64_t)e->brain->walk_speed * e->es.move_speed / 1000);
+        if (walk_state) walking = enemy_step(g, e, e->home_x, e->home_y, e->home_x, e->home_y, speed, 0);
+    } else if (a && a->action >= SF_AI_SPELL0 && a->action < SF_AI_SPELL0 + SF_ENEMY_NATTACKS) {
         if (fresh) {
             e->slot = a->action - SF_AI_SPELL0;
             /* 0x45ac90 on entry: the nearest living target (0x4593f0) sets the facing and the
@@ -5787,7 +5858,7 @@ void partner_toggle_passive(sf_game *g) {
     pt->passive ^= 1;
     sf_partner_ai_set_passive(&pt->ai, pt->passive);
     partner_sync_fields(pt);
-    if (g->net_mode) pnet_companion_order(g, pt->passive ? SF_PT_ORD_NONE : SF_PT_ORD_COMBAT);
+    if (g->net_mode) pnet_companion_order(g, pt->ai.order); /* 0x445bd0, 0x441c00: the order in hand */
 }
 
 /* The engine's state 2 for the companion: following, no order, no target.

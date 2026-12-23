@@ -2540,6 +2540,7 @@ title_session:
         return tried && !bad ? 0 : 1;
     }
     int32_t cast_tx = 0, cast_ty = 0;
+    int cast_en = -1; /* the enemy it is cast at (+0x1264) */
     inv.sheet_open = crop_sheet;
     inv.magic_open = crop_magic;
     inv.special_open = crop_special;
@@ -4317,6 +4318,7 @@ title_session:
                             if (!PL_BUSY()) {
                                 if (gx != px || gy != py) pdir = sf_world_dir8(gx - px, gy - py);
                                 aim_enemy = -1;
+                                cast_tx = gx, cast_ty = gy; /* +0x1274 */
                                 PL_ATK_BEGIN();
                             }
                         } else {
@@ -4386,6 +4388,7 @@ title_session:
                                     if (tx != px || ty != py) pdir = sf_world_dir8(tx - px, ty - py);
                                     aim_enemy = en;
                                     chain_next = 1; /* 0x449a40: a right click's blow is the Warrior's 0xb/0xc/0xd */
+                                    cast_tx = gx, cast_ty = gy; /* +0x1274 */
                                     PL_ATK_BEGIN();
                                 }
                             } else if (!PL_BUSY() && panim != P_ANIM_CAST && sel_spell >= 0) {
@@ -4394,7 +4397,9 @@ title_session:
                                     int cost = game_spell_cost(&game, sel_spell, NULL);
                                     cast_tx = gx;
                                     cast_ty = gy;
+                                    cast_en = -1;
                                     if (en >= 0 && game_spell_aims_at_enemy(sel_spell)) {
+                                        cast_en = en;
                                         cast_tx = world.enemies[en].x;
                                         cast_ty = world.enemies[en].y;
                                     }
@@ -4776,7 +4781,7 @@ title_session:
                 /* 0x43f8d0, the state's first tick: Identify raises effect 21028 (OPTION 11000230, height 0) on the caster */
                 if (pcast_spell == SF_SPELL_IDENTIFY) game_fx_at(&game, 21028, px, py);
                 if (game.net_mode && pcast_spell != SF_SPELL_TRANSPORT) /* Transport's goes with its portal's spot (pnet_tick) */
-                    pnet_state(&game, 0x16 + pcast_spell, pdir, -1.0, -1, cast_tx, cast_ty, px, py);
+                    pnet_state(&game, 0x16 + pcast_spell, pdir, sf_geom_angle_of_delta(cast_tx - px, cast_ty - py), cast_en, cast_tx, cast_ty, px, py);
                 /* 0x43a260, the state's first tick: Transport probes and opens the portal here */
                 if (pcast_spell == SF_SPELL_TRANSPORT) {
                     game.px = px;

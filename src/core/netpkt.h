@@ -118,7 +118,7 @@ int sf_np_enc_chat(uint8_t *buf, size_t cap, const sf_np_chat *m);
 int sf_np_dec_chat(const uint8_t *buf, size_t n, sf_np_chat *m);
 
 typedef struct {                      /* info 0xa, line 2, 0x20 */
-    int32_t map, id, unset1, x, y, facing, unset2, toggle;
+    int32_t map, id, count, x, y, facing, hp, toggle; /* count, hp: an enemy's (0x45cd80) */
 } sf_np_companion;
 int sf_np_enc_companion(uint8_t *buf, size_t cap, const sf_np_companion *m);
 int sf_np_dec_companion(const uint8_t *buf, size_t n, sf_np_companion *m);

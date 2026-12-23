@@ -180,8 +180,8 @@ OpenSF host's map.
 
 ### Limits after milestone 3
 
-No loot, AI or scripts for kills/enemies on maps the host is not on; remote mines never detonate; remote
-companion following is approximate; the small-caps error-page font; Windows sockets untested; no WAN options.
+(The first three limits of that milestone are gone: sections 9d, 9e.) The small-caps error-page font; Windows sockets untested; no WAN
+options.
 
 ## 9c. The other players' walk (2026-12-22)
 
@@ -239,10 +239,27 @@ comes back as info 0x13 and two 0xb), both on one map (each enemy takes the near
 Checked with two OpenSF on localhost (also under the address and undefined-behaviour sanitizers): mage with eight spells, Elemental Strike and
 Mud Javelin, bowgun, mines, Explosion, Warrior's chain, companion orders, and a change of maps.
 
+## 9f. The original and OpenSF in one game again (2026-12-22)
+
+Method of section 9, now kept as `tools/difftest/interop.sh` (and `interop_proxy.py`). Both directions, saves from `mksave.c`:
+
+* The state codes with spell, aim angle, point and spot; Transport and its portal; mines (0x2c / 0x2d with their numbers); bowgun bolts;
+  companion orders; kills and drops; a client through a door out of the host's map and back; info 0x24 with its count. The bytes agree,
+  apart from fields the original leaves unset. Each side's pictures show the other's spells, mines, companion and the same enemies.
+* **The host streams places** (info 0xa), which OpenSF did not do: every living enemy on its own tick of every 120 (`+0x298`, the number
+  rolled when it is built) with HP and revive count (`0x45cd80`), every person each 150 ticks (`0x45dbc0`), its own companion when it moved or
+  its INACTIVE flag changed (`0x462870`).
+* **What a client does with them**: an enemy (`0x45cd20`, `0x45907b`) with another revive count is ignored; else it takes the HP and, by
+  distance: under 300 nothing, under 1800 it drops what it does and walks there (action 11, `0x45c900`, at the list's own walking speed, 90
+  ticks at most before it thinks again), beyond that it is put there. This goes on with nobody near. A person does not wander by itself on a
+  client: it walks to the place told (`0x45d27f`).
+* SPACE sends the companion's order in hand (0); the INACTIVE flag itself rides on info 0xa. Every player's companion starts INACTIVE.
+* These senders and receivers are reached through object vtables only, so the decompiler's function list missed them, with 27 others; the
+  whole executable was searched for code outside the list and `catalog.csv` now has them.
+
 ## 10. Plan for milestone 4
 
-1. Interop for what the save did not allow: a mage save for Transport, mines (0x2c/0x2d) and the spell index; the
-   original client taking a door into the OpenSF host's map; 0x24 revive; town scripts with 0x21/0x22.
+1. Interop for what the save did not allow: done (section 9f), except town scripts with 0x21/0x22.
 2. (Foreign maps: done, section 9d. What the other players do, on every machine: done, section 9e.)
 3. The small-caps font of the original's system strings on the error page.
 4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).

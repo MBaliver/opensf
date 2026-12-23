@@ -172,8 +172,12 @@ typedef struct {
     int wcount;          /* the wander's counter (+0x278): see game's wander block */
     sf_walker walker;    /* the goal step of an approach or retreat (+0x44, +0x18, +0x1c) */
     sf_walk walk;        /* the walker's own state: wall-follow side and the start point (+0x48, +0x4c, +8) */
-    int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0); the
-                          * game never reads it, but the draw keeps the stream in step */
+    int phase;           /* +0x298, rand() % 120 from the C runtime stream when the object is built (0x458de0): the tick of every
+                          * 120 on which a network host tells where the enemy is (0x45cd80) */
+    /* A network client: what the host told last (+0x60 pending, +0x64..), and the walk there, action 11 (0x45c900) has
+     * just begun. home_x, home_y is that walk's goal (+0x33c). */
+    int net_pend, net_dir, net_walk;
+    int32_t net_x, net_y;
     int shake;           /* +0x338: the hit flinch counter, set to 4 when 0 at the end of a landed hit (0x459f44),
                           * one down a tick (0x459279) */
     int shake_draw;      /* the value this tick's state drew with: the body is drawn at (+10, -10) on an odd one,
@@ -362,6 +366,8 @@ typedef struct {
     sf_walk walk;
     int32_t wgoal[2];
     int wtick;
+    int net_pend, net_dir; /* a network client: 1 the host has told a spot, 2 it is walking there (+0x60, +0x64..) */
+    int32_t net_x, net_y;
     int turn_to; /* +0xd4 (the tail's t9): C_SETANGLETO turns the NPC only when this is 1 (0x45d521) */
 } npc_t;
 

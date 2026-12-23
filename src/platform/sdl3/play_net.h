@@ -94,7 +94,7 @@ typedef struct play_net {
     struct { int on, map, town; int32_t x, y; int age; } rpo[4]; /* the other players' portals (info 6, 0x10 code 0x16) */
     int nparent; int parent[8][2]; /* map -> its town, cached */
     int xport_wait;             /* ticks to wait for the portal our own Transport opens before the cast goes out */
-    int cs_have, cs_map, cs_dir; int32_t cs_x, cs_y; /* client: the companion position last sent (info 0xa) */
+    int cs_have, cs_map, cs_dir, cs_passive; int32_t cs_x, cs_y; /* the companion position last sent (info 0xa) */
     struct { int map; sf_game *g; } fg[4]; /* host: the games of the maps only clients stand on (foreign_game) */
     int nfg;
     struct { int set; int32_t x, y; int dir, passive; } rc[SF_NET_MAX_PLAYERS]; /* the other players' companions (id 16000000 + slot): the last place told, info 0xa or the snapshot (passive -1: not told) */
