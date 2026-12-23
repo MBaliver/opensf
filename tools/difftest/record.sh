@@ -6,7 +6,7 @@ set -u
 T=$(cd "$(dirname "$0")" && pwd); B=${DIFFTEST_BASE:?DIFFTEST_BASE=DIR with game/ pfx/ seed/}
 export OSF_END_EXTRA=${OSF_END_EXTRA:-4500} OSF_SECONDS=${OSF_SECONDS:-400}
 for s in "$@"; do
-  D=$(mktemp -d "$B/rec.XXXXXX"); IN=$T/scenarios/$s.in
+  D=$(mktemp -d "$B/rec.XXXXXX"); IN=${DIFFTEST_SCEN:-$T/scenarios}/$s.in
   for d in game pfx seed; do cp -r --reflink=auto "$B/$d" "$D/"; done
   run=compare.sh; grep -q '^# fixture:' "$IN" && run=enemy.sh
   export DIFFTEST_WORK=$D DIFFTEST_DISPLAY_BASE=$((2000 + RANDOM % 20000))

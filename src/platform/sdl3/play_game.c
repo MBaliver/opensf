@@ -1319,7 +1319,7 @@ void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir) {
     e->brain = sf_aid_find(&g->items->aid, e->es.ai_name);
     if (e->es.hp_max > 0) e->hp = e->max_hp = e->es.hp_max;
     trim_name(e->name, sizeof e->name, src->name);
-    e->missile_asset = e->es.missile_id >= 0 ? get_opt_asset(w, g->gamedir, e->es.missile_id) : -1;
+    e->missile_asset = e->es.missile_id >= 0 ? get_opt_asset(w, g->gamedir, enemy_missile_folder(e->es.missile_id)) : -1;
     if (g->enemy_phase && mi < g->nenemy_phase) e->phase = g->enemy_phase[mi]; /* the object is the map's */
     if (g->enemy_dead && mi < g->nenemy_dead) g->enemy_dead[mi] = 0; /* ELIVn is 1 again */
 }
@@ -3188,7 +3188,7 @@ int enemy_tick(sf_game *g, enemy_t *e, const sf_caf *caf, int32_t px, int32_t py
         e->ctr++;
         int frame = (int)((double)e->ctr * ((double)sf_anim_speed_permille[sp >= 0 && sp < 10 ? sp : 4] / 1000.0));
         int scan = frame < len && frame != (int)t0; /* a frame is scanned once */
-        e->anim_t = (float)(scan ? frame : len - 1);
+        e->anim_t = (float)(frame < len ? frame : len - 1); /* a speed below 1 shows a frame twice */
         if (scan) enemy_cell_sounds(g, e, caf, t0, e->anim_t, au);
         if (scan && caf_blow(caf, e->anim, e->dir, t0, e->anim_t, len / 2.0f)) {
             e->hit_done = 1;
@@ -4213,8 +4213,13 @@ static void game_player_sparks(sf_game *g, int32_t fx, int32_t fx2, int chart, i
     }
 }
 
+/* Word 0x48 of the attack: among the spells only Earth Spears and Sonic Blade set it (0x43e000, 0x43e5e0). */
+static int shot_extra_spark(const missile_t *b) {
+    return b->extra_spark || b->spell == SF_SPELL_EARTH_SPEARS || b->spell == SF_SPELL_SONIC_BLADE;
+}
+
 static void game_shot_sparks(sf_game *g, const missile_t *b) {
-    game_player_sparks(g, b->hit_fx, b->hit_fx2, b->hit_chart - 1, b->extra_spark);
+    game_player_sparks(g, b->hit_fx, b->hit_fx2, b->hit_chart - 1, shot_extra_spark(b));
 }
 
 static int game_shot_roll(sf_game *g, const missile_t *b) {
@@ -5760,7 +5765,7 @@ static int game_shot_on_partner(sf_game *g, const missile_t *b, sf_audio *au) {
                                                                 pt->st.element);
     if (!b->trap) game_hit_fx(g, b, FOLLOW_PARTNER, pt->x, pt->y); /* the record's words 0x22 and 0x4a */
     game_effect_hit_sound(g, b, au);
-    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy, b->extra_spark);
+    game_partner_struck(g, dmg, &a, partner_opposed(g, elem), mark, ox, oy, shot_extra_spark(b));
     return dmg;
 }
 
@@ -6280,7 +6285,6 @@ static void ahead(int32_t x, int32_t y, double ang, double d, int32_t *ox, int32
  * kinds 3 and 6 glow (light 0). Not done: kind 2's strip, kind 4's body effect 20000, kind 5's ice
  * (element 1, chill 0x5215) and kind 7's stone mark (no shipped enemy uses them; all use kind 1). */
 static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
-    static const int32_t FOLDER[8] = { 0, 1, 2, 3, 0, 0, 4, 0 };
     (void)px;
     (void)py;
     int kind = e->es.missile_id;
@@ -6308,12 +6312,12 @@ static void game_enemy_throw(sf_game *g, enemy_t *e, int32_t px, int32_t py) {
         /* 0x42a300 case 2: a strip stands at the start spot for the length of its chart; its box is
          * set only for the cardinal directions 1, 3, 5 and 7 and the enemy's record passes 8, so it
          * strikes nothing (the trap's strip, game_trap, is the one that hurts). */
-        int asset = get_opt_asset(g->w, g->gamedir, FOLDER[kind]);
+        int asset = get_opt_asset(g->w, g->gamedir, enemy_missile_folder(kind));
         missile_t *f = asset >= 0 ? world_new_fx(g->w, asset, sx, sy) : NULL;
         if (f) f->life = caf_len(&g->w->opt_cache[asset].caf, 0, 8);
         return;
     }
-    missile_t *b = opt_shot(g, &c, FOLDER[kind], sx, sy, e->aim, speed, OPT_FOREVER, kind == 6 ? 160 : 30);
+    missile_t *b = opt_shot(g, &c, enemy_missile_folder(kind), sx, sy, e->aim, speed, OPT_FOREVER, kind == 6 ? 160 : 30);
     if (!b) return;
     b->height = e->es.missile_arg[0];
     b->born_in_pass = 1; /* the arrow's first tick is the next one */

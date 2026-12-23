@@ -196,6 +196,12 @@ enum { MS_SHOT, MS_FX };
 #define STRUCK_SET(b, k) ((b)->struck[(k) >> 5] |= 1u << ((k) & 31))
 enum { FOLLOW_PARTNER = 2 + MAX_ENEMIES }; /* missile_t.follow of an effect riding the companion */
 
+/* The OPTION model an enemy's missile kind 0..7 draws (0x42a300), -1 = no such kind. */
+static inline int enemy_missile_folder(int32_t kind) {
+    static const signed char F[8] = { 0, 1, 2, 3, 0, 0, 4, 0 };
+    return kind >= 0 && kind < 8 ? F[kind] : -1;
+}
+
 /* Something in flight (MS_SHOT), or a spell effect playing on one spot
  * (MS_FX), which may hurt what stands within `half` of it once. */
 typedef struct {

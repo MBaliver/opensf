@@ -5,7 +5,7 @@
 set -u
 T=$(cd "$(dirname "$0")" && pwd); B=$(cd "${DIFFTEST_BASE:?DIFFTEST_BASE=DIR with the recordings}" && pwd)
 if [ "$1" = --one ]; then
-  O=$2; s=$3; D=$O/$s; IN=$T/scenarios/$s.in; rm -rf "$D"; mkdir -p "$D/results/$s"
+  O=$2; s=$3; D=$O/$s; IN=${DIFFTEST_SCEN:-$T/scenarios}/$s.in; rm -rf "$D"; mkdir -p "$D/results/$s"
   for d in game pfx seed; do cp -r --reflink=auto "$B/$d" "$D/"; done
   cp -r --reflink=auto "$B/results/$s/orig" "$D/results/$s/"
   run=compare.sh; grep -q '^# fixture:' "$IN" && run=enemy.sh

@@ -29,8 +29,8 @@ def parse(b):
         return out, o
     _, o = chars(o + 4, 48)
     en, o = chars(o + 4, 320)
-    assert i32(b, o) == 0, 'placed items present'   # n_extra: 0 in all 36 shipped maps
-    return en, o + 4
+    _, o = chars(o + 4, 20)   # the items lying on the ground (chapters 2 to 4)
+    return en, o
 
 def main():
     a = sys.argv[1:]

@@ -704,7 +704,7 @@ static int world_load(sf_world *w, int net_mode, sf_item_bank *ib, const char *g
                 nw.enemies[k].hp = nw.enemies[k].max_hp = nw.enemies[k].es.hp_max;
             trim_name(nw.enemies[k].name, sizeof nw.enemies[k].name, src->name);
             nw.enemies[k].missile_asset = nw.enemies[k].es.missile_id >= 0
-                ? get_opt_asset(&nw, gamedir, nw.enemies[k].es.missile_id) : -1;
+                ? get_opt_asset(&nw, gamedir, enemy_missile_folder(nw.enemies[k].es.missile_id)) : -1;
         }
         for (int k = 0; k < n_hole; k++) {
             world_place_hole(&nw, MAX_ENEMIES - 1 - k, holes[k]);
