@@ -7,7 +7,7 @@ executável original, rodando os dois lado a lado; "jogado" quer dizer visto por
 uma pessoa numa janela de verdade. O que já está feito fica resumido em uma linha
 por área; os detalhes estão no `git log` e em `docs/formats.md`.
 
-## Onde estamos (2026-12-22)
+## Onde estamos (2026-12-25)
 
 Como se confere: `tools/difftest` roda o original e o OpenSF com o mesmo roteiro de
 teclas e cliques, em 146 cenas (todos os 36 cenários, chefes, magias, golpes,
@@ -32,9 +32,15 @@ janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
 ## Próximos passos, em ordem
 
 1. Jogar a campanha de ponta a ponta numa janela de verdade
-2. Os outros capítulos do ShadowFlare e o cliente de lobby da comunidade
-   ShadowFlare Brasil. (Feito, 2026-12-24: os extras do OpenSF são separados entre
-   os que servem com o jogo base, "soft", e os que não, "hard")
+2. Capítulos 2 a 4: os 209 mapas carregam e jogam. Falta fechar a comparação com o original: últimas diferenças de
+   imagem, 12 gravações do original a refazer, mais chefes, baús e chuva (`~/.cache/opensf-work/baseline-ch24`)
+3. O cliente de lobby da comunidade ShadowFlare Brasil (à espera das respostas do dono)
+
+Regra dos mods (`docs/net-design.md` 9g): o motor tem paridade com o jogo. *Softmods* não atrapalham o crossplay com o
+original e ficam ligados em rede; *hardmods* só rodam entre OpenSF com o mesmo conjunto. Conferido com o jogo original
+em 2026-12-25: com todos os softmods ligados ele joga com o OpenSF nos dois sentidos; com um hardmod, ele recusa.
+
+Versões: `.github/workflows/build.yml` compila e testa Linux e Windows; uma tag `v*` publica as duas.
 
 ## Fase 1 — Interface e teclas
 
