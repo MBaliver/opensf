@@ -1,5 +1,6 @@
 /* sfplay: simplified gameplay mockup over OpenSF's map, scenario, nav, audio, and sprite core.
  *
+ *   sfplay                                       the title screen; finds or asks for the game folder (play_gamedir.c)
  *   sfplay [OPTIONS] GAMEDIR [SCENARIO_OR_MAP]   (default: 00000001 = Near the Remote Town)
  *   Options:
  *     --config FILE     load config file (default: ./opensf.cfg if present)
@@ -122,6 +123,7 @@
 #include "play_net.h"
 #include "play_replay.h"
 #include "play_endgame.h"
+#include "play_gamedir.h"
 
 int SCREEN_W = 640;
 static int g_atk_starts; /* --test-input-live: the blows the click routine started */
@@ -829,6 +831,12 @@ int main(int argc, char **argv) {
         } else {
             target = argv[i];
         }
+    }
+    char app_dir[1000]; /* "/Save/0000.Ssv" is added to it in buffers of 1024 */
+    if (argc == 1) { /* a double click */
+        if (gamedir_app_start(app_dir, sizeof app_dir) != 0) return 1;
+        gamedir = app_dir;
+        use_title = 1;
     }
     if (!gamedir) {
         fprintf(stderr, "usage: sfplay [--config FILE] [--lang FILE] [--fps N] [--save FILE.Ssv] GAMEDIR [SCENARIO_OR_MAP]\n");

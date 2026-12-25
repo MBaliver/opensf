@@ -1,0 +1,71 @@
+# Builds and tests both versions; a tag v* also makes a release with them.
+name: build
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+env:
+  SDL: 3.4.22
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04 # its old glibc: the program then runs on newer systems too
+    steps:
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential cmake ninja-build \
+            pkg-config curl ca-certificates git libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev \
+            libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libwayland-dev libdecor-0-dev
+      - uses: actions/checkout@v7
+      - name: SDL, static
+        run: |
+          curl -fsSLO https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-$SDL.tar.gz
+          echo "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427  SDL3-$SDL.tar.gz" | sha256sum -c
+          tar xf SDL3-$SDL.tar.gz
+          cmake -S SDL3-$SDL -B sdl -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TESTS=OFF -DCMAKE_INSTALL_PREFIX=$PWD/sdl-out
+          cmake --build sdl --target install
+      - run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$PWD/sdl-out
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+      - run: tools/package.sh linux build SDL3-$SDL/LICENSE.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: OpenSF-*.tar.gz, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: SDL's own MinGW package
+        run: |
+          curl -fsSLO https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-devel-$SDL-mingw.tar.gz
+          echo "ae41d22d9ce52214e9d691415caaa1205d9e3eedd0a903a87b0202dba73975c0  SDL3-devel-$SDL-mingw.tar.gz" | sha256sum -c
+          tar xf SDL3-devel-$SDL-mingw.tar.gz
+      - run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_EXE_LINKER_FLAGS=-static -DSDL3_DIR=$PWD/SDL3-$SDL/x86_64-w64-mingw32/lib/cmake/SDL3
+          cmake --build build
+          cp SDL3-$SDL/x86_64-w64-mingw32/bin/SDL3.dll build/
+          ctest --test-dir build --output-on-failure
+      - run: tools/package.sh windows build SDL3-$SDL/LICENSE.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: OpenSF-*.zip, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" OpenSF-* --prerelease --generate-notes --title "OpenSF $GITHUB_REF_NAME"
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }

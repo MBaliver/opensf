@@ -205,7 +205,8 @@ Descrição em `docs/net-design.md`; mensagens em `docs/re/exe-netmsg.md`.
 - ✔ Marco 4: cada mapa com um jogador vive no anfitrião; inimigos perseguem todos; golpes, magias, minas e companheiros dos
   outros em cada máquina; Transport, reviver (`0x24`), quedas, portas nos dois sentidos com o original; a página de erro igual pixel a pixel
 - ☐ Conferir com o original: Increased-Power (`0x30`) e scripts da cidade (`0x21`/`0x22`)
-- ☐ Sockets no Windows; jogo pela internet
+- ✔ Sockets no Windows: `net_test` e `net_io_test` no `.exe` (Wine e Windows da CI)
+- ☐ Jogo pela internet
 
 ## Fase 6 — Arrumação do código
 

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(opensf C)
+if(WIN32)
+  enable_language(RC)
+endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -116,8 +119,15 @@ if(SDL3_FOUND)
     src/platform/sdl3/play_actor.c
     src/platform/sdl3/play_net.c
     src/platform/sdl3/play_netpage.c
+    src/platform/sdl3/play_gamedir.c
   )
   target_link_libraries(sfplay sfcore SDL3::SDL3 $<$<PLATFORM_ID:Linux>:m>)
+  if(WIN32)
+    target_sources(sfplay PRIVATE src/platform/sdl3/sfplay.rc)
+    set_target_properties(sfplay PROPERTIES WIN32_EXECUTABLE ON) # no console behind the game
+    target_link_libraries(sfplay ws2_32)
+    target_link_libraries(net_io_test ws2_32)
+  endif()
   # writes opensf-extras.cfg in its own folder of the build tree, never the user's
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/extras_test)
   add_test(NAME extras_test COMMAND sfplay --test-extras WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/extras_test)

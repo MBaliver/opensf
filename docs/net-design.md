@@ -39,7 +39,7 @@ Platform independent, `src/core/` (no sockets, no SDL, no clocks):
 
 Platform, `src/platform/sdl3/`:
 
-* `net_io.[ch]` POSIX sockets (Winsock shim under `_WIN32`, untested), one poll thread.
+* `net_io.[ch]` POSIX sockets (Winsock shim under `_WIN32`), one poll thread.
 * `play_net.[ch]` glue to the game: builds the local player record from the save/game state, per-tick drain,
   remote-player walker and drawing. `play_netpage.[ch]` ONLINE MODE pages 0xb/0xc (title and save select).
   `play_title.c`/`play_select.c`/`play_mode.c` open them (`MODE_ONLINE`).
@@ -180,7 +180,7 @@ OpenSF host's map.
 
 ### Limits after milestone 3
 
-(The first three limits of that milestone are gone: sections 9d, 9e; the error page's font: 9f.) Windows sockets untested; no WAN
+(The first three limits of that milestone are gone: sections 9d, 9e; the error page's font: 9f.) no WAN
 options.
 
 ## 9c. The other players' walk (2026-12-22)
@@ -270,4 +270,4 @@ Not seen against the original: info 0x30 (Increased-Power) and the town scripts'
 1. Interop for what the save did not allow: done (section 9f), except town scripts with 0x21/0x22.
 2. (Foreign maps: done, section 9d. What the other players do, on every machine: done, section 9e.)
 3. (The error page's font: done, section 9f.)
-4. Windows socket testing; WAN options and hardening switches (bind address, per-slot validation).
+4. WAN options and hardening switches (bind address, per-slot validation).

@@ -157,7 +157,8 @@ static void io_loop(sf_netio *io) {
         int nsock = n;
         if (io->mode == SF_NS_HOST) { pf[n].fd = io->listen_fd; pf[n].events = POLLIN; pf[n].revents = 0; n++; }
         SDL_UnlockMutex(io->mu);
-        sock_poll(pf, (unsigned)n, 1);
+        if (n) sock_poll(pf, (unsigned)n, 1);
+        else SDL_Delay(1); /* WSAPoll does not wait on an empty list */
         SDL_LockMutex(io->mu);
         if (io->quit) { SDL_UnlockMutex(io->mu); return; }
         /* socket slots may have been compacted by nothing else: only this thread edits the array */
@@ -185,6 +186,8 @@ static void io_loop(sf_netio *io) {
                     if (w > 0) sf_nsock_out_done(s, (size_t)w);
 #ifndef _WIN32
                     else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) sf_nsock_fail(s);
+#else
+                    else if (w < 0 && WSAGetLastError() != WSAEWOULDBLOCK) sf_nsock_fail(s);
 #endif
                 }
             }
@@ -232,9 +235,11 @@ sf_netio *netio_host_start(const char *bind_ip, int port, const sf_np_player *lo
         snprintf(err, errsz, "bad bind address %s", bind_ip);
         goto fail;
     }
+#ifndef _WIN32 /* there it would let two hosts share the port, and a restart needs no help */
     int one = 1;
     /* the original sets no SO_REUSEADDR (and fails to restart right after a crash); a reused port is a kinder host */
     setsockopt(io->listen_fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);
+#endif
     if (io->listen_fd == SOCK_BAD || bind(io->listen_fd, (struct sockaddr *)&sa, sizeof sa) != 0 ||
         listen(io->listen_fd, 8) != 0) {
         snprintf(err, errsz, "cannot listen on port %d", port);
@@ -252,6 +257,15 @@ sf_netio *netio_host_start(const char *bind_ip, int port, const sf_np_player *lo
                     break;
                 }
             freeifaddrs(ifa);
+        }
+    }
+#else
+    if (!sa.sin_addr.s_addr) {
+        char name[256];
+        struct addrinfo want = { .ai_family = AF_INET }, *ai = NULL;
+        if (gethostname(name, sizeof name) == 0 && getaddrinfo(name, NULL, &want, &ai) == 0) {
+            memcpy(io->my_ip, &((struct sockaddr_in *)ai->ai_addr)->sin_addr, 4);
+            freeaddrinfo(ai);
         }
     }
 #endif

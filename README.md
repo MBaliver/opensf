@@ -1,10 +1,26 @@
 # OpenSF
 
-An open reimplementation of the engine of *ShadowFlare* (Denyusha, 1998–2002),
-aiming at a faithful game on modern PCs first and the Nintendo 3DS later.
+An open reimplementation of the engine of *ShadowFlare* (Denyusha, 1998-2002) for Linux and Windows.
 
-OpenSF contains **no game data**. You need your own copy of ShadowFlare
-(the Steam release works) and point OpenSF at its install folder.
+With every OpenSF option off it plays as the original does: the same draws of the random numbers, pictures and sounds,
+compared tick by tick with the original program. It also plays online with the original, as host or as guest. On top of
+that it brings wide screens, borderless full screen, configurable keys and other options.
+
+OpenSF contains **no game data**. You need your own copy of ShadowFlare (the Steam release works).
+
+## Play
+
+1. Download the archive for your system from the Releases page and unpack it.
+2. Start `OpenSF.exe` (Windows 10 or later, 64 bits) or `OpenSF` (Linux, 64 bits, glibc 2.35 or later).
+3. The first time, choose the folder that has `ShadowFlare.exe` in it. If you put OpenSF inside that folder, it does not ask.
+
+Your characters stay in the game's own `Save` folder, in the original's format, and open in both. Make a copy of that folder
+before you start. If OpenSF says it cannot write there (`C:\Program Files`), copy the whole game folder to a place of your own.
+
+Settings are kept in `%APPDATA%\OpenSF` on Windows and `~/.local/share/OpenSF` on Linux. To choose another copy of the game,
+delete `opensf-game.cfg` there. An `opensf.cfg` in that folder is read too (see `opensf.cfg.example`).
+
+Windows may warn that the program is not signed.
 
 ## Layout
 
@@ -21,7 +37,16 @@ docs/formats.md      what is known about the data files
 cmake -S . -B build && cmake --build build
 ```
 
-Needs CMake ≥ 3.20, a C11 compiler, and SDL3 (≥ 3.4) for the viewer.
+Needs CMake ≥ 3.20, a C11 compiler (GCC or Clang; on Windows, MinGW-w64) and SDL3 (≥ 3.4) for the game and the viewers.
+`.github/workflows/build.yml` has the exact steps of both releases. From Linux, the Windows version:
+
+```sh
+cmake -S . -B build-win -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
+  -DCMAKE_EXE_LINKER_FLAGS=-static -DSDL3_DIR=SDL3-VERSION/x86_64-w64-mingw32/lib/cmake/SDL3   # SDL's "mingw" package
+```
+
+`ctest --test-dir build` needs no game data. The comparison with the original is in `tools/difftest`.
 
 ## Tools
 
@@ -46,7 +71,8 @@ build/sfmap "$SF" 3rd_1-1
 build/sfmap --png out.png "$SF" 3rd_1-1 8 [judge]    # whole map, 1/8 size
 build/sfmap --crop out.png "$SF" 3rd_1-1 X Y W H [judge]
 
-# simplified gameplay mockup: loads a Scenario/<id>/ (default 00000001) or map name
+# the game (OpenSF in the releases). Without arguments: the title screen, as a player starts it.
+# With a game folder: straight into a Scenario/<id>/ (default 00000001) or map name
 # The game's own keys (its manual): left-click move/attack, SHIFT+left-click attack in
 # place, right-click the selected spell (F1-F8) or attack (F9), R walk/run, CTRL run,
 # B mine, S status, I items, N map (arrows scroll, Enter recentres), SPACE companion
@@ -98,7 +124,9 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Rain and full-screen pictures (the epilogue)
 - [x] The automap (N): explored masks read and written in the game's format
 - [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
-- [ ] Not yet: multiplayer (the TCP transport and framing are documented in `docs/formats.md`; the messages are not decoded)
+- [x] Network play with the original, both ways: a host and up to three guests (`docs/net-design.md`)
+- [ ] Chapters 2 to 4: all 209 maps load and play; the comparison with the original is not finished
+- [ ] Nobody has played the whole campaign from end to end yet
 - [ ] 3DS front-end: stage 1 done, `sf3ds` (a map viewer on the real core); the game itself is next
 
 ## Ground rules

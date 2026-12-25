@@ -5,3 +5,10 @@ opensf-keys.cfg
 build3ds/
 __pycache__/
 opensf-extras.cfg
+opensf-game.cfg
+/opensf*.Ssv
+/opensf*.Bmp
+/opensf*.osx
+/OpenSF-*/
+/build*/
+/.claude/

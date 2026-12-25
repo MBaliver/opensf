@@ -7839,7 +7839,7 @@ int game_nav_diff_test(const char *gamedir) {
     struct dirent *de;
     while ((de = readdir(d))) {
         if (de->d_name[0] == '.') continue;
-        char dir[1792], path[2048];
+        char dir[2048], path[2048];
         snprintf(dir, sizeof dir, "%s/%s", sdir, de->d_name);
         sf_mct mct;
         memset(&mct, 0, sizeof mct);
