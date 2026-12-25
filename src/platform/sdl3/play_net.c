@@ -8,6 +8,7 @@
 net_request g_net_req;
 play_net *g_pnet;
 int g_net_error, g_net_error_ticks;
+char g_net_error_why[64];
 net_esc_rows g_net_esc;
 int g_spawn_slot;
 int g_net_active;
@@ -117,6 +118,9 @@ int pnet_start(play_net *n, const net_request *rq, const char *gamedir, const sf
     n->g = g;
     int port = rq->port ? rq->port : SF_NET_PORT;
     n->mode = rq->mode;
+    sf_net_build_c = extras_net_start(n->mods, sizeof n->mods);
+    g_net_error_why[0] = 0;
+    if (n->mods[0]) fprintf(stderr, "net: hard mods: %s (%08x)\n", n->mods, (unsigned)sf_net_build_c);
     if (rq->mode == 1) n->io = netio_host_start(rq->bind[0] ? rq->bind : NULL, port, rec, err, errsz);
     else if (rq->mode == 2) n->io = netio_join(rq->ip, port, rec, err, errsz);
     if (!n->io) return -1;
@@ -1308,6 +1312,17 @@ int pnet_tick(play_net *n, const pnet_in *in) {
         }
         case SF_NSE_FAILED:
             err = n->ready ? 2 : 1; /* a lost link is error 2 (0x41c7b0), a failed join error 1 (0x41d970) */
+            if (netio_lock(n->io)->join_state == 2) { /* gone instead of answering our build triple */
+                char t[400];
+                snprintf(t, sizeof t, "The host refused us: another game version or other hard mods (ours: %s).", n->mods[0] ? n->mods : "none");
+                fprintf(stderr, "net: %s\n", t);
+                log_file(n, 2, "", t);
+                if (n->mods[0]) snprintf(g_net_error_why, sizeof g_net_error_why, "Every player must have the same hard mods on.");
+            }
+            netio_unlock(n->io);
+            break;
+        case SF_NSE_REFUSED:
+            if (ev.slot > 0) fprintf(stderr, "net: refused a player: another game version or other hard mods (ours: %s)\n", n->mods[0] ? n->mods : "none");
             break;
         case SF_NSE_CHAT: {
             if (ev.channel == 0) say_add(n, ev.slot, ev.text, ev.col[0], ev.col[1], ev.col[2]);

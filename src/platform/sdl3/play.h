@@ -897,11 +897,14 @@ void game_net_store(void *user, int32_t id, int32_t value); /* the script stored
 void game_net_revive(sf_game *g, int32_t enemy_id, int32_t x, int32_t y, int32_t dir); /* info 0x24 */
 void game_resurrect(sf_game *g, int32_t ch, int32_t x, int32_t y, int32_t dir);
 
+/* An OSF_SOLO switch of play_opt: off in a network session. */
+#define OSF_OPT(f) (g_opt.f && !g_net_active)
+
 /* The waypoints of a click's walk. The original has no path search (its walker heads for the click and follows walls),
  * so with "Path Finding on Clicks" off the one waypoint is the goal itself. */
 static inline int player_path(const sf_nav *nav, int32_t sx, int32_t sy, int32_t gx, int32_t gy,
                               sf_wp *out, int max_out) {
-    if (g_opt.path_assist) return player_path_astar(nav, sx, sy, gx, gy, out, max_out);
+    if (OSF_OPT(path_assist)) return player_path_astar(nav, sx, sy, gx, gy, out, max_out);
     if (max_out < 1) return 0;
     out[0].x = gx; out[0].y = gy;
     return 1;
@@ -937,50 +940,67 @@ enum { OR_SCREEN, OR_ASPECT, OR_SIZE, OR_SFX_MIX, OR_DBL_CLICK, OR_END_CREDITS, 
        OR_TAB = OR_ROWS, OR_X0 };
 
 /* ---- OpenSF extras: quality-of-life switches (opensf-extras.cfg, key=value) ----
- * One line declares a switch: X(field, "English label", section, default). The field is also its key in
+ * One line declares a switch: X(field, "English label", section, default, class). The field is also its key in
  * opensf-extras.cfg and, as "ui.x_<field>", its translation key. Additions are off by default (0),
- * fixes of what the user saw as faults of the original on (1); a crop run has them all off. Every one is
- * forced off in a network session: read them only through OSF_X(field). With all of them off the
- * game must be the same as without them (no engine rand(), no change to the tick order).
- * Keep each section's lines together, a new one at the end of its section. */
+ * fixes of what the user saw as faults of the original on (1); a crop run has them all off. Read them only
+ * through OSF_X(field). With all of them off the game must be the same as without them (no engine rand(), no
+ * change to the tick order). The class says what a switch does in a network session (docs/net-design.md 9g):
+ *   OSF_SOFT  works: no message, random draw or thing another machine simulates or sees changes by it
+ *   OSF_HARD  works only when "Hard Mods in Network Games" is on, and then every player must have the same ones
+ *   OSF_SOLO  off: hard, but the other machines would not follow it even if they had it; the row says why
+ *   OSF_PLAIN a setting, not a mod
+ * Unsure means OSF_HARD. Keep each section's lines together, a new one at the end of its section. */
+enum { OSF_PLAIN, OSF_SOFT, OSF_HARD, OSF_SOLO };
 enum { OSF_SEC_GENERAL, OSF_SEC_INTERFACE, OSF_SEC_ITEMS, OSF_SEC_COMPANION, OSF_SEC_CAMERA, OSF_NSEC };
 #define OSF_EXTRAS(X) \
+    /* General */ \
+    X(hard_net, "Hard Mods in Network Games", OSF_SEC_GENERAL, 0, OSF_PLAIN) \
     /* Interface */ \
-    X(hud_belt_count, "Belt Counts", OSF_SEC_INTERFACE, 0) \
-    X(hud_class_progress, "Class Progress on STATUS", OSF_SEC_INTERFACE, 0) \
-    X(hud_enemy_info, "Enemy Element by Its Name", OSF_SEC_INTERFACE, 0) \
-    X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE, 0) \
-    X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0) \
-    X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1) \
-    X(fix_props, "Ground Items Behind Gate Winches", OSF_SEC_INTERFACE, 1) \
-    X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1) \
-    X(dark_maps, "Darkness Only on Dark Maps", OSF_SEC_INTERFACE, 1) \
+    X(hud_belt_count, "Belt Counts", OSF_SEC_INTERFACE, 0, OSF_SOFT) \
+    X(hud_class_progress, "Class Progress on STATUS", OSF_SEC_INTERFACE, 0, OSF_SOFT) \
+    X(hud_enemy_info, "Enemy Element by Its Name", OSF_SEC_INTERFACE, 0, OSF_SOFT) \
+    X(hud_quest, "Active Mission Tracker", OSF_SEC_INTERFACE, 0, OSF_SOFT) \
+    X(hud_warnings, "Warnings over the Bar", OSF_SEC_INTERFACE, 0, OSF_SOFT) \
+    X(fix_crowd, "Enemies in a Crowd Stay Behind Walls", OSF_SEC_INTERFACE, 1, OSF_SOFT) \
+    X(fix_props, "Ground Items Behind Gate Winches", OSF_SEC_INTERFACE, 1, OSF_SOFT) \
+    X(bar_flash, "STATUS, ITEM, MENU Light Up When Pressed", OSF_SEC_INTERFACE, 1, OSF_SOFT) \
+    X(dark_maps, "Darkness Only on Dark Maps", OSF_SEC_INTERFACE, 1, OSF_SOFT) \
     /* Items */ \
-    X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS, 0) \
-    X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS, 0) \
-    X(auto_gold, "Pick Up Gold by Walking Over It", OSF_SEC_ITEMS, 0) \
-    X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS, 0) \
-    X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0) \
-    X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0) \
-    X(belt_tip, "Tooltips of the Belt's Items", OSF_SEC_ITEMS, 0) \
-    X(stack_items, "Stack Potions and Food", OSF_SEC_ITEMS, 1) \
+    X(alt_tags, "Hold Alt: Names of Every Drop", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    X(compare_tip, "Compare with the Equipped Item", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    /* takes shared gold with pick-ups (info 0xc) nobody clicked for */ \
+    X(auto_gold, "Pick Up Gold by Walking Over It", OSF_SEC_ITEMS, 0, OSF_HARD) \
+    X(ctrl_move, "Ctrl+Click Moves, Sells, Buys", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    X(tint_unusable, "Tint Items You Cannot Wear", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    X(sort_btn, "Sort Button (Bag, Storage)", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    X(belt_tip, "Tooltips of the Belt's Items", OSF_SEC_ITEMS, 0, OSF_SOFT) \
+    X(stack_items, "Stack Potions and Food", OSF_SEC_ITEMS, 1, OSF_SOFT) \
     /* Companion */ \
-    X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1) \
-    X(pet_fetch, "Fetched Gear Goes to Its Bag", OSF_SEC_COMPANION, 1) \
+    /* no message says that the companion left: the others would go on seeing it */ \
+    X(pet_bag, "Companion's Bag, Sells in Town", OSF_SEC_COMPANION, 1, OSF_SOLO) \
+    /* takes the item without a word (info 0xc) to the others: it would lie there still */ \
+    X(pet_fetch, "Fetched Gear Goes to Its Bag", OSF_SEC_COMPANION, 1, OSF_SOLO) \
     /* Camera */ \
-    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0) \
-    X(zoom_region, "Zoomed Out: Chapter 1 Around the Map", OSF_SEC_CAMERA, 1)
+    X(zoom, "Camera Zoom (Ctrl + Wheel)", OSF_SEC_CAMERA, 0, OSF_SOFT) \
+    X(zoom_region, "Zoomed Out: Chapter 1 Around the Map", OSF_SEC_CAMERA, 1, OSF_SOFT)
 typedef struct {
-#define OSF_X_FIELD(f, label, sec, on) int f;
+#define OSF_X_FIELD(f, label, sec, on, cls) int f;
     OSF_EXTRAS(OSF_X_FIELD)
 #undef OSF_X_FIELD
     int none_; /* keeps the struct non-empty */
 } osf_extras;
+enum {
+#define OSF_X_CLS(f, label, sec, on, cls) OSF_CLS_##f = cls,
+    OSF_EXTRAS(OSF_X_CLS)
+#undef OSF_X_CLS
+};
 extern osf_extras g_x;
+extern osf_extras g_x_net; /* the hard switches the network session runs with, fixed when it starts */
 extern int g_osf_tab; /* the OpenSF Options page's section shown */
-#define OSF_X(f) (g_x.f && !g_net_active)
+#define OSF_X(f) (g_net_active && (int)OSF_CLS_##f >= OSF_HARD ? g_x_net.f : g_x.f)
 void extras_load(void);  /* opensf-extras.cfg of the working folder; unknown keys are ignored */
 void extras_store(void); /* only after extras_load (crop runs never write it) */
+uint32_t extras_net_start(char *list, size_t sz); /* fixes g_x_net; the keys that are on, and their sf_net_mods_hash */
 int osf_x_count(void);
 int extras_selftest(void); /* --test-extras: 0 = passed */
 int osf_x_find(const char *key); /* the switch's index, -1 = none (for --crop-x) */

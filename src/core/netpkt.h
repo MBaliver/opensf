@@ -35,6 +35,10 @@ enum {
  * game and 2, 4, 0 in the one with chapters 1 to 4. The middle number is the running game's. */
 enum { SF_NET_BUILD_A = 2, SF_NET_BUILD_C = 0 };
 extern int sf_net_build_b;
+/* The third number as sent and compared: SF_NET_BUILD_C, or the hash of the hard mods this session runs with. */
+extern uint32_t sf_net_build_c;
+/* 0 for no key, else a non-zero number that does not depend on the keys' order. */
+uint32_t sf_net_mods_hash(const char *const *key, int n);
 /* The middle number out of ShadowFlare.exe: the operand of 0x420c21's mov [0x48e2bc], imm32. -1 = not found. */
 int sf_net_build_scan(const uint8_t *exe, long len);
 

@@ -695,6 +695,41 @@ static void test_session(void) {
         for (int i = 0; i < 6; i++) { sf_nsock_destroy(&bpr[i].c); sf_nsock_destroy(&bpr[i].h); }
         sf_nclient_destroy(&bad);
     }
+    /* the third number is the hard mods' hash: the same set joins, another one (or none against some) is refused */
+    {
+        const char *ab[] = { "auto_gold", "other" }, *ba[] = { "other", "auto_gold" };
+        const uint32_t one = sf_net_mods_hash(ab, 1), two = sf_net_mods_hash(ab, 2);
+        CHECK(sf_net_mods_hash(NULL, 0) == 0 && sf_net_build_c == SF_NET_BUILD_C);
+        CHECK(one == 0xa034c559u); /* never changes: other builds compare it */
+        CHECK(two && two != one && two == sf_net_mods_hash(ba, 2));
+        const struct { uint32_t host, client; } T[] = { { 0, 0 }, { two, two }, { two, one }, { 0, one }, { one, 0 } };
+        for (int t = 0; t < 5; t++) {
+            static cl_t m;
+            sf_np_player r4 = make_rec("Mia", 1, 1, 1);
+            memset(&m, 0, sizeof m);
+            sf_nclient_init(&m.c);
+            sf_nsess_client_init(&m.s, &m.c, &r4);
+            connect_client(&h, &m.c, m.pr);
+            for (int round = 0; round < 60; round++) {
+                run_pairs(m.pr, 6);
+                sf_net_build_c = T[t].host;
+                sf_nsess_tick(&hs);
+                sf_net_build_c = T[t].client;
+                sf_nsess_tick(&m.s);
+            }
+            const int same = T[t].host == T[t].client;
+            CHECK(has_event(&hs, same ? SF_NSE_JOINED : SF_NSE_REFUSED, -1));
+            CHECK(same ? m.s.join_state == 5 : m.s.join_state == 2);
+            for (int i = 0; i < 6; i++) { sf_nsock_fail(&m.pr[i].c); sf_nsock_fail(&m.pr[i].h); }
+            sf_nsess_tick(&hs);
+            sf_nsess_tick(&m.s);
+            CHECK(m.s.failed);
+            for (int i = 0; i < 6; i++) { sf_nsock_destroy(&m.pr[i].c); sf_nsock_destroy(&m.pr[i].h); }
+            sf_nsess_free(&m.s);
+            sf_nclient_destroy(&m.c);
+        }
+        sf_net_build_c = SF_NET_BUILD_C;
+    }
     for (int k = 0; k < 2; k++) {
         for (int i = 0; i < 6; i++) { sf_nsock_destroy(&cl[k].pr[i].c); sf_nsock_destroy(&cl[k].pr[i].h); }
         sf_nclient_destroy(&cl[k].c);

@@ -430,6 +430,17 @@ int sf_np_line(int info) {
 }
 
 int sf_net_build_b = 1;
+uint32_t sf_net_build_c = SF_NET_BUILD_C;
+
+uint32_t sf_net_mods_hash(const char *const *key, int n) {
+    uint32_t sum = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t h = 2166136261u; /* FNV-1a */
+        for (const char *c = key[i]; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        sum += h;
+    }
+    return n > 0 && !sum ? 1 : sum;
+}
 
 int sf_net_build_scan(const uint8_t *exe, long len) {
     static const uint8_t MOV[6] = { 0xC7, 0x05, 0xBC, 0xE2, 0x48, 0x00 };

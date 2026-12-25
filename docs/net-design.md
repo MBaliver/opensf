@@ -265,6 +265,32 @@ Method of section 9, now kept as `tools/difftest/interop.sh` (and `interop_proxy
 
 Not seen against the original: info 0x30 (Increased-Power) and the town scripts' 0x21 / 0x22 (OpenSF-to-OpenSF and by layout only).
 
+## 9g. Soft and hard mods (OpenSF's own)
+
+Every OpenSF switch has a class (`OSF_EXTRAS` in `play.h`; the older ones in `osf_walk`'s table, `play_ui.c`), shown on the OpenSF
+Options page:
+
+* **soft**: changes no message, random draw or thing another machine simulates or sees (drawing, windows, local input, the bag's own
+  order). Works in every session, with the original too.
+* **hard**: changes any of those. Works only when every player has it. Today: `auto_gold` (it asks for shared gold, info 0xc, that nobody
+  clicked for; the host still arbitrates).
+* **solo**: hard, and the messages cannot carry it, so it is off in every session: `pet_bag` (no message says that the companion left),
+  `pet_fetch` (the item would stay on the others' ground), "Fixed Walk Speed" (the others walk every player at the engine's pace), "Path
+  Finding on Clicks" (info 8 tells the walk's end, not its way), "Credits after the Last Epilogue" (the host would leave for the title).
+
+**The agreement.** The third number of the join request's build triple is 0 in the original. Here it is `sf_net_build_c`: 0 with no hard mod
+running, else the sum of the FNV-1a hashes of their keys (`sf_net_mods_hash`: no order, and a new mod changes no old set's number). The
+host compares it as the original does, so a player with hard mods never shares a session with the original nor with another hard set.
+Do not rename the key of a hard mod: it is what the machines compare. If a hard mod's behaviour changes, give it a new key.
+
+**The option.** "Hard Mods in Network Games" (`hard_net`, off): off, hard mods are left out of the session and the triple is the original's, so
+a hard mod turned on for single player costs no crossplay. `pnet_start` fixes the set (`g_x_net`); a hard switch or the option flipped in the
+ESC window counts from the next session on.
+
+**A refusal** closes the connection without a word, as in the original. A client whose link goes while it waits for the answer to its join request
+says so on stderr and in `Log\YYYYMMDD.log`, and with hard mods on the error page's empty fourth line reads "Every player must have the
+same hard mods on."; without any the page is the original's.
+
 ## 10. Plan for milestone 4
 
 1. Interop for what the save did not allow: done (section 9f), except town scripts with 0x21/0x22.
