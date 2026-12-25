@@ -69,8 +69,8 @@ int gamedir_app_start(char *out, size_t n) {
     const char *say = "OpenSF needs your copy of ShadowFlare. Choose the folder that has ShadowFlare.exe in it.";
     for (;;) {
         const SDL_MessageBoxButtonData b[] = {
+            { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Choose folder" }, /* first: Linux gives that one the focus */
             { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit" },
-            { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Choose folder" },
         };
         const SDL_MessageBoxData box = { SDL_MESSAGEBOX_INFORMATION, NULL, "OpenSF", say, 2, b, NULL };
         int hit = 0;
