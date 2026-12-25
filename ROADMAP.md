@@ -34,7 +34,7 @@ janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
 1. Jogar a campanha de ponta a ponta numa janela de verdade
 2. Capítulos 2 a 4: os 209 mapas carregam e jogam. Falta fechar a comparação com o original: últimas diferenças de
    imagem, 12 gravações do original a refazer, mais chefes, baús e chuva (`~/.cache/opensf-work/baseline-ch24`)
-3. O cliente de lobby da comunidade ShadowFlare Brasil (à espera das respostas do dono)
+3. O cliente de lobby da comunidade ShadowFlare Brasil
 
 Regra dos mods (`docs/net-design.md` 9g): o motor tem paridade com o jogo. *Softmods* não atrapalham o crossplay com o
 original e ficam ligados em rede; *hardmods* só rodam entre OpenSF com o mesmo conjunto. Conferido com o jogo original

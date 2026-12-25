@@ -135,6 +135,11 @@ build/sfplay --female "$SF"                          # a new game as the female 
 OpenSF is written from an understanding of the file formats and of the
 original engine's behaviour. Decompiler output is studied, never pasted.
 
+## Licence
+
+GPL-3.0, see `LICENSE`. The releases carry SDL3, under its own zlib licence. *ShadowFlare* and its data belong to their
+owners; this project is not affiliated with them.
+
 ## 3DS (first stage)
 
 With devkitPro installed (devkitARM + libctru):
