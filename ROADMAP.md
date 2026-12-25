@@ -33,8 +33,8 @@ janelas, loja, morte, epílogo), e compara tique a tique cada sorteio do
 
 1. Jogar a campanha de ponta a ponta numa janela de verdade
 2. Os outros capítulos do ShadowFlare e o cliente de lobby da comunidade
-   ShadowFlare Brasil; os extras do OpenSF passam a ser "Mods", separados entre
-   os que servem com o jogo base e os que não
+   ShadowFlare Brasil. (Feito, 2026-12-24: os extras do OpenSF são separados entre
+   os que servem com o jogo base, "soft", e os que não, "hard")
 
 ## Fase 1 — Interface e teclas
 
@@ -59,7 +59,7 @@ cor, fonte e balões originais, `SFlare.Cfg`, teclas configuráveis.
   - fixos: clique esquerdo e direito, ESC e as teclas dentro de diálogos e
     janelas
 - ✔ Página "OpenSF Options" no menu ESC, com as opções que não existem no original: "Per-sound Volume" (desligada), "Steady Attack" (ligada: sem o tremor de ±10 unidades nos golpes do Warrior), "Double Click on Items" (desligada) e "Credits after the Last Epilogue" (desligada). Regra: com tudo desligado, o jogo é o original, só que na engine nova. Gravadas em `opensf-video.cfg` (`--crop-osf`, `--crop-orig`). A barra de magias só desliza quando uma janela aberta a cobriria: em 4:3 e 16:10 como no original, e de 16:9 para cima fica parada
-- ✔ Extras de HUD (OpenSF, cada um com sua chave em "OpenSF Options" > Interface, todos desligados e forçados a desligar em rede;
+- ✔ Extras de HUD (OpenSF, cada um com sua chave em "OpenSF Options" > Interface, todos desligados e "soft": funcionam em rede;
   gravados em `opensf-extras.cfg`): contagem no cinto (o bolso + os iguais na mochila, que o motor gasta
   primeiro), dica com as porcentagens de abates que decidem a classe oferecida (sobre o nome da classe no STATUS),
   nome do elemento colorido ao lado da etiqueta do inimigo (os inimigos não têm nível nos dados), missão ativa no canto
@@ -231,9 +231,11 @@ Pedidos em 2026-12-10, nesta ordem:
 Feito (2026-12-14): a página "OpenSF Options"
 tem seções (Geral, Interface, Itens, Companheiro, Câmera) e os extras novos
 ficam em `opensf-extras.cfg` (`chave=valor`; uma linha de `OSF_EXTRAS` em
-`play.h` declara cada um). Seção Itens, todos desligados por padrão e sempre
-desligados em rede: nomes de todos os itens no chão com Alt (item 4), comparar
-com o item equipado, pegar ouro ao passar por cima (parte do item 3),
+`play.h` declara cada um, com a classe). Em rede: os "soft" funcionam sempre, também
+com o original; os "hard" só com "Hard Mods in Network Games" ligada (desligada por
+padrão) e com os mesmos ligados em todos os jogadores; os "solo" ficam desligados
+(`docs/net-design.md` 9g). Seção Itens, todos desligados por padrão: nomes de todos os itens no chão com Alt (item 4), comparar
+com o item equipado, pegar ouro ao passar por cima (parte do item 3; "hard"),
 Ctrl+clique move/vende/compra (Ctrl+Shift: todos iguais), destacar itens que
 não pode usar, botão Ordenar na mochila e no depósito.
 

@@ -98,6 +98,7 @@ build/sfplay --female "$SF"                          # a new game as the female 
 - [x] Rain and full-screen pictures (the epilogue)
 - [x] The automap (N): explored masks read and written in the game's format
 - [x] The blackjack table behind `STARTCARDGAME` (unused by the shipped scripts; `--crop-card TICKS HITS` plays it)
+- [x] OpenSF's own options (ESC > OpenSF Options), each marked by what it does in a network game: *soft* ones work, also with players of the original; *hard* ones only with "Hard Mods in Network Games" on (off by default) and the same hard ones on for every player; *solo* ones are off there
 - [ ] Not yet: multiplayer (the TCP transport and framing are documented in `docs/formats.md`; the messages are not decoded)
 - [ ] 3DS front-end: stage 1 done, `sf3ds` (a map viewer on the real core); the game itself is next
 

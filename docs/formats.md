@@ -2260,7 +2260,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   The second line of `opensf-video.cfg` gains a 15th and 16th number for the
   last two.
 - **Camera zoom** (OpenSF's own, 2026-12-14). The switch "Camera Zoom (Ctrl + Wheel)" (`zoom` in
-  `opensf-extras.cfg`, OpenSF Options > Camera; off, and off in a network session) lets `zoom_in` / `zoom_out` step the
+  `opensf-extras.cfg`, OpenSF Options > Camera; off) lets `zoom_in` / `zoom_out` step the
   camera through 0.125x, 0.25x, 0.5x, 1x, 1.5x and 2x. The world (ground, objects, darkness, rain, the
   powerup animations) is drawn into a view of (W / z) x (480 / z) and scaled nearest-neighbour onto the
   screen; the HUD, the windows, the name tags, script labels, balloons and the network say lines stay 1:1 and
@@ -2285,7 +2285,7 @@ Click Priority, EFF.VOLUME and BGM VOLUME sliders, Mission List, HELP,
   screen pixels; the picture is otherwise the one above, pixel for pixel, except on dark maps, where the darkness is
   applied to the reduced picture (channels differ by a few units) and the rain, drawn at the screen's size. On a
   1138 x 480 screen a frame at 0.125x went from 50..60 ms to 1..5.5 ms.
-- **Chapter 1 around the map** (OpenSF's own, 2026-12-16; switch `zoom_region`, ON, off in a network session). The
+- **Chapter 1 around the map** (OpenSF's own, 2026-12-16; switch `zoom_region`, ON). The
   outdoor maps of chapter 1 (f00_01, f00_02, f00_04 to f00_07) are cut from one land of 300x300 chips and keep its
   coordinates. While zoomed out, `play_region.c` draws the other pieces' ground and objects where the current map has
   none, under the scene: a picture only, with no actors, items or collision. Cells of 128x96 px belong to the current
@@ -2309,10 +2309,13 @@ Camera). The switches that were there before keep their place in
 line of `OSF_EXTRAS` in `src/platform/sdl3/play.h` and kept in
 `opensf-extras.cfg` in the working folder: text, one `key=value` a line
 (`1` on, `0` off), `#` starts a comment, unknown keys are ignored and a key
-the file does not name stays off. The whole table is written with
+the file does not name keeps its default. The whole table is written with
 `opensf-video.cfg`; runs that never read it (the `--crop-*` tests) never
-write it. All of these switches are off by default and read as off while a
-network session runs.
+write it. A key marked "ON by default" below starts on, the rest off. What a
+switch does in a network session follows from its class in `OSF_EXTRAS` (soft, hard,
+solo: `docs/net-design.md` 9g), shown beside it on the page. `hard_net` (General,
+off by default; "Hard Mods in Network Games") is no mod itself: 1 lets the hard ones
+run in a session, which then admits only players with the same hard ones on.
 
 The Interface section's switches (2026-12-14; they only draw: no engine state, rand() or tick order is touched):
 
