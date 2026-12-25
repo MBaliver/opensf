@@ -151,7 +151,7 @@ const char *__asan_default_options(void) { return "detect_leaks=0"; }
 
 /* The player's step this tick, in world units. */
 static double player_stride(const sf_game *g, int running, double pw_walk) {
-    if (g_opt.fixed_walk) return (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk;
+    if (OSF_OPT(fixed_walk)) return (running ? PLAYER_RUN_STEP : PLAYER_WALK_STEP) * pw_walk;
     return (double)sf_pstat_walk_units(g->walk_step, running, g->power_ticks != 0);
 }
 
@@ -167,7 +167,7 @@ static void player_walk_anim(const sf_game *g, sf_audio *au, int *panim, float *
     }
     /* the footstep, clip 0 (0x4456d0): every 12th tick of the walk state, every 8th of the run's */
     if (*k % (running ? 8 : 12) == 0) audio_play_sfx(au, 0, 0.7f);
-    if (g_opt.fixed_walk)
+    if (OSF_OPT(fixed_walk))
         *panim_t += (running ? PLAYER_RUN_FRAMES : PLAYER_WALK_FRAMES) * pw_walk;
     else
         *panim_t = (float)sf_pstat_walk_frame(g->power_ticks ? SF_POWER_STEP : g->walk_step, *k);
@@ -4365,7 +4365,7 @@ title_session:
                              * follows the mouse (+0x370 = 1) */
                             if (walk_chase) {
                                 /* a walk to something (modes 1..4) keeps its target */
-                            } else if (!g_opt.path_assist && pw_idx == path_i && path_n == 1) {
+                            } else if (!OSF_OPT(path_assist) && pw_idx == path_i && path_n == 1) {
                                 /* 0x442523 (the held button in the walk or run state, walker mode 0): the walker is not
                                  * restarted. If the new goal lies across the old one on either axis (old goal - old start,
                                  * times new goal - position) the wall-follow is dropped (+0x3c0, +0x3c4 = 0); then the goal
@@ -5126,7 +5126,7 @@ title_session:
              * whatever the run toggle says: the click handler asks only the run key (0x449240, cfg +0x5c), the held
              * button's handler takes the toggle from the second tick on. */
             int chase_gap = -1;
-            if (!g_opt.path_assist) {
+            if (!OSF_OPT(path_assist)) {
                 int32_t cx = (int32_t)llround(px_f), cy = (int32_t)llround(py_f);
                 if (talk_npc_idx >= 0 && talk_npc_idx < MAX_NPCS) {
                     const npc_t *tn = &world.npcs[talk_npc_idx];
@@ -5176,11 +5176,11 @@ title_session:
             game.px = px;
             game.py = py;
             /* the engine's step is truncated every tick (ftol); the carried remainder is for the fixed-stride walk only */
-            pwalk.smooth = g_opt.fixed_walk;
+            pwalk.smooth = OSF_OPT(fixed_walk);
             const double keep_x = px_f, keep_y = py_f;
             const int keep_dir = pdir;
             int rc = player_walk_step(&game, &pwalk, &px_f, &py_f, pw_gx, pw_gy, step, &pdir);
-            if (pwalk.ended && !g_opt.path_assist) {
+            if (pwalk.ended && !OSF_OPT(path_assist)) {
                 /* 0x435371: the player takes the walker's step only when it returns 1; any other answer (arrived,
                  * passed the goal, walled in, a wall-follow that ends) leaves him where he was and ends the walk.
                  * The run state (0x435530, `running`) copies the position after the call whatever the answer
@@ -5192,7 +5192,7 @@ title_session:
                 pdir = keep_dir; /* walking or running, the facing of the last step (seen: a wall-follow ending keeps facing 5, 1) */
                 path_n = path_i = 0;
                 pw_idx = -1;
-            } else if (rc > 0 && !g_opt.path_assist) {
+            } else if (rc > 0 && !OSF_OPT(path_assist)) {
                 pw_repath = 0; /* on the goal exactly: the walk ends on the next tick, when the walker finds nothing left to go */
             } else if (rc > 0) {
                 path_i++;
@@ -5211,13 +5211,13 @@ title_session:
             } else if (rc == 0) {
                 pw_stuck = 0;
             }
-            if (chase_gap >= 0 && pwalk.ended && !g_opt.path_assist) chase_end = 1; /* any answer but 1 runs the target's check */
+            if (chase_gap >= 0 && pwalk.ended && !OSF_OPT(path_assist)) chase_end = 1; /* any answer but 1 runs the target's check */
             player_walk_anim(&game, &au, &panim, &panim_t, &pwalk_k, run_now ? P_ANIM_RUN : P_ANIM_WALK, run_now, pw_walk);
           }
         } else {
             if (panim != P_ANIM_IDLE) { panim = P_ANIM_IDLE; panim_t = 0.0f; }
             if (dlg.open && 9 < pl.caf.nanims) panim_t = 0.0f; /* the message box's pose holds the counter (0x434ef0) */
-            panim_t += g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
+            panim_t += OSF_OPT(fixed_walk) ? PLAYER_IDLE_FRAMES : 1.0f; /* the counter +0x308, a frame a tick (0x434ef0) */
         }
         if (hold_req && wtick && !dead && !P_BUSY(panim) && panim != P_ANIM_CAST && panim != P_ANIM_DIE) {
             aim_enemy = hold_en;
@@ -5233,11 +5233,11 @@ title_session:
             if (!td->active) {
                 pickup_drop_idx = -1;
             } else {
-                if (click_in_reach(px_f, py_f, td->x, td->y, DROP_RECT) && (g_opt.path_assist || chase_end)) {
+                if (click_in_reach(px_f, py_f, td->x, td->y, DROP_RECT) && (OSF_OPT(path_assist) || chase_end)) {
                     game_pickup(&game, td, &au);
                     pickup_drop_idx = -1;
                     path_n = path_i = 0;
-                } else if (chase_end && !g_opt.path_assist) {
+                } else if (chase_end && !OSF_OPT(path_assist)) {
                     pickup_drop_idx = -1;
                 }
             }
@@ -5260,8 +5260,8 @@ title_session:
             double dx = (double)tn->x - px_f, dy = (double)tn->y - py_f;
             double d2 = dx * dx + dy * dy;
             int arrived = path_i >= path_n;
-            if ((click_in_reach(px_f, py_f, tn->x, tn->y, tn->rect) && (g_opt.path_assist || chase_end)) ||
-                (g_opt.path_assist && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
+            if ((click_in_reach(px_f, py_f, tn->x, tn->y, tn->rect) && (OSF_OPT(path_assist) || chase_end)) ||
+                (OSF_OPT(path_assist) && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
                 if (game_check_npc(&game, talk_npc_idx)) {
                     if (tn->x != px || tn->y != py)
                         pdir = sf_world_dir8(tn->x - px, tn->y - py);
@@ -5292,9 +5292,9 @@ title_session:
             const sobj_t *to = &world.sobjs[use_obj_idx];
             double d2 = obj_rect_dist2(px_f, py_f, to);
             int arrived = path_i >= path_n;
-            if ((click_in_reach(px_f, py_f, to->x, to->y, to->rect) && (g_opt.path_assist || chase_end)) ||
-                (g_opt.path_assist && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
-                if (!g_opt.fixed_walk && (panim == P_ANIM_WALK || panim == P_ANIM_RUN)) pidle_from = pwalk_k;
+            if ((click_in_reach(px_f, py_f, to->x, to->y, to->rect) && (OSF_OPT(path_assist) || chase_end)) ||
+                (OSF_OPT(path_assist) && arrived && d2 <= TALK_RANGE_BLOCKED * TALK_RANGE_BLOCKED)) {
+                if (!OSF_OPT(fixed_walk) && (panim == P_ANIM_WALK || panim == P_ANIM_RUN)) pidle_from = pwalk_k;
                 if (game_check_obj(&game, use_obj_idx)) {
                     if (to->x != px || to->y != py)
                         pdir = sf_world_dir8(to->x - px, to->y - py);
@@ -5329,7 +5329,7 @@ title_session:
          * (0x4351f0, 0x435870, 0x435b60, 0x4364e0 .. 0x439140 all read the one counter; nothing
          * else writes it). */
         /* the idle state draws its counter, then counts (0x434ef0): the picture is the count before this tick's */
-        const float pidle_step = panim == P_ANIM_IDLE ? (g_opt.fixed_walk ? PLAYER_IDLE_FRAMES : 1.0f) : 0.0f;
+        const float pidle_step = panim == P_ANIM_IDLE ? (OSF_OPT(fixed_walk) ? PLAYER_IDLE_FRAMES : 1.0f) : 0.0f;
         int pframe = pidle_msg || panim_t < pidle_step ? 0 : ((int)(panim_t - pidle_step)) % plen;
         if (panim == P_ANIM_CAST && (int)panim_t >= plen) { /* past the chart: the next one's first frame */
             int next = pcast_chart + 1 < pl.caf.nanims && pl.caf.anims[pcast_chart + 1].charts[pdir].frames > 0

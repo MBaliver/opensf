@@ -19,6 +19,7 @@ extern net_request g_net_req;
  * occurred." (the server cannot start); it stays up for 150 title ticks (DAT_00482d78). */
 extern int g_net_error;
 extern int g_net_error_ticks;
+extern char g_net_error_why[64]; /* a line more for the page when hard mods are on; empty = the original's page */
 
 /* One message-log line (0x453280): age in ticks, colour, text. Newest first. */
 typedef struct { int age; uint8_t col[3]; char text[200]; } nlog_line;
@@ -99,6 +100,7 @@ typedef struct play_net {
     int nfg;
     struct { int set; int32_t x, y; int dir, passive; } rc[SF_NET_MAX_PLAYERS]; /* the other players' companions (id 16000000 + slot): the last place told, info 0xa or the snapshot (passive -1: not told) */
     int granting;               /* the game_pickup of a pick-up the host granted */
+    char mods[256];             /* the hard mods the session runs with (extras_net_start) */
     int error;                  /* the page to show on the way back to the title (g_net_error) */
     sf_game *g;
     int creating;               /* a ground object made from a message: the funnel does not send it again */

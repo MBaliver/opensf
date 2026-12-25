@@ -795,7 +795,7 @@ static void render_title_main(sf_surface *view, const title_state *st) {
         fill_rect(view, 0, 0, view->w, view->h, 0xFF000000u);
         if (st->has_title) sf_draw_pattern(view, &st->title_njp, 5, 0, 0, -1);
         int face = text_face(0); /* Font00, line pitch 12 + 1 */
-        const char *rows[5] = { l1[e], l2[e], l3[e], "",
+        const char *rows[5] = { l1[e], l2[e], l3[e], g_net_error_why,
                                 "Please contact our Support Center if you continue to have problems." };
         for (int i = 0; i < 5; i++) {
             if (!rows[i][0]) continue;

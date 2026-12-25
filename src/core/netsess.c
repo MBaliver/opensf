@@ -198,7 +198,7 @@ static void host_accept_and_join(sf_nsess *s) {
         sf_np_join *jn = malloc(sizeof *jn);
         if (!jn) continue;
         int ok = sf_np_dec_join(pk->data, pk->size, jn) == 0 && jn->a == SF_NET_BUILD_A &&
-                 jn->b == (uint32_t)sf_net_build_b && jn->c == SF_NET_BUILD_C;
+                 jn->b == (uint32_t)sf_net_build_b && jn->c == sf_net_build_c;
         sf_npq_remove(&c->e.recvq, pk);
         if (!ok) { /* a build mismatch (or garbage) releases the connection */
             free(jn);
@@ -497,7 +497,7 @@ static void client_tick(sf_nsess *s) {
         s->local = slot;
         sf_np_join *jn = malloc(sizeof *jn);
         if (!jn) return;
-        jn->a = SF_NET_BUILD_A; jn->b = (uint32_t)sf_net_build_b; jn->c = SF_NET_BUILD_C;
+        jn->a = SF_NET_BUILD_A; jn->b = (uint32_t)sf_net_build_b; jn->c = sf_net_build_c;
         jn->rec = s->local_rec;
         jn->rec.slot = slot;
         uint8_t *buf = malloc(SF_NP_JOIN_SZ);

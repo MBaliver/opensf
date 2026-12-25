@@ -5400,8 +5400,8 @@ static void draw_missions(sf_surface *s, const sf_game *g) {
     text_face(pf);
 }
 
-/* ---- OpenSF HUD extras (none in the original; each behind its own OSF_X(hud_*) switch, off by default and in a
- * network session). They only draw: no engine state, rand() or tick order is touched. */
+/* ---- OpenSF HUD extras (none in the original; each behind its own OSF_X(hud_*) switch, off by
+ * default). They only draw: no engine state, rand() or tick order is touched. */
 int g_hud_bag_full;
 
 /* hud_belt_count: every one carried of the pocket's item, belt and backpack, written once, on the first pocket that
@@ -6166,14 +6166,14 @@ void draw_staff(sf_surface *s, int bar_h) {
 static const char *const VIDEO_FILE = "opensf-video.cfg";
 
 /* ---- OpenSF extras (OSF_EXTRAS in play.h) ---- */
-osf_extras g_x;
+osf_extras g_x, g_x_net;
 int g_osf_tab;
-typedef struct { const char *key, *def; int sec; size_t off; int on; } osf_x_row;
+typedef struct { const char *key, *def; int sec; size_t off; int on, cls; } osf_x_row;
 static const osf_x_row OSF_XT[] = {
-#define OSF_X_ROW(f, label, sec, on) { #f, label, sec, offsetof(osf_extras, f), on },
+#define OSF_X_ROW(f, label, sec, on, cls) { #f, label, sec, offsetof(osf_extras, f), on, cls },
     OSF_EXTRAS(OSF_X_ROW)
 #undef OSF_X_ROW
-    { NULL, NULL, 0, 0, 0 },
+    { NULL, NULL, 0, 0, 0, 0 },
 };
 static const char *const EXTRAS_FILE = "opensf-extras.cfg";
 static int g_x_loaded;
@@ -6190,6 +6190,21 @@ void osf_x_set(int i, int on) {
     if (i >= 0 && i < osf_x_count()) *(int *)((char *)&g_x + OSF_XT[i].off) = on != 0;
 }
 
+uint32_t extras_net_start(char *list, size_t sz) {
+    const char *key[sizeof OSF_XT / sizeof OSF_XT[0]];
+    int n = 0;
+    size_t at = 0;
+    if (sz) list[0] = 0;
+    memset(&g_x_net, 0, sizeof g_x_net);
+    for (int i = 0; i < osf_x_count(); i++) {
+        if (OSF_XT[i].cls != OSF_HARD || !g_x.hard_net || !*(const int *)((const char *)&g_x + OSF_XT[i].off)) continue;
+        *(int *)((char *)&g_x_net + OSF_XT[i].off) = 1;
+        if (at < sz) at += (size_t)snprintf(list + at, sz - at, "%s%s", n ? ", " : "", OSF_XT[i].key);
+        key[n++] = OSF_XT[i].key;
+    }
+    return sf_net_mods_hash(key, n);
+}
+
 void extras_load(void) {
     g_x_loaded = 1;
     for (int i = 0; i < osf_x_count(); i++) osf_x_set(i, OSF_XT[i].on); /* a key the file lacks keeps its default */
@@ -6204,7 +6219,7 @@ void extras_load(void) {
     fclose(f);
 }
 
-/* --test-extras: every switch on, written, cleared, read back; a network session reads them as off. */
+/* --test-extras: every switch on, written, cleared, read back; what a network session reads of each class. */
 int extras_selftest(void) {
     int fail = 0, n = osf_x_count();
     extras_load();
@@ -6214,9 +6229,19 @@ int extras_selftest(void) {
     memset(&g_x, 0, sizeof g_x);
     extras_load();
     for (int i = 0; i < n; i++) fail += !*(const int *)((const char *)&g_x + OSF_XT[i].off);
+    char mods[256];
+    g_x.hard_net = 0; /* hard mods stay out: the original's build triple */
+    fail += extras_net_start(mods, sizeof mods) != 0 || mods[0];
     g_net_active = 1;
-    fail += OSF_X(alt_tags) != 0;
+    fail += !OSF_X(alt_tags) || OSF_X(auto_gold) || OSF_X(pet_bag);
     g_net_active = 0;
+    g_x.hard_net = 1;
+    fail += extras_net_start(mods, sizeof mods) == 0 || !strstr(mods, "auto_gold") || strstr(mods, "pet_bag") || strstr(mods, "alt_tags");
+    g_x.auto_gold = 0; /* flipped in the session: nothing changes until it ends */
+    g_net_active = 1;
+    fail += !OSF_X(auto_gold) || OSF_X(pet_bag);
+    g_net_active = 0;
+    fail += OSF_X(auto_gold) || !OSF_X(pet_bag) || extras_net_start(mods, sizeof mods) != 0;
     fail += OSF_X(alt_tags) != 1 || osf_x_find("alt_tags") < 0 || osf_x_find("no_such") != -1;
     g_x = keep;
     extras_store();
@@ -6553,25 +6578,28 @@ int menu_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v,
  * without Saving). Drawn on the game's own full window (ui_page) when `s` is given; returns the row under (mx, my) or -1,
  * *value = the cell (0 = first) of a row with cells. */
 int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int my, int *value) {
-    static const struct { const char *key, *def; int ncell, sec; } R[OR_ROWS] = {
-        [OR_SCREEN] = { "ui.m_screen", "Screen Mode", 2, OSF_SEC_GENERAL },
-        [OR_ASPECT] = { "ui.m_aspect", "Aspect", 4, OSF_SEC_GENERAL },
-        [OR_SIZE] = { "ui.m_size", "Window Size", 3, OSF_SEC_GENERAL },
-        [OR_SFX_MIX] = { "ui.o_sfx_mix", "Per-sound Volume", 2, OSF_SEC_GENERAL },
-        [OR_DBL_CLICK] = { "ui.o_dbl_click", "Double Click on Items", 2, OSF_SEC_ITEMS },
-        [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2, OSF_SEC_GENERAL },
-        [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2, OSF_SEC_INTERFACE },
-        [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2, OSF_SEC_INTERFACE },
-        [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2, OSF_SEC_CAMERA },
-        [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2, OSF_SEC_CAMERA },
-        [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2, OSF_SEC_GENERAL },
-        [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2, OSF_SEC_GENERAL },
-        [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2, OSF_SEC_INTERFACE },
-        [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2, OSF_SEC_GENERAL },
-        [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2, OSF_SEC_INTERFACE },
-        [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2, OSF_SEC_CAMERA },
-        [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0, -1 }, [OR_SAVE] = { "ui.m_save", "Save", 0, -1 },
-        [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0, -1 }, [OR_BACK] = { "ui.o_back", "Back", 0, -1 },
+    static const struct { const char *key, *def; int ncell, sec, cls; } R[OR_ROWS] = {
+        [OR_SCREEN] = { "ui.m_screen", "Screen Mode", 2, OSF_SEC_GENERAL, OSF_PLAIN },
+        [OR_ASPECT] = { "ui.m_aspect", "Aspect", 4, OSF_SEC_GENERAL, OSF_PLAIN },
+        [OR_SIZE] = { "ui.m_size", "Window Size", 3, OSF_SEC_GENERAL, OSF_PLAIN },
+        [OR_SFX_MIX] = { "ui.o_sfx_mix", "Per-sound Volume", 2, OSF_SEC_GENERAL, OSF_SOFT },
+        [OR_DBL_CLICK] = { "ui.o_dbl_click", "Double Click on Items", 2, OSF_SEC_ITEMS, OSF_SOFT },
+        /* the host would leave for the title and end everybody's game */
+        [OR_END_CREDITS] = { "ui.o_end_credits", "Credits after the Last Epilogue", 2, OSF_SEC_GENERAL, OSF_SOLO },
+        [OR_USABLE_HINT] = { "ui.o_usable_hint", "Highlight Usable Objects", 2, OSF_SEC_INTERFACE, OSF_SOFT },
+        [OR_BELT_PRESS] = { "ui.o_belt_press", "Belt Press Effect", 2, OSF_SEC_INTERFACE, OSF_SOFT },
+        [OR_SMOOTH_CAM] = { "ui.o_smooth_cam", "Smooth Camera", 2, OSF_SEC_CAMERA, OSF_SOFT },
+        /* the others walk every player at the engine's pace */
+        [OR_FIXED_WALK] = { "ui.o_fixed_walk", "Fixed Walk Speed", 2, OSF_SEC_CAMERA, OSF_SOLO },
+        [OR_BG_SOUND] = { "ui.o_bg_sound", "Sound in Background", 2, OSF_SEC_GENERAL, OSF_SOFT },
+        [OR_CLOSE_BTN] = { "ui.o_close_btn", "Window Close Button Quits", 2, OSF_SEC_GENERAL, OSF_SOFT },
+        [OR_BALLOON] = { "ui.o_balloon", "Keep Balloons On Screen", 2, OSF_SEC_INTERFACE, OSF_SOFT },
+        [OR_LATIN1] = { "ui.o_latin1", "Latin-1 Accents", 2, OSF_SEC_GENERAL, OSF_SOFT },
+        [OR_HELP_EXTRA] = { "ui.o_help_extra", "Extra Help Page (OpenSF keys)", 2, OSF_SEC_INTERFACE, OSF_SOFT },
+        /* the others are told the walk's end only, not its way */
+        [OR_PATH] = { "ui.o_path_assist", "Path Finding on Clicks", 2, OSF_SEC_CAMERA, OSF_SOLO },
+        [OR_KEYS] = { "ui.m_keys", "Key Bindings", 0, -1, OSF_PLAIN }, [OR_SAVE] = { "ui.m_save", "Save", 0, -1, OSF_PLAIN },
+        [OR_EXIT] = { "ui.m_exit", "Exit without Saving", 0, -1, OSF_PLAIN }, [OR_BACK] = { "ui.o_back", "Back", 0, -1, OSF_PLAIN },
     };
     static const struct { const char *key, *def; } SEC[OSF_NSEC] = {
         { "ui.o_sec_general", "General" }, { "ui.o_sec_interface", "Interface" }, { "ui.o_sec_items", "Items" },
@@ -6579,6 +6607,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
     };
     const char *on = sf_tr(i18n, "ui.m_on", "ON"), *off = sf_tr(i18n, "ui.m_off", "OFF");
     const char *title = sf_tr(i18n, "ui.o_title", "OpenSF Options");
+    const char *mark[] = { "", sf_tr(i18n, "ui.o_soft", "soft"), sf_tr(i18n, "ui.o_hard", "hard"), sf_tr(i18n, "ui.o_solo", "solo") };
     const char *cells[OR_ROWS][4] = {
         [OR_SCREEN] = { sf_tr(i18n, "ui.m_window", "WINDOW"), sf_tr(i18n, "ui.m_full", "FULL") },
         [OR_ASPECT] = { "4:3", "16:10", "16:9", "21:9" }, [OR_SIZE] = { "1x", "2x", "3x" },
@@ -6630,19 +6659,22 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
         int over = my >= y && my < y + MENU_ROW && mx >= x0 && mx < x1;
         const char *label, *cl[4] = { on, off };
         const char *const *cv = cl;
-        int ncell = 2, pick, dim = 0;
+        int ncell = 2, pick, cls, dim; /* dim: off in this network session, whatever the switch says */
         if (r >= OR_X0) {
             const osf_x_row *x = &OSF_XT[r - OR_X0];
             char k[64];
             snprintf(k, sizeof k, "ui.x_%s", x->key);
             label = sf_tr(i18n, k, x->def);
             pick = !*(const int *)((const char *)&g_x + x->off);
-            dim = g_net_active; /* forced off in a network session */
+            cls = x->cls;
+            dim = g_net_active && cls >= OSF_HARD && !*(const int *)((const char *)&g_x_net + x->off);
         } else {
             label = sf_tr(i18n, R[r].key, R[r].def);
             ncell = R[r].ncell;
             cv = cells[r];
             pick = r < OR_KEYS ? chosen[r] : -1;
+            cls = R[r].cls;
+            dim = g_net_active && cls == OSF_SOLO;
         }
         if (s) win_text(s, x0 + 12, y + 1, label, dim ? UI_GREY : UI_LABEL);
         int x = x1 - 12;
@@ -6656,6 +6688,7 @@ int osf_walk(sf_surface *s, const sf_i18n *i18n, const video_cfg *v, int mx, int
             if (s) win_text(s, x, y + 1, cv[k], on_cell && !dim ? UI_HOVER : k == pick && !dim ? UI_WHITE : UI_GREY);
             x -= 12;
         }
+        if (s) win_text(s, x - 12 - text_px_width(mark[cls]), y + 1, mark[cls], UI_GREY);
     }
     return hit;
 }

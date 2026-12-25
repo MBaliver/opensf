@@ -1947,7 +1947,7 @@ void game_command(void *user, int32_t opcode, const int32_t *args, int nargs) {
          * or Ep4 epilogue (STARTVISUAL 6). */
         /* OpenSF's "Credits after the Last Epilogue" (off by default): the original
          * just shows the picture and the game goes on */
-        if (g_opt.end_credits &&
+        if (OSF_OPT(end_credits) &&
             ((args[0] == 0 && (g->globals.quest[10] == 2 || g->globals.save[11] == 2)) ||
              args[0] == 6))
             game_trigger_endgame(g, args[0]);
@@ -2119,6 +2119,14 @@ int game_pickup(sf_game *g, drop_t *d, sf_audio *au) {
     return 1;
 }
 
+static int gold_room(const sf_inv *inv, const sf_item *git) { /* could pickup_gold take any of it? */
+    int gx, gy;
+    for (int i = 0; i < inv->bag_count; i++)
+        if (inv->bag_at[i].list == 0 && inv->bag[i]->cat == SF_ITEM_MISC && inv->bag[i]->id == 0 && inv->bag_st[i].amount < SF_ECON_GOLD_PILE)
+            return 1;
+    return pack_find(inv, item_w(git), item_h(git), 0, &gx, &gy);
+}
+
 /* OpenSF "Pick Up Gold by Walking Over It": every settled gold drop whose box the player's box at (px, py) touches is
  * taken as a click would take it (game_pickup); not with the item window open (gold would go to the hand). Returns
  * how many were taken. */
@@ -2128,7 +2136,8 @@ int game_auto_gold(sf_game *g, int32_t px, int32_t py, sf_audio *au) {
     for (int i = 0; i < MAX_DROPS; i++) {
         drop_t *d = &g->w->drops[i];
         if (d->active && d->item && d->item->cat == SF_ITEM_MISC && d->item->id == 0 && d->fall.phase == 2 &&
-            sf_ai_gap(d->x, d->y, DROP_RECT, px, py, PLAYER_RECT) <= 0)
+            sf_ai_gap(d->x, d->y, DROP_RECT, px, py, PLAYER_RECT) <= 0 &&
+            (g->net_mode != 2 || gold_room(g->inv, d->item))) /* else the host's grant puts it down again, every tick */
             n += game_pickup(g, d, au);
     }
     return n;
